@@ -10,10 +10,3 @@
 .text-app {
     color: var(--app-drive-color);
 }
-
-/* Drive-specific tiptap overrides */
-/* Shared tiptap editor rules are in @workspace/ui eigen-prose.css */
-
-.tiptap img {
-    border-radius: 4px;
-}

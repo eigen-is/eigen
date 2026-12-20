@@ -3,7 +3,7 @@
 // actions under it. A file's quick look fills it with the file and its actions, and the public site with a picture or
 // film from a page. It is a Radix dialog, so it stacks with a dialog it opens over and one opened over it.
 
-import { useHotkey } from '@tanstack/react-hotkeys';
+import { useHotkey, useHotkeys } from '@tanstack/react-hotkeys';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
@@ -26,7 +26,7 @@ export function previewFitStyle(ratio: number | undefined): CSSProperties {
 
 type PreviewLightboxProps = {
     title: ReactNode;
-    // The group's neighbours: neither, and the item is alone, so no side buttons show.
+    // The group's neighbors: neither, and the item is alone, so no side buttons show.
     hasPrev: boolean;
     hasNext: boolean;
     onPrev: () => void;
@@ -54,28 +54,34 @@ export function PreviewLightbox({
     // A focused film or sound keeps the keys: an arrow seeks it and Space plays it.
     const onMedia = (event: KeyboardEvent) =>
         event.target instanceof HTMLElement && event.target.closest('video, audio') !== null;
-    // Space on a focused control is that control's own activation, so the lib may prevent no default of its own: it
-    // does that before the callback runs, and a pressed button would never press.
+    // The library would prevent a key's default before its callback runs, and a focused film or sound would neither seek
+    // nor play. So each callback prevents it, once the key is the lightbox's. Space on a link stays the link's.
     useHotkey(
         'Space',
         (event) => {
             if (!fromLightbox(event) || onMedia(event)) return;
-            if (event.target instanceof HTMLElement && event.target.closest('button, a[href]')) return;
+            if (event.target instanceof HTMLElement && event.target.closest('a[href]')) return;
             event.preventDefault();
             onClose();
         },
         { preventDefault: false },
     );
-    const goPrev = (event: KeyboardEvent) => {
-        if (hasPrev && fromLightbox(event) && !onMedia(event)) onPrev();
+    const page = (event: KeyboardEvent, hasItem: boolean, show: () => void) => {
+        if (!fromLightbox(event) || onMedia(event)) return;
+        event.preventDefault();
+        if (hasItem) show();
     };
-    const goNext = (event: KeyboardEvent) => {
-        if (hasNext && fromLightbox(event) && !onMedia(event)) onNext();
-    };
-    useHotkey('ArrowLeft', goPrev);
-    useHotkey('ArrowUp', goPrev);
-    useHotkey('ArrowRight', goNext);
-    useHotkey('ArrowDown', goNext);
+    const goPrev = (event: KeyboardEvent) => page(event, hasPrev, onPrev);
+    const goNext = (event: KeyboardEvent) => page(event, hasNext, onNext);
+    useHotkeys(
+        [
+            { hotkey: 'ArrowLeft', callback: goPrev },
+            { hotkey: 'ArrowUp', callback: goPrev },
+            { hotkey: 'ArrowRight', callback: goNext },
+            { hotkey: 'ArrowDown', callback: goNext },
+        ],
+        { preventDefault: false },
+    );
 
     const returnFocus = useFocusReturn(contentRef);
     const grouped = hasPrev || hasNext;

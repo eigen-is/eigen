@@ -23,14 +23,18 @@ import {
     tileLane,
 } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
+import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { carriedLines } from '../modules/carry';
 import { scalarText } from '../modules/cell';
+import { cardLink } from '../modules/hyperlink';
 import { editorSelectionStyle, formatEditorSelection, runStyleOf } from '../modules/inline-string';
+import { selectedRanges } from '../modules/selection';
 import type { CellTextParts } from '../modules/text';
 import { hasPartMC } from '../modules/validation';
 import { textPartsAt } from '../render/cell-text';
 import type { Apply } from '../session';
+import type { LinkCardProps } from '../types';
 import { rowFit } from './typing';
 
 export type MergeType = 'merge-all' | 'merge-horizontal' | 'merge-vertical' | 'merge-cancel';
@@ -56,7 +60,7 @@ export function formatCells(ctx: Context, apply: Apply, look: CellAttrs): void {
         formatEditorSelection(input, sheet.look(row, column), pick(runStyleOf(look), runKeys));
         return;
     }
-    const ranges = landed(sheet, selected(ctx));
+    const ranges = landed(sheet, selectedRanges(ctx));
     if (ranges.length === 0) return;
     const set = omitBy(look, (value) => value === undefined);
     const clear = keys.filter((key) => look[key] === undefined);
@@ -74,7 +78,7 @@ export function toggleLook(ctx: Context, apply: Apply, key: 'bl' | 'it' | 'un' |
     const on =
         input && editsText(ctx, input)
             ? editorSelectionStyle(input, sheet.look(row, column))?.[key] === 1
-            : landed(sheet, selected(ctx)).every((rect) =>
+            : landed(sheet, selectedRanges(ctx)).every((rect) =>
                   [...sheet.lookSpans(rect)].every(({ look }) => look[key] === 1),
               );
     const look: CellAttrs = {};
@@ -96,7 +100,7 @@ export function drawBorders(ctx: Context, apply: Apply, type: BorderType, side: 
     if (!sheet || !ctx.allowEdit) return;
     const sides = new Map<BorderKey, Rect[]>();
     const facing = new Map<BorderKey, Rect[]>();
-    for (const range of selected(ctx)) {
+    for (const range of selectedRanges(ctx)) {
         for (const [key, rect] of borderLayout(type, range)) {
             listed(sides, key).push(rect);
             if (key === 'bdd') continue;
@@ -138,7 +142,7 @@ export function paintFormat(ctx: Context, apply: Apply): void {
     const { painterSource } = ctx;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const source = painterSource && ctx.book.sheet(painterSource.sheetId);
-    const last = selected(ctx).at(-1);
+    const last = selectedRanges(ctx).at(-1);
     if (!sheet || !painterSource || !source || !last || !ctx.allowEdit) return;
     const lines = carriedLines(ctx, source.id, [painterSource.range]);
     if (!lines || lines.rows.length === 0) return;
@@ -211,7 +215,7 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     }
     const formats: FormatOp[] = [];
     const ops: Op[] = [];
-    const finder = sheetFinder(ctx.book.sheets().map(({ id, fields }) => ({ id, name: fields.name })));
+    const finder = sheetFinder(sheetNames(ctx.book));
     for (const [top, left, bottom, right] of ranges) {
         const blocks: Rect[] = [];
         if (type === 'merge-all') blocks.push([top, left, bottom, right]);
@@ -255,22 +259,22 @@ export function mergeCells(ctx: Context, apply: Apply, type: MergeType): void {
     if (ops.length > 0) apply([...formats, ...ops]);
 }
 
-// Saves the link of a cell, blue and underlined. Text that differs from what the cell holds replaces its value, its
-// formula and a rich cell's runs, as in Excel; the text the dialog showed, left as it was, keeps the cell.
+// Saves the link of a cell, blue and underlined, and nothing when `address` names no web page, sheet or range. Text
+// that differs from what the cell holds replaces its value, its formula and a rich cell's runs, as in Excel; the text
+// the dialog showed, left as it was, keeps the cell.
 export function saveLink(
     ctx: Context,
     apply: Apply,
-    target: { sheetId: string; r: number; c: number },
+    target: Pick<LinkCardProps, 'sheetId' | 'r' | 'c' | 'originAddress' | 'originLink'>,
     text: string,
     type: CellLinkType,
     address: string,
 ): void {
     const sheet = ctx.book.sheet(target.sheetId);
-    const trimmed = type === 'webpage' ? address.trim() : address;
-    if (!sheet || !ctx.allowEdit || !trimmed) return;
+    const link = cardLink(ctx.book, target, type, address);
+    if (!sheet || !ctx.allowEdit || !link) return;
     const { r, c } = target;
-    const link = { type, address: trimmed };
-    const shown = text || trimmed;
+    const shown = text || address.trim();
     const look = { fc: LINK_COLOR, un: 1 } as const;
     const retyped = shown !== scalarText(sheet, r, c);
     const ops: Op[] = [
@@ -292,16 +296,6 @@ export function removeLink(ctx: Context, apply: Apply, target: { sheetId: string
 // While the cell editor is open on text, and not on a formula, a text style goes to the characters it selects.
 function editsText(ctx: Context, input: HTMLDivElement): boolean {
     return ctx.editingCellPosition.length > 0 && !input.innerText.startsWith('=');
-}
-
-// The selected ranges, a whole row or column to the grid's end, as Excel formats one.
-function selected(ctx: Context): Rect[] {
-    return (ctx.selections ?? []).map(({ row, column, row_select, column_select }) => [
-        row[0],
-        column[0],
-        column_select ? GRID_ROWS - 1 : row[1],
-        row_select ? GRID_COLUMNS - 1 : column[1],
-    ]);
 }
 
 // The cells of the rectangles a format writes: each cell once, and none on a row the filter leaves out.

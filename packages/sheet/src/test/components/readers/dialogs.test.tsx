@@ -1,18 +1,17 @@
-// The dialogs read the book they open over: Custom sort names columns by the header row's text, Data validation opens
-// on the focus cell's rule, Row height on the rows' shared size, the link dialog lists the book's sheets in tab order,
+// The dialogs read the book they open over: Custom sort names columns by the header row's text, Row height on the rows' shared size, the link dialog lists the book's sheets in tab order,
 // Split text asks before it overwrites a value, the custom formats open on the anchor cell's format and value, a list
 // ticks the values the cell holds, and the filter menu opens on the column's saved condition and offers no color to
 // filter by until a rule's colors are worked out, then offers them while it is open.
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { listRule } from '../../state/factories/validations';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { CustomSort } = await import('../../../components/CustomSort');
-const { DataValidation } = await import('../../../components/DataValidation');
 const { DropdownList } = await import('../../../components/DataValidation/DropdownList');
 const { ResizeDialog } = await import('../../../components/ResizeDialog');
 const { LinkEditDialog } = await import('../../../components/LinkEditCard/LinkEditDialog');
@@ -30,7 +29,7 @@ type ReactNode = import('react').ReactNode;
 
 const A1_B3 = { row: [0, 2], column: [0, 1], row_focus: 0, column_focus: 0 };
 const B3 = { row: [2, 2], column: [1, 1], row_focus: 2, column_focus: 1 };
-const LIST = { type: 'dropdown', type2: 'true', value1: 'Red,Green,Blue', value2: '' };
+const LIST = listRule(['Red', 'Green', 'Blue'], true);
 
 const open = (dialog: ReactNode, spec: SheetSpec, params: Partial<Context> = {}, grid?: () => ReactNode) =>
     renderSheetDialog((d) => d.showDialog(dialog), { ...bookParams(workbookOf(spec)), ...params }, grid);
@@ -59,16 +58,6 @@ test('Custom sort names a column by its value where the format shows none', asyn
     );
     await tickHeaderRow();
     expect(sortBy()).toBe('7');
-});
-
-test("Data validation opens on the focus cell's rule", async () => {
-    const dialog = await open(
-        createElement(DataValidation),
-        { records: { validation: { 's1/v': { ranges: [[0, 1, 9, 1]], order: 'a0', rule: LIST } } } },
-        { selections: [B3] },
-    );
-    expect(dialog.field('Cell range').value).toBe('B3');
-    expect(dialog.field('Options').value).toBe('Red,Green,Blue');
 });
 
 test("Row height opens on the selected rows' shared size", async () => {
@@ -214,7 +203,7 @@ test('the filter by color says the colors are still being worked out, and offers
                 r: {
                     type: 'default',
                     order: 'a0',
-                    format: { textColor: null, cellColor: '#ff0000' },
+                    look: { bg: '#ff0000' },
                     conditionName: 'formula',
                     conditionValue: ['=RC>0'],
                     ranges: [[0, 2, 4999, 2]],

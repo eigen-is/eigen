@@ -6,9 +6,7 @@ import { FUNCTIONS } from '@workspace/formula';
 import {
     intersect,
     MOST_TEXT,
-    parseA1,
     parseXlsx,
-    printA1,
     resolveTables,
     sheetNameKey,
     storedKey,
@@ -101,19 +99,12 @@ export function readXlsx(
             read.map(({ name }) => name),
             options.reserved,
         );
-        // The file's formulas and charts name a sheet as the file writes it, the first of two alike, so a repaired
-        // sheet is found by its old name. A stored key names a sheet by its id, and a list or a link by its name.
+        // The file's formulas, charts, lists and links name a sheet as the file writes it, the first of two alike, so
+        // a repaired sheet is found by its old name, and each stores the sheet's id.
         const byKey = new Map<string, { id: string }>();
         for (const [index, { name }] of read.entries())
             if (!byKey.has(sheetNameKey(name))) byKey.set(sheetNameKey(name), { id: ids[index] });
         const findWritten = (name: string) => byKey.get(sheetNameKey(name));
-        const nameOf = new Map(ids.map((id, index) => [id, names[index]]));
-        const repaired = read.some(({ name }, index) => name !== names[index]);
-        const rename = (typed: string) => {
-            if (!repaired) return typed;
-            const tree = parseA1(typed, 0, 0, findWritten);
-            return 'reason' in tree ? typed : printA1(tree, 0, 0, (id) => nameOf.get(id));
-        };
         // A damaged rels part costs the sheet's external links and tables, not the workbook.
         const relsOf = read.map(({ path }) => optional(() => book.pkg.relationships(path)) ?? new Map());
         const findTable = tableFinder(
@@ -147,13 +138,18 @@ export function readXlsx(
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
             const rels = relsOf[index];
-            const worksheet = readWorksheet(rest, { digitWidth, google, normalSize, rels, palette, looks, charge });
-            for (const [key, link] of repaired ? worksheet.links : []) {
-                const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
-                if (target) worksheet.links.set(key, { ...link, address: nameOf.get(target.id) ?? link.address });
-                else if (link.type === 'cellrange')
-                    worksheet.links.set(key, { ...link, address: rename(`=${link.address}`).slice(1) });
-            }
+            const worksheet = readWorksheet(rest, {
+                id,
+                findSheet: findWritten,
+                lost: losses.lost,
+                digitWidth,
+                google,
+                normalSize,
+                rels,
+                palette,
+                looks,
+                charge,
+            });
             const grid = readGrid(children, {
                 looks,
                 columns: worksheet.looks,
@@ -189,10 +185,9 @@ export function readXlsx(
                         charge,
                         chargeElements: reads.elements.charge,
                         lost: losses.lost,
+                        findSheet: findWritten,
                         formula: (formula) =>
-                            formula.length > MAX_FORMULA_LENGTH
-                                ? undefined
-                                : rename(`=${inline(formula, written)}`).slice(1),
+                            formula.length > MAX_FORMULA_LENGTH ? undefined : inline(formula, written),
                         key: (formula, row, column) => keyOf(formula, row, column, false),
                     }),
                 },

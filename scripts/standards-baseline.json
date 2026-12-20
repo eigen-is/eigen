@@ -11,8 +11,7 @@
     "apps/index/src/content/manifest.ts": 1,
     "packages/lib/src/core/deep-merge.ts": 1,
     "packages/lib/src/core/search/pagefind.ts": 1,
-    "packages/ui/src/components/collab/use-awareness-peers.ts": 1,
-    "packages/ui/src/components/search/prosemirror-search-highlight.ts": 1
+    "packages/ui/src/components/collab/use-awareness-peers.ts": 1
   },
   "non-null-assertions": {
     "apps/api/src/lib/calendar/calendar.ts": 2,

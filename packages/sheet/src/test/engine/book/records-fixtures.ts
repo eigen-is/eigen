@@ -124,7 +124,7 @@ export function formulaRule(ranges: Records['conditionalFormat']['ranges'], key:
         ranges,
         order: 'a0',
         conditionValue: [key],
-        format: { cellColor: '#ff0000' },
+        look: { bg: '#ff0000' },
     };
 }
 
@@ -134,7 +134,7 @@ export function keyOfRule(rule: Records['conditionalFormat'] | undefined): unkno
 
 export function chartOf(data: Omit<RangeChartData, 'source'>): ChartRecord {
     const spec: ChartSpec = {
-        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+        ...sampleChartSpec('column'),
         data: { source: 'range', ...data },
     };
     return { index: 'a0', x: 10, y: 20, width: 400, height: 300, ...newChartSpecParts(spec) };

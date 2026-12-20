@@ -93,8 +93,6 @@ export function DocSearchProvider({
     const [preserveCase, setPreserveCase] = useState(false);
     const [replacedCount, setReplacedCount] = useState<number | null>(null);
     const canReplace = controller.canReplace ?? false;
-    // ⇧⌘H opens replace, as in Google Docs, since ⌘H hides the app on macOS; Ctrl+H does too elsewhere.
-    const isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac');
 
     const inputRef = useRef<HTMLInputElement>(null);
     const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -311,57 +309,16 @@ export function DocSearchProvider({
 
     // The keys listen on the document; behind an open dialog the bar would open unseen.
     const dialogOpen = useDialogOpen();
-    useHotkey(
-        FIND_HOTKEY,
-        (e) => {
-            e.preventDefault();
-            openBar(true);
-        },
-        { enabled: !dialogOpen },
-    );
-    useHotkey(
-        FIND_REPLACE_HOTKEY,
-        (e) => {
-            e.preventDefault();
-            openReplace();
-        },
-        { enabled: !dialogOpen },
-    );
-    useHotkey(
-        'Mod+H',
-        (e) => {
-            e.preventDefault();
-            openReplace();
-        },
-        { enabled: !isMac && !dialogOpen },
-    );
-    useHotkey(
-        'Mod+G',
-        (e) => {
-            e.preventDefault();
-            findStep(1);
-        },
-        { enabled: (open || query !== '') && !dialogOpen },
-    );
-    useHotkey(
-        'Mod+Shift+G',
-        (e) => {
-            e.preventDefault();
-            findStep(-1);
-        },
-        { enabled: (open || query !== '') && !dialogOpen },
-    );
+    useHotkey(FIND_HOTKEY, () => openBar(true), { enabled: !dialogOpen });
+    // As in Google Docs, Ctrl+H opens replace too, but not on a Mac, where ⌘H hides the app.
+    useHotkey({ default: FIND_REPLACE_HOTKEY, alternates: [{ default: 'Mod+H', mac: null }] }, openReplace, {
+        enabled: !dialogOpen,
+    });
+    useHotkey('Mod+G', () => findStep(1), { enabled: (open || query !== '') && !dialogOpen });
+    useHotkey('Mod+Shift+G', () => findStep(-1), { enabled: (open || query !== '') && !dialogOpen });
     // The hotkeys library fires Escape in a field too. The bar's field closes the bar on Escape as well, so a surface
     // with layers of Escape can gate this one and still close the bar from its field.
-    useHotkey(
-        'Escape',
-        (e) => {
-            if (!open) return;
-            e.preventDefault();
-            close();
-        },
-        { enabled: open && !dialogOpen },
-    );
+    useHotkey('Escape', close, { enabled: open && !dialogOpen });
 
     const onQueryChange = useCallback(
         (q: string) => {

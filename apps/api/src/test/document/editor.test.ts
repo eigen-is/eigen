@@ -6,7 +6,9 @@ import { MAX_INLINE_EDIT_SIZE } from '../../lib/drive/inline-edit';
 import { getHome } from '../../lib/home';
 import { overwriteFile } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, capUserDrive, driveGet, drivePut, driveUpload, getTestContext } from '../setup';
+import { assertJson, authedRequest, capUserDrive, driveGet, drivePut, driveUpload, getTestContext } from '../setup';
+
+const BOM = String.fromCharCode(0xfeff);
 
 describe('Editor', () => {
     let ctx: TestContext;
@@ -25,12 +27,20 @@ describe('Editor', () => {
         return driveUpload<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, rootId, file);
     }
 
-    async function editorGet(pathId: string): Promise<{ status: number; data: FileEditorContent }> {
+    async function editorGet(pathId: string): Promise<FileEditorContent> {
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
             `/editor/${ctx.alice.user.id}/${mountId}/${pathId}/content`,
         );
-        return { status: res.status, data: await res.json() };
+        return assertJson<FileEditorContent>(res);
+    }
+
+    async function download(pathId: string): Promise<string> {
+        const res = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/download`,
+        );
+        return Buffer.from(await res.arrayBuffer()).toString('hex');
     }
 
     async function editorPut(
@@ -43,46 +53,33 @@ describe('Editor', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         });
-        // Error responses (413/507) return a plain-text ApiError message, not JSON — tolerate that.
+        // A 413 or a 507 answers a plain-text message, not JSON.
         return { status: res.status, data: await res.json().catch(() => null) };
     }
 
     describe('GET content', () => {
-        test('returns markdown editMode for .md files', async () => {
-            const uploaded = await uploadTextFile('test.md', '# Hello\n\nWorld', 'text/markdown');
-            const { status, data } = await editorGet(uploaded.id);
-            expect(status).toBe(200);
-            expect(data.editMode).toBe('markdown');
-            expect(data.content).toBe('# Hello\n\nWorld');
-            expect(data.frontmatter).toBeNull();
-        });
-
-        test('extracts frontmatter from markdown', async () => {
-            const content = '---\ntitle: Test\nauthor: Alice\n---\n# Hello';
-            const uploaded = await uploadTextFile('frontmatter.md', content, 'text/markdown');
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe('markdown');
-            expect(data.frontmatter).toBe('title: Test\nauthor: Alice');
-            expect(data.content).toBe('# Hello');
-        });
-
+        // The editor gets the whole text: a .md keeps its frontmatter, a loose file under an Eigen mime opens by name.
         test.each([
-            { ext: 'json', mimeType: 'application/json', content: '{"key": "value"}', editMode: 'code' },
-            { ext: 'ts', mimeType: 'text/typescript', content: 'const x: number = 1;', editMode: 'code' },
-            { ext: 'sh', mimeType: 'text/x-shellscript', content: '#!/bin/bash\necho hello', editMode: 'code' },
-            { ext: 'txt', mimeType: 'text/plain', content: 'Some notes', editMode: 'plaintext' },
-        ])('returns $editMode editMode for .$ext files', async ({ ext, mimeType, content, editMode }) => {
-            const uploaded = await uploadTextFile(`file.${ext}`, content, mimeType);
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe(editMode);
-            expect(data.content).toBe(content);
+            { name: 'notes.md', mimeType: 'text/markdown', content: '---\ntitle: Test\r\n---\n# Hello\r\n\n* one' },
+            { name: 'loose.md', mimeType: DRIVE_MIME_DOC, content: '---\ntitle: Loose\n---\n# Body' },
+            { name: 'file.json', mimeType: 'application/json', content: '{"key": "value"}' },
+            { name: 'file.ts', mimeType: 'text/typescript', content: 'const x: number = 1;' },
+            { name: 'file.sh', mimeType: 'text/x-shellscript', content: '#!/bin/bash\necho hello' },
+            { name: 'file.txt', mimeType: 'text/plain', content: 'Some notes' },
+            { name: 'bom.txt', mimeType: 'text/plain', content: `${BOM}first line\r\nsecond line\r\n` },
+        ])('reads $name whole', async ({ name, mimeType, content }) => {
+            const uploaded = await uploadTextFile(name, content, mimeType);
+            expect((await editorGet(uploaded.id)).content).toBe(content);
         });
 
-        test('a loose file under an Eigen mime edits by its name, frontmatter split off', async () => {
-            const uploaded = await uploadTextFile('loose.md', '---\ntitle: Loose\n---\n# Body', DRIVE_MIME_DOC);
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe('markdown');
-            expect(data.frontmatter).toBe('title: Loose');
+        test("a user the file isn't shared with is refused with 403", async () => {
+            const uploaded = await uploadTextFile('private.txt', 'private notes');
+            const res = await authedRequest(
+                ctx.charlie.user.sessionToken,
+                `/editor/${ctx.alice.user.id}/${mountId}/${uploaded.id}/content`,
+            );
+            expect(res.status).toBe(403);
+            expect(await res.text()).not.toContain('private notes');
         });
 
         test('returns 400 for unsupported file types', async () => {
@@ -110,44 +107,38 @@ describe('Editor', () => {
     describe('PUT content', () => {
         test('saves content when the etag matches, and answers the new one', async () => {
             const uploaded = await uploadTextFile('editable.txt', 'original');
-            const { data: initial } = await editorGet(uploaded.id);
+            const initial = await editorGet(uploaded.id);
 
             const { status, data } = await editorPut(uploaded.id, { content: 'modified', expectedEtag: initial.etag });
             expect(status).toBe(200);
             if (data?.conflict !== false) throw new Error('expected a saved result');
 
-            const { data: reloaded } = await editorGet(uploaded.id);
+            const reloaded = await editorGet(uploaded.id);
             expect(reloaded.content).toBe('modified');
             expect(data.etag).toBe(reloaded.etag);
         });
 
-        // updatedAt has second precision, so a check on it let the second save of a second through.
         test('of two saves from one etag within one second, the second is a conflict', async () => {
             const uploaded = await uploadTextFile('conflict.txt', 'original');
-            const { data: initial } = await editorGet(uploaded.id);
+            const initial = await editorGet(uploaded.id);
 
             const { data: saved } = await editorPut(uploaded.id, { content: 'version2', expectedEtag: initial.etag });
             expect(saved?.conflict).toBe(false);
             const { data } = await editorPut(uploaded.id, { content: 'version3', expectedEtag: initial.etag });
 
             if (data?.conflict !== true) throw new Error('expected a conflict');
-            const { data: reloaded } = await editorGet(uploaded.id);
+            const reloaded = await editorGet(uploaded.id);
             expect(reloaded.content).toBe('version2');
             expect(data.currentEtag).toBe(reloaded.etag);
         });
 
-        // A tab opened before the editor sent an etag still sends the updatedAt it loaded. It gets the
-        // conflict dialog, whose Download and Overwrite keep its edits.
-        test('a save from a tab that sends updatedAt is a conflict', async () => {
+        test('a save without an etag is a conflict', async () => {
             const uploaded = await uploadTextFile('no-etag.txt', 'original');
 
-            const { status, data } = await editorPut(uploaded.id, {
-                content: 'unguarded',
-                expectedUpdatedAt: uploaded.updatedAt,
-            });
+            const { status, data } = await editorPut(uploaded.id, { content: 'unguarded' });
             expect(status).toBe(200);
             expect(data?.conflict).toBe(true);
-            expect((await editorGet(uploaded.id)).data.content).toBe('original');
+            expect((await editorGet(uploaded.id)).content).toBe('original');
         });
 
         // expectedEtag is one etag, not an If-Match value, so `*` doesn't act as force, nor a list with
@@ -157,12 +148,12 @@ describe('Editor', () => {
             ['a list', (etag: string) => `"stale", ${etag}`],
         ])('a save with expectedEtag %s is refused', async (_, ifMatchValue) => {
             const uploaded = await uploadTextFile('wildcard-etag.txt', 'original');
-            const { data: initial } = await editorGet(uploaded.id);
+            const initial = await editorGet(uploaded.id);
 
             const expectedEtag = ifMatchValue(initial.etag);
             const { status } = await editorPut(uploaded.id, { content: 'unguarded', expectedEtag });
             expect(status).toBe(422);
-            expect((await editorGet(uploaded.id)).data.content).toBe('original');
+            expect((await editorGet(uploaded.id)).content).toBe('original');
         });
 
         // Another writer, such as a WebDAV PUT without If-Match, lands after the save lets go of the
@@ -170,7 +161,7 @@ describe('Editor', () => {
         // conflict and doesn't overwrite the other change.
         test("a save answers its own write's etag, not that of a write landing right after it", async () => {
             const uploaded = await uploadTextFile('own-etag.txt', 'original');
-            const { data: initial } = await editorGet(uploaded.id);
+            const initial = await editorGet(uploaded.id);
             const { mount } = await (await getHome(ctx.alice.user.id)).drive.resolveFile(mountId, uploaded.id);
             const writeFileFromTemp = mount.writeFileFromTemp.bind(mount);
             const write = spyOn(mount, 'writeFileFromTemp').mockImplementationOnce(async (...args) => {
@@ -191,12 +182,12 @@ describe('Editor', () => {
                 expectedEtag: saved.data.etag,
             });
             expect(next?.conflict).toBe(true);
-            expect((await editorGet(uploaded.id)).data.content).toBe('theirs');
+            expect((await editorGet(uploaded.id)).content).toBe('theirs');
         });
 
         test('of two saves from one etag, the one that writes second is a conflict', async () => {
             const uploaded = await uploadTextFile('race.txt', 'original');
-            const { data: initial } = await editorGet(uploaded.id);
+            const initial = await editorGet(uploaded.id);
 
             // Hold the file's lock until both saves have passed every check before it and wait on it.
             const { mount } = await (await getHome(ctx.alice.user.id)).drive.resolveFile(mountId, uploaded.id);
@@ -231,7 +222,7 @@ describe('Editor', () => {
             expect(saved).toHaveLength(1);
             expect(conflicts).toHaveLength(1);
 
-            const { data: reloaded } = await editorGet(uploaded.id);
+            const reloaded = await editorGet(uploaded.id);
             expect(reloaded.content).toBe(results.indexOf(saved[0]) === 0 ? 'first' : 'second');
             if (conflicts[0].data?.conflict !== true) throw new Error('expected a conflict');
             expect(conflicts[0].data.currentEtag).toBe(reloaded.etag);
@@ -239,7 +230,7 @@ describe('Editor', () => {
 
         test('force save ignores a stale etag', async () => {
             const uploaded = await uploadTextFile('force.txt', 'original');
-            const { data: initial } = await editorGet(uploaded.id);
+            const initial = await editorGet(uploaded.id);
             await editorPut(uploaded.id, { content: 'version2', expectedEtag: initial.etag });
 
             const { data } = await editorPut(uploaded.id, {
@@ -249,29 +240,30 @@ describe('Editor', () => {
             });
             expect(data?.conflict).toBe(false);
 
-            const { data: reloaded } = await editorGet(uploaded.id);
+            const reloaded = await editorGet(uploaded.id);
             expect(reloaded.content).toBe('forced');
         });
 
-        test('reattaches frontmatter for markdown', async () => {
-            const content = '---\ntitle: Test\n---\n# Hello';
-            const uploaded = await uploadTextFile('fm-save.md', content, 'text/markdown');
-            const { data: initial } = await editorGet(uploaded.id);
+        // Frontmatter, a byte order mark and CRLF line endings are the file's own, so a save keeps them.
+        test.each([
+            {
+                name: 'fm-save.md',
+                mimeType: 'text/markdown',
+                content: '---\r\ntitle: Changed\r\n---\r\n* one\r\n+ two\r\n\n\n',
+            },
+            { name: 'bom-save.txt', mimeType: 'text/plain', content: `${BOM}first line\r\nsecond line\r\n` },
+        ])('a save of $name writes its content byte for byte', async ({ name, mimeType, content }) => {
+            const uploaded = await uploadTextFile(name, 'seed', mimeType);
+            const initial = await editorGet(uploaded.id);
 
-            await editorPut(uploaded.id, {
-                content: '# Updated',
-                frontmatter: 'title: Test',
-                expectedEtag: initial.etag,
-            });
-
-            const { data: reloaded } = await editorGet(uploaded.id);
-            expect(reloaded.frontmatter).toBe('title: Test');
-            expect(reloaded.content).toBe('# Updated');
+            const { data } = await editorPut(uploaded.id, { content, expectedEtag: initial.etag });
+            expect(data?.conflict).toBe(false);
+            expect(await download(uploaded.id)).toBe(Buffer.from(content).toString('hex'));
         });
 
         test('rejects a save larger than the inline-edit cap with 413', async () => {
             const uploaded = await uploadTextFile('too-big.txt', 'seed');
-            const { data: initial } = await editorGet(uploaded.id);
+            const initial = await editorGet(uploaded.id);
             const { status } = await editorPut(uploaded.id, {
                 content: 'x'.repeat(MAX_INLINE_EDIT_SIZE + 1),
                 expectedEtag: initial.etag,
@@ -295,7 +287,7 @@ describe('Editor', () => {
 
         test('rejects a save that would exceed the mount quota with 507', async () => {
             const editable = await uploadTextFile('quota-edit.txt', 'seed');
-            const { data: initial } = await editorGet(editable.id);
+            const initial = await editorGet(editable.id);
             await withFullMount(async () => {
                 const { status } = await editorPut(editable.id, { content: tooBig, expectedEtag: initial.etag });
                 expect(status).toBe(507);
@@ -307,7 +299,7 @@ describe('Editor', () => {
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${shared.id}/acl`, {
                 add: [{ id: ctx.bob.user.email, read: true, write: false }],
             });
-            const { data: initial } = await editorGet(shared.id);
+            const initial = await editorGet(shared.id);
             await withFullMount(async () => {
                 const { status } = await editorPut(
                     shared.id,
@@ -320,7 +312,7 @@ describe('Editor', () => {
 
         test('a stale save on a full mount is a conflict', async () => {
             const editable = await uploadTextFile('quota-stale.txt', 'seed');
-            const { data: initial } = await editorGet(editable.id);
+            const initial = await editorGet(editable.id);
             await editorPut(editable.id, { content: 'changed', expectedEtag: initial.etag });
             await withFullMount(async () => {
                 const { status, data } = await editorPut(editable.id, { content: tooBig, expectedEtag: initial.etag });

@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { getBytesTextPreviewMode, getTextPreviewMode, isSearchableTextFile } from '../../constants/preview';
+import type { TextPreviewMode } from '../../constants/preview';
+import {
+    getBytesTextPreviewMode,
+    getTextPreviewMode,
+    isInlineEditable,
+    isSearchableTextFile,
+} from '../../constants/preview';
 
 describe('isSearchableTextFile', () => {
     test('plaintext + markdown + code are searchable', () => {
@@ -16,6 +22,7 @@ describe('isSearchableTextFile', () => {
         expect(isSearchableTextFile('application/eigendoc', 'doc.eigendoc')).toBe(false);
         expect(isSearchableTextFile('application/eigensheets', 's.eigensheets')).toBe(false);
         expect(isSearchableTextFile('application/eigenvector', 'plan.eigenvector')).toBe(false);
+        expect(isSearchableTextFile('application/eigenstickies', 'plan.eigenstickies')).toBe(false);
     });
     test('binary is not searchable', () => {
         expect(isSearchableTextFile('image/png', 'photo.png')).toBe(false);
@@ -35,8 +42,27 @@ describe('isSearchableTextFile', () => {
 });
 
 describe('getTextPreviewMode', () => {
+    test.each<[string, string, TextPreviewMode | null]>([
+        ['application/eigendoc', 'x', 'eigendoc'],
+        ['application/eigenslides', 'x', 'eigenslides'],
+        ['application/eigensheets', 'x', 'eigensheets'],
+        ['text/markdown', 'a.md', 'markdown'],
+        ['', 'a.md', 'markdown'],
+        ['text/plain', 'a.txt', 'plaintext'],
+        ['', 'a.txt', 'plaintext'],
+        ['', 'app.ts', 'code'],
+        ['', 'data.csv', 'code'],
+        ['', 'query.graphql', 'code'],
+        ['text/x-anything', 'unknown.xyz', 'code'],
+        ['image/png', 'photo.png', null],
+    ])('"%s" named %s previews as %s', (mimeType, name, mode) => {
+        expect(getTextPreviewMode(mimeType, name)).toBe(mode);
+    });
     test('a vector drawing is a text preview — its body is the compositor page', () => {
         expect(getTextPreviewMode('application/eigenvector', 'plan.eigenvector')).toBe('eigenvector');
+    });
+    test('a board is a text preview — its body is the columns and their cards', () => {
+        expect(getTextPreviewMode('application/eigenstickies', 'plan.eigenstickies')).toBe('eigenstickies');
     });
     test('a vCard has no text preview — the drive hero would render its base64 photo wall', () => {
         expect(getTextPreviewMode('text/vcard', 'team.vcf')).toBeNull();
@@ -52,6 +78,7 @@ describe('getBytesTextPreviewMode', () => {
         expect(getBytesTextPreviewMode('application/eigendoc', 'spoof.txt')).toBe('plaintext');
         expect(getBytesTextPreviewMode('application/eigensheets', 'spoof.md')).toBe('markdown');
         expect(getBytesTextPreviewMode('application/eigenvector', 'plan.eigenvector')).toBeNull();
+        expect(getBytesTextPreviewMode('application/eigenstickies', 'plan.eigenstickies')).toBeNull();
     });
     test('everything else matches getTextPreviewMode', () => {
         expect(getBytesTextPreviewMode('text/plain', 'notes.txt')).toBe('plaintext');
@@ -72,5 +99,21 @@ describe('getBytesTextPreviewMode', () => {
         expect(getBytesTextPreviewMode('text/calendar; method=REQUEST', 'invite.ics')).toBeNull();
         expect(getBytesTextPreviewMode('application/octet-stream', 'festival.ics')).toBeNull();
         expect(getTextPreviewMode('text/calendar', 'festival.ics')).toBeNull();
+    });
+});
+
+describe('isInlineEditable', () => {
+    test('a file with a text preview from its bytes, by mime or by name', () => {
+        expect(isInlineEditable('text/x-makefile', 'Makefile')).toBe(true);
+        expect(isInlineEditable('text/tab-separated-values', 'table.tsv')).toBe(true);
+        expect(isInlineEditable('application/octet-stream', 'script.ts')).toBe(true);
+        expect(isInlineEditable('', 'readme.md')).toBe(true);
+    });
+    test('not a binary, an Eigen document, or a contact, calendar or message stored as text', () => {
+        expect(isInlineEditable('image/png', 'photo.png')).toBe(false);
+        expect(isInlineEditable('application/eigenvector', 'plan.eigenvector')).toBe(false);
+        expect(isInlineEditable('text/plain', 'team.vcf')).toBe(false);
+        expect(isInlineEditable('text/plain', 'festival.ics')).toBe(false);
+        expect(isInlineEditable('text/plain', 'saved.eml')).toBe(false);
     });
 });

@@ -4,7 +4,7 @@
 // covers the board on a phone without remounting it, and shares its entry with a card it opens.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
-import { getIdArray } from '@workspace/lib/collab';
+import { getIdArray, readBoard } from '@workspace/lib/collab';
 import { DRIVE_MIME_STICKIES } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { drivePath } from '@workspace/ui/test/drive-path';
@@ -82,7 +82,7 @@ mock.module('@workspace/ui/components/search/doc-search-provider', () => ({
 mock.module('../../../components/stickies/hooks/use-board', () => ({
     useBoard: () => ({
         isSynced: useSyncExternalStore(subscribeSync, () => isSynced),
-        board: realBoard.readBoard(doc),
+        board: readBoard(doc),
         isAddColumnDialogOpen: false,
         setIsAddColumnDialogOpen: () => {},
         handleAddColumn: () => {},

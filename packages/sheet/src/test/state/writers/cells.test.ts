@@ -12,6 +12,7 @@ import type { GlobalCache } from '../../../state/types';
 import { autosum, clearCells, moveCells, replaceCells, splitText, toggleTickBox } from '../../../state/writers/cells';
 import { typeCell } from '../../../state/writers/typing';
 import { gridElements } from '../factories/grid-dom';
+import { tickBox } from '../factories/validations';
 import { writerGrid } from '../factories/writer-grid';
 
 installHappyDom();
@@ -124,14 +125,8 @@ describe('clearCells', () => {
 });
 
 describe('toggleTickBox', () => {
-    const rule = (value1: string, value2: string) => ({
-        validation: {
-            v: {
-                ranges: [[0, 0, 2, 0] as const],
-                order: 'a0',
-                rule: { type: 'checkbox', type2: '', value1, value2, prohibitInput: false, hintShow: false },
-            },
-        },
+    const rule = (checked: string, unchecked: string) => ({
+        validation: { v: { ranges: [[0, 0, 2, 0] as const], order: 'a0', rule: tickBox(checked, unchecked) } },
     });
 
     test("a box takes the rule's other value, and a cell its formula computes is no box to tick", () => {

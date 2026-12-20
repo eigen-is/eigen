@@ -5,6 +5,7 @@ import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { listRule } from '../../state/factories/validations';
 import type { Book } from './book-fixtures';
 import { linesOp, moveOp } from './book-fixtures';
 import { contentOfModel, modelAfter, modelOf } from './model';
@@ -25,7 +26,7 @@ type Case = {
 };
 
 const FILTER = { rect: [2, 0, 20, 4] } as const;
-const RULE = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+const RULE = listRule(['a', 'b']);
 
 function bookOf({ S, T }: Case['sheets']): Book {
     const sheet = (id: string, order: string, part: Part = {}): ListedSheet => {

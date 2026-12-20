@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { NAME, REF } from '@workspace/formula';
 import { MOST_TEXT } from '@workspace/formula/text';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import { isSheetName } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
@@ -557,11 +558,27 @@ describe('the reader', () => {
         expect(linksOf(sheet)).toEqual({
             '0_0': { type: 'webpage', address: 'https://example.com/a?b=1&c=2' },
             '0_1': { type: 'webpage', address: 'mailto:someone@example.com' },
-            '0_2': { type: 'cellrange', address: "'Second sheet'!B2" },
-            '0_3': { type: 'cellrange', address: 'Data!A1' },
-            '1_0': { type: 'sheet', address: 'Data' },
-            '1_1': { type: 'sheet', address: 'Second sheet' },
+            '0_2': { type: 'range', ref: { sheet: 'sheet-1', rect: [1, 1, 1, 1] } },
+            '0_3': { type: 'range', ref: { sheet: 'sheet-0', rect: [0, 0, 0, 0] } },
+            '1_0': { type: 'sheet', sheet: 'sheet-0' },
+            '1_1': { type: 'sheet', sheet: 'sheet-1' },
         });
+    });
+
+    test("a link to a sheet the workbook doesn't have leaves its cell plain text, counted", () => {
+        const { sheets, warnings } = importedBook(
+            xlsxFixture({
+                sheets: [
+                    {
+                        name: 'Data',
+                        data: '<row r="1"><c r="A1" t="inlineStr"><is><t>to Gone</t></is></c></row>',
+                        after: `<hyperlinks><hyperlink ref="A1" location="'Gone'!B2"/><hyperlink ref="B1" location="Gone"/></hyperlinks>`,
+                    },
+                ],
+            }),
+        );
+        expect(sheets[0].cells).toEqual([[0, 0, { v: 'to Gone' }]]);
+        expect(warnings).toEqual([{ code: 'links-dropped', count: 2 }]);
     });
 
     test('hidden sheets import hidden, and tab colors as the editor stores them', () => {
@@ -1083,19 +1100,30 @@ describe("the reader's rules", () => {
         expect(rules[0]).toEqual({
             type: 'default',
             ranges: [[0, 2, 9, 2]],
-            format: { textColor: null, cellColor: null },
+            look: {},
             conditionName: 'formula',
             conditionValue: ['=RC>0'],
         });
         expect(rules.slice(1, 4)).toEqual([
-            { type: 'dataBar', ranges: [[0, 2, 9, 2]], format: ['#638EC6'] },
+            { type: 'dataBar', ranges: [[0, 2, 9, 2]], color: '#638EC6' },
             {
                 type: 'colorGradation',
                 ranges: [[0, 2, 9, 2]],
-                format: ['#63BE7B', '#FFEB84', '#F8696B'],
+                stops: [
+                    { color: '#F8696B', at: 'min' },
+                    { color: '#FFEB84', at: { percentile: 50 } },
+                    { color: '#63BE7B', at: 'max' },
+                ],
             },
             // Accent 2, Darker 25%, which Excel's swatch rounds to #C65911.
-            { type: 'colorGradation', ranges: [[0, 2, 9, 2]], format: ['#C55A11', '#F8696B'] },
+            {
+                type: 'colorGradation',
+                ranges: [[0, 2, 9, 2]],
+                stops: [
+                    { color: '#F8696B', at: 'min' },
+                    { color: '#C55A11', at: 'max' },
+                ],
+            },
         ]);
         expect(rules[10]).toMatchObject({
             ranges: [
@@ -1103,11 +1131,11 @@ describe("the reader's rules", () => {
                 [1, 3, 3, 3],
                 [6, 0, 7, 0],
             ],
-            format: { textColor: '#000000', cellColor: null },
+            look: { fc: '#000000' },
             conditionValue: ['=LEN(TRIM(RC))=0'],
         });
         expect(rules[8]).toMatchObject({
-            format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
+            look: { fc: '#9C0006', bg: '#FFC7CE' },
             conditionValue: ['20'],
         });
         expect(plain.records.conditionalFormat).toBeUndefined();
@@ -1142,38 +1170,40 @@ describe("the reader's rules", () => {
                 ],
             }),
         );
-        const plainRule = { value2: '', prohibitInput: false, hintShow: false, hintValue: '' };
         const at = (key: string) => {
             const [r, c] = key.split('_').map(Number);
             return rulesByCellAt(sheet, r, c);
         };
-        const expected = {
+        const listOf = (...texts: string[]): DataValidationRule => ({
+            type: 'list',
+            options: texts.map((text) => ({ text })),
+        });
+        const expected: Record<string, DataValidationRule> = {
             // The later rule wins a cell two name.
-            '0_4': { type: 'dropdown', value1: 'wide' },
-            '1_4': { type: 'dropdown', value1: 'Yes,No' },
+            '0_4': listOf('wide'),
+            '1_4': listOf('Yes', 'No'),
             '1_1': {
-                type: 'dropdown',
-                value1: '$D$1:$D$10',
-                prohibitInput: true,
-                hintShow: true,
-                hintValue: 'Pick one',
+                type: 'list',
+                source: { sheet: 'sheet-0', rect: [0, 3, 9, 3] },
+                reject: 1,
+                help: 'Pick one',
             },
-            '2_0': { type: 'dropdown', value1: "'Second sheet'!$A$1:$A$4" },
-            '4_1': { ...plainRule, type: 'number_integer', type2: 'between', value1: '1', value2: '10' },
-            '2_2': { ...plainRule, type: 'number', type2: 'moreThanThe', value1: '2.5' },
-            '3_2': { ...plainRule, type: 'text_length', type2: 'lessThanOrEqualTo', value1: '5' },
-            '4_2': { ...plainRule, type: 'date', type2: 'between', value1: '2024-01-01', value2: '2024-12-31' },
-            '5_2': { ...plainRule, type: 'date', type2: 'noEarlierThan', value1: '2024-06-15' },
-            '2_7': { type: 'dropdown', value1: 'tall' },
+            '2_0': { type: 'list', source: { sheet: 'sheet-1', rect: [0, 0, 3, 0] } },
+            '4_1': { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
+            '2_2': { type: 'number', condition: 'greaterThan', values: [2.5] },
+            '3_2': { type: 'length', condition: 'lessThanOrEqual', values: [5] },
+            '4_2': { type: 'date', condition: 'between', values: [45292, 45657] },
+            '5_2': { type: 'date', condition: 'greaterThanOrEqual', values: [45458] },
+            '2_7': listOf('tall'),
         };
-        for (const [key, rule] of Object.entries(expected)) expect(at(key)).toMatchObject(rule);
+        for (const [key, rule] of Object.entries(expected)) expect(at(key)).toEqual(rule);
         // A named range and a reference operand have no literal to hold; a custom formula has no editor rule.
         for (const key of ['3_0', '6_2', '7_2']) expect(at(key)).toBeUndefined();
         // A whole column or row is kept whole, past the cells, as Excel stores it.
-        expect(at('1999_4')).toMatchObject({ value1: 'Yes,No' });
+        expect(at('1999_4')).toEqual(listOf('Yes', 'No'));
         expect(at('2000_4')).toBeUndefined();
-        expect(at('1048575_5')).toMatchObject({ value1: 'tall' });
-        expect(at('0_16383')).toMatchObject({ value1: 'wide' });
+        expect(at('1048575_5')).toEqual(listOf('tall'));
+        expect(at('0_16383')).toEqual(listOf('wide'));
         expect(Object.keys(sheet.records.validation ?? {})).toHaveLength(10);
         expect(plain.records.validation).toBeUndefined();
     });
@@ -1200,7 +1230,7 @@ describe("the reader's rules", () => {
             { ranges: [[0, 2, 9, 2]], conditionValue: ['=MOD(RC,2)=0'] },
             { ranges: [[0, 0, 9, 3]], conditionName: 'greaterThan', conditionValue: ['20'] },
         ]);
-        expect(linksOf(sheet)).toEqual({ '1_2': { type: 'cellrange', address: "'Second sheet'!A1" } });
+        expect(linksOf(sheet)).toEqual({ '1_2': { type: 'range', ref: { sheet: 'sheet-1', rect: [0, 0, 0, 0] } } });
         expect(Object.values(sheet.records.merge ?? {})).toEqual([{ rect: [0, 0, 0, 1] }, { rect: [11, 4, 12, 5] }]);
         expect(Object.values(sheet.records.validation ?? {}).map(({ ranges }) => ranges)).toEqual([
             [[0, 3, 1999, 3]],
@@ -1247,9 +1277,9 @@ describe("the reader's defined names", () => {
         const { sheets } = book();
         const [data] = sheets;
         expect(formulaAt(data, 'B1', sheets)).toBe('=SUM(Data!$A$1:$A$3)*2');
-        expect(rulesByCell(data.records.validation)['0_2']).toMatchObject({
-            type: 'dropdown',
-            value1: 'Lists!$A$1:$A$2',
+        expect(rulesByCell(data.records.validation)['0_2']).toEqual({
+            type: 'list',
+            source: { sheet: 'sheet-1', rect: [0, 0, 1, 0] },
         });
         // An edit to A1, and the sum the engine computes again rather than the value Excel saved.
         const workbook = computed(sheets);
@@ -1576,10 +1606,12 @@ describe("the reader's formulas", () => {
         expect(warnings).toEqual([{ code: 'formulas-dropped', count: 2 }]);
     });
 
-    // A validation's formula is bounded as written; a format's formula, as a cell's, by its stored key with its =.
+    // A validation's formula is bounded as written; a format's formula, as a cell's, by its stored key with its =. The
+    // list's options are short enough for a rule to hold, the last one padded to the length.
     test("a rule's formula of Excel's longest length is kept, and a longer one drops its rule", () => {
+        const options = Array.from({ length: 819 }, (_, i) => String(i).padStart(9, '0')).join(',');
         const list = (length: number, row: number) =>
-            `<dataValidation type="list" sqref="A${row}"><formula1>"${'a'.repeat(length - 2)}"</formula1></dataValidation>`;
+            `<dataValidation type="list" sqref="A${row}"><formula1>"${options.padEnd(length - 2, 'x')}"</formula1></dataValidation>`;
         const format = (length: number, row: number) =>
             `<conditionalFormatting sqref="A${row}"><cfRule type="expression" priority="${row}"><formula>LEN("${'a'.repeat(length - 7)}")</formula></cfRule></conditionalFormatting>`;
         const after = `${format(MAX_FORMULA_LENGTH - 1, 1)}${format(MAX_FORMULA_LENGTH, 2)}<dataValidations>${list(MAX_FORMULA_LENGTH, 1)}${list(MAX_FORMULA_LENGTH + 1, 2)}</dataValidations>`;
@@ -1702,10 +1734,10 @@ describe("the reader's output budget", () => {
         expect(formulaAt(sheets[0], 'A1', sheets)).toBe(
             "='a_b (2)'!B1+'Quarterly revenue by region and'!A1+'a_b (2) (2)'!A1",
         );
-        // A link names a sheet by its name, so it follows the repair; a rule's key names the sheet by its id.
+        // A link and a rule's key name the sheet by its id, so neither cares how it was repaired.
         expect(linksOf(sheets[0])).toEqual({
-            '0_1': { type: 'cellrange', address: "'Quarterly revenue by region and'!A1" },
-            '0_2': { type: 'sheet', address: 'a_b (2) (2)' },
+            '0_1': { type: 'range', ref: { sheet: sheets[1].id, rect: [0, 0, 0, 0] } },
+            '0_2': { type: 'sheet', sheet: sheets[3].id },
         });
         expect(ruleList(sheets[0].records.conditionalFormat)[0]).toMatchObject({
             conditionValue: [`=[${sheets[0].id}]!RC>0`],

@@ -43,7 +43,7 @@ export function cellGlyphAt(ctx: Context, x: number, y: number): CellGlyph | und
     // higher, and the canvas shows a sheet pixel one to the left and one up.
     const box = cellTextBox(colPre + 1, rowPre, col + 1, row + 1);
 
-    if (rule?.type === 'dropdown') {
+    if (rule?.type === 'list') {
         const chevron = dropdownChevronRect(box);
         if (!chevron) return undefined;
         const right = chevron.x + chevron.size;
@@ -52,7 +52,7 @@ export function cellGlyphAt(ctx: Context, x: number, y: number): CellGlyph | und
     }
 
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (rule?.type !== 'checkbox' || !sheet) return undefined;
+    if (rule?.type !== 'tickBox' || !sheet) return undefined;
     if (!cellPassesRule(ctx, rule, sheet.scalar(r, c), sheet.display(r, c))) return undefined;
     const tickBox = checkboxRect(box, sheet.look(r, c));
     const hit = x >= tickBox.x && x < tickBox.x + tickBox.size && y >= tickBox.y && y < tickBox.y + tickBox.size;

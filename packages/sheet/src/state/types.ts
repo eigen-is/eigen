@@ -1,12 +1,11 @@
 // The editor's own types: the context's parts, such as a selection, a presence and the caches beside the context.
 // Some of the sheet's stored shapes, which are lib's and the engine's, are re-exported here.
 
-import type { CellLinkType, DataValidationRule } from '@workspace/lib/sheets';
+import type { CellLink, CellLinkType, DataValidationRule } from '@workspace/lib/sheets';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { ChartSpecTexts } from '@workspace/lib/types/chart';
 import type { RefObject } from 'react';
 import type { Cell, FilterConditionName, SingleRange } from '../engine/types';
-import type { ConditionRuleType } from './modules/condition-format';
 
 export type { Cell, DataValidationRule, FilterConditionName, SingleRange };
 
@@ -90,23 +89,9 @@ export type LinkCardProps = {
     originText: string;
     originType: CellLinkType;
     originAddress: string;
+    originLink?: CellLink;
     position: CellRect;
     isEditing: boolean;
-};
-
-// The rule the data-validation dialog edits, every field set, with '' or false where the rule has none, and the range
-// the user typed or picked for it, which OK leaves off the stored rule.
-export type DataValidationDraft = Required<DataValidationRule> & { rangeTxt: string };
-
-export type ConditionRulesProps = {
-    rulesType: ConditionRuleType;
-    rulesValue: string;
-    textColor: { check: boolean; color: string };
-    cellColor: { check: boolean; color: string };
-    betweenValue: { value1: string; value2: string };
-    dateValue: string;
-    repeatValue: string;
-    projectValue: string;
 };
 
 export type FilterOptions = {

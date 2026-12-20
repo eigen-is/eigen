@@ -1,9 +1,9 @@
-// The menu bar's Format menu, such as number formats, text styles, alignment, borders and merging; conditional
-// formatting has its own file. Its items write through the same writers as the format toolbar. A command row leads
-// with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
+// The menu bar's Format menu, such as number formats, text styles, alignment, borders and merging. Its items write
+// through the same writers as the format toolbar, and Conditional formatting asks the host to open its rules panel. A
+// command row leads with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { EIGEN_FONT_NAMES, getFontFamily } from '@workspace/lib/constants/fonts';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import type { BorderType } from '@workspace/lib/sheets';
 import {
     ChoiceMenuItems,
@@ -29,6 +29,7 @@ import {
     Hash,
     Highlighter,
     Italic,
+    Palette,
     RemoveFormatting,
     RotateCw,
     Strikethrough,
@@ -51,7 +52,6 @@ import { CustomDateTimeFormats } from '../FormatDialogs/CustomDateTimeFormats';
 import { CustomNumberFormats } from '../FormatDialogs/CustomNumberFormats';
 import { useAnchorCell } from '../FormatDialogs/useAnchorCell';
 import { CustomBorder } from './CustomBorder';
-import { ConditionalFormattingSubmenu } from './conditional-formatting-menu';
 
 const HORIZONTAL_ALIGN_OPTIONS = [
     { value: 'left', label: 'Left', icon: AlignLeft },
@@ -173,15 +173,15 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
             <DropdownMenuSubContent className="sheet-mousedown-cancel">
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'bl'))}>
                     <Bold className="h-4 w-4" /> Bold
-                    <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.bold)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.bold)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'it'))}>
                     <Italic className="h-4 w-4" /> Italic
-                    <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.italic)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.italic)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'un'))}>
                     <Underline className="h-4 w-4" /> Underline
-                    <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.underline)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.underline)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'cl'))}>
                     <Strikethrough className="h-4 w-4" /> Strikethrough
@@ -416,7 +416,8 @@ function MergeCellsSubmenu() {
 
 // `caret` is the style at the open cell editor's caret, null while no cell is open.
 export function FormatMenu({ caret }: { caret: RunStyle | null }) {
-    const { setContext } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
+    const { onOpenRules } = refs.hooks.current;
 
     return (
         <>
@@ -435,13 +436,17 @@ export function FormatMenu({ caret }: { caret: RunStyle | null }) {
 
             <DropdownMenuSeparator />
 
-            <ConditionalFormattingSubmenu />
+            {onOpenRules && (
+                <DropdownMenuItem onClick={() => onOpenRules('conditionalFormat')}>
+                    <Palette className="h-4 w-4" /> Conditional formatting
+                </DropdownMenuItem>
+            )}
 
             <DropdownMenuSeparator />
 
             <DropdownMenuItem onClick={() => setContext(clearFormat)}>
                 <RemoveFormatting className="h-4 w-4" /> Clear formatting
-                <DropdownMenuShortcut>{formatForDisplay(SHEET_HOTKEYS.clearFormatting)}</DropdownMenuShortcut>
+                <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.clearFormatting)}</DropdownMenuShortcut>
             </DropdownMenuItem>
         </>
     );

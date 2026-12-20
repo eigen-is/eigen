@@ -76,7 +76,7 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
                 problem={problems.domain}
                 error={domainError}
                 placeholder="acme.com"
-                description="Use the server's mail domain to give everyone who signs in a full mailbox."
+                description="The domain of people's email addresses at your login system. Other addresses can't sign in. Use the server's mail domain to give everyone a mailbox."
             />
             <TextField
                 label="Issuer"

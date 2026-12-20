@@ -1,7 +1,7 @@
 // The one sanitizer every export and preview body passes, DOMPurify plus a rule of our own: nothing in the result may
 // fetch, as a browser opening a download and the drive hero fetch whatever a body references. Resources are data: URIs,
-// or the exact preview URLs the caller allows. Beside it are the passes for SVG media and for the text a canvas scene's
-// elements hold, such as a text box's or a shape's.
+// or the exact preview URLs the caller allows. Beside it are the passes for SVG media, for the text a canvas scene's
+// elements hold, such as a text box's or a shape's, and for a card's description.
 
 import { isElement, LIGHT_EDITOR_ATTRS, LIGHT_EDITOR_HREF, LIGHT_EDITOR_TAGS } from '@workspace/lib/html';
 import { CSS_FETCH_FUNCTIONS, cssStatements, sheetText } from '@workspace/lib/mail/remote-content';
@@ -15,8 +15,8 @@ import { toTransferableText } from '../document/transform/protocol';
 type SanitizeConfig = Parameters<typeof DOMPurify.sanitize>[1];
 
 // DOMPurify's own config, and the exact URLs other than data: URIs this body keeps. An export embeds every resource as
-// a data: URI and passes none. A preview body embeds the `/file/<id>/preview` URLs the main thread resolved, so it
-// passes exactly those, as exact strings and never as a host or prefix rule.
+// a data: URI and passes none. A preview body embeds the media URLs the main thread resolved, so it passes exactly
+// those, as exact strings and never as a host or prefix rule.
 type SanitizeOptions = SanitizeConfig & { allowedRefs?: ReadonlySet<string> };
 
 // `url(` as the CSS parser reads it, in any case, unless a same-document fragment or a data: URI with no fragment
@@ -216,6 +216,35 @@ const LIGHT_EDITOR_ONLY: SanitizeConfig = {
     ALLOWED_URI_REGEXP: LIGHT_EDITOR_HREF,
     ADD_URI_SAFE_ATTR: ['target', 'rel'],
 };
+
+// A card's description holds the LightEditor's tags and a checklist, the set the board sanitizes it to in the browser.
+// A preview takes no click or focus, so a link keeps its text and loses its href.
+const CARD_ONLY: SanitizeConfig = {
+    ALLOWED_TAGS: [...LIGHT_EDITOR_TAGS, 'label', 'input', 'div'],
+    ALLOWED_ATTR: ['type', 'checked', 'inert', 'data-type', 'data-checked'],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+};
+
+// A comment card's description, for a preview that draws it. An input is a checklist's box and nothing else, so one a
+// peer wrote as a password field or a button comes out as a box too.
+export function sanitizeCardHtml(html: string): string {
+    DOMPurify.addHook('uponSanitizeElement', (node, { tagName, allowedTags }) => {
+        if (tagName === 'input' && isElement(node)) {
+            node.setAttribute('type', 'checkbox');
+            // Not `disabled`, which would draw the box grey.
+            node.setAttribute('inert', '');
+        }
+        // An <li> inside another with no list between closes the outer one when the preview is parsed again, and the
+        // tags after it then close the card around it.
+        if (tagName === 'li') allowedTags['li'] = /^(UL|OL)$/.test(node.parentNode?.nodeName ?? '');
+    });
+    try {
+        return sanitizeExportHtml(html, CARD_ONLY);
+    } finally {
+        DOMPurify.removeHook('uponSanitizeElement');
+    }
+}
 
 // A canvas scene with each element's `html` body filtered to the LightEditor's tags and to data: refs, so nothing
 // a collaborator wrote in it can fetch anything. Every renderer of an untrusted scene, such as a preview or an

@@ -279,6 +279,40 @@ describe('a worksheet chart', () => {
         expect(warnings).toEqual([{ code: 'charts-dropped', count: 3 }]);
     });
 
+    // Office draws the columns of two value axes over each other, and Eigen side by side.
+    test('a chart of columns on two value axes comes in and counts as simplified, one of columns and a line not', () => {
+        const second = (kind: string) =>
+            `<c:${kind}>${ser('Data').replaceAll('val="0"', 'val="1"')}<c:axId val="3"/><c:axId val="4"/></c:${kind}>`;
+        const combo = (kind: string) =>
+            column('Data').replace(
+                '<c:catAx>',
+                `${second(kind)}<c:catAx><c:axId val="3"/><c:delete val="1"/><c:crossAx val="4"/></c:catAx><c:valAx><c:axId val="4"/><c:crossAx val="3"/><c:crosses val="max"/></c:valAx><c:catAx>`,
+            );
+        const { sheets, warnings } = read(
+            workbook({
+                sheets: [{ name: 'Data', data: DATA }],
+                anchors:
+                    twoCell([0, 0, 0, 0], [3, 0, 10, 0], graphicFrame('rId1')) +
+                    twoCell([0, 0, 12, 0], [3, 0, 20, 0], graphicFrame('rId2')),
+                charts: [combo('barChart'), combo('lineChart')],
+            }),
+        );
+        const axes = chartsOf(sheets[0]).map((chart) =>
+            Object.values(readChartSpec(chart).spec?.series ?? {}).map(({ type, yAxis }) => [type, yAxis]),
+        );
+        expect(axes).toEqual([
+            [
+                [null, 'y'],
+                [null, 'y2'],
+            ],
+            [
+                [null, 'y'],
+                ['line', 'y2'],
+            ],
+        ]);
+        expect(warnings).toEqual([{ code: 'charts-simplified', count: 1 }]);
+    });
+
     test('a pie over more cells than a pie holds slices for reads its caches, and is left out and counted only when they hold too many too', () => {
         const pie = (cache: string) =>
             chartSpace(

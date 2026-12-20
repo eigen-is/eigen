@@ -172,7 +172,7 @@ describe('a replacing import', () => {
                     type: 'default',
                     order: 'a0',
                     ranges: [[1, 0, 3, 0]],
-                    format: { textColor: '#0000FF', cellColor: null },
+                    look: { fc: '#0000FF' },
                     conditionName: 'greaterThan',
                     conditionValue: ['3'],
                 },
@@ -181,15 +181,7 @@ describe('a replacing import', () => {
                 'sheet-0/validation-1': {
                     order: 'a0',
                     ranges: [[4, 0, 4, 0]],
-                    rule: {
-                        type: 'dropdown',
-                        type2: '',
-                        value1: 'Yes,No',
-                        value2: '',
-                        prohibitInput: false,
-                        hintShow: false,
-                        hintValue: '',
-                    },
+                    rule: { type: 'list', options: [{ text: 'Yes' }, { text: 'No' }] },
                 },
             },
         });
@@ -264,14 +256,14 @@ describe('an inserting import', () => {
         expect(op.texts).toEqual([`=[${data.id}]!RC*2`]);
         expect(uses.cells).toEqual([
             [0, 0, [0]],
-            [1, 0, { link: { type: 'cellrange', address: "'Data (2)'!A1" } }],
-            [2, 0, { link: { type: 'sheet', address: 'Data (2)' } }],
+            [1, 0, { link: { type: 'range', ref: { sheet: data.id, rect: [0, 0, 0, 0] } } }],
+            [2, 0, { link: { type: 'sheet', sheet: data.id } }],
         ]);
         expect(Object.values(uses.records.conditionalFormat ?? {})).toMatchObject([
             { conditionValue: [`=[${data.id}]!RC>0`] },
         ]);
         expect(Object.values(uses.records.validation ?? {})).toMatchObject([
-            { rule: { value1: "'Data (2)'!$A$1:$A$3" } },
+            { rule: { type: 'list', source: { sheet: data.id, rect: [0, 0, 2, 0] } } },
         ]);
         // Every record id is the new sheet's, so none is one the workbook holds.
         expect(Object.keys(uses.records.conditionalFormat ?? {})).toEqual([`${uses.id}/format-1`]);

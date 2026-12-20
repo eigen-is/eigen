@@ -322,7 +322,7 @@ describe('a formula rule asked over a rectangle', () => {
     const rule: ConditionalFormatRecord = {
         type: 'default',
         order: 'a0',
-        format: { textColor: null, cellColor: '#ff0000' },
+        look: { bg: '#ff0000' },
         conditionName: 'formula',
         conditionValue: ['=RC>2'],
         ranges: [[0, 0, 9, 1]],

@@ -1,8 +1,8 @@
 // The server's security log: one JSON line per event in a file per UTC day in the server's data folder, such as a
-// failed mail sign-in or a boot. Every part that logs, such as protocol sign-in, writes through writeSecurityLog,
-// which never throws, so a log that cannot be written never stops a sign-in, and an admin's settings save is written as
-// what it changed. Sign-ins and a person's own changes are capped per account and kind a day, the settings route reads
-// one day back for Admin, and the scheduler's daily sweep deletes the days past the retention.
+// failed mail sign-in or a boot. Every part that logs writes through writeSecurityLog, which never throws, so a log
+// that cannot be written never stops a sign-in. Sign-ins and a person's own changes are capped per account and kind a
+// day, and failed sign-ins are also counted for the monitor's metrics, cap or not. The settings route reads one day
+// back for Admin, and the scheduler's daily sweep deletes the days past the retention.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -51,8 +51,11 @@ let reportedAt: number | null = null;
 let unreported = 0;
 // When this process's writes began to fail, until the next one that lands.
 let failingSince: Date | null = null;
+// Since this process started, as a Prometheus counter is: a restart starts it at zero.
+const failedSignIns = { web: 0, mail: 0, dav: 0 };
 
 export function writeSecurityLog(event: SecurityLogEvent): void {
+    if (event.kind === 'sign-in' && event.outcome === 'failed') failedSignIns[event.via] += 1;
     try {
         const at = new Date();
         const day = at.toISOString().slice(0, 10);
@@ -67,6 +70,10 @@ export function writeSecurityLog(event: SecurityLogEvent): void {
         failingSince ??= new Date();
         reportFailure(error);
     }
+}
+
+export function getFailedSignIns(): Readonly<typeof failedSignIns> {
+    return failedSignIns;
 }
 
 // An action of an admin, the owner, ./eigen or the setup link's holder, once it went through.

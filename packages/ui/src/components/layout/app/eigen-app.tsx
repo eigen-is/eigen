@@ -29,19 +29,12 @@ type EigenAppProps = {
 };
 
 function GlobalHotkeys() {
-    useHotkey(PRINT_HOTKEY, (e) => {
-        e.preventDefault();
-        printDocument();
-    });
+    useHotkey(PRINT_HOTKEY, () => printDocument());
     return null;
 }
 
 export function EigenApp({ children }: EigenAppProps) {
-    // A file dropped outside any wired drop target must never navigate the tab away (destroying the
-    // session). Handled targets run first during bubble; this document-level preventDefault only
-    // suppresses the browser's default file-open. Drops on editable targets are exempt: their
-    // default IS the drop (text dragged into an input/contenteditable inserts), and canceling it
-    // here would break that everywhere. ProseMirror editors handle drops themselves either way.
+    // A text field is exempt, because its default is the drop itself: text dragged into it is inserted.
     useEffect(() => {
         const preventDragover = (e: DragEvent) => e.preventDefault();
         const preventDrop = (e: DragEvent) => {

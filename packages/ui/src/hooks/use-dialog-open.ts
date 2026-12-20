@@ -1,7 +1,8 @@
 // Whether a dialog or a menu is open, read from the DOM. A document-level keymap folds these into its
-// `enabled`, such as the canvas's or the mail list's: the hotkey lib's own guard covers text fields only,
-// so a key pressed on a dialog button or in an open menu would otherwise act on the document behind it. A handler
-// that asks once, as it runs, such as a list taking the focus back, reads isDialogOpen and isMenuOpen.
+// `enabled`, such as the canvas's or the mail list's. The hotkey library leaves a focused control only the keys the
+// control uses itself, such as Enter on a button, so Delete or a letter pressed on a dialog's button would otherwise
+// act on the document behind it. A handler that asks once, as it runs, such as a list taking the focus back, reads
+// isDialogOpen and isMenuOpen.
 
 import { useSyncExternalStore } from 'react';
 

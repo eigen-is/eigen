@@ -3,10 +3,10 @@
 
 import { describe, expect, test } from 'bun:test';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
-import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
 import type { MoveOp, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef } from '@workspace/lib/types/chart';
+import { listRule, sourceRule } from '../../state/factories/validations';
 import {
     applyRecordOps,
     chartData,
@@ -25,7 +25,7 @@ import {
 
 type Records = SheetContent['records'];
 
-const RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: '=$A$1:$A$3', value2: '' };
+const RULE = sourceRule('S', [0, 0, 2, 0]);
 
 // B2:C3 moves to E5:F6, on S or to T.
 const move = (toSheet = 'S', from: Rect = [1, 1, 2, 2], toRow = 4, toColumn = 4): MoveOp => ({
@@ -160,7 +160,7 @@ describe('the ranges of rules', () => {
                 ranges,
                 order: 'a0',
                 conditionValue: [1],
-                format: { textColor: '#f00' },
+                look: { fc: '#ff0000' },
             },
         },
     });
@@ -173,7 +173,7 @@ describe('the ranges of rules', () => {
         ];
         expect(s.validation?.v.ranges).toEqual(after);
         expect(s.conditionalFormat?.r.ranges).toEqual(after);
-        expect(s.validation?.v.rule.value1).toBe('=$A$1:$A$3');
+        expect(s.validation?.v.rule).toEqual(RULE);
         // Each rule the move rewrote comes back whole after the move back.
         expect(restore.map(({ type, id, whole }) => [type, id, whole])).toEqual([
             ['conditionalFormat', 'r', 1],
@@ -500,6 +500,80 @@ describe('chart refs', () => {
             expect(refOf(s)).toEqual(refOf(records));
             expect(restore.map(({ type, id }) => [type, id])).toEqual([['chart', 'g']]);
             roundTrips(records, op);
+        }
+    });
+});
+
+describe('the source of a drop-down', () => {
+    const listOf = (sheet: string, source: Rect | null, ranges: Rect[] = [[9, 9, 9, 9]]): Records => ({
+        validation: { v: { ranges, order: 'a0', rule: sourceRule(sheet, source) } },
+    });
+    const sourceIn = (records: Records) => records.validation?.v.rule;
+
+    test('a source wholly in the block goes along, to another sheet too, and the move back brings it home', () => {
+        const records = listOf('S', [1, 1, 2, 1]);
+        expect(sourceIn(moved(records, move()).s)).toEqual(sourceRule('S', [4, 4, 5, 4]));
+        const { s, restore } = moved(records, move('T'));
+        expect(sourceIn(s)).toEqual(sourceRule('T', [4, 4, 5, 4]));
+        expect(restore).toEqual([]);
+        roundTrips(records, move());
+        roundTrips(records, move('T'));
+    });
+
+    test('a rule on another sheet follows the block its source names', () => {
+        const onT = listOf('S', [1, 1, 2, 2]);
+        expect(sourceIn(moved({}, move(), onT).t)).toEqual(sourceRule('S', [4, 4, 5, 5]));
+        roundTrips({}, move(), onT);
+    });
+
+    test('a source partly in the block stays, the rule itself', () => {
+        const records = listOf('S', [1, 1, 3, 1]);
+        const store = book(records);
+        const before = store.records('S', 'validation').get('v');
+        expect(moveBlock(store, move())).toEqual([]);
+        expect(store.records('S', 'validation').get('v')).toBe(before);
+    });
+
+    test('a source the block lands on stays, and the restore puts it back after the move back took it', () => {
+        for (const [records, op, onT] of [
+            [listOf('S', [4, 4, 5, 4]), move(), {}],
+            [{}, move('T'), listOf('T', [4, 4, 5, 4])],
+        ] as const) {
+            const { s, t, restore } = moved(records, op, onT);
+            expect(sourceIn(s) ?? sourceIn(t)).toEqual(sourceIn(records) ?? sourceIn(onT));
+            expect(restore.map(({ type, id }) => [type, id])).toEqual([['validation', 'v']]);
+            roundTrips(records, op, onT);
+        }
+    });
+
+    test('a rule whose cells move to another sheet keeps its source, and takes one in the block along', () => {
+        for (const [source, after] of [
+            [[7, 0, 8, 0], sourceRule('S', [7, 0, 8, 0])],
+            [[2, 2, 2, 2], sourceRule('T', [5, 5, 5, 5])],
+        ] as const) {
+            const records = listOf('S', source, [[1, 1, 2, 1]]);
+            const { s, t } = moved(records, move('T'));
+            expect(s.validation).toBeUndefined();
+            expect(t.validation?.v).toEqual({ ranges: [[4, 4, 5, 4]], order: 'a0', rule: after });
+            roundTrips(records, move('T'));
+        }
+    });
+
+    test('a rule the block cuts takes its source along in both its parts', () => {
+        const records = listOf('S', [1, 2, 2, 2], [[0, 1, 2, 1]]);
+        const { s, t } = moved(records, move('T'));
+        expect(s.validation?.v.rule).toEqual(sourceRule('T', [4, 5, 5, 5]));
+        expect(t.validation?.['v.1'].rule).toEqual(sourceRule('T', [4, 5, 5, 5]));
+        roundTrips(records, move('T'));
+    });
+
+    test('a rule whose source is gone, or is a list of options, stays as it was', () => {
+        for (const rule of [sourceRule('S', null), listRule(['a'])]) {
+            const records: Records = { validation: { v: { ranges: [[9, 9, 9, 9]], order: 'a0', rule } } };
+            const store = book(records);
+            const before = store.records('S', 'validation').get('v');
+            moveBlock(store, move('T'));
+            expect(store.records('S', 'validation').get('v')).toBe(before);
         }
     });
 });

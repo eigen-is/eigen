@@ -8,7 +8,7 @@ import { parseFill, serializeFill } from '@workspace/lib/vector';
 import { CornersRow, PaintSections, PropertySection } from '@workspace/ui/components/properties-panel';
 import type { ReactNode } from 'react';
 import { ChartEditor } from './chart-editor';
-import { ChartLookSections, SeriesLookRows } from './chart-look-sections';
+import { ChartLookSections } from './chart-look-sections';
 
 type ChartSectionsProps = {
     spec: ChartSpec;
@@ -43,10 +43,11 @@ export function ChartSections({
                 spec={spec}
                 stored={stored}
                 onChange={onChange}
+                look={look}
+                onLookChange={onLookChange}
                 categories={categories}
                 seriesNames={seriesNames}
                 onEditData={onEditData}
-                seriesLook={<SeriesLookRows charts={[look]} onChange={onLookChange} />}
             >
                 {children}
             </ChartEditor>

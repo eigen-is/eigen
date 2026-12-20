@@ -1,8 +1,11 @@
 // A bar menu leaves the page live, so a press outside it and a key pressed in it reach what lies under it. On the
 // canvas that press only closes the menu: with the eraser it would delete the shape under it, with the text tool
-// place a box. The keys belong to the menu.
+// place a box. The keys belong to the menu. Once a menu or a select of the properties panel the mouse opened has closed,
+// the keys are the canvas's again.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../happy-dom';
+import { clickRow } from '../../menu-rows';
+import { nextTask, pickOption, pressKeyAtFocus } from '../../pointer-press';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -45,7 +48,7 @@ afterAll(() => {
     provider.destroy();
 });
 
-const { CanvasEditor, useCanvasDoc } = await import('../../../components/vector');
+const { CanvasEditor, CanvasPropertiesPanel, useCanvasDoc } = await import('../../../components/vector');
 const { DropdownMenuItem } = await import('../../../components/dropdown-menu');
 const { Menubar } = await import('../../../components/menubar');
 const { AppBarMenu } = await import('../../../components/layout/toolbar/app-bar-menu');
@@ -78,7 +81,7 @@ async function render(tool: VectorTool, selected: string[] = []) {
         const canvas = useCanvasDoc('owner', 'mount', 'drawing', VECTOR_STYLE_DEFAULTS);
         const [selectedIds, setSelectedIds] = useState(selected);
         selection = selectedIds;
-        return createElement(CanvasEditor, {
+        const editor = createElement(CanvasEditor, {
             onCommentHover: () => {},
             doc: canvas,
             viewport: 'infinite',
@@ -99,6 +102,18 @@ async function render(tool: VectorTool, selected: string[] = []) {
             canvasRef: { current: null },
             onTextEditingChange: () => {},
         });
+        const panel = createElement(CanvasPropertiesPanel, {
+            elements: canvas.elements,
+            selectedElements: canvas.elements.filter((el) => selectedIds.includes(el.id)),
+            updateElements: canvas.updateElements,
+            reorderElements: canvas.reorderElements,
+            replaceElement: canvas.replaceElement,
+            setSelectedIds,
+            undoManager: null,
+            aspectLocked: false,
+            onAspectLockChange: () => {},
+        });
+        return createElement(Fragment, null, editor, panel);
     }
     const rendered = await renderInDocument(
         createElement(
@@ -219,4 +234,33 @@ test('keys pressed in an open File menu leave the selected shape and the tool al
     expect(readVectorFromDoc(doc).elements.map(({ id, x, y }) => ({ id, x, y }))).toEqual([{ id: 'box', x: 0, y: 0 }]);
     expect(toolPicks).toEqual([]);
     expect(selection).toEqual(['box']);
+});
+
+// Any key the canvas hears after the pick counts once: the tool changes and the closed select takes no letter. The Style
+// row's options include Dashed, which a d typed on the focused select would pick.
+test('after a mouse pick in the properties panel the tool keys and the arrows work, and change no style', async () => {
+    await render('select', ['box']);
+    const style = [...document.querySelectorAll<HTMLElement>('[role="combobox"]')].find(
+        (select) => select.textContent === 'Solid' && select.getAttribute('aria-label') === 'Style',
+    );
+    if (!style) throw new Error('no stroke style');
+    await pickOption(style, 'Dotted');
+    const box = () => readVectorFromDoc(doc).elements[0];
+    expect(box().strokeStyle).toBe('dotted');
+    await pressKeyAtFocus('v');
+    await pressKeyAtFocus('d');
+    await pressKeyAtFocus('ArrowRight');
+    expect(toolPicks).toEqual(['select', 'diamond']);
+    expect(box()).toMatchObject({ strokeStyle: 'dotted', x: 1 });
+});
+
+test('after a mouse pick in a bar menu the tool keys and the arrows work', async () => {
+    await render('select', ['box']);
+    await openFile();
+    await clickRow('Print');
+    await nextTask();
+    await pressKeyAtFocus('v');
+    await pressKeyAtFocus('ArrowRight');
+    expect(toolPicks).toEqual(['select']);
+    expect(readVectorFromDoc(doc).elements[0].x).toBe(1);
 });

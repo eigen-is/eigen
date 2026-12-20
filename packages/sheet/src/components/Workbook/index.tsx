@@ -3,7 +3,8 @@
 // setContext, and undo and redo are a press the Session takes. A document that could not be loaded shows blank and
 // read-only under a banner. It also owns the clipboard listeners, the imperative API and the menu bar over the grid.
 
-import { formatWithLabels, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
+import type { HotkeyChord } from '@tanstack/react-hotkeys';
+import { formatForDisplay, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { isSketchCapped, readChartSpec } from '@workspace/lib/charts';
 import {
     buildImageClipboardItem,
@@ -62,6 +63,9 @@ import { Sheet } from '../Sheet';
 import { SheetTab } from '../SheetTab';
 import { generateAPIs } from './api';
 import { ComputingChip } from './computing-chip';
+
+// A hotkey in words, such as Shift+Cmd+Z, for the shortcut list a screen reader reads out.
+const spokenKeys = (hotkey: HotkeyChord) => formatForDisplay(hotkey, { useSymbols: false });
 
 export type WorkbookInstance = ReturnType<typeof generateAPIs>;
 
@@ -433,15 +437,18 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const onPaste = useCallback(
             (e: ClipboardEvent) => {
                 // With more than one workbook on a page, only the focused one takes the paste. A selected image or
-                // chart holds the focus too. The open cell editor pastes into itself, as text.
+                // chart holds the focus too. The open cell editor pastes into itself, as text, and a range pick on the
+                // grid only selects.
                 const { activeElement } = document;
+                const { editingCellPosition, pickingRange } = getContext();
                 if (
                     (cellInput.current === activeElement ||
                         activeElement?.className === 'sheet-overlay' ||
                         (activeElement?.matches('[data-floating-id]') &&
                             workbookContainer.current?.contains(activeElement))) &&
                     e.clipboardData &&
-                    getContext().editingCellPosition.length === 0
+                    editingCellPosition.length === 0 &&
+                    !pickingRange
                 ) {
                     e.preventDefault();
                     pasteClipboard(e.clipboardData);
@@ -484,20 +491,20 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         >
                             <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
                             <ul>
-                                <li>Toggle sheet focus lock: {formatWithLabels(SHEET_HOTKEYS.focusLock)}.</li>
+                                <li>Toggle sheet focus lock: {spokenKeys(SHEET_HOTKEYS.focusLock)}.</li>
                                 <li>Select range: Shift, arrow keys.</li>
-                                <li>Fill down from the first cell: {formatWithLabels(SHEET_HOTKEYS.fillDown)}.</li>
-                                <li>Fill right from the first cell: {formatWithLabels(SHEET_HOTKEYS.fillRight)}.</li>
-                                <li>Bold text: {formatWithLabels(SHEET_HOTKEYS.bold)}.</li>
-                                <li>Italic text: {formatWithLabels(SHEET_HOTKEYS.italic)}.</li>
-                                <li>Underline text: {formatWithLabels(SHEET_HOTKEYS.underline)}.</li>
-                                <li>Clear formatting: {formatWithLabels(SHEET_HOTKEYS.clearFormatting)}.</li>
-                                <li>Select all: {formatWithLabels(SHEET_HOTKEYS.selectAll)}.</li>
-                                <li>Cut: {formatWithLabels(SHEET_HOTKEYS.cut)}.</li>
-                                <li>Copy: {formatWithLabels(SHEET_HOTKEYS.copy)}.</li>
-                                <li>Paste: {formatWithLabels(SHEET_HOTKEYS.paste)}.</li>
-                                <li>Undo: {formatWithLabels(SHEET_HOTKEYS.undo)}.</li>
-                                <li>Redo: {formatWithLabels(SHEET_HOTKEYS.redo)}.</li>
+                                <li>Fill down from the first cell: {spokenKeys(SHEET_HOTKEYS.fillDown)}.</li>
+                                <li>Fill right from the first cell: {spokenKeys(SHEET_HOTKEYS.fillRight)}.</li>
+                                <li>Bold text: {spokenKeys(SHEET_HOTKEYS.bold)}.</li>
+                                <li>Italic text: {spokenKeys(SHEET_HOTKEYS.italic)}.</li>
+                                <li>Underline text: {spokenKeys(SHEET_HOTKEYS.underline)}.</li>
+                                <li>Clear formatting: {spokenKeys(SHEET_HOTKEYS.clearFormatting)}.</li>
+                                <li>Select all: {spokenKeys(SHEET_HOTKEYS.selectAll)}.</li>
+                                <li>Cut: {spokenKeys(SHEET_HOTKEYS.cut)}.</li>
+                                <li>Copy: {spokenKeys(SHEET_HOTKEYS.copy)}.</li>
+                                <li>Paste: {spokenKeys(SHEET_HOTKEYS.paste)}.</li>
+                                <li>Undo: {spokenKeys(SHEET_HOTKEYS.undo)}.</li>
+                                <li>Redo: {spokenKeys(SHEET_HOTKEYS.redo)}.</li>
                                 <li>Delete cell content: Delete or Backspace.</li>
                                 <li>Confirm cell edit and move down: Enter.</li>
                                 <li>Move right: Tab.</li>
@@ -515,7 +522,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         )}
                         <WorkbookMenuBar ref={menuBar} leftItems={toolbarLeftItems} rightItems={toolbarRightItems} />
                         <div className="flex min-h-0 flex-1">
-                            <div className="relative flex min-w-0 flex-1 flex-col">
+                            <div className="relative isolate flex min-w-0 flex-1 flex-col">
                                 <FxEditor />
                                 <Sheet />
                                 <SheetTab />

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { DataValidationRule } from '@workspace/lib/sheets';
+import type { DataValidationRule, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Run } from '@workspace/lib/sheets/ops';
+import type { Run, SheetRef } from '@workspace/lib/sheets/ops';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { loadBook } from '@workspace/sheet/engine';
@@ -16,6 +16,7 @@ import {
     linksOf,
     lookAt,
     placesOf,
+    ruleList,
 } from '../../../fixtures/imported-sheets';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
@@ -37,20 +38,65 @@ function computed(sheets: ListedSheet[]): ListedSheet[] {
 const rects = (records: Readonly<Record<string, { rect: readonly number[] }>> | undefined) =>
     Object.values(records ?? {}).map(({ rect }) => rect);
 
-const dropdown = (value1: string): DataValidationRule => ({
-    type: 'dropdown',
-    type2: '',
-    value1,
-    value2: '',
-    prohibitInput: false,
-    hintShow: false,
-    hintValue: '',
-});
+const list = (...texts: string[]): DataValidationRule => ({ type: 'list', options: texts.map((text) => ({ text })) });
 
 // Each of the book's sheets written, the xml of the one at `place` (from 1).
 const sheetXml = (bytes: Uint8Array, place: number) => entry(bytes, `xl/worksheets/sheet${place}.xml`);
 
 describe('an xlsx export read back by the import', () => {
+    test('keeps a stop rule, its bold, number stops, a source on another sheet and a range link', () => {
+        const look: RuleLook = { fc: '#9C0006', bl: 1 };
+        const stops: ScaleStop[] = [
+            { color: '#F8696B', at: { number: 2 } },
+            { color: '#FFEB84', at: { percent: 50 } },
+            { color: '#63BE7B', at: 'max' },
+        ];
+        const source: SheetRef = { sheet: 's2', rect: [1, 0, 3, 0] };
+        const [sheet, data] = importedSheets(
+            exportXlsx(
+                bookOf(
+                    {
+                        cells: {
+                            A1: 5,
+                            B1: { v: 'go', link: { type: 'range', ref: { sheet: 's2', rect: [0, 0, 1, 1] } } },
+                        },
+                        records: {
+                            conditionalFormat: {
+                                f1: {
+                                    type: 'default',
+                                    ranges: [[0, 0, 4, 0]],
+                                    order: 'a0',
+                                    look,
+                                    stop: 1,
+                                    conditionName: 'greaterThan',
+                                    conditionValue: ['1'],
+                                },
+                                f2: { type: 'colorGradation', ranges: [[0, 0, 4, 0]], order: 'a1', stops },
+                            },
+                            validation: { v: { ranges: [[0, 2, 9, 2]], order: 'a0', rule: { type: 'list', source } } },
+                        },
+                    },
+                    { name: 'Q1 data', cells: { A2: 'x', A3: 'y', A4: 'z' } },
+                ),
+            ),
+        );
+        expect(ruleList(sheet.records.conditionalFormat)).toEqual([
+            {
+                type: 'default',
+                ranges: [[0, 0, 4, 0]],
+                look,
+                stop: 1,
+                conditionName: 'greaterThan',
+                conditionValue: ['1'],
+            },
+            { type: 'colorGradation', ranges: [[0, 0, 4, 0]], stops },
+        ]);
+        expect(ruleList(sheet.records.validation)).toEqual([
+            { ranges: [[0, 2, 9, 2]], rule: { type: 'list', source: { ...source, sheet: data.id } } },
+        ]);
+        expect(linksOf(sheet)).toEqual({ '0_1': { type: 'range', ref: { sheet: data.id, rect: [0, 0, 1, 1] } } });
+    });
+
     test('keeps the values under a merge, so a formula reading one computes the same', async () => {
         const book = bookOf({
             name: 'Data',
@@ -160,29 +206,15 @@ describe('an xlsx export read back by the import', () => {
         expect(lookAt(sheet, 'B2')).not.toHaveProperty('bdl');
     });
 
-    test('a link to a name no sheet holds, a defined name, keeps it as its location', async () => {
-        const [sheet] = importedSheets(
-            exportXlsx(
-                bookOf({
-                    name: 'Index',
-                    cells: { A1: { v: 'table 1', link: { type: 'sheet', address: 'tbl1.2' } } },
-                }),
-            ),
-        );
-        expect(linksOf(sheet)).toEqual({ '0_0': { type: 'sheet', address: 'tbl1.2' } });
-    });
-
-    // The editor follows a link to a sheet's name in another case to that sheet, so the file names the sheet as the
-    // workbook writes it, a repaired name too.
-    test("a link to a sheet's name in another case names the sheet as the workbook writes it", async () => {
+    test('a link names its sheet as the workbook writes it, a repaired name too', async () => {
         const bytes = exportXlsx(
             bookOf(
                 { name: 'History', cells: { A1: 1 } },
                 {
                     name: 'Index',
                     cells: {
-                        A1: { v: 'sheet', link: { type: 'sheet', address: 'history' } },
-                        A2: { v: 'range', link: { type: 'cellrange', address: 'history!B2' } },
+                        A1: { v: 'sheet', link: { type: 'sheet', sheet: 's1' } },
+                        A2: { v: 'range', link: { type: 'range', ref: { sheet: 's1', rect: [1, 1, 1, 1] } } },
                     },
                 },
             ),
@@ -217,11 +249,17 @@ describe('an xlsx export read back by the import', () => {
                             conditionName: 'formula',
                             conditionValue: ['=[s1]!RC>0'],
                             ranges: [[0, 0, 0, 0]],
-                            format: {},
+                            look: {},
                             order: 'a0',
                         },
                     },
-                    validation: { v1: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: dropdown('Q1!A1:A3') } },
+                    validation: {
+                        v1: {
+                            ranges: [[1, 0, 1, 0]],
+                            order: 'a0',
+                            rule: { type: 'list', source: { sheet: 's1', rect: [0, 0, 2, 0] } },
+                        },
+                    },
                 },
             }),
         );
@@ -250,7 +288,7 @@ describe('an xlsx export read back by the import', () => {
                                 conditionName: 'formula',
                                 conditionValue: ['=[s1]!R[-2]C[-1]>0'],
                                 ranges: [[2, 1, 5, 1]],
-                                format: { cellColor: '#FFC7CE' },
+                                look: { bg: '#FFC7CE' },
                                 order: 'a0',
                             },
                             f2: {
@@ -258,7 +296,7 @@ describe('an xlsx export read back by the import', () => {
                                 conditionName: 'formula',
                                 conditionValue: ['=[s2]!R[-1]C[-2]=1'],
                                 ranges: [[2, 3, 5, 3]],
-                                format: { cellColor: '#FFC7CE' },
+                                look: { bg: '#FFC7CE' },
                                 order: 'a1',
                             },
                         },
@@ -272,14 +310,13 @@ describe('an xlsx export read back by the import', () => {
     });
 
     test('a dropdown source on a sheet named Q1 is written quoted, so Excel does not read a cell', () => {
+        const source: DataValidationRule = { type: 'list', source: { sheet: 's1', rect: [0, 0, 1, 0] } };
         const bytes = exportXlsx(
             bookOf(
                 { name: 'Q1', cells: { A1: 'x', A2: 'y' } },
                 {
                     name: 'Index',
-                    records: {
-                        validation: { v1: { ranges: [[0, 0, 4, 0]], order: 'a0', rule: dropdown('q1!A1:A2') } },
-                    },
+                    records: { validation: { v1: { ranges: [[0, 0, 4, 0]], order: 'a0', rule: source } } },
                 },
             ),
         );
@@ -324,14 +361,14 @@ describe('an xlsx export read back by the import', () => {
         expect(sheetXml(bytes, 1)).toContain('<c r="B2"><f>A1:A2*2</f>');
     });
 
-    test('a name Excel reads bare keeps how the file spells it, a dot in it too', () => {
+    test('a name Excel reads bare is written bare, a dot in it too', () => {
         const bytes = exportXlsx(
             bookOf(
                 { name: 'T3.2' },
                 { name: 'My Sheet' },
                 {
                     name: 'Index',
-                    cells: { A1: { v: 'go', link: { type: 'cellrange', address: 'T3.2!A1' } } },
+                    cells: { A1: { v: 'go', link: { type: 'range', ref: { sheet: 's1', rect: [0, 0, 0, 0] } } } },
                 },
             ),
         );
@@ -369,7 +406,7 @@ describe('the export keeps what a plain writer loses', () => {
                 bookOf({
                     cells: {
                         A1: { v: 45366, link: { type: 'webpage', address: 'https://example.com/day' } },
-                        A2: { v: 42, link: { type: 'cellrange', address: 'B1' } },
+                        A2: { v: 42, link: { type: 'range', ref: { sheet: 's1', rect: [0, 1, 0, 1] } } },
                     },
                     looks: [['A1', { fa: 'M/d/yyyy' }]],
                 }),
@@ -380,10 +417,7 @@ describe('the export keeps what a plain writer loses', () => {
             link: { type: 'webpage', address: 'https://example.com/day' },
         });
         expect(lookAt(sheet, 'A1').fa).toBe('M/d/yyyy');
-        expect(cellAt(sheet, 'A2')).toEqual({
-            v: 42,
-            link: { type: 'cellrange', address: 'Sheet1!B1' },
-        });
+        expect(cellAt(sheet, 'A2')?.v).toBe(42);
         expect(linksOf(sheet)['0_0']).toEqual({ type: 'webpage', address: 'https://example.com/day' });
     });
 
@@ -407,12 +441,12 @@ describe('the export keeps what a plain writer loses', () => {
     });
 
     test('a range link keeps its range, and a web address with a cell-shaped tail stays one', async () => {
-        const [sheet] = importedSheets(
+        const [sheet, other] = importedSheets(
             exportXlsx(
                 bookOf(
                     {
                         cells: {
-                            A1: { v: 'range', link: { type: 'cellrange', address: 'Sheet2!B2:C3' } },
+                            A1: { v: 'range', link: { type: 'range', ref: { sheet: 's2', rect: [1, 1, 2, 2] } } },
                             A2: { v: 'web', link: { type: 'webpage', address: 'https://example.com/x!B2' } },
                         },
                     },
@@ -421,7 +455,7 @@ describe('the export keeps what a plain writer loses', () => {
             ),
         );
         expect(linksOf(sheet)).toEqual({
-            '0_0': { type: 'cellrange', address: 'Sheet2!B2:C3' },
+            '0_0': { type: 'range', ref: { sheet: other.id, rect: [1, 1, 2, 2] } },
             '1_0': { type: 'webpage', address: 'https://example.com/x!B2' },
         });
     });
@@ -458,13 +492,13 @@ describe('the export keeps what a plain writer loses', () => {
                     f1: {
                         type: 'default',
                         ranges: [[0, 1, 3, 1]],
-                        format: { textColor: null, cellColor: '#FFC7CE' },
+                        look: { bg: '#FFC7CE' },
                         conditionName: 'greaterThan',
                         conditionValue: ['1'],
                         order: 'a0',
                     },
                 },
-                validation: { v: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: dropdown('Yes,No') } },
+                validation: { v: { ranges: [[1, 0, 1, 0]], order: 'a0', rule: list('Yes', 'No') } },
                 chart: {
                     chart: {
                         index: 'a0',
@@ -472,7 +506,7 @@ describe('the export keeps what a plain writer loses', () => {
                         y: 40,
                         width: 300,
                         height: 200,
-                        ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+                        ...newChartSpecParts(sampleChartSpec('column')),
                     },
                 },
             },

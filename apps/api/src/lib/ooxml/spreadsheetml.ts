@@ -1,7 +1,7 @@
 // Excel's vocabulary, one source for the xlsx writer that writes it and the xlsx reader that recognizes it: content
 // types, the date systems, column widths in pixels, Excel's limits, sheet names repaired to its rule, number formats,
-// the _xHHHH_ escapes, and the names of conditional formats and data validations. The OOXML every format shares sits
-// in its own module, and a formula's own dialect in the formula package.
+// the _xHHHH_ escapes, and the names of conditional formats. The OOXML every format shares sits in its own module,
+// and a formula's own dialect in the formula package.
 
 import { sheetNameKey } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
@@ -213,18 +213,6 @@ export function encodeEscapes(text: string): string {
 // A number as a rule's operand holds it, unquoted. Any other operand is a reference, a function or a quoted string.
 export const NUMERIC = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
-// A cellIs rule's operators, which the engine's comparisons are named after.
-export const CF_CELL_IS_CONDITION = new Map<string, ConditionalFormatConditionName>([
-    ['greaterThan', 'greaterThan'],
-    ['greaterThanOrEqual', 'greaterThanOrEqual'],
-    ['lessThan', 'lessThan'],
-    ['lessThanOrEqual', 'lessThanOrEqual'],
-    ['equal', 'equal'],
-    ['notEqual', 'notEqual'],
-    ['between', 'between'],
-    ['notBetween', 'notBetween'],
-]);
-
 // The engine's top and bottom rules as a top10 rule's flags, one table both ways.
 export const TOP10_CONDITION = new Map<ConditionalFormatConditionName, { percent: boolean; bottom: boolean }>([
     ['top10', { percent: false, bottom: false }],
@@ -240,59 +228,3 @@ const DUPLICATE_RULES: [string, string][] = [
 ];
 export const DUPLICATE_XLSX_RULE = new Map(DUPLICATE_RULES);
 export const DUPLICATE_RULE = new Map(DUPLICATE_RULES.map(([value, type]) => [type, value]));
-
-// A data validation's type and the engine's for it, one list both ways. Excel's decimal admits any number, as the
-// engine's number does. The engine's number_decimal rejects integers, so it is written as decimal and reads back as
-// number.
-const DV_TYPES: [string, string][] = [
-    ['list', 'dropdown'],
-    ['whole', 'number_integer'],
-    ['decimal', 'number'],
-    ['textLength', 'text_length'],
-    ['date', 'date'],
-];
-export const DV_TYPE = new Map(DV_TYPES);
-export const DV_XLSX_TYPE = new Map([
-    ...DV_TYPES.map(([type, engineType]): [string, string] => [engineType, type]),
-    ['number_decimal', 'decimal'],
-]);
-
-type DvOperator =
-    | 'between'
-    | 'notBetween'
-    | 'equal'
-    | 'notEqual'
-    | 'greaterThan'
-    | 'lessThan'
-    | 'greaterThanOrEqual'
-    | 'lessThanOrEqual';
-
-// A data validation's operator and the engine's type2 for it (DataValidationRule), one list both ways. A date rule
-// words its comparisons as the date dialog does.
-const DV_COMMON_OPERATORS: [DvOperator, string][] = [
-    ['between', 'between'],
-    ['notBetween', 'notBetween'],
-    ['equal', 'equal'],
-    ['notEqual', 'notEqualTo'],
-];
-const DV_OPERATORS: [DvOperator, string][] = [
-    ...DV_COMMON_OPERATORS,
-    ['greaterThan', 'moreThanThe'],
-    ['lessThan', 'lessThan'],
-    ['greaterThanOrEqual', 'greaterOrEqualTo'],
-    ['lessThanOrEqual', 'lessThanOrEqualTo'],
-];
-const DV_DATE_OPERATORS: [DvOperator, string][] = [
-    ...DV_COMMON_OPERATORS,
-    ['greaterThan', 'laterThan'],
-    ['lessThan', 'earlierThan'],
-    ['greaterThanOrEqual', 'noEarlierThan'],
-    ['lessThanOrEqual', 'noLaterThan'],
-];
-
-export const DV_OPERATOR = new Map<string, string>(DV_OPERATORS);
-export const DV_DATE_OPERATOR = new Map<string, string>(DV_DATE_OPERATORS);
-export const DV_XLSX_OPERATOR = new Map<string, DvOperator>(DV_OPERATORS.map(([operator, type2]) => [type2, operator]));
-export const DV_XLSX_DATE_OPERATOR = new Map<string, DvOperator>(
-    DV_DATE_OPERATORS.map(([operator, type2]) => [type2, operator]),
-);

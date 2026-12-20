@@ -4,6 +4,7 @@
 // in as one batch of the ops the editor writes, and the formulas are computed here once, so the snapshot is stored as
 // computed and opens with its values. Deterministic ids: a reseed builds the same workbook.
 
+import type { SheetFinder } from '@workspace/formula/text';
 import { parseA1Range, sheetFinder, storedText } from '@workspace/formula/text';
 import { CHART_DEFAULT_SIZE, defaultChartSpec, newChartSpecParts } from '@workspace/lib/charts';
 import { eigenColor } from '@workspace/lib/constants/colors';
@@ -40,9 +41,7 @@ const ROW_STYLES: Record<NonNullable<SheetRowSpec['style']>, CellAttrs> = {
 // The editor's blue data-bar preset, and the light red fill with dark red text Google offers for a rule, both from
 // the Eigen palette as the editor's presets are.
 const DATA_BAR_COLOR = eigenColor('blue', 400);
-const BELOW_ZERO_FORMAT = { textColor: eigenColor('red', 700), cellColor: eigenColor('red', 100) };
-
-type FindSheet = (name: string) => { id: string } | undefined;
+const BELOW_ZERO_LOOK = { fc: eigenColor('red', 700), bg: eigenColor('red', 100) };
 
 // The workbook with every formula computed. Its sheets start empty but for their column widths, and one batch adds
 // every cell, look and record, as the editor would.
@@ -75,7 +74,7 @@ export function buildWorkbookDoc(doc: Y.Doc, specs: readonly SheetSpec[]): void 
     writeBookSnapshot(doc, encodeBook(buildWorkbook(specs).content()), undefined, null);
 }
 
-function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, chartsBefore: number): Op[] {
+function sheetOpsOf(spec: SheetSpec, sheet: string, findSheet: SheetFinder, chartsBefore: number): Op[] {
     const cells: Placed<InputContent>[] = [];
     const texts = new Map<string, number>();
     const looks: Op[] = [];
@@ -120,14 +119,14 @@ function rulesOf(spec: SheetSpec, sheet: string): Op[] {
         return order;
     };
     for (const a1 of spec.dataBars ?? []) {
-        format({ type: 'dataBar', ranges: [rectOf(a1)], order: nextOrder(), format: [DATA_BAR_COLOR] });
+        format({ type: 'dataBar', ranges: [rectOf(a1)], order: nextOrder(), color: DATA_BAR_COLOR });
     }
     for (const a1 of spec.redBelowZero ?? []) {
         format({
             type: 'default',
             ranges: [rectOf(a1)],
             order: nextOrder(),
-            format: BELOW_ZERO_FORMAT,
+            look: BELOW_ZERO_LOOK,
             conditionName: 'lessThan',
             conditionValue: [0],
         });
@@ -135,15 +134,7 @@ function rulesOf(spec: SheetSpec, sheet: string): Op[] {
     let validationOrder: string | null = null;
     for (const [i, { range, options }] of (spec.dropdowns ?? []).entries()) {
         validationOrder = generateKeyBetween(validationOrder, null);
-        const rule = {
-            type: 'dropdown' as const,
-            type2: '',
-            value1: options.join(','),
-            value2: '',
-            prohibitInput: false,
-            hintShow: false,
-            hintValue: '',
-        };
+        const rule = { type: 'list' as const, options: options.map((text) => ({ text })) };
         const set = { ranges: [rectOf(range)], order: validationOrder, rule };
         ops.push({ kind: 'record', sheet, type: 'validation', id: `${sheet}/validation-${i + 1}`, set, whole: 1 });
     }
@@ -152,7 +143,7 @@ function rulesOf(spec: SheetSpec, sheet: string): Op[] {
 
 // Each chart is a one-series range chart, at Insert's default size unless its spec gives one, stacked above the
 // ones before it as a second Insert would put it. One series needs no legend, and a pie names its own slices.
-function chartsOf(spec: SheetSpec, sheet: string, findSheet: FindSheet, chartsBefore: number): Op[] {
+function chartsOf(spec: SheetSpec, sheet: string, findSheet: SheetFinder, chartsBefore: number): Op[] {
     let index: string | null = null;
     return (spec.charts ?? []).map((chart, i): Op => {
         index = generateKeyBetween(index, null);
@@ -177,7 +168,7 @@ function rectOf(a1: string): Rect {
 }
 
 // A chart's ref names its sheet by id, so a renamed tab keeps its charts.
-function chartRef(a1: string, findSheet: FindSheet): CellRangeRef {
+function chartRef(a1: string, findSheet: SheetFinder): CellRangeRef {
     const parsed = parseA1Range(a1);
     const sheetId = parsed?.sheet === undefined ? undefined : findSheet(parsed.sheet)?.id;
     if (!parsed || !sheetId) throw new Error(`Chart range '${a1}' names no tab of its workbook`);

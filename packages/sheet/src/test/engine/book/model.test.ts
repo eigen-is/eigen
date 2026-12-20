@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Op, SheetFields } from '@workspace/lib/sheets/ops';
+import type { LinesOp, Op, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -11,12 +11,13 @@ import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { listRule } from '../../state/factories/validations';
 import { batchOf, randomBookContent, randomLinesOp, randomMoveOp, randomOp, randomRecordOp } from './batches';
 import type { Book } from './book-fixtures';
 import { canonical, randomOf } from './book-fixtures';
 import type { Model } from './model';
 import { contentOfModel, expectReads, modelAfter, modelOf } from './model';
-import { chartOf, ref } from './records-fixtures';
+import { chartOf, formulaRule, keyOf, ref } from './records-fixtures';
 
 const SEEDS = Array.from({ length: 400 }, (_, at) => at + 1);
 
@@ -272,7 +273,7 @@ describe('engine/book — the model, rule by rule', () => {
         const cells: ListedSheet['cells'] = [
             [0, 0, { s: [{ v: 'a', bl: 1 }] }],
             [1, 0, { v: 'typed', qp: 1 }],
-            [2, 0, { v: 3, link: { type: 'sheet', address: 's1' } }],
+            [2, 0, { v: 3, link: { type: 'sheet', sheet: 's1' } }],
         ];
         const set: Op = { kind: 'format', sheet: 'a', ranges: [[0, 0, 3, 0]], set: { link } };
         const [linked] = sheetsAfter([sheetOf('a', {}, { cells })], set);
@@ -309,7 +310,7 @@ describe('engine/book — the model, rule by rule', () => {
     });
 
     test('a chart change is refused when the chart it makes is past its size bound', () => {
-        const parts = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
+        const parts = newChartSpecParts(sampleChartSpec('column'));
         const padded = (part: string) => `${part.slice(0, -1)}${' '.repeat(40_000)}${part.slice(-1)}`;
         const chart = { index: 'a0', x: 0, y: 0, width: 1, height: 1, ...parts };
         const sheets = [sheetOf('a', {}, { records: { chart: { g: chart } } })];
@@ -331,7 +332,7 @@ describe('engine/book — the model, rule by rule', () => {
     // them included.
     test('a range, a comment and filtered rows under a line edit cover the cells their lines went to', () => {
         const LINES = 12;
-        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+        const rule = listRule(['a', 'b']);
         let checked = 0;
         for (const rows of [true, false]) {
             const last = (rows ? GRID_ROWS : GRID_COLUMNS) - 1;
@@ -416,5 +417,30 @@ describe('engine/book — the model, rule by rule', () => {
         });
         expect(after(sheets, insert('a'))).toBe('key-too-long');
         expect(sheetsAfter(sheets, insert('b'))[0].records.chart?.g).toEqual(chart(low));
+    });
+
+    // Spans one by one, the last first, would read the key at row 4 while rows 8 to 10 go, a row the op deletes too.
+    test('a rule whose first range a delete of many spans takes reads its key where the whole op leaves it', () => {
+        for (const rows of [true, false]) {
+            const turn = ([top, left, bottom, right]: Rect): Rect =>
+                rows ? [top, left, bottom, right] : [left, top, right, bottom];
+            const rule = formulaRule([turn([3, 3, 3, 5]), turn([5, 2, 6, 2])], keyOf('=E5="x"', 3, 3));
+            const records = { conditionalFormat: { r: rule } };
+            const spans: Span[] = [
+                [0, 1],
+                [3, 5],
+                [7, 9],
+            ];
+            const edit: LinesOp = { kind: 'lines', sheet: 'a', rows, insert: false, spans };
+            const [sheet] = sheetsAfter([sheetOf('a', {}, { records })], edit);
+            const store = new BookRecords();
+            store.add('a', sheetOf('a').fields, records);
+            const plan = store.planLines(new LineMap(edit));
+            if (typeof plan === 'string') throw new Error(`refused: ${plan}`);
+            plan.commit();
+            expect(store.content('a')).toEqual(sheet.records);
+            // Row 8, which the key reads from row 7 where it is read now, is gone.
+            expect(sheet.records.conditionalFormat?.r).toMatchObject({ conditionValue: ['=#REF!="x"'] });
+        }
     });
 });

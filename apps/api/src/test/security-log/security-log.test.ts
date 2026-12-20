@@ -7,6 +7,7 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import {
     ACCOUNT_SIGN_INS_PER_DAY,
     FIELD_MAX_LENGTH,
+    getFailedSignIns,
     OWN_CHANGES_PER_DAY,
     readSecurityLogDay,
     sweepSecurityLog,
@@ -108,7 +109,10 @@ describe('the security log', () => {
 
     test('stops failures of addresses no account has at one shared cap a channel, with one cap-reached line', () => {
         setSystemTime(new Date('2031-01-14T12:00:00Z'));
+        const before = getFailedSignIns().mail;
         for (let i = 0; i < UNKNOWN_ADDRESS_FAILURES_PER_DAY + 10; i++) writeSecurityLog(failedProtocol());
+        // The monitor's counter goes on where the log stops.
+        expect(getFailedSignIns().mail - before).toBe(UNKNOWN_ADDRESS_FAILURES_PER_DAY + 10);
         writeSecurityLog(failedWeb());
         const lines = securityLogLines('2031-01-14');
         expect(lines).toHaveLength(UNKNOWN_ADDRESS_FAILURES_PER_DAY + 2);

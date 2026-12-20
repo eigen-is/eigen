@@ -296,7 +296,7 @@ describe('Sheets HTML export — charts', () => {
     });
 
     function chartOn(sheetId: string, box = { x: 120, y: 40, width: 400, height: 300 }, index = 'a0'): ChartRecord {
-        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+        const spec = sampleChartSpec('column');
         return {
             index,
             ...box,
@@ -777,7 +777,7 @@ describe('Sheets HTML export — the window over far keys', () => {
                         type: 'default',
                         ranges: [[0, 0, 0, 0]],
                         order: 'a0',
-                        format: { cellColor: '#ff0000' },
+                        look: { bg: '#ff0000' },
                         conditionName: 'occurrenceDate',
                         conditionValue: [],
                     },

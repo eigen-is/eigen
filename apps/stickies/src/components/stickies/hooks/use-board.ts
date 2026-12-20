@@ -1,20 +1,27 @@
-// A Stickies board's Yjs doc as the state its components read: readBoard lists the columns and their card ids, and
-// the hook opens the doc and adds a column. For someone who may write the board it also runs the shared ref repair on
-// sync, seeds a new board and gives each card stored without a thread its own. The board component calls it; the
-// cards themselves go through the shared comment-card code.
+// A Stickies board's Yjs doc as the state its components read: the hook opens the doc, keeps its columns and their
+// card ids live, and adds a column. For someone who may write the board it also runs the shared ref repair on sync,
+// seeds a new board and gives each card stored without a thread its own. The board component calls it; the cards
+// themselves go through the shared comment-card code.
 
 import { useMyReference } from '@workspace/lib/auth';
 import type { CollabDoc } from '@workspace/lib/collab';
-import { getIdArray, getIdArrayRoot, getItemMapRoot, useCollabDoc, writeCardToDoc } from '@workspace/lib/collab';
+import {
+    getIdArray,
+    getIdArrayRoot,
+    getItemMapRoot,
+    readBoard,
+    useCollabDoc,
+    writeCardToDoc,
+} from '@workspace/lib/collab';
 import { isCommentCard } from '@workspace/lib/comments';
 import { DEFAULT_CARD_COLOR } from '@workspace/lib/constants';
 import { useCreateDriveItem } from '@workspace/lib/drive';
 import type { Reference } from '@workspace/lib/types/owner';
+import type { BoardData, ColumnItem } from '@workspace/lib/types/stickies';
 import { nanoid } from 'nanoid';
 import { useCallback, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { normalizeBoard } from '../normalize-board';
-import type { BoardData, ColumnItem } from '../types';
 
 // Not the undo manager's null origin, so ⌘Z never takes a card's thread back.
 const THREAD_REPAIR_ORIGIN = Symbol('card-thread-repair');
@@ -31,29 +38,6 @@ function sameColumn(a: ColumnItem, b: ColumnItem): boolean {
     return (
         a.title === b.title && a.taskIds.length === b.taskIds.length && a.taskIds.every((id, i) => id === b.taskIds[i])
     );
-}
-
-// Lists only the columns it could read and the card ids that name a map, as the server's in-use rule does. The board
-// joins those ids with the cards it reads, so a card that read skips drops out there.
-export function readBoard(doc: Y.Doc): BoardData {
-    const tasksMap = getItemMapRoot(doc, 'tasks');
-    const columns: Record<string, ColumnItem> = {};
-    for (const [id, columnMap] of getItemMapRoot(doc, 'columns')) {
-        if (!(columnMap instanceof Y.Map)) continue;
-        // A peer's non-string title would crash the column's render and the board's search.
-        const title = columnMap.get('title');
-        columns[id] = {
-            id,
-            title: typeof title === 'string' ? title : '',
-            taskIds: (getIdArray(columnMap, 'taskIds')?.toArray() ?? []).filter(
-                (taskId) => tasksMap.get(taskId) instanceof Y.Map,
-            ),
-        };
-    }
-    const columnOrder = getIdArrayRoot(doc, 'columnOrder')
-        .toArray()
-        .filter((id) => Object.hasOwn(columns, id));
-    return { columns, columnOrder };
 }
 
 type UseBoardResult = Pick<

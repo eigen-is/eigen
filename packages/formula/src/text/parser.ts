@@ -4,7 +4,7 @@
 // Text that does not parse is a result, never a throw, and the limits on stored length, nesting and arguments are
 // kept here.
 
-import { columnIndex, GRID_ROWS } from './a1';
+import { columnIndex, GRID_COLUMNS, GRID_ROWS } from './a1';
 import {
     BANG,
     BRACKET_CLOSE,
@@ -44,6 +44,13 @@ type A1Range = {
     readonly start: { readonly column: number; readonly row: number };
     readonly end: { readonly column: number; readonly row: number };
 };
+
+// A rectangle's corners as indexes from 0, the first before the last on each axis.
+type RangeRect = readonly [top: number, left: number, bottom: number, right: number];
+
+// `sheet` is the finder's id; a sheet it does not know stays the name that was typed, as `missing`. Neither is set
+// on the host's sheet.
+export type RangeText = { readonly sheet?: string; readonly missing?: string; readonly rect: RangeRect };
 
 // Whether stored text is typed text that did not parse, kept behind a second =. No printed shape starts with two,
 // so the mark alone says the text is no formula, whatever the stored grammar would make of the rest.
@@ -123,6 +130,23 @@ export function parseA1Range(range: string): A1Range | null {
         start: { column: Math.min(column, column2), row: Math.min(row, row2) },
         end: { column: Math.max(column, column2), row: Math.max(row, row2) },
     };
+}
+
+// The cells a text names when it is one reference alone, such as Data!A:A, or null; a whole column or row spans the
+// grid. parseA1 would also take a formula's = and the whitespace around it, which a reference has none of.
+export function parseRangeText(text: string, findSheet: SheetFinder): RangeText | null {
+    if (text.startsWith('=') || text.trim() !== text) return null;
+    const node = parseA1(text, 0, 0, findSheet);
+    if ('reason' in node || node.kind !== NodeKind.Ref || node.sheetKind > SheetKind.Name) return null;
+    const { op, row, column } = node;
+    const row2 = op === RefKind.Cell ? row : node.row2;
+    const column2 = op === RefKind.Cell ? column : node.column2;
+    const [top, bottom] = op === RefKind.Columns ? [0, GRID_ROWS - 1] : [Math.min(row, row2), Math.max(row, row2)];
+    const [left, right] =
+        op === RefKind.Rows ? [0, GRID_COLUMNS - 1] : [Math.min(column, column2), Math.max(column, column2)];
+    const rect: RangeRect = [top, left, bottom, right];
+    if (node.sheetKind === SheetKind.Id) return { sheet: node.sheet, rect };
+    return node.sheetKind === SheetKind.Name ? { missing: node.sheet, rect } : { rect };
 }
 
 // How tightly each operator holds its operands, tightest first. A prefix operator sits between union and %, so

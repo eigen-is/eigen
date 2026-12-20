@@ -1,7 +1,7 @@
 // The column header strip above the grid: the column letters, the hovered and selected columns, the resize handle and
 // the freeze handle. Its mouse handlers hand the press to the state layer, such as handleHeaderMouseDown, and a right
-// click or long press opens the column menu. A read-only grid resizes and freezes nothing. RowHeader is its twin on the
-// other axis.
+// click or long press opens the column menu. A read-only grid resizes and freezes nothing, nor does one on which a
+// field picks a range. RowHeader is its twin on the other axis.
 
 import { SHEET_COLUMN_HEADER_HEIGHT } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
@@ -29,7 +29,7 @@ import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { OverlayRegion } from './OverlayRegion';
 
 export const ColumnHeader: React.FC = () => {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { context, getContext, setContext, refs } = useContext(WorkbookContext);
     const { onContextMenu, openAtPoint, anchor: columnMenuAnchor } = useSheetContextMenu('column');
     // A long press opens the column menu on touch, as it does on the cell area. A touch browser sends no contextmenu,
     // so without it a header has no menu there.
@@ -59,6 +59,7 @@ export const ColumnHeader: React.FC = () => {
     const onMouseDown = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = e;
+            if (getContext().pickingRange) e.preventDefault();
             setContext((draftCtx, apply) => {
                 const cellArea = refs.cellArea.current;
                 const cellInput = refs.cellInput.current;
@@ -75,7 +76,7 @@ export const ColumnHeader: React.FC = () => {
                 );
             });
         },
-        [refs.cellArea, refs.globalCache, refs.cellInput, refs.fxInput, setContext],
+        [getContext, refs.cellArea, refs.globalCache, refs.cellInput, refs.fxInput, setContext],
     );
 
     const onMouseLeave = useCallback(() => {
@@ -160,6 +161,9 @@ export const ColumnHeader: React.FC = () => {
     const regions = computeColumnHeaderRegions(colFreeze, context.cellmainWidth, headerHeight);
     const hoverRegion = overlayRegionForCell(regions, colFreeze, 0, hoverLocation.col_index);
 
+    // A read-only grid changes no lines, and while a field picks a range a press on a header only selects.
+    const changesLines = context.allowEdit && !context.pickingRange;
+
     return (
         <>
             <div
@@ -193,7 +197,7 @@ export const ColumnHeader: React.FC = () => {
                 {/* The hover highlight and the resize handle exist once, in the region that holds the hovered column. A
                     read-only grid has no resize handle, as a resize there would be dropped. */}
                 <OverlayRegion {...hoverRegion}>
-                    {context.allowEdit && (
+                    {changesLines && (
                         <div
                             className="sheet-cols-change-size"
                             id="sheet-cols-change-size"
@@ -216,7 +220,7 @@ export const ColumnHeader: React.FC = () => {
                                 display: 'block',
                             }}
                         >
-                            {context.allowEdit && (
+                            {changesLines && (
                                 <span
                                     className="header-arrow"
                                     role="button"
@@ -250,7 +254,7 @@ export const ColumnHeader: React.FC = () => {
                         onMouseDown={onColFreezeHandleMouseDown}
                         style={{
                             left: freezeHandleLeft || 0,
-                            pointerEvents: context.allowEdit ? undefined : 'none',
+                            pointerEvents: changesLines ? undefined : 'none',
                         }}
                     />
                 </div>

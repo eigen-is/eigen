@@ -1,7 +1,7 @@
 // The comment filter's Color is a set of toggles that keeps the menu open, each named in sentence case, and its Status
 // a choice.
 import { afterEach, expect, mock, test } from 'bun:test';
-import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import { EIGEN_STICKIES_COLORS, softMark } from '@workspace/lib/constants';
 import { installHappyDom } from '../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu, renderOpenMenu } from '../../menu-rows';
 
@@ -46,6 +46,15 @@ test('Color checks the colors filtered on and a pick toggles one, the menu stayi
     await clickRow('Yellow');
     expect(toggleColor.mock.calls).toEqual([[second.value]]);
     expect(checkRows().length).toBe(EIGEN_STICKIES_COLORS[0].length);
+});
+
+test("Color draws each color's dot in the card's mark, so it reads in dark mode too", async () => {
+    await render();
+    await openSubmenu('Color');
+    const dots = [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"] [style]')];
+    expect(dots.map((dot) => dot.style.backgroundColor)).toEqual(
+        EIGEN_STICKIES_COLORS[0].map(({ value }) => softMark(value)),
+    );
 });
 
 test('Status checks the status filtered on and a pick sets it', async () => {

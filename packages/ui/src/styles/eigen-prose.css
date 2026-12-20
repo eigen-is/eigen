@@ -484,7 +484,7 @@
 }
 
 /* ===== TipTap editor-specific overrides ===== */
-/* Shared between all apps that use TipTap (docs, drive) */
+/* Every Tiptap editor, such as Docs', the light editor and the chat composer */
 .tiptap {
     outline: none;
     min-height: 100%;
@@ -944,11 +944,7 @@ mtable[columnalign="left"] > mtr > mtd {
     th {
         background-color: #27272a;
     }
-}
 
-/* The grays the shared block sets, which a bare editor (Drive's Markdown editor) draws too. */
-.dark .eigen-prose:not(.eigen-paper *),
-.dark .tiptap:not(.eigen-paper *) {
     blockquote,
     h5,
     h6,

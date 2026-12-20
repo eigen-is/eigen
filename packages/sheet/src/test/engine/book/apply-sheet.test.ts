@@ -13,13 +13,14 @@ import { addedSheets, bookFrom, listedBook, sheetAdd, withSheets } from '@worksp
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { listRule, sourceRule } from '../../state/factories/validations';
 import type { Book } from './book-fixtures';
 import { canonical, engineTabs, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { chartData, chartOf, formulaRule, ref } from './records-fixtures';
 
-const PARTS = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
+const PARTS = newChartSpecParts(sampleChartSpec('column'));
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // An id as long as an id may be, so a formula bound to it grows.
 const LONG_ID = 'c'.repeat(60);
@@ -100,7 +101,7 @@ function fullSheet(id: string, fields: Partial<SheetFields> = {}): ListedSheet {
                 [own('v')]: {
                     ranges: [[0, 2, 3, 2]],
                     order: 'a1',
-                    rule: { type: 'dropdown', type2: '', value1: 'a,b', value2: '' },
+                    rule: listRule(['a', 'b']),
                 },
             },
             image: { [own('i')]: { index: 'a0', x: 1, y: 2, width: 30, height: 40, mediaName: 'picture.png' } },
@@ -417,7 +418,13 @@ describe('engine/book/apply-sheet — a copy', () => {
                     [2, 0, { f: '=[s1]!R1C1*10', v: 10 }],
                     [3, 0, { f: '=[s2]!R1C1+R1C1', v: 2 }],
                 ],
-                records: { conditionalFormat: { r: formulaRule([[0, 0, 3, 0]], '=[s1]!RC>0') } },
+                records: {
+                    conditionalFormat: { r: formulaRule([[0, 0, 3, 0]], '=[s1]!RC>0') },
+                    validation: {
+                        own: { ranges: [[0, 2, 3, 2]], order: 'a0', rule: sourceRule('s1', [0, 0, 3, 0]) },
+                        theirs: { ranges: [[0, 3, 3, 3]], order: 'a1', rule: sourceRule('s2', [0, 0, 3, 0]) },
+                    },
+                },
             },
         );
         const other = sheetOf('s2', { order: 'a9' }, { cells: [[0, 0, { f: '=[s1]!R1C1+1', v: 2 }]] });
@@ -439,6 +446,11 @@ describe('engine/book/apply-sheet — a copy', () => {
             formulaRule([[0, 0, 3, 0]], '=[k]!RC>0'),
         ]);
         expect(source.records.conditionalFormat).toEqual({ r: formulaRule([[0, 0, 3, 0]], '=[s1]!RC>0') });
+        expect(Object.values(copied.records.validation ?? {}).map(({ rule }) => rule)).toEqual([
+            sourceRule('k', [0, 0, 3, 0]),
+            sourceRule('s2', [0, 0, 3, 0]),
+        ]);
+        expect(source.records.validation?.own.rule).toEqual(sourceRule('s1', [0, 0, 3, 0]));
     });
 
     test('a formula the longer id would take past the stored bound refuses the copy whole', () => {

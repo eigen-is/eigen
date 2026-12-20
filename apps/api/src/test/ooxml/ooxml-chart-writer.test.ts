@@ -31,6 +31,7 @@ import { A_NS, C_NS, EMU_PER_PX, parseOoxml, R_NS } from '../../lib/ooxml/ooxml'
 import type { ChartHost } from '../../lib/ooxml/ooxml-chart';
 import { readChart, readChartPartLook } from '../../lib/ooxml/ooxml-chart';
 import {
+    chartAxesSimplified,
     chartGraphicXml,
     chartLookSimplified,
     embeddedChartBook,
@@ -38,7 +39,7 @@ import {
 } from '../../lib/ooxml/ooxml-chart-writer';
 import { seriesIdsByPlace } from '../../scripts/office-audit';
 import type { ChartRow } from '../fixtures/chart-parts';
-import { axesOf, defaultsOf, presetOf } from '../fixtures/chart-parts';
+import { axesOf, defaultsOf } from '../fixtures/chart-parts';
 import { refsAgainst } from '../fixtures/chart-workbook';
 import { present } from '../wait-test-helpers';
 
@@ -127,7 +128,7 @@ function root(xml: string): XmlElement {
 }
 
 function read(xml: string, data: Parameters<typeof readChart>[1]['data']): ChartSpec {
-    const result = readChart(root(xml), { theme, data });
+    const result = readChart(root(xml), { theme, data, emuPerPx: EMU_PER_PX });
     if (!('spec' in result)) throw new Error(`unsupported: ${JSON.stringify(result.unsupported)}`);
     return seriesIdsByPlace(result.spec);
 }
@@ -178,7 +179,7 @@ describe('writeChart with range data', () => {
 
     test('a line chart keeps its markers and smooth lines', () => {
         const series = {
-            's-1': styled(null, { marker: { visible: true }, line: { smooth: true } }),
+            's-1': styled(null, { marker: { visible: true }, line: { smooth: true, widthPx: null } }),
             's-2': styled('#112233'),
         };
         const spec = rangeSpec('line', { series });
@@ -212,6 +213,7 @@ describe('writeChart with range data', () => {
                 legend: { position: legend },
                 chart: { blanks: 'span', fontFamily: 'Source Serif' },
                 axes: {
+                    ...DEFAULT_AXES,
                     x: { ...x, title: { text: 'Region' }, visible: false, scale: { ...x.scale, reversed: true } },
                     y: {
                         ...y,
@@ -355,7 +357,7 @@ describe('writeChart with range data', () => {
 
 describe('writeChart with inline data', () => {
     test.each(['column', 'bar', 'line', 'pie', 'area'] as const)("the %s sample's literals read back as it", (type) => {
-        const spec = sampleChartSpec(presetOf(type));
+        const spec = sampleChartSpec(type);
         // Excel draws a blank in an area as zero, so an area's gap reads back as zero.
         const blanks = type === 'area' ? 'zero' : spec.chart.blanks;
         expect(read(writeChart(spec, INLINE), 'cache')).toEqual(axesOf({ ...spec, chart: { ...spec.chart, blanks } }));
@@ -387,12 +389,12 @@ describe('writeChart with inline data', () => {
     });
 
     test('a literal read through ranges reads as its literals', () => {
-        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+        const spec = sampleChartSpec('column');
         expect(read(writeChart(spec, INLINE), { ranges: ids })).toEqual(spec);
     });
 
     test("a pie keeps its values' format and its type's gridlines, losing only the axis titles it has no axes for", () => {
-        const sample = sampleChartSpec({ type: 'pie', orientation: 'vertical' });
+        const sample = sampleChartSpec('pie');
         const spec = { ...sample, axes: { ...sample.axes, y: { ...sample.axes.y, labels: { format: '0.0' } } } };
         const back = read(writeChart(spec, INLINE), 'cache');
         expect(back).toEqual(axesOf(spec));
@@ -400,7 +402,7 @@ describe('writeChart with inline data', () => {
     });
 
     test("the text is the size Eigen draws it in the box, at the file's scale", () => {
-        const spec = { ...sampleChartSpec({ type: 'column', orientation: 'vertical' }), title: { text: 'Sales' } };
+        const spec = { ...sampleChartSpec('column'), title: { text: 'Sales' } };
         const at = (frame: typeof FRAME) => {
             const chart = root(writeChart(spec, { look: FLAT_CHART_LOOK, frame }));
             return [...find(chart, 'defRPr', A_NS), ...find(chart, 'rPr', A_NS)].map((run) => xmlAttr(run, '', 'sz'));
@@ -430,7 +432,7 @@ describe('writeChart with inline data', () => {
 
     test("a chart drawn tiny keeps its text at Office's smallest size, 1 pt", () => {
         const chart = root(
-            writeChart(sampleChartSpec({ type: 'column', orientation: 'vertical' }), {
+            writeChart(sampleChartSpec('column'), {
                 look: FLAT_CHART_LOOK,
                 frame: { ...FRAME, emuPerPx: 100 },
             }),
@@ -507,9 +509,9 @@ describe('data labels', () => {
 
     test("a chart without labels writes no c:dLbls but a pie's own", () => {
         for (const type of ['column', 'bar', 'line'] as const) {
-            expect(writeChart(sampleChartSpec(presetOf(type)), INLINE)).not.toContain('dLbls');
+            expect(writeChart(sampleChartSpec(type), INLINE)).not.toContain('dLbls');
         }
-        const pie = sampleChartSpec({ type: 'pie', orientation: 'vertical' });
+        const pie = sampleChartSpec('pie');
         const labelledPie = { ...pie, series: { 's-1': styled(null, { labels: { visible: true } }) } };
         expect(writeChart(labelledPie, INLINE)).toBe(writeChart(pie, INLINE));
     });
@@ -618,6 +620,248 @@ describe('writeChart with an embedded workbook', () => {
     });
 });
 
+describe('a combo', () => {
+    const FOUR: InlineChartSeries[] = [1, 2, 3, 4].map((n) => ({
+        id: `s-${n}`,
+        name: `S${n}`,
+        values: [n, n * 2, n * 3],
+    }));
+    // A chart of one series per style, its values inline.
+    const combo = (styles: Partial<ChartSeriesStyle>[], over: SpecOver = {}): ChartSpec => {
+        const data = { source: 'inline' as const, categories: ['a', 'b', 'c'], series: FOUR.slice(0, styles.length) };
+        const defaults = defaultChartSpec('column', data);
+        return parsed({
+            ...defaults,
+            series: Object.fromEntries(styles.map((style, i) => [`s-${i + 1}`, styled(null, style)])),
+            ...over,
+            chart: { ...defaults.chart, ...over.chart },
+            axes: { ...defaults.axes, ...over.axes },
+        });
+    };
+    const LINE = { type: 'line' } as const;
+    const AREA = { type: 'area' } as const;
+    const RIGHT = { yAxis: 'y2' } as const;
+    const HIDDEN = { line: { smooth: false, widthPx: 0 } } as const;
+    const { x, y, y2 } = DEFAULT_AXES;
+    const REVERSED = { axes: { x: { ...x, scale: { ...x.scale, reversed: true } } } };
+    const plots = (column: ChartStacking, area: ChartStacking = 'none') => ({
+        plots: { ...DEFAULT_PLOTS, column: { stacking: column }, area: { stacking: area, fillOpacity: 30 } },
+    });
+    const part = (spec: ChartSpec, look = FLAT_CHART_LOOK) => root(writeChart(spec, { look, frame: FRAME }));
+    const through = (spec: ChartSpec, look = FLAT_CHART_LOOK) =>
+        read(writeChart(spec, { look, frame: FRAME, workbook: 'rId1' }), 'cache');
+    const groupsOf = (chart: XmlElement) =>
+        xmlElements(find(chart, 'plotArea')[0])
+            .filter(({ local }) => local.endsWith('Chart'))
+            .map((group) => [
+                group.local,
+                ...find(group, 'order').map((order) => Number(xmlAttr(order, '', 'val'))),
+                find(group, 'axId')
+                    .map((id) => xmlAttr(id, '', 'val'))
+                    .join(),
+            ]);
+
+    const EACH_AXIS: SpecOver = {
+        axes: {
+            x: { ...x, title: { text: 'Month' } },
+            y: {
+                ...y,
+                title: { text: 'Sales' },
+                gridlines: { visible: false },
+                labels: { format: '#,##0' },
+                scale: { ...y.scale, min: 0, max: 12 },
+            },
+            y2: {
+                ...y2,
+                title: { text: 'Share' },
+                visible: false,
+                gridlines: { visible: true },
+                labels: { format: '0.0%' },
+                scale: { ...y2.scale, min: -1, max: 20 },
+            },
+        },
+    };
+    // A part keeps its categories on its series, so a chart without any has none.
+    const EMPTY = { data: { source: 'inline' as const, categories: [], series: [] } };
+    const MARKED = { marker: { visible: true }, line: { smooth: true, widthPx: 5 } };
+    test.each<[string, ChartSpec]>([
+        ['columns and a line on y2', combo([{}, {}, { ...LINE, ...RIGHT }])],
+        ['a line on y before columns on y2', combo([LINE, RIGHT, RIGHT])],
+        ['stacked columns and a line', combo([{}, {}, LINE], plots('stacked'))],
+        ['100% columns and a raw line', combo([{}, {}, LINE], plots('percent'))],
+        ['columns on both axes', combo([{}, RIGHT, {}])],
+        ['lines on two axes', combo([{}, RIGHT], { chart: { type: 'line' } })],
+        ['an area and a line', combo([{}, LINE], { chart: { type: 'area' } })],
+        ['areas on two axes, a blank a zero', combo([{}, RIGHT], { chart: { type: 'area', blanks: 'zero' } })],
+        ['every type, the area on y2', combo([LINE, {}, { ...AREA, ...RIGHT }, {}], plots('stacked', 'percent'))],
+        ['a reversed column chart', combo([{}, {}], REVERSED)],
+        ['a reversed combo on two axes', combo([{}, { ...LINE, ...RIGHT }], REVERSED)],
+        [
+            'a title, format, bounds and gridlines of its own on each axis',
+            combo([{}, { ...LINE, ...RIGHT }], EACH_AXIS),
+        ],
+        [
+            'a labelled, marked, smooth line of another width',
+            combo([{}, LINE, { ...LINE, ...MARKED, labels: { visible: true } }]),
+        ],
+        [
+            'a hidden line in a color of its own beside a drawn one',
+            combo([{}, LINE, { ...LINE, ...HIDDEN, color: '#123456' }]),
+        ],
+        ['hidden lines alone beside columns', combo([{}, { ...LINE, ...HIDDEN, marker: { visible: true } }])],
+        ['a 100% column chart without series', combo([], { ...plots('percent'), ...EMPTY })],
+        [
+            'a 100% area chart without series',
+            combo([], { chart: { type: 'area', blanks: 'zero' }, ...plots('none', 'percent'), ...EMPTY }),
+        ],
+        [
+            'points on the ticks',
+            combo([{}, RIGHT], {
+                chart: { type: 'line' },
+                axes: { x: { ...x, scale: { ...x.scale, placement: 'onTicks' } } },
+            }),
+        ],
+    ])('%s reads back as itself', (_, spec) => {
+        expect(through(spec)).toEqual(spec);
+    });
+
+    test('a combo over ranges reads back, a series without values on its own axis too', () => {
+        const series = { 's-1': styled(null), 's-2': styled(null, { ...LINE, ...RIGHT }) };
+        for (const values of [RANGE_SERIES[1].values, null]) {
+            const spec = rangeSpec('column', { series }, [RANGE_SERIES[0], { ...RANGE_SERIES[1], values }]);
+            expect(throughRanges(spec)).toEqual(spec);
+        }
+    });
+
+    test('series all on y2 stand on the right in the file and come back on y', () => {
+        const spec = combo([RIGHT, { ...LINE, ...RIGHT }], { axes: { y2: { ...y2, title: { text: 'Right' } } } });
+        const back = combo([{}, LINE], { axes: { y: { ...y, title: { text: 'Right' } } } });
+        expect(through(spec)).toEqual(back);
+        const [axis, ...others] = find(part(spec), 'valAx');
+        expect([others.length, val(axis, 'axPos'), val(axis, 'crosses')]).toEqual([0, 'r', 'max']);
+    });
+
+    test('a bar chart keeps no series on y2, which it draws on y', () => {
+        const spec = combo([{}, RIGHT], { chart: { orientation: 'horizontal' } });
+        expect(through(spec)).toEqual({ ...spec, series: { 's-1': styled(null), 's-2': styled(null) } });
+    });
+
+    test('one group per type and axis: areas, columns, lines, each series at its place in the chart', () => {
+        const spec = combo([LINE, RIGHT, AREA, {}]);
+        expect(groupsOf(part(spec))).toEqual([
+            ['areaChart', 2, '1,2'],
+            ['barChart', 3, '1,2'],
+            ['barChart', 1, '3,4'],
+            ['lineChart', 0, '1,2'],
+        ]);
+    });
+
+    test('the second category axis is hidden and untitled and runs as the first, and y2 crosses at the far end', () => {
+        const axes = { x: { ...x, title: { text: 'Month' } } };
+        const reversed = { ...axes.x, scale: { ...x.scale, reversed: true } };
+        const axesOf = (over: SpecOver) => {
+            const chart = part(combo([{}, { ...LINE, ...RIGHT }], over));
+            return {
+                categories: find(chart, 'catAx').map((axis) => [
+                    val(axis, 'axId'),
+                    val(axis, 'orientation'),
+                    val(axis, 'delete'),
+                    find(axis, 'title').length,
+                    val(axis, 'crossAx'),
+                ]),
+                values: find(chart, 'valAx').map((axis) => [
+                    val(axis, 'axId'),
+                    val(axis, 'axPos'),
+                    val(axis, 'crosses'),
+                    val(axis, 'crossAx'),
+                ]),
+            };
+        };
+        expect(axesOf({ axes })).toEqual({
+            categories: [
+                ['1', 'minMax', '0', 1, '2'],
+                ['3', 'minMax', '1', 0, '4'],
+            ],
+            values: [
+                ['2', 'l', 'autoZero', '1'],
+                ['4', 'r', 'max', '3'],
+            ],
+        });
+        expect(axesOf({ axes: { x: reversed } })).toEqual({
+            categories: [
+                ['1', 'maxMin', '0', 1, '2'],
+                ['3', 'maxMin', '1', 0, '4'],
+            ],
+            values: [
+                ['2', 'l', 'max', '1'],
+                ['4', 'r', 'autoZero', '3'],
+            ],
+        });
+    });
+
+    test('a hidden value axis is written without labels, not deleted, so Excel keeps its series on its own scale', () => {
+        const hidden = { visible: false };
+        const chart = part(
+            combo([{}, { ...LINE, ...RIGHT }], { axes: { y: { ...y, ...hidden }, y2: { ...y2, ...hidden } } }),
+        );
+        expect(find(chart, 'valAx').map((axis) => [val(axis, 'delete'), val(axis, 'tickLblPos')])).toEqual([
+            ['0', 'none'],
+            ['0', 'none'],
+        ]);
+    });
+
+    test("a bar group's gap counts its own columns", () => {
+        const gaps = find(part(combo([{}, {}, RIGHT, LINE])), 'gapWidth').map((gap) => xmlAttr(gap, '', 'val'));
+        expect(gaps).toEqual(['124', '62']);
+    });
+
+    test("each series' cache, label and cell carry its own axis' format, and none on an axis of shares", () => {
+        const labels = { visible: true };
+        const formats = (stacking: ChartStacking) => {
+            const spec = combo([{ labels }, { ...LINE, labels }, { ...LINE, ...RIGHT, labels }], {
+                ...EACH_AXIS,
+                ...plots(stacking),
+            });
+            const series = find(part(spec), 'ser');
+            const sheet = embeddedChartBook(spec)?.sheets()[0];
+            return series.map((ser, i) => [
+                find(ser, 'formatCode').map(xmlTrimmedText).join(),
+                find(ser, 'numFmt')
+                    .map((format) => xmlAttr(format, '', 'formatCode'))
+                    .join(),
+                sheet?.look(1, i + 1).fa,
+            ]);
+        };
+        expect(formats('none')).toEqual([
+            ['#,##0', '#,##0', '#,##0'],
+            ['#,##0', '#,##0', '#,##0'],
+            ['0.0%', '0.0%', '0.0%'],
+        ]);
+        expect(formats('percent')).toEqual([
+            ['General', '', undefined],
+            ['General', '', undefined],
+            ['0.0%', '0.0%', '0.0%'],
+        ]);
+    });
+
+    test('columns on both axes and series all on y2 count as simplified, a line on y2 not', () => {
+        expect(chartAxesSimplified(combo([{}, RIGHT]))).toBe(true);
+        expect(chartAxesSimplified(combo([RIGHT, { ...LINE, ...RIGHT }]))).toBe(true);
+        expect(chartAxesSimplified(combo([{}, { ...LINE, ...RIGHT }]))).toBe(false);
+        expect(chartAxesSimplified(combo([RIGHT], { chart: { orientation: 'horizontal' } }))).toBe(false);
+        expect(chartAxesSimplified(sampleChartSpec('pie'))).toBe(false);
+        expect(chartAxesSimplified(combo([]))).toBe(false);
+    });
+
+    test("the look reads back its first drawn line's width, and columns' own when every line is hidden", () => {
+        const look = { ...FLAT_CHART_LOOK, seriesStrokeWidth: 3 };
+        const widthOf = (spec: ChartSpec) =>
+            readChartPartLook(part(spec, look), { theme, emuPerPx: EMU_PER_PX, host: 'xlsx' }).seriesStrokeWidth;
+        expect(widthOf(combo([{}, { ...LINE, ...HIDDEN }, LINE]))).toBe(3);
+        expect(widthOf(combo([{}, { ...LINE, ...HIDDEN }]))).toBe(3);
+    });
+});
+
 describe('the look', () => {
     const LOOK: ChartLook = {
         ...FLAT_CHART_LOOK,
@@ -632,9 +876,9 @@ describe('the look', () => {
     };
     const { seed: _, ...READ } = LOOK;
     const area = (stacking: ChartStacking = 'none'): ChartSpec => ({
-        ...sampleChartSpec({ type: 'area', orientation: 'vertical' }),
+        ...sampleChartSpec('area'),
         plots: {
-            ...sampleChartSpec({ type: 'area', orientation: 'vertical' }).plots,
+            ...sampleChartSpec('area').plots,
             area: { stacking, fillOpacity: 30 },
         },
     });
@@ -651,7 +895,7 @@ describe('the look', () => {
         'a %s chart reads back its whole look but its seed, at any scale',
         (type) => {
             for (const emuPerPx of [EMU_PER_PX, 6350])
-                expect(lookOf(sampleChartSpec(presetOf(type)), LOOK, emuPerPx)).toEqual(READ);
+                expect(lookOf(sampleChartSpec(type), LOOK, emuPerPx)).toEqual(READ);
         },
     );
 
@@ -679,23 +923,15 @@ describe('the look', () => {
     });
 
     test("the border is the chart area's line, none when it is transparent, and keeps its width either way", () => {
-        const [line] = find(
-            chartArea(write(sampleChartSpec({ type: 'column', orientation: 'vertical' }), LOOK)) ?? root('<x/>'),
-            'ln',
-            A_NS,
-        );
+        const [line] = find(chartArea(write(sampleChartSpec('column'), LOOK)) ?? root('<x/>'), 'ln', A_NS);
         expect(widthOf(line)).toBe(emu(4));
         expect(find(line ?? root('<x/>'), 'srgbClr', A_NS).map((color) => xmlAttr(color, '', 'val'))).toEqual([
             '998877',
         ]);
         const off = { ...LOOK, strokeColor: TRANSPARENT_COLOR };
-        const [none] = find(
-            chartArea(write(sampleChartSpec({ type: 'column', orientation: 'vertical' }), off)) ?? root('<x/>'),
-            'ln',
-            A_NS,
-        );
+        const [none] = find(chartArea(write(sampleChartSpec('column'), off)) ?? root('<x/>'), 'ln', A_NS);
         expect(none && find(none, 'noFill', A_NS)).toHaveLength(1);
-        expect(lookOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }), off)).toMatchObject({
+        expect(lookOf(sampleChartSpec('column'), off)).toMatchObject({
             strokeColor: TRANSPARENT_COLOR,
             strokeWidth: 4,
         });
@@ -703,35 +939,26 @@ describe('the look', () => {
 
     test('a border with a colour but no width draws no line, and reads back its width', () => {
         const thin = { ...LOOK, strokeWidth: 0 };
-        const [line] = find(
-            chartArea(write(sampleChartSpec({ type: 'column', orientation: 'vertical' }), thin)) ?? root('<x/>'),
-            'ln',
-            A_NS,
-        );
+        const [line] = find(chartArea(write(sampleChartSpec('column'), thin)) ?? root('<x/>'), 'ln', A_NS);
         expect(line && [widthOf(line), find(line, 'noFill', A_NS).length]).toEqual(['0', 1]);
-        expect(lookOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }), thin)).toMatchObject({
+        expect(lookOf(sampleChartSpec('column'), thin)).toMatchObject({
             strokeColor: TRANSPARENT_COLOR,
             strokeWidth: 0,
         });
     });
 
     test('c:roundedCorners is always written, 1 for any corners but straight', () => {
-        const corners = (look: ChartLook) =>
-            val(write(sampleChartSpec({ type: 'column', orientation: 'vertical' }), look), 'roundedCorners');
+        const corners = (look: ChartLook) => val(write(sampleChartSpec('column'), look), 'roundedCorners');
         expect(corners({ ...LOOK, corners: 'straight' })).toBe('0');
         expect(corners({ ...LOOK, corners: 'curved' })).toBe('1');
         expect(corners({ ...LOOK, corners: 'round' })).toBe('1');
         for (const corners of ['straight', 'curved'] as const)
-            expect(
-                lookOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }), { ...LOOK, corners }).corners,
-            ).toBe(corners);
-        expect(
-            lookOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }), { ...LOOK, corners: 'round' }).corners,
-        ).toBe('curved');
+            expect(lookOf(sampleChartSpec('column'), { ...LOOK, corners }).corners).toBe(corners);
+        expect(lookOf(sampleChartSpec('column'), { ...LOOK, corners: 'round' }).corners).toBe('curved');
     });
 
     test('the axes and gridlines draw in the axis colour and width, a line series and its markers at the series width', () => {
-        const sample = sampleChartSpec({ type: 'line', orientation: 'vertical' });
+        const sample = sampleChartSpec('line');
         const marked = styled(null, { marker: { visible: true } });
         const spec = { ...sample, series: Object.fromEntries(sample.data.series.map(({ id }) => [id, marked])) };
         const chart = write(spec, LOOK);
@@ -753,25 +980,23 @@ describe('the look', () => {
     });
 
     test('axes and gridlines of no width draw no line, and read back their width', () => {
-        const chart = write(sampleChartSpec({ type: 'column', orientation: 'vertical' }), { ...LOOK, axisWidth: 0 });
+        const chart = write(sampleChartSpec('column'), { ...LOOK, axisWidth: 0 });
         for (const owner of [...find(chart, 'catAx'), ...find(chart, 'majorGridlines')]) {
             const [line] = find(owner, 'ln', A_NS);
             expect(line && [widthOf(line), find(line, 'noFill', A_NS).length]).toEqual(['0', 1]);
         }
-        expect(
-            lookOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }), { ...LOOK, axisWidth: 0 }).axisWidth,
-        ).toBe(0);
+        expect(lookOf(sampleChartSpec('column'), { ...LOOK, axisWidth: 0 }).axisWidth).toBe(0);
     });
 
     test('series lines, markers and outlines of no width draw no line, and keep their width', () => {
-        const line = sampleChartSpec({ type: 'line', orientation: 'vertical' });
+        const line = sampleChartSpec('line');
         const marked = styled(null, { marker: { visible: true } });
         const markers = { ...line, series: Object.fromEntries(line.data.series.map(({ id }) => [id, marked])) };
         const thin = { ...LOOK, seriesStrokeWidth: 0 };
         for (const [spec, look] of [
             [markers, thin],
-            [sampleChartSpec({ type: 'column', orientation: 'vertical' }), { ...thin, seriesFillStyle: 'hachure' }],
-            [sampleChartSpec({ type: 'pie', orientation: 'vertical' }), { ...thin, seriesFillStyle: 'none' }],
+            [sampleChartSpec('column'), { ...thin, seriesFillStyle: 'hachure' }],
+            [sampleChartSpec('pie'), { ...thin, seriesFillStyle: 'none' }],
         ] as const) {
             const lines = find(write(spec, look), 'ser').flatMap((ser) => find(ser, 'ln', A_NS));
             expect(lines.length).toBeGreaterThan(0);
@@ -782,9 +1007,7 @@ describe('the look', () => {
 
     test('a bar or slice is filled with no outline; a hatched one keeps an outline in its colour; both keep the series width', () => {
         const shapes = (type: 'column' | 'pie', look: ChartLook) =>
-            find(write(sampleChartSpec({ type, orientation: 'vertical' }), look), 'ser').flatMap((ser) =>
-                find(ser, 'spPr'),
-            );
+            find(write(sampleChartSpec(type), look), 'ser').flatMap((ser) => find(ser, 'spPr'));
         for (const type of ['column', 'pie'] as const) {
             for (const shape of shapes(type, LOOK)) {
                 const [line] = find(shape, 'ln', A_NS);
@@ -800,7 +1023,7 @@ describe('the look', () => {
     test('an unfilled series is its outline in its colour at the series width, its slices too, and reads back as itself', () => {
         const look = { ...LOOK, seriesFillStyle: 'none' as const };
         for (const type of ['column', 'bar', 'pie'] as const) {
-            const spec = sampleChartSpec(presetOf(type));
+            const spec = sampleChartSpec(type);
             const chart = write(spec, look);
             const shapes = find(chart, 'ser').flatMap((ser) => find(ser, 'spPr'));
             expect(shapes.length).toBeGreaterThan(0);
@@ -817,7 +1040,7 @@ describe('the look', () => {
 
     test('a pie has no axes, so its axis colour and width read flat', () => {
         const { axisColor, axisWidth } = FLAT_CHART_LOOK;
-        expect(lookOf(sampleChartSpec({ type: 'pie', orientation: 'vertical' }), LOOK)).toEqual({
+        expect(lookOf(sampleChartSpec('pie'), LOOK)).toEqual({
             ...READ,
             axisColor,
             axisWidth,
@@ -826,7 +1049,7 @@ describe('the look', () => {
 
     test('no background and no label colour read back as themselves', () => {
         const look = { ...LOOK, fill: FLAT_CHART_LOOK.fill, color: 'transparent' };
-        expect(lookOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }), look)).toMatchObject({
+        expect(lookOf(sampleChartSpec('column'), look)).toMatchObject({
             fill: FLAT_CHART_LOOK.fill,
             color: 'transparent',
         });
@@ -835,9 +1058,7 @@ describe('the look', () => {
     test('a gradient background is written as its middle colour', () => {
         const fill = serializeFill({ type: 'gradient', from: '#000000', to: '#ffffff', angle: 0, style: 'solid' });
         const [, middle] = gradientStops('#000000', '#ffffff', 3);
-        expect(lookOf(sampleChartSpec({ type: 'column', orientation: 'vertical' }), { ...LOOK, fill }).fill).toBe(
-            solidFill(middle.color),
-        );
+        expect(lookOf(sampleChartSpec('column'), { ...LOOK, fill }).fill).toBe(solidFill(middle.color));
     });
 
     test('a sketch, a hatched series, a dashed axis or border, a hatched or gradient background count as simplified', () => {
@@ -928,7 +1149,7 @@ describe('an area chart', () => {
 
     test('an area series writes no marker and no smooth line, which the schema has no place for', () => {
         const spec = areaSpec({
-            series: { 's-1': styled(null, { marker: { visible: true }, line: { smooth: true } }) },
+            series: { 's-1': styled(null, { marker: { visible: true }, line: { smooth: true, widthPx: null } }) },
         });
         const xml = root(writeChart(spec, { ranges, look: FLAT_CHART_LOOK, frame: FRAME }));
         expect([find(xml, 'marker').length, find(xml, 'smooth').length]).toEqual([0, 0]);

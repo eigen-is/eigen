@@ -2,16 +2,19 @@
 // keyboard's range grows over the book's merges, and a move scrolls past the book's frozen panes.
 
 import { describe, expect, test } from 'bun:test';
+import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context } from '../../../state/context';
 import { mergeMoveMain } from '../../../state/modules/cell';
 import {
     calcSelectionInfo,
     selectAll,
+    selectedRanges,
     selectIsOverlap,
     selectTitlesMap,
     selectTitlesRange,
 } from '../../../state/modules/selection';
-import { moveHighlightCell, moveHighlightRange } from '../../../state/modules/selection-move';
+import { extendFocusTo, moveHighlightCell, moveHighlightRange } from '../../../state/modules/selection-move';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
@@ -61,6 +64,31 @@ describe('the selection reads the book', () => {
         );
         select(ctx, [0, 2], [0, 0]);
         expect(calcSelectionInfo(ctx).sum).toBe('5.00');
+    });
+
+    // Column B or row 2 as a press on its header selects it, on the 100 rows and 26 columns a small sheet shows.
+    const pickColumn = (ctx: Context) => {
+        ctx.selections = [{ row: [0, 99], column: [1, 1], row_focus: 0, column_focus: 1, column_select: true }];
+    };
+    const pickRow = (ctx: Context) => {
+        ctx.selections = [{ row: [1, 1], column: [0, 25], row_focus: 1, column_focus: 0, row_select: true }];
+    };
+    const [lastRow, lastColumn] = [GRID_ROWS - 1, GRID_COLUMNS - 1];
+
+    test.each<[string, (ctx: Context) => void, (ctx: Context) => void, Rect]>([
+        ['Down from a column', pickColumn, (ctx) => moveHighlightCell(ctx, 'down', 1), [1, 1, 1, 1]],
+        ['Right from a column', pickColumn, (ctx) => moveHighlightCell(ctx, 'right', 1), [0, 2, 0, 2]],
+        ['Down from a row', pickRow, (ctx) => moveHighlightCell(ctx, 'down', 1), [2, 0, 2, 0]],
+        ['Shift+Up from a column', pickColumn, (ctx) => moveHighlightRange(ctx, 'down', -1), [0, 1, 98, 1]],
+        ['Shift+Home from a row', pickRow, (ctx) => extendFocusTo(ctx, { column: 0 }), [1, 0, 1, 0]],
+        ['Shift+Down from a column', pickColumn, (ctx) => moveHighlightRange(ctx, 'down', 1), [0, 1, lastRow, 1]],
+        ['Shift+Right from a column', pickColumn, (ctx) => moveHighlightRange(ctx, 'right', 1), [0, 1, lastRow, 2]],
+        ['Shift+Down from a row', pickRow, (ctx) => moveHighlightRange(ctx, 'down', 1), [1, 0, 2, lastColumn]],
+    ])('%s is whole only while it spans the grid', (_, pick, move, selected) => {
+        const ctx = bookContext(workbookOf({}));
+        pick(ctx);
+        move(ctx);
+        expect(selectedRanges(ctx)).toEqual([selected]);
     });
 
     test('Down onto a merge selects the whole merge with its first cell the focus, and Down again leaves it', () => {

@@ -7,7 +7,7 @@ import { useContactSuggestions } from '@workspace/lib/contacts';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { Input } from '@workspace/ui/components/input';
 import type { ChangeEvent, KeyboardEvent } from 'react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ContactSuggestList } from './contact-suggest-list';
 
 type ContactAutosuggestProps = {
@@ -132,8 +132,12 @@ export function ContactAutosuggest({
         setIsOpen(true);
     }, []);
 
+    // The list closes a moment after a blur, so a click on a suggestion lands first. An unmount cancels the close.
+    const blurTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => () => clearTimeout(blurTimer.current), []);
     const handleBlur = useCallback(() => {
-        setTimeout(() => {
+        clearTimeout(blurTimer.current);
+        blurTimer.current = setTimeout(() => {
             if (inputRef.current !== document.activeElement) {
                 setIsOpen(false);
             }

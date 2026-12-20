@@ -79,7 +79,7 @@ describe("a cell's style as CSS", () => {
 
     // A conditional format colors the cell's text, and its underline is drawn in the same color.
     test("a rule's text color reaches the underline", () => {
-        expect(getFontStyleByCell({ un: 1, fc: '#ff0000' }, { textColor: '#0000ff' })).toEqual({
+        expect(getFontStyleByCell({ un: 1, fc: '#ff0000' }, { fc: '#0000ff' })).toEqual({
             color: '#0000ff',
             borderBottom: '1px solid #0000ff',
         });
@@ -87,7 +87,7 @@ describe("a cell's style as CSS", () => {
 
     // A rule's fill shows in the editor box and the copied HTML on a cell without a fill of its own.
     test("a rule's fill reaches a cell without its own fill", () => {
-        expect(styleOf({}, { cellColor: '#00ff00' })).toEqual({
+        expect(styleOf({}, { bg: '#00ff00' })).toEqual({
             background: '#00ff00',
         });
     });
@@ -142,12 +142,12 @@ describe('a stored run is checked before the editor writes it as CSS', () => {
         for (const color of forged) {
             const look: CellAttrs = JSON.parse(JSON.stringify({ bg: color }));
             const fill = Object.values(styleOf(look, {})).join(';');
-            const rule = Object.values(styleOf(look, { cellColor: color, textColor: color })).join(';');
+            const rule = Object.values(styleOf(look, { bg: color, fc: color })).join(';');
             expect(fill).not.toMatch(/url/);
             expect(rule).not.toMatch(/url/);
         }
         expect(styleOf({ bg: '#FFEE00' }, {})).toEqual({ background: '#ffee00' });
-        expect(styleOf({ bg: '#FFEE00' }, { cellColor: 'rgb(1, 2, 3)', textColor: '#f00' })).toEqual({
+        expect(styleOf({ bg: '#FFEE00' }, { bg: 'rgb(1, 2, 3)', fc: '#f00' })).toEqual({
             background: '#010203',
             color: '#f00',
         });
@@ -168,7 +168,7 @@ describe('a stored run is checked before the editor writes it as CSS', () => {
 // A run's color, a cell's fill and a rule's colors read through one check.
 describe('a stored color', () => {
     const fill = (bg: string) => styleOf({ bg }, {}).background;
-    const rule = (cellColor: string) => styleOf({}, { cellColor, textColor: cellColor });
+    const rule = (color: string) => styleOf({}, { bg: color, fc: color });
 
     test.each([
         ['#ABC', '#abc'],

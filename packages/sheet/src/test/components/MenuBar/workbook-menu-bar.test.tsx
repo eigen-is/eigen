@@ -173,7 +173,9 @@ test("a viewer's Edit menu copies and selects all", async () => {
 });
 
 test('View, Insert and Data lead each command with its icon, and their submenus list plain rows', async () => {
-    const { container } = await mountWorkbook({ hooks: { onInsertImage: () => {}, onAddComment: () => {} } });
+    const { container } = await mountWorkbook({
+        hooks: { onInsertImage: () => {}, onAddComment: () => {}, onOpenRules: () => {} },
+    });
 
     await openMenu(container, 'View');
     expect(iconRows()).toEqual(['+ Freeze']);
@@ -209,7 +211,7 @@ test('View, Insert and Data lead each command with its icon, and their submenus 
 });
 
 test('Format leads each command with its icon, and its choices have none', async () => {
-    const { container } = await mountWorkbook();
+    const { container } = await mountWorkbook({ hooks: { onOpenRules: () => {} } });
 
     await openFormat(container);
     expect(iconRows()).toEqual([

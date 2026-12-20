@@ -1,8 +1,8 @@
 // The <form> under every form shell, such as FormDialogForm, CardForm and PageForm, and under a form no shell fits, such
 // as the sign-in page. Cmd or Ctrl+Enter submits from any field, with what the field committed on that key, and Enter
-// on a radio or a checkbox submits too, since Radix swallows it there. Once Save was pressed, and until a submit goes
-// through, its fields read useFormSubmitted(), so a missing value shows only then, and a refused submit focuses the
-// first field marked aria-invalid.
+// on a radio or a checkbox submits too, since Radix swallows it there, but on a toggle group's item it picks the item.
+// Once Save was pressed, and until a submit goes through, its fields read useFormSubmitted(), so a missing value shows
+// only then, and a refused submit focuses the first field marked aria-invalid.
 
 import type { ReactNode } from 'react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -17,7 +17,13 @@ type FormShellProps = {
     children: ReactNode;
 };
 
-const CHOICE = '[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]';
+// Radix gives a toggle group's item the role of a radio too, but the arrows there only move the focus.
+const CHOICE = [
+    '[role="radio"]:not([data-slot="toggle-group-item"])',
+    '[role="checkbox"]',
+    'input[type="radio"]',
+    'input[type="checkbox"]',
+].join(', ');
 const HIDDEN = '[hidden], [aria-hidden="true"], [role="dialog"][data-state="closed"]';
 
 const FormSubmittedContext = createContext(false);

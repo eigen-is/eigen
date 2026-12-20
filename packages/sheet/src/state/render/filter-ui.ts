@@ -67,14 +67,14 @@ export function drawFilterUI(pass: RenderPass) {
             renderCtx.fillStyle = appColor;
             renderCtx.fill();
         } else if (hovered) {
-            // The background first, then a 14% green wash. That is the canvas version of
+            // The background first, then a 10% green wash. That is the canvas version of
             // --app-sheets-color-soft, because a canvas fillStyle can't parse color-mix().
             renderCtx.beginPath();
             renderCtx.roundRect(bx + HALF_PIXEL, by + HALF_PIXEL, item.width - 1, item.height - 1, 3);
             renderCtx.fillStyle = background;
             renderCtx.fill();
             renderCtx.save();
-            renderCtx.globalAlpha = 0.14;
+            renderCtx.globalAlpha = 0.1;
             renderCtx.fillStyle = appColor;
             renderCtx.fill();
             renderCtx.restore();

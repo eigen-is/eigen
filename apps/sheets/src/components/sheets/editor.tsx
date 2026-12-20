@@ -1,5 +1,6 @@
 // The Sheets editor page the sheet route renders for one open workbook: the Workbook grid over its collab document,
-// with the toolbar, find and replace, and the comments column or the image and chart panel in the workbook's right slot.
+// with the toolbar, find and replace, and the workbook's right slot, which holds one panel at a time, such as the
+// comments column, the rules panel or the selected image's.
 // The grid edits, and replace and File › Import are offered, where the person may write. An image goes in once its
 // upload has settled, so the sheet never stores a name that is not yet a file, and its upload chip shows it meanwhile.
 
@@ -17,8 +18,8 @@ import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ImageSize } from '@workspace/lib/vector';
 import { fitImageSize } from '@workspace/lib/vector';
-import type { ChartPanelState, WorkbookInstance } from '@workspace/sheet';
-import { ChartPanelSections, Workbook } from '@workspace/sheet';
+import type { ChartPanelState, RulesKind, WorkbookInstance } from '@workspace/sheet';
+import { ChartPanelSections, RulesPanel, Workbook } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
@@ -78,6 +79,9 @@ export function SheetEditor({
         activeObject?.kind === 'image',
     );
     const [chartPanel, setChartPanel] = useState<ChartPanelState | null>(null);
+    const [rulesPanel, setRulesPanel] = useState<RulesKind | null>(null);
+    // Closed for good, so it does not come back by itself with the access.
+    if (rulesPanel && !canWrite) setRulesPanel(null);
 
     const {
         stored,
@@ -290,6 +294,12 @@ export function SheetEditor({
     );
     const beginObjectGesture = useCallback(() => workbookRef.current?.beginGesture() ?? (() => {}), []);
 
+    // Open comments cover the rules panel, so they close for it to be seen.
+    const openRules = (kind: RulesKind) => {
+        setRulesPanel(kind);
+        if (column.open) column.close();
+    };
+
     const leftItems = useMemo(
         () => <ToolbarLeftItems path={path} canWrite={canWrite} onAccessDialogOpen={onAccessDialogOpen} />,
         [path, canWrite, onAccessDialogOpen],
@@ -321,27 +331,31 @@ export function SheetEditor({
             commentContextMenu={commentContextMenu}
         />
     );
-    // The column takes the floating-object panel's place while it is open. A phone has no room for the panel, and its
-    // column covers the workbook instead.
-    const rightSlot = isMobile
-        ? null
-        : commentsColumn ||
-          (activeObject && (
-              <FloatingObjectPanel
-                  item={activeObject}
-                  canWrite={canWrite}
-                  aspectLocked={aspectLocked}
-                  onAspectLockChange={setAspectLocked}
-                  onChange={handleObjectTransform}
-                  onArrange={(op) =>
-                      workbookRef.current?.reorderFloatingObject({ kind: activeObject.kind, id: activeObject.id }, op)
-                  }
-                  history={objectHistory}
-                  beginGesture={beginObjectGesture}
-              >
-                  {chartPanel && <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />}
-              </FloatingObjectPanel>
-          ));
+    const objectPanel = activeObject && !rulesPanel && (
+        <FloatingObjectPanel
+            item={activeObject}
+            canWrite={canWrite}
+            aspectLocked={aspectLocked}
+            onAspectLockChange={setAspectLocked}
+            onChange={handleObjectTransform}
+            onArrange={(op) =>
+                workbookRef.current?.reorderFloatingObject({ kind: activeObject.kind, id: activeObject.id }, op)
+            }
+            history={objectHistory}
+            beginGesture={beginObjectGesture}
+        >
+            {chartPanel && <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />}
+        </FloatingObjectPanel>
+    );
+    // The comments column takes the panels' place while it is open, and the rules panel stays mounted under it so a
+    // rule being typed survives. On a phone the column covers the whole workbook, and the object panel has no room.
+    const rightSlot = (
+        <>
+            {rulesPanel && <RulesPanel kind={rulesPanel} onKindChange={setRulesPanel} hidden={column.open} />}
+            {!isMobile && (commentsColumn || objectPanel)}
+        </>
+    );
+    const panelWidth = column.open ? column.width : rulesPanel || activeObject ? 'panel' : undefined;
 
     return (
         <CollabDocumentGate
@@ -373,7 +387,7 @@ export function SheetEditor({
                                 initialSearchTerm={initialSearchTerm}
                                 onOpenChange={column.onSearchOpenChange}
                                 barClassName="top-[calc(var(--app-toolbar-h)+2rem)]"
-                                rightSlot={!rightSlot ? undefined : column.open ? column.width : 'panel'}
+                                rightSlot={isMobile ? undefined : panelWidth}
                                 onUndo={() => workbookRef.current?.undo()}
                                 onRedo={() => workbookRef.current?.redo()}
                             >
@@ -413,7 +427,9 @@ export function SheetEditor({
                                                       }
                                                     : {}),
                                                 commentLifecycle: lifecycle,
-                                                ...(canWrite ? { onDeleteComment: deleteCard } : {}),
+                                                ...(canWrite
+                                                    ? { onDeleteComment: deleteCard, onOpenRules: openRules }
+                                                    : {}),
                                                 getCommentInfo: (r: number, c: number) => {
                                                     const sheet = workbookRef.current?.book().sheet(currentSheetId);
                                                     const cardId = sheet?.comments(r, c)[0];

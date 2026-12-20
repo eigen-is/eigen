@@ -20,18 +20,18 @@ import type {
     StoredChartSpec,
 } from '../types/chart';
 import {
-    CHART_AXIS_KINDS,
     CHART_BLANKS,
     CHART_ORIENTATIONS,
     CHART_PLACEMENTS,
     CHART_STACKINGS,
     CHART_TYPES,
+    CHART_VALUE_AXIS_IDS,
     LEGEND_POSITIONS,
 } from '../types/chart';
 import { truncateText } from '../validation/text';
-import { bool, color, fontFamily, oneOf, str } from '../vector/kinds/read-fields';
+import { bool, color, fontFamily, oneOf, str, strokeWidth } from '../vector/kinds/read-fields';
 import { prop } from '../vector/types';
-import { chartFamily, DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
+import { DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
 import {
     chartPointIndex,
     isChartSeriesId,
@@ -69,6 +69,7 @@ export function chartSearchText(spec: ChartSpec | null): string {
         spec.title.text,
         spec.axes.x.title.text,
         spec.axes.y.title.text,
+        spec.axes.y2.title.text,
         ...data.series.flatMap((series) => (typeof series.name === 'string' ? [series.name] : [])),
         ...(data.source === 'inline' ? data.categories : []),
     ]
@@ -121,7 +122,11 @@ function validChartSpec(v: unknown): ChartSpec {
                 defaults.legend.position,
             ),
         },
-        axes: { x: chartAxis(own(axes, 'x'), defaults.axes.x), y: chartAxis(own(axes, 'y'), defaults.axes.y) },
+        axes: {
+            x: chartAxis(own(axes, 'x'), defaults.axes.x),
+            y: chartAxis(own(axes, 'y'), defaults.axes.y),
+            y2: chartAxis(own(axes, 'y2'), defaults.axes.y2),
+        },
         plots: {
             column: { stacking: stacking('column') },
             line: {},
@@ -134,13 +139,12 @@ function validChartSpec(v: unknown): ChartSpec {
             },
             pie: {},
         },
-        series: Object.fromEntries(data.series.map(({ id }) => [id, seriesStyle(own(series, id), type)])),
+        series: Object.fromEntries(data.series.map(({ id }) => [id, seriesStyle(own(series, id))])),
         points: chartPoints(prop(spec, 'points'), data.series),
         data,
     };
 }
 
-// An unknown kind reads as the type's own.
 function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
     const axis = optionalRecord(v);
     const scale = optionalRecord(prop(axis, 'scale'));
@@ -149,7 +153,6 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
     const ordered = min === null || max === null || min < max;
     const format = prop(optionalRecord(prop(axis, 'labels')), 'format');
     return {
-        kind: oneOf(prop(axis, 'kind'), CHART_AXIS_KINDS, defaults.kind),
         title: { text: labelText(str(prop(optionalRecord(prop(axis, 'title')), 'text'), defaults.title.text)) },
         visible: bool(prop(axis, 'visible'), defaults.visible),
         gridlines: {
@@ -165,17 +168,19 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
     };
 }
 
-// A series type that is unknown, or of a family that can't share the chart's plot, draws in the chart's type. Every
-// series draws on y, the one value axis this build draws.
-function seriesStyle(v: unknown, chartType: ChartSpec['chart']['type']): ChartSeriesStyle {
+function seriesStyle(v: unknown): ChartSeriesStyle {
     const style = optionalRecord(v);
-    const type = oneOf(prop(style, 'type'), CHART_TYPES, null);
+    const line = optionalRecord(prop(style, 'line'));
+    const widthPx = finiteOr(prop(line, 'widthPx'), null);
     const defaults = DEFAULT_CHART_SERIES_STYLE;
     return {
-        type: type && chartFamily(type) === chartFamily(chartType) ? type : defaults.type,
-        yAxis: defaults.yAxis,
+        type: oneOf(prop(style, 'type'), CHART_TYPES, defaults.type),
+        yAxis: oneOf(prop(style, 'yAxis'), CHART_VALUE_AXIS_IDS, defaults.yAxis),
         color: color(prop(style, 'color'), defaults.color),
-        line: { smooth: bool(prop(optionalRecord(prop(style, 'line')), 'smooth'), defaults.line.smooth) },
+        line: {
+            smooth: bool(prop(line, 'smooth'), defaults.line.smooth),
+            widthPx: widthPx === null ? null : strokeWidth(widthPx),
+        },
         marker: { visible: bool(prop(optionalRecord(prop(style, 'marker')), 'visible'), defaults.marker.visible) },
         labels: { visible: bool(prop(optionalRecord(prop(style, 'labels')), 'visible'), defaults.labels.visible) },
     };

@@ -1,4 +1,3 @@
-import { sheetFinder } from '@workspace/formula/text';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
 import { openZip, writeZip } from '../../lib/core/zip';
@@ -263,7 +262,6 @@ export function gridContext(book: Book, lost: Lost): GridContext {
         strings: sharedStringTable(lost),
         lost,
         sheetName: (id) => written.get(id),
-        findSheet: sheetFinder(tabs.map(({ id, fields }) => ({ id, name: fields.name }))),
     };
 }
 

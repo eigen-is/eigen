@@ -3,8 +3,8 @@
 // rule's ranges, and each block with no answer for the values of now is asked of the worker once. A cell paints
 // without the rule until its answer lands, which the Session shows as a new version. The Session owns one per book.
 
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
+import { GRID_COLUMNS } from '@workspace/formula/text';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { RuleAsk } from '../engine/book/book-worker';
 import type { Changed } from './view';
 
@@ -17,13 +17,13 @@ type Held = { bytes: Uint8Array; asked: number; landed: number };
 
 const BLOCK_ROWS = 64;
 const BLOCK_COLUMNS = 64;
-// The bytes all answers may hold, a block counted with what its array and key cost beside its cells.
+// The bytes all answers may hold, with what a block costs beside its cells, and a formula's map beside its key.
 const ANSWERS_CAP_BYTES = 64 * 1024 * 1024;
-const BLOCK_OVERHEAD_BYTES = 210;
+const OVERHEAD_BYTES = 210;
 
 export class RuleAnswers {
-    // By its record, which stays the same object while nobody changes the rule.
-    private held = new WeakMap<Readonly<ConditionalFormatRecord>, Map<number, Held>>();
+    // By sheet, range and formula, all an answer depends on, so a rule in a new color keeps its answers.
+    private readonly held = new Map<string, Map<number, Held>>();
     private bytes = 0;
     // Rises when a value changes: an answer of an older era is shown until the one asked anew lands.
     private era = 0;
@@ -32,34 +32,38 @@ export class RuleAnswers {
 
     public constructor(private readonly ask: (ask: RuleAsk) => void) {}
 
-    // The blocks that cover `part` of the rule's range `at`, asking the worker for each that holds no answer of this
-    // era. `formula` is the rule's stored key. `read.late` is set when a block still waits for one.
+    // The blocks that cover `part` of the rule's `range`, asking the worker for each that holds no answer of this era.
+    // `formula` is the rule's stored key. `read.late` is set when a block still waits for one.
     public blocks(
         sheet: string,
-        rule: Readonly<ConditionalFormatRecord>,
-        at: number,
+        range: Readonly<Rect>,
         part: Rect,
         formula: string,
         read: { late: boolean } | undefined,
     ): AnswerBlock[] {
         if (this.bytes > ANSWERS_CAP_BYTES) {
-            this.held = new WeakMap();
+            this.held.clear();
             this.bytes = 0;
         }
-        const blocks = this.held.get(rule) ?? new Map<number, Held>();
-        this.held.set(rule, blocks);
-        const [top, left, bottom, right] = rule.ranges[at];
+        const asker = JSON.stringify([sheet, range, formula]);
+        let blocks = this.held.get(asker);
+        if (!blocks) {
+            blocks = new Map();
+            this.held.set(asker, blocks);
+            this.bytes += 2 * asker.length + OVERHEAD_BYTES;
+        }
+        const [top, left, bottom, right] = range;
         const found: AnswerBlock[] = [];
         for (let first = part[0] - ((part[0] - top) % BLOCK_ROWS); first <= part[2]; first += BLOCK_ROWS) {
             const height = Math.min(BLOCK_ROWS, bottom - first + 1);
             for (let start = part[1] - ((part[1] - left) % BLOCK_COLUMNS); start <= part[3]; start += BLOCK_COLUMNS) {
                 const width = Math.min(BLOCK_COLUMNS, right - start + 1);
-                const key = (at * GRID_ROWS + first) * GRID_COLUMNS + start;
+                const key = first * GRID_COLUMNS + start;
                 let block = blocks.get(key);
                 if (!block) {
                     block = { bytes: new Uint8Array(height * width), asked: -1, landed: -1 };
                     blocks.set(key, block);
-                    this.bytes += block.bytes.length + BLOCK_OVERHEAD_BYTES;
+                    this.bytes += block.bytes.length + OVERHEAD_BYTES;
                 }
                 if (block.asked !== this.era) {
                     block.asked = this.era;
@@ -96,7 +100,7 @@ export class RuleAnswers {
         if (changed !== 'all' && changed.length === 0) return;
         this.era += 1;
         if (changed !== 'all') return;
-        this.held = new WeakMap();
+        this.held.clear();
         this.bytes = 0;
         this.asks.clear();
     }

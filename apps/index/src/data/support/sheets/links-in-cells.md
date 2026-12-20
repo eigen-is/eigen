@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, links, hyperlinks, cells]
 related: [sheets/enter-and-edit-data, sheets/multiple-tabs]
 order: 140
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 Link a cell to a web page, to a range of cells, or to another sheet tab in the same spreadsheet. The cell shows the text you choose, in blue with an underline, and the link stays with the cell when you move, sort, or fill it.
@@ -17,9 +17,13 @@ Link a cell to a web page, to a range of cells, or to another sheet tab in the s
 3. In **Display text**, type what the cell should show. Left empty, the cell shows the address.
 4. Pick where the link goes from **Link type**:
    - **Webpages**: type the address in **Link address**.
-   - **Cell range**: type a range such as `Sheet1!A1:C8` in **Cell range**.
+   - **Cell range**: the **Select cell range** box opens at once. Select the cells on the grid, or type a range such as `Sheet1!A1:C8`, and click **Select**. Back in the dialog, you can change the range in the **Cell range** field, or click the grid button beside it to pick again.
    - **Sheet**: choose a tab from the **Worksheet** list.
 5. Click **Apply**.
+
+A link to a range or a sheet follows the sheet when you rename it. A link to a range also follows its cells when you insert or delete rows or columns, and when you move all the cells it names together.
+
+If you delete all the cells a link names, the link disappears and the cell keeps its text. Undo brings the link back.
 
 ## Open a link
 

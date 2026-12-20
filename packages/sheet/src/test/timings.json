@@ -7,7 +7,6 @@
     "src/test/components/ContextMenu/sheet-context-menu-comment.test.ts": 640,
     "src/test/components/ContextMenu/sheet-context-menu-focus.test.ts": 419,
     "src/test/components/CustomSort/custom-sort.test.ts": 235,
-    "src/test/components/DataValidation/data-validation-dialog.test.tsx": 471,
     "src/test/components/DataValidation/hint-card.test.ts": 128,
     "src/test/components/FloatingObjects/chart-content.test.tsx": 489,
     "src/test/components/FloatingObjects/floating-objects.test.tsx": 1545,

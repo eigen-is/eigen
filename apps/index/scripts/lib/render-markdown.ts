@@ -1,8 +1,8 @@
 // Renders the site's Markdown, such as help articles, blog posts and the changelog, to HTML at build time. Each h2
-// and h3 gets a slug id and a link icon, and is collected for the page's table of contents. Raw HTML passes through,
-// since every source is written in this repo, each app name in the text is marked to be set in the mono font, a
-// picture without alt text fails the build, each picture outside a link gets the full-screen button the site's media
-// show, and a media block such as a looping video or a carousel leaves a marker, with what it shows in `media`.
+// and h3 gets a slug id and a link icon and goes into the page's table of contents, and each table a box it can scroll
+// in. App names are set in the mono font. A picture needs alt text and, outside a link, gets a full-screen button. A
+// media block, such as a looping video or a carousel, leaves a marker, with what it shows in `media`. Raw HTML passes
+// through, since every source is written in this repo.
 
 import { join } from 'node:path';
 import MarkdownIt from 'markdown-it';
@@ -76,6 +76,8 @@ export function renderMarkdown(
         if (link?.type === 'link_open') return image;
         return `<span class="media-frame">${image}${EXPAND_BUTTON}</span>`;
     };
+    md.renderer.rules.table_open = () => '<div class="tableWrapper"><table>\n';
+    md.renderer.rules.table_close = () => '</table></div>\n';
 
     return { html: md.render(markdown), toc, media };
 }

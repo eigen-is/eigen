@@ -9,6 +9,7 @@ import { errorOf } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
 import { firstPushed, GONE, GRID_ROWS, mapIndex } from '@workspace/formula/text';
 import type { CellContent, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
+import { movedBy, shiftOf } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { LineMap } from './record-lines';
 import { ColumnSweep } from './rect-index';
@@ -20,9 +21,8 @@ export function textOf(runs: readonly Run[]): string {
     return runs.map((run) => run.v).join('');
 }
 
-// What an op would say a cell holds, null for an empty cell: its rich runs in place of its value, which stands beside
-// no formula or beside one whose value is given, an error as its text. The formula is its text, or an input op's index
-// of it.
+// What an op would say a cell holds, null for an empty cell: rich runs stand in for the value, which is kept beside no
+// formula or a given one, an error as its text. The formula is its text, or an input op's index of it.
 export function contentOf<F extends string | number>(
     value: Literal | null,
     formula: F | null,
@@ -132,6 +132,36 @@ export class Extras {
         }
     }
 
+    // Puts each cell's entry, as `entryOf` makes it, or none to empty it, in place of what it held, in one pass over
+    // the list however many cells are written. The cells name each place once.
+    public writeAll(cells: readonly Placed<Extra | undefined>[]): void {
+        const inOrder = cells.every((cell, at) => at === 0 || columnOrder(cells[at - 1], cell) < 0);
+        const written = inOrder ? cells : cells.toSorted(columnOrder);
+        const places: number[] = [];
+        const entries: Extra[] = [];
+        let at = 0;
+        for (const [row, column, entry] of written) {
+            const place = placeOf(row, column);
+            for (; at < this.places.length && this.places[at] < place; at += 1) {
+                places.push(this.places[at]);
+                entries.push(this.entries[at]);
+            }
+            const old = this.places[at] === place ? this.entries[at] : undefined;
+            if (old) at += 1;
+            this.held.extras += (entry ? unitsOf(entry) : 0) - (old ? unitsOf(old) : 0);
+            if (entry) {
+                places.push(place);
+                entries.push(entry);
+            }
+        }
+        for (; at < this.places.length; at += 1) {
+            places.push(this.places[at]);
+            entries.push(this.entries[at]);
+        }
+        this.places = places;
+        this.entries = entries;
+    }
+
     // Puts in every cell of each rectangle the sweep covers the one entry at its place in `extras`, or with none of the
     // three empties it.
     public fill(sweep: ColumnSweep, extras: readonly Extra[]): void {
@@ -146,32 +176,11 @@ export class Extras {
     }
 
     // The block leaves `source`, empty where it was, and lands here over what it covered.
-    public move({ from, toRow, toColumn }: MoveOp, source: Extras): void {
-        const [top, left, bottom, right] = from;
-        const target: Rect = [toRow, toColumn, toRow + bottom - top, toColumn + right - left];
-        const block = source.take(from);
-        this.take(target);
-        const shift = placeOf(toRow, toColumn) - placeOf(top, left);
-        const places: number[] = [];
-        const entries: Extra[] = [];
-        let at = 0;
-        // Both lists ascend, and a block shifted whole still does, so one pass merges them.
-        for (const [row, column, extra] of block) {
-            this.held.extras += unitsOf(extra);
-            const place = placeOf(row, column) + shift;
-            for (; at < this.places.length && this.places[at] < place; at += 1) {
-                places.push(this.places[at]);
-                entries.push(this.entries[at]);
-            }
-            places.push(place);
-            entries.push(extra);
-        }
-        for (; at < this.places.length; at += 1) {
-            places.push(this.places[at]);
-            entries.push(this.entries[at]);
-        }
-        this.places = places;
-        this.entries = entries;
+    public move(op: MoveOp, source: Extras): void {
+        const [rows, columns] = shiftOf(op);
+        const block = source.take(op.from, rows, columns);
+        this.take(movedBy(op, op.from));
+        this.writeAll(block);
     }
 
     // Whether the insert would push an entry off the grid's end.
@@ -275,8 +284,8 @@ export class Extras {
         for (const list of [places, entries]) list.length = size + shift;
     }
 
-    // Takes the entries of a block out and returns them, in column order.
-    private take([top, left, bottom, right]: Rect): Placed<Extra>[] {
+    // Takes the entries of a block out and returns them in column order, each moved by `rows` and `columns`.
+    private take([top, left, bottom, right]: Rect, rows = 0, columns = 0): Placed<Extra>[] {
         const { places, entries } = this;
         const taken: Placed<Extra>[] = [];
         let kept = 0;
@@ -285,7 +294,7 @@ export class Extras {
             const column = (places[at] - row) / GRID_ROWS;
             if (row >= top && row <= bottom && column >= left && column <= right) {
                 this.held.extras -= unitsOf(entries[at]);
-                taken.push([row, column, entries[at]]);
+                taken.push([row + rows, column + columns, entries[at]]);
                 continue;
             }
             places[kept] = places[at];
@@ -315,8 +324,12 @@ function placeOf(row: number, column: number): number {
     return column * GRID_ROWS + row;
 }
 
+function columnOrder([row, column]: Placed<unknown>, [nextRow, nextColumn]: Placed<unknown>): number {
+    return column - nextColumn || row - nextRow;
+}
+
 // The entry of a cell that holds what is given, with only the keys it holds; none when it holds none of the three.
-function entryOf({ s, link, qp }: Extra): Extra | undefined {
+export function entryOf({ s, link, qp }: Extra): Extra | undefined {
     if (!s && !link && !qp) return undefined;
     return Object.freeze({ ...(s && { s }), ...(link && { link }), ...(qp && { qp }) });
 }

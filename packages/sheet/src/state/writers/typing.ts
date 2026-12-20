@@ -70,7 +70,7 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     // computes, so a typed formula is not checked, and an emptied cell is no input.
     const rule = sheet.validation(row, column)?.rule;
     if (
-        rule?.prohibitInput &&
+        rule?.reject &&
         content?.f === undefined &&
         content !== null &&
         !cellPassesRule(ctx, rule, content.s ? display : content.v, display)

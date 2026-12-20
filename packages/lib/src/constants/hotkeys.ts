@@ -1,6 +1,6 @@
 // Keys that a binding and the menu row naming it share, such as the undo and redo keys of every editor or the
 // keys of a Drive listing. Each is spelled as @tanstack/react-hotkeys spells it, and a menu draws it through
-// formatForDisplay, which shows Mod as ⌘ on a Mac and as Ctrl elsewhere.
+// hotkeyLabel, which shows Mod as ⌘ on a Mac and as Ctrl elsewhere.
 
 export const UNDO_HOTKEY = 'Mod+Z';
 export const REDO_HOTKEY = 'Mod+Shift+Z';

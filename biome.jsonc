@@ -191,9 +191,13 @@
                       "GRID_COLUMNS",
                       "ERROR_LITERALS",
                       "LAST_SERIAL",
-                      "sheetNameKey"
+                      "sheetNameKey",
+                      "sheetFinder",
+                      "parseRangeText",
+                      "dateSerial",
+                      "serialDate"
                     ],
-                    "message": "lib imports only the stored-format constants and the sheet-name key from the engine's text entry."
+                    "message": "lib imports only the stored-format constants, the sheet-name key and finder, the range parser and the date serials from the engine's text entry."
                   }
                 },
                 "patterns": [
@@ -203,7 +207,7 @@
                   },
                   {
                     "group": ["@workspace/formula", "@workspace/formula/names"],
-                    "message": "lib imports the engine only through @workspace/formula/format and the stored-format constants of @workspace/formula/text."
+                    "message": "lib imports the engine only through @workspace/formula/format and the few names @workspace/formula/text allows it."
                   },
                   // Overrides replace the root rule options wholesale — restate the suffix ban.
                   {

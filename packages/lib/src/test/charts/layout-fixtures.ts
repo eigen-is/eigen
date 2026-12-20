@@ -4,12 +4,12 @@ import type {
     ChartData,
     ChartLabel,
     ChartLayout,
+    ChartLayoutInput,
     ChartLook,
-    ChartPreset,
+    ChartPresetName,
     ChartSeriesStyle,
     ChartSpec,
     ChartStacking,
-    ChartType,
     InlineChartSeries,
 } from '../../types/chart';
 import { solidFill } from '../../vector/fill';
@@ -57,28 +57,17 @@ export function plots(stacking: ChartStacking, fillOpacity = 30): ChartSpec['plo
     return { column: { stacking }, line: {}, area: { stacking, fillOpacity }, pie: {} };
 }
 
-// A bar chart: a column chart on its side, as the Type switch's Bar writes it.
-export const BAR: ChartPreset = { type: 'column', orientation: 'horizontal' };
-
-// A type upright, or a preset as it is.
-export type Drawn = ChartType | ChartPreset;
-
-export function preset(chart: Drawn): ChartPreset {
-    return typeof chart === 'string' ? { type: chart, orientation: 'vertical' } : chart;
-}
-
 const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).axes;
 
 export type AxisPatch = { [K in keyof ChartAxis]?: ChartAxis[K] extends object ? Partial<ChartAxis[K]> : ChartAxis[K] };
 export type SpecPatch = Partial<Omit<ChartSpec, 'chart' | 'axes'>> & {
     chart?: Partial<ChartSpec['chart']>;
-    axes?: Partial<Record<'x' | 'y', AxisPatch>>;
+    axes?: Partial<Record<keyof ChartSpec['axes'], AxisPatch>>;
 };
 
 // An axis the patch names lays over the untitled default, not the sample's titled one.
 function axisOver(axis: ChartAxis, patch: AxisPatch): ChartAxis {
     return {
-        kind: patch.kind ?? axis.kind,
         title: { ...axis.title, ...patch.title },
         visible: patch.visible ?? axis.visible,
         gridlines: { ...axis.gridlines, ...patch.gridlines },
@@ -95,29 +84,36 @@ type Options = {
     width?: number;
     height?: number;
     look?: Partial<ChartLook>;
-    sourceFormat?: string;
+    sourceFormats?: ChartLayoutInput['sourceFormats'];
 };
 
-export function sampleData(chart: Drawn): ChartData {
-    const { data } = sampleChartSpec(preset(chart));
+export function sampleData(chart: ChartPresetName): ChartData {
+    const { data } = sampleChartSpec(chart);
     return data.source === 'inline' ? data : { categories: [], series: [] };
 }
 
-export function layout(drawn: Drawn, patch: SpecPatch = {}, options: Options = {}): ChartLayout {
-    const sample = sampleChartSpec(preset(drawn));
+export function layout(drawn: ChartPresetName, patch: SpecPatch = {}, options: Options = {}): ChartLayout {
+    const sample = sampleChartSpec(drawn);
+    const data = options.data ?? sampleData(drawn);
     const { chart, axes, ...rest } = patch;
-    const axis = (id: 'x' | 'y') => {
+    const axis = (id: keyof ChartSpec['axes']) => {
         const over = axes?.[id];
         return over ? axisOver(DEFAULT_AXES[id], over) : sample.axes[id];
     };
     return layoutChart({
         id: 'c1',
-        spec: { ...sample, ...rest, chart: { ...sample.chart, ...chart }, axes: { x: axis('x'), y: axis('y') } },
-        data: options.data ?? sampleData(drawn),
+        spec: {
+            ...sample,
+            ...rest,
+            chart: { ...sample.chart, ...chart },
+            axes: { x: axis('x'), y: axis('y'), y2: axis('y2') },
+            data: { source: 'inline', ...data },
+        },
+        data,
         width: options.width ?? 640,
         height: options.height ?? 400,
         look: { ...LOOK, ...options.look },
-        sourceFormat: options.sourceFormat,
+        sourceFormats: options.sourceFormats,
     });
 }
 

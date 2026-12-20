@@ -31,7 +31,7 @@ const ENGINE_WRITES = [
     'moveCells',
     'addSheets',
 ] as const;
-const EXTRAS_WRITES = ['write', 'fill', 'link', 'move', 'lines'] as const;
+const EXTRAS_WRITES = ['write', 'writeAll', 'fill', 'link', 'move', 'lines'] as const;
 const BANDS_WRITES = ['write', 'move', 'lines'] as const;
 
 function input(runs: InputParts['runs'], cells?: InputParts['cells'], sheet = 'S'): InputOp {

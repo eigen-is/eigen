@@ -34,7 +34,7 @@ describe('Dress', () => {
         expect(read(copy)).toEqual(read(source));
         expect(copy.looks.look(copy.sheets.get('a')?.bands.look(0, 0) ?? -1)).toEqual(BOLD);
         expect(copy.records.merge('a', 2, 2)).toEqual([2, 2, 3, 3]);
-        expect(copy.sheets.get('a')?.extras.at(0, 0)?.link?.address).toBe('https://eigen.is');
+        expect(copy.sheets.get('a')?.extras.at(0, 0)?.link).toEqual({ type: 'webpage', address: 'https://eigen.is' });
     });
 
     test('a part a post names replaces the one held, and the other parts stay the same objects', () => {
@@ -74,7 +74,7 @@ describe('Dress', () => {
                 r: {
                     type: 'default',
                     order: 'a0',
-                    format: { textColor: null, cellColor: '#ff0000' },
+                    look: { bg: '#ff0000' },
                     conditionName: 'formula',
                     conditionValue: ['=RC>2'],
                     ranges,

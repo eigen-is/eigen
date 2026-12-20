@@ -1,16 +1,14 @@
-// A document's comment cards as React reads them: readCards turns the Y.Map that holds them into plain
-// CommentCard objects, sanitizing each description on the way, and useCommentCards keeps that read live.
-// Every host reads its cards through here, such as the comment lifecycle bundle and a canvas's active set.
-// isCommentCard is the one test of what counts as a card, so a list of card ids, such as a board's, names
-// only cards this read holds.
+// A document's comment cards as React reads them: the Y.Map that holds them as plain CommentCard objects, each
+// description sanitized on the way, kept live as the doc changes. Every host reads its cards through here, such as the
+// comment lifecycle bundle and a canvas's active set.
 
 import { useEffect, useState } from 'react';
-import * as Y from 'yjs';
+import type * as Y from 'yjs';
 import type { ChatAttachment } from '../../../types/chat';
 import type { CommentCard, CommentMapName } from '../../../types/comments';
-import { parseReference } from '../../../types/owner';
 import { getItemMapRoot } from '../../collab/yjs-utils';
 import { sanitizeCommentCardHtml } from '../../html-dom';
+import { isCommentCard, readCard } from '../read-card';
 
 export function useCommentCards(doc: Y.Doc | null, mapName: CommentMapName = 'comments'): Record<string, CommentCard> {
     // The first render reads the cards at once. A host that mounts after the Yjs sync, such as docs, must see its
@@ -43,47 +41,10 @@ export function useCommentCards(doc: Y.Doc | null, mapName: CommentMapName = 'co
     return cards;
 }
 
-// A card's map with its thread's name. Its own get comes first, so it wins the overload.
-type YCommentCard = { get(key: 'chatName'): string } & Y.Map<unknown>;
-
-// A card is a comment card, so an entry without a thread is no card.
-export function isCommentCard(value: unknown): value is YCommentCard {
-    return value instanceof Y.Map && typeof value.get('chatName') === 'string';
-}
-
 function readCards(map: Y.Map<unknown>): Record<string, CommentCard> {
     const out: Record<string, CommentCard> = {};
     for (const [id, yCard] of map) {
-        if (!isCommentCard(yCard)) continue;
-        const chatName = yCard.get('chatName');
-        const title = yCard.get('title');
-        const description = yCard.get('description');
-        const color = yCard.get('color');
-        const creator = yCard.get('creator');
-        const createdAt = yCard.get('createdAt');
-        const attachments = yCard.get('attachments');
-        const deletedAt = yCard.get('deletedAt');
-        out[id] = {
-            id,
-            title: typeof title === 'string' ? title : '',
-            // Every reader of a card's description goes through here, so this is where a hostile peer's write is
-            // sanitized, before anything renders it as HTML.
-            description: typeof description === 'string' ? sanitizeCommentCardHtml(description) : '',
-            color: typeof color === 'string' ? color : undefined,
-            chatName,
-            creator: typeof creator === 'string' ? parseReference(creator)?.ref : undefined,
-            createdAt: typeof createdAt === 'number' ? createdAt : undefined,
-            // A peer can write anything into the list, and sameAttachments and the chips read each entry as a file name
-            // or a reference, so anything else would crash the render.
-            attachments: Array.isArray(attachments)
-                ? attachments.filter(
-                      (a): a is ChatAttachment =>
-                          typeof a === 'string' ||
-                          (a?.type === 'reference' && typeof a.name === 'string' && typeof a.mimeType === 'string'),
-                  )
-                : undefined,
-            deletedAt: typeof deletedAt === 'number' ? deletedAt : undefined,
-        };
+        if (isCommentCard(yCard)) out[id] = readCard(id, yCard, sanitizeCommentCardHtml);
     }
     return out;
 }

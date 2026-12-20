@@ -5,7 +5,7 @@ type: troubleshooting
 tags: [drive, preview, permissions, access, troubleshooting]
 related: [drive/request-access, drive/preview-a-file, drive/use-the-trash]
 order: 210
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 When a file shows an error or no preview, one of a few things is usually going on. Work through the checks below.
@@ -20,7 +20,7 @@ Check the Trash: Drive moves deleted files there first. Open **Trash** from the 
 
 ## The preview shows "No preview available"
 
-Drive previews images, PDFs, videos, audio, and most text and code files. For another kind of file, download it: right-click it (or click its **⋮** button), choose **Download**, and open it with an app on your computer.
+Drive previews images, PDFs, videos, audio, contact files, saved emails, calendar files, and most text and code files, and Eigen's own documents, spreadsheets, presentations, boards, and drawings. For another kind of file, download it: right-click it (or click its **⋮** button), choose **Download**, and open it with an app on your computer.
 
 ## You see "This file is too large to preview."
 

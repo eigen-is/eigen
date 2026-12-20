@@ -1,7 +1,8 @@
 // The grid's presses on cells. A mousedown selects a cell or a range, extends it with Shift, adds one with ⌘ or Ctrl,
-// picks a reference while a formula is being typed, types any other open edit into its cell, or does a painted
-// glyph's job, such as ticking a tick box. A double click opens the cell editor, and a right click or a long press
-// selects the cell for the context menu. The sheet overlay calls these from its DOM handlers.
+// picks a reference while a formula is being typed, types any other open edit into its cell, or does a painted glyph's
+// job, such as ticking a tick box. While a field picks a range it only selects. A double click opens the cell editor,
+// and a right click or a long press selects the cell for the context menu. The sheet overlay calls these from its DOM
+// handlers.
 
 import type { Context } from '../context';
 import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation } from '../modules';
@@ -13,7 +14,7 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { normalizeSelection, selectAll } from '../modules/selection';
+import { normalizeSelection, reshaped, selectAll } from '../modules/selection';
 import { cellRange, extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
 import type { GlobalCache, Selection } from '../types';
@@ -54,7 +55,7 @@ export function handleCellAreaMouseDown(
     if (!inside) return;
 
     // A left press on a painted filter button opens its menu under the button; any other press selects.
-    if (e.button === 0 && ctx.filterOptions != null) {
+    if (e.button === 0 && ctx.filterOptions != null && !ctx.pickingRange) {
         const filterButton = getFilterButtonAtPosition(ctx, x, y);
         if (filterButton != null) {
             ctx.filterContextMenu = {
@@ -78,11 +79,13 @@ export function handleCellAreaMouseDown(
     const [top, bottom, row, lastRow] = rows;
     const [left, right, column, lastColumn] = columns;
 
-    showLinkCard(ctx, row, column, false, true);
+    if (ctx.pickingRange) ctx.linkCard = undefined;
+    else showLinkCard(ctx, row, column, false, true);
 
     // While a cell edit is open the click belongs to the edit, so it fires no glyph. A toggle would write the cell and
     // recalculate behind the formula the user is still typing.
-    const glyph = e.button !== 2 && ctx.editingCellPosition.length === 0 ? cellGlyphAt(ctx, x, y) : undefined;
+    const firesGlyph = e.button !== 2 && ctx.editingCellPosition.length === 0 && !ctx.pickingRange;
+    const glyph = firesGlyph ? cellGlyphAt(ctx, x, y) : undefined;
 
     if (glyph === 'checkbox') toggleTickBox(ctx, apply, row, column);
 
@@ -153,7 +156,7 @@ export function handleCellAreaMouseDown(
             ).selected;
             const grown = mergeMoveMain(ctx, toColumns, toRows, 0, 0, 0, 0);
             if (grown) [toColumns, toRows] = grown;
-            ctx.selections = [...(ctx.selections ?? []).slice(0, -1), { ...from, row: toRows, column: toColumns }];
+            ctx.selections = [...(ctx.selections ?? []).slice(0, -1), reshaped(from, toRows, toColumns)];
         }
     } else if (e.ctrlKey || e.metaKey) {
         // Cmd/Ctrl+click on a selected cell deselects it. A duplicate range would collide on the overlay's React key
@@ -178,6 +181,7 @@ export function handleCellAreaMouseDown(
 
 export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea: HTMLElement) {
     if (
+        ctx.pickingRange ||
         (ctx.editingCellPosition.length > 0 && ctx.picker.started) ||
         ctx.picker.dragColumn ||
         ctx.picker.dragRow ||
@@ -194,7 +198,7 @@ export function handleCellAreaDoubleClick(ctx: Context, e: MouseEvent, cellArea:
     let column = colLocation(x, ctx.visibledatacolumn)[2];
 
     // A tick-box cell changes only through a click on its box, so a double click opens no cell editor.
-    if (getCellDataValidation(ctx, row, column)?.type === 'checkbox') return;
+    if (getCellDataValidation(ctx, row, column)?.type === 'tickBox') return;
 
     const merge = mergeBorder(ctx, row, column);
     if (merge) {

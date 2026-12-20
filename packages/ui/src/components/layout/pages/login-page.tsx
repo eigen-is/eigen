@@ -1,7 +1,8 @@
 // The sign-in page every app shows a visitor with no session: a member signs in with username and password, or by SSO
-// on a server that has it, and a guest asks for a one-time code by email and types it in. Each form goes through its
-// sign-in hook. A refusal of what was typed shows under its field; a refusal of the account itself, such as a
-// deactivated one, and a failed SSO sign-in's code show above the form. Anything else is the hook's toast.
+// on a server that has it, and a guest asks for a one-time code by email and types it in. An app only admins use shows
+// the password form alone. Each form goes through its sign-in hook. A refusal of what was typed shows under its field;
+// a refusal of the account itself, such as a deactivated one, and a failed SSO sign-in's code show above the form.
+// Anything else is the hook's toast.
 
 import { useRouter } from '@tanstack/react-router';
 import { getDemoEnterUrl } from '@workspace/lib/api';
@@ -40,7 +41,7 @@ import { EMAIL_INPUT, TextField } from '../../text-field';
 import { ErrorState } from '../app/error-state';
 import { useApp } from '../app/layout-context';
 
-export function LoginPage({ email: initialEmail, sso = true }: { email?: string; sso?: boolean } = {}) {
+export function LoginPage({ email: initialEmail, adminsOnly = false }: { email?: string; adminsOnly?: boolean } = {}) {
     const { appName } = useApp();
     const { data: config, isError, isFetching, refetch } = usePublicConfig();
     const { error, clearError } = useReturnedSsoError();
@@ -56,6 +57,8 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                     <a href={getDemoEnterUrl()}>Enter demo</a>
                 </Button>
             );
+        } else if (adminsOnly) {
+            formContent = <PasswordLoginForm mailDomain={config.mailDomain} />;
         } else {
             formContent = (
                 <Tabs defaultValue={initialEmail && !error ? 'guest' : 'signin'} onSubmitCapture={clearError}>
@@ -85,7 +88,7 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                     <TabsContent value="signin">
                         <MemberSignIn
                             mailDomain={config.mailDomain}
-                            ssoDomains={sso ? config.ssoDomains : []}
+                            ssoDomains={config.ssoDomains}
                             onSsoStart={clearError}
                         />
                     </TabsContent>
@@ -170,9 +173,12 @@ function MemberSignIn({
                         className="w-full"
                         pending={ssoSignIn.isPending}
                         onClick={() => {
-                            if (ssoDomains.length > 1) return setAskWorkEmail(true);
-                            onSsoStart();
-                            ssoSignIn.mutate({ domain: ssoDomains[0] });
+                            if (ssoDomains.length > 1) {
+                                setAskWorkEmail(true);
+                            } else {
+                                onSsoStart();
+                                ssoSignIn.mutate({ domain: ssoDomains[0] });
+                            }
                         }}
                     >
                         Sign in with SSO

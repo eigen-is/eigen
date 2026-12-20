@@ -279,7 +279,7 @@ test('a day holds the events its row fits, all-day first, and gives its last lan
     expect(container.textContent).toContain('2 more');
 });
 
-test("an all-day pill's title is black on the pale fill, for a deep color too", async () => {
+test("an all-day pill's title is in the theme's text, for a deep color too", async () => {
     const allDay = (title: string, color: string) =>
         event({
             title,
@@ -290,10 +290,9 @@ test("an all-day pill's title is black on the pale fill, for a deep color too", 
         });
     ownEvents.data = [allDay('Pale', '#fef9c2'), allDay('Deep', '#193cb8')];
     const { container } = await open();
-    expect([pill(container, 'Pale'), pill(container, 'Deep')].map((p) => p?.getAttribute('style'))).toEqual([
-        expect.stringMatching(/(^|; )--surface-fg: #000;/),
-        expect.stringMatching(/(^|; )--surface-fg: #000;/),
-    ]);
+    for (const title of ['Pale', 'Deep']) {
+        expect(pill(container, title)?.classList.contains('text-card-foreground')).toBe(true);
+    }
 });
 
 test('while the events load the grid waits', async () => {

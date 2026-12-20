@@ -12,7 +12,7 @@ eigen|drive⟩ is [where your files live](/support/drive/get-started) in Eigen. 
 
 Quick Look works as it does in Finder on a Mac. Select a file, press Space, and [its preview](/support/drive/preview-a-file) opens over the list. The arrow keys page to the next file, which is how Saar goes through the photos of the field.
 
-The preview shows more than images and PDFs. A contact file shows its cards, a calendar file its events and a saved mail its message.
+The preview shows more than images and PDFs. A document shows how it starts and a board its columns and cards. A contact file shows its cards, a calendar file its events and a saved mail its message.
 
 An Excel, Word or PowerPoint file someone sent you turns into a sheet, a document or a deck from the preview. Then you work on it with the others.
 

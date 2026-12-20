@@ -1,29 +1,25 @@
 // A sheet's conditional formats and data validations as the xlsx writer writes them, the reader's mirror: each rule in
 // the 2007 schema's form, which the reader reads as the rule it was. What Excel can't hold is dropped and counted.
 
-import { rangeToA1, toA1 } from '@workspace/formula/text';
-import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
+import { quoteSheetName, rangeToA1, toA1 } from '@workspace/formula/text';
+import type { DataValidationRule, RuleLook, ScaleStop, SingleRange } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
+    isValueCondition,
     MAX_RULE_RANGES,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     rangesOverlap,
+    VALUE_COUNT,
 } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Rect, SheetRef, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { truncateText } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
-import { iscelldata, rangeWithout } from '@workspace/sheet/engine';
+import { rangeWithout } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
 import {
-    CF_CELL_IS_CONDITION,
-    DAY_MS,
     DUPLICATE_XLSX_RULE,
-    DV_XLSX_DATE_OPERATOR,
-    DV_XLSX_OPERATOR,
-    DV_XLSX_TYPE,
-    EXCEL_EPOCH_MS,
     MAX_FORMULA_LENGTH,
     MAX_FORMULA_STRING_LENGTH,
     MAX_PROMPT_LENGTH,
@@ -31,11 +27,8 @@ import {
     TOP10_CONDITION,
 } from '../../../ooxml/spreadsheetml';
 import type { GridContext } from './cells';
-import { formulaText, rectToA1, respelled } from './cells';
+import { formulaText, rectToA1 } from './cells';
 import { argbOf } from './styles';
-
-// The names a rule's text is written with.
-type SheetNaming = Pick<GridContext, 'sheetName' | 'findSheet'>;
 
 // A sheet's conditional formats and data validations: the slot CT_Worksheet keeps for them after mergeCells. A text
 // naming a sheet names it as the workbook writes it.
@@ -48,7 +41,6 @@ export function rulesXml(sheet: Sheet, context: GridContext): string {
 
 type CfRule = {
     type: string;
-    look?: DefaultRuleRecord['format'];
     attributes?: string;
     formulas?: string[];
     body?: string;
@@ -56,22 +48,27 @@ type CfRule = {
 
 function conditionalFormattingXml(
     rules: readonly [string, Readonly<ConditionalFormatRecord>][],
-    { styles, lost, ...names }: GridContext,
+    { styles, lost, sheetName }: GridContext,
 ): string {
-    const written: { sqref: string; rule: CfRule }[] = [];
+    const written: { sqref: string; rule: CfRule; look?: RuleLook; stop?: 1 }[] = [];
     for (const [, rule] of rules) {
-        const cfRule = cfRuleOf(rule, names);
-        if (cfRule) written.push({ sqref: rule.ranges.map((range) => rectToA1(range)).join(' '), rule: cfRule });
-        else lost('conditional-formats-dropped');
+        const cfRule = cfRuleOf(rule, sheetName);
+        if (!cfRule) {
+            lost('conditional-formats-dropped');
+            continue;
+        }
+        const styled = rule.type === 'default' ? rule : undefined;
+        const sqref = rule.ranges.map((range) => rectToA1(range)).join(' ');
+        written.push({ sqref, rule: cfRule, look: styled?.look, stop: styled?.stop });
     }
     // Excel resolves overlapping rules by the lowest priority number, the engine by the last rule in order, so the
     // last rule gets priority 1. Excel keeps the rules of one range in one block.
     const blocks = new Map<string, string[]>();
-    for (const [index, { sqref, rule }] of written.entries()) {
-        const { type, look, attributes = '', formulas = [], body = '' } = rule;
-        const dxf = look?.textColor || look?.cellColor ? ` dxfId="${styles.dxf(look)}"` : '';
+    for (const [index, { sqref, rule, look, stop }] of written.entries()) {
+        const { type, attributes = '', formulas = [], body = '' } = rule;
+        const dxf = look && Object.keys(look).length > 0 ? ` dxfId="${styles.dxf(look)}"` : '';
         const content = body + formulas.map((formula) => `<formula>${escapeXml(formula)}</formula>`).join('');
-        const open = `<cfRule type="${type}"${dxf} priority="${written.length - index}"${attributes}`;
+        const open = `<cfRule type="${type}"${dxf} priority="${written.length - index}"${stop ? ' stopIfTrue="1"' : ''}${attributes}`;
         const xml = content ? `${open}>${content}</cfRule>` : `${open}/>`;
         const block = blocks.get(sqref);
         if (block) block.push(xml);
@@ -82,9 +79,9 @@ function conditionalFormattingXml(
         .join('');
 }
 
-function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, names: SheetNaming): CfRule | undefined {
+function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, sheetName: GridContext['sheetName']): CfRule | undefined {
     if (rule.type === 'dataBar') {
-        const color = argbOf(rule.format[0]);
+        const color = argbOf(rule.color);
         return color
             ? {
                   type: 'dataBar',
@@ -93,31 +90,26 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, names: SheetNaming): 
             : undefined;
     }
     if (rule.type === 'colorGradation') {
-        // The engine lists a scale's stops from the maximum, Excel from the minimum.
-        const colors = rule.format.map(argbOf).reverse();
-        if ((colors.length !== 2 && colors.length !== 3) || colors.includes(undefined)) return undefined;
-        const middle = colors.length === 3 ? '<cfvo type="percentile" val="50"/>' : '';
+        const colors = rule.stops.map(({ color }) => argbOf(color));
+        if (colors.includes(undefined)) return undefined;
+        const cfvos = rule.stops.map(({ at }) => cfvoXml(at)).join('');
         const stops = colors.map((color) => `<color rgb="${color}"/>`).join('');
-        return {
-            type: 'colorScale',
-            body: `<colorScale><cfvo type="min"/>${middle}<cfvo type="max"/>${stops}</colorScale>`,
-        };
+        return { type: 'colorScale', body: `<colorScale>${cfvos}${stops}</colorScale>` };
     }
 
-    const { conditionName: name, conditionValue: values, format: look } = rule;
+    const { conditionName: name, conditionValue: values } = rule;
     const fits = (cfRule: CfRule) => ((cfRule.formulas ?? []).every(fitsExcel) ? cfRule : undefined);
-    if (CF_CELL_IS_CONDITION.has(name)) {
-        const operands = values.slice(0, name === 'between' || name === 'notBetween' ? 2 : 1).map(String);
+    if (isValueCondition(name)) {
+        const operands = values.slice(0, VALUE_COUNT[name]).map(String);
         // A number as Excel holds it; anything else a quoted string, as the reader's parseCfLiteral reads them.
         const formulas = operands.map((value) => (NUMERIC.test(value) ? value : quoted(value)));
-        return fits({ type: 'cellIs', look, attributes: ` operator="${name}"`, formulas });
+        return fits({ type: 'cellIs', attributes: ` operator="${name}"`, formulas });
     }
     if (name === 'textContains') {
         const text = String(values[0]);
         const anchor = toA1(rule.ranges[0][0], rule.ranges[0][1]);
         return fits({
             type: 'containsText',
-            look,
             attributes: ` operator="containsText" text="${escapeXml(text)}"`,
             formulas: [`NOT(ISERROR(SEARCH(${quoted(text)},${anchor})))`],
         });
@@ -127,8 +119,7 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, names: SheetNaming): 
         const [row, column] = rule.ranges[0];
         return fits({
             type: 'expression',
-            look,
-            formulas: [formulaText(String(values[0]), row, column, names.sheetName).text],
+            formulas: [formulaText(String(values[0]), row, column, sheetName).text],
         });
     }
     const top = TOP10_CONDITION.get(name);
@@ -139,23 +130,29 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, names: SheetNaming): 
         if (!Number.isInteger(rank) || rank < 1 || rank > (percent ? 100 : 1000)) return undefined;
         return {
             type: 'top10',
-            look,
             attributes: `${percent ? ' percent="1"' : ''}${bottom ? ' bottom="1"' : ''} rank="${rank}"`,
         };
     }
     if (name === 'aboveAverage' || name === 'belowAverage')
-        return { type: 'aboveAverage', look, attributes: name === 'belowAverage' ? ' aboveAverage="0"' : '' };
+        return { type: 'aboveAverage', attributes: name === 'belowAverage' ? ' aboveAverage="0"' : '' };
     if (name === 'duplicateValue') {
         const type = DUPLICATE_XLSX_RULE.get(String(values[0]));
-        return type ? { type, look } : undefined;
+        return type ? { type } : undefined;
     }
     // occurrenceDate: the editor's own, with no Excel rule.
     return undefined;
 }
 
+function cfvoXml(at: ScaleStop['at']): string {
+    if (at === 'min' || at === 'max') return `<cfvo type="${at}"/>`;
+    if ('number' in at) return `<cfvo type="num" val="${at.number}"/>`;
+    if ('percent' in at) return `<cfvo type="percent" val="${at.percent}"/>`;
+    return `<cfvo type="percentile" val="${at.percentile}"/>`;
+}
+
 function dataValidationsXml(
     rules: readonly [string, Readonly<ValidationRecord>][],
-    { lost, ...names }: GridContext,
+    { lost, sheetName }: GridContext,
 ): string {
     // The ranges go in order of their top-left cells and the rules in order of their first range, so one workbook
     // always writes the same file. Excel reads a relative reference from the first range's top-left cell.
@@ -166,12 +163,12 @@ function dataValidationsXml(
 
     const validations: string[] = [];
     for (const { rule, ranges } of entries) {
-        const validation = validationOf(rule, toA1(ranges[0].row[0], ranges[0].column[0]), names);
+        const validation = validationOf(rule, toA1(ranges[0].row[0], ranges[0].column[0]), sheetName);
         if (!validation) {
             lost('validations-dropped');
             continue;
         }
-        let prompt = promptOf(rule);
+        let prompt = rule.help ?? '';
         if (prompt.length > MAX_PROMPT_LENGTH) {
             prompt = truncateText(prompt, MAX_PROMPT_LENGTH);
             lost('validation-prompts-cut');
@@ -180,7 +177,7 @@ function dataValidationsXml(
         const sqref = ranges.map((range) => rangeToA1(range)).join(' ');
         validations.push(
             `<dataValidation type="${type}"${operator ? ` operator="${operator}"` : ''} allowBlank="1"` +
-                `${prompt ? ' showInputMessage="1"' : ''}${rule.prohibitInput ? ' showErrorMessage="1"' : ''}` +
+                `${prompt ? ' showInputMessage="1"' : ''}${rule.reject ? ' showErrorMessage="1"' : ''}` +
                 `${prompt ? ` prompt="${escapeXml(prompt)}"` : ''} sqref="${sqref}">` +
                 formulas
                     .map((formula, index) => `<formula${index + 1}>${escapeXml(formula)}</formula${index + 1}>`)
@@ -328,60 +325,45 @@ function cutOut(range: SingleRange, above: readonly SingleRange[]): SingleRange[
     return pieces;
 }
 
-function promptOf(rule: DataValidationRule): string {
-    return rule.hintShow && rule.hintValue ? rule.hintValue : '';
-}
-
 // A validation's type, its operator when not Excel's default between, and its formulas; relative references read
 // from the anchor, its first cell.
 function validationOf(
     rule: DataValidationRule,
     anchor: string,
-    names: SheetNaming,
+    sheetName: GridContext['sheetName'],
 ): { type: string; operator?: string; formulas: string[] } | undefined {
-    if (rule.type === 'dropdown') {
-        // A range reads the same list for every cell, as the engine reads it, where Excel would shift a relative one.
-        const source = iscelldata(rule.value1) ? absoluteRef(respelled(rule.value1, names)) : quoted(rule.value1);
-        return rule.value1 && fitsExcel(source) ? { type: 'list', formulas: [source] } : undefined;
+    if (rule.type === 'list') {
+        // Excel splits a list's literal at every comma, so an option holding one would read as two.
+        if ('options' in rule && rule.options.some(({ text }) => text.includes(','))) return undefined;
+        const source =
+            'options' in rule
+                ? quoted(rule.options.map(({ text }) => text).join(','))
+                : sourceText(rule.source, sheetName);
+        return fitsExcel(source) ? { type: 'list', formulas: [source] } : undefined;
     }
-    if (rule.type === 'text_content') {
+    if (rule.type === 'text') {
         // Excel has no text rule; Google Sheets writes one as this custom formula, which the reader drops.
-        const text = quoted(rule.value1);
+        const text = quoted(rule.text);
         const formula = {
-            include: `ISNUMBER(SEARCH(${text},${anchor}))`,
-            exclude: `NOT(ISNUMBER(SEARCH(${text},${anchor})))`,
-            equal: `EXACT(${anchor},${text})`,
-        }[rule.type2];
-        return formula && fitsExcel(formula) ? { type: 'custom', formulas: [formula] } : undefined;
+            contains: `ISNUMBER(SEARCH(${text},${anchor}))`,
+            notContains: `NOT(ISNUMBER(SEARCH(${text},${anchor})))`,
+            exactly: `EXACT(${anchor},${text})`,
+        }[rule.match];
+        return fitsExcel(formula) ? { type: 'custom', formulas: [formula] } : undefined;
     }
-    // checkbox and validity: the editor's own.
-    const type = DV_XLSX_TYPE.get(rule.type);
-    if (!type) return undefined;
-    const operator = (type === 'date' ? DV_XLSX_DATE_OPERATOR : DV_XLSX_OPERATOR).get(rule.type2);
-    if (!operator) return undefined;
-    const values = operator === 'between' || operator === 'notBetween' ? [rule.value1, rule.value2] : [rule.value1];
-    const formulas: string[] = [];
-    for (const value of values) {
-        // A date as its serial from YYYY-MM-DD at UTC, the reader's inverse.
-        const number = type === 'date' ? (Date.parse(`${value}T00:00:00Z`) - EXCEL_EPOCH_MS) / DAY_MS : Number(value);
-        if (value.trim() === '' || !Number.isFinite(number)) return undefined;
-        formulas.push(String(number));
-    }
-    return { type, ...(operator !== 'between' && { operator }), formulas };
+    // A tick box is the editor's own.
+    if (rule.type === 'tickBox') return undefined;
+    // Excel's decimal admits any number, as a number rule without a kind does.
+    const type = rule.type === 'number' ? (rule.kind ?? 'decimal') : rule.type === 'length' ? 'textLength' : 'date';
+    const { condition, values } = rule;
+    return { type, ...(condition !== 'between' && { operator: condition }), formulas: values.map(String) };
 }
 
-function absoluteRef(ref: string): string {
-    const at = ref.lastIndexOf('!') + 1;
-    const ends = ref
-        .slice(at)
-        .split(':')
-        .map((end) =>
-            end.replace(
-                /^\$?([A-Za-z]*)\$?(\d*)$/,
-                (_, column: string, row: string) => `${column && `$${column}`}${row && `$${row}`}`,
-            ),
-        );
-    return ref.slice(0, at) + ends.join(':');
+// A list's cells, absolute because the engine reads the same list for every cell where Excel would shift a relative
+// one. Cells that are gone, or on a sheet that is, are Excel's #REF!.
+function sourceText(source: SheetRef | null, sheetName: GridContext['sheetName']): string {
+    const name = source ? sheetName(source.sheet) : undefined;
+    return source && name !== undefined ? `${quoteSheetName(name)}!${rectToA1(source.rect, true)}` : '#REF!';
 }
 
 function quoted(text: string): string {

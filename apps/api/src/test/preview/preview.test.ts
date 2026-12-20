@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as nodeFs from 'node:fs';
 import { promises as fsPromises, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeCardToDoc } from '@workspace/lib/collab/yjs-utils';
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import { EML_MAX_BYTES } from '@workspace/lib/constants/mail';
@@ -10,6 +11,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SLIDES } from '@workspace/lib/types/drive';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import sharp from 'sharp';
+import * as Y from 'yjs';
 import type { DocumentTransformResponse } from '../../lib/document/transform/protocol';
 import type { TransformPriority } from '../../lib/document/transform/runner';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
@@ -1447,6 +1449,78 @@ describe('Drive preview routes revalidate against their format tag', () => {
         const retried = await authedRequest(token, url);
         expect(retried.status).toBe(200);
         expect((await retried.json()).body).toContain('hello');
+    });
+});
+
+// A board previews for whoever reads it, by name or by its link, and a card's cover is a thumbnail in its media folder.
+describe('a board previews as its columns and cards', () => {
+    const mountId = 'default';
+    let memberToken: string;
+    let ownerId: string;
+    let boardId: string;
+    let photoId: string;
+
+    beforeAll(async () => {
+        const ctx = await getTestContext();
+        const token = ctx.alice.user.sessionToken;
+        memberToken = ctx.charlie.user.sessionToken;
+        ownerId = ctx.alice.user.id;
+        const root = await driveGet(token, ownerId, mountId, 'root');
+        const board = await drivePost(token, ownerId, mountId, `folder/${root.id}/create/stickies`, {
+            fileName: `Preview Board ${crypto.randomUUID()}`,
+        });
+        boardId = board.id;
+
+        const home = await getHome(ownerId);
+        const { mount, path } = await home.drive.resolveFile(mountId, boardId);
+        // As stored by an upload whose thumbnail was made; `plain.png` is one whose thumbnail failed.
+        const pdfId = await seedDocumentMedia(mount, path, 'plan.pdf', TEST_PNG_BYTES, 'application/pdf');
+        await seedDocumentMedia(mount, path, 'plain.png', TEST_PNG_BYTES);
+        photoId = await seedDocumentMedia(mount, path, 'photo.png', TEST_PNG_BYTES);
+        for (const id of [pdfId, photoId]) await mount.updatePath(id, { thumbnail: `${id}.webp` });
+
+        const { doc } = await home.drive.getCollabDocument(mountId, boardId);
+        doc.transact(() => {
+            writeCardToDoc(doc, 'tasks', {
+                id: 't1',
+                title: 'Order paper',
+                description: '<p>A4</p>',
+                chatName: 'thread.eigenchat',
+                attachments: ['plan.pdf', 'plain.png', 'photo.png'],
+            });
+            const column = new Y.Map<unknown>();
+            column.set('title', 'To Do');
+            column.set('taskIds', Y.Array.from(['t1']));
+            doc.getMap<unknown>('columns').set('c1', column);
+            doc.getArray<string>('columnOrder').push(['c1']);
+        });
+        const shared = await authedRequest(token, `/drive/${ownerId}/${mountId}/path/${boardId}/acl`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                visibility: 'link',
+                add: [{ id: ctx.charlie.user.email, read: true, write: false }],
+            }),
+        });
+        expect(shared.status).toBe(200);
+    });
+
+    test.each(['a member', 'a visitor with the link'])('for %s', async (who) => {
+        const url = `/drive/${ownerId}/${mountId}/file/${boardId}/text-preview`;
+        const res =
+            who === 'a member'
+                ? await authedRequest(memberToken, url)
+                : await app.handle(new Request(`http://localhost${url}`));
+        expect(res.status).toBe(200);
+        const value = await res.json();
+        expect(value.mode).toBe('eigenstickies');
+        expect(value.body).toContain('To Do');
+        expect(value.body).toContain('Order paper');
+        expect(value.body).toContain('<p>A4</p>');
+        // The PDF has a thumbnail and the plain image none, so neither is the cover.
+        const covers = [...value.body.matchAll(/<img[^>]* src="([^"]*)"/g)].map(([, src]) => new URL(src).pathname);
+        expect(covers).toHaveLength(1);
+        expect(covers[0]).toEndWith(`/drive/${ownerId}/${mountId}/thumb/${photoId}.webp`);
     });
 });
 

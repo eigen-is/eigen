@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isDateFormat } from '@workspace/formula/format';
-import { parseA1Range, rangeToA1, toA1 } from '@workspace/formula/text';
+import { rangeToA1, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
 import {
     cellFontName,
@@ -21,7 +21,6 @@ import {
 import type { CellAttrs, CellContent, LineAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isTexts } from '@workspace/lib/sheets/ops-validate';
 import { resolveWebLink, truncateText } from '@workspace/lib/validation';
-import { unquoteSheetName } from '@workspace/sheet/engine';
 import type { ZipWriteEntry } from '../lib/core/zip';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../lib/core/zip';
 import { peakRss } from '../lib/document/transform/peak-rss';
@@ -1308,16 +1307,15 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
     },
     {
         kind: 'unwritable links dropped',
-        why: "A web link resolveWebLink refuses (a script's address), which the editor never opens, or a cell link to no range (a defined name's Print_Area), which it can't follow, is left out and counted (links-dropped)",
-        matches: ({ feature, a, b }, { warnings }) => {
-            if (!warnings.has('links-dropped') || b !== undefined || feature !== 'cell link') return false;
-            if (!isRecord(a) || typeof a['address'] !== 'string') return false;
-            if (a['type'] === 'webpage') return resolveWebLink(a['address']) === null;
-            return (
-                a['type'] === 'cellrange' &&
-                parseA1Range(a['address'].slice(a['address'].lastIndexOf('!') + 1)) === null
-            );
-        },
+        why: "A web link resolveWebLink refuses (a script's address), which the editor never opens, is left out and counted (links-dropped)",
+        matches: ({ feature, a, b }, { warnings }) =>
+            feature === 'cell link' &&
+            warnings.has('links-dropped') &&
+            b === undefined &&
+            isRecord(a) &&
+            a['type'] === 'webpage' &&
+            typeof a['address'] === 'string' &&
+            resolveWebLink(a['address']) === null,
     },
     {
         kind: 'sheet links as cell links',
@@ -1327,24 +1325,8 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
             isRecord(a) &&
             isRecord(b) &&
             a['type'] === 'sheet' &&
-            b['type'] === 'cellrange' &&
-            typeof a['address'] === 'string' &&
-            typeof b['address'] === 'string' &&
-            b['address'].endsWith('!A1') &&
-            unquoteSheetName(b['address'].slice(0, -3)) === a['address'],
-    },
-    {
-        kind: 'list ranges absolute',
-        why: "A list's range is written absolute, as the engine reads one list for every cell where Excel would shift a relative ref",
-        matches: ({ feature, a, b }) =>
-            feature === 'validation' &&
-            isRecord(a) &&
-            isRecord(b) &&
-            a['type'] === 'dropdown' &&
-            typeof a['value1'] === 'string' &&
-            typeof b['value1'] === 'string' &&
-            canonical({ ...a, value1: a['value1'].replaceAll('$', '') }) ===
-                canonical({ ...b, value1: b['value1'].replaceAll('$', '') }),
+            b['type'] === 'range' &&
+            canonical(b['ref']) === canonical({ sheet: a['sheet'], rect: [0, 0, 0, 0] }),
     },
     {
         kind: 'list validations too long',
@@ -1354,9 +1336,9 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
             warnings.has('validations-dropped') &&
             b === undefined &&
             isRecord(a) &&
-            a['type'] === 'dropdown' &&
-            typeof a['value1'] === 'string' &&
-            a['value1'].length > MAX_FORMULA_STRING_LENGTH,
+            Array.isArray(a['options']) &&
+            a['options'].map((option) => (isRecord(option) ? option['text'] : '')).join(',').length >
+                MAX_FORMULA_STRING_LENGTH,
     },
     {
         kind: 'validations dropped',
@@ -1372,9 +1354,9 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
             warnings.has('validation-prompts-cut') &&
             isRecord(a) &&
             isRecord(b) &&
-            typeof a['hintValue'] === 'string' &&
-            a['hintValue'].length > MAX_PROMPT_LENGTH &&
-            canonical(b) === canonical({ ...a, hintValue: truncateText(a['hintValue'], MAX_PROMPT_LENGTH) }),
+            typeof a['help'] === 'string' &&
+            a['help'].length > MAX_PROMPT_LENGTH &&
+            canonical(b) === canonical({ ...a, help: truncateText(a['help'], MAX_PROMPT_LENGTH) }),
     },
     {
         kind: 'sheet names repaired',

@@ -290,7 +290,7 @@ describe('eigensheets preview (charts)', () => {
                         width: 400,
                         height: 300,
                         ...newChartSpecParts({
-                            ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+                            ...sampleChartSpec('column'),
                             title: { text: 'Scores' },
                             series: { 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
                             data: {
@@ -333,7 +333,7 @@ describe('eigensheets preview (charts)', () => {
                     y,
                     width: 400,
                     height: 300,
-                    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+                    ...newChartSpecParts(sampleChartSpec('column')),
                 },
             },
         },
@@ -358,7 +358,7 @@ describe('eigensheets preview (charts)', () => {
         const charts: Record<string, ChartRecord> = {};
         const orders = generateNKeysBetween(null, null, MAX_PREVIEW_FLOATING);
         for (let i = 0; i < MAX_PREVIEW_FLOATING; i++) {
-            const spec = sampleChartSpec({ type: 'line', orientation: 'vertical' });
+            const spec = sampleChartSpec('line');
             charts[`c${i}`] = {
                 index: orders[i],
                 x: 0,
@@ -465,7 +465,7 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
                 type: 'default',
                 ranges: [rect],
                 order: 'a0',
-                format: { cellColor: '#d1f0d1' },
+                look: { bg: '#d1f0d1' },
                 conditionName: 'formula',
                 conditionValue: [formula],
             },
@@ -512,7 +512,7 @@ describe('eigensheets preview (declared spans beyond the window)', () => {
                         [0, 0, 2, 0],
                     ],
                     order: 'a0',
-                    format: { cellColor: '#d1f0d1' },
+                    look: { bg: '#d1f0d1' },
                     conditionName: 'formula',
                     conditionValue: ['=RC>1'],
                 },
@@ -543,6 +543,6 @@ describe('eigensheets export and preview (hidden sheets)', () => {
 });
 
 // Recorded from the deterministic golden fixture. Regenerate (and justify) only on
-// an intentional renderer or preview-budget change. Last move: the read computes the formulas the fixture stores
-// uncomputed (2026-11-30).
-const GOLDEN_BODY_SHA256 = 'c76d628243aa3310f2b463269ecefc9502acbaca47e03ea4daf128e8177a1ff0';
+// an intentional renderer or preview-budget change. Last move: the truncation line takes the theme's muted color
+// (2026-12-18).
+const GOLDEN_BODY_SHA256 = '69b301a0cd1eb22f2f9f6c370bd3c7bf50a71a700881f21a91417e4a754b443b';

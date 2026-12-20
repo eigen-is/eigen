@@ -77,7 +77,7 @@ export function handleOverlayMouseUp(
         }
     }
 
-    if (ctx.selectionActive && ctx.painterSource) {
+    if (ctx.selectionActive && ctx.painterSource && !ctx.pickingRange) {
         paintFormat(ctx, apply);
         cancelPaintModel(ctx);
     }
@@ -242,15 +242,16 @@ function renderCellSelection(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
     last.top_move = top;
     last.height_move = height;
 
-    // A whole-row selection keeps every column as it extends, and a whole-column selection every row.
+    // A whole-row selection keeps every column as it extends, and a whole-column selection every row, those the grid
+    // grew by since the press included.
     const colMax = ctx.visibledatacolumn.length - 1;
-    if (anchor.column[0] === 0 && anchor.column[1] === colMax) {
+    if (anchor.row_select) {
         last.column[1] = colMax;
         last.width_move = ctx.visibledatacolumn[colMax] - 1;
     }
 
     const rowMax = ctx.visibledatarow.length - 1;
-    if (anchor.row[0] === 0 && anchor.row[1] === rowMax) {
+    if (anchor.column_select) {
         last.row[1] = rowMax;
         last.height_move = ctx.visibledatarow[rowMax] - 1;
     }

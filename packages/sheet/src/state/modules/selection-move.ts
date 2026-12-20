@@ -10,7 +10,7 @@ import type { Selection } from '../types';
 import { reachView } from '../view';
 import { mergeBorder, mergeMoveMain } from './cell';
 import { freezeOf } from './freeze';
-import { cellSelection, normalizeSelection } from './selection';
+import { cellSelection, normalizeSelection, reshaped } from './selection';
 
 type Axis = 'row' | 'column';
 
@@ -64,9 +64,8 @@ export function moveHighlightCell(ctx: Context, position: 'down' | 'right', inde
         row,
         column,
     ];
-    changeLast(ctx, {
-        row: [top, bottom],
-        column: [left, right],
+    replaceLast(ctx, {
+        ...reshaped(last, [top, bottom], [left, right]),
         row_focus: top,
         column_focus: left,
         moveXY: { x, y },
@@ -86,7 +85,7 @@ export function extendFocusTo(ctx: Context, to: { row?: number; column?: number 
     // Only the lines matter here: normalizeSelection sets the pixels again.
     const grown = mergeMoveMain(ctx, columns, rows, 0, 0, 0, 0);
     if (grown) [columns, rows] = grown;
-    changeLast(ctx, { row: rows, column: columns });
+    replaceLast(ctx, reshaped(last, rows, columns));
     scrollToHighlightCell(ctx, to.row ?? -1, to.column ?? -1);
 }
 
@@ -124,7 +123,7 @@ export function moveHighlightRange(ctx: Context, position: 'down' | 'right', ind
     // Only the lines matter here: normalizeSelection sets the pixels again.
     const grown = mergeMoveMain(ctx, columns, rows, 0, 0, 0, 0);
     if (grown) [columns, rows] = grown;
-    changeLast(ctx, { row: rows, column: columns });
+    replaceLast(ctx, reshaped(last, rows, columns));
     const [from, to] = axis === 'row' ? rows : columns;
     const far = focus === from ? to : from;
     scrollToHighlightCell(ctx, axis === 'row' ? far : -1, axis === 'row' ? -1 : far);
@@ -198,11 +197,6 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     }
 }
 
-// The selections with the last one's fields changed, normalized.
-function changeLast(ctx: Context, fields: Partial<Selection>) {
-    const { selections = [] } = ctx;
-    ctx.selections = normalizeSelection(ctx, [
-        ...selections.slice(0, -1),
-        { ...selections[selections.length - 1], ...fields },
-    ]);
+function replaceLast(ctx: Context, selection: Selection) {
+    ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), selection]);
 }

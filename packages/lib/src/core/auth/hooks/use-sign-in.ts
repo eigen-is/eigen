@@ -52,6 +52,7 @@ const SSO_ERRORS = new Map([
     ],
     [SSO_REFUSALS.passwordRequired, 'Administrators sign in with their password, not with SSO.'],
     [SSO_REFUSALS.addressNotAllowed, "This SSO address can't sign in here. Ask your administrator."],
+    [SSO_REFUSALS.addressOffDomain, "Your address isn't on the domain set up for SSO here. Ask your administrator."],
     [SSO_REFUSALS.addressReserved, 'This SSO address is reserved on this server. Ask your administrator.'],
     [SSO_REFUSALS.accountTaken, 'This account is already connected to another SSO account. Ask your administrator.'],
     [SSO_REFUSALS.accountDeactivated, 'This account is deactivated. Ask your administrator.'],

@@ -24,7 +24,7 @@ const alternate = (r: number, c: number) => ((r + c) % 2 === 0 ? 1 : 9);
 const rule = (): ConditionalFormatRecord => ({
     type: 'default',
     order: 'a0',
-    format: { textColor: null, cellColor: RED },
+    look: { bg: RED },
     conditionName: 'formula',
     conditionValue: ['=RC>5'],
     ranges: [[0, 0, ROWS - 1, COLUMNS - 1]],

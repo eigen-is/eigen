@@ -32,9 +32,9 @@ import * as view from '../../../state/view';
 import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
 import { toggleTickBox } from '../../../state/writers/cells';
-import { insertTickBox } from '../../../state/writers/data';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
+import { insertTickBox } from '../../../state/writers/rules';
 import { typeCell, typedCells } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
@@ -207,7 +207,7 @@ describe('Session.load', () => {
         const rule: ConditionalFormatRecord = {
             type: 'default',
             order: 'a0',
-            format: { textColor: null, cellColor: '#ff0000' },
+            look: { bg: '#ff0000' },
             conditionName: 'formula',
             conditionValue: ['=TRUE'],
             ranges: [
@@ -1095,7 +1095,7 @@ describe('a formula rule', () => {
     const rule: ConditionalFormatRecord = {
         type: 'default',
         order: 'a0',
-        format: { textColor: null, cellColor: '#ff0000' },
+        look: { bg: '#ff0000' },
         conditionName: 'formula',
         conditionValue: ['=RC>2'],
         ranges: [[0, 0, 4, 0]],
@@ -1229,6 +1229,36 @@ describe('a formula rule', () => {
         }
     });
 
+    test('keeps its colors from a draft of it to the edit that stores it and the post that takes that edit', () => {
+        const session = Session.load(blankView(), documentOf(text).stored);
+        const stop = session.run(kept);
+        frames.run();
+        allow(session);
+        styled(session);
+        frames.run();
+        const recolored = { ...rule, look: { bg: '#00ff00' } };
+        workers.keep(true);
+        try {
+            const draft = { sheetId: 'S', id: 'rule', rule: recolored };
+            const previewed = conditionalStyles(session.context(), [[0, 0, 9, 3]], undefined, draft);
+            expect(Object.keys(previewed).sort()).toEqual(['2_0', '3_0', '4_0']);
+            session.step((_, apply) =>
+                apply([
+                    { kind: 'record', sheet: 'S', type: 'conditionalFormat', id: 'rule', set: recolored, whole: 1 },
+                ]),
+            );
+            expect(conditionalStyles(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
+            // The edit's post, with the answer asked anew still on its way.
+            workers.deliver(1);
+            frames.run();
+            expect(conditionalStyles(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
+        } finally {
+            workers.keep(false);
+            workers.deliver();
+            stop();
+        }
+    });
+
     test('keeps every answer it holds through a batch of values, and through a format, until the new ones land', () => {
         const document = documentOf(text);
         const session = Session.load(blankView(), document.stored);
@@ -1274,7 +1304,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
         width: 400,
         height: 300,
         ...newChartSpecParts({
-            ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+            ...sampleChartSpec('column'),
             series: { one: { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
             data: {
                 source: 'range',
@@ -1292,7 +1322,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
     const top: ConditionalFormatRecord = {
         type: 'default',
         order: 'a0',
-        format: { textColor: null, cellColor: '#ff0000' },
+        look: { bg: '#ff0000' },
         conditionName: 'top10',
         conditionValue: ['1'],
         ranges: [[2, 1, 4, 1]],

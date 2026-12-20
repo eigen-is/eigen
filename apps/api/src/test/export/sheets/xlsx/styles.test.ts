@@ -4,7 +4,7 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { openZip } from '../../../../lib/core/zip';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { styleRegistry } from '../../../../lib/export/sheets/xlsx/styles';
-import { defaultFontDigitWidth, readDxfs, readLooks } from '../../../../lib/import/sheets/styles';
+import { defaultFontDigitWidth, readLooks } from '../../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { bookOf } from '../../../fixtures/sheets-book';
 import { exportXlsx } from '../../../fixtures/xlsx';
@@ -167,15 +167,21 @@ describe('the style registry', () => {
         expect(styles.xml()).toContain('<cellXfs count="64000">');
     });
 
-    test("a conditional format's look is a dxf, interned, that reads back as given", () => {
+    test("a conditional format's look is a dxf, interned: its font's b, i, strike, u and color, and its fill", () => {
         const { styles } = registryOf();
-        expect(styles.dxf({ textColor: '#AA0000', cellColor: '#00FF00' })).toBe(0);
-        expect(styles.dxf({ textColor: null, cellColor: '#00FF00' })).toBe(1);
-        expect(styles.dxf({ textColor: 'rgb(170, 0, 0)', cellColor: '#0f0' })).toBe(0);
-        expect(readDxfs(styleSheet(styles.xml()), [])).toEqual([
-            { textColor: '#AA0000', cellColor: '#00FF00' },
-            { textColor: null, cellColor: '#00FF00' },
-        ]);
+        expect(styles.dxf({ fc: '#AA0000', bg: '#00FF00' })).toBe(0);
+        expect(styles.dxf({ bg: '#00FF00' })).toBe(1);
+        expect(styles.dxf({ fc: 'rgb(170, 0, 0)', bg: '#0f0' })).toBe(0);
+        expect(styles.dxf({ bl: 1, it: 1, un: 1, cl: 1 })).toBe(2);
+        const fill = (rgb: string) =>
+            `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor rgb="${rgb}"/></patternFill></fill>`;
+        expect(styles.xml().match(/<dxfs .*<\/dxfs>/)?.[0]).toBe(
+            '<dxfs count="3">' +
+                `<dxf><font><color rgb="FFAA0000"/></font>${fill('FF00FF00')}</dxf>` +
+                `<dxf>${fill('FF00FF00')}</dxf>` +
+                '<dxf><font><b/><i/><strike/><u/></font></dxf>' +
+                '</dxfs>',
+        );
     });
 
     test('the parts come in the order CT_Stylesheet sets', () => {

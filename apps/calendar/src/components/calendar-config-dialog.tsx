@@ -11,7 +11,7 @@ import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { ColorPickerSwatch } from '@workspace/ui/components/media';
+import { ColorPickerSwatch, IDENTITY_COLORS } from '@workspace/ui/components/media';
 import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Trash2 } from 'lucide-react';
@@ -123,7 +123,14 @@ function CalendarConfigForm({
                 value={name}
                 onChange={setName}
                 problem={problem}
-                addon={<ColorPickerSwatch value={color} onChange={setColor} className="size-6 rounded-sm" />}
+                addon={
+                    <ColorPickerSwatch
+                        value={color}
+                        onChange={setColor}
+                        colors={IDENTITY_COLORS}
+                        className="size-6 rounded-sm"
+                    />
+                }
             />
 
             {calendar && (

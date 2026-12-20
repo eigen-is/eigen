@@ -6,7 +6,7 @@
 
 import type { LaneBar } from '@workspace/lib/calendar';
 import { formatEventTime, inAllDayLane, useMyCalendarPerson } from '@workspace/lib/calendar';
-import { indicatorColor } from '@workspace/lib/constants/colors';
+import { softMark } from '@workspace/lib/constants/colors';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { colorSurface } from '@workspace/ui/lib/color-surface';
 import { cn } from '@workspace/ui/lib/utils';
@@ -52,7 +52,7 @@ export function EventSurface({
 }: PlacedEventProps & { children: ReactNode }) {
     const me = useMyCalendarPerson();
     const state = eventState(event, calendars, sharedCalendars, me);
-    const surface = colorSurface(state.color, 'tile');
+    const surface = colorSurface(state.color);
     const key = occurrenceKey(event);
     return (
         <button
@@ -114,7 +114,7 @@ export function EventChip({ className, ...props }: PlacedEventProps) {
                 className,
                 openRing(key, openKey),
             )}
-            style={{ ...style, '--surface-indicator': indicatorColor(state.color) }}
+            style={{ ...style, '--surface-indicator': softMark(state.color) }}
             data-focus-key={key}
             onClick={(e) => onClick(event, e)}
             onPointerDown={onDragStart && ((e) => onDragStart(event, e))}
@@ -134,7 +134,7 @@ export function EventDot({ color, pending, className }: { color: string; pending
     return (
         <span
             className={cn('shrink-0 rounded-full', pending ? 'ring-1 ring-current' : 'bg-current', className)}
-            style={{ color: indicatorColor(color) }}
+            style={{ color: softMark(color) }}
         />
     );
 }

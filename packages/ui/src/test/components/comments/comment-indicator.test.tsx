@@ -12,8 +12,8 @@ describe('CommentIndicator', () => {
         expect(html).toContain('width:0');
     });
 
-    test('paints in the card colour, mapped through the stickies indicator tone', () => {
+    test("paints in the card colour, mapped through its soft tone's color", () => {
         const html = renderToStaticMarkup(<CommentIndicator color={eigenColor('orange', 100)} />);
-        expect(html).toContain(`solid ${eigenColor('orange', 400)}`);
+        expect(html).toContain(`solid ${eigenColor('orange', 500)}`);
     });
 });

@@ -8,7 +8,7 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '@workspace/lib/charts';
-import type { ChartPreset, ChartType } from '@workspace/lib/types/chart';
+import type { ChartPresetName, ChartType } from '@workspace/lib/types/chart';
 import type { StyleDefaults, VectorChartElement, VectorElement } from '@workspace/lib/vector';
 import {
     DEFAULT_ELEMENT_PROPS,
@@ -86,7 +86,7 @@ function chart(id: string, type: ChartType = 'column'): VectorChartElement {
         height: 400,
         angle: 0,
         index: 'a0',
-        ...newChartSpecParts(sampleChartSpec({ type, orientation: 'vertical' })),
+        ...newChartSpecParts(sampleChartSpec(type)),
         fill: '{"type":"solid","color":"#ffffff","style":"solid"}',
         color: '#1e1e1e',
     };
@@ -131,7 +131,7 @@ const focusAndType = async (input: HTMLInputElement | null, value: string) => {
 
 describe('newChartElement', () => {
     // The canvas' insertChart: one sealed addElement of this partial at the viewport center.
-    const insert = (preset: ChartPreset, viewport: 'infinite' | 'frame', style: StyleDefaults) => {
+    const insert = (preset: ChartPresetName, viewport: 'infinite' | 'frame', style: StyleDefaults) => {
         const doc = new Y.Doc();
         const undoManager = new Y.UndoManager(doc.getMap('elements'));
         sealed(undoManager, () =>
@@ -141,17 +141,11 @@ describe('newChartElement', () => {
     };
 
     test("a drawing's chart is 640 × 400 on the viewport center, rough and in Excalifont, one undo step", () => {
-        const { undoManager, inserted, doc } = insert(
-            { type: 'column', orientation: 'horizontal' },
-            'infinite',
-            VECTOR_STYLE_DEFAULTS,
-        );
+        const { undoManager, inserted, doc } = insert('bar', 'infinite', VECTOR_STYLE_DEFAULTS);
         expect(inserted).toHaveLength(1);
         const [el] = inserted;
         expect(el).toMatchObject({ type: 'chart', x: 640, y: 340, width: 640, height: 400 });
-        expect(readChartSpec(el).spec).toEqual(
-            sampleChartSpec({ type: 'column', orientation: 'horizontal' }, 'Excalifont'),
-        );
+        expect(readChartSpec(el).spec).toEqual(sampleChartSpec('bar', 'Excalifont'));
         expect(el.roughness).toBe(VECTOR_STYLE_DEFAULTS.roughness);
         expect(undoManager.undoStack).toHaveLength(1);
         undoManager.undo();
@@ -159,10 +153,10 @@ describe('newChartElement', () => {
     });
 
     test("a slide's chart is 1200 × 675, flat and in Inter", () => {
-        const { inserted } = insert({ type: 'pie', orientation: 'vertical' }, 'frame', SLIDES_STYLE_DEFAULTS);
+        const { inserted } = insert('pie', 'frame', SLIDES_STYLE_DEFAULTS);
         const [el] = inserted;
         expect(el).toMatchObject({ type: 'chart', x: 360, y: 202.5, width: 1200, height: 675 });
-        expect(readChartSpec(el).spec).toEqual(sampleChartSpec({ type: 'pie', orientation: 'vertical' }, 'Inter'));
+        expect(readChartSpec(el).spec).toEqual(sampleChartSpec('pie', 'Inter'));
         expect(el.roughness).toBe(SLIDES_STYLE_DEFAULTS.roughness);
     });
 });
@@ -197,6 +191,38 @@ describe('ChartPanelSection', () => {
             'Labels',
         ]);
         expect(buttonIn(container, 'Edit data')).toBeDefined();
+    });
+
+    // Both charts start from the sample, so their series share their ids.
+    test('another selected chart starts at All series, and an edit of the same one keeps the picked series', async () => {
+        let show = (_: VectorChartElement) => {};
+        function Panel() {
+            const [element, setElement] = useState(chart('c1'));
+            show = setElement;
+            return createElement(ChartPanelSection, {
+                elements: [element],
+                scene: new Map([[element.id, element]]),
+                onChange: () => {},
+                onChangeEach: () => {},
+                onReplace: () => {},
+            });
+        }
+        const container = await render(createElement(Panel));
+        const select = () => container.querySelector<HTMLElement>('[role="combobox"][aria-label="Series"]');
+        await act(async () => {
+            select()?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+            select()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+            (el) => el.textContent?.trim() === 'Hot star',
+        );
+        await act(async () => option?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })));
+        await click(option);
+        expect(select()?.textContent).toBe('Hot star');
+        await act(async () => show({ ...chart('c1'), x: 10 }));
+        expect(select()?.textContent).toBe('Hot star');
+        await act(async () => show(chart('c2')));
+        expect(select()?.textContent).toBe('All series');
     });
 
     test("Convert to shapes replaces the chart with its layout's shapes", async () => {
@@ -304,7 +330,7 @@ describe('ChartEditDialog', () => {
                 ),
             );
         await show(chart('c1'));
-        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+        const spec = sampleChartSpec('column');
         const peer = {
             ...spec,
             title: { text: 'Peer title' },
@@ -467,11 +493,33 @@ describe('two peers on one chart, through the panel and the canvas writer', () =
         await undo('a');
         await sync();
         for (const doc of [a, b]) {
-            expect(specIn(doc)?.title.text).toBe(
-                sampleChartSpec({ type: 'column', orientation: 'vertical' }).title.text,
-            );
+            expect(specIn(doc)?.title.text).toBe(sampleChartSpec('column').title.text);
             expect(specIn(doc)?.series['s-2'].color).toBe(color);
         }
+    });
+
+    test('Width under All series and the line widths it clears are one undo step', async () => {
+        const { a, panelA, specIn, undo } = await peers();
+        const stored = a.getMap('elements').get('c1');
+        if (!(stored instanceof Y.Map)) throw new Error('no chart');
+        const combo = sampleChartSpec('combo');
+        const line = { smooth: false, widthPx: 6 };
+        const own = { ...combo, series: { ...combo.series, 's-3': { ...combo.series['s-3'], line } } };
+        // A peer's write, so it is no step of this canvas.
+        await act(async () =>
+            a.transact(() => {
+                for (const [key, value] of Object.entries(newChartSpecParts(own))) stored.set(key, value);
+            }, REMOTE),
+        );
+        const widths = () => [stored.get('seriesStrokeWidth'), specIn(a)?.series['s-3'].line.widthPx];
+        const before = widths();
+        expect(before[1]).toBe(6);
+        const input = panelA.querySelector<HTMLInputElement>('input[aria-label="Series width"]');
+        for (const typed of ['1', '12']) await focusAndType(input, typed);
+        await act(async () => input?.dispatchEvent(new Event('focusout', { bubbles: true })));
+        expect(widths()).toEqual([12, null]);
+        await undo('a');
+        expect(widths()).toEqual(before);
     });
 
     test("a key a newer build nested in a part stays through an edit of that part, and a ninth part isn't read", async () => {

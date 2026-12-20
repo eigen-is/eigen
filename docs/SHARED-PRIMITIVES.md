@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2722 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2781 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (345)
+## Components (346)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -61,7 +61,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartLookSections` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-look-sections.tsx |
 | `ChartSections` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-sections.tsx |
 | `InlineChartDataDialog` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-data-dialog.tsx |
-| `SeriesLookRows` | `@workspace/ui/components/charts` | packages/ui/src/components/charts/chart-look-sections.tsx |
 | `ChatCreateWizard` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-create-wizard.tsx |
 | `ChatMessageInput` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-message-input.tsx |
 | `ChatMessageList` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-message-list.tsx |
@@ -90,6 +89,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `AssigneePicker` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/assignee-picker.tsx |
 | `CommentCardDialog` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-card-dialog.tsx |
 | `CommentCardTile` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-card-tile.tsx |
+| `CommentColorFilterRow` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-filter-button.tsx |
 | `CommentContextMenu` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-context-menu.tsx |
 | `CommentFilterMenuItems` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-filter-menu-items.tsx |
 | `CommentHoverCard` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-hover-card.tsx |
@@ -257,6 +257,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorPickerButton` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-button.tsx |
 | `ColorPickerMenuItem` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-menu-item.tsx |
 | `ColorPickerSwatch` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-swatch.tsx |
+| `ColorSwatch` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-swatch.tsx |
 | `FontPicker` | `@workspace/ui/components/media` | packages/ui/src/components/media/font-picker.tsx |
 | `FontSizeStepper` | `@workspace/ui/components/media` | packages/ui/src/components/media/font-size-stepper.tsx |
 | `ImagePlaceholder` | `@workspace/ui/components/media` | packages/ui/src/components/media/image-placeholder.tsx |
@@ -399,9 +400,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LayoutContext` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/layout-context.tsx |
 | `PropertyGestureContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
-| `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
+| `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (361)
+## Hooks (360)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -730,7 +731,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useZOrderHotkeys` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/z-order.tsx |
 | `useFindBarRefocus` | `@workspace/ui/components/search` | packages/ui/src/components/search/find-in-document-button.tsx |
 | `useOptionalDocSearchBar` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
-| `useProseMirrorSearchController` | `@workspace/ui/components/search/prosemirror-search-controller` | packages/ui/src/components/search/prosemirror-search-controller.ts |
 | `useUpload` | `@workspace/ui/components/upload-provider` | packages/ui/src/components/upload-provider/upload-provider.tsx |
 | `useActiveFrame` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/use-active-frame.ts |
 | `useCanvasCommentHost` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/use-canvas-comment-host.ts |
@@ -767,7 +767,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (530)
+## Types (546)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -785,6 +785,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Tell` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `Edit` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `FormulaNode` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `RangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `SheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `SheetFinder` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `Span` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
@@ -805,6 +806,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BytesTextPreviewMode` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `ColorChannels` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EigenColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `EigenColorName` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EigenFont` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `FallbackFont` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `StandardMailbox` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
@@ -846,27 +848,36 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BorderStyleName` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `BorderType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `Cell` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `CellAttrs` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellLink` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellMatrix` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellStyle` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ConditionalFormat` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatConditionName` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `DataValidationRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `DefaultConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `FloatingRecordItem` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `InlineStringSegment` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ListOption` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `MergeCell` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `Rect` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `RuleLook` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `RunStyle` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ScaleStop` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `Sheet` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetChart` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetConfig` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetFloatingKind` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `SheetFloatingObject` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetImage` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `SheetRef` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetValidation` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SingleRange` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ValueCondition` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SettingWithCopy` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-setting-with-copy.ts |
 | `Count` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
 | `ListedBook` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
@@ -1096,6 +1107,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ServerArchiveUpload` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `CellRangeRef` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartAxis` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartBlanks` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartBox` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartData` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartDataError` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1106,7 +1118,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartPlacement` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartPlots` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartPoint` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
-| `ChartPreset` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartPresetName` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartSeriesStyle` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartShape` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartSpec` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1118,6 +1130,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartSpecTexts` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartStacking` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartType` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartValueAxisId` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `InlineChartData` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `InlineChartSeries` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `LegendPosition` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1174,6 +1187,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SecurityLogLine` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SettingChanges` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SignInMethod` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `BoardData` | `@workspace/lib/types/stickies` | packages/lib/src/types/stickies.ts |
+| `ColumnItem` | `@workspace/lib/types/stickies` | packages/lib/src/types/stickies.ts |
 | `Snapshot` | `@workspace/lib/types/versioning` | packages/lib/src/types/versioning.ts |
 | `HeldEtag` | `@workspace/lib/use-held-etag` | packages/lib/src/core/use-held-etag.ts |
 | `BackupMountSettings` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
@@ -1275,6 +1290,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorPickerMenuItemProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-menu-item.tsx |
 | `ColorPickerProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `ColorPickerSwatchProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-swatch.tsx |
+| `ColorSwatchProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-swatch.tsx |
 | `MountFormValues` | `@workspace/ui/components/mount` | packages/ui/src/components/mount/mount-form.tsx |
 | `OptionSelectProps` | `@workspace/ui/components/option-select` | packages/ui/src/components/option-select.tsx |
 | `CoupledSize` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/use-coupled-size.ts |
@@ -1302,7 +1318,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1456)
+## Utilities & constants (1499)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1355,6 +1371,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
+| `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `printA1` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
@@ -1491,9 +1508,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `withoutSsoError` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `backgroundCss` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `DEFAULT_FILL_COLOR` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
+| `dullColor` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `dullHex` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `getBackgroundStyle` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `gradientStops` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `mixOklab` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `softHex` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `cancelAndPatch` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `failedMessage` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
@@ -1548,28 +1569,43 @@ rather than inlining `queryClient.invalidateQueries`.
 | `writableShares` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `applyChartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `BAR_GROUP_WIDTH` | `@workspace/lib/charts` | packages/lib/src/charts/scales.ts |
+| `canonicalChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `CARTESIAN_CHART_TYPES` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `CHART_DEFAULT_SIZE` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `CHART_MAX_SIDE` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `CHART_MESSAGES` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `CHART_TITLE_SCALE` | `@workspace/lib/charts` | packages/lib/src/charts/context.ts |
 | `chartColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartFontSize` | `@workspace/lib/charts` | packages/lib/src/charts/context.ts |
+| `chartGridlines` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartGridlinesChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `chartLabel` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
 | `chartLegendPosition` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartMarkers` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPlacement` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointIndex` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
+| `chartPresetChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `chartPresetOf` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `chartReversed` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartRunsMaxMin` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartSearchText` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
+| `chartSeriesAxis` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartSeriesAxisChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `chartSeriesGroups` | `@workspace/lib/charts` | packages/lib/src/charts/layers.ts |
 | `chartSeriesStyle` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartSeriesType` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartSeriesTypeChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
 | `chartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `chartSpecTexts` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `chartSpecWrites` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `chartStacking` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartStackingChange` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `chartValueFormat` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `DEFAULT_CHART_FONT` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `DEFAULT_CHART_SERIES_STYLE` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `defaultChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `drawnChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `exceedsChartSpecBytes` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `exceedsChartSpecDepth` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `exceedsInlineGridLimits` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
@@ -1585,8 +1621,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isChartSeriesId` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `isHorizontalChart` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `isInlineSketchCapped` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
+| `isPercentAxis` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `isSketchCapped` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `isStackingChartType` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `isValueAxisDrawn` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `layoutChart` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `layoutChartMessage` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `MAX_CHART_LABEL_LENGTH` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
@@ -1599,7 +1637,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `readChartLook` | `@workspace/lib/charts` | packages/lib/src/charts/look.ts |
 | `readChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
-| `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
+| `storedChartDirection` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `appendNewMessages` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `builtInEmote` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `commandNeedsSpace` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
@@ -1653,6 +1692,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getIdArrayRoot` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `getItemMapRoot` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `normalizeParentChildRefs` | `@workspace/lib/collab` | packages/lib/src/core/collab/normalize-refs.ts |
+| `readBoard` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `restoreYjsDoc` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `writeCardToDoc` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `nameCollator` | `@workspace/lib/collator` | packages/lib/src/core/collator.ts |
@@ -1660,8 +1700,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `COMMENT_STATUS_FILTERS` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
 | `COMMENT_STATUS_LABELS` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
 | `findCardIdByChatName` | `@workspace/lib/comments` | packages/lib/src/core/comments/find-card-id-by-chat-name.ts |
-| `isCommentCard` | `@workspace/lib/comments` | packages/lib/src/core/comments/hooks/use-comment-cards.ts |
+| `isCommentCard` | `@workspace/lib/comments` | packages/lib/src/core/comments/read-card.ts |
 | `matchesCommentFilter` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
+| `readCard` | `@workspace/lib/comments/read-card` | packages/lib/src/core/comments/read-card.ts |
 | `APP_PASSWORD_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `APP_URLS` | `@workspace/lib/constants` | packages/lib/src/constants/app-urls.ts |
 | `AWAY_REPLY_HTML_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
@@ -1693,6 +1734,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `COLLAB_STORAGE_UNAVAILABLE_CLOSE` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLLAB_STORAGE_UNAVAILABLE_REASON` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLLAB_SYNC_MESSAGE` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
+| `COLOR_SURFACE_CLASS` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `colorSurfaceStyle` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `commentIndicatorColor` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
 | `CONTAINER_CHAT_FOLDER` | `@workspace/lib/constants` | packages/lib/src/constants/container.ts |
 | `CONTAINER_MEDIA_FOLDER` | `@workspace/lib/constants` | packages/lib/src/constants/container.ts |
@@ -1712,6 +1755,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EIGEN_ACCENT_COLOR_ROW` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EIGEN_ACCENT_COLORS` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EIGEN_ACCENT_COLORS_SHUFFLED` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `EIGEN_COLOR_NAMES` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EIGEN_COLORS` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EIGEN_FONT_NAMES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `EIGEN_FONTS` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
@@ -1735,10 +1779,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `hexChannels` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `ICS_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `INDICATOR_RED` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
-| `indicatorColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `isExiftoolExtension` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isHexColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `isInlineEditable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isLightColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `isOpenable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isSearchableTextFile` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isStandardMailbox` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `isStorageType` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
@@ -1772,7 +1817,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NEW_EVENT_MINUTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `nextFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `ORG_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
-| `paleTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `parseRgb` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `PASTE_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `PPTX_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
@@ -1801,6 +1845,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SIGN_IN_CODE_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `SMALL_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `snapFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
+| `softFill` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `softMark` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `softTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `specialMailboxFromFlags` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `STALE_TIME` | `@workspace/lib/constants` | packages/lib/src/constants/stale-time.ts |
 | `STANDARD_MAILBOXES` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
@@ -1848,6 +1895,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `deepMerge` | `@workspace/lib/deep-merge` | packages/lib/src/core/deep-merge.ts |
 | `applyPreserveCase` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/preserve-case.ts |
 | `buildSearchRegex` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/build-search-regex.ts |
+| `matchContext` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/match-context.ts |
+| `matchId` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/match-id.ts |
+| `parseMatchId` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/match-id.ts |
+| `republishThrottle` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/republish-throttle.ts |
 | `attributeSearchText` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/search-text.ts |
 | `BAND_EXCLUDED_NODES` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/bands.ts |
 | `BAND_ROOTS` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/bands.ts |
@@ -2011,6 +2062,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readIntIn` | `@workspace/lib/guards` | packages/lib/src/core/guards.ts |
 | `readNumberIn` | `@workspace/lib/guards` | packages/lib/src/core/guards.ts |
 | `handleHomeSSEvent` | `@workspace/lib/home` | packages/lib/src/core/home/sse-handlers.ts |
+| `hotkeyLabel` | `@workspace/lib/hotkey-label` | packages/lib/src/core/hotkey-label.ts |
 | `countTaskItems` | `@workspace/lib/html` | packages/lib/src/core/html.ts |
 | `escapeHtml` | `@workspace/lib/html` | packages/lib/src/core/html.ts |
 | `isElement` | `@workspace/lib/html` | packages/lib/src/core/html.ts |
@@ -2097,10 +2149,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `floatingOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `freezesColumns` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `isCellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isMediaName` | `@workspace/lib/sheets` | packages/lib/src/sheets/ops-validate.ts |
 | `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
+| `isValueCondition` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `listOptions` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `lookBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `MAX_CONDITIONAL_FORMATS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `MAX_RULE_RANGES` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
@@ -2130,6 +2183,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetDefaultRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `VALUE_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `isTeamAddressTaken` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |
@@ -2220,9 +2274,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isIcsFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isIcsMime` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isImageMime` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
-| `isInlineEditable` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isListedFile` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
-| `isOpenable` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isReference` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `isS3ConfigValid` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `isStructuredTextFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
@@ -2268,16 +2320,17 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BACKUP_LEVELS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_REASONS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_VERIFY_STATUSES` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
-| `CHART_AXIS_KINDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_BLANKS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_LOOK_FIELDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_ORIENTATIONS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_PLACEMENTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `CHART_PRESETS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PART_KEY` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PART_KEYS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PARTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_STACKINGS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_TYPES` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `CHART_VALUE_AXIS_IDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `isChartSpecPartKey` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `LEGEND_POSITIONS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `commentMapName` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
@@ -2683,6 +2736,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `loginLocation` | `@workspace/ui/components/layout/pages` | packages/ui/src/components/layout/pages/auth-route.tsx |
 | `FILTER_LABELS` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/app-sidebar.tsx |
 | `DEFAULT_COLORS` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
+| `IDENTITY_COLORS` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `readImageSize` | `@workspace/ui/components/media` | packages/ui/src/components/media/read-image-size.ts |
 | `readImageSizeFromUrl` | `@workspace/ui/components/media` | packages/ui/src/components/media/read-image-size.ts |
 | `focusLeftToEditor` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
@@ -2698,8 +2752,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sealed` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FIND_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `FIND_REPLACE_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
-| `buildDocSearchQuery` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
-| `searchFlashKey` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `nextSortDir` | `@workspace/ui/components/sort-header` | packages/ui/src/components/sort-header.tsx |
 | `EMAIL_INPUT` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `NO_AUTOFILL` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
@@ -2716,6 +2768,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isMenuOpen` | `@workspace/ui/hooks/use-dialog-open` | packages/ui/src/hooks/use-dialog-open.ts |
 | `DISCARD_CHANGES_QUESTION` | `@workspace/ui/hooks/use-discard-changes` | packages/ui/src/hooks/use-discard-changes.tsx |
 | `isFilesOnlyClipboard` | `@workspace/ui/hooks/use-file-paste-target` | packages/ui/src/hooks/use-file-paste-target.ts |
+| `focusOrigin` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 | `handFocusReturnTo` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 | `hasFocusRing` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 | `returnFocusTo` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
@@ -2747,6 +2800,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `openSubmenu` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
 | `renderOpenMenu` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
 | `rowLabel` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
+| `nextTask` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
+| `option` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
+| `pickOption` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
+| `pressKeyAtFocus` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
+| `pressTrigger` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
+| `selectTrigger` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pressEnter` | `@workspace/ui/test/press-enter` | packages/ui/src/test/press-enter.ts |
 | `testRef` | `@workspace/ui/test/reference` | packages/ui/src/test/reference.ts |
 | `loadReact` | `@workspace/ui/test/render-in-document` | packages/ui/src/test/render-in-document.ts |

@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, sso, sign-in, security]
 related: [admin/manage-members, admin/guests, account/sign-in-with-sso]
 order: 55
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 Single sign-on (SSO) lets the people on one email domain sign in to Eigen through your organization's own login system, such as authentik or Keycloak. You add the login system as a sign-in provider and verify the domain with a DNS record. Then admins choose which existing members may use SSO, and someone on the domain without an account gets one at their first SSO sign-in. Admins and the owner always sign in with a password.
@@ -37,7 +37,7 @@ Set up the login system so nobody can sign in to someone else's account:
 
 1. On the [**Single sign-on**](/admin/sso) page, click the **+** button (**Add sign-in provider**).
 2. Fill in the fields:
-   - **Domain**: the domain of the people's email addresses, such as `acme.com`.
+   - **Domain**: the domain of the people's email addresses at your login system, such as `acme.com`. It isn't the domain your login system or Eigen runs on. People whose address is on another domain can't sign in with SSO.
    - **Issuer**: the issuer address of the client, such as `https://login.acme.com/application/o/eigen/`.
    - **Client ID** and **Client secret**: copied from the client.
 3. Click **Add**. The new provider opens.
@@ -50,7 +50,7 @@ A domain has one provider. The login system's addresses must use https. When you
 A new provider shows **Not verified** until you verify the domain.
 
 1. Open the provider on the [**Single sign-on**](/admin/sso) page.
-2. Under **Verify the domain**, copy the **Name** and the **Value**, and add a TXT record with them in your domain's DNS settings.
+2. Under **Verify the domain**, copy the **Name** and the **Value**, and add a TXT record with them in the DNS settings of the provider's domain.
 3. Click **Check record**. If the record doesn't show yet, wait a little and try again.
 
 Once the check passes, the provider shows **Verified**. Admins can now [allow single sign-on](/support/admin/manage-members#allow-single-sign-on) for existing members on the domain.

@@ -92,7 +92,7 @@ const CHART = {
     height: 400,
     index: 'a1',
     seed: 5,
-    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+    ...newChartSpecParts(sampleChartSpec('column')),
 };
 
 function shapesOfChart(doc: Y.Doc): VectorElement[] {

@@ -76,7 +76,7 @@ afterAll(() => {
 });
 
 const chartParts = newChartSpecParts({
-    ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+    ...sampleChartSpec('column'),
     title: { text: 'Light' },
 });
 const ELEMENTS: (NewVectorElement & { id: string })[] = [

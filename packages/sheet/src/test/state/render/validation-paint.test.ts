@@ -2,6 +2,7 @@
 // included, deep below the rows that hold data. It looks the rules up once per paint, cut down to the window.
 
 import { describe, expect, test } from 'bun:test';
+import { softHex } from '@workspace/lib/background';
 import { INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import { REFERENCE_ROW_COUNT, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
@@ -12,6 +13,7 @@ import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
+import { listRule, tickBox } from '../factories/validations';
 
 // biome-ignore lint/suspicious/noExplicitAny: test-only globalThis injection
 const g = globalThis as any;
@@ -26,7 +28,7 @@ const ROWS = 6000;
 const ROW_HEIGHT = 20;
 type Call = { name: string; args: unknown[]; fillStyle: unknown };
 
-const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+const TICK_BOX: DataValidationRule = tickBox();
 
 // A 2D context that records every call with the fill colour it was made in, and a canvas element that hands it out.
 function recordingCanvas() {
@@ -114,7 +116,7 @@ describe('the painter and a whole-column tick box', () => {
 // Column B spans x 74..148 and its text box 74..146, so a centred 10px box starts at 105, a left one at 76 and a right
 // one at 134, each stroked half a pixel in. The rows are 20px, and the box sits in the middle of its own.
 describe('the painter and a tick box with its own values', () => {
-    const YES_NO: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
+    const YES_NO: DataValidationRule = tickBox('Yes', 'No');
 
     function sheetWith(cells: (Cell | null)[]) {
         const ctx = contextFactory({
@@ -229,7 +231,7 @@ describe('the painter and a tick box with its own values', () => {
 // A list rule checks the text a cell shows, so a number under a format matches the item that reads as it shows.
 describe('the painter and a list rule', () => {
     test('marks a cell whose shown text is no item of the list, and only that one', () => {
-        const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: '1.00,2.00', value2: '' };
+        const LIST: DataValidationRule = listRule(['1.00', '2.00']);
         const ctx = contextFactory({
             visibledatarow: [ROW_HEIGHT, 2 * ROW_HEIGHT],
             visibledatacolumn: [74, 148, 222],
@@ -247,5 +249,51 @@ describe('the painter and a list rule', () => {
         });
         const marks = canvas.calls.filter((call) => call.name === 'fill' && call.fillStyle === INDICATOR_RED);
         expect(marks).toHaveLength(1);
+    });
+});
+
+// A list with a color paints each option a cell shows as a pill: the color at 14% over the paper, its text the color
+// darkened, gray for an option with none. A value that is no option paints as text with the invalid mark.
+describe('the painter and a list with colors', () => {
+    test('paints a pill per pick, left to right, and a value that is no option as text', () => {
+        const LIST = listRule(
+            [{ text: 'Open', color: '#2b7fff' }, { text: 'Done', color: '#00c950' }, 'Waiting'],
+            true,
+        );
+        const ctx = contextFactory({
+            visibledatarow: [1, 2, 3, 4].map((row) => row * ROW_HEIGHT),
+            visibledatacolumn: [74, 148, 222],
+            devicePixelRatio: 1,
+        }) as SheetsContext;
+        ctx.book = bookOf(ctx, LIST, [[0, 1, 3, 1]], {
+            cells: { B1: 'Open', B2: 'Waiting', B3: 'Later', B4: 'Open,Done' },
+        });
+        const canvas = recordingCanvas();
+        new Canvas(canvas.element, ctx).drawMain({
+            scrollWidth: 0,
+            scrollHeight: 0,
+            drawWidth: 222,
+            drawHeight: 4 * ROW_HEIGHT - 1,
+            offsetLeft: 0,
+            offsetTop: 0,
+        });
+        const { calls } = canvas;
+        const pills = calls.filter(({ name }) => name === 'roundRect');
+        const fills = calls.filter(({ name }, i) => name === 'fill' && calls[i - 1]?.name === 'roundRect');
+        const [blue, gray, green] = [softHex('#2b7fff'), '#f1f5f9', softHex('#00c950')];
+        expect(fills.map(({ fillStyle }) => fillStyle)).toEqual([blue, gray, blue, green]);
+        const texts = calls
+            .filter(({ name }) => name === 'fillText')
+            .map(({ args, fillStyle }) => [args[0], fillStyle]);
+        expect(texts).toEqual([
+            ['Open', '#0f397a'],
+            ['Waiting', '#0f172a'],
+            ['Later', expect.any(String)],
+            ['Open', '#0f397a'],
+            ['Done', '#005f22'],
+        ]);
+        const [, , first, second] = pills.map(({ args }) => args.map(Number));
+        expect(second[0]).toBe(first[0] + first[2] + 3);
+        expect(calls.filter((call) => call.name === 'fill' && call.fillStyle === INDICATOR_RED)).toHaveLength(1);
     });
 });

@@ -301,7 +301,7 @@ describe('extractCollabText', () => {
             width: 400,
             height: 300,
             ...newChartSpecParts({
-                ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+                ...sampleChartSpec('column'),
                 title: { text: 'Quarterly revenue' },
             }),
         };

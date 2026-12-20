@@ -26,10 +26,10 @@ import { WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { handleLink, hasComment } from '../../state';
 import { autosum } from '../../state/writers/cells';
-import { insertTickBox } from '../../state/writers/data';
 import { addSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
 import { insertChart } from '../../state/writers/objects';
+import { insertTickBox } from '../../state/writers/rules';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
 const AUTO_SUM_FUNCTIONS = [

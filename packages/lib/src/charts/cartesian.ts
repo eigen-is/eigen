@@ -1,22 +1,31 @@
-// The plot of a column, line or area chart: a value axis and a category axis at right angles, their tick and category
-// labels, the gridlines and baseline, the marks, which are bars, lines with markers or filled areas, and the marks'
-// data labels. The value axis stands upright left of the plot, and a bar chart, a column chart on its side, turns both.
-// The layout calls it with the frame the title and legend leave, and with a second context in which the marks draw,
-// flat when the chart is past its sketch cap.
+// The plot of a column, line or area chart, or a mix of them: a category axis and up to two value axes at right angles,
+// their tick and category labels, the gridlines and baseline, and the room the marks and their data labels get. The
+// first value axis stands left of the plot and the second right, and a bar chart, columns on their side, turns its one
+// value axis below. The layout calls it with the frame the title and legend leave, and with a second context in which
+// the marks draw, flat when the chart is past its sketch cap.
 
 import { numberDisplay } from '@workspace/formula/format';
-import type { ChartLabel, ChartSeriesStyle, ChartShape, ChartSpec, InlineChartSeries } from '../types/chart';
-import { solidFill } from '../vector/fill';
-import type { Point } from '../vector/geometry';
+import type { ChartLabel, ChartLayoutInput, ChartShape, ChartSpec, ChartValueAxisId } from '../types/chart';
+import { CHART_VALUE_AXIS_IDS } from '../types/chart';
 import type { VectorLinearElement } from '../vector/types';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
-import { chartMarkers, chartPlacement, chartReversed, chartStacking, isHorizontalChart } from './defaults';
-import { fit, hideCrowded, keepUntouched, label, labelBox, measure } from './labels';
+import {
+    chartGridlines,
+    chartPlacement,
+    chartReversed,
+    chartValueFormat,
+    isHorizontalChart,
+    isPercentAxis,
+} from './defaults';
+import { fit, hideCrowded, keepUntouched, label, measure } from './labels';
+import type { ChartLayer, PaintedSeries } from './layers';
+import { chartLayers, columnSlots, layerExtent } from './layers';
+import type { ValueText } from './marks';
+import { barMarks, lineMarks } from './marks';
 import type { Band, ChartTickFormat, ValueAxis } from './scales';
-import { bandScale, MAX_TICK_COUNT, runningSums, shares, valueAxis, valueExtent } from './scales';
-import type { ShapePaint } from './shapes';
-import { areaPaint, ellipse, line, markPaint, rectangle, strokePaint } from './shapes';
+import { bandScale, MAX_TICK_COUNT, valueAxis, valueExtent } from './scales';
+import { line, strokePaint } from './shapes';
 import { formatPercentTick, formatTickValue } from './ticks';
 
 // Excalidraw's faint range; Google's gridlines are a light gray.
@@ -29,215 +38,326 @@ const SIN45 = Math.SQRT1_2;
 // Float error can put a label that ends at its room's edge a hair past it.
 const EDGE_SLACK = 1e-6;
 
-// `labeled`: the series draws its data labels, as its style says, and none does past the sketch cap.
-export type PaintedSeries = InlineChartSeries & { color: string; style: ChartSeriesStyle; labeled: boolean };
+// A value axis the chart draws, and then with its ticks, as many as the placement finds room for.
+type PlotAxis = { id: ChartValueAxisId; extent: [number, number]; tickText: ChartTickFormat };
+type PlacedAxis = ValueAxis & { id: ChartValueAxisId };
 
-// A data label's text and width, measured once before the plot is laid out.
-type ValueText = { value: number; text: string; width: number };
+// The room past the marks that their data labels need on each side, and the widest label at either end category.
+type LabelRoom = { above: number; below: number; left: number; right: number; ends: number };
 
-// A data label placed by its mark, with its box and the area of its bar or segment, which ranks it in a crowd.
-type ValueLabel = { label: ChartLabel; box: Frame; area: number };
+// `bounds` is the plot grown by the room its data labels reserve, which a label may not leave.
+type Placement = { plot: Frame; bounds: Frame; band: Band; axes: PlacedAxis[]; names: ChartLabel[] };
 
-// The axis left of the plot takes its title turned -90°, and the one below takes it upright. Null when the frame is
-// too small for a plot.
+// Null when the frame is too small for a plot.
 export function layoutCartesian(
     ctx: Context,
     marks: Context,
     spec: ChartSpec,
     categories: readonly string[],
     series: readonly PaintedSeries[],
-    raw: readonly (number | null)[][],
     frame: Frame,
-    sourceFormat: string | undefined,
+    sourceFormats: ChartLayoutInput['sourceFormats'],
 ): ChartShape[] | null {
-    const { lineHeight: lh, gap, fontSize } = ctx;
-    const { type, blanks } = spec.chart;
-    const { x, y } = spec.axes;
-    const horizontal = isHorizontalChart(spec.chart);
-    // A line or an area plots points along the category axis, on the ticks or between them; a bar needs its band.
-    const points = type === 'line' || type === 'area';
-    const onTicks = points && chartPlacement(spec) === 'onTicks';
-    const stacking = chartStacking(spec, type);
-    const stacked = stacking !== 'none';
-    const percent = stacking === 'percent';
-    const values = percent ? shares(raw) : raw;
-    const tops = type === 'area' && stacked ? runningSums(values) : null;
-    const format = y.labels.format ?? sourceFormat;
-    const formatTick: ChartTickFormat = percent
-        ? formatPercentTick
-        : format === undefined
-          ? formatTickValue
-          : (value) => numberDisplay(value, format);
-    const valueText = (value: number) => numberDisplay(value, (percent ? sourceFormat : format) ?? 'General');
-    const texts = series.map((s, si) =>
-        raw[si].map((value): ValueText | null => {
-            if (!s.labeled || value === null) return null;
-            const text = valueText(value);
+    const horizontal = isHorizontalChart(spec);
+    const { blanks } = spec.chart;
+    const layers = chartLayers(spec, series);
+    const texts = layers.map((layer) => valueTexts(ctx, spec, layer, sourceFormats?.[layer.axis]));
+    const drawnAxes = CHART_VALUE_AXIS_IDS.flatMap((id): PlotAxis[] => {
+        const on = layers.filter(({ axis }) => axis === id);
+        if (on.length === 0) return [];
+        const reaches = on.map((layer) => layerExtent(layer, blanks === 'zero'));
+        const extent = valueExtent(
+            reaches,
+            on.some(({ type }) => type !== 'line'),
+        );
+        return [{ id, extent, tickText: tickFormat(spec, id, sourceFormats?.[id]) }];
+    });
+    const room = labelRoom(ctx, layers, texts);
+    const columns = columnSlots(layers);
+    // Only points can sit on the ticks: a column needs its band.
+    const onTicks = columns.length === 0 && chartPlacement(spec) === 'onTicks';
+    const { plot, bounds, band, axes, names } = horizontal
+        ? placeSideways(ctx, spec, categories, frame, room, drawnAxes)
+        : placeUpright(ctx, spec, categories, frame, room, drawnAxes, onTicks);
+    const minPlot = 2 * ctx.fontSize;
+    if (plot.right - plot.left < minPlot || plot.bottom - plot.top < minPlot) return null;
+    ctx.labels.push(...names);
+
+    // Value → pixel along its axis, held to the plot so min/max clip the marks.
+    const scaleOf =
+        ({ lo, hi }: PlacedAxis) =>
+        (value: number): number => {
+            const t = Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
+            return horizontal ? plot.left + t * (plot.right - plot.left) : plot.bottom - t * (plot.bottom - plot.top);
+        };
+    const shapes: ChartShape[] = [];
+    // The categories run along the first value axis' zero, and the baseline stands in for a gridline there. Without it
+    // the gridline draws, as Office keeps its 0 line.
+    const baseline = spec.axes.x.visible ? scaleOf(axes[0])(0) : null;
+    for (const axis of axes) {
+        if (spec.axes[axis.id].visible) ctx.labels.push(...tickLabels(ctx, axis, scaleOf(axis), plot, horizontal));
+        if (!chartGridlines(spec, axis.id)) continue;
+        // Every tick keeps its gridline, its label hidden or not.
+        for (const [i, tick] of axis.ticks.entries()) {
+            const at = scaleOf(axis)(tick);
+            const key = axis.id === 'y' ? `gridline:${i}` : `gridline:${axis.id}:${i}`;
+            if (at !== baseline) shapes.push(rule(ctx, key, at, plot, horizontal, GRIDLINE_OPACITY));
+        }
+    }
+    const drawn = layers.flatMap((layer, i) => {
+        const axis = axes.find(({ id }) => id === layer.axis);
+        if (!axis) return [];
+        const at = { band, scale: scaleOf(axis), blanks };
+        return layer.type === 'column'
+            ? barMarks(marks, layer, texts[i], at, columns, horizontal)
+            : lineMarks(marks, layer, texts[i], at, spec.plots.area.fillOpacity);
+    });
+    shapes.push(...drawn.flatMap((layer) => layer.shapes), ...drawn.flatMap((layer) => layer.markers));
+    if (baseline !== null) shapes.push(rule(ctx, 'baseline', baseline, plot, horizontal));
+    // Crowded data labels hide, never move, as Highcharts' do: the biggest bar's label keeps its place, and on a line
+    // the first series'. The tick labels and category names sit outside the bounds, so a label inside can't touch them.
+    const ranked = drawn
+        .flatMap(({ labels }) => labels)
+        .filter(
+            ({ box }) =>
+                box.left >= bounds.left - EDGE_SLACK &&
+                box.right <= bounds.right + EDGE_SLACK &&
+                box.top >= bounds.top - EDGE_SLACK &&
+                box.bottom <= bounds.bottom + EDGE_SLACK,
+        )
+        .sort((a, b) => b.area - a.area);
+    ctx.labels.push(...keepUntouched(ctx, ranked), ...axisTitles(ctx, spec, axes, plot, frame, horizontal));
+    return shapes;
+}
+
+// An axis of shares reads percents whatever its format says.
+function tickFormat(spec: ChartSpec, axis: ChartValueAxisId, sourceFormat: string | undefined): ChartTickFormat {
+    if (isPercentAxis(spec, axis)) return formatPercentTick;
+    const format = spec.axes[axis].labels.format ?? sourceFormat;
+    return format === undefined ? formatTickValue : (value) => numberDisplay(value, format);
+}
+
+// A data label reads its raw value, a share's too, in its axis' format or else the source's.
+function valueTexts(
+    ctx: Context,
+    spec: ChartSpec,
+    { axis, series }: ChartLayer,
+    sourceFormat: string | undefined,
+): (ValueText | null)[][] {
+    const format = chartValueFormat(spec, axis) ?? sourceFormat ?? 'General';
+    return series.map(({ labeled, values }) =>
+        values.map((value) => {
+            if (!labeled || value === null) return null;
+            const text = numberDisplay(value, format);
             return { value, text, width: measure(ctx, text) };
         }),
     );
-    // Labels past a bar's end or above a point need room beyond the marks; a stacked segment's sit inside it.
-    const outside = stacked ? [] : texts.flat().filter((text) => text !== null);
-    const negative = (text: ValueText) => !points && text.value < 0;
-    const over = outside.some((text) => !negative(text)) ? lh + gap : 0;
-    const under = outside.some(negative) ? lh + gap : 0;
-    const widest = (negatives: boolean) =>
-        Math.max(0, ...outside.filter((text) => negative(text) === negatives).map((text) => text.width + gap));
-    const [low, high] = valueExtent(tops ?? values, stacked && !tops, blanks === 'zero', type !== 'line');
-    // Float sums can run a hair past ±100%, which nice ends would round up a whole step.
-    const extent: [number, number] = percent ? [Math.max(-1, low), Math.min(1, high)] : [low, high];
-    const [sideTitle, bottomTitle] = horizontal ? [x.title.text, y.title.text] : [y.title.text, x.title.text];
-    const sideReserve = sideTitle === '' ? 0 : lh + gap;
-    const bottomReserve = bottomTitle === '' ? 0 : lh + gap;
-    const count = categories.length;
-    const showNames = x.visible;
-    const showTicks = y.visible;
-    const reversed = chartReversed(spec);
-    let plot: Frame;
-    let band: Band;
-    // The plot grown by the room its data labels reserve, which a label may not leave.
-    let bounds: Frame;
-    let axis: ValueAxis;
-    let categoryLabels: ChartLabel[];
-    if (horizontal) {
-        const top = frame.top;
-        const bottom = showTicks ? frame.bottom - bottomReserve - gap - lh : frame.bottom - bottomReserve;
-        // The names sit centered on their bands, so thin bands keep half a line in from the plot's ends.
-        band = bandScale(count, top, bottom, reversed, showNames ? lh / 2 : 0);
-        const every = Math.max(1, Math.ceil(lh / band.step));
-        const room = (frame.right - frame.left - sideReserve) * LABEL_SHARE;
-        const fitted = showNames ? categories.map((name, i) => (i % every === 0 ? fit(ctx, name, room) : '')) : [];
-        const names = showNames
-            ? frame.left + sideReserve + Math.max(0, ...fitted.map((name) => measure(ctx, name))) + gap
-            : frame.left + sideReserve;
-        const [leftRoom, rightRoom] = [widest(true), widest(false)];
-        const left = names + leftRoom;
-        // Each try asks for as many ticks as the last try's widest labels have room for, two at least; d3 can answer
-        // two with four, so labels that still touch are hidden below.
-        let n = Math.min(
-            MAX_TICK_COUNT,
-            Math.max(2, Math.floor((frame.right - left) / (fontSize * HORIZONTAL_TICK_SPACING))),
-        );
-        for (;;) {
-            axis = valueAxis(ctx, spec, extent, n, formatTick);
-            const { lo, hi, widths } = axis;
-            if (!showTicks) {
-                plot = { left, top, right: frame.right - rightRoom, bottom };
-                break;
-            }
-            plot = {
-                left: Math.max(left, frame.left + widths[0] / 2),
-                top,
-                right: frame.right - Math.max(widths[widths.length - 1] / 2, rightRoom),
-                bottom,
-            };
-            const perUnit = (plot.right - plot.left) / (hi - lo);
-            const needs = widths.map((width, i) => (i === 0 ? 0 : (width + widths[i - 1]) / 2 + gap));
-            if (n <= 2 || axis.ticks.every((t, i) => i === 0 || (t - axis.ticks[i - 1]) * perUnit >= needs[i])) break;
-            n = Math.max(2, Math.min(n - 1, Math.floor((plot.right - plot.left) / Math.max(...needs))));
-        }
-        bounds = { ...plot, left: plot.left - leftRoom, right: plot.right + rightRoom };
-        categoryLabels = fitted.flatMap((name, i) =>
-            name === '' ? [] : [label(ctx, name, plot.left - leftRoom - gap, band.center(i) - lh / 2, 'end')],
-        );
-    } else {
-        // The end tick labels overhang the plot by half a line, below it only where no names sit. Data labels above
-        // the marks take that half line into their own line, and a negative column's labels sit above the names.
-        const top = frame.top + Math.max(showTicks ? lh / 2 : 0, over);
-        const below = showNames ? under : Math.max(showTicks ? lh / 2 : 0, under);
-        const floor = frame.bottom - bottomReserve;
-        const estimate = (showNames ? floor - gap - lh : floor) - below - top;
-        const n = Math.min(MAX_TICK_COUNT, Math.max(2, Math.floor(estimate / (fontSize * VERTICAL_TICK_SPACING))));
-        axis = valueAxis(ctx, spec, extent, n, formatTick);
-        const left = showTicks ? frame.left + sideReserve + Math.max(...axis.widths) + gap : frame.left + sideReserve;
-        // Points on the ticks keep the end data labels inside the plot, and the end names while they stand upright.
-        // Turned names reach in from their tick, so they need no inset, unless dropping it would stand them up.
-        const tickBand = (names: boolean) => {
-            const ends = [0, count - 1];
-            const widths = texts.flatMap((row) => ends.map((c) => row[c]?.width ?? 0));
-            if (names) widths.push(...ends.map((c) => measure(ctx, categories[c])));
-            return bandScale(count, left, frame.right, reversed, onTicks ? Math.max(0, ...widths) / 2 : 0, onTicks);
+}
+
+// A label past a bar's end or above a point needs room beyond the marks; a stacked segment's sits inside it.
+function labelRoom(ctx: Context, layers: readonly ChartLayer[], texts: (ValueText | null)[][][]): LabelRoom {
+    const { lineHeight: lh, gap } = ctx;
+    const outside = layers.flatMap(({ type, stacking }, i) =>
+        stacking !== 'none'
+            ? []
+            : texts[i]
+                  .flat()
+                  .flatMap((text) =>
+                      text ? [{ width: text.width + gap, negative: type === 'column' && text.value < 0 }] : [],
+                  ),
+    );
+    const widths = (negative: boolean) => outside.filter((l) => l.negative === negative).map(({ width }) => width);
+    const ends = texts.flat().flatMap((row) => [row[0]?.width ?? 0, row[row.length - 1]?.width ?? 0]);
+    return {
+        above: widths(false).length > 0 ? lh + gap : 0,
+        below: widths(true).length > 0 ? lh + gap : 0,
+        left: Math.max(0, ...widths(true)),
+        right: Math.max(0, ...widths(false)),
+        ends: Math.max(0, ...ends),
+    };
+}
+
+function axesAt(ctx: Context, spec: ChartSpec, axes: readonly PlotAxis[], count: number): PlacedAxis[] {
+    return axes.map(({ id, extent, tickText }) => ({
+        id,
+        ...valueAxis(ctx, spec.axes[id].scale, extent, count, tickText),
+    }));
+}
+
+function titleRoom(ctx: Context, title: string): number {
+    return title === '' ? 0 : ctx.lineHeight + ctx.gap;
+}
+
+// A bar chart: the names left of their bands and the one value axis below the plot.
+function placeSideways(
+    ctx: Context,
+    spec: ChartSpec,
+    categories: readonly string[],
+    frame: Frame,
+    labels: LabelRoom,
+    drawnAxes: readonly PlotAxis[],
+): Placement {
+    const { lineHeight: lh, gap, fontSize } = ctx;
+    const { x, y } = spec.axes;
+    const top = frame.top;
+    const floor = frame.bottom - titleRoom(ctx, y.title.text);
+    const bottom = y.visible ? floor - gap - lh : floor;
+    // The names sit centered on their bands, so thin bands keep half a line in from the plot's ends.
+    const band = bandScale(categories.length, top, bottom, chartReversed(spec), x.visible ? lh / 2 : 0);
+    const every = Math.max(1, Math.ceil(lh / band.step));
+    const side = frame.left + titleRoom(ctx, x.title.text);
+    const room = (frame.right - side) * LABEL_SHARE;
+    const fitted = x.visible ? categories.map((name, i) => (i % every === 0 ? fit(ctx, name, room) : '')) : [];
+    const nameEnd = x.visible ? side + Math.max(0, ...fitted.map((name) => measure(ctx, name))) + gap : side;
+    const left = nameEnd + labels.left;
+    const place = (axes: PlacedAxis[], plot: Frame): Placement => ({
+        plot,
+        bounds: { ...plot, left: plot.left - labels.left, right: plot.right + labels.right },
+        band,
+        axes,
+        names: fitted.flatMap((name, i) =>
+            name === '' ? [] : [label(ctx, name, plot.left - labels.left - gap, band.center(i) - lh / 2, 'end')],
+        ),
+    });
+    // Each try asks for as many ticks as the last try's widest labels have room for, two at least; d3 can answer
+    // two with four, so labels that still touch are hidden once drawn.
+    let n = Math.min(
+        MAX_TICK_COUNT,
+        Math.max(2, Math.floor((frame.right - left) / (fontSize * HORIZONTAL_TICK_SPACING))),
+    );
+    for (;;) {
+        const axes = axesAt(ctx, spec, drawnAxes, n);
+        if (!y.visible) return place(axes, { left, top, right: frame.right - labels.right, bottom });
+        const [{ lo, hi, ticks, widths }] = axes;
+        const plot = {
+            left: Math.max(left, frame.left + widths[0] / 2),
+            top,
+            right: frame.right - Math.max(widths[widths.length - 1] / 2, labels.right),
+            bottom,
         };
-        band = tickBand(showNames);
-        if (onTicks && showNames && !upright(ctx, categories, band)) {
-            const turned = tickBand(false);
-            if (!upright(ctx, categories, turned)) band = turned;
-        }
-        const placed = showNames
-            ? placeCategoryLabels(ctx, categories, band, frame, bottomReserve)
-            : { labels: [], height: 0 };
-        plot = { left, top, right: frame.right, bottom: floor - placed.height - below };
-        bounds = { ...plot, top: plot.top - over, bottom: plot.bottom + under };
-        categoryLabels = placed.labels.map((placedLabel) => ({
-            ...placedLabel,
-            y: placedLabel.y + plot.bottom + below + gap,
-        }));
+        const perUnit = (plot.right - plot.left) / (hi - lo);
+        const needs = widths.map((width, i) => (i === 0 ? 0 : (width + widths[i - 1]) / 2 + gap));
+        if (n <= 2 || ticks.every((t, i) => i === 0 || (t - ticks[i - 1]) * perUnit >= needs[i]))
+            return place(axes, plot);
+        n = Math.max(2, Math.min(n - 1, Math.floor((plot.right - plot.left) / Math.max(...needs))));
     }
-    const minPlot = 2 * fontSize;
-    if (plot.right - plot.left < minPlot || plot.bottom - plot.top < minPlot) return null;
-    ctx.labels.push(...categoryLabels);
+}
 
-    const { lo, hi } = axis;
-    // Value → pixel along the value axis, held to the plot so min/max clip the marks.
-    const scale = (v: number): number => {
-        const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
-        return horizontal ? plot.left + t * (plot.right - plot.left) : plot.bottom - t * (plot.bottom - plot.top);
+// The names below the plot, the first value axis left of it and the second right.
+function placeUpright(
+    ctx: Context,
+    spec: ChartSpec,
+    categories: readonly string[],
+    frame: Frame,
+    labels: LabelRoom,
+    drawnAxes: readonly PlotAxis[],
+    onTicks: boolean,
+): Placement {
+    const { lineHeight: lh, gap, fontSize } = ctx;
+    const { x } = spec.axes;
+    // The end tick labels overhang the plot by half a line, below it only where no names sit. Data labels above
+    // the marks take that half line into their own line, and a negative column's labels sit above the names.
+    const overhang = drawnAxes.some(({ id }) => spec.axes[id].visible) ? lh / 2 : 0;
+    const top = frame.top + Math.max(overhang, labels.above);
+    const below = x.visible ? labels.below : Math.max(overhang, labels.below);
+    const reserved = titleRoom(ctx, x.title.text);
+    const floor = frame.bottom - reserved;
+    const estimate = (x.visible ? floor - gap - lh : floor) - below - top;
+    const n = Math.min(MAX_TICK_COUNT, Math.max(2, Math.floor(estimate / (fontSize * VERTICAL_TICK_SPACING))));
+    const axes = axesAt(ctx, spec, drawnAxes, n);
+    const sideRoom = (side: ChartValueAxisId) => {
+        const axis = axes.find(({ id }) => id === side);
+        if (!axis) return 0;
+        const { title, visible } = spec.axes[side];
+        return titleRoom(ctx, title.text) + (visible ? Math.max(...axis.widths) + gap : 0);
     };
-    // A gridline or the baseline: across the plot at a value-axis pixel.
-    const rule = (key: string, at: number, opacity = 100): VectorLinearElement & { type: 'line' } => {
-        const ends = horizontal
-            ? [
-                  { x: at, y: plot.top },
-                  { x: at, y: plot.bottom },
-              ]
-            : [
-                  { x: plot.left, y: at },
-                  { x: plot.right, y: at },
-              ];
-        const { axisColor, axisWidth, axisStyle } = ctx.look;
-        return line(ctx, key, ends, strokePaint(axisColor, axisWidth, axisStyle), 'sharp', opacity);
+    const left = frame.left + sideRoom('y');
+    const right = frame.right - sideRoom('y2');
+    // Points on the ticks keep the end data labels inside the plot, and the end names while they stand upright.
+    // Turned names reach in from their tick, so they need no inset, unless dropping it would stand them up.
+    const bandFor = (names: readonly string[]) => {
+        const widest = Math.max(labels.ends, ...names.map((name) => measure(ctx, name)));
+        return bandScale(categories.length, left, right, chartReversed(spec), onTicks ? widest / 2 : 0, onTicks);
     };
+    let band = bandFor(x.visible ? [categories[0], categories[categories.length - 1]] : []);
+    if (onTicks && x.visible && !upright(ctx, categories, band)) {
+        const turned = bandFor([]);
+        if (!upright(ctx, categories, turned)) band = turned;
+    }
+    const placed = x.visible ? placeCategoryLabels(ctx, categories, band, frame, reserved) : { labels: [], height: 0 };
+    const plot = { left, top, right, bottom: floor - placed.height - below };
+    return {
+        plot,
+        bounds: { ...plot, top: plot.top - labels.above, bottom: plot.bottom + labels.below },
+        band,
+        axes,
+        names: placed.labels.map((name) => ({ ...name, y: name.y + plot.bottom + below + gap })),
+    };
+}
+
+// The tick labels beside their axis' end of the plot, zero's the last to hide in a crowd.
+function tickLabels(
+    ctx: Context,
+    { id, lo, hi, ticks, texts }: PlacedAxis,
+    scale: (value: number) => number,
+    plot: Frame,
+    horizontal: boolean,
+): ChartLabel[] {
+    const { lineHeight: lh, gap } = ctx;
+    const placed = ticks.map((tick, i) => {
+        const at = scale(tick);
+        if (horizontal) return label(ctx, texts[i], at, plot.bottom + gap, 'middle');
+        return id === 'y'
+            ? label(ctx, texts[i], plot.left - gap, at - lh / 2, 'end')
+            : label(ctx, texts[i], plot.right + gap, at - lh / 2, 'start');
+    });
     const zero = Math.min(hi, Math.max(lo, 0));
-    const shapes: ChartShape[] = [];
+    return hideCrowded(ctx, placed, Math.max(0, ticks.indexOf(zero)));
+}
 
-    const tickLabels: ChartLabel[] = [];
-    for (const [i, t] of axis.ticks.entries()) {
-        const at = scale(t);
-        if (showTicks) {
-            tickLabels.push(
-                horizontal
-                    ? label(ctx, axis.texts[i], at, plot.bottom + gap, 'middle')
-                    : label(ctx, axis.texts[i], plot.left - gap, at - lh / 2, 'end'),
-            );
-        }
-        // The baseline draws zero's line; without it a gridline does, as Office keeps its 0 line. Every tick keeps
-        // its gridline, its label hidden or not.
-        if (y.gridlines.visible && (t !== zero || !showNames)) shapes.push(rule(`gridline:${i}`, at, GRIDLINE_OPACITY));
-    }
-    ctx.labels.push(...hideCrowded(ctx, tickLabels, Math.max(0, axis.ticks.indexOf(zero))));
-    const valueLabels: ValueLabel[] = [];
-    if (points) {
-        shapes.push(...lineMarks(marks, spec, series, values, tops, band, scale, texts, valueLabels));
-    } else {
-        shapes.push(...barMarks(marks, spec, series, values, band, scale, horizontal, stacked, texts, valueLabels));
-    }
-    if (showNames) shapes.push(rule('baseline', scale(zero)));
-    // Crowded data labels hide, never move, as Highcharts' do: the biggest bar's label keeps its place, and on a line
-    // the first series'. The tick labels and category names sit outside the bounds, so a label inside can't touch them.
-    const fits = ({ box }: ValueLabel) =>
-        box.left >= bounds.left - EDGE_SLACK &&
-        box.right <= bounds.right + EDGE_SLACK &&
-        box.top >= bounds.top - EDGE_SLACK &&
-        box.bottom <= bounds.bottom + EDGE_SLACK;
-    const ranked = valueLabels.filter(fits).sort((a, b) => b.area - a.area);
-    ctx.labels.push(...keepUntouched(ctx, ranked));
+// A gridline or the baseline: across the plot at a value axis' pixel.
+function rule(
+    ctx: Context,
+    key: string,
+    at: number,
+    plot: Frame,
+    horizontal: boolean,
+    opacity = 100,
+): VectorLinearElement & { type: 'line' } {
+    const ends = horizontal
+        ? [
+              { x: at, y: plot.top },
+              { x: at, y: plot.bottom },
+          ]
+        : [
+              { x: plot.left, y: at },
+              { x: plot.right, y: at },
+          ];
+    const { axisColor, axisWidth, axisStyle } = ctx.look;
+    return line(ctx, key, ends, strokePaint(axisColor, axisWidth, axisStyle), 'sharp', opacity);
+}
 
-    const side = fit(ctx, sideTitle, plot.bottom - plot.top);
-    if (side !== '')
-        ctx.labels.push(label(ctx, side, frame.left, (plot.top + plot.bottom) / 2, 'middle', { rotate: -90 }));
-    const below = fit(ctx, bottomTitle, plot.right - plot.left);
-    if (below !== '') ctx.labels.push(label(ctx, below, (plot.left + plot.right) / 2, frame.bottom - lh, 'middle'));
-    return shapes;
+// An axis beside the plot takes its title turned -90° at the frame's edge, and the one below takes it upright.
+function axisTitles(
+    ctx: Context,
+    spec: ChartSpec,
+    axes: readonly PlacedAxis[],
+    plot: Frame,
+    frame: Frame,
+    horizontal: boolean,
+): ChartLabel[] {
+    const { lineHeight: lh } = ctx;
+    const { x, y } = spec.axes;
+    const beside = (title: string, left: number) => {
+        const text = fit(ctx, title, plot.bottom - plot.top);
+        return text === '' ? [] : [label(ctx, text, left, (plot.top + plot.bottom) / 2, 'middle', { rotate: -90 })];
+    };
+    const sides = horizontal
+        ? beside(x.title.text, frame.left)
+        : axes.flatMap(({ id }) => beside(spec.axes[id].title.text, id === 'y' ? frame.left : frame.right - lh));
+    const below = fit(ctx, horizontal ? y.title.text : x.title.text, plot.right - plot.left);
+    if (below === '') return sides;
+    return [...sides, label(ctx, below, (plot.left + plot.right) / 2, frame.bottom - lh, 'middle')];
 }
 
 // Upright and centered under their bands while they fit; else turned -45° and ellipsized to the room below the plot
@@ -275,150 +395,4 @@ function placeCategoryLabels(
 
 function upright(ctx: Context, names: readonly string[], band: Band): boolean {
     return names.every((name) => measure(ctx, name) <= band.step - ctx.gap / 2);
-}
-
-function barMarks(
-    ctx: Context,
-    spec: ChartSpec,
-    series: readonly PaintedSeries[],
-    values: readonly (number | null)[][],
-    band: Band,
-    scale: (v: number) => number,
-    horizontal: boolean,
-    stacked: boolean,
-    texts: (ValueText | null)[][],
-    valueLabels: ValueLabel[],
-): ChartShape[] {
-    const { lineHeight: lh, gap } = ctx;
-    const shapes: ChartShape[] = [];
-    const ups: number[] = [];
-    const downs: number[] = [];
-    const slot = stacked ? band.width : band.width / series.length;
-    for (const [si, s] of series.entries()) {
-        // An outline straddles its bar's edges, so a bar narrows by its outline to keep its slot, and bars side by
-        // side meet outline to outline.
-        const paint = markPaint(ctx, s.color, slot);
-        const stroke = paint.strokeWidth;
-        for (const [c, raw] of values[si].entries()) {
-            const value = raw ?? (spec.chart.blanks === 'zero' ? 0 : null);
-            if (value === null) continue;
-            let from = 0;
-            if (stacked) {
-                from = value >= 0 ? (ups[c] ?? 0) : (downs[c] ?? 0);
-                if (value >= 0) ups[c] = from + value;
-                else downs[c] = from + value;
-            }
-            const a = scale(from);
-            const b = scale(from + value);
-            // A reversed axis turns the band too, so the first series sits where the axis starts.
-            const position = band.reversed ? series.length - 1 - si : si;
-            const offset = band.start(c) + (stacked ? 0 : position * slot) + stroke / 2;
-            const box = horizontal
-                ? { x: Math.min(a, b), y: offset, width: Math.abs(b - a), height: slot - stroke }
-                : { x: offset, y: Math.min(a, b), width: slot - stroke, height: Math.abs(b - a) };
-            shapes.push(rectangle(ctx, `bar:${si}:${c}`, box, paint, 'straight'));
-            // A data label sits past the bar's end, on the far side of the axis for a negative bar. A stacked segment
-            // centers its label inside, and shows none when the label doesn't fit.
-            const text = texts[si][c];
-            if (!text || (stacked && (text.width > box.width || lh > box.height))) continue;
-            const area = box.width * box.height;
-            const middle = { x: box.x + box.width / 2, y: box.y + (box.height - lh) / 2 };
-            const negative = text.value < 0;
-            if (stacked) {
-                valueLabels.push(valueLabel(ctx, text, middle.x, middle.y, 'middle', area));
-            } else if (horizontal) {
-                const x = negative ? box.x - gap : box.x + box.width + gap;
-                valueLabels.push(valueLabel(ctx, text, x, middle.y, negative ? 'end' : 'start', area));
-            } else {
-                const y = negative ? box.y + box.height + gap : box.y - gap - lh;
-                valueLabels.push(valueLabel(ctx, text, middle.x, y, 'middle', area));
-            }
-        }
-    }
-    return shapes;
-}
-
-function valueLabel(
-    ctx: Context,
-    { text, width }: ValueText,
-    x: number,
-    y: number,
-    anchor: ChartLabel['anchor'],
-    area: number,
-): ValueLabel {
-    const placed = label(ctx, text, x, y, anchor);
-    return { label: placed, box: labelBox(ctx, placed, width), area };
-}
-
-// One open line per run of plotted points, as `blanks` breaks them, then the markers above every line. An area fills
-// each run down to its floor, the layer below when stacked, under every edge, and draws no markers or curves.
-function lineMarks(
-    ctx: Context,
-    spec: ChartSpec,
-    series: readonly PaintedSeries[],
-    values: readonly (number | null)[][],
-    tops: readonly number[][] | null,
-    band: Band,
-    scale: (v: number) => number,
-    texts: (ValueText | null)[][],
-    valueLabels: ValueLabel[],
-): ChartShape[] {
-    const { lineHeight: lh, gap } = ctx;
-    const area = spec.chart.type === 'area';
-    const fills: ChartShape[] = [];
-    const lines: ChartShape[] = [];
-    const markers: ChartShape[] = [];
-    const diameter = Math.max(8, ctx.fontSize * 0.6);
-    const radius = diameter / 2;
-    // A marker's outline straddles its edge, so it is held to the radius, as a mark's is.
-    const { seriesStrokeWidth } = ctx.look;
-    const outline = Math.min(seriesStrokeWidth, radius);
-    for (const [si, s] of series.entries()) {
-        const marker: ShapePaint = {
-            fill: solidFill(s.color),
-            strokeColor: s.color,
-            strokeWidth: outline,
-            strokeStyle: 'solid',
-        };
-        const fill = area ? areaPaint(ctx, s.color) : null;
-        const runs: { first: number; points: Point[]; floor: Point[] }[] = [];
-        let open = false;
-        for (const [c, raw] of (tops ?? values)[si].entries()) {
-            const value = raw ?? (spec.chart.blanks === 'zero' ? 0 : null);
-            if (value === null) {
-                if (spec.chart.blanks === 'gap') open = false;
-                continue;
-            }
-            const point = { x: band.center(c), y: scale(value) };
-            const floor = { x: point.x, y: scale(tops && si > 0 ? tops[si - 1][c] : 0) };
-            const run = runs[runs.length - 1];
-            if (open) {
-                run.points.push(point);
-                run.floor.push(floor);
-            } else runs.push({ first: c, points: [point], floor: [floor] });
-            open = true;
-            const text = texts[si][c];
-            const thickness = Math.abs(floor.y - point.y);
-            if (text && !tops) valueLabels.push(valueLabel(ctx, text, point.x, point.y - gap - lh, 'middle', 0));
-            else if (text && thickness >= lh) {
-                const middle = (point.y + floor.y - lh) / 2;
-                valueLabels.push(valueLabel(ctx, text, point.x, middle, 'middle', thickness));
-            }
-            if (chartMarkers(s.style) && !area) {
-                const box = { x: point.x - radius, y: point.y - radius, width: diameter, height: diameter };
-                markers.push(ellipse(ctx, `marker:${si}:${c}`, box, marker));
-            }
-        }
-        for (const run of runs) {
-            if (run.points.length < 2) continue;
-            if (fill) {
-                const around = [...run.points, ...run.floor.reverse(), run.points[0]];
-                fills.push(line(ctx, `area:${si}:${run.first}`, around, fill, 'sharp', spec.plots.area.fillOpacity));
-            }
-            const roundness = s.style.line.smooth && !area ? 'round' : 'sharp';
-            const key = `line:${si}:${run.first}`;
-            lines.push(line(ctx, key, run.points, strokePaint(s.color, seriesStrokeWidth, 'solid'), roundness));
-        }
-    }
-    return [...fills, ...lines, ...markers];
 }

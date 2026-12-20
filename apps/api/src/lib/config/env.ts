@@ -98,3 +98,8 @@ export function getSsoPrivateOrigins(): string[] {
         return entry;
     });
 }
+
+// The key a monitor sends to read GET /metrics; unset or empty, the route is off.
+export function getMetricsToken(): string | undefined {
+    return process.env['EIGEN_METRICS_TOKEN'] || undefined;
+}

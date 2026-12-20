@@ -15,7 +15,7 @@ import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyb
 import type { Cell, DataValidationRule } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, selectionFactory } from '../factories/context';
-import { validationsByCell } from '../factories/validations';
+import { listRule, validationsByCell } from '../factories/validations';
 
 const win = installHappyDom();
 
@@ -23,7 +23,7 @@ const anchor = win.document.createElement('div');
 anchor.id = 'sheet-validation-list-anchor';
 win.document.body.appendChild(anchor);
 
-const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
+const LIST: DataValidationRule = listRule(['Red', 'Green', 'Blue']);
 
 function listContext(rule: DataValidationRule | null = LIST) {
     const ctx = contextFactory() as SheetsContext;
@@ -540,6 +540,22 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         const ctx = lettersContext();
         keyDown(ctx, 'x', { mod: true, code: 'KeyB' });
         expect([ctx.copyState?.cut, ctx.warning]).toEqual([true, undefined]);
+    });
+
+    // The key sits where a US keyboard has the letter of a shortcut, and types another letter or one from another script.
+    test.each<[string, string, string, object | undefined]>([
+        ['Dvorak ⌘P', 'p', 'KeyR', undefined],
+        ['Dvorak ⌘G', 'g', 'KeyU', undefined],
+        ['Colemak ⌘S', 's', 'KeyD', undefined],
+        ['Colemak ⌘U', 'u', 'KeyI', { un: 1 }],
+        ['Russian ⌘И', 'и', 'KeyB', { bl: 1 }],
+    ])('%s goes by the letter it types, and by its place where that is no Latin letter', (_, letter, code, set) => {
+        const applied: Op[][] = [];
+        const ctx = lettersContext();
+        ctx.selections = [{ row: [0, 2], column: [0, 2], row_focus: 0, column_focus: 0 }];
+        keyDown(ctx, letter, { mod: true, code, apply: (ops) => applied.push(ops) > 0 });
+        const op = applied[0]?.[0];
+        expect(op?.kind === 'format' && 'ranges' in op ? op.set : op).toEqual(set);
     });
 });
 

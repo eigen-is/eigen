@@ -1,0 +1,142 @@
+{
+  "f": "eigensheets/3",
+  "g": 0,
+  "now": 45000,
+  "seed": 1,
+  "computed": true,
+  "formulas": [],
+  "sheets": [
+    {
+      "id": "s1",
+      "fields": { "name": "Main", "order": "a0" },
+      "cells": [
+        [
+          0,
+          0,
+          { "link": { "address": "https://eigen.is", "type": "webpage" }, "v": "Web" },
+          { "link": { "address": "Q1 'plan' data", "type": "sheet" }, "v": "Sheet" },
+          { "link": { "address": "'Q1 ''plan'' data'!B2:C4", "type": "cellrange" }, "v": "Range" },
+          { "link": { "address": "D5", "type": "cellrange" }, "v": "Here" },
+          { "link": { "address": "Nowhere", "type": "sheet" }, "v": "Gone" },
+          5
+        ]
+      ],
+      "looks": [],
+      "bands": [0, 0],
+      "rows": [],
+      "columns": [],
+      "records": {
+        "conditionalFormat": {
+          "bar": { "format": ["#638ec6"], "order": "a1", "ranges": [[0, 6, 9, 6]], "type": "dataBar" },
+          "high": {
+            "conditionName": "greaterThan",
+            "conditionValue": ["3"],
+            "format": { "cellColor": null, "textColor": "#9c0006" },
+            "order": "a0",
+            "ranges": [[0, 5, 9, 5]],
+            "type": "default"
+          },
+          "three": {
+            "format": ["#63be7b", "#ffeb84", "#f8696b"],
+            "order": "a3",
+            "ranges": [[0, 8, 9, 8]],
+            "type": "colorGradation"
+          },
+          "two": { "format": ["#63be7b", "#ffffff"], "order": "a2", "ranges": [[0, 7, 9, 7]], "type": "colorGradation" }
+        },
+        "validation": {
+          "date": {
+            "order": "aA",
+            "ranges": [[16, 1, 16, 1]],
+            "rule": { "type": "date", "type2": "noEarlierThan", "value1": "2024-01-31", "value2": "" }
+          },
+          "dates": {
+            "order": "aB",
+            "ranges": [[17, 1, 17, 1]],
+            "rule": { "type": "date", "type2": "between", "value1": "1899-12-31", "value2": "2030-12-31" }
+          },
+          "decimal": {
+            "order": "a6",
+            "ranges": [[12, 1, 12, 1]],
+            "rule": { "type": "number_decimal", "type2": "lessThanOrEqualTo", "value1": "2.5", "value2": "" }
+          },
+          "exactly": {
+            "order": "a9",
+            "ranges": [[15, 1, 15, 1]],
+            "rule": { "type": "text_content", "type2": "equal", "value1": "Yes", "value2": "" }
+          },
+          "length": {
+            "order": "a7",
+            "ranges": [[13, 1, 13, 1]],
+            "rule": { "type": "text_length", "type2": "notBetween", "value1": "2", "value2": "8" }
+          },
+          "list": {
+            "order": "a0",
+            "ranges": [[0, 1, 9, 1]],
+            "rule": {
+              "hintShow": true,
+              "hintValue": "Pick a color",
+              "prohibitInput": true,
+              "type": "dropdown",
+              "type2": "",
+              "value1": "Red,Green, Blue",
+              "value2": ""
+            }
+          },
+          "local": {
+            "order": "a3",
+            "ranges": [[0, 4, 9, 4]],
+            "rule": { "type": "dropdown", "type2": "", "value1": "F1:F3", "value2": "" }
+          },
+          "number": {
+            "order": "a4",
+            "ranges": [[10, 1, 10, 1]],
+            "rule": {
+              "hintShow": false,
+              "hintValue": "hidden",
+              "type": "number",
+              "type2": "between",
+              "value1": "1.5",
+              "value2": "10"
+            }
+          },
+          "range": {
+            "order": "a2",
+            "ranges": [[0, 3, 9, 3]],
+            "rule": { "type": "dropdown", "type2": "", "value1": "'Q1 ''plan'' data'!$A$1:$A$3", "value2": "" }
+          },
+          "several": {
+            "order": "a1",
+            "ranges": [[0, 2, 9, 2]],
+            "rule": { "type": "dropdown", "type2": "true", "value1": "a,b", "value2": "" }
+          },
+          "text": {
+            "order": "a8",
+            "ranges": [[14, 1, 14, 1]],
+            "rule": { "type": "text_content", "type2": "include", "value1": "ACME", "value2": "" }
+          },
+          "tick": {
+            "order": "aC",
+            "ranges": [[18, 1, 18, 1]],
+            "rule": { "type": "checkbox", "type2": "", "value1": "Yes", "value2": "No" }
+          },
+          "whole": {
+            "order": "a5",
+            "ranges": [[11, 1, 11, 1]],
+            "rule": { "type": "number_integer", "type2": "moreThanThe", "value1": "5", "value2": "" }
+          }
+        }
+      }
+    },
+    {
+      "id": "s2",
+      "fields": { "name": "Q1 'plan' data", "order": "a1" },
+      "cells": [[0, 0, "x", "y", "z"]],
+      "looks": [],
+      "bands": [0, 0],
+      "rows": [],
+      "columns": [],
+      "records": {}
+    }
+  ]
+}

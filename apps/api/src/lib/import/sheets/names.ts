@@ -83,13 +83,6 @@ export function nameInliner(
     };
 }
 
-// Whether a text is one reference, such as Data!$A:$A, as the engine's lexer reads it. A word shaped like a cell past
-// Excel's grid, such as UkRegion2, is a name.
-export function isReferenceText(text: string): boolean {
-    const [only, more] = tokens(text);
-    return only?.kind === Token.Reference && more === undefined;
-}
-
 // A token ends wherever the lexer ends a name, so every name the walk would inline is one. A word in a string is one
 // too, which costs only a walk that inlines nothing.
 const TOKEN = /[^\s"'(),&!:=<>+\-*/%^]+/gu;
@@ -134,6 +127,13 @@ const LITERAL = /^(?:\d+(?:\.\d+)?(?:E[+-]?\d+)?|"(?:[^"]|"")*")$/i;
 function operand(text: string): string {
     if (REF_ERROR.test(text)) return '#REF!';
     return isReferenceText(text) || LITERAL.test(text) ? text : `(${text})`;
+}
+
+// Whether a text is one reference, such as Data!$A:$A, as the engine's lexer reads it. A word shaped like a cell past
+// Excel's grid, such as UkRegion2, is a name.
+function isReferenceText(text: string): boolean {
+    const [only, more] = tokens(text);
+    return only?.kind === Token.Reference && more === undefined;
 }
 
 // A name into another workbook (`[1]Prices!$A$1`), over several areas, or relative to the cell that uses it can't be

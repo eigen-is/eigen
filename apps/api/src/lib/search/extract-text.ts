@@ -6,7 +6,7 @@ import { isSearchableTextFile } from '@workspace/lib/constants';
 import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_MIME_CHAT, DRIVE_MIME_STICKIES, isDocumentType } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_CHAT, isDocumentType } from '@workspace/lib/types/drive';
 import { isVCardFile } from '@workspace/lib/types/file-kinds';
 import { cleanAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
@@ -26,6 +26,10 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
     // eigen mime would fail its loader on every drain.
     const containerMime = isDocumentType(path.type) ? path.mimeType : '';
     const documentType = COLLAB_DOCUMENT_TYPES.get(containerMime);
+    if (documentType === 'eigenstickies') {
+        const content = await readStickiesContent(mount, path);
+        return collectStickiesText(content, CONTENT_INDEX_MAX_BYTES);
+    }
     if (documentType) {
         // A document too large for the transform's memory indexes as nothing, as a vCard the decoder refuses does.
         try {
@@ -39,10 +43,6 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
             if (err instanceof ApiError && err.status === 413) return '';
             throw err;
         }
-    }
-    if (containerMime === DRIVE_MIME_STICKIES) {
-        const content = await readStickiesContent(mount, path);
-        return collectStickiesText(content, CONTENT_INDEX_MAX_BYTES);
     }
     if (containerMime === DRIVE_MIME_CHAT) return readChatContent(mount, path, CONTENT_INDEX_MAX_BYTES);
     if (!isSearchableTextFile(path.mimeType, path.name)) return '';

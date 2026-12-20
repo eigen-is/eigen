@@ -4,6 +4,7 @@
 
 import { BORDER_STYLES, lookBorderSides, mergeEdgeSides } from '@workspace/lib/sheets';
 import type { CellBorderSides } from '@workspace/lib/sheets/types';
+import { byRow } from '../utils';
 import { colEndX, colStartX, HALF_PIXEL, rowEndY, rowStartY } from './geometry';
 import { overflowAt } from './overflow';
 import type { RenderPass } from './types';
@@ -70,7 +71,7 @@ export function drawCellBorders(pass: RenderPass) {
     const sidesAt = (r: number, c: number) =>
         c <= colEnd && r <= rowEnd ? bordered.get(placeOf(r, c))?.sides : undefined;
 
-    for (const { r: row, c: column, sides } of [...bordered.values()].sort((a, b) => a.r - b.r || a.c - b.c)) {
+    for (const { r: row, c: column, sides } of [...bordered.values()].sort(byRow)) {
         if (sheet.row(row).hidden || sheet.column(column).hidden) continue;
 
         const startY = rowStartY(sheetCtx.visibledatarow, row, scrollHeight);

@@ -2,7 +2,7 @@
 // popover anchored on the cell holds it under the cell, clear of the selection's fill handle, and flips or shifts it to
 // stay inside the grid, and the pointer on it or on its way to it holds it. Insert link and the card's pencil set
 // ctx.linkCard editing, and the card then opens the link dialog in the sheet's dialog slot in its own place. The card
-// hides while the range picker is open or a drag is on, and once its cell has lost the link.
+// hides while a range is being picked or a drag is on, and once its cell has lost the link.
 
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { Popover, PopoverContent } from '@workspace/ui/components/popover';
@@ -35,11 +35,11 @@ const STOP_GRID_EVENTS = {
 
 export function LinkEditCard(link: LinkCardProps) {
     const { context, setContext, refs } = useContext(WorkbookContext);
-    const { showDialog, pickerOpen } = useDialog();
+    const { showDialog } = useDialog();
     const { r, c, originType: linkType, originAddress: linkAddress, isEditing, position } = link;
 
     // The card keeps the events of a drag from reaching the document, so it stays away during one.
-    const hidden = isEditing || pickerOpen || context.scrolling || getCellHyperlink(context, r, c) == null;
+    const hidden = isEditing || context.pickingRange || context.scrolling || getCellHyperlink(context, r, c) == null;
 
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const cardRef = useRef<HTMLDivElement>(null);

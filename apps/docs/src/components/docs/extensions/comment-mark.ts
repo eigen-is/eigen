@@ -4,13 +4,13 @@
 // it is resolved, as decorations, which the editor component updates and a figure's node view draws as its corner
 // mark. The anchor of the comment whose thread is open wears the find bar's current-match mark instead.
 
-import type { Hotkey } from '@tanstack/react-hotkeys';
+import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { lightenColor } from '@workspace/lib/constants';
+import { softFill } from '@workspace/lib/constants/colors';
 import type { FigureFrameNode } from '@workspace/lib/docs/eigendoc';
 import {
     COMMENT_CARD_ATTRIBUTE,
@@ -50,7 +50,7 @@ declare module '@tiptap/core' {
 
 const decorationKey = new PluginKey('commentDecorations');
 
-export const ADD_COMMENT_HOTKEY = 'Mod+Alt+M' satisfies Hotkey;
+export const ADD_COMMENT_HOTKEY = 'Mod+Alt+M' satisfies HotkeyChord;
 
 // A node whose schema gives it the card attribute, such as an image, a text box or an equation, holds its card there:
 // the Yjs binding persists a mark only on text.
@@ -184,7 +184,7 @@ function buildDecorations(state: EditorState, colors: CommentColors): Decoration
                 decorations.push(
                     Decoration.inline(pos, end, {
                         class: 'comment-colored',
-                        style: `background-color:${lightenColor(color, 0.25)}`,
+                        style: `background-color:${softFill(color)}`,
                     }),
                 );
             }

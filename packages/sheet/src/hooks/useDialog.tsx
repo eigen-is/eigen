@@ -11,14 +11,14 @@ import { DialogPropsContext, ModalContext } from '../context/modal';
 type ConfirmOptions = Omit<ConfirmDialogProps, keyof DialogProps>;
 
 export function useDialog() {
-    const { showModal, showNonModal, pickerOpen } = useContext(ModalContext);
+    const { showModal, showNonModal } = useContext(ModalContext);
 
     const showConfirm = useCallback(
         (options: ConfirmOptions) => showModal(<SlotConfirmDialog {...options} />),
         [showModal],
     );
 
-    return { showDialog: showModal, showConfirm, showNonModalDialog: showNonModal, pickerOpen };
+    return { showDialog: showModal, showConfirm, showNonModalDialog: showNonModal };
 }
 
 // The open and close of the dialog in the slot, for its FormDialog to spread.

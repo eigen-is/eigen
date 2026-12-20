@@ -12,10 +12,8 @@ const Y = await import('yjs');
 const { act, createElement } = await import('react');
 const { Editor } = await import('@tiptap/react');
 const { yUndoPluginKey } = await import('@tiptap/y-tiptap');
-const { SearchHighlight } = await import('@workspace/ui/components/search/prosemirror-search-highlight');
-const { useProseMirrorSearchController } = await import(
-    '@workspace/ui/components/search/prosemirror-search-controller'
-);
+const { SearchHighlight } = await import('../../../../components/docs/prosemirror-search-highlight');
+const { useProseMirrorSearchController } = await import('../../../../components/docs/prosemirror-search-controller');
 const { docEditorOptions } = await import('../../../../components/docs/doc-editor');
 const { createDocUndoManager } = await import('../../../../components/docs/page-setup');
 const { useOpenStory } = await import('../../../../components/docs/hooks/use-open-story');
@@ -84,7 +82,7 @@ async function setup(content: JSONContent[] = DOC, extensions: Extensions = []) 
     const yA = new Y.Doc();
     const yB = new Y.Doc();
     // While held, each tab's updates wait, as two tabs' edits cross on the wire.
-    const link = { held: false, queue: [] as (() => void)[] };
+    const link: { held: boolean; queue: (() => void)[] } = { held: false, queue: [] };
     const send = (to: InstanceType<typeof Y.Doc>) => (update: Uint8Array, origin: unknown) => {
         if (origin === 'peer') return;
         if (link.held) link.queue.push(() => Y.applyUpdate(to, update, 'peer'));

@@ -430,7 +430,12 @@ describe('engine/book/handle — a cell', () => {
 });
 
 describe('engine/book/handle — a date and the rules', () => {
-    const rule = (order: string) => ({ type: 'dataBar' as const, ranges: [[0, 0, 0, 0] as const], order, format: [] });
+    const rule = (order: string) => ({
+        type: 'dataBar' as const,
+        ranges: [[0, 0, 0, 0] as const],
+        order,
+        color: '#ff0000',
+    });
     const sheet = only(
         new Workbook(
             bookOf(
@@ -682,7 +687,7 @@ describe('engine/book/handle — reads against the model', () => {
 describe('engine/book/handle — links', () => {
     test('lists the cells of a rectangle that hold a link, a cell of a link alone among them and no other extra, in column order', () => {
         const web = { type: 'webpage', address: 'https://example.com' } as const;
-        const place = { type: 'sheet', address: 'Sheet1' } as const;
+        const place = { type: 'sheet', sheet: 'Sheet1' } as const;
         const [sheet] = reader(
             workbookOf({
                 cells: {
