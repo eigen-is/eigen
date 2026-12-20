@@ -9,9 +9,9 @@ import { errorOf } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
 import { firstPushed, GONE, GRID_ROWS, mapIndex } from '@workspace/formula/text';
 import type { CellContent, MoveOp, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
+import { movedBy, shiftOf } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { LineMap } from './record-lines';
-import { movedBy, shiftOf } from './records';
 import { ColumnSweep } from './rect-index';
 
 export type Extra = Readonly<Pick<CellContent, 's' | 'link' | 'qp'>>;

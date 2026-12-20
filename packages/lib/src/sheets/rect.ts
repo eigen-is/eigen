@@ -1,8 +1,10 @@
-// The whole grid, and the tests a sheet asks of its rectangles, such as whether two meet, whether one lies inside
-// another and whether two of a list, or of two lists, share a cell. The workbook asks them of merges, rule ranges and
-// the blocks an op names, and the op validators of a batch's runs and a sheet's merges, so both read one rule.
+// The whole grid, where a move takes a rectangle, and the tests a sheet asks of its rectangles, such as whether two
+// meet, whether one lies inside another and whether two of a list, or of two lists, share a cell. The workbook asks
+// them of merges, rule ranges and the blocks an op names, and the op validators of a batch's runs and a sheet's merges,
+// so both read one rule.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import type { MoveOp } from './ops';
 import type { Rect } from './types';
 
 // Up to this many rectangles in a list, or on one side of two, testing pair by pair is cheaper than a sweep.
@@ -24,6 +26,17 @@ export function covers(rect: Rect, row: number, column: number): boolean {
 
 export function sameRect(a: Rect, b: Rect): boolean {
     return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+}
+
+// How far a move takes its block, in rows and in columns.
+export function shiftOf({ from: [top, left], toRow, toColumn }: MoveOp): readonly [rows: number, columns: number] {
+    return [toRow - top, toColumn - left];
+}
+
+// Where a rectangle of a move's block lands.
+export function movedBy(op: MoveOp, [t, l, b, r]: Rect): Rect {
+    const [rows, columns] = shiftOf(op);
+    return [t + rows, l + columns, b + rows, r + columns];
 }
 
 // The cells two rectangles share, or null when they share none.

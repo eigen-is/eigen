@@ -5,12 +5,12 @@
 // what the cells it landed on outside it held, the records the move removed or changed, and the formulas it made lossy.
 
 import type { FormatOp, InputOp, MoveOp, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
-import { covers, intersect, outsideOf, within } from '@workspace/lib/sheets/rect';
+import { covers, intersect, movedBy, outsideOf, shiftOf, within } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { planLinks, wornLooks } from './apply-format';
 import type { Gathered } from './apply-input';
 import { inputOf, inputOfBlocks, lostInputs, named } from './apply-input';
-import { movedBy, moveOf, refMoved, shiftOf } from './records';
+import { moveOf, refMoved } from './records';
 import type { Workbook } from './workbook';
 
 // `checked`, it throws before a write when the block could leave the workbook over a limit inside a batch where it

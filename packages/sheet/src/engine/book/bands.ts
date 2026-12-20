@@ -6,6 +6,7 @@
 
 import { firstPushed, GRID_COLUMNS, GRID_ROWS, keptFrom, mapIndex } from '@workspace/formula/text';
 import type { MoveOp, Rect, Span } from '@workspace/lib/sheets/ops';
+import { movedBy, shiftOf } from '@workspace/lib/sheets/rect';
 import type { LineMap } from './record-lines';
 import { RunList } from './run-list';
 
@@ -182,13 +183,11 @@ export class Bands {
 
     // The block leaves `source`, plain where it was, and lands here over what it returns: the spans it covered, as
     // they were before the move. Look ids are the workbook's, so a block crosses sheets as it is.
-    public move({ from, toRow, toColumn }: MoveOp, source: Bands): LookSpan[] {
-        const [top, left, bottom, right] = from;
-        const rowShift = toRow - top;
-        const columnShift = toColumn - left;
-        const covered = [...this.spans([toRow, toColumn, bottom + rowShift, right + columnShift])];
-        const spans = [...source.spans(from)];
-        source.write([from], () => 0);
+    public move(op: MoveOp, source: Bands): LookSpan[] {
+        const [rowShift, columnShift] = shiftOf(op);
+        const covered = [...this.spans(movedBy(op, op.from))];
+        const spans = [...source.spans(op.from)];
+        source.write([op.from], () => 0);
         let at = 0;
         while (at < spans.length) {
             // The spans of one band stand together: one cut of the columns writes them all, in one pass.

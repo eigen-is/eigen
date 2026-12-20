@@ -21,7 +21,7 @@ import type {
     SheetRef,
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
-import { intersect, outsideOf, sameRect, within } from '@workspace/lib/sheets/rect';
+import { intersect, movedBy, outsideOf, sameRect, shiftOf, within } from '@workspace/lib/sheets/rect';
 import { mapChartRefs } from '../chart-data';
 import type { LineMap } from './record-lines';
 import {
@@ -701,17 +701,6 @@ export function refMoved(op: MoveOp, sheet: string, rect: Rect): { moved: SheetR
     if (sheet === op.sheet && within(rect, op.from))
         return { moved: { sheet: op.toSheet, rect: movedBy(op, rect) }, landed: false };
     return { moved: null, landed: sheet === op.toSheet && within(rect, movedBy(op, op.from)) };
-}
-
-// How far the op moves its block, in rows and in columns.
-export function shiftOf({ from: [top, left], toRow, toColumn }: MoveOp): readonly [rows: number, columns: number] {
-    return [toRow - top, toColumn - left];
-}
-
-// Where a rectangle of the op's block lands.
-export function movedBy(op: MoveOp, [t, l, b, r]: Rect): Rect {
-    const [rows, columns] = shiftOf(op);
-    return [t + rows, l + columns, b + rows, r + columns];
 }
 
 // The engine's move of the op's block.
