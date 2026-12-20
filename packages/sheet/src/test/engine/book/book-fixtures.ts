@@ -117,10 +117,17 @@ export const FORMULAS: readonly string[] = [
     '=1+',
     KEPT,
 ];
-const LINKS: readonly CellLink[] = [
-    { type: 'webpage', address: 'https://eigen.is' },
+// Links to ranges a line edit or a move treats apart: a block, one on another sheet, a whole column, a whole row, one
+// down to the grid's last row, whose end stays there, and one on that row, which an insert above pushes off the grid.
+export const RANGE_LINKS: readonly CellLink[] = [
     { type: 'range', ref: { sheet: 's0', rect: [0, 0, 1, 1] } },
+    { type: 'range', ref: { sheet: 's1', rect: [2, 2, 4, 3] } },
+    { type: 'range', ref: { sheet: 's0', rect: [0, 1, GRID_ROWS - 1, 1] } },
+    { type: 'range', ref: { sheet: 's0', rect: [2, 0, 2, GRID_COLUMNS - 1] } },
+    { type: 'range', ref: { sheet: 's0', rect: [4, 0, GRID_ROWS - 1, 0] } },
+    { type: 'range', ref: { sheet: 's0', rect: [GRID_ROWS - 1, 0, GRID_ROWS - 1, 1] } },
 ];
+const LINKS: readonly CellLink[] = [{ type: 'webpage', address: 'https://eigen.is' }, ...RANGE_LINKS];
 const RUNS: readonly Run[][] = [
     [{ v: 'plain' }],
     [

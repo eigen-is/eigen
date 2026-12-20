@@ -591,13 +591,14 @@ function lineAfter({ insert, index, count }: OneSpan, line: number): number {
 
 // The lines `start` to `end` after the edit, or null when none is left, worked out line by line: the first and the
 // last of them that the edit leaves, where they stand after it, so an insert between them grows the span. With `open`,
-// an end on the axis's last line stays there: the lines that enter there join the span.
+// an end on the axis's last line stays there: the lines that enter there join the span. An insert cuts the span at
+// the grid's end, and one that pushes all of it off leaves none.
 function spanAfter(op: OneSpan, start: number, end: number, open: boolean): [number, number] | null {
     const last = op.rows ? LAST_ROW : LAST_COLUMN;
     const first = lineAfter(op, start) < 0 ? op.index + op.count : start;
     const final = lineAfter(op, end) < 0 ? op.index - 1 : end;
-    if (first > final) return null;
-    return [lineAfter(op, first), open && end === last ? last : lineAfter(op, final)];
+    if (first > final || lineAfter(op, first) > last) return null;
+    return [lineAfter(op, first), open && end === last ? last : Math.min(lineAfter(op, final), last)];
 }
 
 // A rule's or a chart's range over the whole axis, Excel's `A:A`, names the axis rather than lines, so it stays whole.

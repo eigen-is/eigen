@@ -35,7 +35,7 @@ import { bookFrom, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { inputOp } from '../../book';
 import { listRule, sourceRule } from '../../state/factories/validations';
 import type { Book, Random } from './book-fixtures';
-import { below, FORMULAS, randomBook, randomSheet } from './book-fixtures';
+import { below, FORMULAS, RANGE_LINKS, randomBook, randomSheet } from './book-fixtures';
 import { decoded, fold } from './bytes';
 import type { Model, ModelSheet } from './model';
 import { chartData, chartOf, formulaRule, ref } from './records-fixtures';
@@ -50,7 +50,6 @@ const ORDERS = ['a0', 'a1', 'a2', 'a3', 'a1V'];
 // A name as long as a name may be: a sheet added with it in use takes a suffix within the same 31 characters.
 const LONG_NAME = 'Quarterly results by region (b)';
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
-const OTHER_LINK: CellLink = { type: 'range', ref: { sheet: 's0', rect: [0, 0, 1, 1] } };
 // Runs that disagree on bold, color and size; runs that agree with a plain look; runs that agree with each other only.
 const RICH: Run[] = [
     { v: 'bold ', bl: 1 },
@@ -292,7 +291,7 @@ export function randomInputOp(random: Random, model: Model): InputOp {
                 () => ({ f: typedWithName(random, model) }),
                 () => ({ f: pick(random, KEPT), v: 3 }),
                 () => ({ s: RICH }),
-                () => ({ s: PLAIN_RICH, link: OTHER_LINK }),
+                () => ({ s: PLAIN_RICH, link: pick(random, RANGE_LINKS) }),
                 () => ({ v: 'x', link: LINK, qp: 1 }),
             ])();
             return [[top, 10 + at * 6 + left, bottom, 10 + at * 6 + right], filled] as const;
@@ -348,7 +347,7 @@ export function randomFormatOp(random: Random, model: Model): FormatOp {
     for (const name of LOOK_KEYS) {
         if (!(name in set) && (rest || random() < 0.08)) clear.push(name);
     }
-    if (linked && random() < 0.5) set.link = pick(random, [LINK, OTHER_LINK]);
+    if (linked && random() < 0.5) set.link = pick(random, [LINK, ...RANGE_LINKS]);
     else if (linked) clear.push('link');
     if (Object.keys(set).length === 0 && clear.length === 0) clear.push(pick(random, LOOK_KEYS));
     return { kind: 'format', sheet, ranges, ...(Object.keys(set).length > 0 && { set }), clear };
