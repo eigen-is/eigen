@@ -1,20 +1,25 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { session, user } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
+import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
+import { buildServerArchiveName } from '../../lib/backup/paths';
+import * as serverConfig from '../../lib/config/server-config';
+import { serverManifestOf, writeServerRecord } from '../backup/backup-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
-import { app, createTestGuest, freshUser, getTestContext } from '../setup';
+import { app, createTestGuest, freshUser, getTestContext, present } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 const TOKEN = 'metrics-test-token';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const LAST_SUCCESS = 'eigen_backup_last_success_timestamp_seconds';
 
-function scrape(authorization?: string, ip = '10.70.0.1'): Promise<Response> {
-    const headers = new Headers({ 'X-Real-IP': ip });
+function scrape(authorization?: string): Promise<Response> {
+    const headers = new Headers({ 'X-Real-IP': '10.70.0.1' });
     if (authorization !== undefined) headers.set('Authorization', authorization);
     return app.handle(new Request('http://localhost/metrics', { headers }));
 }
@@ -32,10 +37,22 @@ async function samples(): Promise<Map<string, number>> {
     );
 }
 
-function sample(all: Map<string, number>, key: string): number {
-    const value = all.get(key);
-    if (value === undefined) throw new Error(`No sample ${key}`);
-    return value;
+// How far each sample moves while `act` runs.
+async function riseDuring(act: () => Promise<unknown>): Promise<(key: string) => number> {
+    const before = await samples();
+    await act();
+    const after = await samples();
+    return (key) => present(after.get(key), key) - present(before.get(key), key);
+}
+
+function signIn(email: string, password: string): Promise<Response> {
+    return app.handle(
+        new Request('http://localhost/auth/sign-in/email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Real-IP': '10.70.1.1' },
+            body: JSON.stringify({ email, password }),
+        }),
+    );
 }
 
 describe('GET /metrics', () => {
@@ -43,6 +60,10 @@ describe('GET /metrics', () => {
 
     beforeAll(async () => {
         await getTestContext();
+    });
+
+    beforeEach(() => {
+        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
     });
 
     test('is off without a key, an empty 404 as for an unknown path', async () => {
@@ -54,116 +75,100 @@ describe('GET /metrics', () => {
         expect((await scrape(`Bearer ${TOKEN}`)).status).toBe(404);
     });
 
-    test('takes the scheme name in any case', async () => {
-        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
-        expect((await scrape(`bearer ${TOKEN}`)).status).toBe(200);
-        expect((await scrape(`BEARER ${TOKEN}`)).status).toBe(200);
+    test('is off until setup is done, when there are no accounts to count', async () => {
+        const required = spyOn(serverConfig, 'isSetupRequired').mockReturnValue(true);
+        try {
+            expect((await scrape(`Bearer ${TOKEN}`)).status).toBe(404);
+        } finally {
+            required.mockRestore();
+        }
     });
 
-    test('refuses a missing or wrong token with 401', async () => {
-        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
+    test('takes the key as a bearer token, the scheme name in any case, and refuses anything else with 401', async () => {
+        expect((await scrape(`bearer ${TOKEN}`)).status).toBe(200);
         expect((await scrape()).status).toBe(401);
-        expect((await scrape('Bearer ')).status).toBe(401);
         expect((await scrape(`Bearer ${TOKEN}x`)).status).toBe(401);
         expect((await scrape(`Basic ${TOKEN}`)).status).toBe(401);
         expect((await scrape(TOKEN)).status).toBe(401);
     });
 
-    test('answers every metric in the text format, with HELP and TYPE', async () => {
-        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
+    test('answers the text format, each metric with its HELP and TYPE, and the build and disk as the status has them', async () => {
         const res = await scrape(`Bearer ${TOKEN}`);
-        expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('text/plain; version=0.0.4; charset=utf-8');
         const body = await res.text();
-        const types: [string, string][] = [
-            ['eigen_build_info', 'gauge'],
-            ['eigen_backup_last_failed', 'gauge'],
-            ['eigen_backup_not_uploaded', 'gauge'],
-            ['eigen_disk_available_bytes', 'gauge'],
-            ['eigen_disk_size_bytes', 'gauge'],
-            ['eigen_users', 'gauge'],
-            ['eigen_active_users_7d', 'gauge'],
-            ['eigen_active_users_30d', 'gauge'],
-            ['eigen_sign_in_failures_total', 'counter'],
-            ['eigen_sign_in_refused_total', 'counter'],
-        ];
-        for (const [name, type] of types) {
-            expect(body).toMatch(new RegExp(`^# HELP ${name} \\S`, 'm'));
-            expect(body).toContain(`\n# TYPE ${name} ${type}\n`);
+        for (const line of body.split('\n').filter((text) => text !== '' && !text.startsWith('#'))) {
+            const name = line.split(/[ {]/)[0];
+            expect(body).toMatch(new RegExp(`^# HELP ${name} \\S.*\n# TYPE ${name} (gauge|counter)\n${name}[ {]`, 'm'));
         }
         const all = await samples();
-        expect([...all.keys()].find((key) => key.startsWith('eigen_build_info{version="'))).toBeString();
-        for (const key of [
-            'eigen_users{kind="member"}',
-            'eigen_users{kind="guest"}',
-            'eigen_users{kind="deactivated"}',
-            'eigen_sign_in_failures_total{via="web"}',
-            'eigen_sign_in_failures_total{via="mail"}',
-            'eigen_sign_in_failures_total{via="dav"}',
-            'eigen_sign_in_refused_total{via="mail"}',
-            'eigen_sign_in_refused_total{via="dav"}',
-        ]) {
-            expect(all.has(key)).toBe(true);
-        }
-        expect(sample(all, 'eigen_disk_size_bytes')).toBeGreaterThan(0);
+        expect(all.get(`eigen_build_info{version="${serverConfig.getPublicConfig().version}"}`)).toBe(1);
+        const size = present(all.get('eigen_disk_size_bytes'), 'the disk size');
+        const available = present(all.get('eigen_disk_available_bytes'), 'the free space');
+        expect(available).toBeGreaterThan(0);
+        expect(available).toBeLessThan(size);
     });
 
-    test('leaves out the last good backup until there is one', async () => {
-        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
-        process.env['EIGEN_BACKUPS_DIR'] = mkdtempSync(join(tmpdir(), 'eigen-metrics-backups-'));
-        const body = await (await scrape(`Bearer ${TOKEN}`)).text();
-        expect(body).not.toContain('eigen_backup_last_success_timestamp_seconds');
-        const all = await samples();
-        expect(sample(all, 'eigen_backup_last_failed')).toBe(0);
-        expect(sample(all, 'eigen_backup_not_uploaded')).toBe(0);
+    test('tells when the last good backup was made, and whether the newest scheduled one failed or missed the bucket', async () => {
+        process.env['EIGEN_BACKUPS_DIR'] = mkdtempSync(join(TEST_DATA_DIR, 'metrics-backups-'));
+        const backups = async () => {
+            const all = await samples();
+            return [LAST_SUCCESS, 'eigen_backup_last_failed', 'eigen_backup_not_uploaded'].map((key) => all.get(key));
+        };
+        const write = (at: string, record: object) =>
+            writeServerRecord(
+                buildServerArchiveName('scheduled', 'full', new Date(at)),
+                { startedAt: at, ...record },
+                'bytes',
+            );
+        expect(await backups()).toEqual([undefined, 0, 0]);
+
+        const goodAt = '2026-09-01T02:00:00.000Z';
+        write(goodAt, { state: 'done', manifest: serverManifestOf('scheduled', goodAt, 'complete') });
+        expect(await backups()).toEqual([Date.parse(goodAt) / 1000, 0, 0]);
+
+        write('2026-09-02T02:00:00.000Z', { state: 'failed', error: 'no room' });
+        expect(await backups()).toEqual([Date.parse(goodAt) / 1000, 1, 0]);
+
+        const at = '2026-09-03T02:00:00.000Z';
+        write(at, { state: 'done', upload: { state: 'failed', at, key: 'nightly/x.tar', error: 'bucket refused' } });
+        expect(await backups()).toEqual([Date.parse(goodAt) / 1000, 0, 1]);
     });
 
-    test('counts a failed web sign-in', async () => {
-        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
+    test('counts a failed web sign-in, and no good one', async () => {
         const member = await freshUser('Metrics Web');
-        const before = sample(await samples(), 'eigen_sign_in_failures_total{via="web"}');
-        const res = await app.handle(
-            new Request('http://localhost/auth/sign-in/email', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Real-IP': '10.70.1.1' },
-                body: JSON.stringify({ email: member.email, password: 'not-the-password' }),
-            }),
-        );
-        expect(res.status).toBe(401);
-        expect(sample(await samples(), 'eigen_sign_in_failures_total{via="web"}')).toBe(before + 1);
+        const rise = await riseDuring(async () => {
+            expect((await signIn(member.email, 'not-the-password')).status).toBe(401);
+            expect((await signIn(member.email, 'testpassword123')).status).toBe(200);
+        });
+        expect(rise('eigen_sign_in_failures_total{via="web"}')).toBe(1);
     });
 
-    test('counts DAV failures, and the refusals once the failure limit is full', async () => {
-        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
-        const { verifyProtocolAuth } = await import('../../lib/auth/protocol-auth');
-        const member = await freshUser('Metrics Dav');
-        const before = await samples();
-        const statuses: number[] = [];
-        for (let i = 0; i < 12; i++) statuses.push(await statusOf(verifyProtocolAuth(member.email, 'wrong', 'dav')));
-        expect(statuses.filter((status) => status === 401)).toHaveLength(10);
-        expect(statuses.filter((status) => status === 429)).toHaveLength(2);
-        const after = await samples();
-        const rise = (key: string) => sample(after, key) - sample(before, key);
-        expect(rise('eigen_sign_in_failures_total{via="dav"}')).toBe(10);
-        expect(rise('eigen_sign_in_refused_total{via="dav"}')).toBe(2);
-        expect(rise('eigen_sign_in_failures_total{via="mail"}')).toBe(0);
-        expect(rise('eigen_sign_in_refused_total{via="mail"}')).toBe(0);
+    test.each([
+        ['mail', 'dav'],
+        ['dav', 'mail'],
+    ] as const)('counts failures over %s, and the refusals once the failure limit is full', async (via, other) => {
+        const member = await freshUser(`Metrics ${via}`);
+        const rise = await riseDuring(async () => {
+            for (let i = 0; i < 12; i++) await statusOf(verifyProtocolAuth(member.email, 'wrong', via));
+        });
+        expect(rise(`eigen_sign_in_failures_total{via="${via}"}`)).toBe(10);
+        expect(rise(`eigen_sign_in_refused_total{via="${via}"}`)).toBe(2);
+        expect(rise(`eigen_sign_in_failures_total{via="${other}"}`)).toBe(0);
+        expect(rise(`eigen_sign_in_refused_total{via="${other}"}`)).toBe(0);
     });
 
     test('counts members, guests and the deactivated apart, and active members only', async () => {
-        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
-        const before = await samples();
-        await freshUser('Metrics Active');
-        const idle = await freshUser('Metrics Idle');
-        const longAgo = new Date(Date.now() - 20 * DAY_MS);
-        const db = getAuthDrizzleDb();
-        db.update(user).set({ lastLoginAt: longAgo }).where(eq(user.id, idle.id)).run();
-        db.update(session).set({ updatedAt: longAgo }).where(eq(session.userId, idle.id)).run();
-        setDeactivatedAt((await freshUser('Metrics Gone')).id, new Date());
-        await createTestGuest('Metrics Guest');
-        setDeactivatedAt((await createTestGuest('Metrics Gone Guest')).id, new Date());
-        const after = await samples();
-        const rise = (key: string) => sample(after, key) - sample(before, key);
+        const rise = await riseDuring(async () => {
+            await freshUser('Metrics Active');
+            const idle = await freshUser('Metrics Idle');
+            const longAgo = new Date(Date.now() - 20 * DAY_MS);
+            const db = getAuthDrizzleDb();
+            db.update(user).set({ lastLoginAt: longAgo }).where(eq(user.id, idle.id)).run();
+            db.update(session).set({ updatedAt: longAgo }).where(eq(session.userId, idle.id)).run();
+            setDeactivatedAt((await freshUser('Metrics Gone')).id, new Date());
+            await createTestGuest('Metrics Guest');
+            setDeactivatedAt((await createTestGuest('Metrics Gone Guest')).id, new Date());
+        });
         expect(rise('eigen_users{kind="member"}')).toBe(2);
         expect(rise('eigen_users{kind="guest"}')).toBe(1);
         expect(rise('eigen_users{kind="deactivated"}')).toBe(2);

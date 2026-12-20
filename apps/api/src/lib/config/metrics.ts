@@ -9,31 +9,29 @@ import { ApiError } from '../core/errors';
 import { getFailedSignIns } from '../security-log/security-log';
 import { getAdminGuestRows, getAdminUserRows } from '../user/admin-users';
 import { getMetricsToken } from './env';
+import { isSetupRequired } from './server-config';
 import { getServerStatus } from './server-status';
-
-export const METRICS_CONTENT_TYPE = 'text/plain; version=0.0.4; charset=utf-8';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Off, it answers as an unknown path does, with an empty 404. The scheme name is case-insensitive (RFC 9110), and the
-// token is hashed first, so the two sides always have the same length and the compare takes the same time.
+// Off, it answers as an unknown path does, with an empty 404; before setup there are no accounts to count. The scheme
+// name is case-insensitive (RFC 9110), and both sides are hashed, so they have one length and compare in constant time.
 export function requireMetricsToken(authorization: string | undefined): void {
     const token = getMetricsToken();
-    if (!token) throw new ApiError(404, '');
-    const sent = /^bearer /i.test(authorization ?? '') ? (authorization ?? '').slice('bearer '.length) : '';
-    if (!timingSafeEqual(sha256(sent), sha256(token))) throw new ApiError(401, 'Unauthorized');
+    if (!token || isSetupRequired()) throw new ApiError(404, '');
+    const sent = (authorization ?? '').replace(/^bearer /i, 'Bearer ');
+    if (!timingSafeEqual(sha256(sent), sha256(`Bearer ${token}`))) throw new ApiError(401, 'Unauthorized');
 }
 
 export async function renderMetrics(): Promise<string> {
     const { version, diskFree, diskTotal, backup } = await getServerStatus();
-    const members = getAdminUserRows();
-    const guests = getAdminGuestRows();
+    const userRows = getAdminUserRows();
+    const guestRows = getAdminGuestRows();
+    const members = userRows.filter(({ deactivatedAt }) => !deactivatedAt);
+    const guests = guestRows.filter(({ deactivatedAt }) => !deactivatedAt);
     const now = Date.now();
     const activeMembers = (days: number) =>
-        members.filter(
-            ({ deactivatedAt, lastActiveAt }) =>
-                !deactivatedAt && lastActiveAt && now - lastActiveAt.getTime() <= days * DAY_MS,
-        ).length;
+        members.filter(({ lastActiveAt }) => lastActiveAt && now - lastActiveAt.getTime() <= days * DAY_MS).length;
     return [
         metric('eigen_build_info', 'gauge', 'The version of Eigen this server runs.', { [version]: 1 }, 'version'),
         backup.newestGoodAt
@@ -53,7 +51,7 @@ export async function renderMetrics(): Promise<string> {
         metric(
             'eigen_backup_not_uploaded',
             'gauge',
-            '1 when the newest scheduled backup is not in the backup bucket.',
+            '1 when the newest scheduled backup should be in the backup bucket but its upload failed or never ran.',
             backup.scheduledNotUploaded ? 1 : 0,
         ),
         metric('eigen_disk_available_bytes', 'gauge', 'Free space on the data disk that Eigen may use.', diskFree),
@@ -63,22 +61,22 @@ export async function renderMetrics(): Promise<string> {
             'gauge',
             'Accounts by kind; a deactivated member or guest counts only as deactivated.',
             {
-                member: members.filter(({ deactivatedAt }) => !deactivatedAt).length,
-                guest: guests.filter(({ deactivatedAt }) => !deactivatedAt).length,
-                deactivated: [...members, ...guests].filter(({ deactivatedAt }) => deactivatedAt).length,
+                member: members.length,
+                guest: guests.length,
+                deactivated: userRows.length + guestRows.length - members.length - guests.length,
             },
             'kind',
         ),
         metric(
             'eigen_active_users_7d',
             'gauge',
-            'Members, not deactivated, active in the last 7 days.',
+            'Members, not deactivated, who signed in or used Eigen in a browser in the last 7 days.',
             activeMembers(7),
         ),
         metric(
             'eigen_active_users_30d',
             'gauge',
-            'Members, not deactivated, active in the last 30 days.',
+            'Members, not deactivated, who signed in in the last 30 days or used Eigen in a browser in the last 7.',
             activeMembers(30),
         ),
         metric(
