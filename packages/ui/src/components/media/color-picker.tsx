@@ -2,7 +2,7 @@
 // colors. By default it offers a gray ramp, the palette's 500s, two soft rows and the palette from light to dark; a
 // caller may pass its own rows, such as IDENTITY_COLORS.
 
-import { dullHex, softHex } from '@workspace/lib/background';
+import { dullColor, softHex } from '@workspace/lib/background';
 import type { EigenColor, EigenColorName } from '@workspace/lib/constants/colors';
 import {
     EIGEN_ACCENT_COLOR_ROW,
@@ -58,11 +58,8 @@ function mixedRow(row: string, mix: (name: EigenColorName) => string): EigenColo
     return FAMILY_NAMES.map((name, i) => ({ label: `${row}-${name}`, name: FAMILIES[i][0].name, value: mix(name) }));
 }
 
-// The fill a card in each color gets, and a calmer one from the 600.
-const SOFT_ROWS = [
-    mixedRow('soft', (name) => softHex(eigenColor(name, 500))),
-    mixedRow('dull', (name) => dullHex(eigenColor(name, 600))),
-];
+// The fill a card in each color gets, and the calmer one a sheet scale ends in.
+const SOFT_ROWS = [mixedRow('soft', (name) => softHex(eigenColor(name, 500))), mixedRow('dull', dullColor)];
 
 export const DEFAULT_COLORS = [GRAY_ROW, ACCENT_ROW, ...SOFT_ROWS, ...STEP_ROWS];
 // For a color that marks something, such as a calendar or a label, which a soft color would hide.

@@ -11,3 +11,7 @@ test('the soft and dull swatches are named by their row and family, not by a hex
     expect(swatch('soft-red')).toEqual({ label: 'soft-red', name: 'Red', value: softHex(eigenColor('red', 500)) });
     expect(swatch('dull-red')).toEqual({ label: 'dull-red', name: 'Red', value: dullHex(eigenColor('red', 600)) });
 });
+
+test("the dull yellow is the 300's, as the 600's is tan", () => {
+    expect(swatch('dull-yellow')?.value).toBe(dullHex(eigenColor('yellow', 300)));
+});

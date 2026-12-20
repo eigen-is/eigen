@@ -3,8 +3,8 @@
 // takes the other end's color at opacity 0, so the ramp fades out and does not pass through black. Its OKLab mix of
 // two colors serves other painters too, such as a soft surface's fill where only a hex will do.
 
-import type { ColorChannels } from '../constants/colors';
-import { hexChannels, softTone } from '../constants/colors';
+import type { ColorChannels, EigenColorName } from '../constants/colors';
+import { eigenColor, hexChannels, softTone } from '../constants/colors';
 import { TRANSPARENT_COLOR } from '../vector/fill';
 import { round4 } from '../vector/outline';
 
@@ -58,10 +58,15 @@ export function softHex(color: string): string {
     return mixOklab('#ffffff', tone.color, tone.percent / 100);
 }
 
-// A calmer color than a soft fill for a picked color, its 30% over white, such as a color picker's dull row or a sheet
-// scale's ends, which read a family's 600.
+// A color at 30% over white, calmer than the color picked and stronger than a soft fill.
 export function dullHex(color: string): string {
     return mixOklab('#ffffff', color, 0.3);
+}
+
+// A family's dull color, such as a color picker's dull row or a sheet scale's end: its 600's, but yellow's 300's, as
+// yellow's 600 is tan.
+export function dullColor(name: EigenColorName): string {
+    return dullHex(eigenColor(name, name === 'yellow' ? 300 : 600));
 }
 
 function lerp(a: number, b: number, t: number): number {

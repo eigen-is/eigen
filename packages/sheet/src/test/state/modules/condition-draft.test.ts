@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { dullHex } from '@workspace/lib/background';
 import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
+import { DEFAULT_COLORS } from '@workspace/ui/components/media';
 import type { ConditionDraft, RuleProblem, ScalePoint } from '../../../state/modules/condition-draft';
 import {
     BAR_PRESETS,
@@ -16,9 +16,12 @@ import {
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
-// A scale's ends are the color picker's dull row, but its yellow is the 300's, as the 600's would be tan.
-const [GREEN, RED, BLUE] = (['emerald', 'red', 'blue'] as const).map((name) => dullHex(eigenColor(name, 600)));
-const YELLOW = dullHex(eigenColor('yellow', 300));
+// A scale's ends are the color picker's dull row.
+const [GREEN, RED, BLUE, YELLOW] = ['emerald', 'red', 'blue', 'yellow'].map((name) => {
+    const swatch = DEFAULT_COLORS.flat().find(({ label }) => label === `dull-${name}`);
+    if (!swatch) throw new Error(`the picker has no dull ${name}`);
+    return swatch.value;
+});
 
 const BOOK = bookContext(workbookOf({ name: 'Main' }, { id: 's2', name: 'Data' })).book;
 
