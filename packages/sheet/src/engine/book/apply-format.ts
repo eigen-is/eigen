@@ -1,10 +1,8 @@
 // The applier of a `format` op, which the frame calls for each op of a batch: look keys and links set or cleared over
-// rectangles of cells that share no cell, such as bold on a selection or a fill on a whole column, or line keys over
-// spans of rows or columns, such as a height. Looks are written in the sheet's bands and links in its extras, never
-// cell by cell. Its inverse restores only the keys the op named: per key, one op for each old value over the cells that
-// held it, joined into rectangles, then the old content of each rich cell whose runs a format cannot say back. The
-// appliers of a line edit and a move take from it the formats that put looks and links back, and the walk that moves
-// every link to a range.
+// rectangles that share no cell, such as bold on a selection, or line keys over spans of lines, such as a height. Looks
+// go in the sheet's bands and links in its extras, never cell by cell. Its inverse restores only the keys the op named,
+// per old value over the cells that held it. Other appliers, such as a move's, take from it the formats that put looks
+// and links back, and the walk that moves every link to a range.
 
 import { GRID_COLUMNS } from '@workspace/formula/text';
 import { MAX_STYLE_RUNS } from '@workspace/lib/sheets/limits';
@@ -28,7 +26,7 @@ import type { CellLink } from '@workspace/lib/sheets/types';
 import { pick } from 'es-toolkit';
 import type { Dress } from './dress';
 import type { Extra, Extras } from './extras';
-import { unitsOf } from './extras';
+import { entryOf, unitsOf } from './extras';
 import { LINE_KEYS } from './line-runs';
 import { ColumnSweep } from './rect-index';
 import type { Workbook } from './workbook';
@@ -38,9 +36,8 @@ type RangeLink = Extract<CellLink, { type: 'range' }>;
 // A cell's place in a sheet's extras.
 type Place = readonly [extras: Extras, row: number, column: number];
 
-// With `over`, the workbook's reading of its limits, it throws before a write for rectangles that reach more runs than
-// the limit on formats, or links past it, and stops writing looks once they pass it: it then returns what undoes the
-// part it wrote, and the frame refuses. An editor's copy of the dress passes none: its worker checks.
+// With `over`, the workbook's limits, it throws before a write past the format or link limit, and stops writing looks
+// once past it, returning what undoes the part it wrote. An editor's copy of the dress passes none: its worker checks.
 export function applyFormat(book: Dress, op: FormatOp, over?: Workbook['over']): (FormatOp | InputOp)[] {
     const part = book.sheets.get(op.sheet);
     // A peer may have deleted the sheet after the op was written: every reader skips the op alone.
@@ -215,16 +212,14 @@ export function wornLooks(
     });
 }
 
-// The links to a range on every sheet through a line edit or a move, read before it writes. `to` gives what a link
-// becomes, none once its cells are gone, and whether the inverse edit gives it back; `place` where its cell stands
-// after the edit, none when the edit deletes it or lands on it, as the cell's content then comes back whole. `commit`
-// writes, and `restore` puts back after the inverse edit each link it would not give back.
+// The links to a range through a line edit or a move, written only at `commit`: lossy formulas read before it keep
+// their cells' links, as undo writes those cells back whole once the inverse edit has put the links back.
 export function planLinks(
     book: Dress,
     to: (link: RangeLink) => readonly [next: CellLink | undefined, kept: boolean],
     place: (sheet: string, extras: Extras, row: number, column: number) => Place | null,
 ): { restore: FormatOp[]; commit: () => void } {
-    const writes = new Map<Extras, Placed<Extra>[]>();
+    const writes = new Map<Extras, Placed<Extra | undefined>[]>();
     const restore: FormatOp[] = [];
     for (const [sheet, { extras }] of book.sheets) {
         const lost: Placed<CellLink>[] = [];
@@ -241,7 +236,7 @@ export function planLinks(
                     cells = [];
                     writes.set(into, cells);
                 }
-                cells.push([toRow, toColumn, { ...extra, link: next }]);
+                cells.push([toRow, toColumn, entryOf({ ...extra, link: next })]);
             }
             if (!kept) lost.push([row, column, link]);
         });

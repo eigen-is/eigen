@@ -90,8 +90,6 @@ export function applyLines(book: Workbook, op: LinesOp, checked: boolean): (Line
     plan.commit();
 
     const back: LinesOp = { kind: 'lines', sheet, rows, insert: !insert, spans, ...(!insert && { like: 'before' }) };
-    // Lossy formulas are read with the links their cells held, as undo writes those cells back whole once the inverse
-    // edit has put the links back.
     const lost = lostInputs(book, result, back);
     links.commit();
     return [
