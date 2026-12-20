@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { sheetFinder } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
+import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
 import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
+import type { CountedWarningCode } from '../../../lib/document/transform/protocol';
 import { readWorksheet } from '../../../lib/import/sheets/worksheet';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
 import type { Relationship } from '../../../lib/ooxml/opc';
@@ -18,6 +21,15 @@ const RELS = new Map<string, Relationship>([
     ['rId3', { type: 'hyperlink', target: 'xl/worksheets/elsewhere.xml', external: false }],
 ]);
 
+// The workbook's sheets as the file names them; the links are on Here.
+const findSheet = sheetFinder([
+    { id: 'sheet-0', name: 'Here' },
+    { id: 'sheet-1', name: 'Other' },
+    { id: 'sheet-2', name: 'My & sheet' },
+    { id: 'sheet-3', name: "It's" },
+    { id: 'sheet-4', name: 'B2' },
+]);
+
 // Three looks a column's style may name, by their cellXfs index.
 const LOOKS = [0, 1, 2].map((index) => ({ attrs: { fs: 10 + index }, font: {}, isDate: false }));
 
@@ -27,7 +39,11 @@ function read(
     options: { digitWidth?: number; google?: boolean; normalSize?: number } = {},
 ) {
     const charged: [number, number][] = [];
+    const lost: CountedWarningCode[] = [];
     const worksheet = readWorksheet(parseOoxml(sheetXml({ before, after })) ?? undefined, {
+        id: 'sheet-0',
+        findSheet,
+        lost: (code) => lost.push(code),
         digitWidth: options.digitWidth ?? 8,
         google: options.google ?? false,
         normalSize: options.normalSize ?? 11,
@@ -44,7 +60,7 @@ function read(
             link,
         ]),
     );
-    return { ...worksheet, charged, links };
+    return { ...worksheet, charged, links, lost };
 }
 
 describe('columns', () => {
@@ -89,6 +105,9 @@ describe('columns', () => {
         expect(read('', '', { digitWidth: 7 }).fields).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
         expect(
             readWorksheet(undefined, {
+                id: 'sheet-0',
+                findSheet,
+                lost: () => {},
                 digitWidth: 7,
                 google: false,
                 normalSize: 11,
@@ -235,22 +254,43 @@ describe('views and the filter', () => {
 
 describe('hyperlinks', () => {
     const links = (hyperlinks: string) => {
-        const { links: found, charged } = read('', `<hyperlinks>${hyperlinks}</hyperlinks>`);
-        return { links: found, charged };
+        const { links: found, charged, lost } = read('', `<hyperlinks>${hyperlinks}</hyperlinks>`);
+        return { links: found, charged, lost };
     };
+    const range = (sheet: string, rect: [number, number, number, number]): CellLink => ({
+        type: 'range',
+        ref: { sheet, rect },
+    });
 
-    test('an external link through the sheet rels, and places in the workbook by location', () => {
+    test('an external link through the sheet rels, and places in the workbook by their sheet', () => {
         const { links: found, charged } = links(
-            '<hyperlink ref="A1" r:id="rId1"/><hyperlink ref="A2" location="Other!B2"/><hyperlink ref="A3" location="#Other"/><hyperlink ref="A4" location="\'My &amp; sheet\'"/><hyperlink ref="A5" location="\'It\'\'s\'!C3"/>',
+            '<hyperlink ref="A1" r:id="rId1"/><hyperlink ref="A2" location="Other!B2"/><hyperlink ref="A3" location="#Other"/><hyperlink ref="A4" location="\'My &amp; sheet\'"/><hyperlink ref="A5" location="\'It\'\'s\'!C3:$B$9"/><hyperlink ref="A6" location="other"/>',
         );
         expect(found).toEqual({
             '0_0': { type: 'webpage', address: 'https://example.com/page' },
-            '1_0': { type: 'cellrange', address: 'Other!B2' },
-            '2_0': { type: 'sheet', address: 'Other' },
-            '3_0': { type: 'sheet', address: 'My & sheet' },
-            '4_0': { type: 'cellrange', address: "'It''s'!C3" },
+            '1_0': range('sheet-1', [1, 1, 1, 1]),
+            '2_0': { type: 'sheet', sheet: 'sheet-1' },
+            '3_0': { type: 'sheet', sheet: 'sheet-2' },
+            '4_0': range('sheet-3', [2, 1, 8, 2]),
+            '5_0': { type: 'sheet', sheet: 'sheet-1' },
         });
         expect(charged[0]).toEqual([1, 'https://example.com/page'.length]);
+    });
+
+    // A name that reads as a sheet's is that sheet, as Excel follows it.
+    test("a place without a sheet is on the link's own sheet, unless a sheet holds that name", () => {
+        expect(links('<hyperlink ref="A1" location="C3:D4"/><hyperlink ref="A2" location="B2"/>').links).toEqual({
+            '0_0': range('sheet-0', [2, 2, 3, 3]),
+            '1_0': { type: 'sheet', sheet: 'sheet-4' },
+        });
+    });
+
+    test("a place on a sheet the workbook doesn't have, or a defined name's, is no link, and counted", () => {
+        const { links: found, lost } = links(
+            '<hyperlink ref="A1" location="Gone!A1"/><hyperlink ref="A2" location="\'Gone\'"/><hyperlink ref="A3" location="Print_Area"/><hyperlink ref="A4" location="Other!B2"/>',
+        );
+        expect(found).toEqual({ '3_0': range('sheet-1', [1, 1, 1, 1]) });
+        expect(lost).toEqual(Array(3).fill('links-dropped'));
     });
 
     test("an external link's location is its fragment; an internal link written with a `#` relationship stays internal", () => {
@@ -260,26 +300,26 @@ describe('hyperlinks', () => {
         expect(
             links('<hyperlink ref="A1" r:id="rId2" location="Other!B2"/><hyperlink ref="A2" r:id="rId2"/>').links,
         ).toEqual({
-            '0_0': { type: 'cellrange', address: 'Other!B2' },
-            '1_0': { type: 'cellrange', address: 'Other!B2' },
+            '0_0': range('sheet-1', [1, 1, 1, 1]),
+            '1_0': range('sheet-1', [1, 1, 1, 1]),
         });
     });
 
-    test('a missing or internal relationship, an empty location or a bad ref is no link', () => {
-        expect(
-            links(
-                '<hyperlink ref="A1" r:id="rId9"/><hyperlink ref="A2" r:id="rId3"/><hyperlink ref="A3" location=""/><hyperlink ref="nonsense" location="Other"/><hyperlink location="Other"/>',
-            ).links,
-        ).toEqual({});
+    test('a missing or internal relationship, an empty location or a bad ref is no link, and nothing lost', () => {
+        const { links: found, lost } = links(
+            '<hyperlink ref="A1" r:id="rId9"/><hyperlink ref="A2" r:id="rId3"/><hyperlink ref="A3" location=""/><hyperlink ref="nonsense" location="Other"/><hyperlink location="Other"/>',
+        );
+        expect(found).toEqual({});
+        expect(lost).toEqual([]);
     });
 
     test("a link lands on its ref's first cell, the later of two on one cell winning, charged once", () => {
         const { links: found, charged } = links(
-            '<hyperlink ref="B2:C3" location="Other"/><hyperlink ref="D4" location="Stale"/><hyperlink ref="D4:E4" location="Other"/><hyperlink ref="E5:F5" r:id="rId1"/>',
+            '<hyperlink ref="B2:C3" location="Other"/><hyperlink ref="D4" location="\'My &amp; sheet\'"/><hyperlink ref="D4:E4" location="Other"/><hyperlink ref="E5:F5" r:id="rId1"/>',
         );
         expect(found).toEqual({
-            '1_1': { type: 'sheet', address: 'Other' },
-            '3_3': { type: 'sheet', address: 'Other' },
+            '1_1': { type: 'sheet', sheet: 'sheet-1' },
+            '3_3': { type: 'sheet', sheet: 'sheet-1' },
             '4_4': { type: 'webpage', address: 'https://example.com/page' },
         });
         expect(charged.map(([cells]) => cells)).toEqual([1, 1, 0, 1]);
@@ -305,7 +345,7 @@ describe('in the sheet', () => {
         expect(sheet.cells).toEqual([
             [0, 0, { v: 'title' }],
             [0, 1, { v: 2 }],
-            [4, 4, { link: { type: 'cellrange', address: 'Sheet1!A1' } }],
+            [4, 4, { link: { type: 'range', ref: { sheet: 'sheet-0', rect: [0, 0, 0, 0] } } }],
         ]);
         expect(sheet.records.merge).toEqual({
             'sheet-0/0_0': { rect: [0, 0, 2, 0] },

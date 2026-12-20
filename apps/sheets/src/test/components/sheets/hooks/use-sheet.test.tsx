@@ -63,7 +63,7 @@ const { useSheet } = await import('../../../../components/sheets/hooks/use-sheet
 
 // A one-sheet book with A1 = 1, as the server stores it.
 const SNAPSHOT =
-    '{"f":"eigensheets/3","g":0,"now":0,"seed":0,"computed":true,"formulas":[],"sheets":[{"id":"s1","fields":{"name":"One","order":"a0"},"cells":[[0,0,1]],"looks":[],"bands":[],"rows":[],"columns":[],"records":{}}]}';
+    '{"f":"eigensheets/4","g":0,"now":0,"seed":0,"computed":true,"formulas":[],"sheets":[{"id":"s1","fields":{"name":"One","order":"a0"},"cells":[[0,0,1]],"looks":[],"bands":[],"rows":[],"columns":[],"records":{}}]}';
 const typed = (row: number, v: number): Batch => ({
     g: 0,
     now: 45_000,

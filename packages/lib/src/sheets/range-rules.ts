@@ -4,9 +4,8 @@
 // importer and the xlsx export.
 
 import { generateKeyBetween } from '../vector/fractional-index';
-import type { Rect } from './ops';
 import { outsideOf } from './rect';
-import type { SingleRange } from './types';
+import type { Rect, SingleRange } from './types';
 
 // The most ranges one rule holds, which bounds what one write of a rule costs every tab. Excel's selection holds at
 // most 2,048 ranges, and the editor's cuts split a range into up to four.

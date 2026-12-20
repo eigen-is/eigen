@@ -17,7 +17,7 @@ import {
     useUpdateCalendar,
     useUpdateSharedCalendar,
 } from '@workspace/lib/calendar';
-import { readableTextColor } from '@workspace/lib/constants/colors';
+import { readableTextColor, softMark } from '@workspace/lib/constants/colors';
 import { parseOwnerId } from '@workspace/lib/types';
 import type { CalendarItem, CalendarViewMode, SharedCalendar } from '@workspace/lib/types/calendar';
 import { CALENDAR_VIEW_MODES } from '@workspace/lib/types/calendar';
@@ -291,6 +291,7 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
 }
 
 function CalendarCheckbox({ color, checked, onChange }: { color: string; checked: boolean; onChange: () => void }) {
+    const mark = softMark(color);
     return (
         <button
             type="button"
@@ -298,14 +299,14 @@ function CalendarCheckbox({ color, checked, onChange }: { color: string; checked
                 'h-4 w-4 rounded-sm border-2 flex items-center justify-center shrink-0 transition-colors',
                 checked ? 'border-transparent' : 'border-muted-foreground/40',
             )}
-            style={{ backgroundColor: checked ? color : 'transparent' }}
+            style={{ backgroundColor: checked ? mark : 'transparent' }}
             onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 onChange();
             }}
         >
-            {checked && <Check className="h-3 w-3" style={{ color: readableTextColor(color) }} />}
+            {checked && <Check className="h-3 w-3" style={{ color: readableTextColor(mark) }} />}
         </button>
     );
 }

@@ -12,18 +12,12 @@ import type { DataValidationRule } from '../../../state/types';
 import { clipToUsedExtent } from '../../../state/utils';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
+import { listRule, tickBox } from '../factories/validations';
 
-const LINK = { type: 'sheet' as const, address: "It's" };
-const BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
-const LIST: DataValidationRule = {
-    type: 'dropdown',
-    type2: '',
-    value1: 'a,b',
-    value2: '',
-    hintShow: true,
-    hintValue: 'Pick',
-};
-const NUMBER: DataValidationRule = { type: 'number', type2: 'between', value1: '1', value2: '9' };
+const LINK = { type: 'sheet' as const, sheet: 's2' };
+const BOX: DataValidationRule = tickBox();
+const LIST: DataValidationRule = { ...listRule(['a', 'b']), help: 'Pick' };
+const NUMBER: DataValidationRule = { type: 'number', condition: 'between', values: [1, 9] };
 
 describe('links', () => {
     const ctx = () =>
@@ -49,7 +43,7 @@ describe('links', () => {
         expect(c.linkCard).toBeUndefined();
     });
 
-    test('a link to a sheet finds it by name, in any letter case', () => {
+    test('a link to a sheet follows it by its id', () => {
         const c = ctx();
         goToLink(c, 0, 0);
         expect(c.currentSheetId).toBe('s2');
@@ -115,7 +109,7 @@ describe('validation', () => {
                         box: { ranges: [[0, 0, 1, 0]], order: 'a0', rule: BOX },
                         list: { ranges: [[0, 1, 0, 1]], order: 'a1', rule: LIST },
                         number: { ranges: [[0, 2, 1, 2]], order: 'a2', rule: NUMBER },
-                        late: { ranges: [[1, 2, 1, 2]], order: 'a3', rule: { ...NUMBER, value2: '3' } },
+                        late: { ranges: [[1, 2, 1, 2]], order: 'a3', rule: { ...NUMBER, values: [1, 3] } },
                     },
                 },
             }),
@@ -123,7 +117,7 @@ describe('validation', () => {
 
     test("a cell's rule is the last in order over it", () => {
         expect(getCellDataValidation(ctx(), 0, 2)).toEqual(NUMBER);
-        expect(getCellDataValidation(ctx(), 1, 2)).toEqual({ ...NUMBER, value2: '3' });
+        expect(getCellDataValidation(ctx(), 1, 2)).toEqual({ ...NUMBER, values: [1, 3] });
         expect(getCellDataValidation(ctx(), 5, 5)).toBeUndefined();
     });
 

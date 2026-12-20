@@ -777,7 +777,7 @@ describe('Sheets HTML export — the window over far keys', () => {
                         type: 'default',
                         ranges: [[0, 0, 0, 0]],
                         order: 'a0',
-                        format: { cellColor: '#ff0000' },
+                        look: { bg: '#ff0000' },
                         conditionName: 'occurrenceDate',
                         conditionValue: [],
                     },

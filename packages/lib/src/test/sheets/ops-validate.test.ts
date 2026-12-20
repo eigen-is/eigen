@@ -5,7 +5,9 @@ import { MAX_CHART_SPEC_BYTES } from '../../charts/limits';
 import { isRecord } from '../../core/guards';
 import {
     MAX_BATCH_JSON,
+    MAX_HELP_TEXT,
     MAX_ID_LENGTH,
+    MAX_LIST_OPTIONS,
     MAX_ORDER_KEY,
     MAX_RECORDS_PER_TYPE,
     MAX_RUNS_PER_CELL,
@@ -18,6 +20,7 @@ import type { Batch, CellAttrKey, Op, Rect } from '../../sheets/ops';
 import { keepsRecord, LOOK_KEYS } from '../../sheets/ops';
 import { readBatch } from '../../sheets/ops-validate';
 import { MAX_RULE_RANGES } from '../../sheets/range-rules';
+import type { DataValidationRule } from '../../sheets/types';
 import { costRatio } from '../cost-ratio';
 import type { ListedSheet } from '../sheet-runs';
 import { sheetAdd } from '../sheet-runs';
@@ -32,12 +35,147 @@ const LAST_ROW = GRID_ROWS - 1;
 const LAST_COLUMN = GRID_COLUMNS - 1;
 
 const BOX = { index: 'a0', x: 0, y: 0, width: 10, height: 10 };
-const RULE = { type: 'dropdown', type2: '', value1: 'A1:A5', value2: '' };
+const RULE: DataValidationRule = { type: 'list', source: { sheet: 's1', rect: [0, 0, 4, 0] } };
 const SPEC = {
     ...{ specChart: '{}', specTitle: '{}', specLegend: '{}', specAxes: '{}' },
     ...{ specPlots: '{}', specSeries: '{}', specPoints: '{}', specData: '{}' },
 };
 const RANGE: Rect = [0, 0, 5, 0];
+
+const REF = { sheet: 's2', rect: [0, 0, 9, 0] };
+const options = (count: number, text = (at: number) => `o${at}`) =>
+    Array.from({ length: count }, (_, at) => ({ text: text(at) }));
+const LIST = { type: 'list', options: options(2) };
+const RULES: [string, object][] = [
+    [
+        'a list of options',
+        { type: 'list', options: [{ text: 'Red' }, { text: ' Blue', color: '#00f' }, { text: 'a,b' }] },
+    ],
+    ['a several-pick list', { ...LIST, several: 1 }],
+    [
+        'the most options, each the longest',
+        { type: 'list', options: options(MAX_LIST_OPTIONS, (at) => `${at}`.padEnd(MAX_SHORT_TEXT, 'x')) },
+    ],
+    ['a list from a range', { type: 'list', source: REF, several: 1 }],
+    ['a list whose cells are gone', { type: 'list', source: null }],
+    ['a number between', { type: 'number', condition: 'between', values: [1.5, -10] }],
+    ['a whole number', { type: 'number', kind: 'whole', condition: 'greaterThan', values: [5] }],
+    ['a length', { type: 'length', condition: 'notBetween', values: [2, 8] }],
+    ['a date', { type: 'date', condition: 'greaterThanOrEqual', values: [45322] }],
+    ['the first and the last date', { type: 'date', condition: 'between', values: [0, LAST_SERIAL] }],
+    ['a text', { type: 'text', match: 'notContains', text: 'x'.repeat(MAX_SHORT_TEXT) }],
+    ['a tick box', { type: 'tickBox', checked: 'Yes', unchecked: 'x'.repeat(MAX_SHORT_TEXT) }],
+    ['the longest help, and reject', { ...LIST, help: 'x'.repeat(MAX_HELP_TEXT), reject: 1 }],
+    ['the built-in help', { ...LIST, help: '' }],
+];
+// Each a rule of RULES broken in one place, or the shape of a rule eigensheets/3 stored, which no batch holds.
+const REFUSED_RULES: [string, unknown][] = [
+    ['an eigensheets/3 rule', { type: 'dropdown', type2: '', value1: 'a,b', value2: '' }],
+    ['an eigensheets/3 tick box', { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' }],
+    ['a type no build knows', { type: 'custom', options: options(1) }],
+    ['options and a source', { ...LIST, source: REF }],
+    ['a list of no options', { type: 'list', options: [] }],
+    ['a list past MAX_LIST_OPTIONS', { type: 'list', options: options(MAX_LIST_OPTIONS + 1) }],
+    ['an empty option', { type: 'list', options: [{ text: 'a' }, { text: '' }] }],
+    ['an option twice', { type: 'list', options: [{ text: 'a' }, { text: 'a' }] }],
+    ['an option past MAX_SHORT_TEXT', { type: 'list', options: [{ text: 'x'.repeat(MAX_SHORT_TEXT + 1) }] }],
+    ['a comma in a several-pick option', { type: 'list', options: [{ text: 'a,b' }], several: 1 }],
+    ['an option color that is no color', { type: 'list', options: [{ text: 'a', color: 'red' }] }],
+    ['an option of another field', { type: 'list', options: [{ text: 'a', bold: 1 }] }],
+    ['a source on no sheet id', { type: 'list', source: { sheet: 'a[b', rect: [0, 0, 1, 0] } }],
+    ['a source off the grid', { type: 'list', source: { sheet: 's2', rect: [0, 0, GRID_ROWS, 0] } }],
+    ['a source as text', { type: 'list', source: "'Q1'!A1:A3" }],
+    ['several as true', { ...LIST, several: true }],
+    ['two values on greaterThan', { type: 'number', condition: 'greaterThan', values: [1, 2] }],
+    ['one value on between', { type: 'number', condition: 'between', values: [1] }],
+    ['no value', { type: 'number', condition: 'equal', values: [] }],
+    ['a value as text', { type: 'number', condition: 'equal', values: ['1'] }],
+    ['a condition of a text rule', { type: 'number', condition: 'contains', values: [1] }],
+    ['an eigensheets/3 condition', { type: 'number', condition: 'moreThanThe', values: [1] }],
+    ['a kind no build knows', { type: 'number', kind: 'integer', condition: 'equal', values: [1] }],
+    ['a decimal kind, which no kind now says', { type: 'number', kind: 'decimal', condition: 'equal', values: [1] }],
+    ['a length that is no count', { type: 'length', condition: 'equal', values: [1.5] }],
+    ['a length below zero', { type: 'length', condition: 'equal', values: [-1] }],
+    ['a date before the first serial', { type: 'date', condition: 'equal', values: [-1] }],
+    ['a date past LAST_SERIAL', { type: 'date', condition: 'equal', values: [LAST_SERIAL + 1] }],
+    ['a date with a time', { type: 'date', condition: 'equal', values: [45322.5] }],
+    ['a text match no build knows', { type: 'text', match: 'include', text: 'a' }],
+    ['a text past MAX_SHORT_TEXT', { type: 'text', match: 'exactly', text: 'x'.repeat(MAX_SHORT_TEXT + 1) }],
+    [
+        'a tick box value past MAX_SHORT_TEXT',
+        { type: 'tickBox', checked: 'x'.repeat(MAX_SHORT_TEXT + 1), unchecked: '' },
+    ],
+    ['a tick box with one value', { type: 'tickBox', checked: 'Yes' }],
+    ['help past MAX_HELP_TEXT', { ...LIST, help: 'x'.repeat(MAX_HELP_TEXT + 1) }],
+    ['reject as true', { ...LIST, reject: true }],
+    ['a field of another type', { ...LIST, match: 'exactly' }],
+];
+const FORMATS: [string, object][] = [
+    [
+        'a highlight that stops the rules after it',
+        {
+            ...{ type: 'default', look: { fc: '#9c0006', bg: 'rgb(255,199,206)', bl: 1, it: 1, un: 1, cl: 1 } },
+            ...{ stop: 1, conditionName: 'greaterThan', conditionValue: [3] },
+        },
+    ],
+    ['a bar', { type: 'dataBar', color: '#638ec6' }],
+    [
+        'a scale of three stops',
+        {
+            type: 'colorGradation',
+            stops: [
+                { color: '#f8696b', at: { number: -5 } },
+                { color: '#ffeb84', at: { percentile: 50 } },
+                { color: '#63be7b', at: { percent: 100 } },
+            ],
+        },
+    ],
+];
+const SCALE = {
+    type: 'colorGradation',
+    stops: [
+        { color: '#fff', at: 'min' },
+        { color: '#000', at: 'max' },
+    ],
+};
+const stop = (at: unknown) => ({ ...SCALE, stops: [{ color: '#fff', at }, SCALE.stops[1]] });
+const HIGHLIGHT = { type: 'default', look: {}, conditionName: 'equal', conditionValue: [1] };
+const REFUSED_FORMATS: [string, object][] = [
+    ['an eigensheets/3 highlight', { ...HIGHLIGHT, look: undefined, format: { textColor: '#f00', cellColor: null } }],
+    ['an eigensheets/3 bar', { type: 'dataBar', format: ['#638ec6'] }],
+    ['an eigensheets/3 scale', { type: 'colorGradation', format: ['#fff', '#000'] }],
+    ['a look color that is no color', { ...HIGHLIGHT, look: { fc: 'red' } }],
+    ['a look that clears a key', { ...HIGHLIGHT, look: { bg: null } }],
+    ['a look key no rule sets', { ...HIGHLIGHT, look: { fs: 12 } }],
+    ['bold as 0', { ...HIGHLIGHT, look: { bl: 0 } }],
+    ['stop as true', { ...HIGHLIGHT, stop: true }],
+    ['stop on a scale', { ...SCALE, stop: 1 }],
+    ['stop on a bar', { type: 'dataBar', color: '#000', stop: 1 }],
+    ['a bar with no color', { type: 'dataBar' }],
+    ['one stop', { ...SCALE, stops: [SCALE.stops[0]] }],
+    ['four stops', { ...SCALE, stops: [...SCALE.stops, ...SCALE.stops] }],
+    ['a stop color that is no color', { ...SCALE, stops: [{ color: 'red', at: 'min' }, SCALE.stops[1]] }],
+    ['a stop at no place', stop('middle')],
+    ['a stop at a percent past 100', stop({ percent: 101 })],
+    ['a stop at a percentile below 0', stop({ percentile: -1 })],
+    ['a stop at a number that is text', stop({ number: '5' })],
+    ['a stop at two places', stop({ number: 5, percent: 5 })],
+];
+const LINKS: [string, object][] = [
+    ['a web page', { type: 'webpage', address: 'https://eigen.is' }],
+    ['a sheet by id', { type: 'sheet', sheet: 's2' }],
+    ['a range on a sheet by id', { type: 'range', ref: REF }],
+];
+const REFUSED_LINKS: [string, unknown][] = [
+    ['an eigensheets/3 range', { type: 'cellrange', address: 'A1' }],
+    ['an eigensheets/3 sheet', { type: 'sheet', address: 'Sheet2' }],
+    ['a type no build knows', { type: 'email', address: 'a' }],
+    ['a web page with no address', { type: 'webpage' }],
+    ['a sheet with no id', { type: 'sheet', sheet: '' }],
+    ['a range with no sheet', { type: 'range', ref: { rect: [0, 0, 0, 0] } }],
+    ['a range that is no rectangle', { type: 'range', ref: { sheet: 's1', rect: [0, 0, 0] } }],
+    ['a range field on a sheet link', { type: 'sheet', sheet: 's2', ref: REF }],
+];
 
 const input = (fields: object) => ({ kind: 'input', sheet: 's1', ...fields });
 // One cell of an input: a formula it holds is the op's one text.
@@ -127,12 +265,12 @@ const SHEET: ListedSheet = {
         },
         comment: { 'card-9': { row: 1, column: 1 } },
         conditionalFormat: {
-            cf1: { ranges: [RANGE], order: 'a0', type: 'dataBar', format: ['#f00'] },
+            cf1: { ranges: [RANGE], order: 'a0', type: 'dataBar', color: '#f00' },
             cf2: {
                 ranges: [RANGE],
                 order: 'a1',
                 type: 'default',
-                format: { cellColor: '#f00', textColor: null },
+                look: { bg: '#f00' },
                 conditionName: 'formula',
                 conditionValue: ['=A1>1'],
             },
@@ -704,10 +842,21 @@ describe('4. values and formulas', () => {
     });
 
     test('a link and a quote prefix are content', () => {
-        expect(accepts(cell({ v: 'x', link: { type: 'sheet', address: 's2' }, qp: 1 }))).toBe(true);
+        expect(accepts(cell({ v: 'x', link: { type: 'sheet', sheet: 's2' }, qp: 1 }))).toBe(true);
         expect(accepts(cell({ link: { type: 'email', address: 'a' } }))).toBe(false);
         expect(accepts(cell({ link: { type: 'webpage' } }))).toBe(false);
+        expect(accepts(cell({ link: { type: 'sheet', address: 's2' } }))).toBe(false);
         expect(accepts(cell({ v: 'x', qp: true }))).toBe(false);
+    });
+
+    test.each(LINKS)('a link to %s is content and a format', (_, link) => {
+        expect(accepts(cell({ v: 'x', link }))).toBe(true);
+        expect(accepts({ kind: 'format', sheet: 's1', ranges: [[0, 0, 0, 0]], set: { link } })).toBe(true);
+    });
+
+    test.each(REFUSED_LINKS)('a link refuses %s', (_, link) => {
+        expect(accepts(cell({ v: 'x', link }))).toBe(false);
+        expect(accepts({ kind: 'format', sheet: 's1', ranges: [[0, 0, 0, 0]], set: { link } })).toBe(false);
     });
 
     test('spill stands only in a sheet add, on a value with no formula', () => {
@@ -716,7 +865,7 @@ describe('4. values and formulas', () => {
         expect(accepts(added({ cells: [[0, 0, { v: 1, spill: true }]] }))).toBe(false);
         expect(accepts(added({ cells: [[0, 0, { spill: 1 }]] }))).toBe(false);
         expect(accepts(added({ cells: [[0, 0, { s: [{ v: 'a' }], spill: 1 }]] }))).toBe(false);
-        expect(accepts(added({ cells: [[0, 0, { link: { type: 'sheet', address: 's1' }, spill: 1 }]] }))).toBe(false);
+        expect(accepts(added({ cells: [[0, 0, { link: { type: 'sheet', sheet: 's1' }, spill: 1 }]] }))).toBe(false);
         expect(accepts(cell({ v: 1, spill: 1 }))).toBe(false);
     });
 
@@ -833,7 +982,7 @@ describe('6. format', () => {
     test('never sets and clears one key', () => {
         const range = { kind: 'format', sheet: 's1', ranges: [[0, 0, 0, 0]] };
         expect(accepts({ ...range, set: { bl: 1 }, clear: ['bl'] })).toBe(false);
-        expect(accepts({ ...range, set: { link: { type: 'sheet', address: 's2' } }, clear: ['link'] })).toBe(false);
+        expect(accepts({ ...range, set: { link: { type: 'sheet', sheet: 's2' } }, clear: ['link'] })).toBe(false);
         expect(accepts({ ...range, set: { bl: 1 }, clear: ['it'] })).toBe(true);
         const spans = { kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 0]] };
         expect(accepts({ ...spans, set: { hidden: 1 }, clear: ['hidden'] })).toBe(false);
@@ -848,7 +997,9 @@ describe('6. format', () => {
         expect(accepts({ ...cells, set: {}, clear: ['bl'] })).toBe(true);
         expect(accepts({ ...cells, clear: ['link'] })).toBe(true);
         expect(accepts({ ...cells, clear: ['size'] })).toBe(false);
-        expect(accepts({ ...cells, set: { link: { type: 'cellrange', address: 'A1' } } })).toBe(true);
+        expect(accepts({ ...cells, set: { link: { type: 'range', ref: { sheet: 's1', rect: [0, 0, 0, 0] } } } })).toBe(
+            true,
+        );
         const spans = { kind: 'format', sheet: 's1', lines: 'rows', spans: [[0, 0]] };
         expect(accepts({ ...spans, set: {} })).toBe(false);
         expect(accepts({ ...spans, clear: ['custom', 'hidden'] })).toBe(true);
@@ -1023,16 +1174,18 @@ describe('8. record', () => {
         const rule = (fields: object) =>
             record('conditionalFormat', { whole: 1, set: { ranges: [RANGE], order: 'a0', ...fields } });
         const formula = (conditionValue: unknown[]) =>
-            rule({ type: 'default', format: {}, conditionName: 'formula', conditionValue });
-        expect(accepts(rule({ type: 'colorGradation', format: ['#fff', 'rgb(0,0,0)'] }))).toBe(true);
-        expect(accepts(rule({ type: 'colorGradation', format: ['#fff'], ranges: [] }))).toBe(false);
-        expect(accepts(rule({ type: 'dataBar', format: { cellColor: '#f00' } }))).toBe(false);
-        expect(accepts(rule({ type: 'default', format: ['#f00'], conditionName: 'equal', conditionValue: [1] }))).toBe(
+            rule({ type: 'default', look: {}, conditionName: 'formula', conditionValue });
+        const stops = [
+            { color: '#fff', at: 'min' },
+            { color: 'rgb(0,0,0)', at: 'max' },
+        ];
+        expect(accepts(rule({ type: 'colorGradation', stops }))).toBe(true);
+        expect(accepts(rule({ type: 'colorGradation', stops, ranges: [] }))).toBe(false);
+        expect(accepts(rule({ type: 'dataBar', look: { bg: '#f00' } }))).toBe(false);
+        expect(accepts(rule({ type: 'default', look: ['#f00'], conditionName: 'equal', conditionValue: [1] }))).toBe(
             false,
         );
-        expect(accepts(rule({ type: 'default', format: {}, conditionName: 'nearly', conditionValue: [1] }))).toBe(
-            false,
-        );
+        expect(accepts(rule({ type: 'default', look: {}, conditionName: 'nearly', conditionValue: [1] }))).toBe(false);
         expect(accepts(formula(['=A1>1']))).toBe(true);
         expect(accepts(formula(['A1>1']))).toBe(false);
         expect(accepts(formula([`=${'1'.repeat(8191)}`]))).toBe(true);
@@ -1041,7 +1194,7 @@ describe('8. record', () => {
 
     test('a conditional format changes only whole, so a field edit never leaves a rule of no kind', () => {
         for (const set of [
-            { format: { cellColor: '#0f0' } },
+            { look: { bg: '#0f0' } },
             { conditionValue: ['A1>1'] },
             { conditionName: 'formula' },
             { conditionValue: [6] },
@@ -1052,13 +1205,33 @@ describe('8. record', () => {
         expect(accepts(record('conditionalFormat', {}))).toBe(true);
     });
 
-    test('a validation keeps its dropdown source as text', () => {
+    test('a validation rule is written whole, as one field of its record', () => {
         expect(accepts(record('validation', { set: { rule: RULE } }))).toBe(true);
-        expect(accepts(record('validation', { set: { rule: { ...RULE, value1: 3 } } }))).toBe(false);
+        expect(accepts(record('validation', { set: { rule: { ...RULE, help: 'Pick one', reject: 1 } } }))).toBe(true);
+        expect(accepts(record('validation', { set: { rule: { type: 'list' } } }))).toBe(false);
+        expect(accepts(record('validation', { set: { rule: null } }))).toBe(false);
+    });
+
+    test.each(RULES)('a validation holds %s, made whole or set as its rule', (_, rule) => {
+        expect(accepts(record('validation', { whole: 1, set: { ranges: [RANGE], order: 'a0', rule } }))).toBe(true);
+        expect(accepts(record('validation', { set: { rule } }))).toBe(true);
+    });
+
+    test.each(REFUSED_RULES)('a validation refuses %s', (_, rule) => {
+        expect(accepts(record('validation', { whole: 1, set: { ranges: [RANGE], order: 'a0', rule } }))).toBe(false);
+        expect(accepts(record('validation', { set: { rule } }))).toBe(false);
+    });
+
+    test.each(FORMATS)('a conditional format holds %s', (_, fields) => {
         expect(
-            accepts(record('validation', { set: { rule: { ...RULE, hintShow: true, prohibitInput: false } } })),
+            accepts(record('conditionalFormat', { whole: 1, set: { ranges: [RANGE], order: 'a0', ...fields } })),
         ).toBe(true);
-        expect(accepts(record('validation', { set: { rule: { type: 'dropdown' } } }))).toBe(false);
+    });
+
+    test.each(REFUSED_FORMATS)('a conditional format refuses %s', (_, fields) => {
+        expect(
+            accepts(record('conditionalFormat', { whole: 1, set: { ranges: [RANGE], order: 'a0', ...fields } })),
+        ).toBe(false);
     });
 
     test('an image names a media file and never a path', () => {
@@ -1120,7 +1293,7 @@ describe('8. record', () => {
         const rule = record('conditionalFormat', {
             whole: 1,
             set: {
-                ...{ ranges: ranges(MAX_RULE_RANGES + 1), order: 'a0', type: 'default', format: {} },
+                ...{ ranges: ranges(MAX_RULE_RANGES + 1), order: 'a0', type: 'default', look: {} },
                 ...{ conditionName: 'equal', conditionValue: [1] },
             },
         });
@@ -1131,7 +1304,7 @@ describe('8. record', () => {
         const rect = [0, 0, 5, 0];
         const old = { row: [0, 5], column: [0, 0] };
         const validation = (ranges: unknown[]) => ({ ranges, order: 'a0', rule: RULE });
-        const rule = { ranges: [rect], order: 'a0', type: 'default', format: {}, conditionName: 'equal' };
+        const rule = { ranges: [rect], order: 'a0', type: 'default', look: {}, conditionName: 'equal' };
         const format = { ...rule, conditionValue: [1] };
         const stored = (records: object) => isSheetContent({ ...SHEET, records });
         expect(accepts(record('validation', { whole: 1, set: validation([rect]) }))).toBe(true);
@@ -1160,7 +1333,7 @@ describe('8. record', () => {
                     ranges: [RANGE],
                     order: 'a0',
                     type: 'default',
-                    format: {},
+                    look: {},
                     conditionName: 'equal',
                     conditionValue,
                 },
@@ -1525,7 +1698,7 @@ describe('the sheet content', () => {
         expect(cell(0)).toBe(true);
         expect(cell([0, 2])).toBe(true);
         expect(cell([0, '#N/A', 1])).toBe(true);
-        expect(cell({ v: 1, link: { type: 'sheet', address: 's1' } })).toBe(true);
+        expect(cell({ v: 1, link: { type: 'sheet', sheet: 's1' } })).toBe(true);
         expect(cell({ f: 0, v: 2, qp: 1 })).toBe(true);
         for (const held of [null, [], [1], [0.5], [0, null], [0, 2, 1], [0, '#N/A', 2], [0, '#N/A', 1, 1], [0, {}]]) {
             expect(cell(held)).toBe(false);
@@ -1543,7 +1716,7 @@ describe('the sheet content', () => {
         for (const held of [{ v: 1 }, { v: 'a' }, { f: 0 }, { f: 0, v: 2 }, { f: 0, v: '#N/A', e: 1 }]) {
             expect(cell(held)).toBe(false);
         }
-        const link = { type: 'sheet', address: 's1' };
+        const link = { type: 'sheet', sheet: 's1' };
         for (const held of [
             { v: '#N/A', e: 1 },
             { v: 1, spill: 1 },
@@ -1602,7 +1775,7 @@ describe('the sheet content', () => {
 
     test('has looks of the look keys only', () => {
         expect(isSheetContent({ ...SHEET, looks: [{ bl: 1 }, { v: 1 }] })).toBe(false);
-        expect(isSheetContent({ ...SHEET, looks: [{ link: { type: 'sheet', address: 's1' } }] })).toBe(false);
+        expect(isSheetContent({ ...SHEET, looks: [{ link: { type: 'sheet', sheet: 's1' } }] })).toBe(false);
     });
 
     test('has line runs ascending and disjoint', () => {

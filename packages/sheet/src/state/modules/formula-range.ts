@@ -13,9 +13,11 @@ import { colLocation, rowLocation, sheetPoint } from './location';
 import { formulaHints, setFunctionHTMLIndex } from './range-picker';
 import { extendSelectionGeometry, rangeBox } from './selection-geometry';
 
-// Whether a press on the grid puts its reference into the formula being composed, rather than committing the edit.
+// Whether a press on the grid puts its reference into the formula being composed, rather than committing the edit. A
+// field that picks a range has the press first.
 export function takesFormulaReference(ctx: Context): boolean {
     return (
+        !ctx.pickingRange &&
         ctx.editingCellPosition.length > 0 &&
         Boolean(ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow || caretTakesRange(ctx))
     );

@@ -5,6 +5,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Op, Rect } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../engine/book/apply-ops';
 import { cellsOf } from '../../engine/book/handle';
@@ -20,12 +21,13 @@ import { changeSheet, firstVisibleSheetId, reachView, settleView } from '../../s
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
 import { bookContext } from './factories/book-context';
+import { listRule, tickBox } from './factories/validations';
 
 // A rule that styles the largest value of its ranges, unless `part` says another.
 const rule = (ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): ConditionalFormatRecord => ({
     type: 'default',
     order: 'a0',
-    format: { textColor: null, cellColor: '#ff0000' },
+    look: { bg: '#ff0000' },
     conditionName: 'top10',
     conditionValue: ['1'],
     ranges,
@@ -102,8 +104,8 @@ describe('the layout of a load', () => {
         return [ctx.visibledatarow.length, ctx.visibledatacolumn.length];
     };
     const floating = { index: 'a0', x: 0, y: 0, width: 10, height: 10 };
-    const marked = (type: string, range: Rect) => ({
-        validation: { v: { order: 'a0', ranges: [range], rule: { type, type2: '', value1: '', value2: '' } } },
+    const marked = (rule: DataValidationRule, range: Rect) => ({
+        validation: { v: { order: 'a0', ranges: [range], rule } },
     });
 
     test('the grid reaches the frozen panes and the last comment', () => {
@@ -119,9 +121,11 @@ describe('the layout of a load', () => {
     // As in Google Sheets, a rule over cells is no content: a whole-column list, or an xls file's stray list cell at
     // row 983,062, would lay out a million rows. The default grid and the content say how far the boxes go.
     test('a validation adds no rows or columns, a tick box or list over a whole column included', () => {
-        expect(shown({ records: marked('checkbox', [0, 0, GRID_ROWS - 1, 0]) })).toEqual([100, 26]);
-        expect(shown({ records: marked('dropdown', [983061, 30, 983061, 31]) })).toEqual([100, 26]);
-        expect(shown({ cells: { A300: 1 }, records: marked('dropdown', [0, 1, GRID_ROWS - 1, 1]) })).toEqual([300, 26]);
+        expect(shown({ records: marked(tickBox(), [0, 0, GRID_ROWS - 1, 0]) })).toEqual([100, 26]);
+        expect(shown({ records: marked(listRule(['a']), [983061, 30, 983061, 31]) })).toEqual([100, 26]);
+        expect(shown({ cells: { A300: 1 }, records: marked(listRule(['a']), [0, 1, GRID_ROWS - 1, 1]) })).toEqual([
+            300, 26,
+        ]);
     });
 
     test('the grid reaches the far edge of every image and chart, the lines at their own sizes', () => {

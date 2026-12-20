@@ -2,6 +2,7 @@
 // flips above the cell or shifts left to stay inside the cell area rather than hang past it, as the link card does.
 
 import { expect, test } from 'bun:test';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -11,7 +12,7 @@ const { renderSheetDialog } = await import('../sheet-dialog');
 const { ValidationHintCard } = await import('../../../components/DataValidation/HintCard');
 const { validationsByCell } = await import('../../state/factories/validations');
 
-const rule = { type: 'number', type2: 'between', value1: '1', value2: '10' };
+const rule: DataValidationRule = { type: 'number', condition: 'between', values: [1, 10] };
 
 // Radix hides a card whose anchor the cell area clips, and an anchor with no width at the area's left edge counts as
 // clipped, so the card of a cell in column A never showed.

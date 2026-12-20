@@ -6,6 +6,7 @@
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { shown } from '../../engine/book/handle';
+import { withRuleLook } from '../../engine/conditional-format';
 import { cellTextBox } from '../modules/cell-glyph';
 import { checkCF } from '../modules/condition-format';
 import { getFontSet } from '../modules/fonts';
@@ -103,7 +104,8 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
     const span = textBox(startColumn, endColumn);
     const { left, top, width: cellWidth, height: cellHeight } = textBox(c, c);
 
-    const parts = textPartsAt(sheet, r, c, sheet.look(r, c));
+    const checksCF = checkCF(r, c, cfCompute);
+    const parts = textPartsAt(sheet, r, c, withRuleLook(sheet.look(r, c), checksCF));
     renderCtx.font = getFontSet(parts.look);
 
     renderCtx.save();
@@ -113,13 +115,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
 
     const textInfo = getCellTextInfo(parts, renderCtx, { cellWidth, cellHeight });
 
-    const checksCF = checkCF(r, c, cfCompute);
-
     renderCtx.fillStyle = rgbToHex(parts.look.fc || DEFAULT_TEXT_COLOR);
-
-    if (checksCF?.textColor) {
-        renderCtx.fillStyle = checksCF.textColor;
-    }
 
     cellTextRender(textInfo, renderCtx, { left, top, origin: pass.origin });
 

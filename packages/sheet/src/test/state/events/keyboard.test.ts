@@ -15,7 +15,7 @@ import { handleGlobalKeyDown, typesIntoEditor } from '../../../state/events/keyb
 import type { Cell, DataValidationRule } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, selectionFactory } from '../factories/context';
-import { validationsByCell } from '../factories/validations';
+import { listRule, validationsByCell } from '../factories/validations';
 
 const win = installHappyDom();
 
@@ -23,7 +23,7 @@ const anchor = win.document.createElement('div');
 anchor.id = 'sheet-validation-list-anchor';
 win.document.body.appendChild(anchor);
 
-const LIST: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
+const LIST: DataValidationRule = listRule(['Red', 'Green', 'Blue']);
 
 function listContext(rule: DataValidationRule | null = LIST) {
     const ctx = contextFactory() as SheetsContext;

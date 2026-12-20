@@ -7,10 +7,11 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import * as formulaText from '@workspace/formula/text';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { exceedsChartSpecBytes } from '@workspace/lib/charts';
-import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { LinesOp, MoveOp, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { LineMap, mergeAfter } from '../../../engine/book/record-lines';
+import type { BookRecords } from '../../../engine/book/records';
+import { listRule, sourceRule } from '../../state/factories/validations';
 import {
     applyRecordOps,
     chartData,
@@ -278,7 +279,7 @@ describe('the frozen panes', () => {
 });
 
 describe('the ranges of a rule', () => {
-    const RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: '=$A$1:$A$5', value2: '' };
+    const RULE = listRule(['a', 'b']);
     const both = (ranges: Rect[]): Records => ({
         validation: { v: { ranges, order: 'a0', rule: RULE } },
         conditionalFormat: {
@@ -288,7 +289,7 @@ describe('the ranges of a rule', () => {
                 ranges,
                 order: 'a0',
                 conditionValue: [0],
-                format: { textColor: '#f00' },
+                look: { fc: '#ff0000' },
             },
         },
     });
@@ -358,10 +359,71 @@ describe('the ranges of a rule', () => {
         expect(store.records('S', 'validation').get('v')).toBe(rule);
         roundTrips(open, rowsAt(false, 4, 9));
     });
+});
 
-    test('a dropdown source keeps its text', () => {
-        const { content } = edited(both([rowsOf([2, 5])]), rowsAt(true, 0, 3));
-        expect(content.records.validation?.v.rule.value1).toBe('=$A$1:$A$5');
+describe('the source of a drop-down', () => {
+    const column: Rect = [0, 0, 4, 0];
+    const listOn = (sheet: string, source: Rect | null, ranges: Rect[] = [[0, 3, 9, 3]]): Records => ({
+        validation: { v: { ranges, order: 'a0', rule: sourceRule(sheet, source) } },
+    });
+    // The rule on T, whose source names S: S is the sheet edited.
+    const fromT = (source: Rect | null) =>
+        storeOfSheets([
+            ['S', {}],
+            ['T', listOn('S', source)],
+        ]);
+    const sourceOn = (store: BookRecords, sheet: string) => {
+        const rule = store.records(sheet, 'validation').get('v')?.rule;
+        return rule && 'source' in rule ? rule.source : undefined;
+    };
+
+    test('a source follows rows inserted above it on its own sheet', () => {
+        const { content, restore } = edited(listOn('S', column), rowsAt(true, 0, 3));
+        expect(content.records.validation?.v.rule).toEqual(sourceRule('S', [3, 0, 7, 0]));
+        expect(restore).toEqual([]);
+        roundTrips(listOn('S', column), rowsAt(true, 0, 3));
+    });
+
+    test('a source follows lines edited on its sheet from a rule on another sheet, whose ranges stay', () => {
+        for (const [edit, after] of [
+            [rowsAt(true, 0, 2), [2, 0, 6, 0]],
+            [rowsAt(false, 1, 2), [0, 0, 2, 0]],
+            [columnsAt(true, 0), [0, 1, 4, 1]],
+        ] as const) {
+            const store = fromT(column);
+            editLines(store, edit);
+            expect(sourceOn(store, 'T')).toEqual({ sheet: 'S', rect: after });
+            expect(store.records('T', 'validation').get('v')?.ranges).toEqual([[0, 3, 9, 3]]);
+            roundTrips({}, edit, {}, listOn('S', column));
+        }
+    });
+
+    test('a whole column source stays whole under a row edit', () => {
+        const whole: Rect = [0, 2, LAST_ROW, 2];
+        for (const edit of [rowsAt(true, 0, 5), rowsAt(false, 3, 5)]) {
+            const store = fromT(whole);
+            const before = store.records('T', 'validation').get('v');
+            expect(editLines(store, edit)).toEqual([]);
+            expect(store.records('T', 'validation').get('v')).toBe(before);
+        }
+    });
+
+    test('all its cells deleted leaves the rule with no source, and undo brings it back whole', () => {
+        const store = fromT(column);
+        const restore = editLines(store, rowsAt(false, 0, 6));
+        expect(store.records('T', 'validation').get('v')?.rule).toEqual(sourceRule('S', null));
+        expect(restore).toEqual([
+            { kind: 'record', type: 'validation', sheet: 'T', id: 'v', set: listOn('S', column).validation?.v },
+        ]);
+        roundTrips({}, rowsAt(false, 0, 6), {}, listOn('S', column));
+        roundTrips(listOn('S', column), rowsAt(false, 0, 6));
+    });
+
+    test('a source on a sheet the edit is not on stays the same record', () => {
+        const store = fromT(column);
+        const before = store.records('T', 'validation').get('v');
+        expect(editLines(store, rowsAt(true, 0, 3, 'T'))).toEqual([]);
+        expect(store.records('T', 'validation').get('v')?.rule).toBe(before?.rule);
     });
 });
 
@@ -585,7 +647,7 @@ describe('what an insert would push off the grid', () => {
                     v: {
                         ranges: [[5, 0, LAST_ROW - 1, 0]],
                         order: 'a',
-                        rule: { type: 'x', type2: '', value1: '', value2: '' },
+                        rule: listRule(['x']),
                     },
                 },
             },

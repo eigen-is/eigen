@@ -4,17 +4,17 @@
 // after record writes, line edits and moves.
 
 import { describe, expect, test } from 'bun:test';
-import type { DataValidationRule } from '@workspace/lib/sheets';
 import { compareRules, rangesAfter } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, Span, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
+import { listRule } from '../../state/factories/validations';
 import { LAST_COLUMN, LAST_ROW, planned, rowsAt, storeOf } from './records-fixtures';
 
 const CASES = 120;
 const STEPS = 6;
-const RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+const RULE = listRule(['a', 'b']);
 const ROW_EDGES = [0, 15, 16, 31, 32, 63, 64, 4095, 4096, 524288, LAST_ROW - 40, LAST_ROW];
 const COLUMN_EDGES = [0, 3, 4, 7, 8, 15, 16, 8192, LAST_COLUMN - 9, LAST_COLUMN];
 const SIZES = [1, 1, 2, 8, 9, 32, 33, 64, 65, 5000];
@@ -63,7 +63,7 @@ const validationOn = (random: Random): ValidationRecord => ({
 });
 const formatOn = (random: Random): ConditionalFormatRecord => ({
     type: 'dataBar',
-    format: ['#ff0000'],
+    color: '#ff0000',
     ranges: rangesOn(random),
     order: pick(random, ORDERS),
 });
@@ -225,7 +225,7 @@ test('the reads of rules and comments are those of a walk of the records, throug
 describe('the conditional formats of a rectangle', () => {
     const rule = (order: string, ranges: Rect[]): ConditionalFormatRecord => ({
         type: 'dataBar',
-        format: ['#ff0000'],
+        color: '#ff0000',
         ranges,
         order,
     });

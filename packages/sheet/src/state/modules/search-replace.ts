@@ -8,6 +8,7 @@ import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import type { SearchHighlight, SearchResult } from '../types';
+import { byRow } from '../utils';
 import { changeSheet } from '../view';
 import { scalarText } from './cell';
 import { normalizeSelection } from './selection';
@@ -38,7 +39,7 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
             });
         }
         // A spread would pass every match as an argument, which overflows the stack on a sheet of many matches.
-        for (const match of found.sort((a, b) => a.r - b.r || a.c - b.c)) out.push(match);
+        for (const match of found.sort(byRow)) out.push(match);
     }
     return out;
 }
@@ -59,9 +60,9 @@ export function setSearchHighlights(ctx: Context, cells: SearchHighlight[]) {
     if (cells.length === 0) ctx.searchActive = null;
 }
 
-// Centers the match so the floating find bar can't cover it. The scroll surface clamps the request, so a stale match
-// out of range scrolls nowhere.
-function centerCellInView(ctx: Context, r: number, c: number) {
+// Centers the cell, such as a match, so the floating find bar can't cover it. The scroll surface clamps the request, so
+// a stale match out of range scrolls nowhere.
+export function centerCellInView(ctx: Context, r: number, c: number) {
     const rowBottom = ctx.visibledatarow[r];
     const colRight = ctx.visibledatacolumn[c];
     if (rowBottom == null || colRight == null) return;

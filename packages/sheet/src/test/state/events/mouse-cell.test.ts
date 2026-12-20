@@ -14,14 +14,15 @@ import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { cellGlyphAtPointer, handleCellAreaMouseDown } from '../../../state/events/mouse-cell';
 import { cellTextBox, checkboxRect } from '../../../state/modules/cell-glyph';
+import { normalizeSelection, selectedRanges } from '../../../state/modules/selection';
 import type { DataValidationRule, GlobalCache } from '../../../state/types';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, workbookContextFactory } from '../factories/context';
-import { validationsByCell } from '../factories/validations';
+import { listRule, tickBox, validationsByCell } from '../factories/validations';
 
 const win = installHappyDom();
 
-const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+const TICK_BOX: DataValidationRule = tickBox();
 
 // A2 carries a tick box holding FALSE; A1 is the cell a formula is composed in.
 function tickBoxContext(): SheetsContext {
@@ -58,6 +59,7 @@ function mouseDownAt(
     y: number,
     cacheState: Partial<GlobalCache> = {},
     apply: (ops: Op[]) => boolean = () => true,
+    shiftKey = false,
 ): boolean {
     const globalCache = quietCache(cacheState);
     const container = win.document.createElement('div') as unknown as HTMLDivElement;
@@ -67,7 +69,7 @@ function mouseDownAt(
     const preventDefault = () => {
         prevented = true;
     };
-    const event = { button: 0, clientX: x, clientY: y, shiftKey: false, preventDefault } as unknown as MouseEvent;
+    const event = { button: 0, clientX: x, clientY: y, shiftKey, preventDefault } as unknown as MouseEvent;
     handleCellAreaMouseDown(ctx, apply, globalCache, event, cellInput, container);
     return prevented;
 }
@@ -146,6 +148,14 @@ describe('handleCellAreaMouseDown — a click while a cell is edited', () => {
 
 // A Ctrl-click while composing adds another reference, after a comma unless the formula already ends in one, an `=`
 // or an opening bracket.
+test('a Shift press on a cell after a column header selects up to the cell, not whole columns', () => {
+    const ctx = workbookContextFactory();
+    const lastRow = ctx.visibledatarow.length - 1;
+    ctx.selections = normalizeSelection(ctx, [{ row: [0, lastRow], column: [0, 0], column_select: true }]);
+    mouseDownAt(ctx, 100, 30, {}, () => true, true);
+    expect(selectedRanges(ctx)).toEqual([[0, 0, 1, 1]]);
+});
+
 describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', () => {
     function ctrlClickA2(text: string): string {
         const ctx = tickBoxContext();
@@ -205,7 +215,7 @@ describe('handleCellAreaMouseDown — a press that closes a menu', () => {
 // that the predicate answers at the overlapping points and that the cell-area mousedown then does the glyph's job. A1
 // is selected, so its bottom-right 8px are the fill handle's grab and the 2px inside every edge the move band's.
 describe('cell glyphs over the selection drag handles', () => {
-    const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
+    const LIST_RULE: DataValidationRule = listRule(['Red', 'Green', 'Blue']);
 
     function selectedA1(): SheetsContext {
         const ctx = contextFactory() as SheetsContext;
@@ -252,7 +262,7 @@ describe('cell glyphs over the selection drag handles', () => {
         const ctx = selectedA1();
         ctx.sheets[0].data![0][0] = { v: 1, m: '1', commentCardIds: ['card'] };
         ctx.sheets[0].dataValidations = validationsByCell({
-            '0_0': { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' },
+            '0_0': { type: 'number', condition: 'greaterThan', values: [3] },
         });
         loaded(ctx);
         expect(glyphAt(ctx, 72, 1)).toBeUndefined();

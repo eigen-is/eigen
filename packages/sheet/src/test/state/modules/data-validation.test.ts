@@ -1,58 +1,74 @@
-// Data-validation runtime paths the xlsx importer relies on. The dominant
-// imported shape is a dropdown whose value1 is a live quoted cross-sheet
-// $-anchored range ref ('MASTER DATA'!$B$2:$B$4) — dropdownItems must keep
-// resolving it by sheet NAME. Date rules carry YYYY-MM-DD operand strings.
-
 import { describe, expect, spyOn, test } from 'bun:test';
-import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { dateSerial } from '@workspace/formula/text';
+import { REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { cellsOf, Sheet } from '../../../engine/book/handle';
-import { dateToSerial } from '../../../engine/format';
 import {
     cellPassesRule,
+    cellPills,
     dropdownItems,
     getCellDataValidation,
     getValidationHint,
     isCheckboxChecked,
-    validationRange,
-    validationValueProblem,
 } from '../../../state/modules/data-validation';
-import type { Cell, DataValidationDraft, DataValidationRule } from '../../../state/types';
+import type { Cell, DataValidationRule } from '../../../state/types';
 import { inputOp, reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded, workbookContextFactory } from '../factories/context';
-import { listRule, validationsByCell } from '../factories/validations';
+import { listRule, sourceRule, tickBox, validationsByCell } from '../factories/validations';
 
 describe('dropdownItems', () => {
-    test('resolves a quoted cross-sheet $-anchored range ref by sheet name', () => {
-        const ctx = contextFactory() as SheetsContext;
-        ctx.sheets[1].name = 'MASTER DATA';
-        ctx.sheets[1].data = [
-            [null, null, null, null],
-            [null, { v: 'Alpha', m: 'Alpha' }, null, null],
-            [null, { v: 'Beta', m: 'Beta' }, null, null],
-            [null, { v: 'Beta', m: 'Beta' }, null, null],
-        ];
-        expect([...dropdownItems(loaded(ctx), listRule("'MASTER DATA'!$B$2:$B$4"))]).toEqual(['Alpha', 'Beta']);
+    const data = () =>
+        bookContext(
+            workbookOf({ name: 'Main' }, { name: 'MASTER DATA', cells: { B2: 'Alpha', B3: 'Beta', B4: 'Beta' } }, {}),
+        );
+
+    test('reads the cells of its source, on whichever sheet the rule is', () => {
+        const rule = sourceRule('s2', [1, 1, 3, 1]);
+        const ctx = data();
+        expect([...dropdownItems(ctx, rule).options.keys()]).toEqual(['Alpha', 'Beta']);
+        ctx.currentSheetId = 's3';
+        expect([...dropdownItems({ ...ctx }, rule).options.keys()]).toEqual(['Alpha', 'Beta']);
     });
 
-    test('splits a comma literal into options', () => {
+    test('reads none from a source whose cells are gone, or whose sheet is', () => {
+        expect([...dropdownItems(data(), sourceRule('s2', null)).options.keys()]).toEqual([]);
+        expect([...dropdownItems(data(), sourceRule('gone', [1, 1, 3, 1])).options.keys()]).toEqual([]);
+    });
+
+    test('takes typed options as they are', () => {
         const ctx = contextFactory() as SheetsContext;
-        expect([...dropdownItems(ctx, listRule('Red,Green,Blue'))]).toEqual(['Red', 'Green', 'Blue']);
+        expect([...dropdownItems(ctx, listRule(['Red', 'Green, light', ' Blue'])).options.keys()]).toEqual([
+            'Red',
+            'Green, light',
+            ' Blue',
+        ]);
     });
 
     test('lists a range row by row, as the list shows it', () => {
         const ctx = bookContext(workbookOf({ cells: { B1: 'a', C1: 'b', B2: 'c', C2: 'd' } }));
-        expect([...dropdownItems(ctx, listRule('B1:C2'))]).toEqual(['a', 'b', 'c', 'd']);
+        expect([...dropdownItems(ctx, sourceRule('s1', [0, 1, 1, 2])).options.keys()]).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    test('offers a source cell that holds 0 or FALSE, and passes it', () => {
+        const ctx = bookContext(workbookOf({ cells: { A1: 0, A2: 1, A4: false, A5: 'x' } }));
+        const rule = sourceRule('s1', [0, 0, 4, 0]);
+        expect([...dropdownItems(ctx, rule).options.keys()]).toEqual(['0', '1', 'FALSE', 'x']);
+        expect(['0', 'FALSE'].map((display) => cellPassesRule(ctx, rule, display, display))).toEqual([true, true]);
+    });
+
+    test('a whole column reads to the end of the grid its sheet shows', () => {
+        const ctx = bookContext(workbookOf({ cells: { A1: 'a', A5000: 'z' } }));
+        expect([...dropdownItems(ctx, sourceRule('s1', [0, 0, 1_048_575, 0])).options.keys()]).toEqual(['a', 'z']);
     });
 
     // The painter checks every validated cell it paints, so a 1,000-item list over a column is read once a version.
     test("reads a range's items once for each version of the book", () => {
         const workbook = workbookOf({ cells: { A1: 'Red', A2: 'Blue', B1: 'Red', B2: 'Green' } });
         const ctx = bookContext(workbook);
-        const rule = listRule('A1:A2');
+        const rule = sourceRule('s1', [0, 0, 1, 0]);
         const sheet = ctx.book.sheet('s1');
         if (!sheet) throw new Error('no sheet');
         const reads = spyOn(Sheet.prototype, 'values');
@@ -74,10 +90,35 @@ describe('dropdownItems', () => {
     });
 });
 
+describe('the pills of a list cell', () => {
+    const OPEN = { text: 'Open', color: '#2b7fff' };
+    const DONE = { text: 'Done', color: '#00c950' };
+    const colored = listRule([OPEN, DONE, 'Waiting']);
+    test.each([
+        ['a list with no colors', listRule(['Open', 'Done']), 'Open', []],
+        ['a colored option', colored, 'Done', [DONE]],
+        ['an option with no color, a gray pill', colored, 'Waiting', [{ text: 'Waiting' }]],
+        ['a value that is no option', colored, 'Later', []],
+        ['an empty cell', colored, '', []],
+        [
+            'two picks of a several-pick list',
+            listRule([OPEN, DONE, 'Waiting'], true),
+            'Open,Waiting',
+            [OPEN, { text: 'Waiting' }],
+        ],
+        ['several picks, one no option', listRule([OPEN, DONE], true), 'Open,Later', []],
+        ['two picks where one may be picked', colored, 'Open,Done', []],
+        ['a list from a range', sourceRule('s2', [0, 0, 3, 0]), 'Open', []],
+        ['a tick box', tickBox(), 'TRUE', []],
+    ])('%s', (_, rule, display, pills) => {
+        expect(cellPills(bookContext(workbookOf({})), rule, display)).toEqual(pills);
+    });
+});
+
 describe('a list rule that allows several values', () => {
     test('passes only when every picked value is on the list', () => {
         const ctx = contextFactory() as SheetsContext;
-        const rule = listRule('Red,Green,Blue', true);
+        const rule = listRule(['Red', 'Green', 'Blue'], true);
         expect(passes(ctx, rule, 'Red,Blue')).toBe(true);
         expect(passes(ctx, rule, 'Red,Purple')).toBe(false);
         expect(passes(ctx, rule, 'Purple,Red')).toBe(false);
@@ -92,35 +133,57 @@ function passes(ctx: SheetsContext, rule: DataValidationRule, value: Scalar | nu
 }
 
 describe('a value against its rule', () => {
-    const serial = (date: string) => dateToSerial(new Date(date.replace(/-/g, '/')));
-
-    test('a date rule compares serials, and its operands are YYYY-MM-DD', () => {
+    test('a date rule compares serials', () => {
         const ctx = contextFactory() as SheetsContext;
         const rule: DataValidationRule = {
             type: 'date',
-            type2: 'between',
-            value1: '2024-01-01',
-            value2: '2024-12-31',
+            condition: 'between',
+            values: [dateSerial(2024, 1, 1), dateSerial(2024, 12, 31)],
         };
-        expect(passes(ctx, rule, serial('2024-06-15'))).toBe(true);
-        expect(passes(ctx, rule, serial('2025-06-15'))).toBe(false);
+        expect(passes(ctx, rule, dateSerial(2024, 6, 15))).toBe(true);
+        expect(passes(ctx, rule, dateSerial(2025, 6, 15))).toBe(false);
         expect(passes(ctx, rule, 'not a date')).toBe(false);
+    });
+
+    // An imported or a collaborator's rule may hold its bounds high first, as the conditional formats may.
+    test.each([
+        ['between', [5, 11], [true, false]],
+        ['notBetween', [5, 11], [false, true]],
+    ] as const)('a %s rule reads its bounds in either order', (condition, values, passed) => {
+        const ctx = contextFactory() as SheetsContext;
+        const rule: DataValidationRule = { type: 'number', condition, values: [10, 1] };
+        expect(values.map((value) => passes(ctx, rule, value))).toEqual([...passed]);
     });
 
     test('a list rule reads what the cell shows, a number rule its value', () => {
         const ctx = contextFactory() as SheetsContext;
-        const list: DataValidationRule = { type: 'dropdown', type2: '', value1: '50%,75%', value2: '' };
-        const number: DataValidationRule = { type: 'number', type2: 'lessThan', value1: '1', value2: '' };
-        expect(passes(ctx, list, 0.5, { fa: '0%' })).toBe(true);
-        expect(passes(ctx, list, 0.5)).toBe(false);
+        const number: DataValidationRule = { type: 'number', condition: 'lessThan', values: [1] };
+        expect(passes(ctx, listRule(['50%', '75%']), 0.5, { fa: '0%' })).toBe(true);
+        expect(passes(ctx, listRule(['50%', '75%']), 0.5)).toBe(false);
         expect(passes(ctx, number, 0.5, { fa: '0%' })).toBe(true);
     });
 
-    // Excel's "date >= 1/1/1900" stores serial 1, which the importer writes as 1899-12-31.
-    test('an imported any-date rule passes every date', () => {
+    // As Excel's Decimal, which takes any number; Whole number takes whole ones only.
+    test('a number rule takes whole numbers too, and a whole rule only those', () => {
         const ctx = workbookContextFactory();
-        const rule: DataValidationRule = { type: 'date', type2: 'noEarlierThan', value1: '1899-12-31', value2: '' };
-        expect(passes(ctx, rule, serial('2024-06-15'))).toBe(true);
+        const rule = (kind?: 'whole'): DataValidationRule => ({
+            type: 'number',
+            ...(kind && { kind }),
+            condition: 'greaterThan',
+            values: [0],
+        });
+        expect([2, 2.5].map((value) => passes(ctx, rule(), value))).toEqual([true, true]);
+        expect([2, 2.5].map((value) => passes(ctx, rule('whole'), value))).toEqual([true, false]);
+    });
+
+    test.each([
+        ['contains', 'ACME Corp', true],
+        ['contains', 'Globex', false],
+        ['notContains', 'ACME Corp', false],
+        ['exactly', 'ACME', true],
+        ['exactly', 'ACME Corp', false],
+    ] as const)('a text rule that %s ACME takes %s: %p', (match, value, passed) => {
+        expect(passes(workbookContextFactory(), { type: 'text', match, text: 'ACME' }, value)).toBe(passed);
     });
 });
 
@@ -128,8 +191,8 @@ describe('a value against its rule', () => {
 // whether it is. These pin the four defects the feature shipped with: applying
 // a rule wiped the range, the box ignored the cell value, any click in the cell
 // toggled, and a formula cell was silently replaced with a literal.
-const TICK_BOX: DataValidationRule = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
-const LIST_RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green,Blue', value2: '' };
+const TICK_BOX = tickBox();
+const LIST_RULE = listRule(['Red', 'Green', 'Blue']);
 
 describe('isCheckboxChecked', () => {
     test('reads the cell value, not a flag on the rule', () => {
@@ -144,14 +207,14 @@ describe('isCheckboxChecked', () => {
     });
 
     test('honours a rule with custom selected/not-selected values', () => {
-        const rule: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
+        const rule = tickBox('Yes', 'No');
         expect(isCheckboxChecked(rule, 'Yes')).toBe(true);
         expect(isCheckboxChecked(rule, 'No')).toBe(false);
     });
 });
 
 describe('a tick box rule and the value its cell holds', () => {
-    const YES_NO: DataValidationRule = { type: 'checkbox', type2: '', value1: 'Yes', value2: 'No' };
+    const YES_NO = tickBox('Yes', 'No');
     const check = (rule: DataValidationRule, value: Scalar | null) =>
         passes(contextFactory() as SheetsContext, rule, value);
 
@@ -183,59 +246,6 @@ describe('the rule over a cell', () => {
     });
 });
 
-describe('validationRange', () => {
-    test('a whole column runs to the last row of the grid, and a whole row to its last column', () => {
-        const ctx = contextFactory() as SheetsContext;
-        expect(validationRange(ctx, 'B:B')).toEqual({ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] });
-        expect(validationRange(ctx, '2:3')).toEqual({ row: [1, 2], column: [0, REFERENCE_COLUMN_COUNT - 1] });
-        expect(validationRange(ctx, 'B2:C4')).toEqual({ row: [1, 3], column: [1, 2] });
-        expect(validationRange(ctx, '')).toBeUndefined();
-    });
-});
-
-// validationValueProblem checks the dialog's rule before it is written. Every branch must refuse what it complains
-// about: the dropdown and checkbox branches used to warn and fall through, so an empty rule was applied anyway and the
-// range rendered as `☐ FALS`. An empty-valued rule is not a default TRUE/FALSE rule, so the painter drew the label too.
-const draft = (rule: Partial<DataValidationDraft>): DataValidationDraft => ({
-    type: 'dropdown',
-    type2: '',
-    rangeTxt: 'A1:A3',
-    value1: '',
-    value2: '',
-    prohibitInput: false,
-    hintShow: false,
-    hintValue: '',
-    ...rule,
-});
-
-describe('validationValueProblem', () => {
-    test('refuses a drop-down rule with no options', () => {
-        expect(validationValueProblem(draft({ type: 'dropdown', value1: '' }))).toBe(
-            'The drop-down list option cannot be empty',
-        );
-    });
-
-    test('refuses a checkbox rule with an empty selected or not-selected value', () => {
-        expect(validationValueProblem(draft({ type: 'checkbox', value1: '', value2: '' }))).toBe(
-            'Checkbox content cannot be empty',
-        );
-        expect(validationValueProblem(draft({ type: 'checkbox', value1: 'Yes', value2: '' }))).toBe(
-            'Checkbox content cannot be empty',
-        );
-    });
-
-    test('refuses a range that ends below its start', () => {
-        expect(validationValueProblem(draft({ type: 'number', type2: 'between', value1: '5', value2: '1' }))).toBe(
-            'The value 2 cannot be less than the value 1',
-        );
-    });
-
-    test('accepts the rules it has no complaint about', () => {
-        expect(validationValueProblem(draft({ type: 'dropdown', value1: 'Red,Green' }))).toBeUndefined();
-        expect(validationValueProblem(draft({ type: 'checkbox', value1: 'TRUE', value2: 'FALSE' }))).toBeUndefined();
-    });
-});
-
 // The in-grid validation card. It replaces a DOM singleton that cellFocus wrote
 // with innerHTML on mousedown: the model is derived from the focus cell on every
 // render instead, so it cannot strand over the wrong cell, an arrow-key user
@@ -254,7 +264,7 @@ function hintContext(rule: DataValidationRule, value?: Cell) {
 
 describe('getValidationHint', () => {
     test('explains a rejected value in place of the old "Failure:" translationese', () => {
-        const rule: DataValidationRule = { type: 'number', type2: 'between', value1: '1', value2: '10' };
+        const rule: DataValidationRule = { type: 'number', condition: 'between', values: [1, 10] };
         const hint = getValidationHint(hintContext(rule, { v: 42, m: '42' }), 1, 1);
         expect(hint).toEqual({
             kind: 'invalid',
@@ -264,11 +274,11 @@ describe('getValidationHint', () => {
     });
 
     test('says what a list cell wants, the way Google does', () => {
-        const rule: DataValidationRule = { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' };
+        const rule = listRule(['Red', 'Green']);
         expect(getValidationHint(hintContext(rule, { v: 'Purple', m: 'Purple' }), 1, 1)?.text).toBe(
             'Input must be an item on the specified list.',
         );
-        expect(getValidationHint(hintContext({ ...rule, hintShow: true }), 1, 1)).toEqual({
+        expect(getValidationHint(hintContext({ ...rule, help: '' }), 1, 1)).toEqual({
             kind: 'prompt',
             text: 'Pick an item from the list.',
             position: { left: 74, top: 20, right: 148, bottom: 40 },
@@ -276,42 +286,42 @@ describe('getValidationHint', () => {
     });
 
     test('a list rule reads what the cell shows, as its items are text', () => {
-        const rule: DataValidationRule = { type: 'dropdown', type2: '', value1: '1,2', value2: '' };
+        const rule = listRule(['1', '2']);
         expect(getValidationHint(hintContext(rule, { v: 1, m: '1' }), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule, { v: 1 }), 1, 1)).toBeUndefined();
         const formatted: Cell = { v: 1, m: '1.00', ct: { fa: '0.00', t: 'n' } };
-        expect(getValidationHint(hintContext({ ...rule, value1: '1.00,2.00' }, formatted), 1, 1)).toBeUndefined();
+        expect(getValidationHint(hintContext(listRule(['1.00', '2.00']), formatted), 1, 1)).toBeUndefined();
     });
 
     test('phrases each remaining rule type as a sentence', () => {
         const cases: [DataValidationRule, Cell, string][] = [
             [
-                { type: 'text_content', type2: 'include', value1: 'ACME', value2: '' },
+                { type: 'text', match: 'contains', text: 'ACME' },
                 { v: 'Globex', m: 'Globex' },
-                'Text must include ACME.',
+                'Text must contain ACME.',
             ],
             [
-                { type: 'text_content', type2: 'exclude', value1: 'ACME', value2: '' },
+                { type: 'text', match: 'notContains', text: 'ACME' },
                 { v: 'ACME Corp', m: 'ACME Corp' },
-                'Text must not include ACME.',
+                'Text must not contain ACME.',
             ],
             [
-                { type: 'text_content', type2: 'equal', value1: 'ACME', value2: '' },
+                { type: 'text', match: 'exactly', text: 'ACME' },
                 { v: 'Globex', m: 'Globex' },
-                'Text must be ACME.',
+                'Text must be exactly ACME.',
             ],
             [
-                { type: 'text_length', type2: 'lessThan', value1: '3', value2: '' },
+                { type: 'length', condition: 'lessThan', values: [3] },
                 { v: 'Globex', m: 'Globex' },
                 'Text length must be less than 3.',
             ],
             [
-                { type: 'date', type2: 'between', value1: '2024-01-01', value2: '2024-12-31' },
+                { type: 'date', condition: 'between', values: [dateSerial(2024, 1, 1), dateSerial(2024, 12, 31)] },
                 { v: '2025-06-15', m: '2025-06-15' },
-                'Date must be between 2024-01-01 and 2024-12-31.',
+                'Date must be between 1 Jan 2024 and 31 Dec 2024.',
             ],
             [
-                { type: 'number_integer', type2: 'moreThanThe', value1: '5', value2: '' },
+                { type: 'number', kind: 'whole', condition: 'greaterThan', values: [5] },
                 { v: 2, m: '2' },
                 'Input must be a whole number greater than 5.',
             ],
@@ -323,30 +333,27 @@ describe('getValidationHint', () => {
 
     // 2024-06-15 is serial 45458. A date shows the text of its format, so the check reads the serial.
     test('a date passes its rule whatever format it shows', () => {
-        const rule: DataValidationRule = { type: 'date', type2: 'between', value1: '2024-01-01', value2: '2024-12-31' };
+        const rule: DataValidationRule = {
+            type: 'date',
+            condition: 'between',
+            values: [dateSerial(2024, 1, 1), dateSerial(2024, 12, 31)],
+        };
         const shown = (m: string, v: number): Cell => ({ v, m, ct: { fa: 'd mmm yyyy', t: 'd' } });
         expect(getValidationHint(hintContext(rule, shown('15 Jun 2024', 45458)), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule, shown('2024-06-15', 45458)), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule, shown('15 Jun 2025', 45823)), 1, 1)?.text).toBe(
-            'Date must be between 2024-01-01 and 2024-12-31.',
+            'Date must be between 1 Jan 2024 and 31 Dec 2024.',
         );
     });
 
     test('a plain number under a date rule is read as a serial, and text that is no date fails', () => {
-        const rule: DataValidationRule = { type: 'date', type2: 'laterThan', value1: '2024-01-01', value2: '' };
+        const rule: DataValidationRule = { type: 'date', condition: 'greaterThan', values: [dateSerial(2024, 1, 1)] };
         expect(getValidationHint(hintContext(rule, { v: 45458, m: '45458' }), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule, { v: 'soon', m: 'soon' }), 1, 1)?.kind).toBe('invalid');
     });
 
     test('shows the author prompt verbatim, markup and all — React renders it as text', () => {
-        const rule: DataValidationRule = {
-            type: 'dropdown',
-            type2: '',
-            value1: 'Red',
-            value2: '',
-            hintShow: true,
-            hintValue: '<img src=x onerror=alert(1)>',
-        };
+        const rule: DataValidationRule = { ...listRule(['Red']), help: '<img src=x onerror=alert(1)>' };
         expect(getValidationHint(hintContext(rule), 1, 1)).toEqual({
             kind: 'prompt',
             text: '<img src=x onerror=alert(1)>',
@@ -357,24 +364,22 @@ describe('getValidationHint', () => {
     test('a rejection outranks the prompt, and a valid value shows the prompt alone', () => {
         const rule: DataValidationRule = {
             type: 'number',
-            type2: 'between',
-            value1: '1',
-            value2: '10',
-            hintShow: true,
-            hintValue: 'Score out of ten',
+            condition: 'between',
+            values: [1, 10],
+            help: 'Score out of ten',
         };
         expect(getValidationHint(hintContext(rule, { v: 42, m: '42' }), 1, 1)?.kind).toBe('invalid');
         expect(getValidationHint(hintContext(rule, { v: 4, m: '4' }), 1, 1)?.text).toBe('Score out of ten');
     });
 
     test('stays silent where there is nothing to say', () => {
-        const rule: DataValidationRule = { type: 'number', type2: 'between', value1: '1', value2: '10' };
+        const rule: DataValidationRule = { type: 'number', condition: 'between', values: [1, 10] };
         // A valid value, an empty cell, a cell with no rule, and a tick box holding one of its values.
         expect(getValidationHint(hintContext(rule, { v: 4, m: '4' }), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule), 1, 1)).toBeUndefined();
         expect(getValidationHint(hintContext(rule), 0, 0)).toBeUndefined();
         const ticked = { v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } };
-        expect(getValidationHint(hintContext({ ...TICK_BOX, hintShow: true }, ticked), 1, 1)).toBeUndefined();
+        expect(getValidationHint(hintContext({ ...TICK_BOX, help: '' }, ticked), 1, 1)).toBeUndefined();
     });
 
     test('a tick box holding a value its rule does not name says which values it takes', () => {

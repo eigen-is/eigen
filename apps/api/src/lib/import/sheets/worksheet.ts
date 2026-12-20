@@ -3,7 +3,8 @@
 // whether the grid holds one there or not, so the links are read before the grid, which takes each into its cell. Only
 // what the file holds is walked: a merge's cells after its area is charged.
 
-import { parseA1Range } from '@workspace/formula/text';
+import type { SheetFinder } from '@workspace/formula/text';
+import { parseA1Range, parseRangeText } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
@@ -11,6 +12,7 @@ import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
 import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
+import type { Lost } from '../../document/transform/protocol';
 import { isOn, R_NS, SML_NS } from '../../ooxml/ooxml';
 import type { Relationship } from '../../ooxml/opc';
 import {
@@ -26,6 +28,12 @@ import type { Look, ThemePalette } from './styles';
 import { resolveColor } from './styles';
 
 type WorksheetContext = {
+    // The sheet's id, which a link to a place on its own sheet names.
+    id: string;
+    // A sheet by the name the file writes, which a link names.
+    findSheet: SheetFinder;
+    // Counts a link to a sheet the workbook doesn't have, or to a defined name, which the cell is left without.
+    lost: Lost;
     // The default font's widest digit, which a column width counts.
     digitWidth: number;
     // Google Sheets wrote the book, so a column width is the pixels Google draws, not Excel's.
@@ -177,38 +185,32 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Work
     const hyperlinks = xmlChild(rest, SML_NS, 'hyperlinks');
     for (const element of hyperlinks ? xmlChildren(hyperlinks, SML_NS, 'hyperlink') : []) {
         const range = parseA1Range(xmlAttr(element, '', 'ref') ?? '');
+        if (!range || range.sheet !== undefined) continue;
         const location = xmlAttr(element, '', 'location');
         const rel = context.rels.get(xmlAttr(element, R_NS, 'id') ?? '');
         const target = rel?.external ? rel.target : undefined;
         // A relationship to `#` beside the location, as ExcelJS writes an internal link, is the location.
-        const link = hyperlinkOf(
-            target !== undefined && !target.startsWith('#')
-                ? `${target}${location ? `#${location}` : ''}`
-                : location !== undefined
-                  ? `#${location.replace(/^#/, '')}`
-                  : target,
-        );
-        if (!range || range.sheet !== undefined || !link) continue;
+        const web = target !== undefined && !target.startsWith('#');
+        const written = web ? `${target}${location ? `#${location}` : ''}` : (location ?? target)?.replace(/^#/, '');
+        if (written === undefined || written.trim().length === 0) continue;
+        const link = web ? { type: 'webpage' as const, address: written } : placeLink(written, context);
+        if (!link) {
+            context.lost('links-dropped');
+            continue;
+        }
         const key = cellKey(range.start.row, range.start.column);
-        context.charge(links.has(key) ? 0 : 1, link.address.length);
+        context.charge(links.has(key) ? 0 : 1, written.length);
         links.set(key, link);
     }
 }
 
-// A target is a web or mail address as written, or `#` and a place in the workbook. A web address's scheme is checked
-// where it is followed or exported, by resolveWebLink.
-function hyperlinkOf(target: string | undefined): CellLink | undefined {
-    if (target === undefined || target.trim().length === 0) return undefined;
-    if (!target.startsWith('#')) return { type: 'webpage', address: target };
-    const location = target.slice(1);
-    if (location.length === 0) return undefined;
-    // A quoted sheet name may hold a `!`, so it is not split on one. A sheet link's address is the name unquoted, and a
-    // cell range keeps the quotes, as the editor's range parser reads them.
-    const quoted = location.match(/^'((?:[^']|'')*)'(!.+)?$/);
-    if (quoted) {
-        return quoted[2]
-            ? { type: 'cellrange', address: location }
-            : { type: 'sheet', address: quoted[1].replaceAll("''", "'") };
-    }
-    return location.includes('!') ? { type: 'cellrange', address: location } : { type: 'sheet', address: location };
+// A place in the workbook by its sheet's id: a sheet by its name, quoted or not, else a range, on this sheet when it
+// names none. A web address's scheme is checked where it is followed or exported, by resolveWebLink.
+function placeLink(location: string, { id, findSheet }: WorksheetContext): CellLink | undefined {
+    const quoted = /^'((?:[^']|'')*)'$/.exec(location);
+    const sheet = findSheet(quoted ? quoted[1].replaceAll("''", "'") : location);
+    if (sheet) return { type: 'sheet', sheet: sheet.id };
+    const range = parseRangeText(location, findSheet);
+    if (range === null || range.missing !== undefined) return undefined;
+    return { type: 'range', ref: { sheet: range.sheet ?? id, rect: range.rect } };
 }

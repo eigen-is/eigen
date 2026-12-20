@@ -4,7 +4,6 @@
 // is the sheets' images as the main thread's media prep made them, a JPEG or PNG and an SVG beside its PNG. What
 // Excel's limits cut is counted through `lost`.
 
-import { sheetFinder } from '@workspace/formula/text';
 import { SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Book } from '@workspace/sheet/engine';
@@ -34,7 +33,6 @@ export function writeXlsx(
     );
     const written = new Map(tabs.map(({ id }, index) => [id, names[index]]));
     const sheetName = (id: string) => written.get(id);
-    const findSheet = sheetFinder(tabs.map(({ id, fields }) => ({ id, name: fields.name })));
     const active = activeTabOf(tabs);
     const styles = styleRegistry(lost);
     const strings = sharedStringTable(lost);
@@ -44,9 +42,7 @@ export function writeXlsx(
         const path = `xl/worksheets/sheet${index + 1}.xml`;
         const drawing = drawingOf(sheet, index + 1, { book, sheetName, pictures, lost });
         const part = worksheetPart(sheet, {
-            findSheet,
             sheetName,
-            name: names[index],
             selected: index === active,
             // The drawing's part name, as the sheet's relationship targets it from xl/worksheets/.
             drawing: drawing?.path.replace(/^xl\//, '../'),

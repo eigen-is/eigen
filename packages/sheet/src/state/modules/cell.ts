@@ -1,16 +1,17 @@
 // Single cells and ranges in the open sheet: a cell's value as text, the merge around it, a range grown over its
-// merges, the CSS the editor box shows a cell in, and range text such as getRangeByTxt and selectionName.
+// merges, a cell's CSS for the editor box and a copy as HTML, and range text such as referenceRange and selectionName.
 // cancelNormalSelected ends the open edit.
 
 import { findSheetByName, quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
-import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
-import type { Sheet } from '../../engine/book/handle';
+import type { CellAttrs, Rect, SheetRef } from '@workspace/lib/sheets/ops';
+import type { Book, Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
+import { withRuleLook } from '../../engine/conditional-format';
 import { verticalAlign } from '../../engine/format';
-import { iscelldata, LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
+import { LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
 import type { FormulaDependency } from '../../engine/types';
 import type { Context } from '../context';
 import type { RangeOrWholeAxis } from '../types';
@@ -177,24 +178,26 @@ export function selectionName(context: Context): string {
     return rangeLabel(context, context.currentSheetId, named);
 }
 
-// The cells a reference in the grid's UI covers, such as a link, a list's source or a highlighted range, on the book's
-// sheets: a whole column or row stops at the end of the grid its sheet shows. null when it names no sheet.
-export function referenceRange(ctx: Context, text: string): FormulaDependency | null {
+// The cells a typed reference covers, such as a highlighted range in the formula bar, as shownRange gives them.
+export function referenceRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, text: string): FormulaDependency | null {
     const named = sheetNames(ctx.book);
     const range = resolveCellRange((name) => findSheetByName(named, name), text, ctx.currentSheetId);
-    const sheet = range && ctx.book.sheet(range.sheetId);
-    if (!range || !sheet) return null;
-    const { rows, columns } = shownGrid(sheet);
-    const lastRow = range.row[1] >= LAST_ROW ? rows - 1 : range.row[1];
-    const lastColumn = range.column[1] >= LAST_COLUMN ? columns - 1 : range.column[1];
-    if (lastRow < range.row[0] || lastColumn < range.column[0]) return null;
-    return { row: [range.row[0], lastRow], column: [range.column[0], lastColumn], sheetId: range.sheetId };
+    if (!range) return null;
+    const { row, column, sheetId } = range;
+    return shownRange(ctx.book, { sheet: sheetId, rect: [row[0], column[0], row[1], column[1]] });
 }
 
-// The cells of a list of references such as A1:B2,C3, or none when any part is no reference.
-export function getRangeByTxt(ctx: Context, text: string): (FormulaDependency | null)[] {
-    const parts = text.split(',');
-    return parts.every(iscelldata) ? parts.map((part) => referenceRange(ctx, part)) : [];
+// The cells a ref covers, such as a link's or a list's source: a whole column or row stops at the end of the grid its
+// sheet shows. null when its sheet is gone or the cells lie past that end.
+export function shownRange(book: Book, { sheet: sheetId, rect }: SheetRef): FormulaDependency | null {
+    const sheet = book.sheet(sheetId);
+    if (!sheet) return null;
+    const [top, left, bottom, right] = rect;
+    const { rows, columns } = shownGrid(sheet);
+    const lastRow = bottom >= LAST_ROW ? rows - 1 : bottom;
+    const lastColumn = right >= LAST_COLUMN ? columns - 1 : right;
+    if (lastRow < top || lastColumn < left) return null;
+    return { row: [top, lastRow], column: [left, lastColumn], sheetId };
 }
 
 // The look of the cell the editor has open, which the editor types and loads fonts in; undefined while none is open.
@@ -207,12 +210,12 @@ export function editedCellLook(ctx: Context): Readonly<CellAttrs> | undefined {
 // look has none.
 export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: ComputeMap | null) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    const look = sheet?.look(r, c) ?? {};
-    if (!sheet || (sheet.content(r, c) === null && Object.keys(look).length === 0)) return {};
-    const checksCF = checkCF(r, c, cfCompute ?? conditionalStyles(ctx, [[r, c, r, c]]));
+    const own = sheet?.look(r, c) ?? {};
+    if (!sheet || (sheet.content(r, c) === null && Object.keys(own).length === 0)) return {};
+    const look = withRuleLook(own, checkCF(r, c, cfCompute ?? conditionalStyles(ctx, [[r, c, r, c]])));
 
     const style: Record<string, string> = {};
-    const background = hexColor(checksCF?.cellColor) ?? hexColor(look.bg);
+    const background = hexColor(look.bg);
     if (background) style.background = background;
     if (look.ht === 0) style.textAlign = 'center';
     else if (look.ht === 2) style.textAlign = 'right';
@@ -226,9 +229,8 @@ export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: C
     const font = cellFontName(look.ff);
     if (font) style.fontFamily = getFontFamily(font);
     if (fs !== SHEET_DEFAULT_FONT_SIZE) style.fontSize = `${fs}pt`;
-    const color = hexColor(checksCF?.textColor) ?? fc;
-    if (color !== DEFAULT_TEXT_COLOR) style.color = color;
+    if (fc !== DEFAULT_TEXT_COLOR) style.color = fc;
     if (cl) style.textDecoration = 'line-through';
-    if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${color}`;
+    if (look.un === 1) style.borderBottom = `${Math.floor(fs / 9)}px solid ${fc}`;
     return style;
 }

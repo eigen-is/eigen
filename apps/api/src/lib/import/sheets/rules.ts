@@ -2,44 +2,43 @@
 // the 2007 schema can't hold, a rule or a list over another sheet, into the extension list, read here too. What a rule
 // emits is charged before it is built: the ranges a format or a validation holds, and their text.
 
-import { toA1 } from '@workspace/formula/text';
-import type { ConditionalFormatConditionName, DataValidationRule, SingleRange } from '@workspace/lib/sheets';
+import type { SheetFinder } from '@workspace/formula/text';
+import { parseRangeText, toA1 } from '@workspace/formula/text';
+import type {
+    ConditionalFormatConditionName,
+    DataValidationRule,
+    RuleLook,
+    ScaleStop,
+    SingleRange,
+} from '@workspace/lib/sheets';
 import {
     coalescedRanges,
     columnLabelToIndex,
+    isValueCondition,
+    listOptions,
     MAX_CONDITIONAL_FORMATS,
     MAX_RULE_RANGES,
     MAX_VALIDATIONS,
     nextRuleOrder,
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
+    VALUE_COUNT,
 } from '@workspace/lib/sheets';
-import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import { isWholeRecord } from '@workspace/lib/sheets/ops-validate';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
 import { isOn, SML_NS, X14_NS, XM_NS } from '../../ooxml/ooxml';
-import {
-    CF_CELL_IS_CONDITION,
-    DAY_MS,
-    DAYS_1904,
-    DUPLICATE_RULE,
-    DV_DATE_OPERATOR,
-    DV_OPERATOR,
-    DV_TYPE,
-    EXCEL_EPOCH_MS,
-    NUMERIC,
-    TOP10_CONDITION,
-} from '../../ooxml/spreadsheetml';
+import { DAYS_1904, DUPLICATE_RULE, NUMERIC, TOP10_CONDITION } from '../../ooxml/spreadsheetml';
 import { cellKey } from './cells';
-import { isReferenceText } from './names';
-import type { DxfLook, ThemePalette } from './styles';
+import type { ThemePalette } from './styles';
 import { dxfLook, resolveColor } from './styles';
 
 type RulesContext = {
-    // The sheet's id, which scopes its rules' ids in the book.
+    // The sheet's id, which scopes its rules' ids in the book and is the sheet a list's source names when it names none.
     id: string;
-    dxfs: readonly DxfLook[];
+    dxfs: readonly RuleLook[];
     palette: ThemePalette;
     date1904: boolean;
     // A 1904 workbook's date cells, by cellKey.
@@ -48,21 +47,22 @@ type RulesContext = {
     charge(cells: number, text: number): void;
     // Called with each reference of a sqref before it is parsed, whatever it emits; throws past the budget.
     chargeElements(count: number): void;
-    // Counts a rule left out: a conditional format or a validation the engine has no rule for, a conditional format
-    // over no range of the grid, or a rule over more ranges than a rule may hold or past the rules a sheet may hold.
+    // Counts a rule left out, such as one the engine has no rule for or one past the rules a sheet may hold.
     lost: Lost;
+    // A sheet by the name the file writes, which a list's source names.
+    findSheet: SheetFinder;
     // Writes the workbook's defined names into a list's or a bound's formula, so a list from a name reads the name's
-    // range, and the sheets' names the reader repaired into a formula or a range; none for one past Excel's length.
+    // range; none for one past Excel's length.
     formula(text: string): string | undefined;
     // The stored key of a conditional format's formula as the file writes it, read at a cell with the workbook's
     // names written in, or undefined when it can't be stored.
     key(text: string, row: number, column: number): string | undefined;
 };
 
-// A conditional format as the file has it, before its place among the sheet's rules is known. Omit on all rules at
-// once would keep only the fields every kind shares, so the kinds with their own fields go apart.
-type ScaleRule = Extract<ConditionalFormatRecord, { type: 'dataBar' | 'colorGradation' }>;
-type ReadFormat = Omit<DefaultRuleRecord, 'order' | 'ranges'> | Omit<ScaleRule, 'order' | 'ranges'>;
+// A conditional format as the file has it, before its place among the sheet's rules is known. Omit on all kinds at
+// once would keep only the fields every kind shares, so it is taken kind by kind.
+type Unplaced<R> = R extends unknown ? Omit<R, 'order' | 'ranges'> : never;
+type ReadFormat = Unplaced<ConditionalFormatRecord>;
 
 type Rules = Pick<SheetContent['records'], 'conditionalFormat' | 'validation'>;
 
@@ -131,17 +131,18 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
         }
     }
     // In Excel the lowest priority number wins a property two rules set, and in the engine the last rule does, so
-    // the rules come highest number first. Past the rules a sheet may hold, the ones Excel ranks lowest go.
+    // the rules come highest number first. Past the rules a sheet may hold, the ones Excel ranks lowest go, and a rule
+    // the book would refuse is left out, as a peer's is.
     formats.sort((a, b) => b.priority - a.priority);
     const conditionalFormat: NonNullable<Rules['conditionalFormat']> = {};
     for (const [i, { ranges, format }] of formats.entries()) {
-        if (i < formats.length - MAX_CONDITIONAL_FORMATS) context.lost('conditional-formats-dropped');
-        else
-            conditionalFormat[`${context.id}/format-${i + 1}`] = {
-                ...format,
-                ranges,
-                order: nextRuleOrder(conditionalFormat),
-            };
+        const record =
+            i < formats.length - MAX_CONDITIONAL_FORMATS
+                ? undefined
+                : { ...format, ranges, order: nextRuleOrder(conditionalFormat) };
+        if (record && isWholeRecord('conditionalFormat', record))
+            conditionalFormat[`${context.id}/format-${i + 1}`] = record;
+        else context.lost('conditional-formats-dropped');
     }
 
     const validationLists = [
@@ -169,7 +170,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 element,
                 written(formulaOf(element, 'formula1')),
                 written(formulaOf(element, 'formula2')),
-                context.date1904,
+                context,
             );
             if (!rule) {
                 // Excel's "Any value" lets everything in, so there is no rule to lose; its prompt alone goes.
@@ -177,27 +178,26 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                 continue;
             }
             // A rule is stored once over its ranges, so its text is charged once, and each range as one cell.
-            context.charge(0, rule.value1.length + rule.value2.length + (rule.hintValue ?? '').length);
+            context.charge(0, ruleText(rule));
             const ranges: SingleRange[] = [];
             for (const range of rangesOf(sqrefOf(element) ?? '', context)) {
                 context.charge(1, 0);
                 ranges.push(range);
             }
             if (ranges.length === 0) continue;
-            // A sqref may repeat or stack its ranges, so the rule keeps the fewest that cover the same cells. More
-            // than a rule may hold leaves the rule out, as a peer's would be.
-            const covered = coalescedRanges(ranges);
-            if (covered.length > MAX_RULE_RANGES || count >= MAX_VALIDATIONS) {
+            // A sqref may repeat or stack its ranges, so the rule keeps the fewest that cover the same cells. A rule
+            // the book would refuse, such as one over more ranges than a rule may hold, is left out, as a peer's is.
+            const record =
+                count < MAX_VALIDATIONS
+                    ? { ranges: coalescedRanges(ranges).map(rectOf), order: nextRuleOrder(validation), rule }
+                    : undefined;
+            if (!record || !isWholeRecord('validation', record)) {
                 context.lost('validations-dropped');
                 continue;
             }
             // Numbered and ordered as the file has them: a fresh sheet holds no other rule.
             count += 1;
-            validation[`${context.id}/validation-${count}`] = {
-                ranges: covered.map(rectOf),
-                order: nextRuleOrder(validation),
-                rule,
-            };
+            validation[`${context.id}/validation-${count}`] = record;
         }
     }
     return {
@@ -260,7 +260,7 @@ const FORMULA_BACKED_CF_TYPES = new Set([
 function mapCfRule(
     rule: XmlElement,
     formulas: string[],
-    look: DxfLook | undefined,
+    look: RuleLook | undefined,
     ranges: SingleRange[],
     { palette, key }: RulesContext,
     days: number,
@@ -269,19 +269,27 @@ function mapCfRule(
     const flag = (name: string) => isOn(xmlAttr(rule, '', name));
     if (type === 'colorScale' || type === 'dataBar') {
         const scale = xmlChild(rule, SML_NS, type);
-        const stops = scale ? xmlChildren(scale, SML_NS, 'color') : [];
-        const colors = stops.map((stop) => resolveColor(stop, palette)).filter((color) => color !== null);
+        const colors = (scale ? xmlChildren(scale, SML_NS, 'color') : []).map((color) => resolveColor(color, palette));
         // A data bar is solid, as the editor's presets are.
-        if (type === 'dataBar') return colors.length > 0 ? { type, format: [colors[0]] } : undefined;
-        if (colors.length !== stops.length || (colors.length !== 2 && colors.length !== 3)) return undefined;
-        // Excel lists a scale's stops from the minimum, the engine from the maximum.
-        return { type: 'colorGradation', format: colors.reverse() };
+        if (type === 'dataBar') {
+            const color = colors.find((color) => color !== null);
+            return color ? { type, color } : undefined;
+        }
+        const places = (scale ? xmlChildren(scale, SML_NS, 'cfvo') : []).map(stopPlace);
+        if (places.length !== colors.length || (places.length !== 2 && places.length !== 3)) return undefined;
+        const stops: ScaleStop[] = [];
+        for (const [index, at] of places.entries()) {
+            const color = colors[index];
+            if (at === undefined || color === null) return undefined;
+            stops.push({ color, at });
+        }
+        return { type: 'colorGradation', stops };
     }
 
-    const format = { ...(look ?? { textColor: null, cellColor: null }) };
     const condition = (conditionName: ConditionalFormatConditionName, conditionValue: string[]) => ({
         type: 'default' as const,
-        format,
+        look: { ...look },
+        ...(flag('stopIfTrue') && { stop: 1 as const }),
         conditionName,
         conditionValue,
     });
@@ -295,18 +303,17 @@ function mapCfRule(
         return stored === undefined ? undefined : condition('formula', [stored]);
     };
     const operator = xmlAttr(rule, '', 'operator') ?? '';
-    const comparison = CF_CELL_IS_CONDITION.get(operator);
-    if (type === 'cellIs' && comparison) {
+    if (type === 'cellIs' && isValueCondition(operator)) {
         if (formulas.length === 0) return undefined;
         const literals = formulas.map(parseCfLiteral);
         if (literals.every((value) => value !== null))
             return condition(
-                comparison,
+                operator,
                 literals.map((value) => (days > 0 && NUMERIC.test(value) ? String(Number(value) + days) : value)),
             );
         // The engine's comparisons hold literals only, so a reference compares in a formula.
         const tl = toA1(row, column);
-        if (operator === 'between' || operator === 'notBetween') {
+        if (VALUE_COUNT[operator] === 2) {
             if (formulas.length < 2) return undefined;
             const within = `AND(${tl}>=${formulas[0]},${tl}<=${formulas[1]})`;
             return formulaRule(operator === 'between' ? within : `NOT(${within})`);
@@ -359,70 +366,76 @@ function extractSearchText(formula: string | undefined): string | null {
     return match ? match[1].replace(/""/g, '"') : null;
 }
 
+// A scale's stop at the lowest or highest value, or at a number, a percent or a percentile the file writes as one. A
+// stop at a formula's value, or a cell's, has none.
+function stopPlace(cfvo: XmlElement): ScaleStop['at'] | undefined {
+    const type = xmlAttr(cfvo, '', 'type');
+    if (type === 'min' || type === 'max') return type;
+    const text = xmlAttr(cfvo, '', 'val')?.trim() ?? '';
+    if (!NUMBER_LITERAL.test(text)) return undefined;
+    const value = Number(text);
+    if (type === 'num') return { number: value };
+    if (value < 0 || value > 100) return undefined;
+    if (type === 'percent') return { percent: value };
+    return type === 'percentile' ? { percentile: value } : undefined;
+}
+
+// A number as Excel writes one in a validation's bound or a scale's stop, such as 1E-7. Anything beside the number
+// makes it a calculation.
+const NUMBER_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/;
+
+// Excel's whole and decimal are a number rule, a whole one by its kind; Excel's decimal takes any number, as a number
+// rule without a kind does. A rule the book would refuse, such as a date before 1900, is left for the caller to drop.
 function mapDataValidation(
     validation: XmlElement,
     formula1: string | undefined,
     formula2: string | undefined,
-    date1904: boolean,
+    { id, findSheet, date1904 }: RulesContext,
 ): DataValidationRule | undefined {
-    const type = DV_TYPE.get(xmlAttr(validation, '', 'type') ?? '');
-    if (!type) return undefined;
+    const type = xmlAttr(validation, '', 'type') ?? '';
     const flag = (name: string) => isOn(xmlAttr(validation, '', name)) === true;
     const errorStyle = xmlAttr(validation, '', 'errorStyle');
     const prompt = flag('showInputMessage') ? (xmlAttr(validation, '', 'prompt') ?? '') : '';
-    const rule: DataValidationRule = {
-        type,
-        type2: '',
-        value1: '',
-        value2: '',
-        // Excel's default stop style blocks invalid input, a warning or information lets it through. The error's text
-        // is dropped: the engine words its own.
-        prohibitInput: flag('showErrorMessage') && (errorStyle === undefined || errorStyle === 'stop'),
-        hintShow: prompt !== '',
-        hintValue: prompt,
+    // Excel's default stop style blocks invalid input, a warning or information lets it through. The error's text is
+    // dropped: the editor words its own.
+    const note = {
+        ...(prompt !== '' && { help: prompt }),
+        ...(flag('showErrorMessage') && (errorStyle === undefined || errorStyle === 'stop') && { reject: 1 as const }),
     };
 
-    if (type === 'dropdown') {
-        // type2 '' is the dialog's single-select, as an Excel dropdown always is.
-        const source = listSource(formula1);
-        if (source === null) return undefined;
-        rule.value1 = source;
-        return rule;
+    if (type === 'list') {
+        if (!formula1) return undefined;
+        const literal = unquoteXlsxLiteral(formula1);
+        if (literal !== null) return { ...note, type, options: listOptions(literal) };
+        const range = parseRangeText(formula1.startsWith('=') ? formula1.slice(1) : formula1, findSheet);
+        if (range === null) return undefined;
+        const source = range.missing === undefined ? { sheet: range.sheet ?? id, rect: range.rect } : null;
+        return { ...note, type, source };
     }
 
-    const operator = xmlAttr(validation, '', 'operator') ?? 'between';
-    const type2 = (type === 'date' ? DV_DATE_OPERATOR : DV_OPERATOR).get(operator);
-    if (!type2) return undefined;
-    rule.type2 = type2;
-    // A literal: a whole number or length to its integer, a date serial to the YYYY-MM-DD
-    // the engine's validateCellData parses. A reference has no literal to validate against, so the rule goes.
-    const operand = (text: string | undefined): string | null => {
-        if (text === undefined) return null;
-        if (type === 'date') {
-            const serial = Number.parseFloat(text) + (date1904 ? DAYS_1904 : 0);
-            const date = new Date(Math.round(serial * DAY_MS + EXCEL_EPOCH_MS));
-            return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
-        }
-        const value = type === 'number' ? Number.parseFloat(text) : Number.parseInt(text, 10);
-        return Number.isNaN(value) ? null : String(value);
+    if (type !== 'whole' && type !== 'decimal' && type !== 'textLength' && type !== 'date') return undefined;
+    const condition = xmlAttr(validation, '', 'operator') ?? 'between';
+    if (!isValueCondition(condition)) return undefined;
+    // A literal, a whole number, length or date to its integer. A reference or a calculation has no literal to validate
+    // against, so the rule goes.
+    const shift = type === 'date' && date1904 ? DAYS_1904 : 0;
+    const bound = (text: string | undefined) => {
+        const literal = text?.trim() ?? '';
+        if (!NUMBER_LITERAL.test(literal)) return undefined;
+        const value = Number(literal) + shift;
+        return type === 'decimal' ? value : Math.trunc(value);
     };
-    const value1 = operand(formula1);
-    if (value1 === null) return undefined;
-    rule.value1 = value1;
-    if (operator === 'between' || operator === 'notBetween') {
-        const value2 = operand(formula2);
-        if (value2 === null) return undefined;
-        rule.value2 = value2;
-    }
-    return rule;
+    const first = bound(formula1);
+    const second = VALUE_COUNT[condition] === 2 ? bound(formula2) : null;
+    if (first === undefined || second === undefined) return undefined;
+    const values: [number] | [number, number] = second === null ? [first] : [first, second];
+    if (type === 'whole') return { ...note, type: 'number', kind: 'whole', condition, values };
+    if (type === 'decimal') return { ...note, type: 'number', condition, values };
+    return type === 'date' ? { ...note, type, condition, values } : { ...note, type: 'length', condition, values };
 }
 
-// A quoted literal ('"Red,Green,Blue"') becomes the engine's comma-separated list, and a valid range reference stays
-// one, so an edit to its cells still changes the list. Any other text would make a one-option list, so the rule goes.
-function listSource(raw: string | undefined): string | null {
-    if (!raw) return null;
-    const inner = unquoteXlsxLiteral(raw);
-    if (inner !== null) return inner.length > 0 ? inner : null;
-    const ref = raw.startsWith('=') ? raw.slice(1) : raw;
-    return isReferenceText(ref) ? ref : null;
+// The text a rule holds: its help, its options and its values as written.
+function ruleText(rule: DataValidationRule): number {
+    const held = 'options' in rule ? rule.options.map(({ text }) => text) : 'values' in rule ? rule.values : [];
+    return (rule.help?.length ?? 0) + held.join('').length;
 }

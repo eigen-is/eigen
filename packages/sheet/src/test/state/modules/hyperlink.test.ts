@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { Context } from '../../../state/context';
-import { goToLink, isLinkValid } from '../../../state/modules/hyperlink';
+import { goToLink, typedLink } from '../../../state/modules/hyperlink';
 import type { SheetsContext } from '../factories/context';
 import { contextFactory, loaded } from '../factories/context';
 
@@ -106,7 +106,7 @@ describe('goToLink cell-range links', () => {
     function rangeLinkContext(): SheetsContext {
         const ctx = contextFactory({ sheetViewRecord: {} }) as SheetsContext;
         ctx.sheets[1].name = 'Other';
-        ctx.sheets[0].data = [[{ link: { type: 'cellrange', address: 'Other!C3' } }]];
+        ctx.sheets[0].data = [[{ link: { type: 'range', ref: { sheet: 'id_2', rect: [2, 2, 2, 2] } } }]];
         return loaded(ctx);
     }
 
@@ -129,40 +129,43 @@ describe('goToLink cell-range links', () => {
     });
 });
 
-describe('isLinkValid scheme allowlist', () => {
+describe('a typed web link and the scheme allowlist', () => {
+    const book = loaded(contextFactory() as SheetsContext).book;
+    const takes = (address: string) => typedLink(book, 'webpage', address, 'id_1') !== undefined;
+
     test('accepts http/https, mailto and scheme-less addresses', () => {
-        expect(isLinkValid('webpage', 'https://example.com').isValid).toBe(true);
-        expect(isLinkValid('webpage', 'https://example.com/a/b?x=1&y=2').isValid).toBe(true);
-        expect(isLinkValid('webpage', 'mailto:foo@bar.com').isValid).toBe(true);
-        expect(isLinkValid('webpage', 'example.com').isValid).toBe(true);
+        expect(takes('https://example.com')).toBe(true);
+        expect(takes('https://example.com/a/b?x=1&y=2')).toBe(true);
+        expect(takes('mailto:foo@bar.com')).toBe(true);
+        expect(takes('example.com')).toBe(true);
     });
 
     test('accepts everything navigation would open — same gate as goToLink', () => {
-        expect(isLinkValid('webpage', 'localhost:3000').isValid).toBe(true);
-        expect(isLinkValid('webpage', 'https://example.com/x;y=1#frag').isValid).toBe(true);
-        expect(isLinkValid('webpage', 'https://en.wikipedia.org/wiki/Foo_(bar)').isValid).toBe(true);
+        expect(takes('localhost:3000')).toBe(true);
+        expect(takes('https://example.com/x;y=1#frag')).toBe(true);
+        expect(takes('https://en.wikipedia.org/wiki/Foo_(bar)')).toBe(true);
     });
 
     test('rejects structurally unparseable addresses', () => {
-        expect(isLinkValid('webpage', 'https://exa mple.com').isValid).toBe(false);
-        expect(isLinkValid('webpage', 'https://').isValid).toBe(false);
+        expect(takes('https://exa mple.com')).toBe(false);
+        expect(takes('https://')).toBe(false);
     });
 
     // Chrome's parser escapes a space in a host name as %20 instead of refusing it, so there the address parses.
     test("rejects a host name with a space even where the browser's parser accepts it", () => {
         const canParse = spyOn(URL, 'canParse').mockReturnValue(true);
         try {
-            expect(isLinkValid('webpage', 'not a url').isValid).toBe(false);
-            expect(isLinkValid('webpage', 'https://exa mple.com/path').isValid).toBe(false);
-            expect(isLinkValid('webpage', 'https://example.com/a b').isValid).toBe(true);
+            expect(takes('not a url')).toBe(false);
+            expect(takes('https://exa mple.com/path')).toBe(false);
+            expect(takes('https://example.com/a b')).toBe(true);
         } finally {
             canParse.mockRestore();
         }
     });
 
     test('rejects non-allowlisted schemes', () => {
-        expect(isLinkValid('webpage', 'javascript:alert(1)').isValid).toBe(false);
-        expect(isLinkValid('webpage', 'data:text/html,x').isValid).toBe(false);
-        expect(isLinkValid('webpage', 'file:///etc/passwd').isValid).toBe(false);
+        expect(takes('javascript:alert(1)')).toBe(false);
+        expect(takes('data:text/html,x')).toBe(false);
+        expect(takes('file:///etc/passwd')).toBe(false);
     });
 });

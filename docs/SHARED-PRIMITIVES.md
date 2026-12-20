@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2758 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2781 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (344)
+## Components (346)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -89,6 +89,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `AssigneePicker` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/assignee-picker.tsx |
 | `CommentCardDialog` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-card-dialog.tsx |
 | `CommentCardTile` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-card-tile.tsx |
+| `CommentColorFilterRow` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-filter-button.tsx |
 | `CommentContextMenu` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-context-menu.tsx |
 | `CommentFilterMenuItems` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-filter-menu-items.tsx |
 | `CommentHoverCard` | `@workspace/ui/components/comments` | packages/ui/src/components/comments/comment-hover-card.tsx |
@@ -256,6 +257,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorPickerButton` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-button.tsx |
 | `ColorPickerMenuItem` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-menu-item.tsx |
 | `ColorPickerSwatch` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-swatch.tsx |
+| `ColorSwatch` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-swatch.tsx |
 | `FontPicker` | `@workspace/ui/components/media` | packages/ui/src/components/media/font-picker.tsx |
 | `FontSizeStepper` | `@workspace/ui/components/media` | packages/ui/src/components/media/font-size-stepper.tsx |
 | `ImagePlaceholder` | `@workspace/ui/components/media` | packages/ui/src/components/media/image-placeholder.tsx |
@@ -765,7 +767,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (535)
+## Types (546)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -783,6 +785,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Tell` | `@workspace/formula` | packages/formula/src/recalc/telling.ts |
 | `Edit` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
 | `FormulaNode` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `RangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `SheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `SheetFinder` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `Span` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
@@ -802,8 +805,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BundledFontFace` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `BytesTextPreviewMode` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `ColorChannels` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
-| `ColorSurfaceTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EigenColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `EigenColorName` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EigenFont` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `FallbackFont` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `StandardMailbox` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
@@ -845,27 +848,36 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BorderStyleName` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `BorderType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `Cell` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `CellAttrs` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellLink` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellMatrix` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellStyle` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `CellType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ConditionalFormat` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatConditionName` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `ConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `DataValidationRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `DefaultConditionalFormatRule` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `FloatingRecordItem` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `InlineStringSegment` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ListOption` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `MergeCell` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `Rect` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `RuleLook` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `RunStyle` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ScaleStop` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `Sheet` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetChart` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetConfig` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetFloatingKind` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `SheetFloatingObject` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetImage` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `SheetRef` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SheetValidation` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SingleRange` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `ValueCondition` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `SettingWithCopy` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-setting-with-copy.ts |
 | `Count` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
 | `ListedBook` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
@@ -1278,6 +1290,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorPickerMenuItemProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-menu-item.tsx |
 | `ColorPickerProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `ColorPickerSwatchProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-swatch.tsx |
+| `ColorSwatchProps` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-swatch.tsx |
 | `MountFormValues` | `@workspace/ui/components/mount` | packages/ui/src/components/mount/mount-form.tsx |
 | `OptionSelectProps` | `@workspace/ui/components/option-select` | packages/ui/src/components/option-select.tsx |
 | `CoupledSize` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/use-coupled-size.ts |
@@ -1305,7 +1318,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1489)
+## Utilities & constants (1499)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1358,6 +1371,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
+| `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `printA1` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
@@ -1494,9 +1508,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `withoutSsoError` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `backgroundCss` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `DEFAULT_FILL_COLOR` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
+| `dullColor` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `dullHex` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `getBackgroundStyle` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `gradientStops` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `mixOklab` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `softHex` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `cancelAndPatch` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `failedMessage` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
@@ -1717,6 +1735,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `COLLAB_STORAGE_UNAVAILABLE_REASON` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLLAB_SYNC_MESSAGE` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLOR_SURFACE_CLASS` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `colorSurfaceStyle` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `commentIndicatorColor` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
 | `CONTAINER_CHAT_FOLDER` | `@workspace/lib/constants` | packages/lib/src/constants/container.ts |
 | `CONTAINER_MEDIA_FOLDER` | `@workspace/lib/constants` | packages/lib/src/constants/container.ts |
@@ -1736,6 +1755,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EIGEN_ACCENT_COLOR_ROW` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EIGEN_ACCENT_COLORS` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EIGEN_ACCENT_COLORS_SHUFFLED` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `EIGEN_COLOR_NAMES` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EIGEN_COLORS` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `EIGEN_FONT_NAMES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `EIGEN_FONTS` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
@@ -1759,7 +1779,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `hexChannels` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `ICS_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `INDICATOR_RED` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
-| `indicatorColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `isExiftoolExtension` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isHexColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `isInlineEditable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
@@ -1798,7 +1817,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NEW_EVENT_MINUTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `nextFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `ORG_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
-| `paleTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `parseRgb` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `PASTE_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `PPTX_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
@@ -1827,12 +1845,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SIGN_IN_CODE_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `SMALL_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `snapFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
+| `softFill` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `softMark` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `softTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `specialMailboxFromFlags` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `STALE_TIME` | `@workspace/lib/constants` | packages/lib/src/constants/stale-time.ts |
 | `STANDARD_MAILBOXES` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `STORAGE_TYPE_HINTS` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `STORAGE_TYPE_LABELS` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
-| `surfaceColors` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `SWEEP_GRACE_DAYS` | `@workspace/lib/constants` | packages/lib/src/constants/sweep.ts |
 | `SWEEP_GRACE_MS` | `@workspace/lib/constants` | packages/lib/src/constants/sweep.ts |
 | `TEAM_ALIASES_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
@@ -2129,10 +2149,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `floatingOf` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `freezesColumns` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
-| `isCellLinkType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isMediaName` | `@workspace/lib/sheets` | packages/lib/src/sheets/ops-validate.ts |
 | `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
+| `isValueCondition` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `listOptions` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `lookBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `MAX_CONDITIONAL_FORMATS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `MAX_RULE_RANGES` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
@@ -2162,6 +2183,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetDefaultRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `VALUE_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `isTeamAddressTaken` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |
@@ -2714,6 +2736,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `loginLocation` | `@workspace/ui/components/layout/pages` | packages/ui/src/components/layout/pages/auth-route.tsx |
 | `FILTER_LABELS` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/app-sidebar.tsx |
 | `DEFAULT_COLORS` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
+| `IDENTITY_COLORS` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `readImageSize` | `@workspace/ui/components/media` | packages/ui/src/components/media/read-image-size.ts |
 | `readImageSizeFromUrl` | `@workspace/ui/components/media` | packages/ui/src/components/media/read-image-size.ts |
 | `focusLeftToEditor` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |

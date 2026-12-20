@@ -8,6 +8,7 @@ import {
     SHEET_DEFAULT_ROW_HEIGHT,
     SHEET_ROW_HEADER_WIDTH,
 } from '@workspace/lib/sheets';
+import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { Book } from '../engine/book/handle';
@@ -110,6 +111,12 @@ export type Context = {
 
     selectionActive: boolean;
     selections: Selection[] | undefined;
+    // Whether a range field or the range picker follows the selection, so a press on the grid only selects.
+    pickingRange?: boolean;
+    // The ranges outlined on the grid, of the rule pointed at in its panel or edited there.
+    ruleOutline?: { sheetId: string; ranges: readonly Rect[] };
+    // The conditional format being edited, not stored yet, which the grid paints in place of the one under its id.
+    draftRule?: { sheetId: string; id: string; rule: Readonly<ConditionalFormatRecord> };
     formulaRangeSelections: SingleRange[];
     formulaRangeHighlight: ({
         rangeIndex: number;

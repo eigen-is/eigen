@@ -1,10 +1,9 @@
 // The sheet's modal host. A dialog in it draws its own FormDialog, renders as the only dialog, closes through its own
 // opening, and keeps its mouse events from the handlers above the host. A close from an opening the slot no longer
-// holds does nothing, so a submit that opens a confirm leaves the confirm open. pickerOpen is true only while the range
-// picker holds the slot, and Escape in the picker is its opener's to answer. However a dialog closes, the focus goes
-// back to the grid's keyboard target, unless another dialog took the slot. The range picker opens at a viewport
-// point the caller computed, so the host clamps it on screen: a picker larger than the viewport pins to the top-left
-// margin instead of being pushed off the opposite edge.
+// holds does nothing, so a submit that opens a confirm leaves the confirm open. Escape in the range picker is its
+// opener's to answer. However a dialog closes, the focus goes back to the grid's keyboard target, unless another dialog
+// took the slot. The range picker opens at a viewport point the caller computed, so the host clamps it on screen: a
+// picker larger than the viewport pins to the top-left margin instead of being pushed off the opposite edge.
 
 import { describe, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -76,7 +75,7 @@ async function renderHost() {
     );
     const { host, dialogs } = opened;
     if (!host || !dialogs) throw new Error('the host did not render');
-    return { host, dialogs, opened };
+    return { host, dialogs };
 }
 
 const openDialogs = () => [...document.querySelectorAll('[role="dialog"]')];
@@ -133,19 +132,6 @@ describe('a FormDialog in the host', () => {
 });
 
 describe('the range picker in the slot', () => {
-    const onEscape = () => {};
-
-    test('pickerOpen holds only while the picker does, whichever dialog takes its place', async () => {
-        const { dialogs, opened } = await renderHost();
-        expect(dialogs.pickerOpen).toBe(false);
-        await act(async () => dialogs.showNonModalDialog('Pick a range', { onEscape }));
-        expect(opened.dialogs?.pickerOpen).toBe(true);
-        await act(async () =>
-            dialogs.showConfirm({ title: 'Delete sheet?', description: 'A question', onConfirm: () => {} }),
-        );
-        expect(opened.dialogs?.pickerOpen).toBe(false);
-    });
-
     test('Escape asks its opener', async () => {
         const { dialogs } = await renderHost();
         const escaped = mock(() => {});

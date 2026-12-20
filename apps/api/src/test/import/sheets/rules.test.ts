@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { parseStored, printA1, storedText } from '@workspace/formula/text';
+import { parseStored, printA1, sheetFinder, storedText } from '@workspace/formula/text';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import { MAX_CONDITIONAL_FORMATS, MAX_RULE_RANGES, MAX_VALIDATIONS, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { MAX_HELP_TEXT, MAX_LIST_OPTIONS } from '@workspace/lib/sheets/limits';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../lib/document/transform/protocol';
 import { cellKey } from '../../../lib/import/sheets/cells';
@@ -25,6 +27,8 @@ const DXFS = readDxfs(
 <dxf><font><b/><color theme="4"/></font><fill><patternFill patternType="none"><bgColor rgb="FFFF0000"/></patternFill></fill></dxf>
 <dxf><fill><gradientFill><stop position="0"><color rgb="FFFF0000"/></stop></gradientFill></fill></dxf>
 <dxf><fill><patternFill><bgColor indexed="64"/></patternFill></fill></dxf>
+<dxf><font><b val="0"/><i/><u/><strike val="1"/><sz val="14"/><name val="Arial"/></font></dxf>
+<dxf><font><b val="1"/><i val="false"/><u val="none"/><strike val="0"/></font></dxf>
 </dxfs></styleSheet>`,
     ) ?? undefined,
     PALETTE,
@@ -41,6 +45,13 @@ type Options = {
 
 // A sheet is named by its id here, so a key reads back with the names it was typed with.
 const named = (name: string) => ({ id: name });
+
+// The workbook a list's source names its sheet in, as the file writes the names; the rules are on Here.
+const findSheet = sheetFinder([
+    { id: 'sheet-0', name: 'Here' },
+    { id: 'sheet-1', name: 'Other Sheet' },
+    { id: 'sheet-2', name: 'Lists' },
+]);
 
 function keyAt(typed: string, row: number, column: number): string | undefined {
     const key = storedText(typed, row, column, named);
@@ -64,6 +75,7 @@ function read(after: string, options: Options = {}) {
         charge: options.charge ?? ((cells, text) => charged.push({ cells, text })),
         chargeElements: options.chargeElements ?? (() => {}),
         lost: options.lost ?? (() => {}),
+        findSheet,
         formula: inline,
         key: (text, row, column) => keyAt(`=${inline(text)}`, row, column),
         dates: new Set((options.dates ?? []).map(([r, c]) => cellKey(r, c))),
@@ -85,13 +97,18 @@ const extension = (inner: string) =>
 
 describe('a dxf', () => {
     test('names its fill in bgColor, or fgColor first where both are, and its font color from the theme', () => {
-        expect(DXFS).toEqual([
-            { textColor: '#9C0006', cellColor: '#FFC7CE' },
-            { textColor: null, cellColor: '#00FF00' },
-            { textColor: '#4472C4', cellColor: null },
-            { textColor: null, cellColor: null },
-            { textColor: null, cellColor: null },
+        expect(DXFS.slice(0, 5)).toEqual([
+            { fc: '#9C0006', bg: '#FFC7CE' },
+            { bg: '#00FF00' },
+            { fc: '#4472C4', bl: 1 },
+            {},
+            {},
         ]);
+    });
+
+    // A rule's look turns a key on, never off, so one that turns bold off keeps its italic.
+    test('turns bold, italic, underline and strike on only, and keeps no size or face', () => {
+        expect(DXFS.slice(5)).toEqual([{ it: 1, un: 1, cl: 1 }, { bl: 1 }]);
     });
 
     test('is none without a styles part', () => {
@@ -174,21 +191,21 @@ describe('a conditional format', () => {
             {
                 type: 'default',
                 ranges: range,
-                format: { textColor: null, cellColor: '#00FF00' },
+                look: { bg: '#00FF00' },
                 conditionName: 'between',
                 conditionValue: ['2', 'say "hi"'],
             },
             {
                 type: 'default',
                 ranges: range,
-                format: { textColor: null, cellColor: '#00FF00' },
+                look: { bg: '#00FF00' },
                 conditionName: 'lessThanOrEqual',
                 conditionValue: ['0.05'],
             },
             {
                 type: 'default',
                 ranges: range,
-                format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
+                look: { fc: '#9C0006', bg: '#FFC7CE' },
                 conditionName: 'greaterThan',
                 conditionValue: ['10'],
             },
@@ -206,7 +223,7 @@ describe('a conditional format', () => {
         expect(ruleList(conditionalFormat).map(typedOf)).toEqual(['=NOT(AND(C3>=$A$1,C3<=5))', '=C3<>$A$1']);
         expect(ruleList(conditionalFormat)[0]).toMatchObject({
             conditionName: 'formula',
-            format: { textColor: null, cellColor: null },
+            look: {},
             ranges: [
                 [2, 2, 8, 2],
                 [0, 0, 0, 0],
@@ -268,7 +285,7 @@ describe('a conditional format', () => {
             {
                 type: 'default',
                 ranges: [[0, 0, 2, 0]],
-                format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
+                look: { fc: '#9C0006', bg: '#FFC7CE' },
                 conditionName: 'textContains',
                 conditionValue: ['a "b"'],
             },
@@ -301,18 +318,91 @@ describe('a conditional format', () => {
         ]);
     });
 
-    test('a color scale lists its stops from the maximum; a data bar is one solid color', () => {
+    test('a color scale keeps its stops lowest first, each where the file places it; a data bar is one solid color', () => {
+        const scale = (priority: number, ...cfvos: string[]) =>
+            `<cfRule type="colorScale" priority="${priority}"><colorScale>${cfvos.join('')}${[
+                'FFF8696B',
+                'FF63BE7B',
+                'FF4472C4',
+            ]
+                .slice(0, cfvos.length)
+                .map((rgb) => `<color rgb="${rgb}"/>`)
+                .join('')}</colorScale></cfRule>`;
         const { conditionalFormat } = read(
             cf(
                 'C1:C3',
                 '<cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/><color rgb="FFF8696B"/><color theme="0" tint="-0.5"/><color theme="4"/></colorScale></cfRule>',
                 '<cfRule type="dataBar" priority="2"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule>',
+                scale(3, '<cfvo type="num" val="-2.5"/>', '<cfvo type="percent" val="40"/>', '<cfvo type="max"/>'),
+                scale(4, '<cfvo type="percentile" val="10"/>', '<cfvo type="num" val="1E3"/>'),
             ),
         );
         const ranges: Rect[] = [[0, 2, 2, 2]];
         expect(ruleList(conditionalFormat)).toEqual([
-            { type: 'dataBar', ranges, format: ['#638EC6'] },
-            { type: 'colorGradation', ranges, format: ['#4472C4', '#808080', '#F8696B'] },
+            {
+                type: 'colorGradation',
+                ranges,
+                stops: [
+                    { color: '#F8696B', at: { percentile: 10 } },
+                    { color: '#63BE7B', at: { number: 1000 } },
+                ],
+            },
+            {
+                type: 'colorGradation',
+                ranges,
+                stops: [
+                    { color: '#F8696B', at: { number: -2.5 } },
+                    { color: '#63BE7B', at: { percent: 40 } },
+                    { color: '#4472C4', at: 'max' },
+                ],
+            },
+            { type: 'dataBar', ranges, color: '#638EC6' },
+            {
+                type: 'colorGradation',
+                ranges,
+                stops: [
+                    { color: '#F8696B', at: 'min' },
+                    { color: '#808080', at: { percentile: 50 } },
+                    { color: '#4472C4', at: 'max' },
+                ],
+            },
+        ]);
+    });
+
+    // A stop at a formula's value, or at a cell's, moves as the sheet changes, which a stop that holds a number can't.
+    test('a scale with a stop at a formula, a reference, a percent off the scale or a number past any float is counted and left out', () => {
+        const lost: CountedWarningCode[] = [];
+        const scale = (priority: number, cfvo: string) =>
+            `<cfRule type="colorScale" priority="${priority}"><colorScale><cfvo type="min"/>${cfvo}<color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule>`;
+        const { conditionalFormat } = read(
+            cf(
+                'A1:A3',
+                scale(1, '<cfvo type="formula" val="MAX($A:$A)"/>'),
+                scale(2, '<cfvo type="num" val="$B$1"/>'),
+                scale(3, '<cfvo type="percent" val="120"/>'),
+                scale(4, '<cfvo type="percentile"/>'),
+                scale(5, '<cfvo type="num" val="1E999"/>'),
+                scale(6, '<cfvo type="max"/>'),
+            ),
+            { lost: (code) => lost.push(code) },
+        );
+        expect(ruleList(conditionalFormat)).toHaveLength(1);
+        expect(lost).toEqual(Array(5).fill('conditional-formats-dropped'));
+    });
+
+    test('a highlight that stops the rules after it keeps its stop', () => {
+        const { conditionalFormat } = read(
+            cf(
+                'A1:A3',
+                '<cfRule type="cellIs" dxfId="0" priority="1" stopIfTrue="1" operator="equal"><formula>1</formula></cfRule>',
+                '<cfRule type="expression" dxfId="1" priority="2" stopIfTrue="true"><formula>A1&gt;2</formula></cfRule>',
+                '<cfRule type="cellIs" dxfId="1" priority="3" stopIfTrue="0" operator="equal"><formula>3</formula></cfRule>',
+            ),
+        );
+        expect(ruleList(conditionalFormat).map((rule) => rule.type === 'default' && rule.stop)).toEqual([
+            undefined,
+            1,
+            1,
         ]);
     });
 
@@ -336,7 +426,7 @@ describe('a conditional format', () => {
             {
                 type: 'default',
                 ranges: [[0, 0, 2, 0]],
-                format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
+                look: { fc: '#9C0006', bg: '#FFC7CE' },
                 conditionName: 'equal',
                 conditionValue: ['1'],
             },
@@ -389,21 +479,21 @@ describe('a conditional format', () => {
             {
                 type: 'default',
                 ranges,
-                format: { textColor: null, cellColor: null },
+                look: {},
                 conditionName: 'formula',
                 conditionValue: ['=[Other]!R1C1>RC'],
             },
             {
                 type: 'default',
                 ranges,
-                format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
+                look: { fc: '#9C0006', bg: '#FFC7CE' },
                 conditionName: 'greaterThan',
                 conditionValue: ['3'],
             },
             {
                 type: 'default',
                 ranges: [[0, 0, 4, 0]],
-                format: { textColor: '#9C0006', cellColor: '#FFC7CE' },
+                look: { fc: '#9C0006', bg: '#FFC7CE' },
                 conditionName: 'lessThan',
                 conditionValue: ['0'],
             },
@@ -482,25 +572,31 @@ describe('a data validation', () => {
     const list = (sqref: string, formula: string, attributes = '') =>
         `<dataValidation type="list" allowBlank="1" sqref="${sqref}"${attributes}><formula1>${formula}</formula1></dataValidation>`;
 
-    test('a literal list is a dropdown on every cell of its ranges', () => {
+    const options = (...texts: string[]): DataValidationRule => ({
+        type: 'list',
+        options: texts.map((text) => ({ text })),
+    });
+    const source = (sheet: string, rect: Rect): DataValidationRule => ({ type: 'list', source: { sheet, rect } });
+
+    test('a literal list is a list of its options on every cell of its ranges', () => {
         const { rules } = readByCell(dv(list('B2:B3 D1', '"Red,Green,Blue"')));
-        const expected = {
-            type: 'dropdown',
-            type2: '',
-            value1: 'Red,Green,Blue',
-            value2: '',
-            prohibitInput: false,
-            hintShow: false,
-            hintValue: '',
-        };
+        const expected = options('Red', 'Green', 'Blue');
         expect(rules).toEqual({ '1_1': expected, '2_1': expected, '0_3': expected });
     });
 
-    test('a list over a range keeps the reference; a defined name, an empty list or a custom rule is dropped', () => {
+    test('a literal splits on its commas, each option as written, the empty and repeated ones left out', () => {
+        const { rules } = readByCell(dv(list('A1', '"Red, Blue,,Red, Blue ,"')));
+        expect(rules).toEqual({ '0_0': options('Red', ' Blue', ' Blue ') });
+    });
+
+    // A source names its sheet by id, its own when the file names none, so a rename or a paste keeps its cells.
+    test('a list over a range reads it by sheet; a defined name, an empty list or a custom rule is dropped', () => {
         const { rules } = readByCell(
             dv(
                 list('A1', "'Other Sheet'!$B$1:$B$5"),
                 list('A2', '=$C$1:$C$3'),
+                list('A9', 'lists!A:A'),
+                list('A10', '$E$4:$D$2'),
                 list('A3', 'MyNamedRange'),
                 // A name shaped like a cell past Excel's last column.
                 list('A8', 'UkRegion2'),
@@ -510,9 +606,17 @@ describe('a data validation', () => {
                 '<dataValidation type="constructor" sqref="A7"><formula1>1</formula1></dataValidation>',
             ),
         );
-        expect(Object.keys(rules)).toEqual(['0_0', '1_0']);
-        expect(rules?.['0_0'].value1).toBe("'Other Sheet'!$B$1:$B$5");
-        expect(rules?.['1_0'].value1).toBe('$C$1:$C$3');
+        expect(rules).toEqual({
+            '0_0': source('sheet-1', [0, 1, 4, 1]),
+            '1_0': source('sheet-0', [0, 2, 2, 2]),
+            '8_0': source('sheet-2', [0, 0, REFERENCE_ROW_COUNT - 1, 0]),
+            '9_0': source('sheet-0', [1, 3, 3, 4]),
+        });
+    });
+
+    test("a list over a sheet the workbook doesn't have keeps its rule, its source none", () => {
+        const { rules } = readByCell(dv(list('A1', "'Gone'!$A$1:$A$3", ' showInputMessage="1" prompt="Pick"')));
+        expect(rules).toEqual({ '0_0': { type: 'list', source: null, help: 'Pick' } });
     });
 
     // The reader hands each sheet its names' inliner; a name left as written is still no list.
@@ -526,9 +630,10 @@ describe('a data validation', () => {
             )}`,
             { inline: (formula) => formula.replace(/[A-Z][a-z]+$/, (name) => names[name] ?? name) },
         );
-        expect(Object.keys(rules)).toEqual(['0_0', '2_0']);
-        expect(rules?.['0_0'].value1).toBe('Lists!$A$1:$A$3');
-        expect(rules?.['2_0'].value1).toBe('10');
+        expect(rules).toEqual({
+            '0_0': source('sheet-2', [0, 0, 2, 0]),
+            '2_0': { type: 'number', kind: 'whole', condition: 'lessThan', values: [10] },
+        });
         expect(ruleList(conditionalFormat).map(typedOf)).toEqual(['=A1>10']);
     });
 
@@ -547,28 +652,72 @@ describe('a data validation', () => {
         expect(lost).toEqual(Array(3).fill('validations-dropped'));
     });
 
-    test('numbers, lengths and dates map onto the engine types and operators', () => {
+    test("numbers, lengths and dates keep Excel's comparison, a date as its day's serial", () => {
         const { rules } = readByCell(
             dv(
                 '<dataValidation type="whole" sqref="A1"><formula1>1</formula1><formula2>10.7</formula2></dataValidation>',
                 '<dataValidation type="decimal" operator="greaterThan" sqref="A2"><formula1>2.5</formula1></dataValidation>',
                 '<dataValidation type="textLength" operator="lessThanOrEqual" sqref="A3"><formula1>5</formula1></dataValidation>',
                 '<dataValidation type="date" operator="between" sqref="A4"><formula1>45292</formula1><formula2>45657</formula2></dataValidation>',
-                '<dataValidation type="date" operator="greaterThan" sqref="A5"><formula1>45458</formula1></dataValidation>',
+                '<dataValidation type="date" operator="greaterThan" sqref="A5"><formula1>45458.75</formula1></dataValidation>',
                 '<dataValidation type="whole" operator="greaterThan" sqref="A6"><formula1>$B$1</formula1></dataValidation>',
                 '<dataValidation type="whole" sqref="A7"><formula1>1</formula1></dataValidation>',
                 '<dataValidation type="whole" operator="sideways" sqref="A8"><formula1>1</formula1></dataValidation>',
+                '<dataValidation type="decimal" sqref="A9"><formula1>1E-7</formula1><formula2>-.5</formula2></dataValidation>',
+                '<dataValidation type="whole" operator="notEqual" sqref="A10"><formula1>1E+3</formula1></dataValidation>',
             ),
         );
-        expect(rules).toMatchObject({
-            '0_0': { type: 'number_integer', type2: 'between', value1: '1', value2: '10' },
-            // Excel's decimal takes any number, as the engine's number does; its number_decimal refuses an integer.
-            '1_0': { type: 'number', type2: 'moreThanThe', value1: '2.5', value2: '' },
-            '2_0': { type: 'text_length', type2: 'lessThanOrEqualTo', value1: '5' },
-            '3_0': { type: 'date', type2: 'between', value1: '2024-01-01', value2: '2024-12-31' },
-            '4_0': { type: 'date', type2: 'laterThan', value1: '2024-06-15', value2: '' },
+        expect(rules).toEqual({
+            '0_0': { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
+            // Excel's decimal takes any number, as a number rule without a kind does.
+            '1_0': { type: 'number', condition: 'greaterThan', values: [2.5] },
+            '2_0': { type: 'length', condition: 'lessThanOrEqual', values: [5] },
+            '3_0': { type: 'date', condition: 'between', values: [45292, 45657] },
+            '4_0': { type: 'date', condition: 'greaterThan', values: [45458] },
+            '8_0': { type: 'number', condition: 'between', values: [1e-7, -0.5] },
+            '9_0': { type: 'number', kind: 'whole', condition: 'notEqual', values: [1000] },
         });
-        expect(Object.keys(rules)).toHaveLength(5);
+    });
+
+    test.each([
+        ['whole', '100-B2'],
+        ['decimal', '5%'],
+        ['textLength', '5+LEN(B1)'],
+        ['date', '45292+D1'],
+        ['date', '45292-1'],
+    ])('a %s limit the file calculates, such as %s, loses its rule and is counted', (type, formula) => {
+        const bounds = (first: string, second: string) =>
+            `<dataValidation type="${type}" sqref="A1"><formula1>${first}</formula1><formula2>${second}</formula2></dataValidation>`;
+        const lost: CountedWarningCode[] = [];
+        const { rules } = readByCell(dv(bounds(formula, '50000'), bounds('1', formula)), {
+            lost: (code) => lost.push(code),
+        });
+        expect(rules).toEqual({});
+        expect(lost).toEqual(['validations-dropped', 'validations-dropped']);
+    });
+
+    // Excel holds none of these, but a file can, and a book that holds one would not open.
+    test.each([
+        [
+            'a date before 1900',
+            '<dataValidation type="date" operator="greaterThan" sqref="A1"><formula1>-5</formula1></dataValidation>',
+        ],
+        [
+            'a negative length',
+            '<dataValidation type="textLength" operator="lessThan" sqref="A1"><formula1>-1</formula1></dataValidation>',
+        ],
+        [
+            'a list of too many options',
+            list('A1', `"${Array.from({ length: MAX_LIST_OPTIONS + 1 }, (_, i) => i).join(',')}"`),
+        ],
+        [
+            'a prompt past the help a rule holds',
+            list('A1', '"a"', ` showInputMessage="1" prompt="${'p'.repeat(MAX_HELP_TEXT + 1)}"`),
+        ],
+    ])('%s loses its rule and is counted', (_, validation) => {
+        const lost: CountedWarningCode[] = [];
+        expect(readByCell(dv(validation), { lost: (code) => lost.push(code) }).rules).toEqual({});
+        expect(lost).toEqual(['validations-dropped']);
     });
 
     test("a 1904 workbook's date serial counts from 1904", () => {
@@ -578,10 +727,10 @@ describe('a data validation', () => {
             ),
             { date1904: true },
         );
-        expect(rules?.['0_0']).toMatchObject({ type2: 'earlierThan', value1: '2024-01-01' });
+        expect(rules?.['0_0']).toEqual({ type: 'date', condition: 'lessThan', values: [45292] });
     });
 
-    test('a prompt shows when asked to, and an error stops the value unless it only warns', () => {
+    test('a prompt is help when it shows, and an error rejects the value unless it only warns', () => {
         const { rules } = readByCell(
             dv(
                 list('A1', '"Yes,No"', ' showInputMessage="1" promptTitle="Pick" prompt="Choose Yes or No"'),
@@ -591,12 +740,13 @@ describe('a data validation', () => {
                 list('A5', '"Yes,No"', ' prompt="Hidden"'),
             ),
         );
-        expect(rules).toMatchObject({
-            '0_0': { hintShow: true, hintValue: 'Choose Yes or No', prohibitInput: false },
-            '1_0': { hintShow: false, hintValue: '', prohibitInput: true },
-            '2_0': { prohibitInput: false },
-            '3_0': { hintShow: false, hintValue: '' },
-            '4_0': { hintShow: false, hintValue: '' },
+        const yesNo = options('Yes', 'No');
+        expect(rules).toEqual({
+            '0_0': { ...yesNo, help: 'Choose Yes or No' },
+            '1_0': { ...yesNo, reject: 1 },
+            '2_0': yesNo,
+            '3_0': yesNo,
+            '4_0': yesNo,
         });
     });
 
@@ -631,27 +781,29 @@ describe('a data validation', () => {
                     `<x14:dataValidations count="2"><x14:dataValidation type="list" allowBlank="1" showInputMessage="1" prompt="From lists"><x14:formula1><xm:f>lists!$A$2:$A$22</xm:f></x14:formula1><xm:sqref>E2:E3 A1</xm:sqref></x14:dataValidation><x14:dataValidation type="whole"><x14:formula1><xm:f>1</xm:f></x14:formula1><x14:formula2><xm:f>9</xm:f></x14:formula2><xm:sqref>F1</xm:sqref></x14:dataValidation></x14:dataValidations>`,
                 ),
         );
-        const fromLists = { type: 'dropdown', value1: 'lists!$A$2:$A$22', hintShow: true, hintValue: 'From lists' };
-        expect(rules).toMatchObject({
+        const fromLists = { ...source('sheet-2', [1, 0, 21, 0]), help: 'From lists' };
+        expect(rules).toEqual({
             '0_0': fromLists,
             '1_4': fromLists,
             '2_4': fromLists,
-            '0_5': { type: 'number_integer', type2: 'between', value1: '1', value2: '9' },
+            '0_5': { type: 'number', kind: 'whole', condition: 'between', values: [1, 9] },
         });
-        expect(Object.keys(rules)).toHaveLength(4);
     });
 
-    test('each range is charged one cell and the rule its text, before the rule is built', () => {
+    test('each range is charged one cell and the rule its options and help, before the rule is built', () => {
         const { charged } = read(
             dv(
                 list('A1:B2 Z9000 C1', '"Yes,No"', ' showInputMessage="1" prompt="Pick"'),
                 '<dataValidation type="custom" sqref="A1:XFD1048576"><formula1>1</formula1></dataValidation>',
+                '<dataValidation type="decimal" sqref="D1"><formula1>1</formula1><formula2>10.5</formula2></dataValidation>',
             ),
         );
         expect(charged).toEqual([
-            { cells: 0, text: 10 },
+            { cells: 0, text: 9 },
             { cells: 1, text: 0 },
             { cells: 1, text: 0 },
+            { cells: 1, text: 0 },
+            { cells: 0, text: 5 },
             { cells: 1, text: 0 },
         ]);
         const refusal = new Error('over budget');
@@ -677,7 +829,7 @@ describe('a data validation', () => {
             lost: (code) => lost.push(code),
         });
         expect(lost).toEqual(['validations-dropped']);
-        expect(Object.values(validation ?? {}).map(({ rule }) => rule.value1)).toEqual(['y']);
+        expect(Object.values(validation ?? {}).map(({ rule }) => rule)).toEqual([options('y')]);
     });
 
     test('the validations past the rules a sheet may hold are counted and left out', () => {
@@ -715,6 +867,7 @@ test('a sheet without rules has none', () => {
             charge: () => {},
             chargeElements: () => {},
             lost: () => {},
+            findSheet,
             formula: (formula) => formula,
             key: () => undefined,
             dates: new Set(),

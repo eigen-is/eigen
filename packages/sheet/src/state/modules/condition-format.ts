@@ -1,116 +1,17 @@
 // Conditional formats in the editor: the styles the rules give the cells of a rectangle, which a paint asks for over
-// what it paints, the check of the rule the dialog builds for the selection, and the color-scale and data-bar presets.
-// A formula rule is computed in the book's worker, so a paint styles by the answers held so far. The evaluation of the
-// other rules lives in the engine, which the server export shares.
+// what it paints, and the counts behind them, kept until a cell they read changes. A formula rule is computed in the
+// book's worker, so a paint styles by the answers held so far. The canvas also passes the rule an editor still holds, so
+// the grid shows it before it is stored. The evaluation of the other rules lives in the engine, which the server export
+// shares.
 
-import { eigenColor } from '@workspace/lib/constants/colors';
-import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
+import { compareRules } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
-import { intersect } from '@workspace/lib/sheets/rect';
+import { intersect, meets } from '@workspace/lib/sheets/rect';
+import type { Sheet } from '../../engine/book/handle';
 import type { CellFormatStyle, ComputeMap, RangeStyler } from '../../engine/conditional-format';
 import { rangeStylers, styleRange } from '../../engine/conditional-format';
-import { isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
-import type { ConditionRulesProps } from '../types';
 import type { Changed } from '../view';
-import { getRangeByTxt } from './cell';
-
-// The rules the conditional formatting dialog makes. The others, such as a formula rule, come from a file or from a
-// value that reads a cell.
-export type ConditionRuleType = Exclude<
-    ConditionalFormatConditionName,
-    'greaterThanOrEqual' | 'lessThanOrEqual' | 'notEqual' | 'notBetween' | 'formula'
->;
-
-const SINGLE_CELL = 'Enter a single cell, such as =A1';
-const NUMBER_OR_CELL = 'Enter a number, or a cell such as =A1';
-const VALUE_OR_CELL = 'Enter a value, or a cell such as =A1';
-
-// The color scales and data bars the Format menu offers, by its preset keys, in the Eigen colors closest to Excel's
-// presets. A scale's stops run from the highest value to the lowest, and a rule keeps the colors it was made with.
-const RED = eigenColor('red', 400);
-const YELLOW = eigenColor('yellow', 200);
-const GREEN = eigenColor('emerald', 400);
-const BLUE = eigenColor('blue', 400);
-const WHITE = '#ffffff';
-
-export const CF_PRESETS: Record<string, string[]> = {
-    colorGradation_1: [RED, YELLOW, GREEN],
-    colorGradation_2: [GREEN, YELLOW, RED],
-    colorGradation_3: [RED, WHITE, GREEN],
-    colorGradation_4: [GREEN, WHITE, RED],
-    colorGradation_5: [RED, WHITE, BLUE],
-    colorGradation_6: [BLUE, WHITE, RED],
-    colorGradation_7: [RED, WHITE],
-    colorGradation_8: [WHITE, RED],
-    colorGradation_9: [WHITE, GREEN],
-    colorGradation_10: [GREEN, WHITE],
-    colorGradation_11: [YELLOW, GREEN],
-    colorGradation_12: [GREEN, YELLOW],
-    // A data bar has one color. A negative value's bar is always red.
-    solidColorDataBar_1: [BLUE],
-    solidColorDataBar_2: [GREEN],
-    solidColorDataBar_3: [RED],
-    solidColorDataBar_4: [eigenColor('amber', 400)],
-    solidColorDataBar_5: [eigenColor('blue', 300)],
-    solidColorDataBar_6: [eigenColor('violet', 400)],
-};
-
-// Why the dialog's rule can't be saved, or undefined when it can. The dialog shows the reason under its fields and
-// stays open, so the check runs before the rule is written.
-export function conditionRuleError(ctx: Context, rules: ConditionRulesProps): string | undefined {
-    switch (rules.rulesType) {
-        case 'greaterThan':
-        case 'lessThan':
-            return typedValueError(ctx, [rules.rulesValue], isRealNum, NUMBER_OR_CELL);
-        // These also compare text, so only an empty value is refused.
-        case 'equal':
-        case 'textContains':
-            return typedValueError(ctx, [rules.rulesValue], (v) => v !== '', VALUE_OR_CELL);
-        case 'between':
-            return typedValueError(
-                ctx,
-                [rules.betweenValue.value1, rules.betweenValue.value2],
-                isRealNum,
-                NUMBER_OR_CELL,
-            );
-        case 'occurrenceDate':
-            return rules.dateValue ? undefined : 'Select a date';
-        case 'top10':
-        case 'top10_percent':
-        case 'last10':
-        case 'last10_percent': {
-            const n = parseInt(rules.projectValue, 10);
-            return n.toString() !== rules.projectValue || n < 1 || n > 1000
-                ? 'Enter a whole number from 1 to 1000'
-                : undefined;
-        }
-        default:
-            return undefined;
-    }
-}
-
-// As in Excel and Google Sheets, a value that starts with = names one cell, such as =A1 or =Data!A1. Any other value,
-// FY2024 included, is the value itself, and `accepts` decides whether the rule takes it.
-function typedValueError(
-    ctx: Context,
-    typed: string[],
-    accepts: (value: string) => boolean,
-    refusal: string,
-): string | undefined {
-    for (const value of typed) {
-        if (!value.startsWith('=')) {
-            if (!accepts(value)) return refusal;
-            continue;
-        }
-        const ranges = getRangeByTxt(ctx, value.slice(1));
-        const [range] = ranges;
-        if (ranges.length !== 1 || !range || range.row[0] !== range.row[1] || range.column[0] !== range.column[1]) {
-            return SINGLE_CELL;
-        }
-    }
-    return undefined;
-}
 
 // What each rule counted over its ranges, such as the largest number, kept by its record, which stays the same object
 // from version to version while nobody changes the rule.
@@ -121,17 +22,21 @@ export type RuleRead = { late: boolean };
 
 // The styles the current sheet's rules give the cells of `rects`, the rules applied first to last. A formula rule
 // styles a cell by what the worker last answered there, and asks the worker for the cells it has no answer for.
-export function conditionalStyles(ctx: Context, rects: readonly Rect[], read?: RuleRead): ComputeMap {
+export function conditionalStyles(
+    ctx: Context,
+    rects: readonly Rect[],
+    read?: RuleRead,
+    draft?: Context['draftRule'],
+): ComputeMap {
     const map: ComputeMap = {};
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return map;
     for (const rect of rects) {
-        for (const { rule, ranges } of sheet.rulesIn('conditionalFormat', rect)) {
+        for (const { rule, ranges } of rulesOver(sheet, rect, draft)) {
             const stylers = counts.get(rule) ?? rangeStylers(sheet, rule);
             counts.set(rule, stylers);
             for (const range of ranges) {
-                const at = rule.ranges.indexOf(range);
-                const styler = stylers[at];
+                const styler = stylers[rule.ranges.indexOf(range)];
                 const part = intersect(range, rect);
                 if (!styler || !part) continue;
                 if (!styler.everyCell) {
@@ -143,14 +48,8 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], read?: R
                 styler.style(sheet, part[0], part[1], null, (key) => {
                     formula = key;
                 });
-                for (const { bytes, top, left, width, cells } of ctx.rules.blocks(
-                    sheet.id,
-                    rule,
-                    at,
-                    part,
-                    formula,
-                    read,
-                )) {
+                const blocks = ctx.rules.blocks(sheet.id, range, part, formula, read);
+                for (const { bytes, top, left, width, cells } of blocks) {
                     styleRange(map, sheet, styler, cells, (_key, r, c) => bytes[(r - top) * width + c - left] !== 0);
                 }
             }
@@ -159,18 +58,33 @@ export function conditionalStyles(ctx: Context, rects: readonly Rect[], read?: R
     return map;
 }
 
+// The rules with a range in the rectangle, first to last, with a draft of the sheet's in place of the rule it edits.
+function rulesOver(sheet: Sheet, rect: Rect, draft: Context['draftRule']) {
+    const stored = sheet.rulesIn('conditionalFormat', rect);
+    if (draft?.sheetId !== sheet.id) return stored;
+    const { id, rule } = draft;
+    const ranges = rule.ranges.filter((range) => meets(range, rect));
+    const others = stored.filter((each) => each.id !== id);
+    if (ranges.length === 0) return others;
+    return [...others, { id, rule, ranges }].sort((a, b) => compareRules(a.rule.order, a.id, b.rule.order, b.id));
+}
+
 // A version drops the counts of the rules over the cells it changed, and tells the answers of the formula rules.
 export function forgetRules(ctx: Context, changed: Changed): void {
     ctx.rules.forget(changed);
-    const { book } = ctx;
+    const { book, draftRule } = ctx;
     if (changed === 'all') {
         for (const sheet of book.sheets()) {
             for (const rule of sheet.records('conditionalFormat').values()) counts.delete(rule);
         }
+        if (draftRule) counts.delete(draftRule.rule);
         return;
     }
     for (const [id, rect] of changed) {
         for (const { rule } of book.sheet(id)?.rulesIn('conditionalFormat', rect) ?? []) counts.delete(rule);
+        if (draftRule?.sheetId === id && draftRule.rule.ranges.some((range) => meets(range, rect))) {
+            counts.delete(draftRule.rule);
+        }
     }
 }
 

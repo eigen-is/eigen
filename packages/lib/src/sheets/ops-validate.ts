@@ -14,7 +14,9 @@ import { CORNERS, SERIES_FILL_STYLES, STROKE_STYLES } from '../vector/types';
 import { BORDER_STYLES } from './borders';
 import {
     MAX_BATCH_JSON,
+    MAX_HELP_TEXT,
     MAX_ID_LENGTH,
+    MAX_LIST_OPTIONS,
     MAX_ORDER_KEY,
     MAX_RECORDS_PER_TYPE,
     MAX_RUNS_PER_CELL,
@@ -24,26 +26,25 @@ import {
 } from './limits';
 import type {
     Batch,
-    CellAttrs,
     CellContent,
+    CellFormatOp,
     CellRecord,
     ChartRecord,
     ConditionalFormatRecord,
     DefaultRuleRecord,
-    FormatOp,
     ImageRecord,
     InputContent,
     InputOp,
     LineAttrs,
+    LineFormatOp,
     LinesOp,
     MoveOp,
     Op,
     RecordOp,
     Records,
-    Rect,
+    RecordType,
     ReorderOp,
     Run,
-    RunStyle,
     SheetContent,
     SheetFields,
     SheetOp,
@@ -52,8 +53,21 @@ import { keepsRecord } from './ops';
 import { MAX_RULE_RANGES } from './range-rules';
 import { disjoint } from './rect';
 import { isSheetName } from './sheet-name';
-import type { BorderSide, CellLink, ConditionalFormatConditionName, DataValidationRule } from './types';
-import { isCellLinkType } from './types';
+import type {
+    BorderSide,
+    CellAttrs,
+    CellLink,
+    CellLinkType,
+    ConditionalFormatConditionName,
+    DataValidationRule,
+    ListOption,
+    Rect,
+    RuleLook,
+    RunStyle,
+    ScaleStop,
+    SheetRef,
+} from './types';
+import { isValueCondition, VALUE_COUNT } from './types';
 
 type Check = (value: unknown) => boolean;
 // The fields of a type, each with its check and whether the type requires it, so a field the table misses or a wrong
@@ -107,6 +121,16 @@ export function isGeneration(value: unknown): value is number {
 
 export function isNow(value: unknown): value is number {
     return isFiniteNumber(value) && value >= 0 && value < LAST_SERIAL + 1;
+}
+
+// A record of a type made whole, as a make sets it and a snapshot holds it.
+export function isWholeRecord(type: Exclude<RecordType, 'sheet'>, value: unknown): boolean {
+    return RECORD_KINDS[type].whole(value);
+}
+
+// A cell's link, as a cell holds it and a format sets it.
+export function isCellLink(value: unknown): boolean {
+    return isOfType(value, LINKS);
 }
 
 // The name of a file in the sheet's media folder an image record refers to, never a path.
@@ -419,10 +443,59 @@ function isKeyList<T>(value: unknown, { checks }: Table<T>): boolean {
     return Array.isArray(value) && value.every((key) => typeof key === 'string' && checks.has(key));
 }
 
+// A value of the table its `type` names.
+function isOfType(value: unknown, tables: { readonly [type: string]: Table<unknown> }): boolean {
+    if (!isRecord(value)) return false;
+    const type = value['type'];
+    return typeof type === 'string' && Object.hasOwn(tables, type) && isOf(value, tables[type]);
+}
+
 function isConditionalFormat(value: unknown): boolean {
     if (isOf(value, DATA_BAR) || isOf(value, COLOR_GRADATION)) return true;
     if (!isOf(value, DEFAULT_RULE)) return false;
     return value.conditionName !== 'formula' || isStoredKey(value.conditionValue[0]);
+}
+
+// A list's cells hold its picks joined by commas, so the options of a list that takes several hold none.
+function isValidationRule(value: unknown): boolean {
+    if (!isRecord(value)) return false;
+    switch (value['type']) {
+        case 'list':
+            if ('source' in value) return isOf(value, SOURCE_LIST);
+            return isOf(value, OPTION_LIST) && (value.several === undefined || value.options.every(hasNoComma));
+        case 'number':
+            if (!isOf(value, NUMBER_RULE)) return false;
+            break;
+        case 'length':
+            if (!isOf(value, LENGTH_RULE)) return false;
+            break;
+        case 'date':
+            if (!isOf(value, DATE_RULE)) return false;
+            break;
+        default:
+            return isOfType(value, { text: TEXT_RULE, tickBox: TICK_BOX });
+    }
+    return value.values.length === VALUE_COUNT[value.condition];
+}
+
+function hasNoComma({ text }: ListOption): boolean {
+    return !text.includes(',');
+}
+
+// A list's options: at least one and at most MAX_LIST_OPTIONS, none twice.
+function isOptions(value: unknown): boolean {
+    if (!Array.isArray(value) || value.length === 0 || value.length > MAX_LIST_OPTIONS) return false;
+    const texts = new Set<string>();
+    for (const option of value) {
+        if (!isOf(option, OPTION)) return false;
+        texts.add(option.text);
+    }
+    return texts.size === value.length;
+}
+
+// A rule's values, one or two, each passing `check`; its condition says how many.
+function isValues(check: Check): Check {
+    return (value) => Array.isArray(value) && (value.length === 1 || value.length === 2) && value.every(check);
 }
 
 // A JSON object key `__proto__` reaches no own property when a reader writes it back into an object.
@@ -543,7 +616,14 @@ const LOOK_FIELDS: Fields<CellAttrs> = {
     bdd: [isBorderSide, false],
 };
 const LOOK = table(LOOK_FIELDS);
-const LINK = table<CellLink>({ type: [isCellLinkType, true], address: [isLongText, true] });
+const SHEET_REF = table<SheetRef>({ sheet: [isSheetId, true], rect: [isRect, true] });
+const isSheetRef: Check = (value) => isOf(value, SHEET_REF);
+type LinkOf<T extends CellLinkType> = Extract<CellLink, { type: T }>;
+const LINKS: { readonly [T in CellLinkType]: Table<LinkOf<T>> } = {
+    webpage: table<LinkOf<'webpage'>>({ type: [isOneOf(['webpage']), true], address: [isLongText, true] }),
+    sheet: table<LinkOf<'sheet'>>({ type: [isOneOf(['sheet']), true], sheet: [isSheetId, true] }),
+    range: table<LinkOf<'range'>>({ type: [isOneOf(['range']), true], ref: [isSheetRef, true] }),
+};
 const LINE = table<LineAttrs>({ size: [isSize, false], custom: [isOne, false], hidden: [isOne, false] });
 
 const CONTENT_FIELDS: Fields<CellContent> = {
@@ -551,7 +631,7 @@ const CONTENT_FIELDS: Fields<CellContent> = {
     e: [isOne, false],
     f: [isStoredKey, false],
     s: [isRichText, false],
-    link: [(value) => isOf(value, LINK), false],
+    link: [isCellLink, false],
     qp: [isOne, false],
 };
 const INPUT_CONTENT_FIELDS: Fields<InputContent> = {
@@ -561,12 +641,10 @@ const INPUT_CONTENT_FIELDS: Fields<InputContent> = {
 const INPUT_CONTENT = table(INPUT_CONTENT_FIELDS);
 const CELL_RECORD = table<CellRecord>({ ...INPUT_CONTENT_FIELDS, spill: [isOne, false] });
 
-type CellFormatOp = Extract<FormatOp, { ranges: unknown }>;
-type LineFormatOp = Extract<FormatOp, { lines: unknown }>;
 // A record op before its `set` is read by its type and `whole`.
 type RecordOpShape = Omit<RecordOp, 'set'> & { set?: Record<string, unknown> };
 
-const FORMAT = table<NonNullable<CellFormatOp['set']>>({ ...LOOK_FIELDS, link: [(value) => isOf(value, LINK), false] });
+const FORMAT = table<NonNullable<CellFormatOp['set']>>({ ...LOOK_FIELDS, link: [isCellLink, false] });
 const BATCH = table<Batch>({
     g: [isGeneration, true],
     now: [isNow, true],
@@ -694,39 +772,104 @@ const CONDITION_NAMES: Record<ConditionalFormatConditionName, true> = {
     belowAverage: true,
     formula: true,
 };
+const isPercent: Check = (value) => isFiniteNumber(value) && value >= 0 && value <= 100;
+const STOP_PLACES: readonly Table<unknown>[] = [
+    table<{ number: number }>({ number: [isFiniteNumber, true] }),
+    table<{ percent: number }>({ percent: [isPercent, true] }),
+    table<{ percentile: number }>({ percentile: [isPercent, true] }),
+];
+const SCALE_STOP = table<ScaleStop>({
+    color: [isColor, true],
+    at: [(value) => value === 'min' || value === 'max' || STOP_PLACES.some((place) => isOf(value, place)), true],
+});
 const DATA_BAR = table<Extract<ConditionalFormatRecord, { type: 'dataBar' }>>({
     ranges: [isRuleRanges, true],
     order: [isOrderKey, true],
     type: [(value) => value === 'dataBar', true],
-    format: [(value) => isListOf(value, isShort), true],
+    color: [isColor, true],
 });
 const COLOR_GRADATION = table<Extract<ConditionalFormatRecord, { type: 'colorGradation' }>>({
     ranges: [isRuleRanges, true],
     order: [isOrderKey, true],
     type: [(value) => value === 'colorGradation', true],
-    format: [(value) => isListOf(value, isColor), true],
+    stops: [
+        (value) =>
+            Array.isArray(value) &&
+            (value.length === 2 || value.length === 3) &&
+            value.every((stop) => isOf(stop, SCALE_STOP)),
+        true,
+    ],
 });
-const COLORS = table<DefaultRuleRecord['format']>({
-    textColor: [(value) => value === null || isShort(value), false],
-    cellColor: [(value) => value === null || isShort(value), false],
+const RULE_LOOK = table<RuleLook>({
+    fc: [isColor, false],
+    bg: [isColor, false],
+    bl: [isOne, false],
+    it: [isOne, false],
+    un: [isOne, false],
+    cl: [isOne, false],
 });
 const DEFAULT_RULE = table<DefaultRuleRecord>({
     ranges: [isRuleRanges, true],
     order: [isOrderKey, true],
     type: [(value) => value === 'default', true],
-    format: [(value) => isOf(value, COLORS), true],
+    look: [(value) => isOf(value, RULE_LOOK), true],
+    stop: [isOne, false],
     conditionName: [(value) => typeof value === 'string' && Object.hasOwn(CONDITION_NAMES, value), true],
     conditionValue: [(value) => isListOf(value, (item) => isFiniteNumber(item) || isLongText(item)), true],
 });
 
-const RULE = table<DataValidationRule>({
-    type: [isShort, true],
-    type2: [isShort, true],
-    value1: [isLongText, true],
-    value2: [isLongText, true],
-    hintShow: [isBoolean, false],
-    hintValue: [isLongText, false],
-    prohibitInput: [isBoolean, false],
+type RuleOf<T extends DataValidationRule['type']> = Extract<DataValidationRule, { type: T }>;
+const NOTE: Fields<Pick<DataValidationRule, 'help' | 'reject'>> = {
+    help: [(value) => typeof value === 'string' && value.length <= MAX_HELP_TEXT, false],
+    reject: [isOne, false],
+};
+const OPTION = table<ListOption>({
+    text: [(value) => isShort(value) && value.length > 0, true],
+    color: [isColor, false],
+});
+const OPTION_LIST = table<Extract<RuleOf<'list'>, { options: unknown }>>({
+    ...NOTE,
+    type: [isOneOf(['list']), true],
+    options: [isOptions, true],
+    several: [isOne, false],
+});
+const SOURCE_LIST = table<Extract<RuleOf<'list'>, { source: unknown }>>({
+    ...NOTE,
+    type: [isOneOf(['list']), true],
+    source: [(value) => value === null || isSheetRef(value), true],
+    several: [isOne, false],
+});
+const NUMBER_RULE = table<RuleOf<'number'>>({
+    ...NOTE,
+    type: [isOneOf(['number']), true],
+    kind: [isOneOf(['whole']), false],
+    condition: [isValueCondition, true],
+    values: [isValues(isFiniteNumber), true],
+});
+const LENGTH_RULE = table<RuleOf<'length'>>({
+    ...NOTE,
+    type: [isOneOf(['length']), true],
+    condition: [isValueCondition, true],
+    values: [isValues((value) => isCount(value, Number.MAX_SAFE_INTEGER)), true],
+});
+// A date is a whole day's serial.
+const DATE_RULE = table<RuleOf<'date'>>({
+    ...NOTE,
+    type: [isOneOf(['date']), true],
+    condition: [isValueCondition, true],
+    values: [isValues((value) => isCount(value, LAST_SERIAL)), true],
+});
+const TEXT_RULE = table<RuleOf<'text'>>({
+    ...NOTE,
+    type: [isOneOf(['text']), true],
+    match: [isOneOf(['contains', 'notContains', 'exactly']), true],
+    text: [isShort, true],
+});
+const TICK_BOX = table<RuleOf<'tickBox'>>({
+    ...NOTE,
+    type: [isOneOf(['tickBox']), true],
+    checked: [isShort, true],
+    unchecked: [isShort, true],
 });
 const CONDITION = table<NonNullable<Records['filterColumn']['condition']>>({
     name: [isShort, true],
@@ -780,7 +923,7 @@ const FIELDS: { readonly [T in Exclude<keyof Records, 'conditionalFormat' | 'cha
     validation: {
         ranges: [isRuleRanges, true],
         order: [isOrderKey, true],
-        rule: [(value) => isOf(value, RULE), true],
+        rule: [isValidationRule, true],
     },
     image: { ...FLOATING, mediaName: [isMediaName, true] },
 };

@@ -4,6 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { parseA1Range } from '@workspace/formula/text';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import { fittedRowHeight, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Op, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
@@ -21,6 +22,7 @@ import { reader, workbookOf } from '../../book';
 import { bytes } from '../../engine/book/bytes';
 import { bookContext } from '../factories/book-context';
 import { dragFill, gridElements } from '../factories/grid-dom';
+import { listRule } from '../factories/validations';
 
 installHappyDom();
 
@@ -188,15 +190,15 @@ describe('typeCell', () => {
 
     // Excel's Stop alert: input that breaks a rule set to refuse it is not written, and the notice says why.
     test("a rule that prohibits invalid input refuses it, with the rule's notice", () => {
-        const rule = (type: string, type2: string, value1: string, value2 = '') => ({
+        const rule = (refused: DataValidationRule) => ({
             ranges: [[0, 0, 9, 0] as const],
             order: 'a0',
-            rule: { type, type2, value1, value2, prohibitInput: true },
+            rule: { ...refused, reject: 1 as const },
         });
         const { ctx, apply, sheet, batches } = grid({
             id: 'S',
             cells: { A3: 7 },
-            records: { validation: { n: rule('number', 'between', '1', '10') } },
+            records: { validation: { n: rule({ type: 'number', condition: 'between', values: [1, 10] }) } },
         });
         expect(typeCell(ctx, apply, 0, 0, '50')).toBe(false);
         expect(ctx.warning).toBe('Input must be a number between 1 and 10.');
@@ -212,7 +214,7 @@ describe('typeCell', () => {
         expect(typeCell(ctx, apply, 4, 0, [{ v: '5', bl: 1 }])).toBe(true);
         expect(typeCell(ctx, apply, 5, 0, [{ v: '50', bl: 1 }])).toBe(false);
 
-        const list = grid({ id: 'S', records: { validation: { l: rule('dropdown', '', 'Red,Green') } } });
+        const list = grid({ id: 'S', records: { validation: { l: rule(listRule(['Red', 'Green'])) } } });
         expect(typeCell(list.ctx, list.apply, 0, 0, 'Purple')).toBe(false);
         expect(list.ctx.warning).toBe('Input must be an item on the specified list.');
         expect(typeCell(list.ctx, list.apply, 0, 0, 'Green')).toBe(true);
@@ -227,7 +229,7 @@ describe('typeCell', () => {
                     n: {
                         ranges: [[0, 0, 0, 0]],
                         order: 'a0',
-                        rule: { type: 'number', type2: 'between', value1: '1', value2: '10' },
+                        rule: { type: 'number', condition: 'between', values: [1, 10] },
                     },
                 },
             },
@@ -556,7 +558,7 @@ describe('fill', () => {
     };
 
     test('carries the rules of its source: a landing joins them, and leaves the rules its source is not under', () => {
-        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const rule = listRule(['a', 'b']);
         const { ctx, apply, sheet } = grid({
             id: 'S',
             records: {
@@ -577,7 +579,7 @@ describe('fill', () => {
     });
 
     test('takes the landed cells out of a rule its source is not under, met only where it lands', () => {
-        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const rule = listRule(['a', 'b']);
         const down = grid({
             id: 'S',
             cells: { A1: 1 },
@@ -1041,7 +1043,7 @@ describe('a fill that continues a series', () => {
     });
 
     test('a series keeps the looks and rules of the cells it repeats, and lands its looks as runs', () => {
-        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+        const rule = listRule(['a', 'b']);
         const { ctx, apply, sheet, batches } = grid({
             id: 'S',
             cells: { A1: 1, A2: 2, B1: { v: 'q', qp: 1 } },

@@ -1,19 +1,24 @@
 // The Data menu sorts one selected range: with no selection, or several, its Sort range submenu is disabled. Ascending
 // and Descending sort it by its first column, Custom sort opens on it, and a whole-row selection offers only the
-// columns that hold data. Create filter filters the table around the cell.
+// columns that hold data. Create filter filters the table around the cell. Data validation asks the host to open its
+// rules panel, and a host with no panel gets no such row.
 
-import { expect, test } from 'bun:test';
+import { expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { stored } from '../../document';
 
 installHappyDom();
 
-const { createElement } = await import('react');
+const { act, createElement } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } = await import(
     '@workspace/ui/components/dropdown-menu'
 );
 const { DataMenu } = await import('../../../components/MenuBar/data-menu');
+const { Workbook } = await import('../../../components/Workbook');
+type Hooks = import('../../../state').Hooks;
 type Selection = import('../../../state').Selection;
 
 const cell = (v: string) => ({ v, m: v });
@@ -91,4 +96,29 @@ test('Create filter makes a filter over the table around the cell', async () => 
             },
         ],
     ]);
+});
+
+async function openData(hooks: Hooks) {
+    const { container } = await renderInDocument(
+        createElement(Workbook, { ...stored({ id: 's1', name: 'One' }), hooks }),
+    );
+    const data = [...container.querySelectorAll('button[aria-haspopup="menu"]')].find(
+        (button) => button.textContent === 'Data',
+    );
+    await act(async () => {
+        data?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+}
+
+test('Data validation opens the rules of that kind in the host’s panel, and no dialog', async () => {
+    const onOpenRules = mock();
+    await openData({ onOpenRules });
+    await clickRow('Data validation');
+    expect(onOpenRules.mock.calls).toEqual([['validation']]);
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+});
+
+test('a host with no rules panel gets no Data validation row', async () => {
+    await openData({});
+    expect(menuRows()).toEqual(['Sort range', '—', 'Create filter', '—', 'Split text']);
 });

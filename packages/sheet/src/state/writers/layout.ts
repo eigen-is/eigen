@@ -10,7 +10,7 @@ import type { FieldsOf, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Context } from '../context';
 import { getFontSet, getMeasureText } from '../modules/fonts';
-import { normalizeSelection } from '../modules/selection';
+import { normalizeSelection, reshaped } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
 import type { Apply } from '../session';
 import { REFUSED } from '../session';
@@ -84,8 +84,10 @@ export function hideLines(ctx: Context, apply: Apply, rows: boolean): void {
     if (to === count) for (to = from; to >= 0 && out(to); to -= 1);
     const lines = rows ? 'rows' : 'columns';
     if (!apply([{ kind: 'format', sheet: sheet.id, lines, spans, set: { hidden: 1 } }]) || to < 0) return;
-    const moved = rows ? { row: [to, to], row_focus: to } : { column: [to, to], column_focus: to };
-    ctx.selections = normalizeSelection(ctx, [{ ...last, ...moved }]);
+    const moved = rows
+        ? { ...reshaped(last, [to, to], last.column), row_focus: to }
+        : { ...reshaped(last, last.row, [to, to]), column_focus: to };
+    ctx.selections = normalizeSelection(ctx, [moved]);
 }
 
 // Shows the hidden lines inside every selection on one axis.

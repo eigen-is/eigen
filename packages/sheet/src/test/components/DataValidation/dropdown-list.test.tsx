@@ -4,6 +4,7 @@
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow } from '@workspace/ui/test/menu-rows';
+import { listRule } from '../../state/factories/validations';
 
 installHappyDom();
 
@@ -13,7 +14,7 @@ const { DropdownList } = await import('../../../components/DataValidation/Dropdo
 
 const cell = (v: string) => ({ v, m: v });
 
-// B2 holds `held` under a list rule of Yes, No and Maybe, and its list is open.
+// B2 holds `held` under a list rule of Yes, "No, maybe" and Maybe, and its list is open.
 const openList = (several: boolean, held: string) =>
     renderSheetDialog(
         () => {},
@@ -32,12 +33,7 @@ const openList = (several: boolean, held: string) =>
                         v: {
                             ranges: [{ row: [0, 9], column: [1, 1] }],
                             order: 'a0',
-                            rule: {
-                                type: 'dropdown',
-                                type2: several ? 'true' : '',
-                                value1: 'Yes,No,Maybe',
-                                value2: '',
-                            },
+                            rule: listRule(['Yes', 'No, maybe', 'Maybe'], several),
                         },
                     },
                 },
@@ -50,10 +46,10 @@ const openList = (several: boolean, held: string) =>
 
 const typed = (ops: unknown[][]) => ops.map(([op]) => op);
 
-test('a pick types the item into the cell and closes the list', async () => {
+test('a pick types the item, comma and all, into the cell and closes the list', async () => {
     const list = await openList(false, 'Yes');
-    await clickRow('Maybe');
-    expect(typed(list.applied())).toEqual([{ kind: 'input', sheet: 'id_1', cells: [[1, 1, { v: 'Maybe' }]] }]);
+    await clickRow('No, maybe');
+    expect(typed(list.applied())).toEqual([{ kind: 'input', sheet: 'id_1', cells: [[1, 1, { v: 'No, maybe' }]] }]);
     expect(list.context().validationListOpen).toBe(false);
 });
 

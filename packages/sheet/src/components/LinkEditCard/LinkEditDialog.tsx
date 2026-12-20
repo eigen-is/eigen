@@ -14,23 +14,25 @@ import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import type { LinkCardProps, ViewportPoint } from '../../state';
 import {
+    badRangeError,
+    cardLink,
     changeSheet,
     computeOverlayRegions,
     freezeOf,
-    isLinkValid,
+    NO_RANGE_MESSAGE,
     normalizeSelection,
     overlayAnchorToViewport,
     overlayRegionForCell,
 } from '../../state';
 import { saveLink } from '../../state/writers/looks';
-import { CellRangeDialog, NO_RANGE_MESSAGE, PickRangeButton } from '../CellRangeDialog';
+import { CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
 const RANGE_PICKER_GAP = 5;
 
 const LINK_TYPES: { label: string; value: CellLinkType }[] = [
     { label: 'Webpages', value: 'webpage' },
-    { label: 'Cell range', value: 'cellrange' },
+    { label: 'Cell range', value: 'range' },
     { label: 'Sheet', value: 'sheet' },
 ];
 
@@ -41,11 +43,11 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
     const { context, setContext, refs } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
     const { showDialog, showNonModalDialog } = useDialog();
-    const [linkText, setLinkText] = useState(draft?.text ?? link.originText);
+    const [displayText, setDisplayText] = useState(draft?.text ?? link.originText);
     const [linkType, setLinkType] = useState(draft?.type ?? link.originType);
     const [linkAddress, setLinkAddress] = useState(draft?.address ?? link.originAddress);
     const { r, c } = link;
-    const validity = isLinkValid(linkType, linkAddress);
+    const typed = cardLink(context.book, link, linkType, linkAddress);
 
     // The position is in sheet-content coordinates, where the cell's overlay region applies the pane's scroll. The
     // picker is portaled and fixed, so it is converted here off the same pane the region would use.
@@ -68,8 +70,8 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
         );
     };
 
-    // A pick may wander to another sheet, so coming back also goes back to the link's sheet and cell. The picker's Select
-    // comes back with the picked range, and Cancel or Escape with the draft as it was.
+    // A pick may wander to another sheet, so coming back also goes back to the link's sheet and cell. The picker's
+    // Select comes back with the picked range, and Cancel or Escape with the draft as it was.
     const pickRange = (before: LinkDraft) => {
         const reopen = (address: string) => {
             setContext((ctx) => {
@@ -79,10 +81,10 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
             showDialog(<LinkEditDialog link={link} draft={{ ...before, address }} />);
         };
         const cancel = () => reopen(before.address);
-        showNonModalDialog(
-            <CellRangeDialog value={before.address} variant="link" onConfirm={reopen} onCancel={cancel} />,
-            { anchor: rangePickerAnchor(), onEscape: cancel },
-        );
+        showNonModalDialog(<CellRangeDialog value={before.address} onConfirm={reopen} onCancel={cancel} />, {
+            anchor: rangePickerAnchor(),
+            onEscape: cancel,
+        });
     };
 
     return (
@@ -90,27 +92,29 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
             <FormDialogForm
                 submitLabel="Apply"
                 changed={
-                    linkText !== link.originText || linkType !== link.originType || linkAddress !== link.originAddress
+                    displayText !== link.originText ||
+                    linkType !== link.originType ||
+                    linkAddress !== link.originAddress
                 }
                 onSubmit={() => {
-                    if (!validity.isValid) return false;
-                    setContext((ctx, apply) => saveLink(ctx, apply, link, linkText, linkType, linkAddress));
+                    if (!typed) return false;
+                    setContext((ctx, apply) => saveLink(ctx, apply, link, displayText, linkType, linkAddress));
                 }}
             >
-                <LinkTextField value={linkText} onValueChange={setLinkText} />
+                <LinkTextField value={displayText} onValueChange={setDisplayText} />
                 <Field>
                     <FieldLabel htmlFor="link-type">Link type</FieldLabel>
                     <OptionSelect
                         id="link-type"
                         value={linkType}
                         onChange={(value) => {
-                            if (value === 'cellrange') {
-                                pickRange({ text: linkText, type: value, address: '' });
+                            if (value === 'range') {
+                                pickRange({ text: displayText, type: value, address: '' });
                                 return;
                             }
                             if (value === 'sheet') {
                                 const { name } = context.book.sheets()[0].fields;
-                                if (!linkText) setLinkText(name);
+                                if (!displayText) setDisplayText(name);
                                 setLinkAddress(name);
                             } else {
                                 setLinkAddress('');
@@ -122,7 +126,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                     />
                 </Field>
                 {linkType === 'webpage' && <LinkAddressField value={linkAddress} onValueChange={setLinkAddress} />}
-                {linkType === 'cellrange' && (
+                {linkType === 'range' && (
                     <TextField
                         label="Cell range"
                         spellCheck={false}
@@ -131,11 +135,11 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                         endAddon={
                             <PickRangeButton
                                 label="Select cell range"
-                                onPick={() => pickRange({ text: linkText, type: linkType, address: linkAddress })}
+                                onPick={() => pickRange({ text: displayText, type: linkType, address: linkAddress })}
                             />
                         }
                         problem={!linkAddress && NO_RANGE_MESSAGE}
-                        error={validity.tooltip}
+                        error={badRangeError(linkAddress, typed !== undefined)}
                     />
                 )}
                 {linkType === 'sheet' && (
@@ -145,7 +149,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                             id="link-sheet"
                             value={linkAddress}
                             onChange={(value) => {
-                                if (!linkText) setLinkText(value);
+                                if (!displayText) setDisplayText(value);
                                 setLinkAddress(value);
                             }}
                             options={context.book

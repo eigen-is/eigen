@@ -1,8 +1,8 @@
 // The applier of a `format` op, which the frame calls for each op of a batch: look keys and links set or cleared over
-// rectangles of cells that share no cell, such as bold on a selection or a fill on a whole column, or line keys over
-// spans of rows or columns, such as a height. Looks are written in the sheet's bands and links in its extras, never
-// cell by cell. Its inverse restores only the keys the op named: per key, one op for each old value over the cells that
-// held it, joined into rectangles, then the old content of each rich cell whose runs a format cannot say back.
+// rectangles that share no cell, such as bold on a selection, or line keys over spans of lines, such as a height. Looks
+// go in the sheet's bands and links in its extras, never cell by cell. Its inverse restores only the keys the op named,
+// per old value over the cells that held it. Other appliers, such as a move's, take from it the formats that put looks
+// and links back, and the walk that moves every link to a range.
 
 import { GRID_COLUMNS } from '@workspace/formula/text';
 import { MAX_STYLE_RUNS } from '@workspace/lib/sheets/limits';
@@ -20,21 +20,24 @@ import type {
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { pick } from 'es-toolkit';
 import type { Dress } from './dress';
-import type { Extra } from './extras';
-import { unitsOf } from './extras';
+import type { Extra, Extras } from './extras';
+import { entryOf, unitsOf } from './extras';
 import { LINE_KEYS } from './line-runs';
 import { ColumnSweep } from './rect-index';
 import type { Workbook } from './workbook';
 
 type Look = Readonly<CellAttrs>;
+type RangeLink = Extract<CellLink, { type: 'range' }>;
+// A cell's place in a sheet's extras.
+type Place = readonly [extras: Extras, row: number, column: number];
 
-// With `over`, the workbook's reading of its limits, it throws before a write for rectangles that reach more runs than
-// the limit on formats, or links past it, and stops writing looks once they pass it: it then returns what undoes the
-// part it wrote, and the frame refuses. An editor's copy of the dress passes none: its worker checks.
+// With `over`, the workbook's limits, it throws before a write past the format or link limit, and stops writing looks
+// once past it, returning what undoes the part it wrote. An editor's copy of the dress passes none: its worker checks.
 export function applyFormat(book: Dress, op: FormatOp, over?: Workbook['over']): (FormatOp | InputOp)[] {
     const part = book.sheets.get(op.sheet);
     // A peer may have deleted the sheet after the op was written: every reader skips the op alone.
@@ -163,19 +166,7 @@ export function applyFormat(book: Dress, op: FormatOp, over?: Workbook['over']):
     if (linked && !stopped) {
         extras.link(sweep, link);
         if (link) inverse.push({ kind: 'format', sheet, ranges: op.ranges, clear: ['link'] });
-        const held = new Map<string, { value: CellLink; areas: Areas }>();
-        for (const [row, column, value] of links.sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
-            const was = keyOf(value);
-            let group = held.get(was);
-            if (!group) {
-                group = { value, areas: new Areas() };
-                held.set(was, group);
-            }
-            group.areas.add(row, column, row, column);
-        }
-        for (const group of held.values()) {
-            inverse.push({ kind: 'format', sheet, ranges: group.areas.joined(), set: { link: group.value } });
-        }
+        inverse.push(...heldLinks(sheet, links));
     }
     if (restored.length > 0) {
         restored.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -221,6 +212,66 @@ export function wornLooks(
     });
 }
 
+// The links to a range through a line edit or a move, written only at `commit`: lossy formulas read before it keep
+// their cells' links, as undo writes those cells back whole once the inverse edit has put the links back.
+export function planLinks(
+    book: Dress,
+    to: (link: RangeLink) => readonly [next: CellLink | undefined, kept: boolean],
+    place: (sheet: string, extras: Extras, row: number, column: number) => Place | null,
+): { restore: FormatOp[]; commit: () => void } {
+    const writes = new Map<Extras, Placed<Extra | undefined>[]>();
+    const restore: FormatOp[] = [];
+    for (const [sheet, { extras }] of book.sheets) {
+        const lost: Placed<CellLink>[] = [];
+        extras.within(new ColumnSweep([WHOLE_GRID]), (row, column, extra) => {
+            const { link } = extra;
+            if (link?.type !== 'range') return;
+            const at = place(sheet, extras, row, column);
+            if (!at) return;
+            const [next, kept] = to(link);
+            if (next !== link) {
+                const [into, toRow, toColumn] = at;
+                let cells = writes.get(into);
+                if (!cells) {
+                    cells = [];
+                    writes.set(into, cells);
+                }
+                cells.push([toRow, toColumn, entryOf({ ...extra, link: next })]);
+            }
+            if (!kept) lost.push([row, column, link]);
+        });
+        restore.push(...heldLinks(sheet, lost));
+    }
+    return {
+        restore,
+        commit: () => {
+            for (const [extras, cells] of writes) extras.writeAll(cells);
+        },
+    };
+}
+
+// The formats that put each link back over the cells that held it, one per link over joined rectangles.
+function heldLinks(sheet: string, links: Placed<CellLink>[]): FormatOp[] {
+    const held = new Map<string, { value: CellLink; areas: Areas }>();
+    for (const [row, column, value] of links.sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
+        const was = keyOf(value);
+        let group = held.get(was);
+        if (!group) {
+            group = { value, areas: new Areas() };
+            held.set(was, group);
+        }
+        group.areas.add(row, column, row, column);
+    }
+    return [...held.values()].map(
+        ({ value, areas }): FormatOp => ({
+            kind: 'format',
+            sheet,
+            ranges: areas.joined(),
+            set: { link: value },
+        }),
+    );
+}
+
 // The rectangles of the cells that held one old value. They come band by band, rows down within a band, so a span
 // joins the one above it as it comes, and once all are in, neighbours across bands over the same rows join.
 export class Areas {
@@ -248,9 +299,17 @@ export class Areas {
     }
 }
 
-// A value as a key of the map of old values, a border side by its style and color whatever order its keys came in.
+// A value as a key of the map of old values, a border side or a link by its fields whatever order its keys came in.
 export function keyOf(value: CellAttrs[CellAttrKey] | LineAttrs[keyof LineAttrs] | CellLink): string {
     if (value === undefined) return '';
     if (typeof value !== 'object') return JSON.stringify(value);
-    return 'style' in value ? `${value.style} ${value.color}` : `${value.type} ${value.address}`;
+    if ('style' in value) return `${value.style} ${value.color}`;
+    switch (value.type) {
+        case 'webpage':
+            return `webpage ${value.address}`;
+        case 'sheet':
+            return `sheet ${value.sheet}`;
+        case 'range':
+            return `range ${value.ref.sheet} ${value.ref.rect.join(' ')}`;
+    }
 }

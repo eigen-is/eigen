@@ -4,7 +4,7 @@
 
 import { getItemMapRoot, readBoard } from '@workspace/lib/collab/yjs-utils';
 import { isCommentCard, readCard } from '@workspace/lib/comments/read-card';
-import { COLOR_SURFACE_CLASS, readHexColor, surfaceColors } from '@workspace/lib/constants/colors';
+import { COLOR_SURFACE_CLASS, colorSurfaceStyle, readHexColor } from '@workspace/lib/constants/colors';
 import { countTaskItems, escapeHtml } from '@workspace/lib/html';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type * as Y from 'yjs';
@@ -62,12 +62,16 @@ function renderCard(
     mediaUrls: Map<string, string>,
 ): string {
     const hex = readHexColor(color);
-    const surface = hex && surfaceColors(hex, 'panel');
+    const surface =
+        hex &&
+        Object.entries(colorSurfaceStyle(hex))
+            .map(([name, value]) => `${name}:${value}`)
+            .join(';');
     const cover = attachments.flatMap((a) => (typeof a === 'string' && mediaUrls.get(a)) || [])[0];
     const { checked, total } = countTaskItems(description);
     return [
         surface
-            ? `<div class="eigen-block p-3 text-sm ${COLOR_SURFACE_CLASS}" style="--surface-bg:${surface.fill};--surface-fg:${surface.text};--surface-indicator:${surface.indicator}">`
+            ? `<div class="eigen-block p-3 text-sm ${COLOR_SURFACE_CLASS}" style="${surface}">`
             : '<div class="eigen-block border bg-card p-3 text-sm text-card-foreground">',
         cover && `<img class="mb-2 h-20 w-full object-cover" src="${cover}" alt="" loading="lazy">`,
         `<div class="line-clamp-2">${escapeHtml(title)}</div>`,

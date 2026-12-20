@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
-import type { InputOp, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, FormatOp, InputOp, LinesOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { textContent } from '../../../engine/book/apply-input';
@@ -10,6 +11,7 @@ import { shiftOps } from '../../../engine/book/shift-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
+import { sourceRule } from '../../state/factories/validations';
 import {
     randomBookContent,
     randomFormatOp,
@@ -424,6 +426,75 @@ describe('engine/book/shift-ops — shiftOps', () => {
             );
             expectSame(twoSheets(), [rule('=[a]!R5C1>0', 2), chart([4, 8])], lines(true, true, 3, 2));
             expectSame(twoSheets(), [rule('=[a]!R5C1>0', 2), chart([4, 8])], lines(true, false, 5, 2));
+        });
+
+        test('a drop-down’s source follows the edited lines from any sheet, with or without the ranges in the op', () => {
+            const made = (rows: [number, number]): RecordOp => ({
+                kind: 'record',
+                sheet: 'b',
+                type: 'validation',
+                id: 'v',
+                set: { ranges: [[0, 2, 3, 2]], order: 'a0', rule: sourceRule('a', [rows[0], 0, rows[1], 0]) },
+                whole: 1,
+            });
+            const changed = (source: Rect | null): RecordOp => ({
+                kind: 'record',
+                sheet: 'a',
+                type: 'validation',
+                id: 'w',
+                set: { rule: sourceRule('a', source) },
+            });
+            expect(shiftOps([made([4, 8]), changed([4, 0, 8, 0])], lines(true, true, 3, 2))).toEqual([
+                made([6, 10]),
+                changed([6, 0, 10, 0]),
+            ]);
+            expect(shiftOps([changed([4, 0, 8, 0])], lines(true, false, 0, 9))).toEqual([changed(null)]);
+            expectSame(twoSheets(), [made([4, 8])], lines(true, true, 3, 2));
+            expectSame(twoSheets(), [made([4, 8])], lines(true, false, 5, 2));
+        });
+    });
+
+    describe('a link to a range', () => {
+        const linkTo = (rows: [number, number]): CellLink => ({
+            type: 'range',
+            ref: { sheet: 'a', rect: [rows[0], 0, rows[1], 0] },
+        });
+        const typed = (rows: [number, number], sheet = 'b'): InputOp =>
+            inputOp(sheet, { cells: [[0, 2, { v: 'x', link: linkTo(rows) }]] });
+        const formatted = (set?: CellAttrs & { link?: CellLink }, clear?: 'link'[]): FormatOp => ({
+            kind: 'format',
+            sheet: 'b',
+            ranges: [[0, 3, 1, 3]],
+            ...(set && { set }),
+            ...(clear && { clear }),
+        });
+
+        test('follows the edited lines from any sheet, in an input and in a format', () => {
+            const ops = [typed([4, 8]), formatted({ bl: 1, link: linkTo([4, 8]) })];
+            expect(shiftOps(ops, lines(true, true, 3, 2))).toEqual([
+                typed([6, 10]),
+                formatted({ bl: 1, link: linkTo([6, 10]) }),
+            ]);
+            expect(shiftOps([typed([4, 8], 'a')], lines(true, false, 5, 2))).toEqual([typed([4, 6], 'a')]);
+            expectSame(twoSheets(), ops, lines(true, true, 3, 2));
+            expectSame(twoSheets(), ops, lines(true, false, 5, 2));
+        });
+
+        test('whose cells the edit takes is gone from the op, the cell keeping the rest', () => {
+            const ops = [
+                typed([4, 8]),
+                formatted({ bl: 1, link: linkTo([4, 8]) }),
+                formatted({ link: linkTo([4, 4]) }),
+            ];
+            expect(shiftOps(ops, lines(true, false, 4, 5))).toEqual([
+                inputOp('b', { cells: [[0, 2, { v: 'x' }]] }),
+                formatted({ bl: 1 }, ['link']),
+                formatted(undefined, ['link']),
+            ]);
+            expect(
+                shiftOps([inputOp('b', { cells: [[0, 2, { link: linkTo([4, 8]) }]] })], lines(true, false, 4, 5)),
+            ).toEqual([inputOp('b', { cells: [[0, 2, null]] })]);
+            expectSame(twoSheets(), ops, lines(true, false, 4, 5));
         });
     });
 

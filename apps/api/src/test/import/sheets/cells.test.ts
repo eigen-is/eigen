@@ -373,7 +373,7 @@ describe('the grid', () => {
     });
 
     test("a link takes the grid's cell there, charged for its text alone, and one the grid lacks is a cell of its own", () => {
-        const link = { type: 'sheet' as const, address: 'Other' };
+        const link = { type: 'sheet' as const, sheet: 'sheet-1' };
         const { grid, cell, charged } = read('<row r="1"><c r="A1"><v>1</v></c><c r="B1"/></row>', {
             links: [
                 [0, 0, link],

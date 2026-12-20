@@ -10,7 +10,7 @@ import { calcSelectionInfo } from '../../state/modules/selection';
 import { reader, workbookOf } from '../book';
 import type { SheetsContext } from './factories/context';
 import { contextFactory, selectionFactory } from './factories/context';
-import { listRule } from './factories/validations';
+import { sourceRule } from './factories/validations';
 
 function rich(text: string): Cell {
     return { ct: { fa: 'General', t: 'inlineStr', s: [{ v: text.slice(0, 2), bl: 1 }, { v: text.slice(2) }] } };
@@ -30,23 +30,23 @@ function sheetContext(data: CellMatrix, selection = selectionFactory([0, 0], [0,
 describe('readers of a rich cell', () => {
     test('a dropdown sourced from a range lists the rich cells', () => {
         const ctx = sheetContext([[rich('Alpha')], [plain('Beta')]]);
-        expect([...dropdownItems(ctx, listRule('Sheet1!A1:A2'))]).toEqual(['Alpha', 'Beta']);
+        expect([...dropdownItems(ctx, sourceRule('id_1', [0, 0, 1, 0])).options.keys()]).toEqual(['Alpha', 'Beta']);
     });
 
     test('a dropdown lists a cell whose display is empty by its value', () => {
         const ctx = sheetContext([[{ v: 5, m: '', ct: { fa: ';;;', t: 'n' } }], [plain('Beta')]]);
-        expect([...dropdownItems(ctx, listRule('Sheet1!A1:A2'))]).toEqual(['5', 'Beta']);
+        expect([...dropdownItems(ctx, sourceRule('id_1', [0, 0, 1, 0])).options.keys()]).toEqual(['5', 'Beta']);
     });
 
     test('conditional formats compare the text', () => {
         const runs = (text: string) => ({ s: [{ v: text.slice(0, 2), bl: 1 as const }, { v: text.slice(2) }] });
-        const format = { textColor: '#000000', cellColor: '#ff0000' };
+        const look = { fc: '#000000', bg: '#ff0000' };
         const conditionalFormat = {
             f1: {
                 type: 'default' as const,
                 ranges: [[0, 0, 0, 1] as const],
                 order: 'a0',
-                format,
+                look,
                 conditionName: 'textContains' as const,
                 conditionValue: ['hell'],
             },
@@ -54,7 +54,7 @@ describe('readers of a rich cell', () => {
                 type: 'default' as const,
                 ranges: [[0, 0, 0, 1] as const],
                 order: 'a1',
-                format: { textColor: '#0000ff', cellColor: '#00ff00' },
+                look: { fc: '#0000ff', bg: '#00ff00' },
                 conditionName: 'equal' as const,
                 conditionValue: ['World'],
             },
@@ -63,8 +63,8 @@ describe('readers of a rich cell', () => {
             workbookOf({ cells: { A1: runs('Hello'), B1: runs('World') }, records: { conditionalFormat } }),
         );
         const styles = evaluateConditionalFormat(book.sheets()[0]);
-        expect(styles['0_0']?.cellColor).toBe('#ff0000');
-        expect(styles['0_1']?.cellColor).toBe('#00ff00');
+        expect(styles['0_0']?.bg).toBe('#ff0000');
+        expect(styles['0_1']?.bg).toBe('#00ff00');
     });
 
     test('the status bar counts rich cells', () => {

@@ -1,8 +1,8 @@
-// The grid's keyboard. The Workbook hands each keydown to handleGlobalKeyDown, which moves the selection, types an
-// open edit into its cell on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it; a read-only
-// grid opens none, and says so while a writer's grid still loads. An open cell's editor and an IME composition own
-// their other keys. SHEET_HOTKEYS defines every shortcut once, for the key handlers, through TanStack's hotkey matcher
-// as the other apps' shortcuts do, and for the menus.
+// The grid's keyboard. The Workbook hands each keydown to handleGlobalKeyDown, which moves the selection, types an open
+// edit into its cell on Enter or Tab, runs the ⌘ shortcuts and opens a cell when a key types into it; a read-only grid
+// opens none, and says so while a writer's grid still loads. While a field picks a range the keys only move the
+// selection. An open cell's editor and an IME composition own their other keys. SHEET_HOTKEYS defines every shortcut
+// once, for the key handlers, through TanStack's hotkey matcher as the other apps' shortcuts do, and for the menus.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
@@ -52,6 +52,8 @@ export const SHEET_HOTKEYS = {
 } as const satisfies Record<string, HotkeyChord>;
 
 const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+const PAGE_KEYS = new Set(['Home', 'End', 'PageUp', 'PageDown']);
 
 // An arrow key as the axis it moves along and its step.
 function arrowStep(key: string): ['down' | 'right', 1 | -1] {
@@ -261,7 +263,7 @@ function openFocusedDropdown(ctx: Context, e: KeyboardEvent) {
     const selection = ctx.selections?.at(-1);
     if (selection?.row_focus == null || selection.column_focus == null) return false;
     const { row_focus: r, column_focus: c } = selection;
-    if (getCellDataValidation(ctx, r, c)?.type !== 'dropdown') return false;
+    if (getCellDataValidation(ctx, r, c)?.type !== 'list') return false;
     cellFocus(ctx, r, c);
     ctx.validationListOpen = true;
     return true;
@@ -285,6 +287,13 @@ export function handleGlobalKeyDown(
     ctx.selectionActive = false;
     const { key } = e;
     if (ctx.filterContextMenu) {
+        return;
+    }
+
+    const selects = ARROW_KEYS.has(key) || PAGE_KEYS.has(key) || matchesKeyboardEvent(e, SHEET_HOTKEYS.selectAll);
+    if (ctx.pickingRange && ctx.editingCellPosition.length === 0 && !selects) {
+        // A letter must not land in the hidden editor.
+        if (e.target === cellInput && typesIntoEditor(e)) e.preventDefault();
         return;
     }
 

@@ -116,7 +116,7 @@ describe('Sheets HTML export — class-based styles', () => {
                 ['A1', { ff: 'Georgia', fc: '#ff0000', bg: '#0000ff', bl: 1 }],
                 ['B1', { rt: 45 }],
             ],
-            records: rulesOf({ type: 'dataBar', ranges: [[1, 0, 1, 1]], format: ['#638ec6'] }),
+            records: rulesOf({ type: 'dataBar', ranges: [[1, 0, 1, 1]], color: '#638ec6' }),
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(out.html).not.toContain('style="');
@@ -427,7 +427,7 @@ describe('Sheets HTML export — conditional formatting', () => {
             records: rulesOf({
                 type: 'default',
                 ranges: [[0, 0, 0, 1]],
-                format: { textColor: '#ffffff', cellColor: '#ff8888' },
+                look: { fc: '#ffffff', bg: '#ff8888' },
                 conditionName: 'greaterThan',
                 conditionValue: [10],
             }),
@@ -440,10 +440,29 @@ describe('Sheets HTML export — conditional formatting', () => {
         expect(useCount(out, cls[0])).toBe(1);
     });
 
+    test("a rule's bold, italic, underline and strikethrough style its cells over their own look", () => {
+        const read = bookOf({
+            cells: { A1: 5, B1: 50 },
+            looks: [['A1:B1', { it: 1 }]],
+            records: rulesOf({
+                type: 'default',
+                ranges: [[0, 0, 0, 1]],
+                look: { bl: 1, un: 1, cl: 1 },
+                conditionName: 'greaterThan',
+                conditionValue: [10],
+            }),
+        });
+        const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
+        const styled = classesFor(out, 'font-weight:bold;font-style:italic');
+        expect(styled.length).toBe(1);
+        expect(out.css).toContain('text-decoration:underline line-through');
+        expect(useCount(out, styled[0])).toBe(1);
+    });
+
     test('dataBar rule renders an absolutely-positioned bar div', () => {
         const read = bookOf({
             cells: { A1: 10, A2: 20, A3: 30 },
-            records: rulesOf({ type: 'dataBar', ranges: [[0, 0, 2, 0]], format: ['#638ec6'] }),
+            records: rulesOf({ type: 'dataBar', ranges: [[0, 0, 2, 0]], color: '#638ec6' }),
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         // Bar divs are positioned absolutely inside position:relative <td>s; each width is proportional to the value,
@@ -460,7 +479,14 @@ describe('Sheets HTML export — conditional formatting', () => {
     test('colorGradation 2-color rule paints min/max cells with the configured stops', () => {
         const read = bookOf({
             cells: { A1: 1, A2: 10 },
-            records: rulesOf({ type: 'colorGradation', ranges: [[0, 0, 1, 0]], format: ['#00ff00', '#ff0000'] }),
+            records: rulesOf({
+                type: 'colorGradation',
+                ranges: [[0, 0, 1, 0]],
+                stops: [
+                    { color: '#ff0000', at: 'min' },
+                    { color: '#00ff00', at: 'max' },
+                ],
+            }),
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(out.css).toContain('background:#ff0000');
@@ -468,19 +494,25 @@ describe('Sheets HTML export — conditional formatting', () => {
     });
 
     test('colorGradation update on existing computeMap entry keeps the gradient color', () => {
-        // Two overlapping rules: greaterThan seeds the entry, then colorGradation must overwrite it with the 2-color
-        // min stop (format[1]).
+        // Two overlapping rules: greaterThan seeds the entry, then colorGradation must overwrite it with its lowest stop.
         const read = bookOf({
             cells: { A1: 1 },
             records: rulesOf(
                 {
                     type: 'default',
                     ranges: [[0, 0, 0, 0]],
-                    format: { cellColor: '#888888' },
+                    look: { bg: '#888888' },
                     conditionName: 'greaterThan',
                     conditionValue: [0],
                 },
-                { type: 'colorGradation', ranges: [[0, 0, 0, 0]], format: ['#00ff00', '#0000ff'] },
+                {
+                    type: 'colorGradation',
+                    ranges: [[0, 0, 0, 0]],
+                    stops: [
+                        { color: '#0000ff', at: 'min' },
+                        { color: '#00ff00', at: 'max' },
+                    ],
+                },
             ),
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
@@ -491,7 +523,7 @@ describe('Sheets HTML export — conditional formatting', () => {
     test('dataBar with mixed positive/negative values uses red for the negative bar', () => {
         const read = bookOf({
             cells: { A1: -5, A2: 10 },
-            records: rulesOf({ type: 'dataBar', ranges: [[0, 0, 1, 0]], format: ['#638ec6'] }),
+            records: rulesOf({ type: 'dataBar', ranges: [[0, 0, 1, 0]], color: '#638ec6' }),
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         // The negative bar is always red, as the canvas paints it; the positive one keeps the configured color.
@@ -508,7 +540,7 @@ describe('Sheets HTML export — conditional formatting', () => {
                 records: rulesOf({
                     type: 'default',
                     ranges: [[0, 0, 1, 1]],
-                    format: { textColor: '#ffffff', cellColor: '#00aa00' },
+                    look: { fc: '#ffffff', bg: '#00aa00' },
                     conditionName: 'formula',
                     conditionValue: ['=RC>10'],
                 }),
@@ -531,7 +563,7 @@ describe('Sheets HTML export — conditional formatting', () => {
                 records: rulesOf({
                     type: 'default',
                     ranges: [[0, 0, 1, 1]],
-                    format: { textColor: '#000000', cellColor: '#ffaa00' },
+                    look: { fc: '#000000', bg: '#ffaa00' },
                     conditionName: 'formula',
                     conditionValue: ['=R1C1>10'],
                 }),
@@ -552,7 +584,7 @@ describe('Sheets HTML export — conditional formatting', () => {
                 records: rulesOf({
                     type: 'default',
                     ranges: [[0, 0, 1, 0]],
-                    format: { textColor: '#000000', cellColor: '#88ccff' },
+                    look: { fc: '#000000', bg: '#88ccff' },
                     conditionName: 'formula',
                     conditionValue: ['=AND(RC>0, RC[1]>0)'],
                 }),
@@ -706,8 +738,8 @@ describe('Sheets HTML export — hyperlinks', () => {
             cells: {
                 A1: { v: 'click me', link: { type: 'webpage', address: 'javascript:alert(1)' } },
                 // Internal links have no meaningful target in standalone HTML.
-                B1: { v: 'go to sheet', link: { type: 'sheet', address: 'Sheet2' } },
-                C1: { v: 'go to range', link: { type: 'cellrange', address: 'Sheet2!B2' } },
+                B1: { v: 'go to sheet', link: { type: 'sheet', sheet: 's2' } },
+                C1: { v: 'go to range', link: { type: 'range', ref: { sheet: 's2', rect: [1, 1, 1, 1] } } },
             },
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
@@ -739,12 +771,11 @@ describe('Sheets HTML export — hostile values in CSS', () => {
                 {
                     type: 'default',
                     ranges: [[1, 0, 1, 0]],
-                    format: { textColor: injected, cellColor: injected },
+                    look: { fc: injected, bg: injected },
                     conditionName: 'greaterThan',
                     conditionValue: [10],
                 },
-                { type: 'dataBar', ranges: [[2, 0, 3, 0]], format: [injected] },
-                { type: 'dataBar', ranges: [[2, 0, 3, 0]], format: [injected, injected] },
+                { type: 'dataBar', ranges: [[2, 0, 3, 0]], color: injected },
             ),
         });
         for (const html of [
@@ -782,7 +813,14 @@ describe('Sheets HTML export — hostile values in CSS', () => {
     test('a colorGradation keeps the rgb() it computes', () => {
         const read = bookOf({
             cells: { A1: 1, A2: 5, A3: 9 },
-            records: rulesOf({ type: 'colorGradation', ranges: [[0, 0, 2, 0]], format: ['#00ff00', '#ff0000'] }),
+            records: rulesOf({
+                type: 'colorGradation',
+                ranges: [[0, 0, 2, 0]],
+                stops: [
+                    { color: '#ff0000', at: 'min' },
+                    { color: '#00ff00', at: 'max' },
+                ],
+            }),
         });
         expect(renderSheetsHtml(read, NO_MEDIA, 'screen').css).toContain('background:rgb(128, 128, 0)');
     });
@@ -801,7 +839,7 @@ describe('Sheets HTML export — hostile values in CSS', () => {
             records: rulesOf({
                 type: 'default',
                 ranges: [[0, 0, 0, 0]],
-                format: { textColor: '#ffffff', cellColor: 'red;"><script>alert(1)</script>' },
+                look: { fc: '#ffffff', bg: 'red;"><script>alert(1)</script>' },
                 conditionName: 'greaterThan',
                 conditionValue: [10],
             }),
@@ -852,7 +890,7 @@ describe('Sheets HTML export — hostile values in CSS', () => {
     test('escapes dataBar colors', () => {
         const read = bookOf({
             cells: { A1: 10, A2: 20 },
-            records: rulesOf({ type: 'dataBar', ranges: [[0, 0, 1, 0]], format: ['red;"><script>x</script>'] }),
+            records: rulesOf({ type: 'dataBar', ranges: [[0, 0, 1, 0]], color: 'red;"><script>x</script>' }),
         });
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(out.css).not.toMatch(/<script/i);
@@ -1048,7 +1086,7 @@ describe('Sheets HTML export — what the book holds', () => {
                 records: rulesOf({
                     type: 'default',
                     ranges: [[0, 0, 0, 0]],
-                    format: { textColor: '#0000ff' },
+                    look: { fc: '#0000ff' },
                     conditionName: 'greaterThan',
                     conditionValue: [1],
                 }),
@@ -1064,7 +1102,7 @@ describe('Sheets HTML export — what the book holds', () => {
         const rule = (key: string, column: number, cellColor: string): Unordered<ConditionalFormatRecord> => ({
             type: 'default',
             ranges: [[0, column, 1, column]],
-            format: { cellColor },
+            look: { bg: cellColor },
             conditionName: 'formula',
             conditionValue: [key],
         });
@@ -1089,7 +1127,7 @@ describe('Sheets HTML export — what the book holds', () => {
                     records: rulesOf({
                         type: 'default',
                         ranges: [[0, 0, 0, 0]],
-                        format: { cellColor: '#00aa00' },
+                        look: { bg: '#00aa00' },
                         conditionName: 'formula',
                         conditionValue: ['=RC>1'],
                     }),

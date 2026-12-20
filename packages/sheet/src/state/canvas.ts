@@ -152,7 +152,7 @@ export class Canvas {
             rowEnd,
             colStart,
             colEnd,
-            cfCompute: conditionalStyles(this.sheetCtx, styled),
+            cfCompute: conditionalStyles(this.sheetCtx, styled, undefined, this.sheetCtx.draftRule),
             commentAt,
             cellOverflowMap,
             drawGridLines: this.sheetCtx.showGridLines,

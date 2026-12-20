@@ -18,6 +18,7 @@ const { createPortal } = await import('react-dom');
 const { FormShell, useFormSubmitted } = await import('../../components/form-shell');
 const { RadioGroup, RadioGroupItem } = await import('../../components/radio-group');
 const { Checkbox } = await import('../../components/checkbox');
+const { ToggleGroup, ToggleGroupItem } = await import('../../components/toggle-group');
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -113,6 +114,27 @@ test('Enter on a radio or a checkbox submits once', async () => {
         await nextTask();
     });
     expect(onSubmit).toHaveBeenCalledTimes(2);
+});
+
+test("Enter on a toggle group's item is left to the item, which it picks, and Cmd+Enter submits", async () => {
+    const onSubmit = await render(
+        createElement(
+            ToggleGroup,
+            { type: 'single', 'aria-label': 'View' },
+            createElement(ToggleGroupItem, { value: 'grid', 'aria-label': 'Grid' }),
+        ),
+    );
+    const grid = byLabel('Grid');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await act(async () => {
+        grid.dispatchEvent(enter);
+        await nextTask();
+    });
+    // A browser turns an Enter nobody prevented into the button's click.
+    expect(enter.defaultPrevented).toBe(false);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await keydown(grid, { key: 'Enter', metaKey: true });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
 });
 
 test('a key from a field portaled out of the form does not submit it', async () => {

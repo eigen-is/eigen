@@ -2,9 +2,11 @@
 // mark starts a move, as anywhere on the band, since a mark claims nothing. A press on a handle over a list chevron or
 // a tick box is left to the cell, which opens the list or ticks the box.
 import { afterEach, expect, test } from 'bun:test';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { stored } from '../../document';
+import { listRule, tickBox } from '../../state/factories/validations';
 
 installHappyDom();
 
@@ -13,9 +15,9 @@ const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
-const NUMBER_RULE = { type: 'number', type2: 'moreThanThe', value1: '3', value2: '' };
-const LIST_RULE = { type: 'dropdown', type2: '', value1: 'Red,Green', value2: '' };
-const TICK_RULE = { type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' };
+const NUMBER_RULE: DataValidationRule = { type: 'number', condition: 'greaterThan', values: [3] };
+const LIST_RULE = listRule(['Red', 'Green']);
+const TICK_RULE = tickBox();
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {

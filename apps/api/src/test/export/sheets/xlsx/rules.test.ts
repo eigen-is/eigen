@@ -1,53 +1,39 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { parseXlsx, storedKey, storedText } from '@workspace/formula/text';
+import { parseA1Range, storedText } from '@workspace/formula/text';
 import type {
     ConditionalFormatRule,
     DataValidationRule,
     DefaultConditionalFormatRule,
+    RuleLook,
     SheetValidation,
     SingleRange,
 } from '@workspace/lib/sheets';
 import * as sheets from '@workspace/lib/sheets';
-import { MAX_RULE_RANGES, orderedRules, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { MAX_RULE_RANGES, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { generateNKeysBetween } from '@workspace/lib/vector';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { rulesXml } from '../../../../lib/export/sheets/xlsx/rules';
-import { readRules } from '../../../../lib/import/sheets/rules';
-import { readDxfs } from '../../../../lib/import/sheets/styles';
-import { parseOoxml } from '../../../../lib/ooxml/ooxml';
+import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
-import { formatList, formatsOf, ruleAt, rulesByCell, validationsByCell } from '../../../fixtures/validations';
-import { gridContext, sheetXml } from '../../../fixtures/xlsx';
+import { formatsOf, ruleAt, validationsByCell } from '../../../fixtures/validations';
+import { gridContext } from '../../../fixtures/xlsx';
 
-// A sheet's conditional formats and data validations, written and read back through the reader, with the dxfs the
-// registry wrote. The rules are given as the reader reads them, and the book holds each over its rectangles.
+// A sheet's conditional formats and data validations as the writer writes them, in Excel's own form. The book holds
+// each rule over its rectangles, on Sheet1 beside a sheet whose name a formula must quote.
 
 const rectOf = ({ row, column }: SingleRange): Rect => [row[0], column[0], row[1], column[1]];
 
-const rangeOf = ([top, left, bottom, right]: Rect): SingleRange => ({ row: [top, bottom], column: [left, right] });
-
 function formatRecord(rule: ConditionalFormatRule): ConditionalFormatRecord {
-    const ranges = rule.ranges.map(rectOf);
-    if (rule.type !== 'default') return { ...rule, ranges };
-    const { conditionRange: _, ...kept } = rule;
-    return { ...kept, ranges };
+    return { ...rule, ranges: rule.ranges.map(rectOf) };
 }
 
-// The reader's record as the rule it was written from, so a read compares with what the book held.
-function formatRule(record: ConditionalFormatRecord): ConditionalFormatRule {
-    const ranges = record.ranges.map(rangeOf);
-    return record.type === 'default' ? { ...record, ranges, conditionRange: [] } : { ...record, ranges };
-}
-
-function entriesOf<R, T>(records: Readonly<Record<string, R>> | undefined, rule: (record: R) => T) {
-    return records && Object.fromEntries(Object.entries(records).map(([id, record]) => [id, rule(record)]));
-}
+const OTHER: SheetSpec = { id: 's2', name: "Q1 'plan' data" };
 
 // The write counts the overlap checks of its cut, the innermost step of every lookup the cut's fixes made fast. The
 // spy throws once the count passes `maxChecks`, so a cut that checks every pair fails at once instead of in a minute.
-async function roundTrip(
+async function written(
     {
         conditionalFormats = {},
         dataValidations = {},
@@ -67,7 +53,7 @@ async function roundTrip(
             { ranges: ranges.map(rectOf), order, rule },
         ]),
     );
-    const book = bookOf({ records: { conditionalFormat, validation } });
+    const book = bookOf({ records: { conditionalFormat, validation } }, OTHER);
     const context = gridContext(book, (code) => lost.push(code));
     let xml = '';
     const checks = await countCalls(
@@ -78,39 +64,10 @@ async function roundTrip(
         },
     );
     expect(checks).toBeLessThanOrEqual(maxChecks);
-    const looks = readDxfs(parseOoxml(context.styles.xml()) ?? undefined, []);
-    const read = readRules(parseOoxml(sheetXml({ after: xml })) ?? undefined, {
-        id: 'sheet-0',
-        dxfs: looks,
-        palette: [],
-        date1904: false,
-        charge: () => {},
-        chargeElements: () => {},
-        lost: () => {},
-        formula: (text) => text,
-        key: (text, row, column) => {
-            const tree = parseXlsx(`=${text}`, row, column, () => undefined);
-            const key = 'reason' in tree ? tree : storedKey(tree);
-            return typeof key === 'string' ? key : undefined;
-        },
-        dates: new Set(),
-    });
-    const formats = entriesOf(read.conditionalFormat, formatRule);
-    const validations = entriesOf(
-        read.validation,
-        ({ ranges, order, rule }): SheetValidation => ({ ranges: ranges.map(rangeOf), order, rule }),
-    );
-    return {
-        xml,
-        lost,
-        looks,
-        conditionalFormats: formats,
-        dataValidations: validations,
-        formats: formatList(formats),
-    };
+    return { xml, lost };
 }
 
-type FormatList = ReturnType<typeof formatList>;
+type FormatList = Parameters<typeof formatsOf>[0];
 
 const RANGE: SingleRange[] = [{ row: [0, 4], column: [1, 1] }];
 
@@ -120,24 +77,26 @@ function keyAt(typed: string, row = 0, column = 1): string {
     if (typeof key !== 'string') throw new Error(key.reason);
     return key;
 }
-const RED = { textColor: '#9C0006', cellColor: '#FFC7CE' };
+const RED: RuleLook = { fc: '#9C0006', bg: '#FFC7CE' };
 
 const condition = (
     conditionName: DefaultConditionalFormatRule['conditionName'],
     conditionValue: string[],
-    format: DefaultConditionalFormatRule['format'] = RED,
+    look: RuleLook = RED,
     ranges = RANGE,
-): FormatList[number] => ({
+): Extract<FormatList[number], { type: 'default' }> => ({
     type: 'default',
     ranges,
-    format,
+    look,
     conditionName,
-    conditionRange: [],
     conditionValue,
 });
 
+// Each rule's opening tag, in the file's order.
+const cfRules = (xml: string) => [...xml.matchAll(/<cfRule [^>]*>/g)].map(([tag]) => tag);
+
 describe('a conditional format', () => {
-    test('every rule kind the engine evaluates reads back as itself, in order', async () => {
+    test('every rule kind the engine evaluates is written, none lost', async () => {
         const rules: FormatList = [
             condition('greaterThan', ['10']),
             condition('greaterThanOrEqual', ['-1.5']),
@@ -157,40 +116,76 @@ describe('a conditional format', () => {
             condition('belowAverage', []),
             condition('duplicateValue', ['0']),
             condition('duplicateValue', ['1']),
-            { type: 'colorGradation', ranges: RANGE, format: ['#63BE7B', '#FFEB84', '#F8696B'] },
-            { type: 'colorGradation', ranges: RANGE, format: ['#FFFFFF', '#5A8AC6'] },
-            { type: 'dataBar', ranges: RANGE, format: ['#638EC6'] },
+            {
+                type: 'colorGradation',
+                ranges: RANGE,
+                stops: [
+                    { color: '#F8696B', at: 'min' },
+                    { color: '#FFEB84', at: { percentile: 50 } },
+                    { color: '#63BE7B', at: 'max' },
+                ],
+            },
+            { type: 'dataBar', ranges: RANGE, color: '#638EC6' },
         ];
-        const { formats, lost } = await roundTrip({ conditionalFormats: formatsOf(rules) });
+        const { xml, lost } = await written({ conditionalFormats: formatsOf(rules) });
         expect(lost).toEqual([]);
-        expect(formats).toEqual(rules);
+        expect(cfRules(xml).map((tag) => tag.match(/type="(\w+)"/)?.[1])).toEqual([
+            ...Array(8).fill('cellIs'),
+            'containsText',
+            'expression',
+            ...Array(4).fill('top10'),
+            'aboveAverage',
+            'aboveAverage',
+            'duplicateValues',
+            'uniqueValues',
+            'colorScale',
+            'dataBar',
+        ]);
     });
 
-    test("Excel's canonical forms: the 2007 elements, a text rule's formula on its anchor, operands quoted", async () => {
-        const { xml } = await roundTrip({
+    test("Excel's canonical forms: the 2007 elements, a stop, each scale stop's cfvo, operands quoted", async () => {
+        const bold: RuleLook = { fc: '#9C0006', bl: 1, it: 1, un: 1, cl: 1 };
+        const { xml } = await written({
             conditionalFormats: formatsOf([
                 condition('textContains', ['a"b'], RED, [
                     { row: [2, 8], column: [3, 3] },
                     { row: [0, 0], column: [0, 0] },
                 ]),
-                condition('equal', ['say "hi"']),
+                { ...condition('equal', ['say "hi"'], bold), stop: 1 },
                 condition('top10_percent', ['20']),
                 condition('belowAverage', []),
                 condition('duplicateValue', ['1']),
-                { type: 'colorGradation', ranges: RANGE, format: ['rgb(99, 190, 123)', '#fff'] },
-                { type: 'dataBar', ranges: RANGE, format: ['#638EC6'] },
+                {
+                    type: 'colorGradation',
+                    ranges: RANGE,
+                    stops: [
+                        { color: '#fff', at: 'min' },
+                        { color: 'rgb(99, 190, 123)', at: 'max' },
+                    ],
+                },
+                {
+                    type: 'colorGradation',
+                    ranges: RANGE,
+                    stops: [
+                        { color: '#F8696B', at: { number: -5 } },
+                        { color: '#FFEB84', at: { percent: 50 } },
+                        { color: '#63BE7B', at: { percentile: 90 } },
+                    ],
+                },
+                { type: 'dataBar', ranges: RANGE, color: '#638EC6' },
             ]),
         });
         expect(xml).toBe(
             '<conditionalFormatting sqref="D3:D9 A1">' +
-                '<cfRule type="containsText" dxfId="0" priority="7" operator="containsText" text="a&quot;b"><formula>NOT(ISERROR(SEARCH(&quot;a&quot;&quot;b&quot;,D3)))</formula></cfRule>' +
+                '<cfRule type="containsText" dxfId="0" priority="8" operator="containsText" text="a&quot;b"><formula>NOT(ISERROR(SEARCH(&quot;a&quot;&quot;b&quot;,D3)))</formula></cfRule>' +
                 '</conditionalFormatting>' +
                 '<conditionalFormatting sqref="B1:B5">' +
-                '<cfRule type="cellIs" dxfId="0" priority="6" operator="equal"><formula>&quot;say &quot;&quot;hi&quot;&quot;&quot;</formula></cfRule>' +
-                '<cfRule type="top10" dxfId="0" priority="5" percent="1" rank="20"/>' +
-                '<cfRule type="aboveAverage" dxfId="0" priority="4" aboveAverage="0"/>' +
-                '<cfRule type="uniqueValues" dxfId="0" priority="3"/>' +
-                '<cfRule type="colorScale" priority="2"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FF63BE7B"/></colorScale></cfRule>' +
+                '<cfRule type="cellIs" dxfId="1" priority="7" stopIfTrue="1" operator="equal"><formula>&quot;say &quot;&quot;hi&quot;&quot;&quot;</formula></cfRule>' +
+                '<cfRule type="top10" dxfId="0" priority="6" percent="1" rank="20"/>' +
+                '<cfRule type="aboveAverage" dxfId="0" priority="5" aboveAverage="0"/>' +
+                '<cfRule type="uniqueValues" dxfId="0" priority="4"/>' +
+                '<cfRule type="colorScale" priority="3"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FF63BE7B"/></colorScale></cfRule>' +
+                '<cfRule type="colorScale" priority="2"><colorScale><cfvo type="num" val="-5"/><cfvo type="percent" val="50"/><cfvo type="percentile" val="90"/><color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/></colorScale></cfRule>' +
                 '<cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule>' +
                 '</conditionalFormatting>',
         );
@@ -198,43 +193,41 @@ describe('a conditional format', () => {
 
     test('a formula is written without its = and with the prefix Excel stores a newer function under', async () => {
         const rules = [condition('formula', [keyAt('=XLOOKUP(B1,A:A,C:C)>0')])];
-        const { xml, formats } = await roundTrip({ conditionalFormats: formatsOf(rules) });
+        const { xml } = await written({ conditionalFormats: formatsOf(rules) });
         expect(xml).toContain(
             '<cfRule type="expression" dxfId="0" priority="1"><formula>_xlfn.XLOOKUP(B1,A:A,C:C)&gt;0</formula>',
         );
-        expect(formats).toEqual(rules);
     });
 
-    test('equal looks share a dxf through the registry, and a rule without colors names none', async () => {
-        const { xml, looks, formats } = await roundTrip({
+    test('equal looks share a dxf through the registry, and a rule without a look names none', async () => {
+        const { xml } = await written({
             conditionalFormats: formatsOf([
                 condition('greaterThan', ['1']),
-                condition('lessThan', ['0'], { textColor: null, cellColor: '#00FF00' }),
+                condition('lessThan', ['0'], { bg: '#00FF00' }),
                 condition('equal', ['2']),
-                condition('notEqual', ['3'], { textColor: null, cellColor: null }),
+                condition('notEqual', ['3'], {}),
             ]),
         });
-        expect(looks).toEqual([RED, { textColor: null, cellColor: '#00FF00' }]);
-        expect([...xml.matchAll(/<cfRule [^>]*>/g)].map(([tag]) => tag.match(/dxfId="(\d+)"/)?.[1])).toEqual([
-            '0',
-            '1',
-            '0',
-            undefined,
-        ]);
-        expect(formats[3]).toMatchObject({ format: { textColor: null, cellColor: null } });
+        expect(cfRules(xml).map((tag) => tag.match(/dxfId="(\d+)"/)?.[1])).toEqual(['0', '1', '0', undefined]);
     });
 
     test('the last rule has priority 1, a dropped rule leaves no gap, and the rest are dropped and counted', async () => {
         const long = `"${'x'.repeat(256)}"`;
-        const { xml, lost, formats } = await roundTrip({
+        const { xml, lost } = await written({
             conditionalFormats: formatsOf([
                 condition('greaterThan', ['1']),
-                condition('occurrenceDate', ['2026/01/01 - 2026/01/31']),
+                condition('occurrenceDate', ['2026-01-31']),
                 condition('lessThan', ['0']),
                 condition('duplicateValue', ['2']),
-                { type: 'colorGradation', ranges: RANGE, format: ['#FFFFFF', 'hsl(0, 50%, 50%)'] },
-                { type: 'colorGradation', ranges: RANGE, format: ['#FFFFFF'] },
-                { type: 'dataBar', ranges: RANGE, format: ['transparent'] },
+                {
+                    type: 'colorGradation',
+                    ranges: RANGE,
+                    stops: [
+                        { color: '#FFFFFF', at: 'min' },
+                        { color: 'hsl(0, 50%, 50%)', at: 'max' },
+                    ],
+                },
+                { type: 'dataBar', ranges: RANGE, color: 'transparent' },
                 // A key within its bound that reads far down the grid as more text than Excel holds.
                 condition('formula', [`=${Array(2700).fill('RC').join('+')}`], RED, [
                     { row: [999_999, 999_999], column: [1, 1] },
@@ -245,17 +238,18 @@ describe('a conditional format', () => {
                 condition('equal', ['3']),
             ]),
         });
-        expect([...xml.matchAll(/priority="(\d+)"/g)].map(([, priority]) => priority)).toEqual(['3', '2', '1']);
-        expect(formats.map((rule) => rule.type === 'default' && rule.conditionName)).toEqual([
-            'greaterThan',
-            'lessThan',
-            'equal',
-        ]);
-        expect(lost).toEqual(Array(9).fill('conditional-formats-dropped'));
+        expect([...xml.matchAll(/priority="(\d+)" operator="(\w+)"/g)].map(([, n, operator]) => [n, operator])).toEqual(
+            [
+                ['3', 'greaterThan'],
+                ['2', 'lessThan'],
+                ['1', 'equal'],
+            ],
+        );
+        expect(lost).toEqual(Array(8).fill('conditional-formats-dropped'));
     });
 
-    test("a rule's order key decides its priority through the file and back, whatever its id", async () => {
-        const { xml, conditionalFormats } = await roundTrip({
+    test("a rule's order key decides its priority, whatever its id", async () => {
+        const { xml } = await written({
             conditionalFormats: {
                 a: { ...condition('equal', ['3']), order: 'a2' },
                 z: { ...condition('greaterThan', ['1']), order: 'a0' },
@@ -269,112 +263,120 @@ describe('a conditional format', () => {
                 ['1', 'equal'],
             ],
         );
-        expect(
-            orderedRules(conditionalFormats).map(([id, rule]) => [id, rule.type === 'default' && rule.conditionName]),
-        ).toEqual([
-            ['sheet-0/format-1', 'greaterThan'],
-            ['sheet-0/format-2', 'lessThan'],
-            ['sheet-0/format-3', 'equal'],
-        ]);
     });
 
     test('a sheet without rules writes nothing', async () => {
-        expect((await roundTrip({})).xml).toBe('');
-        expect((await roundTrip({ conditionalFormats: {}, dataValidations: {} })).xml).toBe('');
+        expect((await written({})).xml).toBe('');
+        expect((await written({ conditionalFormats: {}, dataValidations: {} })).xml).toBe('');
     });
 });
 
 // Validation rules from a list, the last in the list winning where they overlap: the ids validation-1 and on, each
-// with the next order key, as the importer numbers them.
+// with the next order key.
 function numbered(rules: Pick<SheetValidation, 'ranges' | 'rule'>[]): Record<string, SheetValidation> {
     const orders = generateNKeysBetween(null, null, rules.length);
     return Object.fromEntries(rules.map((rule, i) => [`validation-${i + 1}`, { ...rule, order: orders[i] }]));
 }
 
-const validation = (rule: Partial<DataValidationRule>): DataValidationRule => ({
-    type: 'number',
-    type2: 'between',
-    value1: '1',
-    value2: '10',
-    prohibitInput: false,
-    hintShow: false,
-    hintValue: '',
-    ...rule,
-});
+const list = (...texts: string[]): DataValidationRule => ({ type: 'list', options: texts.map((text) => ({ text })) });
+
+// The options each cell's written list offers, read off the sqrefs, or undefined where none covers it. Two rules over
+// one cell fail, as the file must hold no overlap.
+function writtenLists(xml: string) {
+    const rules = [...xml.matchAll(/<dataValidation [^>]*sqref="([^"]*)"><formula1>&quot;([^<]*)&quot;</g)].map(
+        ([, sqref, options]) => ({ ranges: sqref.split(' ').map((ref) => parseA1Range(ref)), options }),
+    );
+    const covers = (range: ReturnType<typeof parseA1Range>, r: number, c: number) =>
+        range !== null &&
+        r >= range.start.row &&
+        r <= range.end.row &&
+        c >= range.start.column &&
+        c <= range.end.column;
+    return (r: number, c: number): string | undefined => {
+        const covering = rules.filter(({ ranges }) => ranges.some((range) => covers(range, r, c)));
+        expect(covering.length).toBeLessThanOrEqual(1);
+        return covering[0]?.options;
+    };
+}
+
+// The options of the book's list over a cell, as writtenLists reads them.
+function listAt(validations: Record<string, SheetValidation>, r: number, c: number): string | undefined {
+    const rule = ruleAt(validations, r, c);
+    return rule?.type === 'list' && 'options' in rule ? rule.options.map(({ text }) => text).join(',') : undefined;
+}
 
 describe('a data validation', () => {
-    test('each kind Excel holds reads back as itself', async () => {
-        const rules = [
-            validation({ type: 'dropdown', type2: '', value1: 'Red,Green,"Blue"', value2: '' }),
-            validation({ type: 'dropdown', type2: '', value1: "'My Sheet'!$A$1:$A$3", value2: '' }),
-            validation({ type: 'number', type2: 'notBetween', value1: '-1.5', value2: '2.25' }),
-            validation({ type: 'number_integer', type2: 'moreThanThe', value1: '5', value2: '' }),
-            validation({ type: 'text_length', type2: 'lessThanOrEqualTo', value1: '12', value2: '' }),
-            validation({ type: 'date', type2: 'between', value1: '2026-01-05', value2: '2026-12-31' }),
-            validation({ type: 'date', type2: 'noEarlierThan', value1: '2026-01-05', value2: '' }),
-            validation({ type: 'number', type2: 'equal', value1: '3', prohibitInput: true }),
-            validation({
-                type: 'number',
-                type2: 'notEqualTo',
-                value1: '3',
-                hintShow: true,
-                hintValue: 'Not "3" & <b>',
-            }),
+    test('each kind Excel holds is written as its own type, operator and formulas', async () => {
+        const rules: DataValidationRule[] = [
+            list('Red', 'Green', ' Blue'),
+            { type: 'list', source: { sheet: 's2', rect: [1, 0, 3, 0] } },
+            { type: 'list', source: { sheet: 's1', rect: [0, 5, REFERENCE_ROW_COUNT - 1, 5] }, several: 1 },
+            { type: 'list', source: null },
+            { type: 'list', source: { sheet: 'gone', rect: [0, 0, 2, 0] } },
+            { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
+            { type: 'number', condition: 'greaterThan', values: [0.5] },
+            { type: 'number', condition: 'notEqual', values: [-1.5] },
+            { type: 'length', condition: 'lessThanOrEqual', values: [12] },
+            { type: 'date', condition: 'notBetween', values: [46027, 46387] },
+            { type: 'date', condition: 'greaterThanOrEqual', values: [46027] },
+            { type: 'number', condition: 'equal', values: [3], reject: 1 },
+            { type: 'number', condition: 'equal', values: [3], help: 'Not "3" & <b>' },
+            { type: 'number', condition: 'equal', values: [3], help: '' },
         ];
-        const dataValidations = validationsByCell(Object.fromEntries(rules.map((rule, row) => [`${row}_0`, rule])));
-        const { lost, ...read } = await roundTrip({ dataValidations });
+        const { xml, lost } = await written({
+            dataValidations: validationsByCell(Object.fromEntries(rules.map((rule, row) => [`${row}_0`, rule]))),
+        });
         expect(lost).toEqual([]);
-        expect(rulesByCell(read.dataValidations)).toEqual(
-            Object.fromEntries(
-                rules.map((rule, row) => [
-                    `${row}_0`,
-                    { ...rule, value2: rule.type2.endsWith('etween') ? rule.value2 : '' },
-                ]),
-            ),
-        );
+        expect(xml.match(/<dataValidation .*?<\/dataValidation>/g)).toEqual([
+            '<dataValidation type="list" allowBlank="1" sqref="A1"><formula1>&quot;Red,Green, Blue&quot;</formula1></dataValidation>',
+            '<dataValidation type="list" allowBlank="1" sqref="A2"><formula1>&apos;Q1 &apos;&apos;plan&apos;&apos; data&apos;!$A$2:$A$4</formula1></dataValidation>',
+            '<dataValidation type="list" allowBlank="1" sqref="A3"><formula1>Sheet1!$F$1:$F$1048576</formula1></dataValidation>',
+            '<dataValidation type="list" allowBlank="1" sqref="A4"><formula1>#REF!</formula1></dataValidation>',
+            '<dataValidation type="list" allowBlank="1" sqref="A5"><formula1>#REF!</formula1></dataValidation>',
+            '<dataValidation type="whole" allowBlank="1" sqref="A6"><formula1>1</formula1><formula2>10</formula2></dataValidation>',
+            '<dataValidation type="decimal" operator="greaterThan" allowBlank="1" sqref="A7"><formula1>0.5</formula1></dataValidation>',
+            '<dataValidation type="decimal" operator="notEqual" allowBlank="1" sqref="A8"><formula1>-1.5</formula1></dataValidation>',
+            '<dataValidation type="textLength" operator="lessThanOrEqual" allowBlank="1" sqref="A9"><formula1>12</formula1></dataValidation>',
+            '<dataValidation type="date" operator="notBetween" allowBlank="1" sqref="A10"><formula1>46027</formula1><formula2>46387</formula2></dataValidation>',
+            '<dataValidation type="date" operator="greaterThanOrEqual" allowBlank="1" sqref="A11"><formula1>46027</formula1></dataValidation>',
+            '<dataValidation type="decimal" operator="equal" allowBlank="1" showErrorMessage="1" sqref="A12"><formula1>3</formula1></dataValidation>',
+            '<dataValidation type="decimal" operator="equal" allowBlank="1" showInputMessage="1" prompt="Not &quot;3&quot; &amp; &lt;b&gt;" sqref="A13"><formula1>3</formula1></dataValidation>',
+            '<dataValidation type="decimal" operator="equal" allowBlank="1" sqref="A14"><formula1>3</formula1></dataValidation>',
+        ]);
     });
 
-    test("Excel's canonical forms: dates as serials, a list's range absolute, allowBlank, a prompt", async () => {
-        const { xml } = await roundTrip({
-            dataValidations: validationsByCell({
-                '0_0': validation({ type: 'date', type2: 'between', value1: '2026-01-05', value2: '2026-12-31' }),
-                '1_0': validation({
-                    type: 'dropdown',
-                    type2: '',
-                    value1: 'Sheet2!A1:B3',
-                    value2: '',
-                    prohibitInput: true,
-                }),
-                '2_0': validation({
-                    type: 'number_decimal',
-                    type2: 'moreThanThe',
-                    value1: '0.5',
-                    hintShow: true,
-                    hintValue: 'Over a half',
-                }),
-            }),
-        });
-        expect(xml).toBe(
-            '<dataValidations count="3">' +
-                '<dataValidation type="date" allowBlank="1" sqref="A1"><formula1>46027</formula1><formula2>46387</formula2></dataValidation>' +
-                '<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="A2"><formula1>Sheet2!$A$1:$B$3</formula1></dataValidation>' +
-                '<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" prompt="Over a half" sqref="A3"><formula1>0.5</formula1></dataValidation>' +
-                '</dataValidations>',
+    test("a list's source names its sheet as the workbook writes it, a repaired name too", () => {
+        const book = bookOf(
+            {
+                records: {
+                    validation: {
+                        v: {
+                            ranges: [[0, 0, 0, 0]],
+                            order: 'a0',
+                            rule: { type: 'list', source: { sheet: 's2', rect: [0, 1, 4, 1] } },
+                        },
+                    },
+                },
+            },
+            { name: 'History' },
         );
+        const xml = rulesXml(
+            book.sheets()[0],
+            gridContext(book, () => {}),
+        );
+        expect(xml).toContain('<formula1>&apos;History (2)&apos;!$B$1:$B$5</formula1>');
     });
 
     test('one element a rule over its ranges, the ranges and the rules in order of their top-left cells', async () => {
-        const list = validation({ type: 'dropdown', type2: '', value1: 'a,b', value2: '' });
-        const number = validation({});
         // An L of the list, B5 and B2:C4, beside a column of numbers broken by a gap.
-        const dataValidations = {
+        const dataValidations: Record<string, SheetValidation> = {
             list: {
                 ranges: [
                     { row: [4, 4], column: [1, 1] },
                     { row: [1, 3], column: [1, 2] },
                 ],
                 order: 'a0',
-                rule: list,
+                rule: list('a', 'b'),
             },
             numbers: {
                 ranges: [
@@ -382,56 +384,53 @@ describe('a data validation', () => {
                     { row: [5, 5], column: [4, 4] },
                 ],
                 order: 'a1',
-                rule: number,
+                rule: { type: 'number', condition: 'between', values: [1, 10] },
             },
         };
-        const { xml, ...read } = await roundTrip({ dataValidations });
+        const { xml } = await written({ dataValidations });
         expect([...xml.matchAll(/sqref="([^"]*)"/g)].map(([, sqref]) => sqref)).toEqual(['E1:E3 E6', 'B2:C4 B5']);
-        expect(rulesByCell(read.dataValidations)).toEqual(rulesByCell(dataValidations));
     });
 
     // Where rules overlap the last in order wins, and a file read back numbers its rules in the file's order. So the
     // export cuts each rule out of the cells a later rule holds, and no two sqrefs overlap.
-    test('rules that overlap keep the winner of every cell through the file and back', async () => {
-        const wide = validation({ type: 'dropdown', type2: '', value1: 'a,b', value2: '' });
-        const inside = validation({ type: 'dropdown', type2: '', value1: 'x,y', value2: '' });
+    test('rules that overlap keep the winner of every cell in the file', async () => {
         const dataValidations = numbered([
-            { ranges: [{ row: [5, 6], column: [1, 2] }], rule: inside },
-            { ranges: [{ row: [0, 9], column: [0, 1] }], rule: wide },
+            { ranges: [{ row: [5, 6], column: [1, 2] }], rule: list('x', 'y') },
+            { ranges: [{ row: [0, 9], column: [0, 1] }], rule: list('a', 'b') },
         ]);
-        const { xml, ...read } = await roundTrip({ dataValidations });
+        const { xml } = await written({ dataValidations });
         expect([...xml.matchAll(/sqref="([^"]*)"/g)].map(([, sqref]) => sqref)).toEqual(['A1:B10', 'C6:C7']);
+        const listOf = writtenLists(xml);
         for (let r = 0; r < 10; r += 1) {
             for (let c = 0; c < 3; c += 1) {
-                expect(ruleAt(read.dataValidations, r, c)).toEqual(ruleAt(dataValidations, r, c));
+                expect(listOf(r, c)).toBe(listAt(dataValidations, r, c));
             }
         }
     });
 
     // Many small ranges over many others, every pair close, which a check per pair made take seconds.
-    test('two rules of as many ranges as a rule may hold, close together, cut in a moment and read back', async () => {
-        const list = validation({ type: 'dropdown', type2: '', value1: 'a,b', value2: '' });
+    test('two rules of as many ranges as a rule may hold, close together, cut in a moment', async () => {
         const cells = (from: number) =>
             Array.from({ length: MAX_RULE_RANGES }, (_, i) => ({
                 row: [from + 2 * i, from + 2 * i],
                 column: [1, 1],
             }));
         const dataValidations = numbered([
-            { ranges: cells(0), rule: list },
-            { ranges: cells(1), rule: list },
+            { ranges: cells(0), rule: list('a', 'b') },
+            { ranges: cells(1), rule: list('c', 'd') },
         ]);
         // About 262 thousand checks; a check of each range against every range above is 67 million.
-        const { lost, ...read } = await roundTrip({ dataValidations }, 4_000_000);
+        const { xml, lost } = await written({ dataValidations }, 4_000_000);
         expect(lost).toEqual([]);
+        const listOf = writtenLists(xml);
         for (const r of [0, 1, 2 * MAX_RULE_RANGES - 1]) {
-            expect(ruleAt(read.dataValidations, r, 1)).toEqual(ruleAt(dataValidations, r, 1));
+            expect(listOf(r, 1)).toBe(listAt(dataValidations, r, 1));
         }
     });
 
     // Every rule's ranges spread over the rows of all the others, so each rule is near every range of every higher one,
     // which a check of each rule against those ranges made take seconds.
-    test('as many rules as a sheet may hold, spread over each other, cut in a moment and read back', async () => {
-        const list = validation({ type: 'dropdown', type2: '', value1: 'a,b', value2: '' });
+    test('as many rules as a sheet may hold, spread over each other, cut in a moment', async () => {
         const count = 1024;
         const dataValidations = numbered(
             Array.from({ length: count }, (_, k) => ({
@@ -439,14 +438,15 @@ describe('a data validation', () => {
                     row: [count * i + k, count * i + k],
                     column: [1, 1],
                 })),
-                rule: list,
+                rule: list(`${k}`),
             })),
         );
         // About 2.1 million checks; a walk of every range of every higher rule per rule is 36 million.
-        const { lost, ...read } = await roundTrip({ dataValidations }, 8_500_000);
+        const { xml, lost } = await written({ dataValidations }, 8_500_000);
         expect(lost).toEqual([]);
+        const listOf = writtenLists(xml);
         for (const r of [0, count - 1, count * 64 - 1]) {
-            expect(ruleAt(read.dataValidations, r, 1)).toEqual(ruleAt(dataValidations, r, 1));
+            expect(listOf(r, 1)).toBe(listAt(dataValidations, r, 1));
         }
     });
 
@@ -458,7 +458,7 @@ describe('a data validation', () => {
                 row: [height * k, height * k + height - 1],
                 column: [i, i],
             })),
-            rule: validation({ type: 'dropdown', type2: '', value1: 'a,b', value2: '' }),
+            rule: list('a', 'b'),
         }));
 
     // Each rule's ranges as the file lists them, in the file's order of rules.
@@ -467,11 +467,11 @@ describe('a data validation', () => {
     test('many rules of many ranges, each in a band of its own, are kept whole in a moment', async () => {
         for (const height of [64, 16384]) {
             // 2,016 checks of the bounds; an index of the rule's own and lower ranges is 34 million or more.
-            const { xml, lost } = await roundTrip({ dataValidations: numbered(bandList(height)) }, 260_000);
+            const { xml, lost } = await written({ dataValidations: numbered(bandList(height)) }, 260_000);
             expect(lost).toEqual([]);
-            const written = sqrefs(xml);
-            expect(written.map((ranges) => ranges.length)).toEqual(Array(64).fill(MAX_RULE_RANGES));
-            expect(written.map(([first]) => first)).toEqual(
+            const ranges = sqrefs(xml);
+            expect(ranges.map((each) => each.length)).toEqual(Array(64).fill(MAX_RULE_RANGES));
+            expect(ranges.map(([first]) => first)).toEqual(
                 Array.from({ length: 64 }, (_, k) => `A${height * k + 1}:A${height * k + height}`),
             );
         }
@@ -482,12 +482,13 @@ describe('a data validation', () => {
             ...bandList(64),
             {
                 ranges: Array.from({ length: 64 }, (_, k) => ({ row: [64 * k, 64 * k], column: [0, 0] })),
-                rule: validation({ type: 'dropdown', type2: '', value1: 'x', value2: '' }),
+                rule: list('x'),
             },
         ]);
         // 4,160 checks; an index of every rule's ranges, own and lower, is 34 million.
-        const { lost, ...kept } = await roundTrip({ dataValidations }, 370_000);
+        const { xml, lost } = await written({ dataValidations }, 370_000);
         expect(lost).toEqual([]);
+        const listOf = writtenLists(xml);
         for (const [r, c] of [
             [0, 0],
             [1, 0],
@@ -495,7 +496,7 @@ describe('a data validation', () => {
             [64 * 63, 0],
             [64 * 63 + 63, MAX_RULE_RANGES - 1],
         ]) {
-            expect(ruleAt(kept.dataValidations, r, c)).toEqual(ruleAt(dataValidations, r, c));
+            expect(listOf(r, c)).toBe(listAt(dataValidations, r, c));
         }
     });
 
@@ -508,11 +509,11 @@ describe('a data validation', () => {
                     row: [64 * i + k, 64 * i + k],
                     column: [0, 16383],
                 })),
-                rule: validation({ type: 'dropdown', type2: '', value1: 'a,b', value2: '' }),
+                rule: list('a', 'b'),
             })),
         );
         // About 4.1 million checks; with whole rows in the list every lookup checks, over 200 million.
-        const { xml, lost } = await roundTrip({ dataValidations }, 30_000_000);
+        const { xml, lost } = await written({ dataValidations }, 30_000_000);
         expect(lost).toEqual([]);
         expect(sqrefs(xml).map((ranges) => ranges.length)).toEqual(Array(64).fill(2048));
     });
@@ -521,25 +522,20 @@ describe('a data validation', () => {
     // in its wide bands. A lookup must find the overlaps across grids both ways: a column under higher cells and rows,
     // and cells and a row under a higher column.
     test('whole columns cut and are cut by cells and rows kept in the other grids', async () => {
-        const rule = (value1: string) => validation({ type: 'dropdown', type2: '', value1, value2: '' });
         const column = (c: number) => ({ row: [0, REFERENCE_ROW_COUNT - 1], column: [c, c] });
         const row = (r: number) => ({ row: [r, r], column: [0, 16383] });
         const cell = (r: number, c: number) => ({ row: [r, r], column: [c, c] });
         const dataValidations = numbered([
-            { ranges: [cell(19, 1), cell(19, 2), cell(29, 3), row(39)], rule: rule('bottom') },
-            { ranges: [column(1), column(3)], rule: rule('columns') },
-            { ranges: [cell(2, 1), row(9), cell(70_000, 3)], rule: rule('top') },
+            { ranges: [cell(19, 1), cell(19, 2), cell(29, 3), row(39)], rule: list('bottom') },
+            { ranges: [column(1), column(3)], rule: list('columns') },
+            { ranges: [cell(2, 1), row(9), cell(70_000, 3)], rule: list('top') },
         ]);
-        const { lost, dataValidations: kept = {} } = await roundTrip({ dataValidations });
+        const { xml, lost } = await written({ dataValidations });
         expect(lost).toEqual([]);
-        const rows = [0, 2, 9, 19, 29, 39, 70_000, REFERENCE_ROW_COUNT - 1];
-        for (const r of rows) {
+        const listOf = writtenLists(xml);
+        for (const r of [0, 2, 9, 19, 29, 39, 70_000, REFERENCE_ROW_COUNT - 1]) {
             for (const c of [0, 1, 2, 3, 4, 16383]) {
-                const covering = Object.values(kept).filter(({ ranges }) =>
-                    ranges.some(({ row, column }) => r >= row[0] && r <= row[1] && c >= column[0] && c <= column[1]),
-                );
-                expect(covering.length).toBeLessThanOrEqual(1);
-                expect(ruleAt(kept, r, c)).toEqual(ruleAt(dataValidations, r, c));
+                expect(listOf(r, c)).toBe(listAt(dataValidations, r, c));
             }
         }
     });
@@ -547,90 +543,88 @@ describe('a data validation', () => {
     // A cut can split each of a rule's ranges in two, and the importer drops a rule of more ranges than a rule may
     // hold. So the export joins what it cut, and drops and counts a rule still past the cap.
     test('a rule the cuts leave with more ranges than a rule may hold is dropped and counted', async () => {
-        const list = validation({ type: 'dropdown', type2: '', value1: 'a,b', value2: '' });
         const rows = Array.from({ length: MAX_RULE_RANGES }, (_, r) => ({ row: [r, r], column: [0, 9] }));
         const cuts = Array.from({ length: MAX_RULE_RANGES }, (_, i) => ({ row: [2 * i, 2 * i], column: [4, 4] }));
         const column = [{ row: [0, 2 * MAX_RULE_RANGES - 1], column: [4, 4] }];
-        const cut = await roundTrip({
+        const cut = await written({
             dataValidations: numbered([
-                { ranges: rows, rule: list },
-                { ranges: cuts, rule: list },
+                { ranges: rows, rule: list('a', 'b') },
+                { ranges: cuts, rule: list('a', 'b') },
             ]),
         });
         expect(cut.lost).toEqual(['validations-dropped']);
-        expect(Object.keys(cut.dataValidations ?? {})).toHaveLength(1);
-        const rejoined = await roundTrip({
+        expect(sqrefs(cut.xml)).toHaveLength(1);
+        const rejoined = await written({
             dataValidations: numbered([
-                { ranges: rows, rule: list },
-                { ranges: column, rule: list },
+                { ranges: rows, rule: list('a', 'b') },
+                { ranges: column, rule: list('a', 'b') },
             ]),
         });
         expect(rejoined.lost).toEqual([]);
         expect(rejoined.xml).toContain('sqref="A1:D8192 F1:J8192"');
     });
 
-    test('a whole-column rule writes the whole column, and reads back as one', async () => {
-        const list = validation({ type: 'dropdown', type2: '', value1: 'a,b', value2: '' });
+    test('a whole-column rule writes the whole column', async () => {
         const ranges = [{ row: [0, REFERENCE_ROW_COUNT - 1], column: [1, 1] }];
-        const { xml, ...read } = await roundTrip({ dataValidations: { v: { ranges, order: 'a0', rule: list } } });
+        const { xml } = await written({ dataValidations: { v: { ranges, order: 'a0', rule: list('a', 'b') } } });
         expect(xml).toContain(`sqref="B1:B${REFERENCE_ROW_COUNT}"`);
-        expect(Object.values(read.dataValidations ?? {})).toEqual([{ ranges, order: 'a0', rule: list }]);
     });
 
-    test('a text rule is a custom formula on the first cell; the reader drops custom rules', async () => {
-        const { xml, dataValidations, lost } = await roundTrip({
+    test.each([
+        ['contains', 'ISNUMBER(SEARCH(&quot;a&quot;&quot;b&quot;,B3))'],
+        ['notContains', 'NOT(ISNUMBER(SEARCH(&quot;a&quot;&quot;b&quot;,B3)))'],
+        ['exactly', 'EXACT(B3,&quot;a&quot;&quot;b&quot;)'],
+    ] as const)('a text rule that %s is a custom formula on its first cell', async (match, formula) => {
+        const { xml, lost } = await written({
             dataValidations: {
                 v: {
                     ranges: [{ row: [2, 3], column: [1, 1] }],
                     order: 'a0',
-                    rule: validation({ type: 'text_content', type2: 'include', value1: 'a"b', value2: '' }),
+                    rule: { type: 'text', match, text: 'a"b' },
                 },
             },
         });
         expect(xml).toContain(
-            '<dataValidation type="custom" allowBlank="1" sqref="B3:B4"><formula1>ISNUMBER(SEARCH(&quot;a&quot;&quot;b&quot;,B3))</formula1></dataValidation>',
+            `<dataValidation type="custom" allowBlank="1" sqref="B3:B4"><formula1>${formula}</formula1></dataValidation>`,
         );
-        expect(dataValidations).toBeUndefined();
         expect(lost).toEqual([]);
     });
 
     test('what Excel cannot hold is dropped, counted once a rule; a long prompt is cut and counted', async () => {
-        const checkbox = validation({ type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' });
-        const { dataValidations, lost } = await roundTrip({
+        const { xml, lost } = await written({
             dataValidations: {
                 ...validationsByCell({
-                    '2_0': validation({ type: 'validity', type2: '', value1: 'phone', value2: '' }),
-                    '3_0': validation({ type: 'dropdown', type2: '', value1: 'x'.repeat(256), value2: '' }),
-                    '4_0': validation({ type: 'number', type2: 'between', value1: 'abc' }),
-                    '5_0': validation({ type: 'date', type2: 'laterThan', value1: 'soon', value2: '' }),
-                    '6_0': validation({ type: 'number', type2: 'include' }),
-                    '7_0': validation({ type: 'dropdown', type2: '', value1: 'x'.repeat(255), value2: '' }),
-                    '8_0': validation({ type: 'number', type2: 'equal', hintShow: true, hintValue: 'p'.repeat(300) }),
+                    '3_0': list('x'.repeat(256)),
+                    '4_0': { type: 'text', match: 'contains', text: 'x'.repeat(256) },
+                    '5_0': list('Smith, J', 'Jones'),
+                    '7_0': list('x'.repeat(255)),
+                    '8_0': { type: 'number', condition: 'equal', values: [3], help: 'p'.repeat(300) },
                 }),
-                ticks: { ranges: [{ row: [0, 1], column: [0, 0] }], order: 'a0', rule: checkbox },
+                ticks: {
+                    ranges: [{ row: [0, 1], column: [0, 0] }],
+                    order: 'a0',
+                    rule: { type: 'tickBox', checked: 'TRUE', unchecked: 'FALSE' },
+                },
             },
         });
-        const kept = rulesByCell(dataValidations);
-        expect(Object.keys(kept)).toEqual(['7_0', '8_0']);
-        expect(kept['8_0']?.hintValue).toBe('p'.repeat(255));
-        expect(lost).toEqual([...Array(6).fill('validations-dropped'), 'validation-prompts-cut']);
+        expect(sqrefs(xml)).toEqual([['A8'], ['A9']]);
+        expect(xml).toContain(` prompt="${'p'.repeat(255)}"`);
+        expect(lost).toEqual([...Array(4).fill('validations-dropped'), 'validation-prompts-cut']);
     });
 
     test("a prompt is cut before a surrogate pair's halves, never between them", async () => {
-        const prompt = `${'p'.repeat(254)}😀`;
-        const { xml, dataValidations, lost } = await roundTrip({
+        const { xml, lost } = await written({
             dataValidations: validationsByCell({
-                '0_0': validation({ type: 'number', type2: 'equal', hintShow: true, hintValue: prompt }),
+                '0_0': { type: 'number', condition: 'equal', values: [3], help: `${'p'.repeat(254)}😀` },
             }),
         });
-        expect(rulesByCell(dataValidations)['0_0']?.hintValue).toBe('p'.repeat(254));
-        expect(xml).not.toContain('&#xD83D;');
+        expect(xml).toContain(` prompt="${'p'.repeat(254)}"`);
         expect(lost).toEqual(['validation-prompts-cut']);
     });
 
     test('conditional formats come before validations, as CT_Worksheet orders them', async () => {
-        const { xml } = await roundTrip({
-            dataValidations: validationsByCell({ '0_0': validation({}) }),
+        const { xml } = await written({
+            dataValidations: validationsByCell({ '0_0': list('a') }),
             conditionalFormats: formatsOf([condition('greaterThan', ['1'])]),
         });
         expect(xml.indexOf('<conditionalFormatting')).toBe(0);

@@ -17,11 +17,14 @@ import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
+import type { CellLink } from '@workspace/lib/sheets/types';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { listRule } from '../../state/factories/validations';
 import {
     batchOf,
     randomBookContent,
@@ -140,7 +143,7 @@ describe('engine/book/apply-lines — an insert', () => {
                         v: {
                             ranges: [[0, 0, LAST_ROW, 0]],
                             order: 'a',
-                            rule: { type: 'dropdown', type2: '', value1: 'a,b', value2: '' },
+                            rule: listRule(['a', 'b']),
                         },
                     },
                 },
@@ -535,6 +538,88 @@ describe('engine/book/apply-lines — a delete', () => {
     });
 });
 
+describe('engine/book/apply-lines — a link to a range follows the lines it names', () => {
+    // A link on `b` to rows 3 to 5 of `a`, beside a formula over the same cells, and one on `a` to the same cells.
+    const linkTo = (top: number, bottom: number): CellLink => ({
+        type: 'range',
+        ref: { sheet: 'a', rect: [top, 0, bottom, 0] },
+    });
+    const content = () =>
+        bookOf(
+            sheetOf('a', { cells: [[9, 2, { v: 'own', link: linkTo(3, 5) }]] }),
+            sheetOf('b', { cells: [[0, 0, { f: '=SUM([a]!R4C1:R6C1)', link: linkTo(3, 5) }]] }),
+        );
+    const linksAfter = (op: LinesOp) => {
+        const book = new Workbook(content());
+        applyOps(book, [op]);
+        return ['a', 'b'].map((sheet) => book.sheets.get(sheet)?.extras.cells([0, 0, 20, 20]));
+    };
+
+    test('rows inserted above them move it, on its own sheet and from another, and the delete alone undoes them', () => {
+        expect(linksAfter(lines(true, true, 1, 2))).toEqual([
+            [[11, 2, { link: linkTo(5, 7) }]],
+            [[0, 0, { link: linkTo(5, 7) }]],
+        ]);
+        expect(landed(content(), lines(true, true, 1, 2))).toEqual([lines(true, false, 1, 2)]);
+        expect(landed(content(), lines(true, true, 4, 1))).toEqual([lines(true, false, 4, 1)]);
+    });
+
+    test('a delete shrinks it, and undo puts back what the insert of the lines would not', () => {
+        expect(linksAfter(lines(true, false, 4, 1))[1]).toEqual([[0, 0, { link: linkTo(3, 4) }]]);
+        expect(landed(content(), lines(true, false, 4, 1))).toEqual([{ ...lines(true, true, 4, 1), like: 'before' }]);
+        expect(linksAfter(lines(true, false, 3, 1))[1]).toEqual([[0, 0, { link: linkTo(3, 4) }]]);
+        const inverse = landed(content(), lines(true, false, 3, 1));
+        expect(inverse.filter((op) => op.kind === 'format')).toEqual([
+            { kind: 'format', sheet: 'a', ranges: [[9, 2, 9, 2]], set: { link: linkTo(3, 5) } },
+            { kind: 'format', sheet: 'b', ranges: [[0, 0, 0, 0]], set: { link: linkTo(3, 5) } },
+        ]);
+    });
+
+    test('a delete of all its cells takes the link, the cell keeping its value, and undo puts it back', () => {
+        expect(linksAfter(lines(true, false, 2, 5))).toEqual([[], []]);
+        const inverse = landed(content(), lines(true, false, 2, 5));
+        expect(inverse.filter((op) => op.kind === 'format')).toEqual([
+            { kind: 'format', sheet: 'a', ranges: [[9, 2, 9, 2]], set: { link: linkTo(3, 5) } },
+            { kind: 'format', sheet: 'b', ranges: [[0, 0, 0, 0]], set: { link: linkTo(3, 5) } },
+        ]);
+    });
+
+    test('a link in the deleted lines comes back with its cell, as it was', () => {
+        const inverse = landed(content(), {
+            kind: 'lines',
+            sheet: 'a',
+            rows: true,
+            insert: false,
+            spans: [
+                [3, 3],
+                [9, 9],
+            ],
+        });
+        expect(inverse.find((op) => op.kind === 'input')).toEqual(
+            inputOp('a', { cells: [[9, 2, { v: 'own', link: linkTo(3, 5) }]] }),
+        );
+        expect(inverse.filter((op) => op.kind === 'format').map((op) => op.sheet)).toEqual(['b']);
+        landed(content(), lines(false, false, 0, 3));
+    });
+
+    // Both deletes walk and rewrite every link; only the first empties their entries out of the sheet's list.
+    test('a delete that drops many links costs what one that moves them does', async () => {
+        const COUNT = 100_000;
+        const deleting = (row: number) => ({
+            setup: () => {
+                const cells: ListedSheet['cells'] = [];
+                for (let at = 0; at < COUNT; at += 1) cells.push([at, 1, { v: 'x', link: linkTo(40, 40) }]);
+                return new Workbook(bookOf(sheetOf('a'), sheetOf('b', { cells })));
+            },
+            run: (book: Workbook) => applyOps(book, [lines(true, false, row, 1)]),
+        });
+        const book = deleting(40).setup();
+        applyOps(book, [lines(true, false, 40, 1)]);
+        expect(book.sheets.get('b')?.extras.cells([0, 0, COUNT, 1])).toEqual([]);
+        expect(await costRatio(deleting(40), deleting(10))).toBeLessThan(6);
+    });
+});
+
 describe('engine/book/apply-lines — a filter’s first line moves as a line, its end on the grid’s last stays', () => {
     test('a filter over every row: an insert at row 0 moves its header down, and the undo gives it back', () => {
         const book = bookOf(sheetOf('a', { records: { filter: { f: { rect: [0, 0, LAST_ROW, 4] } } } }));
@@ -635,7 +720,7 @@ const LANDING: readonly Op[] = [
 ];
 const TRAILING: RecordOp = { kind: 'record', sheet: 'a', type: 'sheet', id: 'a', set: { color: '#ff0000' } };
 
-const DROPDOWN = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+const DROPDOWN = listRule(['a', 'b']);
 // A formula as long as a cell stores, made of one term. A row inserted between a cell and the row it reads nine rows
 // up grows every such term by a character, and rows inserted above a row that is named grow its number.
 function longOf(term: string): string {

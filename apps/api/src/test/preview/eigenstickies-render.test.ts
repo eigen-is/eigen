@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { COLOR_SURFACE_CLASS, EIGEN_STICKIES_COLORS, surfaceColors } from '@workspace/lib/constants/colors';
+import { COLOR_SURFACE_CLASS, EIGEN_STICKIES_COLORS, softFill, softMark } from '@workspace/lib/constants/colors';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import { JSDOM } from 'jsdom';
 import * as Y from 'yjs';
@@ -155,11 +155,10 @@ describe('renderEigenstickiesPreviewBody', () => {
 describe('a card in the preview', () => {
     test('a colored card takes the fill, text and stripe of its color', () => {
         const color = EIGEN_STICKIES_COLORS[0][0].value;
-        const { fill, text, indicator } = surfaceColors(color, 'panel');
         const drawn = renderCard({ color }).document.querySelector(CARD);
         expect(drawn?.className).toContain(COLOR_SURFACE_CLASS);
         expect(drawn?.getAttribute('style')).toBe(
-            `--surface-bg:${fill};--surface-fg:${text};--surface-indicator:${indicator}`,
+            `--surface-bg:${softFill(color)};--surface-indicator:${softMark(color)}`,
         );
     });
 

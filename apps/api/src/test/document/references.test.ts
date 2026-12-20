@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { batchLog, writeBookSnapshot } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
@@ -291,6 +293,18 @@ describe('documentReferences', () => {
             null,
         );
         expect(documentReferences('sheets', doc).media).toEqual(['heavy.png']);
+    });
+
+    test('a workbook stored in the format before names the images of its snapshot', () => {
+        const fixture = join(
+            import.meta.dir,
+            '../../../../../packages/lib/src/test/fixtures/sheets/eigensheets-3.json',
+        );
+        const book = JSON.parse(readFileSync(fixture, 'utf8'));
+        book.sheets[1].records = { image: { i1: image('old.png') } };
+        const doc = new Y.Doc();
+        writeBookSnapshot(doc, JSON.stringify(book), undefined, null);
+        expect(documentReferences('sheets', doc).media).toEqual(['old.png']);
     });
 
     test('a card whose id is a property of every object is still a card', () => {

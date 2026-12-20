@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { ChartRecord, FieldsOf, RecordOp, Records, Rect } from '@workspace/lib/sheets/ops';
 import { LineMap } from '../../../engine/book/record-lines';
+import { listRule } from '../../state/factories/validations';
 import { contentOf, storeOf } from './records-fixtures';
 
-const RULE: DataValidationRule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+const RULE = listRule(['a', 'b']);
 
 describe('the store', () => {
     test('a record is frozen, and one another write does not touch keeps its reference', () => {
@@ -319,12 +319,12 @@ describe('the reads at a cell', () => {
     test('the validation of a cell is the last rule in order that covers it, ties by id', () => {
         const store = storeOf({
             validation: {
-                b: { ranges: [[0, 0, 9, 0]], order: 'a1', rule: { ...RULE, value1: 'b' } },
-                a: { ranges: [[0, 0, 9, 0]], order: 'a1', rule: { ...RULE, value1: 'a' } },
-                c: { ranges: [[5, 0, 5, 0]], order: 'a0', rule: { ...RULE, value1: 'c' } },
+                b: { ranges: [[0, 0, 9, 0]], order: 'a1', rule: listRule(['b']) },
+                a: { ranges: [[0, 0, 9, 0]], order: 'a1', rule: listRule(['a']) },
+                c: { ranges: [[5, 0, 5, 0]], order: 'a0', rule: listRule(['c']) },
             },
         });
-        expect(store.validation('S', 5, 0)?.rule.value1).toBe('b');
+        expect(store.validation('S', 5, 0)?.rule).toEqual(listRule(['b']));
         expect(store.validation('S', 5, 1)).toBeUndefined();
     });
 

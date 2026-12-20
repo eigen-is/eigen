@@ -3,7 +3,10 @@
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
+import { withRuleLook } from '../../engine/conditional-format';
 import { horizontalAlign } from '../../engine/format';
+import { checkCF, conditionalStyles } from '../modules/condition-format';
+import { cellPills } from '../modules/data-validation';
 import { getCellTextInfo } from '../modules/text';
 import { textPartsAt } from './cell-text';
 import { colEndX, colStartX } from './geometry';
@@ -37,11 +40,15 @@ export function computeCellOverflowMap(
             sheetCtx.visibledatacolumn,
             colStart,
             colEnd,
-            // A tick box shows a glyph; its label never spills.
-            (c, look) =>
-                validationAt(r, c)?.type === 'checkbox'
-                    ? 0
-                    : (getCellTextInfo(textPartsAt(sheet, r, c, look), renderCtx, {})?.textWidthAll ?? 0),
+            // A tick box shows a glyph and a pill stays in its cell, so neither spills. The rules style the cells these
+            // spans name only later, so a source asks for its rule look alone.
+            (c, look) => {
+                const rule = validationAt(r, c);
+                const styles = conditionalStyles(sheetCtx, [[r, c, r, c]], undefined, sheetCtx.draftRule);
+                const parts = textPartsAt(sheet, r, c, withRuleLook(look, checkCF(r, c, styles)));
+                if (rule?.type === 'tickBox' || (rule && cellPills(sheetCtx, rule, parts.display).length > 0)) return 0;
+                return getCellTextInfo(parts, renderCtx, {})?.textWidthAll ?? 0;
+            },
         );
         if (spans) map[r] = spans;
     }

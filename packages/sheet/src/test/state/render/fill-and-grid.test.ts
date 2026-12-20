@@ -79,7 +79,7 @@ const grid = (spec: SheetSpec, params: Partial<Context> = {}) => {
 const fillRule: ConditionalFormatRecord = {
     type: 'default',
     order: 'a0',
-    format: { textColor: null, cellColor: '#00ff00' },
+    look: { bg: '#00ff00' },
     conditionName: 'greaterThan',
     conditionValue: ['0'],
     ranges: [[0, 1, 0, 1]],
@@ -107,6 +107,12 @@ describe("a cell's background", () => {
         );
         expect(fills).toContainEqual({ style: '#00ff00', rect: [73, -1, 74, 20] });
         expect(fills.some(({ style }) => style === '#ff0000')).toBe(false);
+    });
+
+    test('a rule still being edited is painted before it is stored', () => {
+        const ctx = grid({ cells: { B1: 1 } });
+        ctx.draftRule = { sheetId: ctx.currentSheetId, id: 'new', rule: fillRule };
+        expect(painted(ctx).fills).toContainEqual({ style: '#00ff00', rect: [73, -1, 74, 20] });
     });
 
     test("a merge's fill covers its cells and stops a pixel short of its right edge", () => {

@@ -4,7 +4,17 @@
 // it has the value the edit set; where a peer wrote since, the peer's write stays and the inverse is cut around it.
 
 import { bindSheet, parseStored, printStored } from '@workspace/formula/text';
-import type { CellContent, FormatOp, InputOp, Op, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
+import type {
+    CellContent,
+    CellFormatOp,
+    FormatOp,
+    InputOp,
+    LineFormatOp,
+    Op,
+    RecordOp,
+    Rect,
+    Span,
+} from '@workspace/lib/sheets/ops';
 import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, intersect, outsideOf } from '@workspace/lib/sheets/rect';
 import { Areas, keyOf, names, restyled } from './apply-format';
@@ -16,8 +26,6 @@ import { joinedSpans, LINE_KEYS } from './line-runs';
 import { ColumnSweep, RectIndex } from './rect-index';
 import type { Workbook } from './workbook';
 
-type CellFormat = Extract<FormatOp, { ranges: unknown }>;
-type LineFormat = Extract<FormatOp, { lines: unknown }>;
 // The parts of each of disjoint rectangles of a sheet whose cells hold what the edit left.
 type Holds = (rects: readonly Rect[]) => Rect[][];
 // A rectangle an input of the step writes, with what it writes there, or one a format of the edit covers.
@@ -207,13 +215,13 @@ function heldOf<V>(
 function cellsHolding(
     book: Workbook,
     part: BookSheet,
-    op: CellFormat,
+    op: CellFormatOp,
     written: readonly Op[],
     holds: Holds,
 ): FormatOp[] {
     const { sheet } = op;
     const formats = written
-        .filter((other): other is CellFormat => other.kind === 'format' && other.sheet === sheet && 'ranges' in other)
+        .filter((other): other is CellFormatOp => other.kind === 'format' && other.sheet === sheet && 'ranges' in other)
         .toReversed();
     const rich = RUN_KEYS.some((key) => names(op, key))
         ? op.ranges.flatMap((rect) => part.extras.cells(rect).filter(([, , { s }]) => s))
@@ -254,12 +262,12 @@ function cellsHolding(
     return whole ? [op] : parts;
 }
 
-function linesHolding(part: BookSheet, op: LineFormat, written: readonly Op[]): FormatOp[] {
+function linesHolding(part: BookSheet, op: LineFormatOp, written: readonly Op[]): FormatOp[] {
     const { sheet, lines } = op;
     const runs = lines === 'rows' ? part.rows : part.columns;
     const formats = written
         .filter(
-            (other): other is LineFormat =>
+            (other): other is LineFormatOp =>
                 other.kind === 'format' && other.sheet === sheet && 'lines' in other && other.lines === lines,
         )
         .toReversed();

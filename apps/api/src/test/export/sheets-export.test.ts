@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
+import type { CellLink, ConditionalFormatRule, DataValidationRule, SheetValidation } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
@@ -111,13 +111,7 @@ function writtenValidations(bytes: Uint8Array): Map<string, WrittenRule> {
     );
 }
 
-// Fixture rules in the exact shape the importer emits, so round-trips can assert
-// deep equality against the input.
-function dvRule(
-    partial: Partial<DataValidationRule> & Pick<DataValidationRule, 'type' | 'type2' | 'value1'>,
-): DataValidationRule {
-    return { value2: '', prohibitInput: false, hintShow: false, hintValue: '', ...partial };
-}
+const list = (...texts: string[]): DataValidationRule => ({ type: 'list', options: texts.map((text) => ({ text })) });
 
 // The book every server reader takes from a doc.
 function bookOfDoc(doc: Y.Doc): Book {
@@ -133,12 +127,7 @@ function rectOf(row: number[], column: number[]): Rect {
 type FormatList = Parameters<typeof formatsOf>[0];
 
 function formatRecord(rule: ConditionalFormatRule): ConditionalFormatRecord {
-    const ranges = rule.ranges.map(({ row, column }) => rectOf(row, column));
-    if (rule.type === 'default') {
-        const { format, conditionName, conditionValue, order } = rule;
-        return { type: 'default', ranges, order, format, conditionName, conditionValue };
-    }
-    return { type: rule.type, ranges, order: rule.order, format: rule.format };
+    return { ...rule, ranges: rule.ranges.map(({ row, column }) => rectOf(row, column)) };
 }
 
 // The rules first to last as a sheet's records, under the ids f1, f2 and on.
@@ -546,17 +535,15 @@ describe('Sheets xlsx export — conditional formatting', () => {
             {
                 type: 'default',
                 ranges: [{ row: [0, 4], column: [1, 1] }],
-                format: { textColor: null, cellColor: '#00FF00' },
+                look: { bg: '#00FF00' },
                 conditionName: 'lessThanOrEqual',
-                conditionRange: [],
                 conditionValue: ['0.05'],
             },
             {
                 type: 'default',
                 ranges: [{ row: [0, 4], column: [1, 1] }],
-                format: { textColor: '#FFFFFF', cellColor: '#FF0000' },
+                look: { fc: '#FFFFFF', bg: '#FF0000' },
                 conditionName: 'greaterThan',
-                conditionRange: [],
                 conditionValue: ['10'],
             },
         ];
@@ -578,17 +565,15 @@ describe('Sheets xlsx export — conditional formatting', () => {
             {
                 type: 'default',
                 ranges: [{ row: [0, 3], column: [0, 0] }],
-                format: { textColor: null, cellColor: '#112233' },
+                look: { bg: '#112233' },
                 conditionName: 'between',
-                conditionRange: [],
                 conditionValue: ['2', '5'],
             },
             {
                 type: 'default',
                 ranges: [{ row: [0, 3], column: [0, 0] }],
-                format: { textColor: '#AA0000', cellColor: null },
+                look: { fc: '#AA0000' },
                 conditionName: 'notEqual',
-                conditionRange: [],
                 conditionValue: ['say "hi"'],
             },
             {
@@ -597,9 +582,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
                     { row: [0, 3], column: [0, 0] },
                     { row: [0, 3], column: [2, 2] },
                 ],
-                format: { textColor: '#0000FF', cellColor: null },
+                look: { fc: '#0000FF' },
                 conditionName: 'textContains',
-                conditionRange: [],
                 conditionValue: ['say "hi"'],
             },
         ];
@@ -624,9 +608,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
         const rule = {
             type: 'default' as const,
             ranges: [{ row: [0, 0], column: [0, 0] }],
-            format: { textColor: '#AA0000', cellColor: null },
+            look: { fc: '#AA0000' },
             conditionName: 'equal' as const,
-            conditionRange: [],
         };
         const digits = bookOf(cfSheet([{ ...rule, conditionValue: [`${'1'.repeat(100_000)}x`] }], {}));
         const letters = bookOf(cfSheet([{ ...rule, conditionValue: ['x'.repeat(100_000)] }], {}));
@@ -708,9 +691,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
                     { row: [1, 3], column: [1, 1] },
                     { row: [1, 3], column: [3, 3] },
                 ],
-                format: { textColor: '#0000FF', cellColor: null },
+                look: { fc: '#0000FF' },
                 conditionName: 'formula',
-                conditionRange: [],
                 conditionValue: ['=LEN(RC)>2'],
             },
         ];
@@ -738,9 +720,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
         ).map(([conditionName, conditionValue]) => ({
             type: 'default',
             ranges: [{ row: [0, 9], column: [0, 0] }],
-            format: { textColor: null, cellColor: '#FFEE00' },
+            look: { bg: '#FFEE00' },
             conditionName,
-            conditionRange: [],
             conditionValue: [...conditionValue],
         }));
         const book = bookOf(cfSheet(rules, { A1: 5 }));
@@ -758,21 +739,31 @@ describe('Sheets xlsx export — conditional formatting', () => {
         expect(ruleList(rt[0].records.conditionalFormat)).toEqual(ruleList(formatRecords(rules)));
     });
 
-    test('exports dataBar and colorScale with the stop order reversed back', async () => {
+    test('exports dataBar and colorScale with each stop where it stands, lowest first', async () => {
         const rules: FormatList = [
-            { type: 'dataBar', ranges: [{ row: [0, 4], column: [0, 0] }], format: ['#638EC6'] },
-            // Engine colorGradation is MAX→MID→MIN; xlsx colorScale lists MIN→MID→MAX.
+            { type: 'dataBar', ranges: [{ row: [0, 4], column: [0, 0] }], color: '#638EC6' },
             {
                 type: 'colorGradation',
                 ranges: [{ row: [0, 4], column: [1, 1] }],
-                format: ['#FF0000', '#FFFF00', '#0000FF'],
+                stops: [
+                    { color: '#0000FF', at: { number: 2 } },
+                    { color: '#FFFF00', at: { percent: 40 } },
+                    { color: '#FF0000', at: { percentile: 90 } },
+                ],
             },
-            { type: 'colorGradation', ranges: [{ row: [0, 4], column: [2, 2] }], format: ['#FF0000', '#FFFFFF'] },
+            {
+                type: 'colorGradation',
+                ranges: [{ row: [0, 4], column: [2, 2] }],
+                stops: [
+                    { color: '#FFFFFF', at: 'min' },
+                    { color: '#FF0000', at: 'max' },
+                ],
+            },
         ];
         const book = bookOf(cfSheet(rules, { A1: 1, B1: 2, C1: 3 }));
         const written = writtenFormats(exportXlsx(book));
         expect(written.get('B1:B5')).toMatchObject([
-            { cfvos: ['min', 'percentile', 'max'], colors: ['FF0000FF', 'FFFFFF00', 'FFFF0000'] },
+            { cfvos: ['num', 'percent', 'percentile'], colors: ['FF0000FF', 'FFFFFF00', 'FFFF0000'] },
         ]);
         expect(written.get('A1:A5')).toMatchObject([{ cfvos: ['min', 'max'], colors: ['FF638EC6'] }]);
 
@@ -785,17 +776,15 @@ describe('Sheets xlsx export — conditional formatting', () => {
             {
                 type: 'default',
                 ranges: [{ row: [0, 4], column: [0, 0] }],
-                format: { textColor: null, cellColor: '#CCCCCC' },
+                look: { bg: '#CCCCCC' },
                 conditionName: 'occurrenceDate',
-                conditionRange: [],
-                conditionValue: ['2024-01-01', '2024-12-31'],
+                conditionValue: ['2024-01-01'],
             },
             {
                 type: 'default',
                 ranges: [{ row: [0, 4], column: [0, 0] }],
-                format: { textColor: '#00AA00', cellColor: null },
+                look: { fc: '#00AA00' },
                 conditionName: 'equal',
-                conditionRange: [],
                 conditionValue: ['1'],
             },
         ];
@@ -817,17 +806,15 @@ describe('Sheets xlsx export — conditional formatting', () => {
             {
                 type: 'default',
                 ranges: [{ row: [0, 4], column: [0, 0] }], // A1:A5
-                format: { textColor: null, cellColor: '#FFDD00' },
+                look: { bg: '#FFDD00' },
                 conditionName: 'duplicateValue',
-                conditionRange: [],
                 conditionValue: ['0'], // duplicates
             },
             {
                 type: 'default',
                 ranges: [{ row: [1, 3], column: [2, 2] }], // C2:C4
-                format: { textColor: '#AA0000', cellColor: null },
+                look: { fc: '#AA0000' },
                 conditionName: 'duplicateValue',
-                conditionRange: [],
                 conditionValue: ['1'], // uniques
             },
         ];
@@ -841,7 +828,7 @@ describe('Sheets xlsx export — conditional formatting', () => {
     });
 
     test('writes a multi-range duplicateValue rule as one block over its ranges', async () => {
-        const format = { textColor: null, cellColor: '#DDDDDD' };
+        const look = { bg: '#DDDDDD' };
         const rules: FormatList = [
             {
                 type: 'default',
@@ -851,9 +838,8 @@ describe('Sheets xlsx export — conditional formatting', () => {
                     { row: [0, 9], column: [2, 2] },
                     { row: [0, 0], column: [4, 4] },
                 ],
-                format,
+                look,
                 conditionName: 'duplicateValue',
-                conditionRange: [],
                 conditionValue: ['0'],
             },
         ];
@@ -871,8 +857,8 @@ describe('Sheets xlsx export — data validation', () => {
     // column whole, so a cell far below the data is still validated. The insert and the edit are batches of the log.
     test('a whole-column list survives a row insert and an edit, and writes back as the whole column', () => {
         const rules: Record<string, DataValidationRule> = {
-            list: dvRule({ type: 'dropdown', type2: '', value1: 'Yes,No' }),
-            whole: dvRule({ type: 'number_integer', type2: 'between', value1: '1', value2: '9' }),
+            list: list('Yes', 'No'),
+            whole: { type: 'number', kind: 'whole', condition: 'between', values: [1, 9] },
         };
         const doc = sheetsDocOf(
             [
@@ -899,13 +885,13 @@ describe('Sheets xlsx export — data validation', () => {
         const validations = ruleList(again.records.validation);
         expect(validations.map(({ ranges }) => ranges)).toEqual([[[0, 1, 1048575, 1]], [[2, 3, 4, 3]]]);
         const covers = ([top, left, bottom, right]: Rect) => top <= 4999 && 4999 <= bottom && left <= 1 && 1 <= right;
-        expect(validations.findLast(({ ranges }) => ranges.some(covers))?.rule).toMatchObject({ value1: 'Yes,No' });
+        expect(validations.findLast(({ ranges }) => ranges.some(covers))?.rule).toEqual(rules['list']);
     });
 
-    test('exports dropdown rules with quoted literals and verbatim range refs', async () => {
-        const literal = dvRule({ type: 'dropdown', type2: '', value1: 'Red,Green,Blue' });
-        const quoted = dvRule({ type: 'dropdown', type2: '', value1: 'say "hi",plain' });
-        const ref = dvRule({ type: 'dropdown', type2: '', value1: "'Other Sheet'!$B$1:$B$5" });
+    test("exports lists with quoted literals and a source through its sheet's name", async () => {
+        const literal = list('Red', 'Green', 'Blue');
+        const quoted = list('say "hi"', 'plain');
+        const ref: DataValidationRule = { type: 'list', source: { sheet: 's2', rect: [0, 1, 4, 1] } };
         const book = bookOf(
             {
                 name: 'Main',
@@ -932,19 +918,19 @@ describe('Sheets xlsx export — data validation', () => {
             '1_1': literal,
             '2_1': literal,
             '3_1': quoted,
-            '4_1': ref,
+            '4_1': { ...ref, source: { sheet: rt[1].id, rect: [0, 1, 4, 1] } },
         });
     });
 
-    test('exports numeric, text-length and date rules with reversed operators', async () => {
+    test("exports number, length and date rules in Excel's types and operators, dates as serials", async () => {
         const rules: Record<string, DataValidationRule> = {
-            '0_0': dvRule({ type: 'number_integer', type2: 'between', value1: '1', value2: '10' }),
-            '1_0': dvRule({ type: 'number', type2: 'moreThanThe', value1: '2.5' }),
-            '2_0': dvRule({ type: 'number', type2: 'notEqualTo', value1: '0' }),
-            '3_0': dvRule({ type: 'text_length', type2: 'lessThanOrEqualTo', value1: '5' }),
-            '4_0': dvRule({ type: 'date', type2: 'between', value1: '2024-01-01', value2: '2024-12-31' }),
-            '5_0': dvRule({ type: 'date', type2: 'noLaterThan', value1: '2024-06-15' }),
-            '6_0': dvRule({ type: 'date', type2: 'earlierThan', value1: '2024-03-01' }),
+            '0_0': { type: 'number', kind: 'whole', condition: 'between', values: [1, 10] },
+            '1_0': { type: 'number', condition: 'greaterThan', values: [2.5] },
+            '2_0': { type: 'number', condition: 'notEqual', values: [0] },
+            '3_0': { type: 'length', condition: 'lessThanOrEqual', values: [5] },
+            '4_0': { type: 'date', condition: 'between', values: [45292, 45657] },
+            '5_0': { type: 'date', condition: 'lessThanOrEqual', values: [45458] },
+            '6_0': { type: 'date', condition: 'lessThan', values: [45352] },
         };
         const book = bookOf({
             name: 'DV',
@@ -967,46 +953,19 @@ describe('Sheets xlsx export — data validation', () => {
         expect(written.get('A6')?.attributes).toMatchObject({ type: 'date', operator: 'lessThanOrEqual' });
         expect(written.get('A7')?.attributes).toMatchObject({ type: 'date', operator: 'lessThan' });
 
-        const rt = roundTrip(book);
-        expect(rulesByCell(rt[0].records.validation)).toEqual(rules);
+        expect(rulesByCell(roundTrip(book)[0].records.validation)).toEqual(rules);
     });
 
-    test('re-imports number_decimal as number (accepted drift) and drops NaN operands', async () => {
-        const book = bookOf({
-            name: 'DV',
-            cells: { A1: 1.5 },
-            records: {
-                validation: validationRecords(
-                    validationsByCell({
-                        '0_0': dvRule({ type: 'number_decimal', type2: 'between', value1: '1', value2: '10' }),
-                        '1_0': dvRule({ type: 'number', type2: 'moreThanThe', value1: 'abc' }),
-                        '2_0': dvRule({ type: 'number', type2: 'moreThanThe', value1: '' }),
-                    }),
-                ),
-            },
-        });
-        const warnings: TransformWarning[] = [];
-        const written = writtenValidations(exportXlsx(book, { warnings }));
-        expect([...written.keys()]).toEqual(['A1']);
-        expect(written.get('A1')).toMatchObject({ attributes: { type: 'decimal' }, formulas: ['1', '10'] });
-        expect(warnings).toEqual([{ code: 'validations-dropped', count: 2 }]);
-
-        const rt = roundTrip(book);
-        expect(rulesByCell(rt[0].records.validation)).toEqual({
-            '0_0': dvRule({ type: 'number', type2: 'between', value1: '1', value2: '10' }),
-        });
-    });
-
-    test('exports text_content rules as per-cell custom formulae', async () => {
+    test('exports text rules as per-cell custom formulae', async () => {
         const book = bookOf({
             name: 'DV',
             cells: { B2: 'foobar' },
             records: {
                 validation: validationRecords(
                     validationsByCell({
-                        '1_1': dvRule({ type: 'text_content', type2: 'include', value1: 'foo' }),
-                        '2_1': dvRule({ type: 'text_content', type2: 'exclude', value1: 'bar' }),
-                        '3_1': dvRule({ type: 'text_content', type2: 'equal', value1: 'say "hi"' }),
+                        '1_1': { type: 'text', match: 'contains', text: 'foo' },
+                        '2_1': { type: 'text', match: 'notContains', text: 'bar' },
+                        '3_1': { type: 'text', match: 'exactly', text: 'say "hi"' },
                     }),
                 ),
             },
@@ -1024,14 +983,14 @@ describe('Sheets xlsx export — data validation', () => {
         expect(rt[0].records.validation).toBeUndefined();
     });
 
-    test('skips checkbox rules while keeping cell values', async () => {
+    test('skips tick boxes while keeping cell values', async () => {
         const book = bookOf({
             name: 'DV',
             cells: { A1: 'done' },
             records: {
                 validation: validationRecords(
                     validationsByCell({
-                        '0_0': dvRule({ type: 'checkbox', type2: '', value1: 'TRUE', value2: 'FALSE' }),
+                        '0_0': { type: 'tickBox', checked: 'TRUE', unchecked: 'FALSE' },
                     }),
                 ),
             },
@@ -1045,14 +1004,8 @@ describe('Sheets xlsx export — data validation', () => {
     });
 
     test('exports hint prompts and prohibit-input error style', async () => {
-        const hinted = dvRule({
-            type: 'dropdown',
-            type2: '',
-            value1: 'Yes,No',
-            hintShow: true,
-            hintValue: 'Choose Yes or No',
-        });
-        const blocking = dvRule({ type: 'dropdown', type2: '', value1: 'Yes,No', prohibitInput: true });
+        const hinted: DataValidationRule = { ...list('Yes', 'No'), help: 'Choose Yes or No' };
+        const blocking: DataValidationRule = { ...list('Yes', 'No'), reject: 1 };
         const book = bookOf({
             name: 'DV',
             cells: { A1: 'Yes' },
@@ -1258,9 +1211,9 @@ describe('Sheets xlsx export — hyperlinks', () => {
         const book = bookOf(
             {
                 cells: {
-                    A1: { v: 'go to data', link: { type: 'sheet', address: 'My Sheet' } },
-                    A2: { v: 'quoted name', link: { type: 'sheet', address: "It's" } },
-                    A3: { v: 'R&D "stuff"', link: { type: 'sheet', address: 'My Sheet' } },
+                    A1: { v: 'go to data', link: { type: 'sheet', sheet: 's2' } },
+                    A2: { v: 'quoted name', link: { type: 'sheet', sheet: 's3' } },
+                    A3: { v: 'R&D "stuff"', link: { type: 'sheet', sheet: 's2' } },
                 },
             },
             { name: 'My Sheet' },
@@ -1275,24 +1228,18 @@ describe('Sheets xlsx export — hyperlinks', () => {
         expect(xml).toContain('display="R&amp;D &quot;stuff&quot;"');
         expect(openZip(buffer).names()).not.toContain('xl/worksheets/_rels/sheet1.xml.rels');
 
-        // Sheet links re-import as cellrange@A1, a documented drift.
+        // Sheet links re-import as a range link at A1, a documented drift.
         const rt = importedSheets(buffer);
-        expect(linksOf(rt[0])).toEqual({
-            '0_0': { type: 'cellrange', address: "'My Sheet'!A1" },
-            '1_0': { type: 'cellrange', address: "'It''s'!A1" },
-            '2_0': { type: 'cellrange', address: "'My Sheet'!A1" },
-        });
-        expect(cellAt(rt[0], 'A1')).toMatchObject({
-            v: 'go to data',
-            link: { type: 'cellrange', address: "'My Sheet'!A1" },
-        });
+        const atA1 = (sheet: string): CellLink => ({ type: 'range', ref: { sheet, rect: [0, 0, 0, 0] } });
+        expect(linksOf(rt[0])).toEqual({ '0_0': atA1(rt[1].id), '1_0': atA1(rt[2].id), '2_0': atA1(rt[1].id) });
+        expect(cellAt(rt[0], 'A1')).toMatchObject({ v: 'go to data', link: atA1(rt[1].id) });
     });
 
     test("labels a rich-text cell's sheet link with its runs' text, which a text format does not change", () => {
         const book = bookOf(
             {
                 cells: {
-                    A1: { s: [{ v: 'go to ' }, { v: 'data', bl: 1 }], link: { type: 'sheet', address: 'Data' } },
+                    A1: { s: [{ v: 'go to ' }, { v: 'data', bl: 1 }], link: { type: 'sheet', sheet: 's2' } },
                 },
                 looks: [['A1', { fa: '"» "@' }]],
             },
@@ -1302,13 +1249,13 @@ describe('Sheets xlsx export — hyperlinks', () => {
         expect(xml).toContain('<hyperlink ref="A1" location="Data!A1" display="go to data"/>');
     });
 
-    test('exports cellrange links with their whole range; a bare ref gains its own sheet', async () => {
+    test('exports range links with their whole range, on their own sheet too', async () => {
         const book = bookOf(
             {
                 cells: {
-                    A1: { v: 'range', link: { type: 'cellrange', address: 'Sheet2!B2:C3' } },
-                    A2: { v: 'bare', link: { type: 'cellrange', address: 'D4' } },
-                    A3: { v: 'quoted', link: { type: 'cellrange', address: "'Sheet 2'!A1" } },
+                    A1: { v: 'range', link: { type: 'range', ref: { sheet: 's2', rect: [1, 1, 2, 2] } } },
+                    A2: { v: 'own', link: { type: 'range', ref: { sheet: 's1', rect: [3, 3, 3, 3] } } },
+                    A3: { v: 'quoted', link: { type: 'range', ref: { sheet: 's3', rect: [0, 0, 0, 0] } } },
                 },
             },
             { name: 'Sheet2' },
@@ -1320,10 +1267,11 @@ describe('Sheets xlsx export — hyperlinks', () => {
         expect(xml).toContain('location="Sheet1!D4"');
         expect(xml).toContain('location="&apos;Sheet 2&apos;!A1"');
 
-        expect(linksOf(importedSheets(buffer)[0])).toEqual({
-            '0_0': { type: 'cellrange', address: 'Sheet2!B2:C3' },
-            '1_0': { type: 'cellrange', address: 'Sheet1!D4' },
-            '2_0': { type: 'cellrange', address: "'Sheet 2'!A1" },
+        const rt = importedSheets(buffer);
+        expect(linksOf(rt[0])).toEqual({
+            '0_0': { type: 'range', ref: { sheet: rt[1].id, rect: [1, 1, 2, 2] } },
+            '1_0': { type: 'range', ref: { sheet: rt[0].id, rect: [3, 3, 3, 3] } },
+            '2_0': { type: 'range', ref: { sheet: rt[2].id, rect: [0, 0, 0, 0] } },
         });
     });
 
@@ -1331,15 +1279,20 @@ describe('Sheets xlsx export — hyperlinks', () => {
         const book = bookOf(
             {
                 cells: {
-                    A1: { link: { type: 'sheet', address: 'History' } },
-                    A2: { link: { type: 'cellrange', address: 'History!B2' } },
+                    A1: { link: { type: 'sheet', sheet: 's2' } },
+                    A2: { link: { type: 'range', ref: { sheet: 's2', rect: [1, 1, 1, 1] } } },
                 },
             },
             { name: 'History' },
         );
-        expect(linksOf(roundTrip(book)[0])).toEqual({
-            '0_0': { type: 'cellrange', address: "'History (2)'!A1" },
-            '1_0': { type: 'cellrange', address: "'History (2)'!B2" },
+        const buffer = exportXlsx(book);
+        const xml = readZipEntry(buffer, 'xl/worksheets/sheet1.xml').replaceAll('&apos;', "'");
+        expect(xml).toContain(`location="'History (2)'!A1"`);
+        expect(xml).toContain(`location="'History (2)'!B2"`);
+        const rt = importedSheets(buffer);
+        expect(linksOf(rt[0])).toEqual({
+            '0_0': { type: 'range', ref: { sheet: rt[1].id, rect: [0, 0, 0, 0] } },
+            '1_0': { type: 'range', ref: { sheet: rt[1].id, rect: [1, 1, 1, 1] } },
         });
     });
 
@@ -1397,12 +1350,11 @@ describe('Sheets xlsx export — colors', () => {
             {
                 type: 'default',
                 ranges: [{ row: [0, 0], column: [0, 0] }],
-                format: { textColor: 'rgb(170, 0, 0)', cellColor: '#0f0' },
+                look: { fc: 'rgb(170, 0, 0)', bg: '#0f0' },
                 conditionName: 'greaterThan',
-                conditionRange: [],
                 conditionValue: ['0'],
             },
-            { type: 'dataBar', ranges: [{ row: [0, 0], column: [2, 2] }], format: ['#63c'] },
+            { type: 'dataBar', ranges: [{ row: [0, 0], column: [2, 2] }], color: '#63c' },
         ];
         const buffer = exportXlsx(bookOf(cfSheet(rules, {})));
         const argbs = [...readZipEntry(buffer, 'xl/styles.xml').matchAll(/rgb="([0-9A-Fa-f]+)"/g)].map(

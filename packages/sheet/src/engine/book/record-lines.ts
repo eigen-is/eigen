@@ -1,8 +1,7 @@
-// Where the fields of a sheet's records go when rows or columns are inserted or deleted: a merge moves as its lines
-// do, a filter that reaches the last line keeps reaching it, a rule's formula follows the lines it names. The record
-// store plans a line edit with it, and `shiftOps` shifts an undo entry's ops with it, so a record and an op that names
-// it land in one place. One edit lists many spans of lines, and a field goes through all of them at once. A rule is
-// given the fields an op sets, which may be all of a record or a few.
+// Where the fields of a sheet's records go when rows or columns are inserted or deleted, such as a merge, which moves
+// as its lines do, a filter that reaches the last line, which keeps reaching it, or a drop-down's source or a cell's
+// link, which follow the lines they name. Callers such as the record store and `shiftOps` plan with it, so a record
+// and an op that names it land in one place. One edit lists many spans of lines, and a field goes through all at once.
 
 import type { Edit, FormulaNode, SheetEdit } from '@workspace/formula/text';
 import {
@@ -26,10 +25,12 @@ import type {
     MergeRecord,
     Rect,
     SheetFields,
+    SheetRef,
     Span,
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
 import { sameRect } from '@workspace/lib/sheets/rect';
+import type { CellLink, DataValidationRule } from '@workspace/lib/sheets/types';
 import { mapChartRefs } from '../chart-data';
 
 // How a span meets the grid's end under a line edit: a merge's end moves as a line does, a filter's end on the last
@@ -180,12 +181,44 @@ export function commentAfter<R extends FieldsOf<CommentRecord>>(fields: R, map: 
     return map.rows ? { ...fields, row: after } : { ...fields, column: after };
 }
 
-export function validationAfter<R extends FieldsOf<ValidationRecord>>(fields: R, map: LineMap): R | undefined {
-    const { ranges } = fields;
-    if (!ranges) return fields;
-    const next = map.ranges(ranges);
-    if (next.length === 0) return undefined;
-    return next === ranges ? fields : { ...fields, ranges: next };
+// A validation rule of `sheet`, whose ranges move when its sheet is edited and whose source follows the lines it names
+// on any sheet.
+export function validationAfter<R extends FieldsOf<ValidationRecord>>(
+    fields: R,
+    map: LineMap,
+    sheet: string,
+): R | undefined {
+    const { ranges, rule } = fields;
+    let next = fields;
+    if (ranges && sheet === map.edit.sheet) {
+        const after = map.ranges(ranges);
+        if (after.length === 0) return undefined;
+        if (after !== ranges) next = { ...next, ranges: after };
+    }
+    const source = rule && listSource(rule);
+    if (!rule || !source) return next;
+    const rect = refAfter(source.sheet, source.rect, map);
+    if (rect === source.rect) return next;
+    return { ...next, rule: withSource(rule, rect && { sheet: source.sheet, rect }) };
+}
+
+// The cells a list rule reads its options from, none for typed options or a source whose cells are gone.
+export function listSource(rule: DataValidationRule): SheetRef | null {
+    return 'source' in rule ? rule.source : null;
+}
+
+export function withSource(rule: DataValidationRule, source: SheetRef | null): DataValidationRule {
+    return 'source' in rule ? { ...rule, source } : rule;
+}
+
+// A cell's link through the edit: a link to a range follows the lines it names on any sheet, as a drop-down's source
+// does, and goes once the edit takes all its cells, as a link has no word for none.
+export function linkAfter(link: CellLink, map: LineMap): CellLink | undefined {
+    if (link.type !== 'range') return link;
+    const { sheet, rect } = link.ref;
+    const after = refAfter(sheet, rect, map);
+    if (after === rect) return link;
+    return after ? { type: 'range', ref: { sheet, rect: after } } : undefined;
 }
 
 // A rule of `sheet`, whose ranges move when its sheet is edited and whose formula follows the lines it names on any
@@ -209,13 +242,19 @@ export function ruleAfter(
 // A chart on any sheet, whose refs follow the lines they name on the edited sheet.
 export function chartAfter<C extends Readonly<Record<string, unknown>>>(chart: C, map: LineMap): C {
     return mapChartRefs(chart, (ref) => {
-        if (ref.sheetId !== map.edit.sheet) return ref;
-        const [start, end] = map.rows ? ref.row : ref.column;
-        const after = map.span(start, end, 'whole');
-        if (!after) return null;
-        if (after[0] === start && after[1] === end) return ref;
-        return map.rows ? { ...ref, row: [...after] } : { ...ref, column: [...after] };
+        const rect: Rect = [ref.row[0], ref.column[0], ref.row[1], ref.column[1]];
+        const after = refAfter(ref.sheetId, rect, map);
+        if (after === rect) return ref;
+        return after && { ...ref, row: [after[0], after[2]], column: [after[1], after[3]] };
     });
+}
+
+// Cells on `sheet` that a chart, a drop-down or a link names, through the edit: the rect itself when they stay where
+// they were, null when the edit takes them all. A range over the whole axis stays whole, as a rule's does.
+function refAfter(sheet: string, rect: Rect, map: LineMap): Rect | null {
+    if (sheet !== map.edit.sheet) return rect;
+    const after = map.rect(rect, 'whole');
+    return after && (sameRect(after, rect) ? rect : after);
 }
 
 // The lines `first` to `last` where they stand after the edit: spans around the inserted lines, none when all are

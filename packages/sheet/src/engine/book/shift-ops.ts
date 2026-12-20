@@ -1,10 +1,10 @@
 // What the ops of an undo entry become when a peer's rows or columns land before the undo: each op then names the
-// cells, lines and records it named, where the edit left them. A cell that was deleted leaves the op, a rectangle or
-// a span of lines is cut around inserted lines and never grows over them, and a record op's fields go where the
-// record itself goes. A stored formula in an op is rewritten as the engine rewrites a cell's, so a filled block is
-// cut where its formula comes out differently. An entry that renumbers places itself has no shifted form.
+// cells, lines and records it named, where the edit left them. A deleted cell leaves the op, a rectangle or a span of
+// lines is cut around inserted lines and never grows over them, and what an op names, such as a record or a link, goes
+// where that thing goes. A stored formula is rewritten as the engine rewrites a cell's, so a filled block is cut where
+// its formula comes out differently. An entry that renumbers places itself has no shifted form.
 
-import type { Edit, FormulaNode } from '@workspace/formula/text';
+import type { FormulaNode } from '@workspace/formula/text';
 import {
     GONE,
     hostClasses,
@@ -16,6 +16,7 @@ import {
     transformLines,
 } from '@workspace/formula/text';
 import type {
+    CellFormatOp,
     FormatOp,
     InputContent,
     InputOp,
@@ -37,6 +38,7 @@ import {
     keyThrough,
     LineMap,
     lineSpan,
+    linkAfter,
     mergeAfter,
     ruleAfter,
     sheetAfter,
@@ -48,7 +50,6 @@ import {
 // of it would be too long to store.
 export function shiftOps(ops: readonly Op[], edit: LinesOp): Op[] | null {
     const map = new LineMap(edit);
-    const { axis } = map;
     const shifted: Op[] = [];
     for (const op of ops) {
         if (isStructural(op)) return null;
@@ -58,7 +59,7 @@ export function shiftOps(ops: readonly Op[], edit: LinesOp): Op[] | null {
                 next = inputAfter(op, map);
                 break;
             case 'format':
-                next = op.sheet === edit.sheet ? formatAfter(op, edit.rows, axis) : op;
+                next = formatAfter(op, map);
                 break;
             case 'record':
                 next = recordAfter(op, map);
@@ -75,12 +76,14 @@ function onLines(rect: Rect, rows: boolean, [start, end]: Span): Rect {
 }
 
 // An input on any sheet: its formulas may read the edited lines from another sheet. Undefined when no cell is left.
-function inputAfter(op: InputOp, { edit, rows, axis, forward }: LineMap): InputOp | undefined | null {
+function inputAfter(op: InputOp, map: LineMap): InputOp | undefined | null {
+    const { edit, rows, axis, forward } = map;
     const here = op.sheet === edit.sheet;
     const { texts: written = [] } = op;
     const texts = new Map<string, number>();
     const runs: [Rect, InputContent | null][] = [];
-    for (const [rect, content] of op.runs ?? []) {
+    for (const [rect, said] of op.runs ?? []) {
+        const content = linkedAfter(said, map);
         const [first, last] = lineSpan(rect, rows);
         const text = content?.f === undefined ? undefined : written[content.f];
         const tree = text === undefined ? undefined : parseStored(text);
@@ -107,10 +110,11 @@ function inputAfter(op: InputOp, { edit, rows, axis, forward }: LineMap): InputO
         }
     }
     const cells: Placed<InputContent | null>[] = [];
-    for (const [row, column, content] of op.cells ?? []) {
+    for (const [row, column, said] of op.cells ?? []) {
         const line = rows ? row : column;
         const after = here ? mapIndex(axis, line) : line;
         if (after === GONE) continue;
+        const content = linkedAfter(said, map);
         let next = content;
         if (content?.f !== undefined) {
             const f = keyThrough(written[content.f], (tree) => transformLines(tree, forward, op.sheet, line).tree);
@@ -122,18 +126,45 @@ function inputAfter(op: InputOp, { edit, rows, axis, forward }: LineMap): InputO
     return inputOf(op.sheet, { texts, runs, cells });
 }
 
-// A format on the edited sheet. Undefined when no cell or line of it is left.
-function formatAfter(op: FormatOp, rows: boolean, axis: Edit): FormatOp | undefined {
+// What a cell holds, with its link where the edit leaves the cells the link names.
+function linkedAfter(content: InputContent | null, map: LineMap): InputContent | null {
+    if (!content?.link) return content;
+    const link = linkAfter(content.link, map);
+    if (link === content.link) return content;
+    const { link: _, ...rest } = content;
+    if (link) return { ...rest, link };
+    return Object.keys(rest).length > 0 ? rest : null;
+}
+
+// A format on any sheet: its link may name the edited lines from another sheet. Undefined when no cell or line of it
+// is left.
+function formatAfter(op: FormatOp, map: LineMap): FormatOp | undefined {
+    const { edit, rows, axis } = map;
     if ('lines' in op) {
-        if ((op.lines === 'rows') !== rows) return op;
+        if (op.sheet !== edit.sheet || (op.lines === 'rows') !== rows) return op;
         // Spans that deleted lines parted now touch, and two that touch are one span.
         const spans = joinedSpans(op.spans.flatMap(([first, last]) => keptSpans(axis, first, last)));
         return spans.length > 0 ? { ...op, spans } : undefined;
     }
+    const linked = formatLinkAfter(op, map);
+    if (op.sheet !== edit.sheet) return linked;
     const ranges = op.ranges.flatMap((rect) =>
         spansAfter(axis, ...lineSpan(rect, rows), 'open').map((span) => onLines(rect, rows, span)),
     );
-    return ranges.length > 0 ? { ...op, ranges } : undefined;
+    return ranges.length > 0 ? { ...linked, ranges } : undefined;
+}
+
+// A format of cells that sets a link, the link where the edit leaves the cells it names: cleared when they are gone.
+function formatLinkAfter(op: CellFormatOp, map: LineMap): CellFormatOp {
+    const { set, clear = [] } = op;
+    if (!set?.link) return op;
+    const link = linkAfter(set.link, map);
+    if (link === set.link) return op;
+    if (link) return { ...op, set: { ...set, link } };
+    const { link: _, ...rest } = set;
+    const { sheet, ranges } = op;
+    const kept = Object.keys(rest).length > 0 ? { set: rest } : {};
+    return { kind: 'format', sheet, ranges, ...kept, clear: [...clear, 'link'] };
 }
 
 // A record op with the fields it sets where the store's own rules put them. Undefined when the record is gone, null
@@ -152,7 +183,7 @@ function recordAfter(op: RecordOp, map: LineMap): RecordOp | undefined | null {
         case 'comment':
             return here ? withSet(op, (set) => commentAfter(set, map)) : op;
         case 'validation':
-            return here ? withSet(op, (set) => validationAfter(set, map)) : op;
+            return withSet(op, (set) => validationAfter(set, map, op.sheet));
         case 'conditionalFormat': {
             if (!op.set) return op;
             const rule = ruleAfter(op.set, map, op.sheet);

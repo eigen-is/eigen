@@ -22,6 +22,9 @@ export const MAX_ORDER_KEY = 64;
 export const MAX_BATCH_JSON = 16 * 1024 * 1024;
 export const MAX_TEXT_LENGTH = 131_072;
 export const MAX_SHORT_TEXT = 256;
+// The options of one drop-down list and the help text of a validation rule.
+export const MAX_LIST_OPTIONS = 1_000;
+export const MAX_HELP_TEXT = 1_000;
 
 // The tallest row and the widest column a person sets, in pixels, as Excel bounds them.
 export const MAX_LINE_SIZE = { row: 545, column: 2038 } as const;

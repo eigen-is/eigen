@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { Batch, CellContent, InputOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { inputOfBlocks } from '../../../engine/book/apply-input';
@@ -429,7 +430,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
     });
 
     test('content that differs only by its link, its mark, its runs or its given value is not joined', () => {
-        const other = { type: 'cellrange', address: 'A1:B2' } as const;
+        const other = { type: 'range', ref: { sheet: 'a', rect: [0, 0, 1, 1] } } satisfies CellLink;
         const cells: ListedSheet['cells'] = [
             [0, 0, { v: 'x' }],
             [1, 0, { v: 'x', link: LINK }],

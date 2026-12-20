@@ -53,8 +53,7 @@ test('a color picked counts as a change', async () => {
     await renderInDocument(
         createElement(CardForm, { onSave: () => {}, pending: false, onCancel: () => {}, onChangedChange }),
     );
-    const swatches = document.querySelectorAll<HTMLElement>('button[style*="background-color"]');
-    const other = [...swatches].at(-1);
+    const other = document.querySelector<HTMLElement>('button[title="pink-100"]');
     if (!other) throw new Error('no color swatch');
     await act(async () => other.click());
     expect(onChangedChange.mock.calls.at(-1)?.[0]).toBe(true);

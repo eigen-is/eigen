@@ -32,7 +32,7 @@ Accepted: the transcendental functions, such as `LN`, `EXP`, `LOG`, the trigonom
 | `@workspace/formula/format` | Number display and `isError` |
 | `@workspace/formula/names` | The function names and their argument counts, for the formula editor's hints |
 
-The root entry is the whole engine, so a biome rule lets `packages/sheet` import it only under `src/engine/book/` and its tests. That code runs in the worker, and the page's bundle does not carry it. `packages/lib`, which every app and the server load, imports only `/format` and a few constants from `/text` ([ARCHITECTURE.md § Dependency direction](ARCHITECTURE.md#dependency-direction)).
+The root entry is the whole engine, so a biome rule lets `packages/sheet` import it only under `src/engine/book/` and its tests. That code runs in the worker, and the page's bundle does not carry it. `packages/lib`, which every app and the server load, imports only `/format` and a few names from `/text`, its stored-format constants, the sheet-name key and finder, the range parser and the date serials ([ARCHITECTURE.md § Dependency direction](ARCHITECTURE.md#dependency-direction)).
 
 ## No other engine's code is translated into it
 

@@ -1,13 +1,15 @@
 // Draws one cell on the grid canvas: its background, its corner marks, such as a comment's, a tick box or a list
-// chevron, a data bar, its text and its grid lines. The grid's paint phases call cellRender for a cell with a value
-// and nullCellRender for one without, once per visible cell. The text layout is getCellTextInfo's.
+// chevron, a data bar, its text or the pills of its list, and its grid lines. The grid's paint phases call cellRender
+// for a cell with a value and nullCellRender for one without, once per visible cell. The text layout is
+// getCellTextInfo's.
 
 import { CELL_INDICATOR_SIZE, commentIndicatorColor, INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
+import { withRuleLook } from '../../engine/conditional-format';
 import type { CellGlyphRect } from '../modules/cell-glyph';
 import { cellTextBox, checkboxRect, dropdownChevronRect } from '../modules/cell-glyph';
 import { checkCF } from '../modules/condition-format';
-import { cellPassesRule, isCheckboxChecked } from '../modules/data-validation';
+import { cellPassesRule, cellPills, isCheckboxChecked } from '../modules/data-validation';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
@@ -17,6 +19,7 @@ import { cellOverflowRender, cellTextRender } from './cell-text';
 import { drawDataBar } from './data-bar';
 import { BORDER_FIX, HALF_PIXEL } from './geometry';
 import { overflowAt } from './overflow';
+import { drawPills } from './pills';
 import type { RenderPass } from './types';
 
 // Gray rather than black, the way Google draws the box, and fixed, as the grid is paper and doesn't re-theme.
@@ -40,7 +43,7 @@ export function nullCellRender(
 ) {
     const { renderCtx, cfCompute, offsetLeft, offsetTop, validationAt, cellOverflowMap, colEnd, drawGridLines } = pass;
     const rule = validationAt(r, c);
-    fillCell(pass, look, checkCF(r, c, cfCompute)?.cellColor, startY, startX, endY, endX, isMerge);
+    fillCell(pass, withRuleLook(look, checkCF(r, c, cfCompute)), startY, startX, endY, endX, isMerge);
 
     const cardId = pass.commentAt(r, c);
     if (cardId) drawCommentIndicator(pass, cardId, startY, endX);
@@ -48,9 +51,9 @@ export function nullCellRender(
     if (rule) {
         const box = cellTextBox(startX + offsetLeft, startY + offsetTop, endX + offsetLeft, endY + offsetTop);
         // An empty cell in a tick-box range shows an unchecked box, so the range reads as one column.
-        if (rule.type === 'checkbox') {
+        if (rule.type === 'tickBox') {
             drawTickBox(renderCtx, checkboxRect(box, look), false);
-        } else if (rule.type === 'dropdown') {
+        } else if (rule.type === 'list') {
             renderDropdownChevron(pass, look, box);
         }
     }
@@ -93,8 +96,9 @@ export function cellRender(
     const spaceWidth = 2;
     const spaceHeight = 2;
 
-    const checksCF = checkCF(r, c, cfCompute);
-    fillCell(pass, look, checksCF?.cellColor, startY, startX, endY, endX, isMerge);
+    const ruled = checkCF(r, c, cfCompute);
+    const shown = withRuleLook(look, ruled);
+    fillCell(pass, shown, startY, startX, endY, endX, isMerge);
 
     const invalid = rule != null && !cellPassesRule(sheetCtx, rule, pass.sheet.scalar(r, c), display);
     if (invalid) {
@@ -128,7 +132,7 @@ export function cellRender(
         else drawRightGridLine = false;
     }
     // A tick box stands in for a value its rule names. Any other value fails the rule and is painted as text.
-    else if (rule?.type === 'checkbox' && !invalid) {
+    else if (rule?.type === 'tickBox' && !invalid) {
         renderCtx.save();
         renderCtx.beginPath();
         renderCtx.rect(box.left, box.top, box.width, box.height);
@@ -137,41 +141,37 @@ export function cellRender(
         drawTickBox(renderCtx, tickBox, isCheckboxChecked(rule, display));
         renderCtx.restore();
     } else {
-        if (checksCF?.dataBar?.valueLen) {
-            drawDataBar(
-                renderCtx,
-                checksCF.dataBar,
-                startX + offsetLeft + spaceWidth,
-                startY + offsetTop + spaceHeight,
-                cellWidth - spaceWidth * 2,
-                cellHeight - spaceHeight * 2,
-            );
+        const pills = rule ? cellPills(sheetCtx, rule, display) : [];
+        if (pills.length > 0) {
+            drawPills(renderCtx, pills, look, box);
+        } else {
+            if (ruled?.dataBar?.valueLen) {
+                drawDataBar(
+                    renderCtx,
+                    ruled.dataBar,
+                    startX + offsetLeft + spaceWidth,
+                    startY + offsetTop + spaceHeight,
+                    cellWidth - spaceWidth * 2,
+                    cellHeight - spaceHeight * 2,
+                );
+            }
+
+            renderCtx.save();
+            renderCtx.beginPath();
+            renderCtx.rect(box.left, box.top, cellWidth, cellHeight);
+            renderCtx.clip();
+
+            const textInfo = getCellTextInfo({ ...cell, look: shown }, renderCtx, { cellWidth, cellHeight });
+            // A [Red] number format colors a negative number.
+            const red = look.fa?.includes('[Red]') && typeof value === 'number' && value < 0;
+            renderCtx.fillStyle = red ? NUMBER_FORMAT_RED : rgbToHex(shown.fc || DEFAULT_TEXT_COLOR);
+            cellTextRender(textInfo, renderCtx, { left: box.left, top: box.top, origin: pass.origin });
+
+            renderCtx.restore();
         }
-
-        renderCtx.save();
-        renderCtx.beginPath();
-        renderCtx.rect(box.left, box.top, cellWidth, cellHeight);
-        renderCtx.clip();
-
-        const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth, cellHeight });
-
-        renderCtx.fillStyle = rgbToHex(look.fc || DEFAULT_TEXT_COLOR);
-
-        if (checksCF?.textColor) {
-            renderCtx.fillStyle = checksCF.textColor;
-        }
-
-        // A [Red] number format colors a negative number.
-        if (look.fa?.includes('[Red]') && typeof value === 'number' && value < 0) {
-            renderCtx.fillStyle = NUMBER_FORMAT_RED;
-        }
-
-        cellTextRender(textInfo, renderCtx, { left: box.left, top: box.top, origin: pass.origin });
-
-        renderCtx.restore();
     }
 
-    if (rule?.type === 'dropdown') {
+    if (rule?.type === 'list') {
         renderDropdownChevron(pass, look, box);
     }
 
@@ -180,11 +180,10 @@ export function cellRender(
     }
 }
 
-// The cell's background: a rule's color over its own, white without either. A merge's fill stops a pixel short.
+// The cell's background in the look its rules give it, white without one. A merge's fill stops a pixel short.
 function fillCell(
     pass: RenderPass,
     look: Readonly<CellAttrs>,
-    ruleColor: string | null | undefined,
     startY: number,
     startX: number,
     endY: number,
@@ -192,7 +191,7 @@ function fillCell(
     isMerge: boolean,
 ) {
     const { renderCtx, offsetLeft, offsetTop } = pass;
-    renderCtx.fillStyle = (ruleColor ?? rgbToHex(look.bg ?? '')) || '#FFFFFF';
+    renderCtx.fillStyle = rgbToHex(look.bg ?? '') || '#FFFFFF';
     renderCtx.fillRect(
         startX + offsetLeft + BORDER_FIX[0],
         startY + offsetTop + BORDER_FIX[1],

@@ -1,7 +1,8 @@
 // The DOM layer over the grid canvas: the headers and the scrolling cell area with its overlays, such as the cell
 // editor, the selections and the cards. It turns the pointer's presses and moves on the cell area into the state
 // handlers, such as handleCellAreaMouseDown, one move per frame, and tells the host which comment the pointer is on. A
-// press that closes an app-bar menu is marked first, so it puts no reference into a formula.
+// press that closes an app-bar menu is marked first, so it puts no reference into a formula. While a field picks a
+// range a press leaves the focus in that field.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
@@ -63,8 +64,10 @@ export const SheetOverlay: React.FC = () => {
         (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const { nativeEvent } = event;
             refs.hooks.current.onCommentHover?.(null);
+            const { pickingRange } = getContext();
             // A click inside a floating UI, such as a validation dropdown, must not move the selection.
             if (event.target instanceof Element && event.target.closest('.sheet-mousedown-cancel')) return;
+            if (pickingRange) event.preventDefault();
             if (event.button !== 2) {
                 setContext((draftCtx, apply) => {
                     // The recipe can run after the grid unmounts, and then its refs are unset.
@@ -83,7 +86,12 @@ export const SheetOverlay: React.FC = () => {
 
                     // Focusing the off-screen cell input scrolls the cell area, and the scroll or the focus shift
                     // closes a menu this mousedown just opened.
-                    if (!consumed && !draftCtx.validationListOpen && draftCtx.selections?.[0] != null) {
+                    if (
+                        !consumed &&
+                        !pickingRange &&
+                        !draftCtx.validationListOpen &&
+                        draftCtx.selections?.[0] != null
+                    ) {
                         setTimeout(() => {
                             refs.cellInput.current?.focus();
                         });
@@ -91,7 +99,7 @@ export const SheetOverlay: React.FC = () => {
                 });
             }
         },
-        [setContext, refs.globalCache, refs.cellInput, refs.cellArea, refs.fxInput, refs.hooks],
+        [getContext, setContext, refs.globalCache, refs.cellInput, refs.cellArea, refs.fxInput, refs.hooks],
     );
 
     const cellAreaDoubleClick = useCallback(
@@ -163,9 +171,10 @@ export const SheetOverlay: React.FC = () => {
                     const cellArea = refs.cellArea.current;
                     const cellInput = refs.cellInput.current;
                     if (!container || !cellArea || !cellInput) return;
-                    // A drag, a scroll or a menu or dialog portaled above the grid hovers no cell.
+                    // A drag, a scroll, a range pick or a menu or dialog portaled above the grid hovers no cell.
                     const hovered =
                         !held &&
+                        !draftCtx.pickingRange &&
                         !draftCtx.selectionActive &&
                         !draftCtx.scrolling &&
                         move.target instanceof Node &&
@@ -339,6 +348,9 @@ export const SheetOverlay: React.FC = () => {
                 <div
                     className="sheet-left-top"
                     {...cornerLongPress}
+                    onMouseDown={(event) => {
+                        if (context.pickingRange) event.preventDefault();
+                    }}
                     onClick={onLeftTopClick}
                     onContextMenu={cornerContextMenu}
                     tabIndex={0}

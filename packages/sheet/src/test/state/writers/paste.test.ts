@@ -10,11 +10,13 @@ import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { handleCopy, handleCut } from '../../../state/events/copy';
 import { consumePendingCopy } from '../../../state/modules/clipboard';
+import { dropdownItems } from '../../../state/modules/data-validation';
 import { normalizeSelection } from '../../../state/modules/selection';
 import { pasteCells } from '../../../state/writers/paste/paste';
 import * as typingModule from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { pastedHtmlFactory } from '../factories/pasted-html';
+import { listRule, sourceRule } from '../factories/validations';
 import { writerGrid } from '../factories/writer-grid';
 
 installHappyDom();
@@ -256,7 +258,8 @@ describe("a paste of this tab's copy", () => {
 });
 
 describe("the rules a paste of this tab's copy carries", () => {
-    const list = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' } as const;
+    // With a color, which a rule carries whole.
+    const list = listRule([{ text: 'a', color: '#fb2c36' }, 'b']);
     const validation = (ranges: Rect[], order = 'a0') => ({ ranges, order, rule: list });
     const ids = (sheet: Sheet, row: number, column: number) =>
         sheet.rulesIn('validation', [row, column, row, column]).map(({ id }) => id);
@@ -282,6 +285,22 @@ describe("the rules a paste of this tab's copy carries", () => {
         const [[id, rule]] = [...grid.sheet().records('validation')];
         expect([id === 'v', rule.ranges, rule.rule]).toEqual([false, [[1, 1, 1, 1]], list]);
         expect(grid.sheet('there').records('validation').get('v')?.ranges).toEqual([[0, 0, 0, 0]]);
+    });
+
+    test('a list from cells lands on another sheet reading the same cells', () => {
+        const rule = sourceRule('there', [0, 1, 1, 1]);
+        const there = {
+            id: 'there',
+            cells: { B1: 'x', B2: 'y' },
+            records: { validation: { v: { ...validation([[0, 0, 0, 0]]), rule } } },
+        };
+        const grid = pasting({}, there);
+        grid.ctx.currentSheetId = 'there';
+        const html = grid.copy(false, 'A1');
+        grid.ctx.currentSheetId = 's1';
+        grid.paste('B2', { html });
+        const [[, landed]] = [...grid.sheet().records('validation')];
+        expect([...dropdownItems(grid.ctx, landed.rule).options.keys()]).toEqual(['x', 'y']);
     });
 
     test('a rule under only the last cells of a copy lands with them', () => {

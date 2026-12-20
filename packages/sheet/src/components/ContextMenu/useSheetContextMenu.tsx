@@ -1,7 +1,7 @@
 // The grid's right-click menu, with items for a cell, a row header, a column header or the select-all corner, such as
 // the clipboard, inserting and deleting rows and columns, hiding, sorting and filters. useSheetContextMenu selects what
-// was clicked and opens the menu for one area, on a right click or a long press on touch. A read-only grid opens it
-// too, with only the rows that write nothing.
+// was clicked and opens the menu for one area, on a right click or a long press on touch; while a field picks a range
+// it only selects. A read-only grid opens it too, with only the rows that write nothing.
 
 import { pasteFromClipboard } from '@workspace/lib/clipboard';
 import { CommentLifecycleMenuItems, DeleteCommentDialog } from '@workspace/ui/components/comments';
@@ -43,9 +43,10 @@ import {
     ONE_AREA_ONLY,
 } from '../../state';
 import { clearCells } from '../../state/writers/cells';
-import { createFilter, insertTickBox, sortSelection } from '../../state/writers/data';
+import { createFilter, sortSelection } from '../../state/writers/data';
 import { hideLines, showLines } from '../../state/writers/layout';
 import { deleteLines, insertLines } from '../../state/writers/lines';
+import { insertTickBox } from '../../state/writers/rules';
 import { ResizeDialog } from '../ResizeDialog';
 
 export type SheetMenuArea = 'cell' | 'row' | 'column' | 'corner';
@@ -56,7 +57,7 @@ const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader', cor
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
 // opens the shared ContextMenuAnchor at the pointer.
 export function useSheetContextMenu(area: SheetMenuArea) {
-    const { setContext, refs } = useContext(WorkbookContext);
+    const { getContext, setContext, refs } = useContext(WorkbookContext);
     const contextMenu = useContextMenu<boolean>();
     const refocusCellEditor = useCellEditorRefocus();
     const openMenu = contextMenu.handleContextMenu;
@@ -68,9 +69,10 @@ export function useSheetContextMenu(area: SheetMenuArea) {
                 const cellArea = refs.cellArea.current;
                 if (cellArea) handleContextMenu(d, e.nativeEvent, cellArea, STATE_AREA[area]);
             });
-            openMenu(e, true);
+            if (getContext().pickingRange) e.preventDefault();
+            else openMenu(e, true);
         },
-        [setContext, refs.cellArea, area, openMenu],
+        [getContext, setContext, refs.cellArea, area, openMenu],
     );
 
     // A long press on touch selects and opens the same way, at a point on screen.
@@ -80,9 +82,9 @@ export function useSheetContextMenu(area: SheetMenuArea) {
                 const cellArea = refs.cellArea.current;
                 if (cellArea) handleContextMenu(d, { clientX: x, clientY: y }, cellArea, STATE_AREA[area]);
             });
-            openMenuAt(true, x, y);
+            if (!getContext().pickingRange) openMenuAt(true, x, y);
         },
-        [setContext, refs.cellArea, area, openMenuAt],
+        [getContext, setContext, refs.cellArea, area, openMenuAt],
     );
 
     return {

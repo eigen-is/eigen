@@ -2,13 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import type { Op, Records, RecordType } from '../../sheets/ops';
 import { isStructural, LOOK_KEYS, opReferences, RUN_KEYS } from '../../sheets/ops';
 import { Refusal } from '../../sheets/refusal';
+import type { DataValidationRule } from '../../sheets/types';
 import type { ListedSheet } from '../sheet-runs';
 import { sheetAdd } from '../sheet-runs';
 
 const NONE = { media: [], comments: [] };
 
 const BOX = { index: 'a', x: 0, y: 0, width: 10, height: 10 };
-const RULE = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+const RULE: DataValidationRule = { type: 'list', options: [{ text: 'a' }, { text: 'b' }] };
 const SPEC = {
     ...{ specChart: '{}', specTitle: '{}', specLegend: '{}', specAxes: '{}' },
     ...{ specPlots: '{}', specSeries: '{}', specPoints: '{}', specData: '{}' },
@@ -19,7 +20,7 @@ const WHOLE: { [T in RecordType]: Records[T] } = {
     filter: { rect: [0, 0, 20, 4] },
     filterColumn: { filter: 'f1', column: 2, rows: [[3, 3]] },
     comment: { row: 1, column: 1 },
-    conditionalFormat: { ranges: [[0, 0, 5, 0]], order: 'a', type: 'dataBar', format: ['#f00'] },
+    conditionalFormat: { ranges: [[0, 0, 5, 0]], order: 'a', type: 'dataBar', color: '#f00' },
     validation: { ranges: [[0, 1, 5, 1]], order: 'a', rule: RULE },
     image: { ...BOX, mediaName: 'photo.png' },
     chart: { ...BOX, ...SPEC },
@@ -194,7 +195,7 @@ describe('the shapes an op may take', () => {
                     ranges: [[0, 0, 5, 0]],
                     order: 'a',
                     type: 'default',
-                    format: { cellColor: '#f00' },
+                    look: { bg: '#f00' },
                     conditionName: 'greaterThan',
                     conditionValue: [5],
                 },

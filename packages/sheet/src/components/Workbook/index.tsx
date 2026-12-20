@@ -437,15 +437,18 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const onPaste = useCallback(
             (e: ClipboardEvent) => {
                 // With more than one workbook on a page, only the focused one takes the paste. A selected image or
-                // chart holds the focus too. The open cell editor pastes into itself, as text.
+                // chart holds the focus too. The open cell editor pastes into itself, as text, and a range pick on the
+                // grid only selects.
                 const { activeElement } = document;
+                const { editingCellPosition, pickingRange } = getContext();
                 if (
                     (cellInput.current === activeElement ||
                         activeElement?.className === 'sheet-overlay' ||
                         (activeElement?.matches('[data-floating-id]') &&
                             workbookContainer.current?.contains(activeElement))) &&
                     e.clipboardData &&
-                    getContext().editingCellPosition.length === 0
+                    editingCellPosition.length === 0 &&
+                    !pickingRange
                 ) {
                     e.preventDefault();
                     pasteClipboard(e.clipboardData);
@@ -519,7 +522,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         )}
                         <WorkbookMenuBar ref={menuBar} leftItems={toolbarLeftItems} rightItems={toolbarRightItems} />
                         <div className="flex min-h-0 flex-1">
-                            <div className="relative flex min-w-0 flex-1 flex-col">
+                            <div className="relative isolate flex min-w-0 flex-1 flex-col">
                                 <FxEditor />
                                 <Sheet />
                                 <SheetTab />

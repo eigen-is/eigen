@@ -9,6 +9,7 @@ import type { LinesOp, MoveOp, RecordOp, Rect, SheetContent, SheetFields, Span }
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
+import { listRule } from '../../state/factories/validations';
 import {
     applyRecordOps,
     chartOf,
@@ -109,7 +110,7 @@ function recordsOn(random: Random, id: string): { records: SheetContent['records
     }
     for (let i = below(random, 3); i > 0; i -= 1) {
         const ranges = Array.from({ length: 1 + below(random, 2) }, () => rectOn(random));
-        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+        const rule = listRule(['a', 'b']);
         // A validation rule shares the id of a conditional format, as an id names one record of its type.
         records.validation = { ...records.validation, [`${id}r${i}`]: { ranges, order: `a${i}`, rule } };
     }

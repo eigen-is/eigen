@@ -1,140 +1,37 @@
-// Format › Number is a choice: the presets in Google's groups, the cell's format checked, the custom dialogs after.
-import { afterEach, expect, test } from 'bun:test';
+// Format › Conditional formatting asks the host to open its rules panel, and a host with no panel gets no such row.
+import { expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { clickRow, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { stored } from '../../document';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
-const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('../../../components/Workbook');
+type Hooks = import('../../../state').Hooks;
 
-let cleanup: (() => Promise<void>) | undefined;
-afterEach(async () => {
-    await cleanup?.();
-    cleanup = undefined;
-});
-
-async function mountWorkbook() {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-    await act(async () => {
-        root.render(createElement(Workbook, { ...stored({ id: 's1', name: 'One' }), hooks: {} }));
-    });
-    cleanup = async () => {
-        await act(async () => root.unmount());
-        container.remove();
-    };
-    return container;
-}
-
-// The open submenu's plain rows, which follow its choice.
-const actionRows = () =>
-    [...([...document.querySelectorAll('[role="menu"]')].at(-1)?.querySelectorAll('[role="menuitem"]') ?? [])].map(
-        (row) => row.textContent?.trim(),
+async function openFormat(hooks: Hooks) {
+    const { container } = await renderInDocument(
+        createElement(Workbook, { ...stored({ id: 's1', name: 'One' }), hooks }),
     );
-
-async function openConditionalFormatting(container: HTMLElement) {
     const format = [...container.querySelectorAll('button[aria-haspopup="menu"]')].find(
         (button) => button.textContent === 'Format',
     );
     await act(async () => {
         format?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
     });
-    await openSubmenu('Conditional formatting');
 }
 
-// One dialog, not a FormDialog nested in the slot's old shell.
-const dialogTitles = () => [...document.querySelectorAll('[role="dialog"] h2')].map((title) => title.textContent);
-
-test('Format › Conditional formatting opens a rule dialog as one dialog', async () => {
-    const container = await mountWorkbook();
-    await openConditionalFormatting(container);
-    await openSubmenu('Highlight cell rules');
-    await clickRow('Greater than>');
-    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(dialogTitles()).toEqual(['Greater than']);
+test('Format › Conditional formatting opens the rules of that kind in the host’s panel, and no dialog', async () => {
+    const onOpenRules = mock();
+    await openFormat({ onOpenRules });
+    await clickRow('Conditional formatting');
+    expect(onOpenRules.mock.calls).toEqual([['conditionalFormat']]);
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
 });
 
-test('Format › Conditional formatting › Manage rules opens the rules list as one dialog', async () => {
-    const container = await mountWorkbook();
-    await openConditionalFormatting(container);
-    await clickRow('Manage rules');
-    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(dialogTitles()).toEqual(['Manage rules']);
-});
-
-// How many color stripes each row's swatch in the open submenu has.
-const presetSwatches = () =>
-    [...([...document.querySelectorAll('[role="menu"]')].at(-1)?.querySelectorAll('[role="menuitem"]') ?? [])].map(
-        (row) => row.querySelector('div')?.childElementCount,
-    );
-
-test('Format › Conditional formatting offers its rule and preset rows', async () => {
-    const container = await mountWorkbook();
-    await openConditionalFormatting(container);
-    expect(actionRows()).toEqual([
-        'Highlight cell rules',
-        'Item selection rules',
-        'Color scale',
-        'Data bar',
-        'Manage rules',
-        'Delete rule',
-    ]);
-    const rowsOf = async (submenu: string) => {
-        await cleanup?.();
-        await openConditionalFormatting(await mountWorkbook());
-        await openSubmenu(submenu);
-        return actionRows();
-    };
-    expect(await rowsOf('Highlight cell rules')).toEqual([
-        'Greater than>',
-        'Less than<',
-        'Between[]',
-        'Equal to=',
-        'Text contains()',
-        'Date isYTD',
-        'Duplicate value##',
-    ]);
-    expect(await rowsOf('Item selection rules')).toEqual([
-        'Top 10Top 10',
-        'Top 10%Top 10%',
-        'Last 10Last 10',
-        'Last 10%Last 10%',
-        'Above averageAbove',
-        'Below averageBelow',
-    ]);
-    expect(await rowsOf('Color scale')).toEqual([
-        'Red-yellow-green color gradation',
-        'Green-yellow-red color gradation',
-        'Red-white-green color gradation',
-        'Green-white-red color gradation',
-        'Red-white-blue color gradation',
-        'Blue-white-red color gradation',
-        'Red-white color gradation',
-        'White-red color gradation',
-        'White-green color gradation',
-        'Green-white color gradation',
-        'Yellow-green color gradation',
-        'Green-yellow color gradation',
-    ]);
-    expect(presetSwatches()).toEqual([3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2]);
-    expect(await rowsOf('Data bar')).toEqual([
-        'Blue data bar',
-        'Green data bar',
-        'Red data bar',
-        'Orange data bar',
-        'Light blue data bar',
-        'Purple data bar',
-    ]);
-    expect(presetSwatches()).toEqual([1, 1, 1, 1, 1, 1]);
-});
-
-test('Format › Conditional formatting › Delete rule holds only Delete sheet rules', async () => {
-    const container = await mountWorkbook();
-    await openConditionalFormatting(container);
-    await openSubmenu('Delete rule');
-    expect(actionRows()).toEqual(['Delete sheet rules']);
+test('a host with no rules panel gets no Conditional formatting row', async () => {
+    await openFormat({});
+    expect(menuRows().slice(-4)).toEqual(['Borders', 'Merge cells', '—', 'Clear formatting']);
 });

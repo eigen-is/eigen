@@ -21,6 +21,7 @@ import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { Workbook } from '../../../engine/book/workbook';
+import { sourceRule } from '../../state/factories/validations';
 import { chartOf, formulaRule, ref } from './records-fixtures';
 
 export type Random = () => number;
@@ -116,10 +117,17 @@ export const FORMULAS: readonly string[] = [
     '=1+',
     KEPT,
 ];
-const LINKS: readonly CellLink[] = [
-    { type: 'webpage', address: 'https://eigen.is' },
-    { type: 'cellrange', address: 'A1:B2' },
+// Links to ranges a line edit or a move treats apart: a block, one on another sheet, a whole column, a whole row, one
+// down to the grid's last row, whose end stays there, and one on that row, which an insert above pushes off the grid.
+export const RANGE_LINKS: readonly CellLink[] = [
+    { type: 'range', ref: { sheet: 's0', rect: [0, 0, 1, 1] } },
+    { type: 'range', ref: { sheet: 's1', rect: [2, 2, 4, 3] } },
+    { type: 'range', ref: { sheet: 's0', rect: [0, 1, GRID_ROWS - 1, 1] } },
+    { type: 'range', ref: { sheet: 's0', rect: [2, 0, 2, GRID_COLUMNS - 1] } },
+    { type: 'range', ref: { sheet: 's0', rect: [4, 0, GRID_ROWS - 1, 0] } },
+    { type: 'range', ref: { sheet: 's0', rect: [GRID_ROWS - 1, 0, GRID_ROWS - 1, 1] } },
 ];
+const LINKS: readonly CellLink[] = [{ type: 'webpage', address: 'https://eigen.is' }, ...RANGE_LINKS];
 const RUNS: readonly Run[][] = [
     [{ v: 'plain' }],
     [
@@ -194,7 +202,8 @@ export function randomSheet(random: Random, at: number, id = `s${at}`): ListedSh
         records.conditionalFormat = { [`${id}r1`]: formulaRule([[0, 0, 9, 0]], '=RC>1') };
     }
     if (random() < 0.5) {
-        const rule = { type: 'dropdown', type2: '', value1: 'a,b', value2: '' };
+        // A list from the cells beside it, which a sheet copy points at the copy.
+        const rule = sourceRule(id, [0, 0, 3, 0]);
         records.validation = { [`${id}v1`]: { ranges: [[0, 2, 3, 2]], order: 'a1', rule } };
     }
     if (random() < 0.5) {

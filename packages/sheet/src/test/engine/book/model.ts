@@ -47,6 +47,7 @@ import type {
     SheetContent,
     SheetFields,
     SheetOp,
+    SheetRef,
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
@@ -590,13 +591,14 @@ function lineAfter({ insert, index, count }: OneSpan, line: number): number {
 
 // The lines `start` to `end` after the edit, or null when none is left, worked out line by line: the first and the
 // last of them that the edit leaves, where they stand after it, so an insert between them grows the span. With `open`,
-// an end on the axis's last line stays there: the lines that enter there join the span.
+// an end on the axis's last line stays there: the lines that enter there join the span. An insert cuts the span at
+// the grid's end, and one that pushes all of it off leaves none.
 function spanAfter(op: OneSpan, start: number, end: number, open: boolean): [number, number] | null {
     const last = op.rows ? LAST_ROW : LAST_COLUMN;
     const first = lineAfter(op, start) < 0 ? op.index + op.count : start;
     const final = lineAfter(op, end) < 0 ? op.index - 1 : end;
-    if (first > final) return null;
-    return [lineAfter(op, first), open && end === last ? last : lineAfter(op, final)];
+    if (first > final || lineAfter(op, first) > last) return null;
+    return [lineAfter(op, first), open && end === last ? last : Math.min(lineAfter(op, final), last)];
 }
 
 // A rule's or a chart's range over the whole axis, Excel's `A:A`, names the axis rather than lines, so it stays whole.
@@ -610,16 +612,39 @@ type OneSpan = { sheet: string; rows: boolean; insert: boolean; index: number; c
 
 // A lines op is its spans one by one, each as the model has always applied one: deleted from the last, inserted from
 // the first. So the workbook, which takes all the spans at once, is held to the sequence.
-function applyLines(model: Model, { sheet, rows, insert, spans, like }: LinesOp): RefusalKey | null {
+function applyLines(model: Model, op: LinesOp): RefusalKey | null {
+    const { sheet, rows, insert, spans, like } = op;
+    const hosts = hostsOf(model, op);
     for (const [index, last] of insert ? spans : spans.toReversed()) {
         const beside = like === undefined ? undefined : like === 'after' || index === 0 ? index : index - 1;
-        const refusal = applySpan(model, { sheet, rows, insert, index, count: last - index + 1, like: beside });
+        const refusal = applySpan(model, { sheet, rows, insert, index, count: last - index + 1, like: beside }, hosts);
         if (refusal) return refusal;
     }
     return null;
 }
 
-function applySpan(model: Model, op: OneSpan): RefusalKey | null {
+// The line each rule of the edited sheet reads its formula at, by id: the top left of the first range the whole op
+// leaves, on its first line that stays. Each span reads it there, so no span reads it at a line a later span deletes.
+// A rule the op takes whole has none.
+function hostsOf(model: Model, { sheet, rows, insert, spans }: LinesOp): Map<string, number> {
+    const hosts = new Map<string, number>();
+    const last = rows ? LAST_ROW : LAST_COLUMN;
+    // The spans are ascending and never touch, so one pass steps past every one that holds the line.
+    const keptFrom = (line: number) =>
+        insert ? line : spans.reduce((at, [first, end]) => (at >= first && at <= end ? end + 1 : at), line);
+    for (const [id, { ranges }] of model.sheets.get(sheet)?.records.conditionalFormat ?? []) {
+        for (const [top, left, bottom, right] of ranges) {
+            const [start, end] = rows ? [top, bottom] : [left, right];
+            const host = keptFrom(start);
+            if (host > end && !(start === 0 && end === last)) continue;
+            hosts.set(id, host);
+            break;
+        }
+    }
+    return hosts;
+}
+
+function applySpan(model: Model, op: OneSpan, hosts: Map<string, number>): RefusalKey | null {
     const sheet = model.sheets.get(op.sheet);
     if (!sheet) return null;
     const { rows, insert, index, count } = op;
@@ -652,7 +677,7 @@ function applySpan(model: Model, op: OneSpan): RefusalKey | null {
             host === sheet && lineAfter(op, rows ? row : column) < 0
                 ? null
                 : transformLines(tree, edit, host.id, rows ? row : column).tree,
-        ) ?? linesOfRules(model, op);
+        ) ?? linesOfRules(model, op, hosts);
     if (refusal) return refusal;
 
     const cells = new Map<string, CellContent>();
@@ -746,24 +771,50 @@ function applySpan(model: Model, op: OneSpan): RefusalKey | null {
             if (exceedsChartSpecBytes(next)) return 'key-too-long';
             other.records.chart.set(id, next);
         }
+        // So does a drop-down's source, which is gone when the edit takes all its cells.
+        for (const [id, validation] of other.records.validation) {
+            const { rule } = validation;
+            if (!('source' in rule) || rule.source?.sheet !== op.sheet) continue;
+            const [rect] = ranges([rule.source.rect]);
+            const source = rect ? { sheet: op.sheet, rect } : null;
+            other.records.validation.set(id, { ...validation, rule: { ...rule, source } });
+        }
+        // And a cell's link, which is gone with its cells.
+        relink(other, (ref) => {
+            if (ref.sheet !== op.sheet) return ref;
+            const [rect] = ranges([ref.rect]);
+            return rect && { sheet: op.sheet, rect };
+        });
     }
     return null;
 }
 
-// The formula of every rule through the lines edit, before the ranges move. A rule's formula is read at the top left
-// of its first range: when the edit deletes that line, at the first line it leaves of the first range it leaves.
-function linesOfRules(model: Model, op: OneSpan): RefusalKey | null {
+// Every link to a range of a sheet's cells through `to`, a cell whose link is gone keeping what else it holds.
+function relink(sheet: ModelSheet, to: (ref: SheetRef) => SheetRef | null): void {
+    for (const [place, cell] of sheet.cells) {
+        if (cell.link?.type !== 'range') continue;
+        const ref = to(cell.link.ref);
+        const { link: _, ...rest } = cell;
+        if (ref) sheet.cells.set(place, { ...rest, link: { type: 'range', ref } });
+        else if (Object.keys(rest).length > 0) sheet.cells.set(place, rest);
+        else sheet.cells.delete(place);
+    }
+}
+
+// The formula of every rule through the lines edit, before the ranges move. A rule of the edited sheet is read at its
+// line in `hosts`, which then moves with the span; a rule of another sheet at the top left of its first range.
+function linesOfRules(model: Model, op: OneSpan, hosts: Map<string, number>): RefusalKey | null {
     const edit = sheetEdit({ ...op, spans: [[op.index, op.index + op.count - 1]] });
     for (const sheet of model.sheets.values()) {
         const here = sheet.id === op.sheet;
         for (const [id, rule] of sheet.records.conditionalFormat) {
-            const starts = rule.ranges.map(([top, left, bottom, right]) => (op.rows ? [top, bottom] : [left, right]));
-            const first = here ? starts.find(([start, end]) => rangeAfter(op, start, end)) : starts[0];
-            if (!first) continue;
-            const host = here && lineAfter(op, first[0]) < 0 ? op.index + op.count : first[0];
+            const [top, left] = rule.ranges[0];
+            const host = here ? hosts.get(id) : op.rows ? top : left;
+            if (host === undefined) continue;
             const next = ruleThrough(rule, (tree) => transformLines(tree, edit, sheet.id, host).tree);
             if (next === 'key-too-long') return next;
             sheet.records.conditionalFormat.set(id, next);
+            if (here) hosts.set(id, lineAfter(op, host));
         }
     }
     return null;
@@ -870,6 +921,19 @@ function applyMove(model: Model, op: MoveOp): RefusalKey | null {
     // Each rule the block cut or landed on is its pieces now, wherever its id was.
     for (const { type, before } of cuts) for (const held of model.sheets.values()) held.records[type].delete(before);
     for (const { type, sheet, id, record } of cuts) if (record) setRule(sheet, type, id, record);
+    // A drop-down's source wholly in the block reads its cells where they landed, the cut pieces' too.
+    for (const sheet of model.sheets.values()) {
+        for (const [id, validation] of sheet.records.validation) {
+            const { rule } = validation;
+            if (!('source' in rule) || rule.source?.sheet !== op.sheet || !within(rule.source.rect, block)) continue;
+            const source = { sheet: op.toSheet, rect: shifted(rule.source.rect) };
+            sheet.records.validation.set(id, { ...validation, rule: { ...rule, source } });
+        }
+        // So does a cell's link.
+        relink(sheet, (ref) =>
+            ref.sheet === op.sheet && within(ref.rect, block) ? { sheet: op.toSheet, rect: shifted(ref.rect) } : ref,
+        );
+    }
     return null;
 }
 
@@ -1057,7 +1121,11 @@ function copySheet(model: Model, op: Extract<SheetOp, { copy: unknown }>): Refus
         if (through === 'key-too-long') return through;
         if (copied.conditionalFormat) copied.conditionalFormat[id] = through;
     }
-    copied.validation = minted('validation', records.validation);
+    copied.validation = minted('validation', records.validation, (validation) => {
+        const { rule } = validation;
+        if (!('source' in rule) || rule.source?.sheet !== op.copy) return validation;
+        return { ...validation, rule: { ...rule, source: { ...rule.source, sheet: op.id } } };
+    });
     copied.image = minted('image', records.image);
     copied.chart = minted('chart', records.chart, (chart) =>
         mapChartRefs(chart, (ref) => (ref.sheetId === op.copy ? { ...ref, sheetId: op.id } : ref)),

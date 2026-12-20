@@ -12,6 +12,7 @@ export type OptionSelectProps<T extends string | number> = {
     // Shown while the value is undefined.
     placeholder?: string;
     disabled?: boolean;
+    autoFocus?: boolean;
     size?: 'xs' | 'sm';
     className?: string;
     'aria-describedby'?: string;

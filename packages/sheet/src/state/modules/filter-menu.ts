@@ -6,6 +6,7 @@ import { numberDisplay } from '@workspace/formula/format';
 import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
+import { withRuleLook } from '../../engine/conditional-format';
 import { parseCellInput } from '../../engine/format';
 import type { Cell } from '../../engine/types';
 import { isRealNull, isRealNum } from '../../engine/validation';
@@ -313,10 +314,9 @@ export function getFilterColumnColors(ctx: Context, col: number, startRow: numbe
     if (sheet == null || read.late) return { bgColors: [], fcColors: [], late: read.late };
 
     for (let r = startRow + 1; r <= endRow; r += 1) {
-        const look = sheet.look(r, col);
-        const checksCF = checkCF(r, col, cfCompute);
-        const bg = toHexColor(checksCF?.cellColor ?? look.bg ?? '#ffffff');
-        const fc = toHexColor(checksCF?.textColor ?? (look.fc || '#000000'));
+        const look = withRuleLook(sheet.look(r, col), checkCF(r, col, cfCompute));
+        const bg = toHexColor(look.bg ?? '#ffffff');
+        const fc = toHexColor(look.fc || '#000000');
 
         // A row hidden by hand counts as one a filter hides, as both leave it out of view.
         const isRowHidden = sheet.isRowOut(r);
