@@ -127,11 +127,9 @@ export const app = new Elysia({
             skip: (request) => {
                 const path = new URL(request.url).pathname;
                 // /p/avatar is public, cached and fetched in bulk. A 429 on the session check reads as signed out in
-                // the app, and better-auth limits that route itself. A monitor's check must not fail because others
-                // share its address.
+                // the app, and better-auth limits that route itself.
                 return (
                     path === '/health' ||
-                    path === '/metrics' ||
                     path === '/auth/get-session' ||
                     path.startsWith('/sse/') ||
                     path.startsWith('/p/avatar/')

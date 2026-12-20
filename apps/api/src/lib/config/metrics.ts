@@ -15,11 +15,12 @@ export const METRICS_CONTENT_TYPE = 'text/plain; version=0.0.4; charset=utf-8';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Hashed first, so the two sides always have the same length and the compare takes the same time.
+// Off, it answers as an unknown path does, with an empty 404. The scheme name is case-insensitive (RFC 9110), and the
+// token is hashed first, so the two sides always have the same length and the compare takes the same time.
 export function requireMetricsToken(authorization: string | undefined): void {
     const token = getMetricsToken();
-    if (!token) throw new ApiError(404, 'Not found');
-    const sent = authorization?.startsWith('Bearer ') ? authorization.slice('Bearer '.length) : '';
+    if (!token) throw new ApiError(404, '');
+    const sent = /^bearer /i.test(authorization ?? '') ? (authorization ?? '').slice('bearer '.length) : '';
     if (!timingSafeEqual(sha256(sent), sha256(token))) throw new ApiError(401, 'Unauthorized');
 }
 

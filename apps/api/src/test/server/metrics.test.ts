@@ -45,11 +45,19 @@ describe('GET /metrics', () => {
         await getTestContext();
     });
 
-    test('is off, a 404, without a key', async () => {
+    test('is off without a key, an empty 404 as for an unknown path', async () => {
         delete process.env['EIGEN_METRICS_TOKEN'];
-        expect((await scrape(`Bearer ${TOKEN}`)).status).toBe(404);
+        const off = await scrape(`Bearer ${TOKEN}`);
+        expect(off.status).toBe(404);
+        expect(await off.text()).toBe('');
         process.env['EIGEN_METRICS_TOKEN'] = '';
         expect((await scrape(`Bearer ${TOKEN}`)).status).toBe(404);
+    });
+
+    test('takes the scheme name in any case', async () => {
+        process.env['EIGEN_METRICS_TOKEN'] = TOKEN;
+        expect((await scrape(`bearer ${TOKEN}`)).status).toBe(200);
+        expect((await scrape(`BEARER ${TOKEN}`)).status).toBe(200);
     });
 
     test('refuses a missing or wrong token with 401', async () => {

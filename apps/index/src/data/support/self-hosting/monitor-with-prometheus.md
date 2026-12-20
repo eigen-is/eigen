@@ -68,3 +68,5 @@ Prometheus can also read the key from a file: put `credentials_file: /path/to/ke
 | `eigen_sign_in_refused_total{via}` | Sign-ins from `mail` or `dav` apps that Eigen turned away after too many failed attempts |
 
 The two sign-in counts start at 0 each time Eigen restarts, as Prometheus expects. Use `increase()` or `rate()` on them, for example to warn when failed sign-ins jump within an hour. [Read the security log](/support/admin/security-log) to see who and from where.
+
+`eigen_backup_last_success_timestamp_seconds` is missing until the first good backup, and an alert on its age never fires while it is missing. Alert on `absent(eigen_backup_last_success_timestamp_seconds)` too.
