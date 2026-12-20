@@ -1,7 +1,8 @@
 // A menu row that opens the shared color grid as a submenu, the menu's counterpart of the toolbar's color button,
 // in menus such as a doc's Format menu, with the default grid or rows of its own, such as a sheet tab's identity
 // colors. Each swatch is a real menu item rather than a button, so hover-open, pointer travel into the grid, keyboard
-// roving and the mobile drill-in work as in any other submenu. Each draws as a ColorSwatch, as ColorPicker's do.
+// roving and the mobile drill-in work as in any other submenu. Each draws as a ColorSwatch, as ColorPicker's do, but
+// `soft` is ColorPicker's only, as only a card's form paints its swatches soft.
 
 import type { EigenColor } from '@workspace/lib/constants/colors';
 import { readableTextColor } from '@workspace/lib/constants/colors';

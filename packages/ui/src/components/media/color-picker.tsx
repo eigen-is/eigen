@@ -1,6 +1,6 @@
 // A grid of palette swatches with a check on the current color, for pickers such as text, fill and border
-// colors. By default it offers a gray ramp, the palette's 500s, two soft rows and the palette from light to dark; a
-// caller may pass its own rows, such as IDENTITY_COLORS.
+// colors. By default it offers a gray ramp, the palette's 500s, a soft row and a dull row, and the palette from light
+// to dark; a caller may pass its own rows, such as IDENTITY_COLORS.
 
 import { dullColor, softHex } from '@workspace/lib/background';
 import type { EigenColor, EigenColorName } from '@workspace/lib/constants/colors';
