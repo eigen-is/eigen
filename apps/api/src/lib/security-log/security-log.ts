@@ -1,9 +1,8 @@
 // The server's security log: one JSON line per event in a file per UTC day in the server's data folder, such as a
-// failed mail sign-in or a boot. Every part that logs, such as protocol sign-in, writes through writeSecurityLog,
-// which never throws, so a log that cannot be written never stops a sign-in, and an admin's settings save is written as
-// what it changed. Sign-ins and a person's own changes are capped per account and kind a day, the settings route reads
-// one day back for Admin, and the scheduler's daily sweep deletes the days past the retention. The failed sign-ins are
-// also counted, cap or not, for the monitor's metrics.
+// failed mail sign-in or a boot. Every part that logs writes through writeSecurityLog, which never throws, so a log
+// that cannot be written never stops a sign-in. Sign-ins and a person's own changes are capped per account and kind a
+// day, and failed sign-ins are also counted for the monitor's metrics, cap or not. The settings route reads one day
+// back for Admin, and the scheduler's daily sweep deletes the days past the retention.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -41,7 +40,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 type Counter = Omit<Extract<SecurityLogEvent, { kind: 'cap-reached' }>, 'kind'>;
-type SignInVia = Extract<SecurityLogEvent, { kind: 'sign-in' }>['via'];
 
 // The UTC day the counts are for, and each counter's lines that day. Every counter but a few shared ones is an
 // account's, so the map stays as small as the server's accounts.
@@ -54,7 +52,7 @@ let unreported = 0;
 // When this process's writes began to fail, until the next one that lands.
 let failingSince: Date | null = null;
 // Since this process started, as a Prometheus counter is: a restart starts it at zero.
-const failedSignIns: Record<SignInVia, number> = { web: 0, mail: 0, dav: 0 };
+const failedSignIns = { web: 0, mail: 0, dav: 0 };
 
 export function writeSecurityLog(event: SecurityLogEvent): void {
     if (event.kind === 'sign-in' && event.outcome === 'failed') failedSignIns[event.via] += 1;
@@ -74,7 +72,7 @@ export function writeSecurityLog(event: SecurityLogEvent): void {
     }
 }
 
-export function getFailedSignIns(): Readonly<Record<SignInVia, number>> {
+export function getFailedSignIns(): Readonly<typeof failedSignIns> {
     return failedSignIns;
 }
 
