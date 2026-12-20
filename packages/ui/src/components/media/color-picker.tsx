@@ -12,8 +12,8 @@ import {
     readableTextColor,
     softFill,
 } from '@workspace/lib/constants/colors';
-import { cn } from '@workspace/ui/lib/utils';
-import { Check, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
+import { ColorSwatch } from './color-swatch';
 
 type ColorPickerProps = {
     value: string;
@@ -101,25 +101,15 @@ export function ColorPicker({
             {colors.map((row, rowIdx) => (
                 <div key={rowIdx} className="grid gap-1" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
                     {row.map((color) => (
-                        <button
+                        <ColorSwatch
                             key={color.value}
-                            type="button"
                             title={color.label}
-                            className={cn(
-                                'h-4 w-4 rounded-full border border-border/50 transition-transform hover:scale-125 flex items-center justify-center',
-                                normalizedValue === color.value.toLowerCase() && 'ring-2 ring-ring ring-offset-1',
-                            )}
-                            style={{ backgroundColor: soft ? softFill(color.value) : color.value }}
+                            fill={soft ? softFill(color.value) : color.value}
+                            selected={normalizedValue === color.value.toLowerCase()}
+                            checkColor={soft ? undefined : readableTextColor(color.value)}
                             onClick={(e) => handleClick(color.value, e)}
                             onMouseDown={stopFocus}
-                        >
-                            {normalizedValue === color.value.toLowerCase() && (
-                                <Check
-                                    className="h-2 w-2"
-                                    style={{ color: soft ? undefined : readableTextColor(color.value) }}
-                                />
-                            )}
-                        </button>
+                        />
                     ))}
                 </div>
             ))}
