@@ -1,20 +1,23 @@
 // What a chart reads when it says nothing: Google's defaults for every field, the palette that colors a series or
-// slice with no color of its own, Insert → Chart's sample, and the facts about each type, such as which stack. The
-// reader fills a missing or invalid field from defaultChartSpec. A default that depends on the type or orientation is
-// null there and resolved here when read, such as the legend's position, so a switch brings its own. The layout, the
-// editors and the importers look those up here.
+// slice with no color of its own, and the facts about what its series draw, such as which type, which axis and whether
+// it lies on its side. The reader fills a missing or invalid field from defaultChartSpec. A default that depends on
+// those facts is null there and resolved here when read, such as the legend's position, so a switch brings its own. The
+// layout, the editors and the importers look those up here.
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '../constants/colors';
 import { DOCUMENT_FONT } from '../constants/fonts';
 import type {
+    ChartAxis,
     ChartPlacement,
     ChartPlots,
-    ChartPreset,
     ChartSeriesStyle,
     ChartSpec,
     ChartStacking,
     ChartType,
+    ChartValueAxisId,
+    InlineChartSeries,
     LegendPosition,
+    RangeChartSeries,
     StackingChartType,
 } from '../types/chart';
 
@@ -25,24 +28,19 @@ export const CHART_DEFAULT_SIZE = { width: 600, height: 371 };
 // Eigen's document font, which a spec that names no font, or a font Eigen doesn't bundle, reads as.
 export const DEFAULT_CHART_FONT = DOCUMENT_FONT;
 
-// Google's axes: a category axis without gridlines and a value axis with them, both shown, neither bounded.
+const DEFAULT_VALUE_AXIS: ChartAxis = {
+    title: { text: '' },
+    visible: true,
+    gridlines: { visible: null },
+    labels: { format: null },
+    scale: { min: null, max: null, reversed: null, placement: null },
+};
+
+// Google's axes: a category axis without gridlines and value axes with automatic ones, each shown, none bounded.
 const DEFAULT_AXES: ChartSpec['axes'] = {
-    x: {
-        kind: null,
-        title: { text: '' },
-        visible: true,
-        gridlines: { visible: false },
-        labels: { format: null },
-        scale: { min: null, max: null, reversed: null, placement: null },
-    },
-    y: {
-        kind: null,
-        title: { text: '' },
-        visible: true,
-        gridlines: { visible: true },
-        labels: { format: null },
-        scale: { min: null, max: null, reversed: null, placement: null },
-    },
+    x: { ...DEFAULT_VALUE_AXIS, gridlines: { visible: false } },
+    y: DEFAULT_VALUE_AXIS,
+    y2: DEFAULT_VALUE_AXIS,
 };
 
 // Google's area fill is translucent, so a series behind another still shows.
@@ -59,7 +57,7 @@ export const DEFAULT_CHART_SERIES_STYLE: ChartSeriesStyle = {
     type: null,
     yAxis: 'y',
     color: null,
-    line: { smooth: false },
+    line: { smooth: false, widthPx: null },
     marker: { visible: null },
     labels: { visible: false },
 };
@@ -78,47 +76,14 @@ export function defaultChartSpec(type: ChartType, data: ChartSpec['data']): Char
     };
 }
 
-// Insert → Chart's sample, one dataset for every type since the Type switch keeps the data: the share of a source's
-// light per 100 nm bin from 300 to 1000 nm, Planck's law at 5772 K (Sun), 2700 K (bulb) and 10000 K (hot star), each
-// source summing to 100, so the bars compare and the peak moves with temperature. A pie draws the Sun. Its labels draw in
-// the host's font.
-export function sampleChartSpec({ type, orientation }: ChartPreset, fontFamily = DEFAULT_CHART_FONT): ChartSpec {
-    const categories = ['300–400', '400–500', '500–600', '600–700', '700–800', '800–900', '900–1000'];
-    const sources = [
-        { name: 'Sun', values: [13.1, 18.3, 18.6, 16.5, 13.7, 11.0, 8.8] },
-        { name: 'Bulb (incandescent)', values: [0.3, 2.5, 7.5, 14.3, 20.9, 25.8, 28.7] },
-        { name: 'Hot star', values: [32.4, 23.8, 16.2, 11.0, 7.5, 5.3, 3.8] },
-    ];
-    const defaults = defaultChartSpec(type, {
-        source: 'inline',
-        categories,
-        series: (type === 'pie' ? sources.slice(0, 1) : sources).map((source, i) => ({ ...source, id: `s-${i + 1}` })),
-    });
-    const { x, y } = defaults.axes;
-    return {
-        ...defaults,
-        chart: { ...defaults.chart, orientation, fontFamily },
-        title: { text: "Where a star's light goes" },
-        axes: {
-            x: { ...x, title: { text: 'Wavelength (nm)' } },
-            y: { ...y, title: { text: 'Share of light, 300–1000 nm (%)' } },
-        },
-    };
-}
-
 // The accent colors in the order calendars hand them out, so the first few series and every neighbor stay apart, for a
 // color-blind reader too. A series or slice whose color is null draws in the one at its index.
 export function chartColor(index: number): string {
     return EIGEN_ACCENT_COLORS_SHUFFLED[index % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
 }
 
-// The types that share one plot, on one pair of axes. Every other type stands alone, so a series of another family
-// draws in the chart's type.
-const CARTESIAN_CHART_TYPES: ReadonlySet<ChartType> = new Set(['column', 'line', 'area']);
-
-export function chartFamily(type: ChartType): 'cartesian' | ChartType {
-    return CARTESIAN_CHART_TYPES.has(type) ? 'cartesian' : type;
-}
+// The types that share one plot, on one pair of axes. Every other type stands alone.
+export const CARTESIAN_CHART_TYPES: ReadonlySet<ChartType> = new Set(['column', 'line', 'area']);
 
 // Column and area charts stack their series by their plot's stacking: the types whose plot has one.
 export function isStackingChartType(type: ChartType): type is StackingChartType {
@@ -129,16 +94,77 @@ export function chartStacking(spec: Pick<ChartSpec, 'plots'>, type: ChartType): 
     return isStackingChartType(type) ? spec.plots[type].stacking : 'none';
 }
 
-// Only a column chart lies on its side: a line, an area or a pie keeps the orientation it is given and draws upright.
-export function isHorizontalChart({ type, orientation }: ChartPreset): boolean {
-    return type === 'column' && orientation === 'horizontal';
+// The series the chart draws: a range series whose values were deleted draws nothing.
+export function drawnChartSeries(spec: ChartSpec): (InlineChartSeries | RangeChartSeries)[] {
+    return spec.data.series.filter(({ values }) => values !== null);
 }
 
-// Whether the categories run against the orientation's own way, Google's: left to right, and down a bar chart's side.
-// The stored direction is Excel's, whose minMax runs from the origin, up a bar chart's side.
-export function chartReversed(spec: Pick<ChartSpec, 'chart' | 'axes'>): boolean {
-    const horizontal = isHorizontalChart(spec.chart);
-    return (spec.axes.x.scale.reversed ?? horizontal) !== horizontal;
+// A series whose own type can't share the chart's plot draws in the chart's type.
+export function chartSeriesType(spec: ChartSpec, id: string): ChartType {
+    const { type } = spec.chart;
+    const own = chartSeriesStyle(spec, id).type;
+    return own && CARTESIAN_CHART_TYPES.has(own) && CARTESIAN_CHART_TYPES.has(type) ? own : type;
+}
+
+// A bar chart has one value axis, so a series keeps its y2 there without drawing on it.
+export function chartSeriesAxis(spec: ChartSpec, id: string): ChartValueAxisId {
+    return isHorizontalChart(spec) ? 'y' : chartSeriesStyle(spec, id).yAxis;
+}
+
+// The type of each drawn series, or the chart's own when none draws.
+export function drawnChartTypes(spec: ChartSpec): ChartType[] {
+    const types = drawnChartSeries(spec).map(({ id }) => chartSeriesType(spec, id));
+    return types.length > 0 ? types : [spec.chart.type];
+}
+
+// The types the value axis carries. A bar chart has them all on y, and so has a chart without a drawn series.
+function drawnTypesOn(spec: ChartSpec, axis: ChartValueAxisId): ChartType[] {
+    const drawn = drawnChartSeries(spec);
+    if (drawn.length === 0 || isHorizontalChart(spec)) return axis === 'y' ? drawnChartTypes(spec) : [];
+    return drawn.flatMap(({ id }) => (chartSeriesStyle(spec, id).yAxis === axis ? [chartSeriesType(spec, id)] : []));
+}
+
+export function isValueAxisDrawn(spec: ChartSpec, axis: ChartValueAxisId): boolean {
+    return drawnTypesOn(spec, axis).length > 0;
+}
+
+// One value axis' gridlines are enough to read a chart by, so the second draws its own only when it stands alone.
+export function automaticChartGridlines(spec: ChartSpec, axis: ChartValueAxisId): boolean {
+    return axis === 'y' || !isValueAxisDrawn(spec, 'y');
+}
+
+export function chartGridlines(spec: ChartSpec, axis: ChartValueAxisId): boolean {
+    return spec.axes[axis].gridlines.visible ?? automaticChartGridlines(spec, axis);
+}
+
+// Whether the axis shows shares, where 1 is 100%: a drawn series on it is in a 100% stack.
+export function isPercentAxis(spec: ChartSpec, axis: ChartValueAxisId): boolean {
+    return drawnTypesOn(spec, axis).some((type) => chartStacking(spec, type) === 'percent');
+}
+
+// The number format the axis gives its values' labels. On an axis of shares it reads those, so the labels do without.
+export function chartValueFormat(spec: ChartSpec, axis: ChartValueAxisId): string | null {
+    return isPercentAxis(spec, axis) ? null : spec.axes[axis].labels.format;
+}
+
+// Only a chart of columns alone lies on its side: any other keeps the orientation it is given and draws upright.
+export function isHorizontalChart(spec: ChartSpec): boolean {
+    return spec.chart.orientation === 'horizontal' && drawnChartTypes(spec).every((type) => type === 'column');
+}
+
+// Whether the category axis runs from its far end, Excel's maxMin. Google's own way does on a bar chart, down its side.
+export function chartRunsMaxMin(spec: ChartSpec): boolean {
+    return spec.axes.x.scale.reversed ?? isHorizontalChart(spec);
+}
+
+// Whether the categories run against the chart's own way.
+export function chartReversed(spec: ChartSpec): boolean {
+    return chartRunsMaxMin(spec) !== isHorizontalChart(spec);
+}
+
+// The inverse of chartReversed: the direction to store, null for the chart's own way.
+export function storedChartDirection(spec: ChartSpec, reversed: boolean): boolean | null {
+    return reversed ? !isHorizontalChart(spec) : null;
 }
 
 // A pie names its slices beside them, so it has no legend unless the chart asks for one.
@@ -151,10 +177,11 @@ export function chartMarkers(style: ChartSeriesStyle): boolean {
     return style.marker.visible ?? false;
 }
 
-// Where a category's points sit on the category axis: an area's on the ticks, reaching the plot's ends as Google and
-// Excel draw one, and every other type's at its band's center, unless the axis says otherwise.
-export function chartPlacement(spec: Pick<ChartSpec, 'chart' | 'axes'>): ChartPlacement {
-    return spec.axes.x.scale.placement ?? (spec.chart.type === 'area' ? 'onTicks' : 'between');
+// Where a category's points sit on the category axis: on the ticks when only areas draw, reaching the plot's ends as
+// Google and Excel draw them, else at its band's center, unless the axis says otherwise.
+export function chartPlacement(spec: ChartSpec): ChartPlacement {
+    const areas = drawnChartTypes(spec).every((type) => type === 'area');
+    return spec.axes.x.scale.placement ?? (areas ? 'onTicks' : 'between');
 }
 
 // A series' style by its id, a new series' for one a spec built in memory doesn't style.

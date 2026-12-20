@@ -2,7 +2,7 @@
 // side. Viewers get it too. A phone has no room for it, so the share cluster's kebab holds both rows there, and Show
 // outline opens the outline's pane.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import {
     DropdownMenuCheckboxItem,
     DropdownMenuItem,
@@ -16,7 +16,7 @@ export const WORD_COUNT_HOTKEY = 'Mod+Shift+C';
 export const WordCountItem = ({ onClick }: { onClick: () => void }) => (
     <DropdownMenuItem onClick={onClick}>
         <WholeWord className="h-4 w-4" /> Word count
-        <DropdownMenuShortcut>{formatForDisplay(WORD_COUNT_HOTKEY)}</DropdownMenuShortcut>
+        <DropdownMenuShortcut>{hotkeyLabel(WORD_COUNT_HOTKEY)}</DropdownMenuShortcut>
     </DropdownMenuItem>
 );
 

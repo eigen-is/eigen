@@ -25,7 +25,7 @@ import { sanitizeSceneHtml } from '../../../../lib/export/sanitize';
 import { writePptx } from '../../../../lib/export/slides/pptx/to-pptx';
 import { renderEigenslidesExport } from '../../../../lib/export/slides/transform';
 import { IDENTITY_COLOR_MAP } from '../../../../lib/ooxml/drawingml';
-import { C_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
+import { C_NS, EMU_PER_PX, parseOoxml } from '../../../../lib/ooxml/ooxml';
 import { CHART_CONTENT_TYPE, readChart } from '../../../../lib/ooxml/ooxml-chart';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { sampleChartParts } from '../../../fixtures/chart-parts';
@@ -781,7 +781,7 @@ describe('pptx shapes', () => {
     });
 
     test('a chart is a PowerPoint chart: a graphic frame at its box naming its own chart part, the spec read back', () => {
-        const sample = sampleChartSpec({ type: 'pie', orientation: 'vertical' });
+        const sample = sampleChartSpec('pie');
         const chart = element('chart', { width: 640, height: 400, ...newChartSpecParts(sample) });
         const zip = pptx(sceneOf([chart, { ...chart, id: 'chart-a1', index: 'a1' }]));
         const frames = shapes(zip);
@@ -805,6 +805,7 @@ describe('pptx shapes', () => {
         const read = readChart(part(zip, 'ppt/charts/chart1.xml'), {
             theme: { scheme: new Map(), map: IDENTITY_COLOR_MAP },
             data: 'cache',
+            emuPerPx: EMU_PER_PX,
         });
         expect('spec' in read && seriesIdsByPlace(read.spec).data).toEqual(seriesIdsByPlace(sample).data);
         for (const [n, chartPath] of ['ppt/charts/chart1.xml', 'ppt/charts/chart2.xml'].entries()) {
@@ -821,11 +822,12 @@ describe('pptx shapes', () => {
     });
 
     test('an area chart is a PowerPoint area chart that reads back as its spec, its gap as zero', () => {
-        const sample = sampleChartSpec({ type: 'area', orientation: 'vertical' });
+        const sample = sampleChartSpec('area');
         const zip = pptx(sceneOf([element('chart', { width: 640, height: 400, ...newChartSpecParts(sample) })]));
         const read = readChart(part(zip, 'ppt/charts/chart1.xml'), {
             theme: { scheme: new Map(), map: IDENTITY_COLOR_MAP },
             data: 'cache',
+            emuPerPx: EMU_PER_PX,
         });
         const blanks = { ...sample.chart, blanks: 'zero' } as const;
         expect('spec' in read && seriesIdsByPlace(read.spec)).toEqual(seriesIdsByPlace({ ...sample, chart: blanks }));

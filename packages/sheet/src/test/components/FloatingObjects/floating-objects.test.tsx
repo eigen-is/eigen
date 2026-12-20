@@ -21,6 +21,7 @@ installHappyDom();
 
 const { act, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
+const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { Workbook } = await import('../../../components/Workbook');
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
 
@@ -32,7 +33,7 @@ const chart: ChartRecord = {
     width: 300,
     height: 200,
     ...newChartSpecParts({
-        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+        ...sampleChartSpec('column'),
         data: {
             source: 'inline',
             categories: ['A', 'B'],
@@ -329,7 +330,7 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         const bottom = order()[0] === id;
         await key(document.activeElement ?? document, {
             code: bottom ? 'BracketRight' : 'BracketLeft',
-            metaKey: true,
+            ...(detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true }),
             shiftKey: !bottom,
         });
         expect(order().indexOf(id)).toBe(bottom ? 1 : 0);

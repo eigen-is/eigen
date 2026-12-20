@@ -2,7 +2,7 @@
 // menu that acts on a file draws them through this component, for example a Drive item's menu or a mail
 // attachment's, so a new file action shows up in all of them.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import type { FileActionGroup } from '@workspace/lib/types/file-subject';
 import { MenuSections } from '../context-menu/menu-sections';
 import { DropdownMenuItem, DropdownMenuShortcut } from '../dropdown-menu';
@@ -34,7 +34,7 @@ export function FileActionMenuItems({ runner, group, shortcuts }: FileActionMenu
                 <action.icon className="h-4 w-4" />
                 {action.label}
                 {shortcuts && action.shortcut && (
-                    <DropdownMenuShortcut>{formatForDisplay(action.shortcut)}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut>{hotkeyLabel(action.shortcut)}</DropdownMenuShortcut>
                 )}
             </DropdownMenuItem>
         ));

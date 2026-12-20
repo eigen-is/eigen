@@ -279,9 +279,9 @@ test("the caret keys in the Filter menu's person search stay in the box", async 
     }
 });
 
-// File › Rename opens a dialog the menu doesn't hold, as FileMenu does. The row is gone once the menu closes, and a bar
-// menu doesn't focus its trigger when the dialog took the focus, so the dialog has nowhere to give the focus back. An
-// editor's handler, such as Docs' or Sheets', keeps the focus where a dialog put it.
+// File › Rename opens a dialog the menu doesn't hold, as FileMenu does. The row is gone once the menu closes, so the
+// menu tells the dialog where to give the focus back. An editor's handler, such as Docs' or Sheets', keeps the focus
+// where a dialog put it.
 async function renderFileMenu(onCloseAutoFocus?: (event: Event) => void) {
     const { useState } = await import('react');
     const { Dialog, DialogContent, DialogTitle } = await import('../../../../components/dialog');
@@ -317,73 +317,185 @@ async function renderFileMenu(onCloseAutoFocus?: (event: Event) => void) {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 10)));
 
-test('Escape from a dialog that a bar menu’s row opened gives the focus back to the menu’s trigger', async () => {
+async function openWith(opener: 'press' | 'Enter', label: string) {
+    if (opener === 'press') {
+        await press(label);
+    } else {
+        const button = trigger(label);
+        if (!(button instanceof HTMLElement)) throw new Error(`no ${label} trigger`);
+        await act(async () => button.focus());
+        await key('Enter');
+    }
+    await settle();
+}
+
+// An element beside the bar that has the focus as the menu opens, such as a properties panel's field.
+function besideTheBar(tag: 'input' | 'button') {
+    const element = document.createElement(tag);
+    document.body.append(element);
+    return element;
+}
+
+const focusedName = () => {
+    const focused = document.activeElement;
+    return focused?.getAttribute('role') === 'menuitem' ? focused.textContent : focused?.tagName;
+};
+
+test('Escape from a dialog a row opened gives the focus back to the trigger after a key and to what had it after a press', async () => {
     const { focusLeftToEditor } = await import('../../../../components/menubar');
     const editor = document.createElement('div');
     const keepEditorFocus = (event: Event) => {
         event.preventDefault();
         if (focusLeftToEditor()) editor.focus();
     };
-    for (const [onCloseAutoFocus, opener] of [
-        [undefined, 'press'],
-        [keepEditorFocus, 'press'],
-        [keepEditorFocus, 'Enter'],
+    const restored = [];
+    for (const [host, onCloseAutoFocus, opener, from] of [
+        ['no handler', undefined, 'press', 'field'],
+        ['no handler', undefined, 'press', 'page'],
+        ['no handler', undefined, 'Enter', 'field'],
+        ['an editor', keepEditorFocus, 'press', 'field'],
+        ['an editor', keepEditorFocus, 'Enter', 'field'],
     ] as const) {
         await renderFileMenu(onCloseAutoFocus);
-        if (opener === 'press') {
-            await press('File');
-        } else {
-            const file = trigger('File');
-            if (file instanceof HTMLElement) file.focus();
-            await key('Enter');
-        }
-        await settle();
+        const field = besideTheBar('input');
+        if (from === 'field') field.focus();
+        await openWith(opener, 'File');
         await clickRow('Rename');
         await settle();
-        expect(document.activeElement?.tagName).toBe('INPUT');
+        expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
         await key('Escape');
         await settle();
-        expect([opener, document.activeElement?.tagName, document.activeElement === trigger('File')]).toEqual([
-            opener,
-            'BUTTON',
-            true,
-        ]);
+        restored.push([host, opener, from, document.activeElement === field ? 'field' : focusedName()]);
+        field.remove();
+        await unmount();
+    }
+    expect(restored).toEqual([
+        ['no handler', 'press', 'field', 'field'],
+        ['no handler', 'press', 'page', 'BODY'],
+        ['no handler', 'Enter', 'field', 'File'],
+        ['an editor', 'press', 'field', 'field'],
+        ['an editor', 'Enter', 'field', 'File'],
+    ]);
+});
+
+// A browser draws a focus ring on a button Tab reached and none on one a mouse clicked.
+test('a button gets the focus back with a ring only when it had one', async () => {
+    const { recordFocus } = await import('../../../focus-calls');
+    const rings = [];
+    for (const withoutRing of [true, false]) {
+        await render(1600);
+        const button = besideTheBar('button');
+        button.focus();
+        const calls = recordFocus(button, { withoutRing });
+        await openWith('press', 'Format');
+        await clickRow('Bold');
+        await settle();
+        expect(document.activeElement).toBe(button);
+        rings.push(calls.map((options) => options?.focusVisible ?? 'default'));
+        button.remove();
+        await unmount();
+    }
+    expect(rings).toEqual([[false], ['default']]);
+});
+
+// Every way a menu the mouse opened closes, each from a field that had the focus and from a page where nothing had it.
+test.each([
+    ['a pick', () => clickRow('Bold')],
+    ['Escape', () => key('Escape')],
+    ['a second press on the trigger', () => press('Format')],
+    [
+        'a pick in the next menu the pointer moved to',
+        async () => {
+            await hover('Edit');
+            await clickRow('Undo');
+        },
+    ],
+    [
+        'a pick in the next menu an arrow key moved to',
+        async () => {
+            await key('ArrowRight');
+            await settle();
+            expect(openMenu()).toBe('Edit');
+            await clickRow('Undo');
+        },
+    ],
+])('after %s a menu the mouse opened gives the focus back to what had it', async (_way, close) => {
+    for (const from of ['field', 'page'] as const) {
+        await render(1600);
+        const field = besideTheBar('input');
+        if (from === 'field') field.focus();
+        await openWith('press', 'Format');
+        await close();
+        await settle();
+        expect(openMenu()).toBe('0 menus');
+        expect([from, focusedName()]).toEqual([from, from === 'field' ? 'INPUT' : 'BODY']);
+        field.remove();
         await unmount();
     }
 });
 
-// A browser draws a focus ring on a row the keyboard reached and none on one the mouse moved onto, and the dialog the
-// row opened gives the focus back to File the same way. A ring on File after a mouse opened it would light it up.
-test('the dialog gives File the focus back with a ring only when the keyboard opened the menu', async () => {
-    const { recordFocus } = await import('../../../focus-calls');
-    const restored = [];
-    for (const opener of ['press', 'Enter'] as const) {
-        await renderFileMenu();
-        const file = trigger('File');
-        if (!(file instanceof HTMLElement)) throw new Error('no File trigger');
-        if (opener === 'press') {
-            await press('File');
-        } else {
-            file.focus();
-            await key('Enter');
-        }
+test('a menu the keyboard opened gives the focus to its trigger, also after the mouse opened one before', async () => {
+    await render(1600);
+    const field = besideTheBar('input');
+    field.focus();
+    await openWith('press', 'Format');
+    await clickRow('Bold');
+    await settle();
+    await openWith('Enter', 'Edit');
+    await clickRow('Undo');
+    await settle();
+    expect(focusedName()).toBe('Edit');
+    field.remove();
+});
+
+// The press that closes a menu reaches the page, and decides where the focus goes.
+test('a press outside the bar keeps the focus it gave, or leaves none on the canvas', async () => {
+    await render(1600);
+    const field = besideTheBar('input');
+    const other = besideTheBar('input');
+    for (const [pressed, expected] of [
+        [other, other],
+        [document.body, document.body],
+    ]) {
+        field.focus();
+        await openWith('press', 'Format');
+        await act(async () => {
+            pressed.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            pressed.focus();
+        });
         await settle();
-        const row = document.activeElement;
-        if (opener === 'press' && row instanceof HTMLElement) recordFocus(row, { withoutRing: true });
-        await clickRow('Rename');
-        await settle();
-        const calls = recordFocus(file);
-        await key('Escape');
-        await settle();
-        restored.push([
-            opener,
-            document.activeElement === file,
-            calls.map((options) => options?.focusVisible ?? 'default'),
-        ]);
-        await unmount();
+        expect(openMenu()).toBe('0 menus');
+        expect(document.activeElement).toBe(expected);
     }
-    expect(restored).toEqual([
-        ['press', true, [false]],
-        ['Enter', true, ['default']],
-    ]);
+    field.remove();
+    other.remove();
+});
+
+test.each(['gone', 'disabled'] as const)(
+    'a field that is %s by the close leaves the focus on the page',
+    async (fate) => {
+        await render(1600);
+        const field = besideTheBar('input');
+        field.focus();
+        await openWith('press', 'Format');
+        if (fate === 'gone') field.remove();
+        else field.disabled = true;
+        await clickRow('Bold');
+        await settle();
+        expect(focusedName()).toBe('BODY');
+        field.remove();
+    },
+);
+
+// Such as a Find pick, whose handler opens the find bar, which takes the focus once it is drawn.
+test("a caller's handler that prevents the default decides where the focus goes", async () => {
+    await renderFileMenu((event) => event.preventDefault());
+    const field = besideTheBar('input');
+    field.focus();
+    await openWith('press', 'File');
+    await key('Escape');
+    await settle();
+    expect(focusedName()).toBe('BODY');
+    field.remove();
 });

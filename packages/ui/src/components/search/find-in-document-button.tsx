@@ -1,7 +1,7 @@
 // The entry points to the find bar outside its own keys: a toolbar button, a kebab-menu row, and the hook that
 // gives the bar the focus back after a menu that opened it closes.
 
-import { formatForDisplay } from '@tanstack/react-hotkeys';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import { Search } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useRef } from 'react';
@@ -16,7 +16,7 @@ export function FindInDocumentButton() {
     return (
         <TooltipButton
             icon={Search}
-            tooltipText={`Find in document (${formatForDisplay(FIND_HOTKEY)})`}
+            tooltipText={`Find in document (${hotkeyLabel(FIND_HOTKEY)})`}
             onClick={docSearchBar.open}
         />
     );

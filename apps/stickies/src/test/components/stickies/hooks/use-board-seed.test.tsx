@@ -11,6 +11,7 @@ installHappyDom();
 
 const createChat = mock(async (_input: { parentId: string; fileName: string }) => ({ name: 'task-chat' }));
 const { isCommentCard } = await import('@workspace/lib/comments');
+const { readBoard } = await import('@workspace/lib/collab');
 let doc = new Y.Doc();
 
 const { act, createElement, useEffect, useRef } = await import('react');
@@ -47,7 +48,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
 });
 
-const { readBoard, useBoard } = await import('../../../../components/stickies/hooks/use-board');
+const { useBoard } = await import('../../../../components/stickies/hooks/use-board');
 
 let unmount = async () => {};
 afterEach(async () => {

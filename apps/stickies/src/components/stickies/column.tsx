@@ -5,13 +5,13 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
+import type { ColumnItem } from '@workspace/lib/types/stickies';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { cn } from '@workspace/ui/lib/utils';
 import { Pencil, Plus } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import type { CardPeer } from './hooks/use-stickies-presence';
 import { SortableCard } from './sortable-card';
-import type { ColumnItem } from './types';
 
 type ColumnProps = {
     column: ColumnItem;

@@ -18,11 +18,11 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 - **A copy copies a folder's items one at a time** (S–M): `copyTree` (`apps/api/src/lib/mount/copy.ts`) writes each child in turn, each file through a temp copy, so a folder of many small files copies at the speed of one. Copy children at once under one bound for the whole tree, so a deep folder never opens thousands of streams.
 
+- **The Email collaborators dialog loads Tiptap on Drive's list route** (S): its message field is a `LightEditor` (`packages/ui/src/components/editor/light-editor.tsx`), and `DriveEmailCollaborators` is imported by `file-menu.tsx`, `drive-action-runner.tsx` and `drive-access-dialog.tsx`, so the 423 KB Tiptap chunk loads with every folder view though no Drive page edits rich text any more. Measure the route's chunks first, then load the editor lazily inside the dialog (a new seam).
+
 ## Bugs and small fixes
 
-- **Two quick Mod+S saves in a Drive text file can answer a conflict** (S): `doSave` (`apps/drive/src/components/editor/use-editor-save.ts`) sends the etag it loaded; a Mod+S after a keystroke while the first save is in flight sends the same etag, so the server answers a conflict and the user sees "File conflict" against their own save. Chain a save onto the one in flight, as Mail's `useDraft` does with its `inFlightRef`, so it sends the etag the first save got back.
-
-- **The markdown editor loads remote images** (S): Opening a shared `.md` tells the image's server who opened it and when, which the preview prevents. `MarkdownEditor` (`apps/drive/src/components/editor/markdown-editor.tsx`) uses TipTap's plain `Image`. Show a placeholder until the reader asks, as Mail does, and keep the address in the file. Take this one first.
+- **A `.md` preview shows its frontmatter as a heading** (S): The text preview (`apps/api/src/lib/preview/text-preview.ts`) hands a leading `---` YAML block to markdown-it, which reads it as a rule and a setext heading, so `title: Test` shows as a bold line at the top. Render the block apart, as a code block or a small table as GitHub does, or leave it out of the preview.
 
 - **A child of a public folder reads Restricted in its own dialog** (S): General access (`DriveAccessListEdit`, `packages/ui/src/components/drive/drive-access-list-edit.tsx`) shows only the item's own setting, though anyone with the folder's link can open it. Show what it inherits and from which folder, as the dialog does for people.
 

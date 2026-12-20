@@ -345,6 +345,18 @@ export function softFill(color: string): string {
     return `color-mix(in oklab, ${tone.color} ${tone.percent}%, var(--background))`;
 }
 
+// A block in a color a person picked, such as a card or a calendar event, as its classes and its style: the soft fill
+// over the background, with a 2px stripe at its left edge in its soft mark, halfway toward the fill in light mode. The
+// app's colorSurface and the API's board preview both draw with them.
+export function colorSurfaceStyle(color: string): Record<'--surface-bg' | '--surface-indicator', string> {
+    return { '--surface-bg': softFill(color), '--surface-indicator': softMark(color) };
+}
+
+// An inset shadow, not a border, so the stripe doesn't shift the text. The border color is the indicator too, so a
+// caller that adds an edge, such as a dashed outline, draws it in the surface's color.
+export const COLOR_SURFACE_CLASS =
+    'border-(--surface-indicator) bg-(--surface-bg) text-card-foreground shadow-[inset_2px_0_0_0_color-mix(in_oklab,var(--surface-indicator),var(--surface-bg))] dark:shadow-[inset_2px_0_0_0_var(--surface-indicator)]';
+
 // Whether black text reads better than white on a #rrggbb color. Anything else counts as dark.
 export function isLightColor(hex: string): boolean {
     const channels = hexChannels(hex, [6, 8]);

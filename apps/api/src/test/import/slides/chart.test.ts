@@ -182,6 +182,18 @@ describe('a chart', () => {
         });
     });
 
+    test('columns and a line are one chart, and columns on two value axes count as simplified', () => {
+        const second = (local: string) =>
+            COLUMN.replace(
+                '<c:catAx>',
+                `<c:${local}>${ser(2, 'Share', [7, 8, 9])}<c:axId val="3"/><c:axId val="4"/></c:${local}><c:catAx><c:axId val="3"/><c:delete val="1"/><c:crossAx val="4"/></c:catAx><c:valAx><c:axId val="4"/><c:crossAx val="3"/><c:crosses val="max"/></c:valAx><c:catAx>`,
+            );
+        const combo = chartOf(second('lineChart'));
+        expect(combo.spec?.series['x-2']).toMatchObject({ type: 'line', yAxis: 'y2' });
+        expect(combo.deck.warnings).toEqual([]);
+        expect(chartOf(second('barChart')).deck.warnings).toEqual([{ code: 'charts-simplified', count: 1 }]);
+    });
+
     test('a chart in a group lands where the group places it, and one on a layout on every slide that shows it', () => {
         const grouped = grp(
             groupXfrm([0, 0, 1200 * PX, 600 * PX], [0, 0, 2400 * PX, 1200 * PX]),

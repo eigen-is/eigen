@@ -330,7 +330,7 @@ describe('the panel for a chart', () => {
         ]);
         expect(rowsOf(container, 'Shape')).toEqual(['Corners']);
         expect(rowsOf(container, 'Axes and gridlines')).toEqual(['Color', 'Width', 'Style']);
-        expect(rowsOf(container, 'Series').slice(0, 2)).toEqual(['Fill', 'Width']);
+        expect(rowsOf(container, 'Series').slice(0, 3)).toEqual(['Series', 'Axis', 'Fill']);
         expect(rowsOf(container, 'Labels')).toEqual(['Color']);
         expect(container.textContent).not.toContain(`${MAX_SKETCH_POINTS} points`);
     });
@@ -389,7 +389,7 @@ describe('the panel for a chart', () => {
     });
 
     test('says when its data draws without the sketch', async () => {
-        const spec = sampleChartSpec({ type: 'pie', orientation: 'vertical' });
+        const spec = sampleChartSpec('pie');
         const categories = Array.from({ length: MAX_SKETCH_POINTS + 1 }, (_, i) => `C${i}`);
         const values = categories.map(() => 1);
         const data = { source: 'inline' as const, categories, series: [{ id: 's-1', name: 'S', values }] };

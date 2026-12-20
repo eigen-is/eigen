@@ -788,20 +788,20 @@ describe('document transform (xlsx import)', () => {
 // renderer change, recorded again with it. Each embeds the golden image as its pipeline encodes it, so an encoder
 // change moves it too.
 // The doc's preview body: its first 20 blocks, the truncation marker, media as an embed URL, sanitized.
-const GOLDEN_DOC_PREVIEW_SHA256 = 'c42f198a67ecebd6671edce35decb7edf51ec295a3efaa4bf7e60e908232122b';
+const GOLDEN_DOC_PREVIEW_SHA256 = 'a2e82ee4cb75314eab463eb2559e24b768b26c167af258fb46e3a7d16248dc1b';
 // The doc's HTML download and the document fed to WeasyPrint. The golden doc holds nothing that prints otherwise on
 // paper, no band, note, equation or small caps, so the two differ by the page-number counters every PDF's head holds,
 // and by the image: the download embeds its WebP preview, the PDF a JPEG made from its source. Both embed the prose
 // stylesheet, so an edit to it moves them.
-const GOLDEN_DOC_EXPORT_HTML_SHA256 = '884153e15fae77ea241cbc342648aacff8c8d2b8305baf1187a184c6683b3a0b';
-const GOLDEN_DOC_EXPORT_PDF_HTML_SHA256 = 'ffefc8a398fd91421d9ee3104cf627d2ff7034eace9d6f422591c9e47f041c0c';
+const GOLDEN_DOC_EXPORT_HTML_SHA256 = '8a1cd8f5700f3a8d9f4debb6fed75ab551c1f6c48d3f4db883accf57d3a07b5e';
+const GOLDEN_DOC_EXPORT_PDF_HTML_SHA256 = 'b7051a7fd0379e79aad473beb2e4d7b89377c18e7b0104d4ae07333965e1ffd5';
 // The doc's docx: the writer's parts and embedded fonts, deflated by libdeflate, and the thumbnail Worker's JPEG of the
 // image.
 const GOLDEN_DOC_EXPORT_DOCX_SHA256 = 'af721dd21f9bc9cc7d7d7c52b9e06aaffa20d3e556738896a321e048acec2207';
 // The deck's preview body, its HTML download in the .page-fit wrapper, and its slides as WeasyPrint prints them.
-// The HTML download embeds canvas-text.css whole, its comments too. The preview last moved when every font stack
-// took the emoji and CJK faces, and the HTML download and the PDF's when they also embedded only the slices it touches.
-const GOLDEN_DECK_PREVIEW_SHA256 = 'eaa231a9db70fc95ad6c50a9001c39efa94abd7a51cdfd5f6aebb6f5facd2399';
+// The HTML download embeds canvas-text.css whole, its comments too. The preview last moved when the truncation
+// line took the theme's muted color, and the HTML download and the PDF's when they embedded only the slices it touches.
+const GOLDEN_DECK_PREVIEW_SHA256 = 'e93a2c22b5c8f0f5f697b98b2a1ceb3ed57104ddbda4d32575a7d0b14203fbe8';
 const GOLDEN_DECK_EXPORT_HTML_SHA256 = '93cf052f69b1fda0401ee48129977413cf67725706a53c216848d5b068d308c9';
 const GOLDEN_DECK_EXPORT_PDF_HTML_SHA256 = 'fc686ad1fa96200c42651a7ab9d06c9cdcfa5c45b92297ea6827ebb0c0889955';
 

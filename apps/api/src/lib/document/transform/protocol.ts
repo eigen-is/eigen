@@ -45,7 +45,7 @@ export type ExportMediaLoader = (names: Set<string>) => Promise<ExportMedia[]>;
 // media by URL, so no media bytes cross for it.
 export type CollabPreviewJob = {
     kind: 'preview';
-    documentType: 'eigensheets' | 'eigendoc' | 'eigenslides' | 'eigenvector';
+    documentType: 'eigensheets' | 'eigendoc' | 'eigenslides' | 'eigenvector' | 'eigenstickies';
     mediaUrls: Map<string, string>;
 };
 

@@ -51,6 +51,10 @@ async function renderPreview(
             const { renderEigenvectorPreviewBody } = await import('../../preview/eigenvector-render');
             return renderEigenvectorPreviewBody(doc, request.mediaUrls);
         }
+        case 'eigenstickies': {
+            const { renderEigenstickiesPreviewBody } = await import('../../preview/eigenstickies-render');
+            return renderEigenstickiesPreviewBody(doc, request.mediaUrls);
+        }
     }
 }
 

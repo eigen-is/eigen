@@ -24,7 +24,7 @@ import { sanitizeSceneHtml } from '../../../lib/export/sanitize';
 import { writePptx } from '../../../lib/export/slides/pptx/to-pptx';
 import { readPptx } from '../../../lib/import/slides/from-pptx';
 import { seriesIdsByPlace } from '../../../scripts/office-audit';
-import { axesOf, directedChartParts, presetOf, sampleChartParts, withDataLabels } from '../../fixtures/chart-parts';
+import { axesOf, directedChartParts, sampleChartParts, withDataLabels } from '../../fixtures/chart-parts';
 import { box, buildPptx, cxn, dspSp, PIXEL_PNG, para, scheme, smartArt, solid, sp, textBox } from '../../fixtures/pptx';
 
 // A deck exported to .pptx and read back: what the writer states, the reader reads the same.
@@ -394,7 +394,7 @@ describe('a deck exported and read back', () => {
 
 describe('charts exported and read back', () => {
     const stacked = (row: 'column' | 'bar', stacking: ChartStacking, labelled: string[] = []) => {
-        const spec = sampleChartSpec(presetOf(row));
+        const spec = sampleChartSpec(row);
         return newChartSpecParts(withDataLabels({ ...spec, plots: { ...spec.plots, column: { stacking } } }, labelled));
     };
     const CHARTS: NewVectorElement[] = [

@@ -40,7 +40,7 @@ const rangeChart = (): ChartRecord => ({
     width: 400,
     height: 300,
     ...newChartSpecParts({
-        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+        ...sampleChartSpec('column'),
         title: { text: 'Scores' },
         series: { 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#000000' } },
         data: {
@@ -53,7 +53,7 @@ const rangeChart = (): ChartRecord => ({
 
 const inlineChart = (): ChartRecord => ({
     ...rangeChart(),
-    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+    ...newChartSpecParts(sampleChartSpec('column')),
 });
 
 const cells = { A1: 'Team', B1: 'Points', A2: 'Ajax', B2: 42, A3: 'PSV', B3: 65, A4: 'AZ', B4: 30 };
@@ -117,10 +117,10 @@ async function mount(chart: ChartRecord) {
             );
         return found.querySelector<HTMLButtonElement>('button[role="checkbox"]');
     };
-    const title = () =>
-        readChartSpec(workbook.current?.book().sheet('s1')?.records('chart').get('c1') ?? {}).spec?.title;
+    const record = () => workbook.current?.book().sheet('s1')?.records('chart').get('c1');
+    const title = () => readChartSpec(record() ?? {}).spec?.title;
     const press = (redo: boolean) => act(async () => (redo ? workbook.current?.redo() : workbook.current?.undo()));
-    return { container, field, toggle, title, press };
+    return { container, field, toggle, record, title, press };
 }
 
 test('a title typed key by key undoes and redoes as one step, and the next field typed is a step of its own', async () => {
@@ -139,6 +139,23 @@ test('a title typed key by key undoes and redoes as one step, and the next field
     expect(title()?.text).toBe('Scores');
     await press(true);
     expect(title()?.text).toBe('Goals');
+});
+
+test('Width under All series and the line widths it clears are one undo step', async () => {
+    const combo = sampleChartSpec('combo');
+    const line = { smooth: false, widthPx: 6 };
+    const series = { ...combo.series, 's-3': { ...combo.series['s-3'], line } };
+    const { field, record, press } = await mount({ ...rangeChart(), ...newChartSpecParts({ ...combo, series }) });
+    const widths = () => [record()?.seriesStrokeWidth, readChartSpec(record() ?? {}).spec?.series['s-3'].line.widthPx];
+    const before = widths();
+    expect(before[1]).toBe(6);
+    const input = field('input[aria-label="Series width"]');
+    await act(async () => input.focus());
+    for (const text of ['1', '12']) await type(input, text);
+    await act(async () => input.blur());
+    expect(widths()).toEqual([12, null]);
+    await press(false);
+    expect(widths()).toEqual(before);
 });
 
 test('a selected chart shows the shared sections, its data range rows inside the Chart section', async () => {
@@ -163,7 +180,7 @@ test('a selected chart shows the shared sections, its data range rows inside the
 test('a pie has no axes, so it shows no axes and gridlines rows', async () => {
     const { container } = await mount({
         ...rangeChart(),
-        ...newChartSpecParts(sampleChartSpec({ type: 'pie', orientation: 'vertical' })),
+        ...newChartSpecParts(sampleChartSpec('pie')),
     });
     const headings = [...container.querySelectorAll('h4')].map((h) => h.textContent);
     expect(headings).toEqual(['Chart', 'Slices', 'Labels', 'Background', 'Border', 'Shape', 'Sketch']);

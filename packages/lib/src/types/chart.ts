@@ -23,31 +23,32 @@ export const CHART_STACKINGS = ['none', 'stacked', 'percent'] as const;
 // points reach the plot's ends.
 export const CHART_PLACEMENTS = ['between', 'onTicks'] as const;
 
+// What the Type switch and Insert → Chart offer, in Google's order. Bar is a column chart on its side, and Combo a mix of
+// types, which no chart stores: a chart is a combo when its series draw more than one.
+export const CHART_PRESETS = ['bar', 'column', 'line', 'area', 'combo', 'pie'] as const;
+
 export type ChartType = (typeof CHART_TYPES)[number];
+export type ChartPresetName = (typeof CHART_PRESETS)[number];
 type ChartOrientation = (typeof CHART_ORIENTATIONS)[number];
 export type LegendPosition = (typeof LEGEND_POSITIONS)[number];
-type ChartBlanks = (typeof CHART_BLANKS)[number];
+export type ChartBlanks = (typeof CHART_BLANKS)[number];
 export type ChartStacking = (typeof CHART_STACKINGS)[number];
 export type ChartPlacement = (typeof CHART_PLACEMENTS)[number];
 
 // Sheets only. Zero-based, inclusive, row[0] <= row[1] and column[0] <= column[1].
 export type CellRangeRef = { sheetId: string; row: [number, number]; column: [number, number] };
 
-// Fixed, never minted, so two peers who each add the second value axis write the same key: x the category axis (up a
-// bar chart's side), y the value axis, x2 and y2 the second pair. This build draws x and y and keeps the others.
-const CHART_AXIS_IDS = ['x', 'y', 'x2', 'y2'] as const;
-export const CHART_AXIS_KINDS = ['category', 'value'] as const;
+// The first and the second value axis. Fixed, never minted, so two peers who each add the second write the same key.
+export const CHART_VALUE_AXIS_IDS = ['y', 'y2'] as const;
 
-type ChartAxisId = (typeof CHART_AXIS_IDS)[number];
-type ChartAxisKind = (typeof CHART_AXIS_KINDS)[number];
+export type ChartValueAxisId = (typeof CHART_VALUE_AXIS_IDS)[number];
 
-// `reversed` is Excel's direction, true from the far end (maxMin), turning a band's series with it. A null `kind`,
+// `reversed` is Excel's direction, true from the far end (maxMin), turning a band's series with it. A null `gridlines`,
 // `reversed` or `placement` is the chart's own, so a Type or orientation switch brings its own.
 export type ChartAxis = {
-    kind: ChartAxisKind | null;
     title: { text: string };
     visible: boolean;
-    gridlines: { visible: boolean };
+    gridlines: { visible: boolean | null };
     labels: { format: string | null };
     scale: { min: number | null; max: number | null; reversed: boolean | null; placement: ChartPlacement | null };
 };
@@ -68,12 +69,12 @@ export type ChartPlots = {
 export type StackingChartType = { [T in ChartType]: ChartPlots[T] extends ChartStackingPlot ? T : never }[ChartType];
 
 // A null color is the palette's at the series' index (chartColor), so deleting a series shifts the ones after it. A
-// null type is the chart's and a null marker the type's own; this build draws every series in the chart's type on y.
+// null type is the chart's, a null marker the type's own, and a null line width the look's, where 0 draws no line.
 export type ChartSeriesStyle = {
     type: ChartType | null;
-    yAxis: Extract<ChartAxisId, 'y' | 'y2'>;
+    yAxis: ChartValueAxisId;
     color: string | null;
-    line: { smooth: boolean };
+    line: { smooth: boolean; widthPx: number | null };
     marker: { visible: boolean | null };
     labels: { visible: boolean };
 };
@@ -94,7 +95,7 @@ export type ChartSpec = {
     chart: { type: ChartType; orientation: ChartOrientation; blanks: ChartBlanks; fontFamily: string };
     title: { text: string };
     legend: { position: LegendPosition | null };
-    axes: Record<(typeof CHART_AXIS_IDS)[0 | 1], ChartAxis>;
+    axes: Record<'x' | ChartValueAxisId, ChartAxis>;
     plots: ChartPlots;
     series: Record<string, ChartSeriesStyle>;
     points: Record<string, Record<number, ChartPoint>>;
@@ -116,8 +117,6 @@ export const CHART_SPEC_PARTS = [
 
 export type ChartSpecPart = (typeof CHART_SPEC_PARTS)[number];
 
-// A type and its orientation, which the Type switch and Insert → Chart pick together: Bar is a column on its side.
-export type ChartPreset = Pick<ChartSpec['chart'], 'type' | 'orientation'>;
 // A part's key on the record a host stores, an element, a node's attributes or a sheet's chart: specChart … specData.
 export type ChartSpecPartKey<P extends ChartSpecPart = ChartSpecPart> = `spec${Capitalize<P>}`;
 
@@ -182,8 +181,8 @@ export type ChartLook = Pick<VectorChartElement, (typeof CHART_LOOK_FIELDS)[numb
 // One line of chart text, turned 0, -45 or -90 degrees; Convert to shapes takes its y as a rich-text box's top.
 export type ChartLabel = TextLine;
 
-// A tick and a data label read in the value axis's own format, else in sourceFormat, which a sheet reads from its
-// cells. A 100% stack's data labels skip the axis format, which reads shares.
+// A tick and a data label read in their value axis' own format, else in its source format, which a sheet reads from its
+// cells. The data labels on an axis of shares skip the axis format, which reads shares.
 export type ChartLayoutInput = {
     id: string;
     spec: ChartSpec;
@@ -191,7 +190,7 @@ export type ChartLayoutInput = {
     width: number;
     height: number;
     look: ChartLook;
-    sourceFormat?: string;
+    sourceFormats?: Partial<Record<ChartValueAxisId, string>>;
 };
 
 // The box and look every layout starts from, a message's included.
@@ -206,7 +205,7 @@ export type ChartSpecSvgInput = {
     width: number;
     height: number;
     look?: ChartLook;
-    sourceFormat?: string;
+    sourceFormats?: ChartLayoutInput['sourceFormats'];
 };
 
 // The elements a chart draws with: rectangles, lines, marker ellipses and pie slices.
@@ -216,6 +215,5 @@ export type ChartShape =
     | VectorEllipseElement
     | VectorPieElement;
 
-// shapes are in paint order: background, gridlines, bars, slices or area fills, lines, markers, baseline, legend
-// swatches.
+// shapes are in paint order: background, gridlines, areas, bars or slices, lines, every marker, baseline, legend swatches.
 export type ChartLayout = { shapes: ChartShape[]; labels: ChartLabel[] };

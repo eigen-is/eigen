@@ -1,11 +1,11 @@
 ---
 title: "Add a chart to a spreadsheet"
-description: "Turn a range of cells into a column, bar, line, area, or pie chart that updates when the cells change."
+description: "Turn a range of cells into a column, bar, line, area, combo, or pie chart that updates when the cells change."
 type: how-to
 tags: [sheets, charts, graphs]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 147
-updated: 2026-12-13
+updated: 2026-12-19
 ---
 
 Turn a table of numbers into a chart that floats over the grid. The chart reads its cells, so it changes as soon as you change a value.
@@ -22,14 +22,35 @@ A column chart appears below the cells, and its panel opens on the right. Each c
 
 ## Change the chart
 
-Click a chart to select it and open its panel. In the **Chart** section you pick the **Type** (**Bar**, **Column**, **Line**, **Area**, or **Pie**), the **Title**, and where the **Legend** goes.
+Click a chart to select it and open its panel. In the **Chart** section you pick the **Type** (**Bar**, **Column**, **Line**, **Area**, **Combo**, or **Pie**), the **Title**, and where the **Legend** goes.
 
 - **Data range** shows the cells the chart reads, such as `A1:D10`. Type another range and press Enter to chart other cells.
 - **Switch rows/columns** makes each row a series instead of each column.
 
-Further down you set the axis titles, the gridlines, and a color for each series. **Data labels**, in the **Series** section, writes each value on the chart. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**.
+Further down you set the axis titles, the gridlines, and a color for each series. **Data labels**, in the **Series** section, writes each value on the chart. For lines, **Points** puts a dot on each value and **Smooth** draws curves. To change one series on its own, pick it in the **Series** list. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**.
 
 Click a cell to deselect the chart and close the panel.
+
+## Combine columns, lines, and areas
+
+A combo chart shows some series as columns and others as lines or areas, such as sales as columns with the target as a line.
+
+1. Click the chart, and in the **Chart** section set **Type** to **Combo**. The first half of the series become columns, and the rest lines. **Combo** is gray until the chart has two series.
+2. To change one of them, go to the **Series** section and pick it in the **Series** list.
+3. Set its **Type** to **Column**, **Line**, or **Area**.
+
+## Add a second axis
+
+Give a series an axis of its own when its numbers are on another scale, such as a percentage beside an amount.
+
+1. Click the chart and go to the **Series** section. If the chart has more than one series, pick one in the **Series** list.
+2. Set **Axis** to **Right axis**. Under **All series**, this moves every series.
+
+The new axis appears at the right of the chart. You set its title, **Min**, **Max**, and gridlines under **Right vertical axis**. To go back to one axis, set the series to **Left axis**.
+
+In a bar chart, set the chart's **Type** to **Column** first, and each series gets a **Type** and an **Axis**.
+
+When the cells hold percentages, type **Min** and **Max** as fractions, such as `0.5` for 50%, unless **Stacking** is **100%**.
 
 ## Move, resize, and remove a chart
 

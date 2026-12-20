@@ -1,8 +1,8 @@
 import { describe, expect, mock, spyOn, test } from 'bun:test';
 import { toast } from 'sonner';
 import { FLAT_CHART_LOOK } from '../../../charts';
-import { sampleChartSpec } from '../../../charts/defaults';
 import { MAX_CHART_SPEC_BYTES } from '../../../charts/limits';
+import { sampleChartSpec } from '../../../charts/preset';
 import { newChartSpecParts, readChartSpec } from '../../../charts/spec';
 import {
     buildChartClipboardItem,
@@ -485,9 +485,9 @@ describe('readEigenClipboard — the forged-wire seam', () => {
 });
 
 describe('chart items', () => {
-    const inline = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
+    const inline = newChartSpecParts(sampleChartSpec('column'));
     const range = newChartSpecParts({
-        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+        ...sampleChartSpec('column'),
         data: { source: 'range', categories: null, series: [] },
     });
     const raw = (item: unknown): DataTransfer =>

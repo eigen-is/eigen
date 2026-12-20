@@ -235,10 +235,9 @@ describe('suggestChartSpec', () => {
         const spec = suggestChartSpec(ref([0, 3], [0, 3]), book);
         if (typeof spec === 'string') throw new Error(spec);
         expect(spec.axes.y).toEqual({
-            kind: null,
             title: { text: '' },
             visible: true,
-            gridlines: { visible: true },
+            gridlines: { visible: null },
             labels: { format: null },
             scale: { min: null, max: null, reversed: null, placement: null },
         });

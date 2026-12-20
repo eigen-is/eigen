@@ -4,6 +4,7 @@
 // it renders nothing without one.
 
 import { useOptionalCommandPalette } from '@workspace/lib/command-palette';
+import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import { useIsDesktop } from '@workspace/lib/media';
 import { Button } from '@workspace/ui/components/button';
 import { Kbd } from '@workspace/ui/components/kbd';
@@ -16,7 +17,6 @@ export function CommandPaletteTrigger({ documentTitle }: { documentTitle?: strin
     if (!palette) return null;
     const { setOpen } = palette;
     const isDesktop = useIsDesktop();
-    const isMac = navigator.userAgent.includes('Mac');
     return (
         <>
             <button
@@ -31,7 +31,7 @@ export function CommandPaletteTrigger({ documentTitle }: { documentTitle?: strin
             >
                 <Search className="h-4 w-4 shrink-0" />
                 <span className="flex-1 text-left truncate min-w-0">{documentTitle || 'Search and jump anywhere'}</span>
-                {isDesktop && <Kbd className="shrink-0">{isMac ? '⌘K' : 'Ctrl+K'}</Kbd>}
+                {isDesktop && <Kbd className="shrink-0">{hotkeyLabel('Mod+K')}</Kbd>}
             </button>
             <Tooltip>
                 <TooltipTrigger asChild>

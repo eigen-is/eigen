@@ -1,7 +1,7 @@
 // A Radix dialog dismisses on Escape from a document capture listener, which runs before the input hears
 // the key. Pinned here: Escape with the suggestion list open closes only the list, and the next Escape closes
 // the dialog. Cmd+Enter in a form picks the row, and the form saves with that person.
-import { expect, mock, test } from 'bun:test';
+import { expect, mock, spyOn, test } from 'bun:test';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
@@ -85,4 +85,21 @@ test('Cmd+Enter with the list open picks the row, and the form saves with that p
     });
     expect(onSave.mock.calls).toEqual([['Ada <ada@example.com>']]);
     await unmount();
+});
+
+test('unmounting right after a blur cancels the close it scheduled', async () => {
+    const { unmount } = await renderInDocument(createElement(ContactAutosuggest, {}));
+    const input = document.querySelector('input');
+    if (!input) throw new Error('the autosuggest drew no input');
+    const scheduled = spyOn(globalThis, 'setTimeout');
+    const cleared = spyOn(globalThis, 'clearTimeout');
+    await act(async () => {
+        input.focus();
+        input.blur();
+    });
+    const closeTimer = scheduled.mock.results.at(-1)?.value;
+    await unmount();
+    expect(cleared).toHaveBeenCalledWith(closeTimer);
+    scheduled.mockRestore();
+    cleared.mockRestore();
 });

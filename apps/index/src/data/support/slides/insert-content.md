@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, text, images, charts, objects, canvas]
 related: [slides/get-started, slides/add-slides, slides/style-objects, slides/draw-shapes-and-arrows]
 order: 40
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 You build slides by placing text boxes, images, and charts on them. Add one from the toolbar or the **Insert** menu, then adjust it in the properties panel on the right.
@@ -31,10 +31,12 @@ With the image selected, the **Fit** dropdown in the properties panel sets how i
 
 ## Add a chart
 
-1. Open the **Insert** menu and choose **Chart**, then **Bar**, **Column**, **Line**, **Area**, or **Pie**.
+1. Open the **Insert** menu and choose **Chart**, then **Bar**, **Column**, **Line**, **Area**, **Combo**, or **Pie**.
 2. The chart appears on the slide with sample data.
 
 With the chart selected, the properties panel sets its **Type**, **Title**, **Legend**, axes, and the color of each series.
+
+To show one series as a line among columns, or on an axis of its own, see [Combine columns, lines, and areas](/support/sheets/add-a-chart#combine-columns-lines-and-areas). The steps are the same here.
 
 ### Edit the numbers
 

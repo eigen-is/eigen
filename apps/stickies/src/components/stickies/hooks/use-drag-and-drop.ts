@@ -8,10 +8,10 @@ import { getIdArray, getIdArrayRoot, getItemMapRoot } from '@workspace/lib/colla
 import type { CreateCommentCardInput } from '@workspace/lib/comments';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { FileEventDetailsMap } from '@workspace/lib/types/file-history';
+import type { BoardData, ColumnItem } from '@workspace/lib/types/stickies';
 import { useEffect, useRef, useState } from 'react';
 import type * as Y from 'yjs';
 import { normalizeBoard } from '../normalize-board';
-import type { BoardData, ColumnItem } from '../types';
 
 type DragState =
     | { activeId: string; activeType: 'task'; activeItem: CommentCard }

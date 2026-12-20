@@ -1,0 +1,153 @@
+// Find and replace in a doc: the controller over the body's TipTap editor that the find bar and the command palette
+// drive. It finds and paints the matches, flashes one, and replaces text in the editor itself, so a replace is one
+// undo step and reaches a collaborator as any edit does.
+
+import type { EditorState, Transaction } from '@tiptap/pm/state';
+import { TextSelection } from '@tiptap/pm/state';
+import type { Editor } from '@tiptap/react';
+import { applyPreserveCase, matchContext, matchId, parseMatchId, republishThrottle } from '@workspace/lib/doc-search';
+import type { DocSearchController, DocSearchMatch } from '@workspace/lib/types/doc-search';
+import { getSearchState, SearchQuery, setSearchState } from 'prosemirror-search';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildDocSearchQuery, searchFlashKey } from './prosemirror-search-highlight';
+
+// Installed to clear the highlights.
+const EMPTY_QUERY = new SearchQuery({ search: '' });
+const FLASH_MS = 800;
+
+export function useProseMirrorSearchController(editor: Editor, canWrite: boolean): DocSearchController {
+    // The query of the last search or replace. Only highlightAll reads it, as a paint always follows one of those.
+    const queryRef = useRef<SearchQuery | null>(null);
+
+    const [docVersion, setDocVersion] = useState(0);
+    useEffect(() => {
+        const republish = republishThrottle(() => setDocVersion((v) => v + 1));
+        editor.on('update', republish.changed);
+        return () => {
+            republish.cancel();
+            editor.off('update', republish.changed);
+        };
+    }, [editor]);
+
+    return useMemo<DocSearchController>(() => {
+        // A new controller per republish makes the provider search again.
+        void docVersion;
+        const toMatches = (state: EditorState, sq: SearchQuery): DocSearchMatch[] =>
+            findRanges(state, sq).map((r) => {
+                const $from = state.doc.resolve(r.from);
+                const start = r.from - $from.start();
+                return {
+                    id: matchId(r.from, r.to),
+                    label: state.doc.textBetween(r.from, r.to, ' '),
+                    context: matchContext($from.parent.textContent, start, start + (r.to - r.from)),
+                };
+            });
+
+        return {
+            search(query, opts) {
+                if (query === '') {
+                    queryRef.current = null;
+                    return [];
+                }
+                const sq = buildDocSearchQuery(query, opts);
+                if (!sq.valid) {
+                    queryRef.current = null;
+                    return [];
+                }
+                queryRef.current = sq;
+                return toMatches(editor.view.state, sq);
+            },
+
+            highlightAll(matches) {
+                const { view } = editor;
+                const query = matches.length > 0 ? (queryRef.current ?? EMPTY_QUERY) : EMPTY_QUERY;
+                view.dispatch(setSearchState(view.state.tr, query));
+            },
+
+            reveal(id) {
+                const { view } = editor;
+                const range = parseMatchId(id, view.state.doc.content.size);
+                if (!range) return;
+                const { from, to } = range;
+                // With the bar closed nothing is painted and an unfocused editor hides its selection: flash.
+                const installed = getSearchState(view.state)?.query;
+                const flash = !installed || installed.search === '';
+                const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to));
+                if (flash) tr.setMeta(searchFlashKey, { from, to });
+                view.dispatch(tr);
+                // The painted span exists right after dispatch, and the browser's centering follows the zoom.
+                const el = view.dom.querySelector('.ProseMirror-active-search-match, .search-flash-match');
+                if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+                else view.dispatch(view.state.tr.scrollIntoView());
+                if (flash) {
+                    setTimeout(() => {
+                        if (view.isDestroyed) return;
+                        // Any flash, as an edit since may have moved it off from and to.
+                        if (searchFlashKey.getState(view.state)) {
+                            view.dispatch(view.state.tr.setMeta(searchFlashKey, null));
+                        }
+                    }, FLASH_MS);
+                }
+            },
+
+            canReplace: canWrite,
+
+            replace(id, query, replacement, opts, preserveCase) {
+                if (query === '') return [];
+                const sq = buildDocSearchQuery(query, opts);
+                if (!sq.valid) return [];
+                queryRef.current = sq;
+                const fresh = () => toMatches(editor.view.state, sq);
+                if (!canWrite) return fresh();
+                const { view } = editor;
+                const range = parseMatchId(id, view.state.doc.content.size);
+                if (!range || !findRanges(view.state, sq).some((r) => r.from === range.from && r.to === range.to)) {
+                    return fresh();
+                }
+                const { tr } = view.state;
+                replaceRange(tr, range.from, range.to, replacement, preserveCase);
+                view.dispatch(tr);
+                return fresh();
+            },
+
+            // One transaction, so one undo step, written from the end so an edit never moves a range still to come.
+            replaceAll(query, replacement, opts, preserveCase) {
+                if (query === '') return { replaced: 0, matches: [] };
+                const sq = buildDocSearchQuery(query, opts);
+                queryRef.current = sq.valid ? sq : null;
+                const { view } = editor;
+                if (!canWrite || !sq.valid) return { replaced: 0, matches: sq.valid ? toMatches(view.state, sq) : [] };
+                const ranges = findRanges(view.state, sq);
+                if (ranges.length === 0) return { replaced: 0, matches: [] };
+                const tr = view.state.tr;
+                for (let i = ranges.length - 1; i >= 0; i -= 1) {
+                    const { from, to } = ranges[i];
+                    replaceRange(tr, from, to, replacement, preserveCase);
+                }
+                view.dispatch(tr);
+                return { replaced: ranges.length, matches: toMatches(view.state, sq) };
+            },
+        };
+    }, [editor, canWrite, docVersion]);
+}
+
+// The library paints no zero-width match, such as one of `a*`, so they are skipped to keep n of m equal to what shows.
+function findRanges(state: EditorState, sq: SearchQuery): { from: number; to: number }[] {
+    const size = state.doc.content.size;
+    const out: { from: number; to: number }[] = [];
+    for (let pos = 0; ; ) {
+        const result = sq.findNext(state, pos, size);
+        if (!result) break;
+        if (result.to > result.from) out.push({ from: result.from, to: result.to });
+        pos = result.to > result.from ? result.to : result.from + 1;
+        if (pos >= size) break;
+    }
+    return out;
+}
+
+// A literal insert, with no $1 or $& expansion. It takes the marks of the text it replaces, as insertText alone drops a
+// link that ends with the match.
+function replaceRange(tr: Transaction, from: number, to: number, replacement: string, preserveCase?: boolean) {
+    const text = preserveCase ? applyPreserveCase(tr.doc.textBetween(from, to), replacement) : replacement;
+    tr.setStoredMarks(tr.doc.nodeAt(from)?.marks ?? []).insertText(text, from, to);
+}

@@ -1,6 +1,6 @@
 export { invalidateComments, useAssignComment, useComments, useResolveComment } from '../../chat';
 export { useAssignedCommentCount } from './use-assigned-comment-count';
-export { isCommentCard, useCommentCards } from './use-comment-cards';
+export { useCommentCards } from './use-comment-cards';
 export { useCommentHover } from './use-comment-hover';
 export { useCommentLifecycle } from './use-comment-lifecycle';
 export { type CreateCommentCardInput, useCreateCommentCard } from './use-create-comment-card';

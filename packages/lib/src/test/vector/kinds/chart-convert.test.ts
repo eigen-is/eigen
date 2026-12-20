@@ -16,10 +16,10 @@ import { chart, shape } from '../element-factories';
 const SOLID = serializeFill({ type: 'solid', color: '#fffbe6', style: 'cross-hatch' });
 
 const specOf = (type: ChartType, over: Partial<ChartSpec> = {}): ChartSpec => ({
-    ...sampleChartSpec({ type, orientation: 'vertical' }),
+    ...sampleChartSpec(type),
     ...over,
 });
-const BAR = sampleChartSpec({ type: 'column', orientation: 'horizontal' });
+const BAR = sampleChartSpec('bar');
 
 // Crowded enough that the category labels turn -45°.
 const CROWDED = specOf('column', {
@@ -93,7 +93,7 @@ describe('chartToElements', () => {
     });
 
     test('a line chart: one line per series, an ellipse per marker', () => {
-        const spec = sampleChartSpec({ type: 'line', orientation: 'vertical' });
+        const spec = sampleChartSpec('line');
         const series = Object.fromEntries(
             spec.data.series.map(({ id }) => [id, { ...DEFAULT_CHART_SERIES_STYLE, marker: { visible: true } }]),
         );
@@ -103,7 +103,7 @@ describe('chartToElements', () => {
     });
 
     test("a series' data labels convert to text boxes like every other label", () => {
-        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+        const spec = sampleChartSpec('column');
         const series = { ...spec.series, 's-2': { ...DEFAULT_CHART_SERIES_STYLE, labels: { visible: true } } };
         const html = labelsOf(chartToElements(chart({ id: 'c1' }, specOf('column', { series })))).map((el) => el.html);
         expect(html).toContain('<p>28.7</p>');
@@ -193,7 +193,7 @@ describe('chartToElements', () => {
         const el = chart(
             { id: 'c1' },
             {
-                ...sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Source Serif 4'),
+                ...sampleChartSpec('column', 'Source Serif 4'),
                 title: { text: 'A < B & "C"' },
             },
         );

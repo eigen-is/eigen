@@ -161,7 +161,7 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 | **Tiles and opened items** | `.eigen-block` in `packages/ui/src/styles/globals.css`, `packages/ui/src/components/layout/app/detail-item.tsx` | One square, flat shape for every tile and block, and `DetailItemBlock`, `DetailMeta` and `DetailSection` for an opened card, comment or event ([LAYOUT.md](LAYOUT.md#an-item-is-one-square-block-and-an-opened-item-reads-block-meta-sections)) |
 | **Routing** | `apps/[name]/src/routes/` | TanStack Router, file-based; `_auth.tsx` guards, and a page a public link opens sits outside `_auth` behind `guardLinkRoute` ([LAYOUT.md](LAYOUT.md)) |
 | **Command palette** | `packages/lib/src/core/command-palette/` | The ⌘K dialog ([COMMAND-PALETTE.md](COMMAND-PALETTE.md)) |
-| **In-document search** | `packages/lib/src/doc-search/`, `packages/ui/src/components/search/` | The ⌘F find bar of every eigendoc editor ([IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md)) |
+| **In-document search** | `packages/lib/src/doc-search/`, `packages/ui/src/components/search/`, Docs' controller in `apps/docs/src/components/docs/prosemirror-search-*.ts` | The ⌘F find bar of every eigendoc editor ([IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md)) |
 | **Search** | `apps/api/src/lib/mount/search-index.ts`, `packages/lib/src/core/search/` | Full-text indexes of mail and drive ([SEARCH.md](SEARCH.md)) |
 | **Contact suggestions** | `packages/lib/src/core/contacts/hooks/use-contact-suggestions.ts` | The one people-suggestion hook ([CONTACTS.md](CONTACTS.md)) |
 | **New-chat wizard** | `packages/ui/src/components/chat/chat-create-wizard.tsx` | [CHAT.md](CHAT.md#the-new-chat-wizard-opens-an-existing-chat-before-it-creates-one) |

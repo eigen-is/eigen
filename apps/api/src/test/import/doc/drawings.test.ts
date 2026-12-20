@@ -1533,6 +1533,17 @@ describe('charts', () => {
         expect(warnings).toEqual([]);
     });
 
+    test('columns and a line are one chart, and columns on two value axes count as simplified', async () => {
+        const { json, warnings } = await imported(paragraph(chartRun('rId20')), [chartSpace(`${COLUMNS}${LINES}`)]);
+        const [combo] = charts(json).map((chart) => readChartSpec(chart.attrs ?? {}).spec);
+        expect([combo?.chart.type, combo?.series['x-2'].type, warnings]).toEqual(['column', 'line', []]);
+        const second = `${COLUMNS.replace(SERIES, series(2, 'Share', [5, 6])).replace('"1"/><c:axId val="2"', '"3"/><c:axId val="4"')}<c:catAx><c:axId val="3"/><c:delete val="1"/><c:crossAx val="4"/></c:catAx><c:valAx><c:axId val="4"/><c:crossAx val="3"/><c:crosses val="max"/></c:valAx>`;
+        const both = await imported(paragraph(`${chartRun('rId20')}${chartRun('rId20')}`), [
+            chartSpace(`${COLUMNS}${second}`),
+        ]);
+        expect([charts(both.json).length, both.warnings]).toEqual([2, [{ code: 'charts-simplified', count: 2 }]]);
+    });
+
     test('a part two drawings name is read once, and each is a chart', async () => {
         const reads = spyOn(ooxmlChart, 'readChart');
         const { json } = await imported(paragraph(`${chartRun('rId20')}${chartRun('rId20')}`), [chartSpace(COLUMNS)]);
@@ -1673,11 +1684,11 @@ describe('charts', () => {
     test("a chart the reader can't draw is a paragraph naming its kind with its title, a missing part one saying a chart", async () => {
         const { json, warnings } = await imported(
             `${paragraph('<w:r><w:t>Before</w:t></w:r>')}${paragraph(chartRun('rId20'))}${paragraph(chartRun('rId9'))}${paragraph('<w:r><w:t>After</w:t></w:r>')}`,
-            [chartSpace(`${COLUMNS}${LINES}`, 'Mixed')],
+            [chartSpace(`${COLUMNS}${LINES.replaceAll('lineChart', 'stockChart')}`, 'Mixed')],
         );
         expect([charts(json), lines(json)]).toEqual([
             [],
-            ['Before', 'Combo chart not imported\nMixed', CHART_NOT_IMPORTED, 'After'],
+            ['Before', 'Volume-High-Low-Close chart not imported\nMixed', CHART_NOT_IMPORTED, 'After'],
         ]);
         expect(warnings).toEqual([{ code: 'charts-dropped', count: 2 }]);
     });

@@ -1,105 +1,99 @@
-// The save story of Drive's inline editors: Mod+S, the dirty state and the "Discard changes?" their Cancel
-// asks. Each save sends the etag the editor loaded, or the one its last save answered, so a file that
-// changed since answers a conflict, which opens the conflict dialog. `atRisk` says a close would lose work:
-// unsaved edits, or a save in flight, which may still fail. Cancel and the editor's leave guard ask while it holds.
+// The save story of Drive's text editor: whether its text is unsaved, its saves, the conflict a save can meet and the
+// "Discard changes?" its Cancel asks. Each save sends the etag the editor loaded, or the one its last save answered,
+// so a file someone changed meanwhile answers a conflict instead of being overwritten. `atRisk` says a close would
+// lose work: unsaved edits, or a save in flight, which may still fail.
 
 import { useHotkey } from '@tanstack/react-hotkeys';
 import { useFileSave } from '@workspace/lib/editor';
-import { useDiscardChanges } from '@workspace/ui/hooks/use-discard-changes';
-import type { ReactNode } from 'react';
-import { useCallback, useRef, useState } from 'react';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
+import { useRef, useState } from 'react';
 
-type SaveState = 'saved' | 'saving' | 'unsaved' | 'conflict';
+// The toolbar's Save closes the editor once the text is saved, and Mod+S keeps it open.
+type AfterSave = 'close' | 'stay';
 
 type EditorSaveOptions = {
-    ownerId: string;
-    mountId: string;
-    pathId: string;
+    path: DrivePath;
     etag: string;
     getContent: () => string;
-    getFrontmatter?: () => string | undefined;
-    onCancel: () => void;
+    onDone: () => void;
 };
 
 type EditorSave = {
-    saveState: SaveState;
     atRisk: boolean;
-    showConflict: boolean;
-    setShowConflict: (open: boolean) => void;
+    saving: boolean;
     markDirty: () => void;
-    doSave: (force?: boolean) => Promise<boolean>;
+    save: () => void;
+    conflictOpen: boolean;
+    closeConflict: () => void;
+    overwrite: () => void;
     cancel: () => void;
-    discardDialog: ReactNode;
+    discardOpen: boolean;
+    setDiscardOpen: (open: boolean) => void;
 };
 
-export function useEditorSave({
-    ownerId,
-    mountId,
-    pathId,
-    etag,
-    getContent,
-    getFrontmatter,
-    onCancel,
-}: EditorSaveOptions): EditorSave {
-    const [saveState, setSaveState] = useState<SaveState>('saved');
-    const [showConflict, setShowConflict] = useState(false);
+export function useEditorSave({ path, etag, getContent, onDone }: EditorSaveOptions): EditorSave {
+    const [unsaved, setUnsaved] = useState(false);
+    // What the save that met the conflict was to do next, so Overwrite ends where that save would have.
+    const [conflict, setConflict] = useState<AfterSave | null>(null);
+    const [discardOpen, setDiscardOpen] = useState(false);
     const etagRef = useRef(etag);
     // Counts edits, so a save that lands knows whether the user typed while it was in flight.
     const editsRef = useRef(0);
-    const fileSave = useFileSave(ownerId, mountId, pathId);
-    const unsaved = saveState === 'unsaved' || saveState === 'conflict';
-    const atRisk = unsaved || saveState === 'saving';
+    const fileSave = useFileSave(path.ownerId, path.mountId, path.id);
+    const saving = fileSave.isPending;
+    const atRisk = unsaved || saving;
 
-    const markDirty = useCallback(() => {
-        editsRef.current++;
-        setSaveState('unsaved');
-    }, []);
+    const save = (after: AfterSave, force = false) => {
+        if (saving) return;
+        if (!unsaved) {
+            if (after === 'close') onDone();
+            return;
+        }
+        const sentEdits = editsRef.current;
+        fileSave.mutate(
+            { content: getContent(), expectedEtag: etagRef.current, force },
+            {
+                onSuccess: (result) => {
+                    if (result.conflict) {
+                        setConflict(after);
+                        return;
+                    }
+                    etagRef.current = result.etag;
+                    if (editsRef.current !== sentEdits) return;
+                    setUnsaved(false);
+                    if (after === 'close') onDone();
+                },
+            },
+        );
+    };
 
-    const doSave = useCallback(
-        async (force = false): Promise<boolean> => {
-            if (!unsaved && !force) return true;
-            const sentEdits = editsRef.current;
-            setSaveState('saving');
-            try {
-                const result = await fileSave.mutateAsync({
-                    content: getContent(),
-                    frontmatter: getFrontmatter?.(),
-                    expectedEtag: etagRef.current,
-                    force,
-                });
-                if (result.conflict) {
-                    setSaveState('conflict');
-                    setShowConflict(true);
-                    return false;
-                }
-                etagRef.current = result.etag;
-                const current = editsRef.current === sentEdits;
-                setSaveState(current ? 'saved' : 'unsaved');
-                return current;
-            } catch {
-                setSaveState('unsaved');
-                return false;
-            }
+    const dialogOpen = useDialogOpen();
+    useHotkey(
+        'Mod+S',
+        (event) => {
+            event.preventDefault();
+            save('stay');
         },
-        [unsaved, fileSave, getContent, getFrontmatter],
+        { enabled: !dialogOpen },
     );
 
-    useHotkey('Mod+S', (e) => {
-        e.preventDefault();
-        doSave();
-    });
-
-    // The editor is open while it is mounted, and a save in flight asks rather than waits, since it may fail.
-    const discard = useDiscardChanges({ open: true, changed: atRisk, pending: false, onDiscard: onCancel });
-
     return {
-        saveState,
         atRisk,
-        showConflict,
-        setShowConflict,
-        markDirty,
-        doSave,
-        cancel: () => discard.onOpenChange(false),
-        discardDialog: discard.dialog,
+        saving,
+        markDirty: () => {
+            editsRef.current++;
+            setUnsaved(true);
+        },
+        save: () => save('close'),
+        conflictOpen: conflict !== null,
+        closeConflict: () => setConflict(null),
+        overwrite: () => {
+            setConflict(null);
+            if (conflict) save(conflict, true);
+        },
+        cancel: () => (atRisk ? setDiscardOpen(true) : onDone()),
+        discardOpen,
+        setDiscardOpen,
     };
 }

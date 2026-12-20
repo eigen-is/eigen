@@ -1437,7 +1437,7 @@ describe('an xlsx export carries the sheets’ images', () => {
                             chart: {
                                 index: 'a1',
                                 ...box,
-                                ...newChartSpecParts(sampleChartSpec({ type: 'pie', orientation: 'vertical' })),
+                                ...newChartSpecParts(sampleChartSpec('pie')),
                             },
                         },
                     },
