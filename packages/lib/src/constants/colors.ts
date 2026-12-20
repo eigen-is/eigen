@@ -304,7 +304,8 @@ export function userColor(ref: string): string {
 }
 
 // A card stores the 100 step of every other family; it draws in that family's soft tone.
-export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EIGEN_COLORS[ci][1])];
+const CARD_STEP_ROW = EIGEN_COLOR_STEPS.indexOf(100);
+export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EIGEN_COLORS[ci][CARD_STEP_ROW])];
 // The color of a card nobody picked one for.
 export const DEFAULT_CARD_COLOR = EIGEN_STICKIES_COLORS[0][1].value;
 

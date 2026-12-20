@@ -18,7 +18,7 @@ import { Check, RotateCcw } from 'lucide-react';
 type ColorPickerProps = {
     value: string;
     onChange: (color: string) => void;
-    colors?: EigenColor[][];
+    colors?: readonly (readonly EigenColor[])[];
     columns?: number;
     resetLabel?: string;
     showReset?: boolean;
@@ -61,9 +61,9 @@ function mixedRow(row: string, mix: (name: EigenColorName) => string): EigenColo
 // The fill a card in each color gets, and the calmer one a sheet scale ends in.
 const SOFT_ROWS = [mixedRow('soft', (name) => softHex(eigenColor(name, 500))), mixedRow('dull', dullColor)];
 
-export const DEFAULT_COLORS = [GRAY_ROW, ACCENT_ROW, ...SOFT_ROWS, ...STEP_ROWS];
+export const DEFAULT_COLORS: readonly (readonly EigenColor[])[] = [GRAY_ROW, ACCENT_ROW, ...SOFT_ROWS, ...STEP_ROWS];
 // For a color that marks something, such as a calendar or a label, which a soft color would hide.
-export const IDENTITY_COLORS = [GRAY_ROW, ACCENT_ROW, ...STEP_ROWS];
+export const IDENTITY_COLORS: readonly (readonly EigenColor[])[] = [GRAY_ROW, ACCENT_ROW, ...STEP_ROWS];
 
 export function ColorPicker({
     value,

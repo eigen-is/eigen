@@ -22,7 +22,7 @@ type ColorPickerMenuItemProps = {
     value: string;
     onChange: (color: string) => void;
     // Rows other than the default grid, such as IDENTITY_COLORS.
-    colors?: EigenColor[][];
+    colors?: readonly (readonly EigenColor[])[];
     // Leads the row in a menu whose items carry icons.
     icon?: LucideIcon;
     resetLabel?: string;
