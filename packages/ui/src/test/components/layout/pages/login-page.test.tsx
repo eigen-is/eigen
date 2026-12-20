@@ -200,6 +200,14 @@ test('a server without SSO shows no SSO button', async () => {
     expect(buttonOrNull(SSO_BUTTON)).toBeNull();
 });
 
+test('an app only admins use shows the password form alone, with no SSO and no guest tab', async () => {
+    ssoDomains = ['acme.example'];
+    await renderPage(<LoginPage adminsOnly email="gast@elders.example" />);
+    expect(buttonOrNull(SSO_BUTTON)).toBeNull();
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    expect(document.querySelector('input[name="password"]')).not.toBeNull();
+});
+
 test('with one SSO domain the button starts its sign-in at once', async () => {
     ssoDomains = ['acme.example'];
     await renderPage(<LoginPage />);

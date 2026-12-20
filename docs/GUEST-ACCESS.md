@@ -110,7 +110,7 @@ Clicking the notification opens Drive with the share dialog pre-filled: `resolve
 
 ## The guest frontend is a narrower shell
 
-The login page (`packages/ui/src/components/layout/pages/login-page.tsx`) has a "Guest" tab next to "Sign in": email, send code, 6-digit code, verify, reload. The email is a text field, because Chrome's email field refuses `zoë@example.com`. A login URL with `?email=` opens on the Guest tab with the address filled in, which is where the link in a share mail or an assignment mail lands.
+The login page (`packages/ui/src/components/layout/pages/login-page.tsx`) has a "Guest" tab next to "Sign in": email, send code, 6-digit code, verify, reload. The email is a text field, because Chrome's email field refuses `zoë@example.com`. A login URL with `?email=` opens on the Guest tab with the address filled in, which is where the link in a share mail or an assignment mail lands. Admin's login page has no Guest tab, since a guest can't use Admin.
 
 The topbar limits a guest's app switcher to Drive, Docs, Stickies, Slides, Vector, Sheets and Chat (`GUEST_APPS` in `topbar.tsx`), and gives them a reduced user menu with no settings, profile or theme.
 

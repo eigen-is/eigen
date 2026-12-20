@@ -2,7 +2,7 @@
 // the page that asked for sign-in, or the start page when that is no page of Eigen's own, and shows everyone else
 // LoginPage. A guest's address, such as one from a share invite, comes along in the search, as its own param or inside
 // the redirect URL, and opens the Guest tab. An SSO sign-in started here comes back here, failed or not. An app only
-// admins use, such as Admin, leaves SSO out, since an admin always signs in with a password.
+// admins use, such as Admin, shows only the password form, since an admin always signs in with a password.
 
 import { redirect, useSearch } from '@tanstack/react-router';
 import { safeRedirect } from '@workspace/lib/api';
@@ -10,13 +10,13 @@ import { cleanAddress } from '@workspace/lib/validation';
 import { z } from 'zod';
 import { LoginPage } from './login-page';
 
-function LoginRoute({ sso }: { sso: boolean }) {
+function LoginRoute({ adminsOnly }: { adminsOnly: boolean }) {
     const search = useSearch({ strict: false });
     const email =
         search.email ||
         (search.redirect?.includes('email=') ? new URLSearchParams(search.redirect.split('?')[1]).get('email') : null);
 
-    return <LoginPage email={email ? cleanAddress(email) : undefined} sso={sso} />;
+    return <LoginPage email={email ? cleanAddress(email) : undefined} adminsOnly={adminsOnly} />;
 }
 
 const loginSearchSchema = z.object({
@@ -28,9 +28,9 @@ const loginSearchSchema = z.object({
     email: z.string().optional().catch(''),
 });
 
-export function createLoginRouteOptions(fallback = '/', { sso = true } = {}) {
+export function createLoginRouteOptions(fallback = '/', { adminsOnly = false } = {}) {
     return {
-        component: () => <LoginRoute sso={sso} />,
+        component: () => <LoginRoute adminsOnly={adminsOnly} />,
         validateSearch: loginSearchSchema,
         beforeLoad: async ({
             context,
