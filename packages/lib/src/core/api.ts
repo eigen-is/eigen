@@ -5,7 +5,7 @@
 
 import type { app } from '@apps/api';
 import { treaty } from '@elysiajs/eden';
-import { MAILBOX_INBOX, mailboxRouteSegment } from '../constants/mailboxes';
+import { MAILBOX_INBOX, mailboxUrlSegment } from '../constants/mailboxes';
 import { isInlineEditable } from '../constants/preview';
 import type { DriveItemRef, DrivePath } from '../types/drive';
 import {
@@ -138,7 +138,7 @@ const getVectorUrl = (ownerId: string, mountId: string, pathId: string) =>
 // One mailbox of one account in the Mail app, with the search params its route reads, such as mailId.
 export function getMailboxUrl(ownerId: string, mailbox: string, params: Record<string, string> = {}): string {
     const search = new URLSearchParams(params).toString();
-    const path = `${ownerId}/${encodeURIComponent(mailboxRouteSegment(mailbox))}`;
+    const path = `${ownerId}/${mailboxUrlSegment(mailbox)}`;
     return getMailAppUrl(search ? `${path}?${search}` : path);
 }
 

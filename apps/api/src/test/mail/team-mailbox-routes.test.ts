@@ -92,15 +92,18 @@ async function deliver(to: string, eml: string): Promise<string> {
     return res.text();
 }
 
-// A mailbox to walk: a message to read, one to delete for good, and a drive of the caller's to attach from and save to.
+// A mailbox to walk: a message to read, one to delete for good, a drive of the caller's to attach from and save to,
+// and the name of a folder the walk makes, renames and deletes.
 type Mailbox = {
     messageId: string;
     spareId: string;
     drive: { ownerId: string; mountId: string; rootId: string };
     emlId: string;
+    folder: string;
 };
 
 type Probe = {
+    mailboxPath?: (box: Mailbox) => string;
     index?: number;
     query?: string;
     json?: (box: Mailbox) => object;
@@ -116,6 +119,12 @@ const fromDrive = ({ drive, emlId }: Mailbox) => ({
 // Every route that opens a mail account, by its own path. A route that is missing here fails the test below.
 const PROBES: Record<string, Probe> = {
     'GET /mail/:ownerId/mailboxes': {},
+    'POST /mail/:ownerId/mailboxes': { json: ({ folder }) => ({ name: folder }) },
+    'PUT /mail/:ownerId/mailbox/:mailboxPath': {
+        mailboxPath: ({ folder }) => folder,
+        json: ({ folder }) => ({ name: `${folder}-renamed` }),
+    },
+    'DELETE /mail/:ownerId/mailbox/:mailboxPath': { mailboxPath: ({ folder }) => `${folder}-renamed` },
     'GET /mail/:ownerId/export': {},
     'GET /mail/:ownerId/mailbox/:mailboxPath': {},
     'GET /mail/:ownerId/message/:id': {},
@@ -159,7 +168,7 @@ async function walk(user: TestUser, ownerId: string, box: Mailbox): Promise<Reco
         const [method, path] = route.split(' ');
         const url = path
             .replace(':ownerId', ownerId)
-            .replace(':mailboxPath', 'inbox')
+            .replace(':mailboxPath', probe.mailboxPath?.(box) ?? 'inbox')
             .replace(':id', box.messageId)
             .replace(':index', `${probe.index}`)
             .replace(':fileName', 'part');
@@ -217,6 +226,7 @@ async function fillMailbox(user: TestUser, to: string): Promise<Mailbox> {
         spareId: await deliver(to, makeEml('Spare')),
         drive,
         emlId: (await upload(user, drive, 'saved.eml', makeEml('Saved'))).id,
+        folder: `Walked-${crypto.randomUUID().slice(0, 8)}`,
     };
 }
 

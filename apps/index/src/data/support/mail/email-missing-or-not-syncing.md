@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, imap, sync, troubleshooting]
 related: [mail/get-started, mail/move-email-between-folders, connect/mount-drive-on-your-computer]
 order: 210
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 A message that seems to have vanished is usually in another mailbox. And if you also read your mail in another app, a setting there is the most likely cause.
@@ -23,9 +23,9 @@ To bring a message back to your Inbox, [move it there](/support/mail/move-email-
 
 ## A message is in none of the six standard mailboxes
 
-**It may be in one of your own folders.** Folders you made in another mail app on the same account, or that came across from an old provider, appear in the sidebar under **Folders**. Click one to read what's in it. A folder inside another folder shows its full path, such as **Clients/Acme**.
+**It may be in one of your own folders.** Folders you made in Mail or in another mail app on the same account, or that came across from an old provider, appear in the sidebar under **Folders**. Click one to read what's in it. A folder inside another folder shows its full path, such as **Clients/Acme**.
 
-You make folders in your other mail app, and they appear in Mail.
+To make, rename, or delete a folder, see [Make, rename, and delete folders](/support/mail/make-rename-and-delete-folders).
 
 ## Mail in the browser looks out of date
 

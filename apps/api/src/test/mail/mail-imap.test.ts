@@ -192,8 +192,9 @@ describe('IMAP/Dovecot Maildir Compatibility', () => {
         }
     });
 
-    // Dovecot subscribes a client to the standard folders itself, and the file holds what the client chose.
-    test('the subscriptions file is left to Dovecot', async () => {
+    // Dovecot subscribes a client to the standard folders itself, so Eigen writes the file only for a folder it makes,
+    // renames or deletes, and a standard folder made again at the open leaves what the client chose.
+    test('the standard folders made again at an open leave the subscriptions file alone', async () => {
         const subscriptions = join(maildirOf(charlieId), 'subscriptions');
         expect(existsSync(subscriptions)).toBe(false);
         writeFileSync(subscriptions, 'V\t2\n\nProjects\n');

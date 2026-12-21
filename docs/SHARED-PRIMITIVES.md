@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2783 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2795 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (347)
+## Components (348)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -233,6 +233,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LoginPage` | `@workspace/ui/components/layout/pages` | packages/ui/src/components/layout/pages/login-page.tsx |
 | `AppSidebar` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/app-sidebar.tsx |
 | `DroppableSidebarItem` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/droppable-sidebar-item.tsx |
+| `EditableSidebarItem` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/editable-sidebar-item.tsx |
 | `SidebarBody` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-body.tsx |
 | `SidebarItem` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-item.tsx |
 | `SidebarPrimaryButton` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-primary-button.tsx |
@@ -403,7 +404,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (360)
+## Hooks (364)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -619,7 +620,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMyTeams` | `@workspace/lib/home` | packages/lib/src/core/home/hooks/use-home.ts |
 | `useAttachFromDrive` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useAttachMailPart` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
+| `useCreateMailbox` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `useDeleteEmails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
+| `useDeleteMailbox` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `useEmail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useEmailById` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useEmails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
@@ -629,12 +632,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMailAccount` | `@workspace/lib/mail` | packages/lib/src/core/mail/mail-account.tsx |
 | `useMailAccounts` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mail-accounts.ts |
 | `useMailboxes` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
+| `useMailboxesBeingDeleted` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `useMailEmlPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
 | `useMailIcsPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
 | `useMailTextPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
 | `useMailVCardPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
 | `useMoveEmails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useOpenWriteEmailTo` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
+| `useRenameMailbox` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `useSaveMailAttachmentsToDrive` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useSendDraft` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useSetEmailFlags` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
@@ -1319,7 +1324,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1500)
+## Utilities & constants (1507)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1765,6 +1770,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EML_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `EMOJI_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `emptyContact` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
+| `encodeModifiedUtf7` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `FALLBACK_FONTS` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `FONT_FACES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `fontLineHeight` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
@@ -1782,6 +1788,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `INDICATOR_RED` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
 | `isExiftoolExtension` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isHexColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `isInFolder` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `isInlineEditable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isLightColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `isOpenable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
@@ -1800,11 +1807,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAILBOX_DRAFTS` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `MAILBOX_INBOX` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `MAILBOX_JUNK` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
+| `MAILBOX_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `MAILBOX_SENT` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `MAILBOX_TRASH` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `mailboxDisplayName` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
+| `mailboxHasChildren` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `mailboxListFlags` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `mailboxRouteSegment` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
+| `mailboxUrlSegment` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `MATH_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MATH_FONT_STACK` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MAX_BULK_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/bulk.ts |
@@ -2090,6 +2100,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `flattenAddresses` | `@workspace/lib/mail` | packages/lib/src/core/mail/addresses.ts |
 | `formatReplyQuote` | `@workspace/lib/mail` | packages/lib/src/core/mail/reply-quote.ts |
 | `handleMailSSEvent` | `@workspace/lib/mail` | packages/lib/src/core/mail/sse-handlers.ts |
+| `isMailboxNameRefusal` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `LINK_TAGS` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
 | `mailAccountAddresses` | `@workspace/lib/mail` | packages/lib/src/core/mail/mail-account.tsx |
 | `NO_SUBJECT` | `@workspace/lib/mail` | packages/lib/src/core/mail/preview-lines.ts |
@@ -2365,6 +2376,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `isStringList` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
+| `mailboxNameProblem` | `@workspace/lib/validation` | packages/lib/src/validation/mailbox-name.ts |
 | `MAX_RESTART_WAIT_SECONDS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `memberAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `mentionsAsText` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |

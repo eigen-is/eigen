@@ -19,9 +19,10 @@ import {
 
 installTransferHarness();
 
-// The Eden client, stubbed to the one call the drive-import path makes.
+// The Eden client, stubbed to the one call the drive-import path makes. The real one is a copy, because mock.module
+// rewrites a loaded module in place.
 const driveImportResult: ImportMailResult = { id: 'imported-1' };
-const realApiModule = await import('../../../../core/api');
+const realApiModule = { ...(await import('../../../../core/api')) };
 mock.module('../../../../core/api', () => ({
     ...realApiModule,
     mailApi: () => ({

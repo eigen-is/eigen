@@ -58,6 +58,55 @@ When something was stripped, the reader says "Remote images are hidden" beside a
 
 The sidebar shows the six standard mailboxes, then every other folder on disk whose name Eigen can address, so a folder a mail client made just shows up. A custom name is literal: `Projects` and `projects` are two folders. Dovecot writes non-ASCII names in modified UTF-7, which `mailboxDisplayName` decodes. Which names the store refuses: [IMAP.md](IMAP.md#a-mailbox-name-is-refused-only-for-what-breaks-a-path).
 
+## The web app makes, renames and deletes folders the way a mail app does
+
+The Folders heading in the sidebar always shows, with a **+** that makes a folder. Each custom folder's row has a pencil that opens the same dialog (`FolderDialog` in `apps/mail/src/components/mail/`) to rename or delete it, and a standard folder has none. Move to folder ends with New folder, which makes the folder and moves the selection into it through the same move the menu's other rows call, so the open draft is saved first ([§ A draft's `.eml` is its only copy](#a-drafts-eml-is-its-only-copy)). The routes are `POST /mail/:ownerId/mailboxes`, `PUT /mail/:ownerId/mailbox/:mailboxPath` and `DELETE /mail/:ownerId/mailbox/:mailboxPath`, a folder named by its dot path. They go through `resolveMail`, so any member of a team does all of it in the team's mailbox, as they can from a mail app. Each change sends one `mail:account-changed`, which refetches every tab's folders, lists and open message.
+
+The store does the work on the Maildir itself, under `storeLock`, and updates the index rows in place, so no message is parsed again. A folder Eigen makes, renames or deletes is also added to, renamed in or removed from Dovecot's `subscriptions`, so a mail app that lists only subscribed folders shows the same ones ([IMAP.md](IMAP.md#eigen-touches-dovecots-files-only-to-change-a-folder)).
+
+Accepted: a failed write of `subscriptions` is only logged, and the folder change stands. The folder is still in every mail app's full list, and only a subscribed-only view such as Thunderbird's misses it. Reopen if people report a folder missing there.
+
+## A folder's name is written as a mail app writes it
+
+The dialog edits the folder's own name, its last segment, decoded. The server trims it, folds it to NFC, so `é` typed two ways is one folder, and writes it in modified UTF-7 (`encodeModifiedUtf7`, beside its decoder in `packages/lib/src/constants/mailboxes.ts`), so `Ärger` is `.&AMQ-rger` on disk and a mail app shows it as `Ärger`.
+
+`mailboxNameProblem` (`packages/lib/src/validation/mailbox-name.ts`) refuses a name in the field and again on the server: an empty one, one with `.` or `/`, which would nest the folder, one with a control character or a leading `~`, which Dovecot refuses ([IMAP.md](IMAP.md#a-mailbox-name-is-refused-only-for-what-breaks-a-path)), and the name of a standard folder in any case. Only the server sees the disk, so it alone refuses a name that exists, in any case, with a 409 the form shows under the field. It compares the decoded names, since the base64 in modified UTF-7 is case-sensitive: `©` is `&AKk-` and `橉` is `&akk-`, two folders on ext4. On APFS they are one directory, a case only a development Mac meets. On a case-insensitive disk such as APFS a new `projects` would land on `Projects`. A mail app can still make the two, and Eigen lists both ([§ A mailbox name is a folder name](#a-mailbox-name-is-a-folder-name-not-an-id)).
+
+A name has at most `MAILBOX_NAME_MAX_LENGTH`, 66 characters, in the field and in the route's schema. A lone non-ASCII letter between ASCII ones encodes to five characters, so 66 of any kind stay within the 200 the store allows a segment. A rename also checks that every directory name it writes fits the 255 bytes ext4 and APFS allow one entry, since a subfolder's whole `.parent.child` is one name.
+
+## A rename keeps the parent and takes the subfolders along
+
+Renaming `testmap.child` to `notes` gives `testmap.notes`, and `testmap.child.x` goes along as `testmap.notes.x`. A case-only rename, `projects` to `Projects`, is a rename, and the same name answers the folder unchanged. The store checks every target before the first rename, since Maildir++ allows a subfolder without its parent and a rename would silently replace an empty directory. It then renames one directory per folder and rewrites their rows by exact name (`MailDB.renameMailboxRows`) in a `finally`, so the rows follow every directory that moved, however far it got.
+
+Accepted: a crash halfway through a rename of a folder with subfolders leaves some of them under the old name. Each is still a valid folder and can be renamed again. Reopen if it happens.
+
+Accepted: a rename that fails halfway, such as on a disk error, leaves `subscriptions` naming the folders it moved by their old names, so a subscribed-only view misses them until a mail app subscribes them again. Reopen if it happens.
+
+Accepted: a rename rewrites the rows of the folder and its subfolders in one transaction, which holds the event loop for a very large folder: about 270 ms per 5,200 rows at 100k messages ([IMAP.md](IMAP.md#the-files-are-the-truth-because-dovecot-writes-them-too)). Reopen if renames of large folders stall other requests.
+
+Accepted: a mail app that has the folder open while it is renamed or deleted sees the change on its next refresh; Dovecot lists it to an open connection after its next `NOOP` (probe 54). Reopen if a mail app loses track of mail over it.
+
+**A tab follows the folder it shows.** The mailbox route sends a tab to the Inbox when a folder list arrives without the folder on screen, so another member's rename or delete never leaves it on "Mailbox not found". It reacts only to an arriving list, never to a new URL. The rename's mutation settles as the server answers, without waiting for the refetched list, so the tab that renamed the folder moves to the new name before a list without the old one comes in.
+
+## A folder delete drains its mail into Trash, then renames the folder out of sight
+
+A delete moves the mail of the folder and of each of its subfolders to Trash, and the folders are gone. It goes by the files, not the index, since a message that doesn't parse has no row.
+
+1. Each folder is drained in place. A chunk of `INDEX_CHUNK` files per `storeLock` hold is renamed into Trash's `cur/`, both folders are fsynced and the rows are moved by id, so deliveries go in between and rows and files agree at every yield. A crash leaves a smaller, ordinary folder.
+2. Under one lock hold the store drops the rows still on those paths and renames each folder directory into `eigen.mail/deleted-folders/<uuid>`, beside the Maildir as `draft-attachments` is, where neither Eigen nor Dovecot lists anything. Dovecot counts a folder deleted once its directory is gone, so one rename takes it from every mail app at once, where removing `cur/`, `new/` and `tmp/` would race Dovecot making them again.
+3. What arrived during the drain is drained from there into Trash, and the directory is removed whole, Dovecot's files and `tmp/` with it. From step 2 on the delete is done, since the folder is gone for every mail app: a holding directory that fails to clear is logged and left to step 4, and the delete still answers success.
+4. A holding directory a crash or a failure left is drained the next time the Home opens (`drainHeldFolders`, in `Mail`'s upkeep), each on its own, so one that keeps failing never blocks the others.
+
+A file whose id Trash has, in `new/` as well as `cur/`, or whose id another folder's row has, gets a fresh id and is indexed by Trash's next sync, so it never replaces a file Trash had when the drain began nor takes another message's row. A file with the same id that lands in Trash during the drain is not checked again; Dovecot and Eigen give every message a unique id, so only a copy of the same file in two folders could meet it. A Trash a mail app deleted is made again first. A large folder takes minutes, so the route lifts the idle timeout and holds the Home (`withHomeHeld`), as the import does, and each chunk stops if the Home is closing.
+
+The confirm closes at once, and the sidebar hides the folder and its subfolders while the delete runs (`useMailboxesBeingDeleted`), since it empties before it goes. A delete that fails before step 2 shows a toast and the folder comes back, holding the mail not yet moved; every tab is still told, since some of its mail may be in Trash.
+
+Accepted: a delete racing another tab's rename of the same folder answers 200 while the folder survives under its new name. The mail the drain had moved is in Trash and the renamed folder keeps the rest, and the two edits of `subscriptions` land in either order, so the renamed folder may end up unsubscribed. Nothing is lost on disk, and a second delete takes the rest. Reopen if people report a folder that came back.
+
+Accepted: a backup or a download of the mailbox taken while a delete runs can miss a message moved during its walk, such as one waiting in a holding directory, which neither lists. It is on disk and in Trash once the delete is done. Reopen if a restore misses mail.
+
+Accepted: a held folder whose drain keeps failing stays in `deleted-folders/`, out of every mail app, download and backup, until a drain succeeds at a later Home open, and never while the account has no mailbox (a team switched to copies, mail turned off). Nothing is deleted. Reopen if a leftover is ever reported.
+
 ## A mailbox downloads as a zip of its files
 
 Space's Mail settings download a whole mailbox, the person's own or a team's they are a member of, as one zip from `GET /mail/:ownerId/export` (`serveMailExport`, `lib/mail/mail-export.ts`). It holds a folder for each Maildir folder and one `.eml` per message, named after its id as the download of one message is, with the bytes of its file as they are and the file's mtime as its date. The walk (`MaildirStore.exportMessages`) reads the disk, not the index, because the index misses mail a person would miss: a message that doesn't parse has no row, an unread message can wait in `new/`, and a folder whose name `isValidMailboxPath` refuses is never listed ([IMAP.md](IMAP.md#a-read-answers-from-the-index)). So every dot directory goes in, with both its `new/` and its `cur/`, while `tmp/` and Dovecot's own files stay out.
@@ -396,7 +445,6 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 
 ## What we could add next
 
-- Make, rename and delete folders in the web app, which today only a mail client can.
 - Forwarding and filter rules, a conversation view, and aliases for a person.
 - The refusal of mail to a deactivated person naming a colleague or a team to write to instead, set by an admin, once somebody asks for it ([#38](https://github.com/eigen-is/eigen/issues/38)).
 - Separate away replies for people inside and outside the organization.
@@ -406,7 +454,7 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 - rspamd on a network of its own: it parses every message other servers send, inside the subnet Postfix and the API trust ([#23](https://github.com/eigen-is/eigen/pull/23)).
 - JMAP, through Stalwart in place of Postfix and Dovecot, once a user asks for it ([PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md)).
 
-The folders, forwarding, conversation view and the next steps for aliases are planned, with their sizes and decisions, in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack). The rspamd items and naming whom to write instead are not planned.
+Forwarding, filters, the conversation view and the next steps for aliases are planned, with their sizes and decisions, in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack). The rspamd items and naming whom to write instead are not planned.
 
 ## See also
 

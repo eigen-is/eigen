@@ -2,19 +2,26 @@
 // It reads the mailbox and the message from the URL, whose account the root route provides, and the compose
 // prefill from history state. It hands them to the list, the reader and the composer, which share one set of mail
 // actions and shortcuts. A line above the list says when Spam deletes mail, or, in the user's own mailbox, that
-// their away reply is on.
+// their away reply is on. A folder list that arrives without the folder on screen sends the tab to the Inbox.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
 import { AppError, isRefusal } from '@workspace/lib/api-error';
 import { useAuth } from '@workspace/lib/auth';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
-import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import {
+    canonicalMailbox,
+    isInFolder,
+    MAILBOX_INBOX,
+    MAILBOX_JUNK,
+    MAILBOX_TRASH,
+    mailboxRouteSegment,
+} from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
-import { useEmail, useEmails, useMailAccount, useMailboxes } from '@workspace/lib/mail';
+import { useEmail, useEmails, useMailAccount, useMailboxes, useMailboxesBeingDeleted } from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { EmailSummary } from '@workspace/lib/types/mail';
+import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
 import { awayReplyState } from '@workspace/lib/types/settings';
 import { cleanAddress } from '@workspace/lib/validation';
@@ -22,11 +29,12 @@ import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { EmptyState, ErrorState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { AwayReplyNotice } from '../components/mail/away-reply-notice';
 import { EmailDetail, EmailDetailToolbar } from '../components/mail/email-detail';
 import { EmailDraft, EmailDraftToolbar } from '../components/mail/email-draft';
 import { EmailList, EmailListToolbar } from '../components/mail/email-list';
+import { FolderDialog } from '../components/mail/folder-dialog';
 import type { DeleteResult, OneClickMove } from '../components/mail/hooks/use-mail-actions';
 import { useMailActions } from '../components/mail/hooks/use-mail-actions';
 import { useMailList } from '../components/mail/hooks/use-mail-list';
@@ -109,7 +117,31 @@ function MailRoute() {
         isLoading: isEmailsLoading,
         error: emailsError,
     } = useEmails(mailbox);
-    const { data: mailboxes = [] } = useMailboxes();
+    const { data: loadedMailboxes } = useMailboxes();
+    const beingDeleted = useMailboxesBeingDeleted();
+    // Move to folder offers no folder whose delete runs, as the sidebar shows none.
+    const mailboxes = useMemo(
+        () => (loadedMailboxes ?? []).filter((box) => ![...beingDeleted].some((gone) => isInFolder(box.path, gone))),
+        [loadedMailboxes, beingDeleted],
+    );
+    // The messages New folder in Move to folder moves into the folder it makes.
+    const newFolderDialog = useDialogValue<string[]>();
+    const newFolderIds = newFolderDialog.value;
+
+    // Only an arriving list decides, never a new URL: a rename in this tab moves the URL before the list that names the
+    // new folder comes. The search stays, so an open message or composer stays open.
+    const leaveIfGone = useEffectEvent((list: readonly MaildirMailbox[]) => {
+        if (list.some((box) => box.path === canonicalMailbox(mailbox))) return;
+        navigate({
+            to: Route.fullPath,
+            params: { ownerId, mailbox: mailboxRouteSegment(MAILBOX_INBOX) },
+            search: true,
+            replace: true,
+        });
+    });
+    useEffect(() => {
+        if (loadedMailboxes) leaveIfGone(loadedMailboxes);
+    }, [loadedMailboxes]);
     const { data: spaceSettings } = useSpaceSettings();
     const signatureHtml = spaceSettings?.email?.signatures?.[0]?.html;
     // Only the user's own mailbox, as a team's mailbox has no away reply, and only until its last day has passed.
@@ -260,6 +292,7 @@ function MailRoute() {
             onReportSpam={() => actOnOpenEmail('spam')}
             onNotSpam={() => actOnOpenEmail('notSpam')}
             onMoveToFolder={(emailId, folderId) => actions.handleMoveEmailsToFolderByIds([emailId], folderId)}
+            onNewFolder={newFolderDialog.openDialog}
             onReply={actions.handleReplyEmail}
             onReplyAll={actions.handleReplyAllEmail}
             onForward={actions.handleForwardEmail}
@@ -339,6 +372,14 @@ function MailRoute() {
                     destructive
                 />
             )}
+            {newFolderIds && (
+                <FolderDialog
+                    open={newFolderDialog.open}
+                    onOpenChange={newFolderDialog.setOpen}
+                    folder={null}
+                    onCreated={(folder) => actions.handleMoveEmailsToFolderByIds(newFolderIds, folder.path)}
+                />
+            )}
             {/* display:contents, so the ref hangs on a real node without changing the layout. The sidebar moves a message
                 dropped on a folder and knows no composer, so a drag saves the open draft as it starts. */}
             <div ref={mailSurfaceRef} className="contents" onDragStart={actions.saveComposer}>
@@ -374,6 +415,7 @@ function MailRoute() {
                         onReportSpam={actions.handleReportSpamByIds}
                         onNotSpam={actions.handleNotSpamByIds}
                         onMoveToFolder={actions.handleMoveEmailsToFolderByIds}
+                        onNewFolder={newFolderDialog.openDialog}
                         onReply={actions.handleReplyEmail}
                         onReplyAll={actions.handleReplyAllEmail}
                         onForward={actions.handleForwardEmail}

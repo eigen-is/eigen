@@ -212,6 +212,15 @@ export class MailDB {
             .all();
     }
 
+    // By exact name, as the store reads the folders off the disk.
+    public renameMailboxRows(moves: readonly { from: string; to: string }[]): void {
+        this.db.transaction((tx) => {
+            for (const { from, to } of moves) {
+                tx.update(schema.emails).set({ mailbox: to }).where(eq(schema.emails.mailbox, from)).run();
+            }
+        });
+    }
+
     public indexedMailboxes(): string[] {
         return this.db
             .selectDistinct({ mailbox: schema.emails.mailbox })

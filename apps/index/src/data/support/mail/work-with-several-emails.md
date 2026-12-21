@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, select, organize]
 related: [mail/archive-delete-spam, mail/move-email-between-folders, mail/get-started]
 order: 60
-updated: 2026-12-14
+updated: 2026-12-21
 ---
 
 Select several messages in the list, then archive, delete, report, move, or mark them all at once.
@@ -27,7 +27,7 @@ Right-click any selected message, and pick an action. It applies to every messag
 - **Archive** moves them to the Archive.
 - **Report spam** moves them to Spam. In Spam, **Not spam** moves them back to the Inbox.
 - **Delete** sends them to the Trash. Deleting messages that are already in the Trash removes them for good, after you confirm.
-- **Move to folder** moves them to the mailbox you pick.
+- **Move to folder** moves them to the mailbox you pick. **New folder** at the end of that menu [makes a folder](/support/mail/make-rename-and-delete-folders) and moves them into it.
 
 You can also drag the selection onto a mailbox in the sidebar. A badge shows how many you're moving.
 

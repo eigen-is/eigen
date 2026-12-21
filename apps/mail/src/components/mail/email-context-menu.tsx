@@ -1,5 +1,6 @@
 // The menu of things to do with one message or a selection of them, such as reply, archive, move or delete. Places
-// such as the message list's right-click show it.
+// such as the message list's right-click show it. Move to folder ends with New folder, whose dialog its owner mounts,
+// since this menu unmounts as it closes.
 
 import { getMailMessageDownloadUrl } from '@workspace/lib/api';
 import {
@@ -14,6 +15,7 @@ import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuSub,
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
@@ -23,6 +25,7 @@ import {
     Archive,
     Download,
     FolderInput,
+    FolderPlus,
     Forward,
     Inbox,
     Mail,
@@ -49,6 +52,8 @@ type EmailContextMenuProps = {
     onNotSpam?: (emailIds: string[]) => void;
     onDelete?: (emailIds: string[]) => void;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
+    // Makes a folder and moves the messages into it.
+    onNewFolder: (emailIds: string[]) => void;
     onClose?: () => void;
     onPrint?: (emailId: string) => void;
 };
@@ -68,6 +73,7 @@ export function EmailContextMenu({
     onNotSpam,
     onDelete,
     onMoveToFolder,
+    onNewFolder,
     onClose,
     onPrint,
 }: EmailContextMenuProps) {
@@ -142,6 +148,11 @@ export function EmailContextMenu({
                                         </DropdownMenuItem>
                                     );
                                 })}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={run(() => onNewFolder(messageIds))}>
+                                <FolderPlus />
+                                New folder
+                            </DropdownMenuItem>
                         </DropdownMenuSubContent>
                     </DropdownMenuSub>
                 </>

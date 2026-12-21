@@ -47,6 +47,8 @@ export const mailboxKeys = {
     all: ['mailboxes'] as const,
     owner: (ownerId: string) => [...mailboxKeys.all, ownerId] as const,
     lists: (ownerId: string) => [...mailboxKeys.owner(ownerId), 'list'] as const,
+    // A folder delete's mutation key, never the message writes' key, which holds every list refetch until it settles.
+    deletes: (ownerId: string) => [...mailboxKeys.owner(ownerId), 'delete'] as const,
 };
 
 // The counts and the search refetch once per burst. The patches keep the lists current, so they reconcile only when a
@@ -81,6 +83,13 @@ const refetchMessagesSoon = oncePerBurst(
     },
     { heldBy: emailKeys.owner },
 );
+
+// A folder made, renamed or deleted. The folder list is asked for at once and the promise ends once it is in, so a
+// write can wait to show its folder; the lists and the open message follow as for any account-wide change.
+export function invalidateMailboxesChanged(queryClient: QueryClient, ownerId: string): Promise<void> {
+    invalidateMailAccount(queryClient, ownerId);
+    return queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
+}
 
 // A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too.
 function reconcileLists(queryClient: QueryClient, ownerId: string): void {

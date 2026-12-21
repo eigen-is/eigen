@@ -1,24 +1,31 @@
 // Mail's sidebar for the account on screen: the account switcher, the compose button, the special mailboxes such as
-// Inbox and Sent with their unread counts, and the folders made in another mail client. A mailbox row takes a dragged
-// message as a move into it. With the user's own account it also warns when their storage is nearly full.
+// Inbox and Sent with their unread counts, and the folders made here or in another mail client, which the + and each
+// folder's pencil make, rename and delete. A mailbox row takes a dragged message as a move into it. With the user's own
+// account it also warns when their storage is nearly full.
 
 import {
+    isInFolder,
     mailboxDisplayName,
     mailboxRouteSegment,
     SIDEBAR_MAILBOXES,
     specialMailboxFromFlags,
 } from '@workspace/lib/constants/mailboxes';
-import { useMailAccount, useMailboxes, useMoveEmails } from '@workspace/lib/mail';
+import { useMailAccount, useMailboxes, useMailboxesBeingDeleted, useMoveEmails } from '@workspace/lib/mail';
 import { CUSTOM_MAILBOX_ICON, MAILBOX_ICONS } from '@workspace/lib/mailbox-icons';
+import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { StorageUsage } from '@workspace/ui/components/home';
-import { SidebarBody, SidebarSection } from '@workspace/ui/components/layout/sidebar';
+import { EditableSidebarItem, SidebarBody, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import { DroppableSidebarItem } from '@workspace/ui/components/layout/sidebar/droppable-sidebar-item';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import type { LucideIcon } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { AccountSwitcher } from './account-switcher';
 import { EmailComposeButton } from './email-compose-button';
+import { FolderDialog } from './folder-dialog';
 
 type SidebarMailbox = {
     path: string;
@@ -39,9 +46,12 @@ const defaultMailboxes: SidebarMailbox[] = SIDEBAR_MAILBOXES.map((box) => ({
 export function EmailSidebar({ condensed }: { condensed: boolean }) {
     const { ownerId } = useMailAccount();
     // The last list the server sent, which a failed refetch keeps; missing until a first load succeeds.
-    const { data: mailboxes, isLoading } = useMailboxes();
+    const { data: mailboxes, isLoading, error } = useMailboxes();
     const moveEmails = useMoveEmails();
     const moveTo = (ids: string[], mailbox: string) => moveEmails.mutate({ ids, mailbox });
+    const beingDeleted = useMailboxesBeingDeleted();
+    // The folder to edit, or null for a new one.
+    const folderDialog = useDialogValue<MaildirMailbox | null>();
 
     // The special mailboxes in sidebar order, or the defaults without counts until a list arrives.
     const standardMailboxList = useMemo(() => {
@@ -60,19 +70,24 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
         return SIDEBAR_MAILBOXES.flatMap((box) => bySpecialPath.get(box.path) ?? []);
     }, [mailboxes]);
 
-    // Every other folder in the Maildir is one the user made in an IMAP client. Its label is the full hierarchy
-    // with `/` for the Maildir++ `.`, so a nested folder reads as the path it is.
+    // Every other folder in the Maildir is one the user made, here or in a mail app. Its label is the full hierarchy
+    // with `/` for the Maildir++ `.`, so a nested folder reads as the path it is. A folder whose delete runs empties
+    // before it goes, so it is hidden meanwhile, its subfolders with it.
     const customMailboxList = useMemo(() => {
         if (!mailboxes) return [];
+        const deleted = (path: string) => [...beingDeleted].some((gone) => isInFolder(path, gone));
         return mailboxes
-            .filter((mailbox) => !specialMailboxFromFlags(mailbox.flags))
+            .filter((mailbox) => !specialMailboxFromFlags(mailbox.flags) && !deleted(mailbox.path))
             .map((mailbox) => ({
-                path: mailbox.path,
-                name: mailboxDisplayName(mailbox.path),
-                icon: renderIcon(CUSTOM_MAILBOX_ICON),
-                unread: mailbox.unread,
+                mailbox,
+                item: {
+                    path: mailbox.path,
+                    name: mailboxDisplayName(mailbox.path),
+                    icon: renderIcon(CUSTOM_MAILBOX_ICON),
+                    unread: mailbox.unread,
+                },
             }));
-    }, [mailboxes]);
+    }, [mailboxes, beingDeleted]);
 
     return (
         <SidebarBody>
@@ -85,17 +100,42 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                 ))}
             </SidebarSection>
 
-            {customMailboxList.length > 0 && (
-                <SidebarSection condensed={condensed} title={condensed ? undefined : 'Folders'}>
-                    {customMailboxList.map((item) => (
-                        <MailboxRow key={item.path} item={item} condensed={condensed} onMoveToFolder={moveTo} />
-                    ))}
-                </SidebarSection>
-            )}
+            <SidebarSection
+                condensed={condensed}
+                title="Folders"
+                loading={isLoading}
+                error={mailboxes || !error ? undefined : 'An error occurred while loading folders.'}
+                action={
+                    <TooltipButton
+                        icon={Plus}
+                        tooltipText="Add new folder"
+                        onClick={() => folderDialog.openDialog(null)}
+                    />
+                }
+            >
+                {customMailboxList.map(({ mailbox, item }) => (
+                    <EditableSidebarItem
+                        key={item.path}
+                        editLabel="Edit folder"
+                        onEdit={() => folderDialog.openDialog(mailbox)}
+                        condensed={condensed}
+                    >
+                        <MailboxRow item={item} condensed={condensed} onMoveToFolder={moveTo} />
+                    </EditableSidebarItem>
+                ))}
+            </SidebarSection>
 
             {/* It tells the user's own storage, which a team's mail doesn't fill. */}
             {parseOwnerId(ownerId).type !== 'team' && (
                 <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+            )}
+
+            {folderDialog.value !== undefined && (
+                <FolderDialog
+                    open={folderDialog.open}
+                    onOpenChange={folderDialog.setOpen}
+                    folder={folderDialog.value}
+                />
             )}
         </SidebarBody>
     );

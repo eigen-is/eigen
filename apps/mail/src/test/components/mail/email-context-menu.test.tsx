@@ -1,8 +1,9 @@
 // A message's menu in the one menu order: the replies first, Delete last, alone and red. Download reads the message
-// from the account on screen.
-import { afterEach, expect, spyOn, test } from 'bun:test';
+// from the account on screen. Move to folder ends with New folder, which hands on the messages to move.
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { menuRows } from '@workspace/ui/test/menu-rows';
+import { clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -18,6 +19,12 @@ afterEach(() => unmount());
 
 const noop = () => {};
 
+const onNewFolder = mock((_ids: string[]) => {});
+const MAILBOXES: MaildirMailbox[] = [
+    { path: 'INBOX', flags: ['\\HasNoChildren', '\\Inbox'], total: 0, unread: 0 },
+    { path: 'Projects', flags: ['\\HasNoChildren'], total: 0, unread: 0 },
+];
+
 async function openMenu(messageIds: string[], hasUnread = false) {
     ({ unmount } = await renderInDocument(
         createElement(
@@ -31,8 +38,9 @@ async function openMenu(messageIds: string[], hasUnread = false) {
                         messageIds,
                         isSingleSelect: messageIds.length === 1,
                         hasUnread,
-                        mailboxes: [],
+                        mailboxes: MAILBOXES,
                         currentMailboxId: 'INBOX',
+                        onNewFolder,
                         onClose: noop,
                         onPrint: noop,
                     }),
@@ -85,4 +93,14 @@ test("Download reads the message from the account's mailbox", async () => {
     const download = [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === 'Download');
     await act(async () => void download?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(opened.mock.calls[0]?.[0]).toContain('/mail/team_sales/message/m1/');
+});
+
+test('Move to folder ends with New folder, which hands on the messages to move', async () => {
+    await openMenu(['m1', 'm2']);
+    await openSubmenu('Move to folder');
+    const submenu = [...document.querySelectorAll('[role="menu"]')].at(-1);
+    const rows = [...(submenu?.querySelectorAll('[role="menuitem"]') ?? [])].map((row) => row.textContent);
+    expect(rows).toEqual(['Projects', 'New folder']);
+    await clickRow('New folder');
+    expect(onNewFolder.mock.calls).toEqual([[['m1', 'm2']]]);
 });

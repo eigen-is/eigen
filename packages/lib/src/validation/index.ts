@@ -46,6 +46,7 @@ export {
 export { FIELD_MESSAGES } from './field-messages';
 export { findLinks, findWebLinks } from './find-links';
 export { isStringList, parseJson, parseStringRecord } from './json';
+export { mailboxNameProblem } from './mailbox-name';
 export { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from './mention-token';
 export { quotaProblem, wholeNumberProblem } from './number';
 export { MIN_PASSWORD_LENGTH, validatePasswordStrength } from './password';

@@ -11,13 +11,17 @@
 // reply is on, in the user's own mailbox only. Until the config says the user has a mailbox here, the app asks for no
 // mailbox, list or message. The open message's row shows what the list holds, so one marked unread shows unread and
 // Shift+I marks it read. `g` and `*` each start a two-key shortcut, whose second key does nothing else, and a search
-// field keeps both. A message that doesn't open says why.
+// field keeps both. A message that doesn't open says why. A tab on a folder that a newly arrived folder list no longer
+// has goes to the Inbox, keeping its search, unless this tab renamed it, when it follows the folder. A tab that deletes
+// the folder on screen goes to the Inbox at once. New folder in Move to folder makes the folder and moves the selection
+// into it, and Move to folder offers no folder whose delete runs.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { PublicConfig } from '@workspace/lib/types/public';
 import type { EmailSettings } from '@workspace/lib/types/settings';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -78,10 +82,32 @@ const LISTS: Record<string, Email[]> = {
     later: UNREAD,
     mixed: MIXED,
 };
+const mailboxRow = (path: string, flags: string[] = []): MaildirMailbox => ({ path, flags, total: 1, unread: 0 });
+// Every mailbox a test opens, as a real list has it.
 const MAILBOXES: MaildirMailbox[] = [
-    { path: 'INBOX', flags: [], total: 2, unread: 0 },
-    { path: 'Junk', flags: ['\\Junk'], total: 1, unread: 0 },
+    mailboxRow('INBOX'),
+    mailboxRow('Junk', ['\\Junk']),
+    mailboxRow('Sent', ['\\Sent']),
+    mailboxRow('Drafts', ['\\Drafts']),
+    mailboxRow('Archive', ['\\Archive']),
+    mailboxRow('later'),
+    mailboxRow('mixed'),
+    mailboxRow('Projects'),
+    mailboxRow('Projects.Acme'),
 ];
+// The folder list as it last arrived, which a test can replace as a refetch would.
+const folderList = { current: MAILBOXES, listeners: new Set<() => void>() };
+const subscribeFolderList = (listener: () => void) => {
+    folderList.listeners.add(listener);
+    return () => folderList.listeners.delete(listener);
+};
+const folderWrites: { create: string[]; rename: [string, string][]; delete: string[] } = {
+    create: [],
+    rename: [],
+    delete: [],
+};
+// The folders whose delete runs, which a test sets before it opens the page.
+const deleting: { current: ReadonlySet<string> } = { current: new Set() };
 const mutation = { mutate: () => {}, mutateAsync: async () => ({ failed: [] }), isPending: false };
 // Each mailbox the route asks a move to.
 type Move = { mailbox: string };
@@ -133,6 +159,8 @@ const mailReads: string[] = [];
 // Why a message doesn't open, which a test can set.
 const openError: { answer: Error | null; refetch: () => void } = { answer: null, refetch: () => {} };
 
+const { useSyncExternalStore } = await import('react');
+
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realMail = { ...(await import('@workspace/lib/mail')) };
@@ -161,8 +189,31 @@ mock.module('@workspace/lib/mail', () => ({
     },
     useMailboxes: () => {
         mailReads.push('mailboxes');
-        return { data: MAILBOXES, isLoading: false, error: null };
+        const data = useSyncExternalStore(subscribeFolderList, () => folderList.current);
+        return { data, isLoading: false, error: null };
     },
+    useCreateMailbox: () => ({
+        mutateAsync: async ({ name }: { name: string }) => {
+            folderWrites.create.push(name);
+            return mailboxRow(name);
+        },
+        error: null,
+        reset: () => {},
+    }),
+    useRenameMailbox: () => ({
+        mutateAsync: async ({ mailbox, name }: { mailbox: string; name: string }) => {
+            folderWrites.rename.push([mailbox, name]);
+            return mailboxRow(name);
+        },
+        error: null,
+        reset: () => {},
+    }),
+    useDeleteMailbox: () => ({
+        mutate: ({ mailbox }: { mailbox: string }) => {
+            folderWrites.delete.push(mailbox);
+        },
+    }),
+    useMailboxesBeingDeleted: () => deleting.current,
     useMoveEmails: () => moveMutation,
     useDeleteEmails: () => mutation,
     useSetEmailFlags: () => flagsMutation,
@@ -226,6 +277,11 @@ afterEach(async () => {
     myTeams.answer = NO_TEAMS;
     searchState.isFetching = false;
     openError.answer = null;
+    folderList.current = MAILBOXES;
+    folderWrites.create.length = 0;
+    folderWrites.rename.length = 0;
+    folderWrites.delete.length = 0;
+    deleting.current = new Set();
     await unmount();
 });
 
@@ -531,6 +587,93 @@ test('the folder picker moves to Spam', async () => {
     await waitUntil(() => spam() !== undefined, 'the Move to folder submenu to show Spam');
     await clickMenuItem(spam());
     expect(moves).toEqual(['Junk']);
+});
+
+// A folder list arriving as a refetch brings it.
+const arrive = (list: MaildirMailbox[]) =>
+    settle(() => {
+        folderList.current = list;
+        for (const listener of folderList.listeners) listener();
+    });
+const pathname = (page: Awaited<ReturnType<typeof open>>) => page.router.state.location.pathname;
+
+test.each([
+    ['deleted', MAILBOXES.filter((m) => !m.path.startsWith('Projects'))],
+    ['renamed elsewhere', MAILBOXES.map((m) => (m.path === 'Projects' ? mailboxRow('Work') : m))],
+])('a tab on a folder the arriving list no longer has, %s, goes to the Inbox with its search', async (_, list) => {
+    const page = await open(`/${ME}/Projects?mailId=m1&q=plans`);
+    await arrive(MAILBOXES.slice());
+    expect(pathname(page)).toBe(`/${ME}/Projects`);
+    await arrive(list);
+    expect(pathname(page)).toBe(`/${ME}/inbox`);
+    expect(page.search()).toEqual({ mailId: 'm1', q: 'plans' });
+});
+
+// Projects is the first folder with a pencil once the folders before it are gone.
+const editProjects = async () => {
+    await arrive(MAILBOXES.filter((m) => !['INBOX', 'later', 'mixed'].includes(m.path)));
+    await settle(() => button('Edit folder')?.click());
+};
+
+test.each([
+    ['the folder', 'Projects', 'Work'],
+    ['a folder inside it', 'Projects.Acme', 'Work.Acme'],
+])('the tab that renames the folder on screen follows it, from %s', async (_, shown, followed) => {
+    const page = await open(`/${ME}/${shown}`);
+    await editProjects();
+    await type('Folder name', 'Work');
+    await settle(() => button('Save')?.click());
+    expect(folderWrites.rename).toEqual([['Projects', 'Work']]);
+    expect(pathname(page)).toBe(`/${ME}/${followed}`);
+
+    await arrive(MAILBOXES.map((m) => ({ ...m, path: m.path.replace(/^Projects/, 'Work') })));
+    expect(pathname(page)).toBe(`/${ME}/${followed}`);
+});
+
+test.each([
+    ['the folder', 'Projects'],
+    ['a folder inside it', 'Projects.Acme'],
+])('the tab that deletes the folder on screen goes to the Inbox at once, from %s', async (_, shown) => {
+    const page = await open(`/${ME}/${shown}?q=plans`);
+    await editProjects();
+    await settle(() => button('Delete folder')?.click());
+    const confirm = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].find(
+        (dialog) => dialog.querySelector('h2')?.textContent === 'Delete folder',
+    );
+    const confirmDelete = [...(confirm?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
+    await settle(() => confirmDelete?.click());
+    expect(folderWrites.delete).toEqual(['Projects']);
+    expect(pathname(page)).toBe(`/${ME}/inbox`);
+    expect(page.search()).toEqual({ q: 'plans' });
+});
+
+test('New folder in Move to folder makes the folder and moves the message into it', async () => {
+    await open(`/${ME}/inbox`);
+    await waitUntil(() => row(0)?.closest('[tabindex="0"]') === document.activeElement, 'the list to take the focus');
+    moves.length = 0;
+    const folder = await menuItem(0, 'Move to folder');
+    await settle(() => folder?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    const newFolder = () =>
+        [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === 'New folder');
+    await waitUntil(() => newFolder() !== undefined, 'the Move to folder submenu to offer New folder');
+    await clickMenuItem(newFolder());
+    await type('Folder name', 'Clients');
+    await settle(() => button('Create')?.click());
+    expect(folderWrites.create).toEqual(['Clients']);
+    expect(moves).toEqual(['Clients']);
+});
+
+test('Move to folder offers no folder whose delete runs, nor one inside it', async () => {
+    deleting.current = new Set(['Projects']);
+    await open(`/${ME}/inbox`);
+    await waitUntil(() => row(0)?.closest('[tabindex="0"]') === document.activeElement, 'the list to take the focus');
+    const folder = await menuItem(0, 'Move to folder');
+    await settle(() => folder?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    const offered = () => [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
+    await waitUntil(() => offered().includes('New folder'), 'the Move to folder submenu to open');
+    expect(offered()).toContain('later');
+    expect(offered()).not.toContain('Projects');
+    expect(offered()).not.toContain('Projects/Acme');
 });
 
 const typeSearch = (text: string) =>

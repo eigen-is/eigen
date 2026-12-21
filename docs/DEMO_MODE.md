@@ -143,7 +143,7 @@ An S3 team drive is not on the list: an `s3` mount keeps its bytes outside the d
 
 ## Accepted residuals
 
-- A visitor's offensive content stays visible until the next reset. That includes a draft in the crew's team mailbox, where an answer no demo can send stays for every visitor to read.
+- A visitor's offensive content stays visible until the next reset. That includes a mail folder's name and a draft in the crew's team mailbox, where an answer no demo can send stays for every visitor to read.
 - An idle visitor is not signed out on the hour. The wipe drops their session, so their next request finds none.
 - The Activity panel's events, the bell's notifications and the comment index's `lastActivityAt` carry the seed minute, which the product stamps when the seeder acts, as it does for every other seeded event. So a thread reads days old while its folder's activity says just now.
 

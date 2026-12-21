@@ -113,7 +113,11 @@ async function answer(method: string, path: string, query: URLSearchParams, body
     if (route === 'mailboxes') {
         const unread = server.unread[ownerId];
         if (unread === undefined) return undefined;
-        return [{ path: 'INBOX', flags: ['\\HasNoChildren', '\\Inbox'], total: 9, unread }];
+        // A real list always holds Sent beside the inbox, and a tab on a folder the list lacks goes to the inbox.
+        return [
+            { path: 'INBOX', flags: ['\\HasNoChildren', '\\Inbox'], total: 9, unread },
+            { path: 'Sent', flags: ['\\HasNoChildren', '\\Sent'], total: 0, unread: 0 },
+        ];
     }
     if (route.startsWith('mailbox/')) return { emails: [message(inbox.id, inbox.subject)], nextCursor: null };
     if (route === 'message/move') return { failed: [] };
