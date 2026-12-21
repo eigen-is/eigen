@@ -137,6 +137,19 @@ describe('SCIM', () => {
             }
         });
 
+        test("unset, the app's refusal of another site's request is no SCIM answer either", async () => {
+            delete process.env['EIGEN_SCIM_TOKEN'];
+            const res = await app.handle(
+                new Request('http://localhost/scim/v2/Users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': SCIM, Origin: 'https://evil.example', 'X-Real-IP': '10.68.0.1' },
+                    body: '{}',
+                }),
+            );
+            expect(res.status).toBe(403);
+            expect(res.headers.get('content-type')).not.toStartWith(SCIM);
+        });
+
         test('a missing or wrong key gets a 401 in SCIM shape naming the Bearer scheme on every route, and the scheme name may be in any case', async () => {
             for (const [method, path] of ROUTES) {
                 for (const authorization of ['', `Bearer ${TOKEN}x`, `Basic ${TOKEN}`]) {
