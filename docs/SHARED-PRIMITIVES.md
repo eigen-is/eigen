@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2791 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2793 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1323,7 +1323,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1504)
+## Utilities & constants (1506)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1787,6 +1787,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `INDICATOR_RED` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
 | `isExiftoolExtension` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isHexColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `isInFolder` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `isInlineEditable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `isLightColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `isOpenable` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
@@ -1812,6 +1813,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `mailboxHasChildren` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `mailboxListFlags` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `mailboxRouteSegment` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
+| `mailboxUrlSegment` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `MATH_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MATH_FONT_STACK` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MAX_BULK_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/bulk.ts |
