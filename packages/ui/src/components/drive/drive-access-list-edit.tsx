@@ -34,7 +34,6 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { FooterTool, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Label } from '@workspace/ui/components/label';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import {
@@ -47,13 +46,14 @@ import {
 } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
 import { useNow } from '@workspace/ui/hooks/use-now';
-import { ClipboardCopy, Link, Mail, Users } from 'lucide-react';
+import { cn } from '@workspace/ui/lib/utils';
+import { ClipboardCopy, Link, Mail, Pencil, Users } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { AccessEnds, GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
+import { AccessExpiry, GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
 
 const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
     value,
@@ -391,19 +391,19 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             value={visibility === 'public-write' ? 'public-read' : visibility}
                             onChange={handleGeneralAccessChange}
                             options={choices}
-                            className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
+                            className="-ml-2 h-7 max-w-full border-transparent px-2 font-medium shadow-none hover:bg-accent"
                         />
                     }
                     description={visibility === 'link' ? linkNote : undefined}
                     note={
                         visibility !== 'private' ? (
-                            <EndDatePicker end={end} now={now} onChange={handleEndChange} />
+                            <ExpiryPicker end={end} now={now} onChange={handleEndChange} />
                         ) : (
                             // An access read as Restricted once its date passed says so until another is picked.
                             !visibilityOverride &&
                             path.endedVisibility &&
                             path.visibilityExpiresAt && (
-                                <AccessEnds end={path.visibilityExpiresAt} ended={path.endedVisibility} />
+                                <AccessExpiry end={path.visibilityExpiresAt} ended={path.endedVisibility} />
                             )
                         )
                     }
@@ -437,77 +437,72 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     );
 }
 
-type EndDatePickerProps = { end?: Date | null; now: Date; onChange: (end: Date | null) => void };
+type ExpiryPickerProps = { end?: Date | null; now: Date; onChange: (end: Date | null) => void };
 
-// The day the access ends, on a trigger drawn as a quiet field, that opens a calendar from tomorrow on. A picked day is
-// the last one, so the access ends at the midnight after it.
-function EndDatePicker({ end, now, onChange }: EndDatePickerProps) {
+// The day the access expires, as words on the access's short line that open a calendar from tomorrow on. A picked day
+// is the last one, so the access ends at the midnight after it.
+function ExpiryPicker({ end, now, onChange }: ExpiryPickerProps) {
     const [open, setOpen] = useState(false);
-    const labelId = useId();
-    const triggerId = useId();
     const lastDay = end ? addDays(end, -1) : undefined;
     return (
-        <div className="mt-1.5 flex items-center gap-2">
-            <Label id={labelId} htmlFor={triggerId}>
-                Ends
-            </Label>
-            {/* Modal, so the keyboard stays in the calendar and not in the dialog under it. */}
-            <Popover open={open} onOpenChange={setOpen} modal>
-                <PopoverTrigger asChild>
-                    <button
-                        id={triggerId}
-                        type="button"
-                        aria-labelledby={`${labelId} ${triggerId}`}
-                        className="flex w-fit items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm hover:bg-muted"
-                    >
-                        {lastDay ? formatDate(lastDay) : <span className="text-muted-foreground">No end date</span>}
-                    </button>
-                </PopoverTrigger>
-                <PopoverContent
-                    aria-label="End date"
-                    className="w-auto p-3"
-                    align="start"
-                    // The picked day, else the first that can be picked, takes the focus, which Radix gives to the first
-                    // button, the previous month. The calendar's own autoFocus is too early: the dialog's focus trap
-                    // takes it back.
-                    onOpenAutoFocus={(event) => {
-                        event.preventDefault();
-                        if (!(event.currentTarget instanceof HTMLElement)) return;
-                        const days = event.currentTarget;
-                        (
-                            days.querySelector<HTMLElement>('[aria-selected="true"] button') ??
-                            days.querySelector<HTMLElement>('[data-day] button:not(:disabled)')
-                        )?.focus();
-                    }}
+        // Modal, so the keyboard stays in the calendar and not in the dialog under it.
+        <Popover open={open} onOpenChange={setOpen} modal>
+            <PopoverTrigger asChild>
+                <button
+                    type="button"
+                    className={cn(
+                        'inline-flex items-center gap-1 whitespace-nowrap rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                        lastDay && 'text-foreground',
+                    )}
                 >
-                    <DateCalendar
-                        mode="single"
-                        required
-                        selected={lastDay}
-                        defaultMonth={lastDay ?? now}
-                        today={now}
-                        disabled={{ before: addDays(now, 1) }}
-                        onSelect={(day) => onChange(addDays(day, 1))}
-                    />
-                    <div className="mt-2 flex items-center justify-between">
-                        {end && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                    onChange(null);
-                                    setOpen(false);
-                                }}
-                            >
-                                Remove end date
-                            </Button>
-                        )}
-                        <Button size="sm" className="ml-auto" onClick={() => setOpen(false)}>
-                            Done
+                    {lastDay ? `Access expires ${formatDate(lastDay)}` : 'Add expiry'}
+                    <Pencil className="size-3" />
+                </button>
+            </PopoverTrigger>
+            <PopoverContent
+                aria-label="Expiry"
+                className="w-auto p-3"
+                align="start"
+                // The picked day, else the first that can be picked, takes the focus, which Radix gives to the first
+                // button, the previous month. The calendar's own autoFocus is too early: the dialog's focus trap
+                // takes it back.
+                onOpenAutoFocus={(event) => {
+                    event.preventDefault();
+                    if (!(event.currentTarget instanceof HTMLElement)) return;
+                    const days = event.currentTarget;
+                    (
+                        days.querySelector<HTMLElement>('[aria-selected="true"] button') ??
+                        days.querySelector<HTMLElement>('[data-day] button:not(:disabled)')
+                    )?.focus();
+                }}
+            >
+                <DateCalendar
+                    mode="single"
+                    required
+                    selected={lastDay}
+                    defaultMonth={lastDay ?? now}
+                    today={now}
+                    disabled={{ before: addDays(now, 1) }}
+                    onSelect={(day) => onChange(addDays(day, 1))}
+                />
+                <div className="mt-2 flex items-center justify-between">
+                    {end && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                onChange(null);
+                                setOpen(false);
+                            }}
+                        >
+                            Remove expiry
                         </Button>
-                    </div>
-                </PopoverContent>
-            </Popover>
-        </div>
+                    )}
+                    <Button size="sm" className="ml-auto" onClick={() => setOpen(false)}>
+                        Done
+                    </Button>
+                </div>
+            </PopoverContent>
+        </Popover>
     );
 }

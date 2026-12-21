@@ -112,7 +112,7 @@ Accepted: a tab already open keeps what it loaded. A reader who is not live, a v
 
 Accepted: the date ends only the item's own General access. A folder above with an open access of its own keeps the item open, as access only adds up. Reopen if owners expect a dated item inside a public folder to close.
 
-Accepted: an ended date stays in the row, with the access it ended, until the next change to General access, so the dialog can say "Anyone with the link ended on 20 Jan 2027". A change to the people keeps it, and clearing it at the date needs a write nothing makes. Reopen if anything reads the column outside `toDrivePath` and `checkAccessForEmails`.
+Accepted: an ended date stays in the row, with the access it ended, until the next change to General access, so the dialog can say "Anyone with the link expired on 20 Jan 2027". A change to the people keeps it, and clearing it at the date needs a write nothing makes. Reopen if anything reads the column outside `toDrivePath` and `checkAccessForEmails`.
 
 Accepted: the last day is the day in the time zone of the browser that saved it, so a reader in another time zone may see a different last day, and the access ends at another hour of their day. Storing one moment keeps time zones off the server. Reopen if people in other time zones report it.
 

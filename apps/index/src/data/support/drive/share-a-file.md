@@ -42,11 +42,11 @@ Click **Copy link**, then **Save**, and send the link to whoever you like.
 
 A link can close by itself on a day you choose. People you added by name keep their access.
 
-1. Under **General access**, pick **Anyone signed in with the link** or **Anyone with the link**. Under your choice, click **No end date** and pick the last day the link works, then click **Done**. The date shows in its place, such as "20 Jan 2027".
-2. To change the date, click it, pick another day and click **Done**. To remove it, click the date and then **Remove end date**.
+1. Under **General access**, pick **Anyone signed in with the link** or **Anyone with the link**. At the end of the line under your choice, click **Add expiry** and pick the last day the link works, then click **Done**. The line then reads "Access expires 20 Jan 2027".
+2. To change the date, click it, pick another day and click **Done**. To remove it, click the date and then **Remove expiry**.
 3. Click **Save**.
 
-The link works until the end of that day. After it, the file reads as **Restricted**, and the dialog says when the link ended. To open it again, pick a choice under **General access** and click **Save**.
+The link works until the end of that day. After it, the file reads as **Restricted**, and the dialog says when the access expired. To open it again, pick a choice under **General access** and click **Save**.
 
 ## Let people know
 

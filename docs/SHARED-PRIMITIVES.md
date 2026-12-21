@@ -125,7 +125,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DialogFooter` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
 | `DialogHeader` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
 | `DialogTitle` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
-| `AccessEnds` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
+| `AccessExpiry` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `DocumentImportPicker` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/document-import-picker.tsx |
 | `DriveAccessList` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `DriveBrowser` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-browser.tsx |

@@ -1,6 +1,6 @@
 // The read-only view of who can open a Drive item: the people with access, each with their role, and the link's
 // general access with the day it ends. A long list collapses under a header that counts the roles. It shows where
-// someone may look but not edit, such as an item's details pane. GENERAL_ACCESS, GeneralAccess and AccessEnds name and
+// someone may look but not edit, such as an item's details pane. GENERAL_ACCESS, GeneralAccess and AccessExpiry name and
 // draw the general access wherever it shows, such as in the Share dialog's form, so every place says the same thing.
 
 import { addDays } from '@workspace/lib/calendar';
@@ -12,7 +12,7 @@ import { referenceKind } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
-import { ClockAlert, Globe, Lock, Unlock, UserRoundPlus } from 'lucide-react';
+import { Globe, Lock, Unlock, UserRoundPlus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TooltipButton } from '../layout/toolbar';
 import { CollapsibleUserList } from '../user/collapsible-user-list';
@@ -78,7 +78,7 @@ export function DriveAccessList({ path, className, onShareClick, scrollable }: D
                     visibility={visibility}
                     note={
                         visibility !== 'private' &&
-                        path.visibilityExpiresAt && <AccessEnds end={path.visibilityExpiresAt} />
+                        path.visibilityExpiresAt && <AccessExpiry end={path.visibilityExpiresAt} />
                     }
                 >
                     {visibility !== 'private' && (
@@ -97,7 +97,7 @@ type GeneralAccessProps = {
     // A control in place of the name, and words in place of the short line under it.
     choice?: ReactNode;
     description?: ReactNode;
-    // A line under the short one, such as the day it ends.
+    // Words at the end of the short line, such as the day it expires.
     note?: ReactNode;
     // What the general access lets someone do, on the right: as text, or the picker that changes it.
     children?: ReactNode;
@@ -107,14 +107,16 @@ export function GeneralAccess({ visibility, choice, description, note, children 
     const { label, description: shortDescription, icon: Icon } = GENERAL_ACCESS[visibility];
     return (
         <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start">
+            <div className="flex min-w-0 items-start">
                 <AvatarIcon className="w-8 h-8 shrink-0">
                     <Icon />
                 </AvatarIcon>
-                <div className="ml-3">
+                <div className="ml-3 min-w-0">
                     {choice ?? <p className="text-sm font-medium">{label}</p>}
-                    <p className="text-xs text-muted-foreground">{description ?? shortDescription}</p>
-                    {note}
+                    <p className="text-xs text-muted-foreground">
+                        {description ?? shortDescription}
+                        {note && <> · {note}</>}
+                    </p>
                 </div>
             </div>
             {children}
@@ -122,28 +124,22 @@ export function GeneralAccess({ visibility, choice, description, note, children 
     );
 }
 
-type AccessEndsProps = {
+type AccessExpiryProps = {
     end: Date;
-    // The access that ended on that day, which then reads as a warning.
+    // The access that expired on that day, which then reads as a warning.
     ended?: DriveVisibility;
 };
 
-// The last day an access is open, as it ends at the midnight that starts the next: "Ends 20 Jan 2027", in the row
-// the Share dialog's form edits it in, or a warning that the access ended.
-export function AccessEnds({ end, ended }: AccessEndsProps) {
+// The last day an access is open, as it ends at the midnight that starts the next: "Access expires 20 Jan 2027", or a
+// warning that the access expired.
+export function AccessExpiry({ end, ended }: AccessExpiryProps) {
     const lastDay = formatDate(addDays(end, -1));
-    if (ended) {
-        return (
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-warning">
-                <ClockAlert className="size-3.5 shrink-0" />
-                {GENERAL_ACCESS[ended].label} ended on {lastDay}
-            </p>
-        );
-    }
-    return (
-        <p className="mt-1.5 flex items-center gap-2 text-sm">
-            <span className="font-medium">Ends</span> <span className="text-muted-foreground">{lastDay}</span>
-        </p>
+    return ended ? (
+        <span className="text-warning">
+            {GENERAL_ACCESS[ended].label} expired on {lastDay}
+        </span>
+    ) : (
+        <span className="whitespace-nowrap text-foreground">Access expires {lastDay}</span>
     );
 }
 
