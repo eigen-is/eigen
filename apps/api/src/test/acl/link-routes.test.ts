@@ -56,6 +56,9 @@ const LINK_ROUTES = [
     { route: '/drive/:ownerId/:mountId/path/download', reads: 'folder', bytes: false },
 ] as const;
 
+// A call's one question reads no path: a visitor asks it at a Meeting's link. The call access tests hold its rules.
+const CALL_DOOR = '/calls/:ownerId/ask';
+
 type Reads = (typeof LINK_ROUTES)[number]['reads'];
 
 // The two link routes that answer what a visitor may do, so they refuse with a 200 that says no.
@@ -528,7 +531,8 @@ describe('files and folders without a login', () => {
                     if (route !== undefined && /linkAuth:\s*true/.test(chunk)) linkAuth.push(route);
                 }
             }
-            expect(linkAuth.sort()).toEqual(LINK_ROUTES.map(({ route }) => route).sort());
+            const listed = [...LINK_ROUTES.map(({ route }) => route), CALL_DOOR];
+            expect(linkAuth.sort()).toEqual(listed.sort());
         });
     });
 

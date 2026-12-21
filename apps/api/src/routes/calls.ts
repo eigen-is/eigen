@@ -17,7 +17,6 @@ import {
     removeFromCall,
     showInCall,
 } from '../lib/call/live-calls';
-import { isCallsEnabled } from '../lib/config/env';
 import { ApiError } from '../lib/core';
 import { getSharedDrive } from '../lib/drive';
 import { getHome } from '../lib/home';
@@ -37,9 +36,6 @@ function placeOf(ownerId: string, place: Static<typeof placeSchema>): CallPlace 
 
 export const callsRouter = new Elysia({ name: 'calls' })
     .use(betterAuth)
-    .onBeforeHandle(({ path }) => {
-        if (path.startsWith('/calls/') && !isCallsEnabled()) throw new ApiError(404, 'This server offers no calls');
-    })
 
     .post(
         '/calls/:ownerId/ask',

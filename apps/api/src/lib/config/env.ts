@@ -109,15 +109,15 @@ export function getScimToken(): string | undefined {
     return process.env['EIGEN_SCIM_TOKEN'] || undefined;
 }
 
-// The media server behind calls, unset on a server without one. `url` is where the API reaches it, never a browser.
+// The media server behind calls, or undefined on a server without one. A demo server has none, since its visitors share
+// its accounts. `url` is where the API reaches it, never a browser.
 export function getLivekitConfig(): { url: string; key: string; secret: string } | undefined {
     const url = process.env['LIVEKIT_URL'];
     const key = process.env['LIVEKIT_API_KEY'];
     const secret = process.env['LIVEKIT_API_SECRET'];
-    return url && key && secret ? { url, key, secret } : undefined;
+    return url && key && secret && !isDemo() ? { url, key, secret } : undefined;
 }
 
-// Never on a demo server, whose visitors share its accounts.
 export function isCallsEnabled(): boolean {
-    return getLivekitConfig() !== undefined && !isDemo();
+    return getLivekitConfig() !== undefined;
 }

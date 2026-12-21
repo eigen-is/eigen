@@ -151,6 +151,7 @@ const CONFIG: PublicConfig = {
     demoMode: false,
     mailEnabled: true,
     publicLinks: false,
+    callsEnabled: false,
     ssoDomains: [],
 };
 // The config the app sees, which a test can hold back or point at another mail domain, and each mail query it reads.
