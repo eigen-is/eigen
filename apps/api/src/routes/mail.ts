@@ -4,6 +4,7 @@
 // owner with no mailbox here. A server without hosted mail refuses all of them.
 
 import { EML_MAX_BYTES, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
+import { MAILBOX_NAME_MAX_LENGTH } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isEmlFile } from '@workspace/lib/types/file-kinds';
@@ -83,6 +84,8 @@ type _MailDraftSchemaCoversNewDraft =
 const _mailDraftSchemaCheck: _MailDraftSchemaCoversNewDraft = true;
 void _mailDraftSchemaCheck;
 
+const MailboxNameSchema = t.Object({ name: t.String({ maxLength: MAILBOX_NAME_MAX_LENGTH }) });
+
 const KeepAttachmentsSchema = t.Optional(t.Array(t.Object({ filename: t.String(), size: t.Integer() })));
 
 // The :fileName segment is decoration: both byte routes take the served name from the part itself.
@@ -121,6 +124,13 @@ export const mailRouter = new Elysia({ name: 'mail' })
         },
         { auth: true },
     )
+    .post(
+        '/mail/:ownerId/mailboxes',
+        async ({ params, body, user }): Promise<MaildirMailbox> => {
+            return await (await resolveMail(user, params.ownerId)).mailboxCreate(body.name);
+        },
+        { auth: true, body: MailboxNameSchema },
+    )
     .get(
         '/mail/:ownerId/export',
         async ({ params, request, user, session }): Promise<Response> => {
@@ -143,6 +153,24 @@ export const mailRouter = new Elysia({ name: 'mail' })
                 beforeId: t.Optional(t.String()),
             }),
         },
+    )
+    .put(
+        '/mail/:ownerId/mailbox/:mailboxPath',
+        async ({ params, body, user }): Promise<MaildirMailbox> => {
+            return await (await resolveMail(user, params.ownerId)).mailboxRename(params.mailboxPath, body.name);
+        },
+        { auth: true, body: MailboxNameSchema },
+    )
+    // Its mail moves to Trash before this answers, minutes for a large folder, so the request is exempt from the
+    // server-wide idle timeout and holds the Home, as the import does.
+    .delete(
+        '/mail/:ownerId/mailbox/:mailboxPath',
+        async ({ params, request, user, server }): Promise<void> => {
+            const mail = await resolveMail(user, params.ownerId);
+            server?.timeout(request, 0);
+            await mail.home.withHomeHeld(() => mail.mailboxDelete(params.mailboxPath));
+        },
+        { auth: true },
     )
     .get(
         '/mail/:ownerId/message/:id',

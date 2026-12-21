@@ -1,7 +1,7 @@
 // The parts of a folder rename and delete that no route reaches: a long delete lets deliveries in between its chunks,
 // a rename that fails halfway still writes the rows of the folders it moved, and the upkeep finishes a delete a crash
 // cut off.
-import { describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,7 +13,11 @@ import { MaildirStore } from '../../lib/mail/maildir-store';
 import { getMailIDfromFileName } from '../../lib/mail/mailutils';
 import { boxDir, maildirOf, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { freshUser } from '../setup';
+import { ensureServer, freshUser } from '../setup';
+
+beforeAll(async () => {
+    await ensureServer();
+});
 
 const NO_EVENTS: MailStoreEvents = { received: () => {}, flagsChanged: () => {}, moved: () => {}, deleted: () => {} };
 

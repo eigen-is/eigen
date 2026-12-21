@@ -157,6 +157,7 @@ export class Mail {
         this.upkeep = Promise.all([
             this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err)),
             this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err)),
+            this.store.drainHeldFolders().catch((err) => console.error('mail: finishing a folder delete failed', err)),
         ]);
     }
 
@@ -217,6 +218,25 @@ export class Mail {
 
     public async mailboxesList(): Promise<MaildirMailbox[]> {
         return this.store.mailboxesList();
+    }
+
+    // A change to the folders tells every tab of the account once, which refetches its folders, its lists and its open
+    // message, since a rename or a delete moves every row of the folder.
+    public async mailboxCreate(name: string): Promise<MaildirMailbox> {
+        const mailbox = await this.store.createMailbox(name);
+        this.broadcast([buildMailAccountChangedEvent(this.home.user.id)]);
+        return mailbox;
+    }
+
+    public async mailboxRename(mailbox: string, name: string): Promise<MaildirMailbox> {
+        const renamed = await this.store.renameMailbox(canonicalMailbox(mailbox), name);
+        this.broadcast([buildMailAccountChangedEvent(this.home.user.id)]);
+        return renamed;
+    }
+
+    public async mailboxDelete(mailbox: string): Promise<void> {
+        await this.store.deleteMailbox(canonicalMailbox(mailbox));
+        this.broadcast([buildMailAccountChangedEvent(this.home.user.id)]);
     }
 
     // Without a mailbox here the address is unknown to delivery, and a 404 makes Postfix bounce rather than retry. One

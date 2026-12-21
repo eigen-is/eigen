@@ -22,8 +22,9 @@
 # refused, and an odd shape goes out unsigned. Then writing from an alias: the team mailbox's login sends from it on
 # 465 and 587 and nobody else does, and its mail leaves DKIM-signed with that From, from the web app and a mail app, and
 # keeps it in Sent. Then mail to a deactivated person is refused at RCPT while a team's copy still reaches them,
-# and reactivating takes it again. Last, an away reply: it answers a sender's first mail once, from an empty
-# envelope sender, and leaves bulk mail and other automatic replies alone.
+# and reactivating takes it again. Then an away reply: it answers a sender's first mail once, from an empty
+# envelope sender, and leaves bulk mail and other automatic replies alone. Last, a folder made, renamed and deleted in
+# the web app is the one a mail app lists and subscribes, its subfolder goes along, and its mail ends in Trash.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -35,6 +36,7 @@
 #   PROBES=2,3,4,5,6,38,49,50,51 ...               # who may send from which address
 #   PROBES=34,52 ...                               # deactivating a person alone
 #   PROBES=53 ...                                  # the away reply alone
+#   PROBES=54 ...                                  # folders made in the web app alone
 #   HARNESS_KEEP=1 ...                             # leave the scratch install up
 #
 # Needs:  docker, openssl, nc, curl, git, unzip. The install is fresh, so the script creates the admin
@@ -2864,6 +2866,82 @@ if should_run 53; then
     fi
 else
     skip "probe 53 not selected"
+fi
+
+##############################################################################
+header "Probe 54 — a folder made, renamed and deleted in the web app is the one a mail app lists and subscribes"
+##############################################################################
+# Eigen changes the Maildir++ directories and Dovecot's subscriptions file itself, so a new IMAP connection must list
+# each change, subscribed. A connection open all along may answer from Dovecot's list index, so what it lists after
+# NOOP is only reported. A subfolder made over IMAP goes along with its parent's rename, and the delete moves its mail
+# to Trash.
+if should_run 54; then
+    alice_id=$(session_user)
+    umlaut="&AMQ-rger-$RUN"
+    projects="Proj-$RUN"
+    work="Work-$RUN"
+    word="folderprobe$RUN"
+    message=$(printf 'From: probe@example.com\r\nSubject: %s\r\n\r\nprobe' "$word")
+    # in_list <answer> <LIST|LSUB> <folder>: whether the answer names that folder.
+    in_list() { printf '%s\n' "$1" | tr -d '\r' | grep -qE "^\* $2 \([^)]*\) \"\.\" $(printf '%s' "$3" | sed 's/[.]/\\./g')\$"; }
+    fresh_list() { imap_session "$ALICE_EMAIL" "$ALICE_KEY" 'a2 LIST "" "*"\r\na3 LSUB "" "*"\r\n'; }
+    # open_list <tag>: a NOOP and a LIST on the connection open all along, and the LIST's answer once it is in.
+    open_list() {
+        printf '%s1 NOOP\n%s2 LIST "" "*"\n' "$1" "$1" >&7
+        for _ in $(seq 1 10); do grep -qs "^${1}2 " "$SCRATCH/imap-open" && break; sleep 1; done
+        sed -n "/^${1}1 /,/^${1}2 /p" "$SCRATCH/imap-open"
+    }
+    # A fifo, written as the probe goes, since macOS's bash 3.2 has no coproc.
+    rm -f "$SCRATCH/imap-open" "$SCRATCH/imap-open.in"
+    mkfifo "$SCRATCH/imap-open.in"
+    openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf <"$SCRATCH/imap-open.in" >"$SCRATCH/imap-open" 2>/dev/null &
+    open_client=$!
+    exec 7>"$SCRATCH/imap-open.in"
+    printf 'a1 LOGIN "%s" "%s"\n' "$ALICE_EMAIL" "$ALICE_KEY" >&7
+    open_list a >/dev/null
+
+    made_umlaut=$(api POST "/mail/$alice_id/mailboxes" "{\"name\":\"Ärger-$RUN\"}")
+    made_projects=$(api POST "/mail/$alice_id/mailboxes" "{\"name\":\"$projects\"}")
+    child=$(imap_session "$ALICE_EMAIL" "$ALICE_KEY" "a2 CREATE \"$projects.Acme\"\r\na3 SUBSCRIBE \"$projects.Acme\"\r\na4 APPEND \"$projects.Acme\" {${#message}+}\r\n$message\r\n")
+    after_create=$(fresh_list)
+    open_create=$(open_list b)
+    renamed=$(api PUT "/mail/$alice_id/mailbox/$projects" "{\"name\":\"$work\"}")
+    after_rename=$(fresh_list)
+    open_rename=$(open_list c)
+    api DELETE "/mail/$alice_id/mailbox/$work" >/dev/null
+    after_delete=$(fresh_list)
+    open_delete=$(open_list d)
+    in_trash=$(imap_session "$ALICE_EMAIL" "$ALICE_KEY" "a2 SELECT Trash\r\na3 SEARCH SUBJECT \"$word\"\r\n")
+    printf 'z LOGOUT\n' >&7
+    exec 7>&-
+    imap_stop "$open_client"
+
+    open_seen() { if in_list "$1" LIST "$2"; then printf 'lists %s' "$2"; else printf 'does not list %s' "$2"; fi; }
+    if [ -z "$alice_id" ]; then
+        fail "Alice's session names no user"
+    elif ! printf '%s' "$made_umlaut" | grep -qF "\"path\":\"$umlaut\"" || ! printf '%s' "$made_projects" | grep -qF "\"path\":\"$projects\""; then
+        fail "the API did not make Ärger-$RUN as $umlaut and $projects: $(oneline "$made_umlaut") $(oneline "$made_projects")"
+    elif ! printf '%s\n' "$child" | grep -q '^a4 OK'; then
+        fail "making and filling $projects.Acme over IMAP failed: $(oneline "$child")"
+    elif ! in_list "$after_create" LIST "$umlaut" || ! in_list "$after_create" LSUB "$umlaut" ||
+        ! in_list "$after_create" LIST "$projects" || ! in_list "$after_create" LSUB "$projects"; then
+        fail "a new connection does not list and subscribe the folders the API made: $(oneline "$after_create")"
+    elif ! printf '%s' "$renamed" | grep -qF "\"path\":\"$work\""; then
+        fail "the API did not rename $projects to $work: $(oneline "$renamed")"
+    elif ! in_list "$after_rename" LIST "$work" || ! in_list "$after_rename" LIST "$work.Acme" ||
+        ! in_list "$after_rename" LSUB "$work" || ! in_list "$after_rename" LSUB "$work.Acme" ||
+        in_list "$after_rename" LIST "$projects" || in_list "$after_rename" LSUB "$projects.Acme"; then
+        fail "a new connection does not list and subscribe $work and $work.Acme alone after the rename: $(oneline "$after_rename")"
+    elif in_list "$after_delete" LIST "$work" || in_list "$after_delete" LIST "$work.Acme" ||
+        in_list "$after_delete" LSUB "$work" || in_list "$after_delete" LSUB "$work.Acme"; then
+        fail "a new connection still lists or subscribes $work after the delete: $(oneline "$after_delete")"
+    elif ! printf '%s\n' "$in_trash" | tr -d '\r' | grep -qE '^\* SEARCH [0-9]+'; then
+        fail "the message of $work.Acme is not in Trash after the delete: $(oneline "$in_trash")"
+    else
+        ok "a new connection lists and subscribes $umlaut and $projects, then $work and $work.Acme, then neither, and the mail is in Trash; the connection open all along after NOOP $(open_seen "$open_create" "$projects"), then $(open_seen "$open_rename" "$work"), then $(open_seen "$open_delete" "$work")"
+    fi
+else
+    skip "probe 54 not selected"
 fi
 
 ##############################################################################
