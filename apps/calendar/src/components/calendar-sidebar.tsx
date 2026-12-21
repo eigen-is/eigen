@@ -66,7 +66,7 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
     const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
-    const { data: sharedCalendars = [], isLoading: sharedLoading } = useSharedCalendars(ownerId);
+    const { data: sharedCalendars = [] } = useSharedCalendars(ownerId);
     const updateCalendar = useUpdateCalendar(ownerId);
     const updateSharedCalendar = useUpdateSharedCalendar(ownerId);
     const { exportCalendar, isExporting } = useExportCalendar();
@@ -111,11 +111,6 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
         setConfigDialogOpen(true);
     };
 
-    const handleCreateCalendar = () => {
-        setConfigCalendar(null);
-        setCreateCalendarOpen(true);
-    };
-
     const handleEditSharedCalendar = (shared: SharedCalendar) => {
         setConfigSharedCalendar(shared);
         setSharedConfigDialogOpen(true);
@@ -158,7 +153,11 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
                         title="My calendars"
                         loading={calendarsLoading}
                         action={
-                            <TooltipButton icon={Plus} tooltipText="Add new calendar" onClick={handleCreateCalendar} />
+                            <TooltipButton
+                                icon={Plus}
+                                tooltipText="Add new calendar"
+                                onClick={() => setCreateCalendarOpen(true)}
+                            />
                         }
                     >
                         {calendars.map((calendar) => (
@@ -179,7 +178,7 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
                     </SidebarSection>
 
                     {personalShared.length > 0 && (
-                        <SidebarSection condensed={condensed} title="Shared with me" loading={sharedLoading}>
+                        <SidebarSection condensed={condensed} title="Shared with me">
                             {personalShared.map((shared) => (
                                 <CalendarRow
                                     key={shared.id}
@@ -197,7 +196,7 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
                     )}
 
                     {teamShared.length > 0 && (
-                        <SidebarSection condensed={condensed} title="Team calendars" loading={sharedLoading}>
+                        <SidebarSection condensed={condensed} title="Team calendars">
                             {teamShared.map((shared) => {
                                 const label = sharedCalendarLabel(shared);
                                 return (
