@@ -239,7 +239,7 @@ export const getDriveEmbedUrl = (
     fileName: string,
     updatedAt?: Date,
 ) =>
-    `${API_HOST}/drive/${ownerId}/${mountId}/file/${pathId}/embed/${fileName}${updatedAt ? `?v=${updatedAt.getTime()}` : ''}`;
+    `${API_HOST}/drive/${ownerId}/${mountId}/file/${pathId}/embed/${encodeURIComponent(fileName)}${updatedAt ? `?v=${updatedAt.getTime()}` : ''}`;
 export const getDrivePreviewUrl = (ownerId: string, mountId: string, pathId: string, updatedAt?: Date) =>
     `${API_HOST}/drive/${ownerId}/${mountId}/file/${pathId}/preview${updatedAt ? `?v=${updatedAt.getTime()}` : ''}`;
 export const getDriveThumbnailUrl = (ownerId: string, mountId: string, fileName: string, updatedAt?: Date) =>
