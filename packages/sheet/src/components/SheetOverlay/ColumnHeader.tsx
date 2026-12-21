@@ -23,7 +23,7 @@ import {
 } from '../../state';
 import { fitColumn } from '../../state/writers/layout';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
-import { HeaderSelection } from './HeaderSelection';
+import { HeaderSelection } from './header-selection';
 import { OverlayRegion } from './OverlayRegion';
 
 export const ColumnHeader: React.FC = () => {

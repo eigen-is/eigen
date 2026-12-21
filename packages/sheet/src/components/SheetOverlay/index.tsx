@@ -33,17 +33,17 @@ import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { DropdownList } from '../DataValidation/DropdownList';
 import { ValidationHintCard } from '../DataValidation/HintCard';
 import { FloatingObjects } from '../FloatingObjects';
-import { CellArea } from './CellArea';
 import { ColumnHeader } from './ColumnHeader';
-import { DragLines } from './DragLines';
-import { FocusRegion } from './FocusRegion';
+import { CellArea } from './cell-area';
+import { DragLines } from './drag-lines';
+import { FocusRegion } from './focus-region';
 import { InputBox } from './InputBox';
-import { LinkCardRegion } from './LinkCardRegion';
+import { LinkCardRegion } from './link-card-region';
 import { OverlayRegion } from './OverlayRegion';
 import { OverlayVisuals } from './OverlayVisuals';
 import { RowHeader } from './RowHeader';
 import { SearchMatches } from './SearchMatches';
-import { SelectionAnnouncer } from './SelectionAnnouncer';
+import { SelectionAnnouncer } from './selection-announcer';
 
 export const SheetOverlay: React.FC = () => {
     const { getContext, setContext, refs } = useContext(WorkbookContext);

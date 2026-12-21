@@ -11,7 +11,7 @@ const { createElement } = await import('react');
 const { renderInDocument } = await import('@workspace/ui/test/render-in-document');
 const { WorkbookStore, workbookStore } = await import('../workbook-store');
 const { workbookRefs } = await import('../../../context');
-const { SelectionAnnouncer } = await import('../../../components/SheetOverlay/SelectionAnnouncer');
+const { SelectionAnnouncer } = await import('../../../components/SheetOverlay/selection-announcer');
 const { defaultContext } = await import('../../../state');
 type Selection = import('../../../state').Selection;
 
