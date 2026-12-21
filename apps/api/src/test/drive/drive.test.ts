@@ -2853,6 +2853,12 @@ describe('Drive', () => {
             expect(hit.name).toBe('notes.txt');
         });
 
+        test('a rename stores the bare type, as an upload does', async () => {
+            const file = await upload('plain.bin', 'application/octet-stream');
+            await rename(file.id, 'plain.txt');
+            expect((await read(file.id)).mimeType).toBe('text/plain');
+        });
+
         test('a renamed document keeps its type', async () => {
             const doc = await drivePost(token(), ownerId(), aliceMountId, `folder/${folder.id}/create/doc`, {
                 fileName: 'TypeDoc',
