@@ -877,7 +877,7 @@ export class Drive {
     }
 
     // Each item goes under its own lock with its own events, while the objects wait to go a request's worth at a time.
-    // A failed request fails the item it held back and every later one, so those stay in the trash.
+    // When removeObjects throws, the item waiting on it and every later one fail and stay in the trash.
     public async permanentlyDeletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
         const mount = this.getMount(mountId);
         const held: RemovedFile[] = [];

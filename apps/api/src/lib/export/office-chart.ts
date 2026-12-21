@@ -1,5 +1,5 @@
-// The chart parts the Office writers add, one rule for the xlsx, docx and pptx writers: each chart as its own part,
-// numbered in its package, and the r:id the part that shows it relates it by. A docx's or pptx's chart keeps its
+// The chart parts the Office writers add, one rule for the xlsx, docx and pptx writers: each chart as its own numbered
+// part, and the r:id the part that shows it relates it by. A docx's or pptx's chart keeps its
 // numbers in a workbook of its own beside the part, as desktop Office writes one, for Word's and PowerPoint's Edit
 // Data. An xlsx's chart names the workbook's own cells. What a chart part can't hold is counted here.
 
@@ -14,7 +14,7 @@ import type { PackagePart, PartRelationships } from '../ooxml/opc';
 import { partRelationships, relationshipsXml, relsPathOf } from '../ooxml/opc';
 import { writeXlsx } from './sheets/xlsx/to-xlsx';
 
-// The charts one package writes under its folder. Each part is named `name` and its number. `parts` are the chart
+// The charts of one docx or pptx, or of one sheet of an xlsx. Each part is named `name` and its number. `parts` are the chart
 // parts, with their relationships in a docx or a pptx, and `workbooks` the workbooks those charts embed.
 export type OfficeCharts = {
     folder: 'word' | 'ppt' | 'xl';
