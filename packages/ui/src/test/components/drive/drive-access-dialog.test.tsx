@@ -1058,7 +1058,7 @@ test("the calendar's Remove expiry removes the date, gives the focus back to the
     ]);
 });
 
-test('a date edit after another sharer made the item Restricted saves the Restricted it then shows', async () => {
+test('a date edit keeps the access it was made on, even after another sharer made the item Restricted', async () => {
     setSystemTime(TODAY);
     sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
     ({ unmount } = await renderInDocument(createElement(RouteHarness)));
@@ -1068,7 +1068,7 @@ test('a date edit after another sharer made the item Restricted saves the Restri
     await addByEnter('dan@example.com');
     const restricted: DrivePath = { ...notes, visibility: 'private' };
     await act(async () => showPath(restricted));
-    expect(generalAccess().textContent).toBe(RESTRICTED);
+    expect(generalAccess().textContent).toBe(ANYONE);
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
@@ -1077,7 +1077,7 @@ test('a date edit after another sharer made the item Restricted saves the Restri
                 path: restricted,
                 add: [{ id: 'dan@example.com', read: true, write: true }],
                 remove: [],
-                visibility: 'private',
+                visibility: 'link',
                 visibilityExpiresAt: null,
             },
         ],

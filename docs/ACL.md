@@ -117,7 +117,7 @@ Accepted: the date ends only the item's own General access. A folder above with 
 
 Accepted: an ended date stays in the row until the next change to General access, so the dialog can say "Access expired on 20 Jan 2027". A change to the people keeps it, and clearing it at the date needs a write nothing makes. Reopen if anything reads the column outside `toDrivePath` and `checkAccessForEmails`.
 
-Accepted: the last day is the day in the time zone of the browser that saved it. A reader west of it sees the same last day, with the access ending that evening, and a reader east of it sees the day after, with the access ending that morning. Storing one moment keeps time zones off the server. Reopen if people in other time zones report it.
+Accepted: the last day is the day in the time zone of the browser that saved it. A reader west of it sees the access end earlier on their own clock, and a reader east of it sees it end on the morning after. Storing one moment keeps time zones off the server. Reopen if people in other time zones report it.
 
 Accepted: only General access has an end date. A person's entry has none, and an admin sets no maximum, by the owner's ruling. A date per person brings most of the lazy costs, such as an open tab or a shared folder above that keeps the person in, and a gap of its own: a mail send or a chat invite that names the person again adds an entry with no date. Dropbox, Proton and Microsoft's newest sharing design date links only. Reopen if owners need to give one person access for a time, or an admin must cap how long an open access lasts.
 
@@ -332,7 +332,7 @@ The server merges onto the path's current ACL (`mergeACLDelta` in `acl.ts`): rem
 
 **General access is one unit, its visibility and its date.** A delta that sets `visibility` stores the date sent with it, or none, and a date or its removal sent without `visibility` answers 400, so a dialog can't date an access it never showed. A delta with neither keeps both, so an ended access stays ended. The dialog's Can view / Can edit picker sends `public-read` or `public-write` with the date it holds, so switching the role keeps the date. A date at or before now answers 400, and so does a date on `private`. An ended link picked again is checked as a new link, as its `DrivePath` reads `private`. Whoever may change the visibility may change its date (`requireShare`). `apps/api/src/test/acl/visibility-end-date.test.ts` holds each rule.
 
-Accepted: a dialog left open that changes the date sends the access it shows with it, so it can reopen a link another sharer closed meanwhile, and the last save wins, as with a role switch. A date sent alone would need rules of its own for an access the dialog never showed. Reopen if sharers find an access they closed open again.
+Accepted: a dialog left open that changes the date sends the access it showed then, so it can reopen a link another sharer closed meanwhile, and the last save wins, as with a role switch. A date sent alone would need rules of its own for an access the dialog never showed. Reopen if sharers find an access they closed open again.
 
 `GET /drive/:ownerId/:mountId/path/:pathId/permissions` answers `{ canRead, canWrite }` for any caller, never 403, a visitor without a login included, from `getReaderAccess` (`lib/drive/get-drive.ts`). A stranger gets `{ false, false }`, which is what the request-access view keys off, and a visitor gets `canWrite: false` with the link rule's read.
 

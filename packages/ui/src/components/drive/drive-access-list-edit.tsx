@@ -190,7 +190,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         setHasChanges(true);
     };
 
+    // A date travels with the access the person sees, even if another sharer changes it before Save.
     const handleEndChange = (newEnd: Date | null) => {
+        setVisibilityOverride(visibility);
         setEndOverride(newEnd);
         setHasChanges(true);
     };
