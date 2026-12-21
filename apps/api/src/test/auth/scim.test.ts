@@ -374,8 +374,8 @@ describe('SCIM', () => {
             ['no object', '[]'],
             ['no address', JSON.stringify({ userName: 'x', active: true })],
             [
-                'active that is no boolean',
-                JSON.stringify({ emails: [{ value: 'x@y.z', primary: true }], active: 'False' }),
+                'active that is neither true nor false',
+                JSON.stringify({ emails: [{ value: 'x@y.z', primary: true }], active: 'maybe' }),
             ],
         ])('a body with %s is a 400 in SCIM shape', async (_, body) => {
             expect(await scimJson(await scim('POST', '/Users', body), 400)).toMatchObject({
@@ -419,6 +419,12 @@ describe('SCIM', () => {
             const after = present(await getUserById(jo.id), 'jo');
             expect([after.name, after.email, after.deactivatedAt]).toEqual(['jo', jo.email, null]);
             expect(await opensImap(jo.email, jo.appPassword)).toBe(true);
+        });
+
+        test('takes active as the string "False" too, as some login systems send it', async () => {
+            const uma = await member('uma');
+            await scimJson(await scim('PUT', `/Users/${uma.id}`, person(uma.email, { active: 'False' })), 200);
+            expect((await getUserById(uma.id))?.deactivatedAt).toBeTruthy();
         });
 
         test('active true on a deactivated account answers active false and writes nothing', async () => {

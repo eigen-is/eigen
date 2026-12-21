@@ -102,10 +102,13 @@ function primaryEmail(body: ScimBody): string {
     return value;
 }
 
+// Some login systems, such as Microsoft Entra ID, send it as the string "True" or "False".
 function activeOf(body: ScimBody): boolean {
     const active = body['active'] ?? true;
-    if (typeof active !== 'boolean') throw new ApiError(400, '"active" must be true or false');
-    return active;
+    if (typeof active === 'boolean') return active;
+    const word = typeof active === 'string' ? active.toLowerCase() : '';
+    if (word === 'true' || word === 'false') return word === 'true';
+    throw new ApiError(400, '"active" must be true or false');
 }
 
 // The account's create hook trims the name, shortens it and falls back to the address.
