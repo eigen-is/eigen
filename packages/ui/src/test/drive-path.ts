@@ -12,6 +12,8 @@ export function drivePath(p: Partial<DrivePath> & { name: string; mimeType: stri
         thumbnail: null,
         acl: null,
         visibility: 'private',
+        visibilityExpiresAt: null,
+        endedVisibility: null,
         sharingRestricted: false,
         details: null,
         trashedAt: null,

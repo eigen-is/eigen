@@ -451,12 +451,14 @@ export class Mount {
     }
 
     // A folder whose cached size was cleared gets it computed and stored again here, so a plain read
-    // can write.
+    // can write. An access past its end date reads as private, so every check sees it closed.
     public toDrivePath(row: typeof paths.$inferSelect): DrivePath {
         let size = row.size;
         if (row.type !== 'file' && size === null) {
             size = this.db.transaction((tx) => sizes.computeFolderSizeInTx(tx, row.id));
         }
+        const { visibility, visibilityExpiresAt } = row;
+        const ended = visibility !== 'private' && visibilityExpiresAt !== null && visibilityExpiresAt <= new Date();
         return {
             id: row.id,
             mountId: this.id,
@@ -469,7 +471,9 @@ export class Mount {
             hash: row.hash,
             thumbnail: row.thumbnail,
             acl: row.acl,
-            visibility: row.visibility,
+            visibility: ended ? 'private' : visibility,
+            visibilityExpiresAt,
+            endedVisibility: ended ? visibility : null,
             sharingRestricted: row.sharingRestricted,
             details: row.details,
             trashedAt: row.trashedAt,
@@ -677,6 +681,7 @@ export class Mount {
                 | 'details'
                 | 'acl'
                 | 'visibility'
+                | 'visibilityExpiresAt'
                 | 'sharingRestricted'
                 | 'updatedAt'
             >

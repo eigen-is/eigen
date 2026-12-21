@@ -27,7 +27,6 @@ import type {
     DriveACL,
     DriveACLDelta,
     DriveAccessCheckResult,
-    DriveVisibility,
     EffectiveMember,
     InviteResult,
 } from '@workspace/lib/types/drive-access';
@@ -957,11 +956,10 @@ export class Drive {
         mountId: string,
         pathId: string,
         delta: DriveACLDelta,
-        visibility?: DriveVisibility,
-        sharingRestricted?: boolean,
         actor?: User | null,
         options?: ACLPropagationOptions,
     ): Promise<void> {
+        const { visibility, visibilityExpiresAt, sharingRestricted } = delta;
         return this.runInOrder(`acl:${mountId}:${pathId}`, async () => {
             const mount = this.getMount(mountId);
             const item = await mount.getActivePath(pathId);
@@ -983,6 +981,14 @@ export class Drive {
                     throw new ApiError(400, 'This item cannot have a public link');
                 }
             }
+            // A visibility starts without a date unless one comes with it. An ended access reads as private here.
+            const expiresAt = visibility === undefined ? visibilityExpiresAt : (visibilityExpiresAt ?? null);
+            if (expiresAt) {
+                if (expiresAt <= new Date()) throw new ApiError(400, 'The end date must be in the future');
+                if ((visibility ?? item.visibility) === 'private') {
+                    throw new ApiError(400, 'Restricted access has no end date');
+                }
+            }
 
             const filtered = filterRedundantACL(await mergeACLDelta(item.acl, delta), item, ancestors);
             const newACL = filtered.length > 0 ? filtered : null;
@@ -990,6 +996,7 @@ export class Drive {
             const updatedItem = await mount.updatePath(pathId, {
                 acl: newACL,
                 ...(visibility !== undefined && { visibility }),
+                ...(expiresAt !== undefined && { visibilityExpiresAt: expiresAt }),
                 ...(sharingRestricted !== undefined && { sharingRestricted }),
             });
             const members = this.membersToTell(mountId, pathId);

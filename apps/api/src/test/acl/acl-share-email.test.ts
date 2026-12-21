@@ -192,8 +192,6 @@ describe('ACL share email', () => {
                 aliceMountId,
                 doc.id,
                 { add: [{ id: noAccount, read: true, write: false }] },
-                undefined,
-                undefined,
                 aliceHome.user,
                 { suppressShareEmail: 'all' },
             );
@@ -213,8 +211,6 @@ describe('ACL share email', () => {
                 aliceMountId,
                 doc.id,
                 { add: [{ id: ctx.bob.user.email, read: true, write: false }] },
-                undefined,
-                undefined,
                 aliceHome.user,
                 { suppressShareEmail: 'all' },
             );
@@ -234,8 +230,6 @@ describe('ACL share email', () => {
                 aliceMountId,
                 doc.id,
                 { add: [{ id: noAccount, read: true, write: false }] },
-                undefined,
-                undefined,
                 aliceHome.user,
                 { suppressShareEmail: 'registered' },
             );

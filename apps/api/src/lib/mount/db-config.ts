@@ -10,7 +10,7 @@ import { NO_ACCOUNTS } from '../user/update-accounts';
 import * as schema from './schema';
 
 // The schema every mount's metadata.db is migrated to.
-const CURRENT_VERSION = 15;
+const CURRENT_VERSION = 16;
 
 export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof schema> {
     return {
@@ -449,6 +449,11 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                         toKey TEXT NOT NULL
                     );
                 `),
+            },
+            {
+                // The moment a path's General access ends, in Unix seconds; a row past it reads as private.
+                version: 16,
+                up: (db) => db.exec('ALTER TABLE paths ADD COLUMN visibilityExpiresAt INTEGER;'),
             },
         ],
     };

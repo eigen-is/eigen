@@ -173,14 +173,7 @@ export async function inviteToChat(
         return { alreadyHasAccess: true, targetPathId: targetPath.id };
     }
 
-    await drive.updateACLDelta(
-        mountId,
-        targetPath.id,
-        { add: [{ id, read: true, write: true }] },
-        undefined,
-        undefined,
-        actor,
-    );
+    await drive.updateACLDelta(mountId, targetPath.id, { add: [{ id, read: true, write: true }] }, actor);
     return { alreadyHasAccess: false, targetPathId: targetPath.id };
 }
 

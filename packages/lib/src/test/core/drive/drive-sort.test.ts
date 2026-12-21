@@ -19,6 +19,8 @@ function item(p: Partial<DrivePath> & { name: string }): DrivePath {
         thumbnail: null,
         acl: null,
         visibility: 'private',
+        visibilityExpiresAt: null,
+        endedVisibility: null,
         sharingRestricted: false,
         details: null,
         trashedAt: null,
