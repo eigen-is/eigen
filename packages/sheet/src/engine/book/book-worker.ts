@@ -20,12 +20,14 @@ import { Log } from './log';
 import type { Run, ValuePost } from './value-view';
 import type { Workbook } from './workbook';
 
-// A formula rule's stored key, asked at every cell of a rectangle of a sheet, or a color scale's `limit`, asked for its
-// number at A1.
-export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect; limit?: true };
+// A stored key of a sheet's rule: a formula rule's, asked at every cell of `rect`, or with none a color scale's limit.
+export type RuleAsk = { id: number; sheet: string; formula: string; rect?: Rect };
+
+// A byte a cell of the rectangle in row order, 1 where the rule holds, or a limit's number, null when it has none.
+export type RuleAnswer = Uint8Array | number | null;
 
 // What the tab sends: the stored document, the entries its log gained at `at`, one press of undo or redo, an edit
-// the worker builds over the computed book, or a rule to ask over a rectangle.
+// the worker builds over the computed book, or a rule to ask.
 export type ToWorker =
     | { t: 'load'; snapshot: string | undefined; entries: readonly (string | null)[] }
     | { t: 'log'; at: number; entries: readonly (string | null)[]; own: boolean; join?: number }
@@ -49,13 +51,8 @@ type BookPost = {
     settled: boolean;
 };
 
-// `reload` has the tab load the document in a new worker: an entry stands before the ones this one can take back. A
-// rule's `bytes` are one a cell in row order, 1 where it holds, and a limit's `value` is null when it has no number.
-export type FromWorker =
-    | BookPost
-    | { t: 'reload' }
-    | { t: 'answers'; id: number; bytes: Uint8Array }
-    | { t: 'limit'; id: number; value: number | null };
+// `reload` has the tab load the document in a new worker: an entry stands before the ones this one can take back.
+export type FromWorker = BookPost | { t: 'reload' } | { t: 'answers'; id: number; answer: RuleAnswer };
 
 export class BookWorker {
     private book: Workbook = blankBook();
@@ -188,13 +185,14 @@ export class BookWorker {
     }
 
     // An ask reads settled values, so what is left to compute is computed first.
-    private answer({ id, sheet, formula, rect: [top, left, bottom, right], limit }: RuleAsk): void {
+    private answer({ id, sheet, formula, rect }: RuleAsk): void {
         this.recalc();
         const ask = this.book.ask(sheet, formula);
-        if (limit) {
-            this.send({ t: 'limit', id, value: limitNumber(ask(top, left)) });
+        if (!rect) {
+            this.post({ t: 'answers', id, answer: limitNumber(ask(0, 0)) }, []);
             return;
         }
+        const [top, left, bottom, right] = rect;
         const bytes = new Uint8Array((bottom - top + 1) * (right - left + 1));
         let at = 0;
         for (let r = top; r <= bottom; r += 1) {
@@ -203,7 +201,7 @@ export class BookWorker {
                 at += 1;
             }
         }
-        this.send({ t: 'answers', id, bytes });
+        this.post({ t: 'answers', id, answer: bytes }, [bytes.buffer]);
     }
 
     // The parts of the sheets a batch changed, or with null every part of every sheet.
@@ -242,11 +240,7 @@ export class BookWorker {
     }
 
     // Every typed array of a post is handed over, never copied.
-    private send(message: Exclude<FromWorker, { t: 'reload' }>): void {
-        if (message.t !== 'book') {
-            this.post(message, message.t === 'answers' ? [message.bytes.buffer] : []);
-            return;
-        }
+    private send(message: BookPost): void {
         const transfer: Transferable[] = [];
         const { values, dress } = message;
         for (const { kind, num, shape } of values.runs) transfer.push(kind.buffer, num.buffer, shape.buffer);

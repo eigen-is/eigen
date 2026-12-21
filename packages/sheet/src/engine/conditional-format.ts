@@ -110,13 +110,13 @@ export type NumberedRule =
     | Exclude<ConditionalFormatRecord, ScaleRecord>
     | (Omit<ScaleRecord, 'stops'> & { stops: ScaleStop<number>[] });
 
-// The rule with each limit that is a formula at the number `limitOf` gives for its key: the rule itself when it has
-// none, and null when a limit has no number, or is a percent or a percentile outside 0 to 100.
+// The rule with each limit that is a formula at the number `limitOf` gives for its key, and null when a limit has no
+// number, or is a percent or a percentile outside 0 to 100.
 export function withLimits(
     rule: Readonly<ConditionalFormatRecord>,
-    limitOf: (key: string) => number | null | undefined,
+    limitOf: (key: string) => number | null,
 ): Readonly<NumberedRule> | null {
-    if (isNumbered(rule)) return rule;
+    if (rule.type !== 'colorGradation') return rule;
     // Every limit is read before one is refused, so an editor asks its worker for all of them at once.
     const stops = rule.stops.map(({ color, at }): ScaleStop<number> | null => {
         if (at === 'min' || at === 'max') return { color, at };
@@ -126,10 +126,6 @@ export function withLimits(
         return { color, at: withStopValue(at, limit) };
     });
     return stops.every((stop) => stop !== null) ? { ...rule, stops } : null;
-}
-
-function isNumbered(rule: Readonly<ConditionalFormatRecord>): rule is Readonly<NumberedRule> {
-    return rule.type !== 'colorGradation' || rule.stops.every(({ at }) => typeof stopValue(at) !== 'string');
 }
 
 // One of a rule's ranges, ready to style its cells: what the rule counts is counted once and held in `style`. A formula

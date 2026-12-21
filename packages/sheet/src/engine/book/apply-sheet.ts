@@ -53,8 +53,8 @@ export function applySheet(book: Workbook, op: SheetOp, checked: boolean): (Shee
     return [{ kind: 'sheet', delete: sheets.map(({ id }) => id) }, ...lostInputs(book, result)];
 }
 
-// The copy as this book builds it: what read the sheet copied, such as a rule's formula, reads the copy, and comments
-// stay behind. Its records take ids from the copy's in the order the snapshot lists them, so every reader mints the same.
+// The copy as this book builds it, none when the sheet it copies is gone. Its records take ids from the copy's, counted
+// in the order the snapshot lists them, so every reader mints the same. Comments stay with the cells they were put on.
 function copied(
     book: Workbook,
     { copy, id, order }: Extract<SheetOp, { copy: unknown }>,

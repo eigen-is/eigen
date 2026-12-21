@@ -55,7 +55,9 @@ function waiting(rules: Record<string, ConditionalFormatRecord> = { row: highlig
     const asks: RuleAsk[] = [];
     const answers = new RuleAnswers((ask) => asks.push(ask));
     const ctx = bookContext(book(rules, rows), { rules: answers });
-    const answer = ({ id, rect: [top, left, bottom, right] }: RuleAsk, holds: (r: number, c: number) => boolean) => {
+    const answer = ({ id, rect }: RuleAsk, holds: (r: number, c: number) => boolean) => {
+        if (!rect) throw new Error('no block asked');
+        const [top, left, bottom, right] = rect;
         const bytes = new Uint8Array((bottom - top + 1) * (right - left + 1));
         let at = 0;
         for (let r = top; r <= bottom; r += 1) {
@@ -249,7 +251,7 @@ describe('an answer belongs to the formula over its range, not to the rule that 
         ctx.book = bookContext(other).book;
         ctx.currentSheetId = 's2';
         expect(conditionalStyles(ctx, [SCREEN])).toEqual({});
-        expect(asks.map(({ sheet, formula, rect }) => [sheet, formula, rect[0]])).toEqual([
+        expect(asks.map(({ sheet, formula, rect }) => [sheet, formula, rect?.[0]])).toEqual([
             ['s1', '=RC1>5', 0],
             ['s1', '=RC1>6', 0],
             ['s1', '=RC1>5', 1],
@@ -282,7 +284,7 @@ describe('the answers of every rule together stay under a cap', () => {
         expect(typed(0)).toBe(1_000_000);
         // Each holds one number, and a text of 2 MB.
         for (let at = 1; at <= 34; at += 1) typed(at);
-        expect(typed(0)).toBeUndefined();
+        expect(typed(0)).toBeNull();
     });
 
     test('past 64 MB of blocks every answer goes, and a paint asks again', () => {

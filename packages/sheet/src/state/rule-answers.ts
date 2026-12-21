@@ -6,28 +6,24 @@
 
 import { GRID_COLUMNS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
-import type { RuleAsk } from '../engine/book/book-worker';
+import type { RuleAnswer, RuleAsk } from '../engine/book/book-worker';
 import type { Changed } from './view';
 
 // One block of a rule's answers, a byte a cell from its top-left cell, 1 where the rule holds, with the cells of it
 // a paint reads.
 export type AnswerBlock = { bytes: Uint8Array; top: number; left: number; width: number; cells: Rect };
 
-// `asked` and `landed` are the eras of the last ask and of the answer held.
-type Held = { asked: number; landed: number };
-type Block = Held & { bytes: Uint8Array };
-// No value until the first answer lands, and null for a limit with no number.
-type Limit = Held & { value: number | null | undefined };
+// No answer until the first one lands. `asked` and `landed` are the eras of the last ask and of the answer held.
+type Held = { answer: RuleAnswer | undefined; asked: number; landed: number };
 
 type Store = {
-    // By sheet, range and formula, all an answer depends on, so a rule in a new color keeps its answers.
-    blocks: Map<string, Map<number, Block>>;
-    // By sheet and formula.
-    limits: Map<string, Limit>;
+    // By all an answer depends on, such as the sheet, range and formula, so a rule in a new color keeps its answers:
+    // each block by its first cell, or a limit's one answer.
+    held: Map<string, Map<number, Held>>;
     bytes: number;
     // Rises when a value changes: an answer of an older era is shown until the one asked anew lands.
     era: number;
-    asks: Map<number, { held: Block | Limit; era: number }>;
+    asks: Map<number, { held: Held; era: number }>;
     lastAsk: number;
 };
 
@@ -40,14 +36,7 @@ const OVERHEAD_BYTES = 210;
 export class RuleAnswers {
     public constructor(
         private readonly ask: (ask: RuleAsk) => void,
-        private readonly store: Store = {
-            blocks: new Map(),
-            limits: new Map(),
-            bytes: 0,
-            era: 0,
-            asks: new Map(),
-            lastAsk: 0,
-        },
+        private readonly store: Store = { held: new Map(), bytes: 0, era: 0, asks: new Map(), lastAsk: 0 },
     ) {}
 
     // The same answers under a new identity, for the version in which some landed.
@@ -55,8 +44,8 @@ export class RuleAnswers {
         return new RuleAnswers(this.ask, this.store);
     }
 
-    // The blocks that cover `part` of the rule's `range`, asking the worker for each that holds no answer of this era.
-    // `formula` is the rule's stored key. `read.late` is set when a block still waits for one.
+    // The answered blocks that cover `part` of the rule's `range`, asking the worker for each with no answer of this
+    // era, which sets `read.late`. `formula` is the rule's stored key.
     public blocks(
         sheet: string,
         range: Readonly<Rect>,
@@ -64,68 +53,41 @@ export class RuleAnswers {
         formula: string,
         read: { late: boolean } | undefined,
     ): AnswerBlock[] {
-        const { store } = this;
-        this.keepUnderCap();
-        const asker = JSON.stringify([sheet, range, formula]);
-        let blocks = store.blocks.get(asker);
-        if (!blocks) {
-            blocks = new Map();
-            store.blocks.set(asker, blocks);
-            store.bytes += 2 * asker.length + OVERHEAD_BYTES;
-        }
+        const blocks = this.heldBy([sheet, range, formula]);
         const [top, left, bottom, right] = range;
         const found: AnswerBlock[] = [];
         for (let first = part[0] - ((part[0] - top) % BLOCK_ROWS); first <= part[2]; first += BLOCK_ROWS) {
             const height = Math.min(BLOCK_ROWS, bottom - first + 1);
             for (let start = part[1] - ((part[1] - left) % BLOCK_COLUMNS); start <= part[3]; start += BLOCK_COLUMNS) {
                 const width = Math.min(BLOCK_COLUMNS, right - start + 1);
-                const key = first * GRID_COLUMNS + start;
-                let block = blocks.get(key);
-                if (!block) {
-                    block = { bytes: new Uint8Array(height * width), asked: -1, landed: -1 };
-                    blocks.set(key, block);
-                    store.bytes += block.bytes.length + OVERHEAD_BYTES;
-                }
                 const rect: Rect = [first, start, first + height - 1, start + width - 1];
-                this.renew(block, { sheet, formula, rect }, read);
+                const key = first * GRID_COLUMNS + start;
+                const bytes = this.answer(blocks, key, height * width, { sheet, formula, rect }, read);
+                if (!(bytes instanceof Uint8Array)) continue;
                 const cells: Rect = [
                     Math.max(first, part[0]),
                     Math.max(start, part[1]),
                     Math.min(first + height - 1, part[2]),
                     Math.min(start + width - 1, part[3]),
                 ];
-                found.push({ bytes: block.bytes, top: first, left: start, width, cells });
+                found.push({ bytes, top: first, left: start, width, cells });
             }
         }
         return found;
     }
 
-    // The number a color scale's limit on `sheet` last had, asking the worker when it holds none of this era: null when
-    // the limit has no number, none before the first answer. `formula` is the limit's stored key.
-    public limit(sheet: string, formula: string, read: { late: boolean } | undefined): number | null | undefined {
-        const { store } = this;
-        this.keepUnderCap();
-        const asker = JSON.stringify([sheet, formula]);
-        let limit = store.limits.get(asker);
-        if (!limit) {
-            limit = { value: undefined, asked: -1, landed: -1 };
-            store.limits.set(asker, limit);
-            store.bytes += 2 * asker.length + OVERHEAD_BYTES;
-        }
-        this.renew(limit, { sheet, formula, rect: [0, 0, 0, 0], limit: true }, read);
-        return limit.value;
+    // The number a color scale's limit on `sheet` last had, null for none, asking the worker as `blocks` does.
+    public limit(sheet: string, formula: string, read: { late: boolean } | undefined): number | null {
+        const limit = this.answer(this.heldBy([sheet, formula]), 0, 0, { sheet, formula }, read);
+        return typeof limit === 'number' ? limit : null;
     }
 
-    // The worker's answer to an ask: the bytes of a block, or a limit's number.
-    public land(id: number, answer: Uint8Array | number | null): void {
+    public land(id: number, answer: RuleAnswer): void {
         const asked = this.store.asks.get(id);
         if (!asked) return;
         this.store.asks.delete(id);
-        const { held, era } = asked;
-        held.landed = era;
-        if (answer instanceof Uint8Array) {
-            if ('bytes' in held) held.bytes.set(answer);
-        } else if ('value' in held) held.value = answer;
+        asked.held.answer = answer;
+        asked.held.landed = asked.era;
     }
 
     // A version that may have moved cells drops every answer, as a kept one would color another row's cell. One that
@@ -141,9 +103,35 @@ export class RuleAnswers {
         return this.next();
     }
 
-    // Asks the worker for an answer of this era once, and tells the read while it is on its way.
-    private renew(held: Block | Limit, ask: Omit<RuleAsk, 'id'>, read: { late: boolean } | undefined): void {
+    private heldBy(asker: readonly unknown[]): Map<number, Held> {
         const { store } = this;
+        if (store.bytes > ANSWERS_CAP_BYTES) this.drop();
+        const key = JSON.stringify(asker);
+        let answers = store.held.get(key);
+        if (!answers) {
+            answers = new Map();
+            store.held.set(key, answers);
+            store.bytes += 2 * key.length + OVERHEAD_BYTES;
+        }
+        return answers;
+    }
+
+    // The last answer held under `key`, over `cells` cells: one of this era is asked of the worker once, and the read
+    // is late while it is on its way.
+    private answer(
+        answers: Map<number, Held>,
+        key: number,
+        cells: number,
+        ask: Omit<RuleAsk, 'id'>,
+        read: { late: boolean } | undefined,
+    ): RuleAnswer | undefined {
+        const { store } = this;
+        let held = answers.get(key);
+        if (!held) {
+            held = { answer: undefined, asked: -1, landed: -1 };
+            answers.set(key, held);
+            store.bytes += cells + OVERHEAD_BYTES;
+        }
         if (held.asked !== store.era) {
             held.asked = store.era;
             store.lastAsk += 1;
@@ -151,16 +139,11 @@ export class RuleAnswers {
             this.ask({ id: store.lastAsk, ...ask });
         }
         if (read && held.landed !== store.era) read.late = true;
-    }
-
-    private keepUnderCap(): void {
-        if (this.store.bytes > ANSWERS_CAP_BYTES) this.drop();
+        return held.answer;
     }
 
     private drop(): void {
-        const { store } = this;
-        store.blocks.clear();
-        store.limits.clear();
-        store.bytes = 0;
+        this.store.held.clear();
+        this.store.bytes = 0;
     }
 }

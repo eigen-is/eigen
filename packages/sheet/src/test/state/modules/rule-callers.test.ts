@@ -72,7 +72,7 @@ describe('a copy while a rule still answers', () => {
         expect(copy.cellText.split('\n')).toHaveLength(ROWS);
         expect(ctx.warning).toBe(SLOW_RULE_COPY);
         // The whole range in blocks of 64 rows, asked once.
-        expect(asks.map(({ rect }) => rect[0])).toEqual([0, 64, 128, 192, 256, 320, 384]);
+        expect(asks.map(({ rect }) => rect?.[0])).toEqual([0, 64, 128, 192, 256, 320, 384]);
         handleCopy(ctx);
         expect(asks).toHaveLength(7);
         consumePendingCopy();

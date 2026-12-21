@@ -339,8 +339,8 @@ describe("state/condition-format — a scale's limits that are formulas", () => 
         const none = [undefined, undefined, undefined];
         expect(paint()).toEqual({ colors: none, late: true });
         expect(asks).toEqual([
-            { id: 1, sheet: 's1', formula: LOW, rect: [0, 0, 0, 0], limit: true },
-            { id: 2, sheet: 's1', formula: HIGH, rect: [0, 0, 0, 0], limit: true },
+            { id: 1, sheet: 's1', formula: LOW },
+            { id: 2, sheet: 's1', formula: HIGH },
         ]);
         rules.land(1, 1);
         expect(paint()).toEqual({ colors: none, late: true });

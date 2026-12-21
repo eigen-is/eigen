@@ -323,19 +323,32 @@ function scaleStops(
 function typedPlace(book: Book, type: PlaceType, value: string): ScaleStop['at'] | Pick<RuleProblem, 'message'> {
     if (type === 'min' || type === 'max') return type;
     const refusal = type === 'number' ? VALUE_REFUSALS.number : VALUE_REFUSALS.percent;
-    const limit = value.startsWith('=') ? typedLimit(book, value, refusal) : Number(value);
-    if (typeof limit === 'object') return limit;
-    if (typeof limit === 'number' && !isPlainNumber(value)) return { message: refusal };
-    if (type === 'number') return { number: limit };
-    if (typeof limit === 'number' && (limit < 0 || limit > 100)) return { message: refusal };
-    return type === 'percent' ? { percent: limit } : { percentile: limit };
+    const placeAt = (limit: number | string): ScaleStop['at'] => {
+        if (type === 'number') return { number: limit };
+        return type === 'percent' ? { percent: limit } : { percentile: limit };
+    };
+    if (value.startsWith('=')) {
+        const key = typedKey(book, value, 0, 0, refusal, true);
+        return typeof key === 'string' ? placeAt(key) : key;
+    }
+    const limit = Number(value);
+    const taken = isPlainNumber(value) && (type === 'number' || (limit >= 0 && limit <= 100));
+    return taken ? placeAt(limit) : { message: refusal };
 }
 
-// The key of a typed limit, one value for all the scale's cells, so it names the cells typed from wherever it is read.
-function typedLimit(book: Book, typed: string, refusal: string): string | Pick<RuleProblem, 'message'> {
-    const tree = parseA1(typed, 0, 0, sheetFinder(sheetNames(book)));
+// The stored key of a formula typed at a cell, or why it is refused: `refusal` when it does not parse. A `pinned` one
+// names the cells typed from wherever it is read, as a scale's limit does.
+function typedKey(
+    book: Book,
+    typed: string,
+    row: number,
+    column: number,
+    refusal: string,
+    pinned = false,
+): string | Pick<RuleProblem, 'message'> {
+    const tree = parseA1(typed, row, column, sheetFinder(sheetNames(book)));
     if ('reason' in tree) return { message: refusal };
-    const key = storedKey(pinReferences(tree));
+    const key = storedKey(pinned ? pinReferences(tree) : tree);
     return typeof key === 'string' ? key : { message: TOO_LONG.formula };
 }
 
@@ -413,13 +426,8 @@ function isOneCell(book: Book, reference: string): boolean {
     return range !== null && range.row[0] === range.row[1] && range.column[0] === range.column[1];
 }
 
-// A typed formula as a condition, its key made at the rule's first cell, as Excel reads it, or `refusal` when it does
-// not parse.
+// A typed formula as a condition, its key made at the rule's first cell, as Excel reads it.
 function formulaCondition(book: Book, typed: string, [row, column]: Rect, refusal: string): Condition | RuleProblem {
-    const tree = parseA1(typed, row, column, sheetFinder(sheetNames(book)));
-    if ('reason' in tree) return valueProblem(refusal);
-    const key = storedKey(tree);
-    return typeof key === 'string'
-        ? { conditionName: 'formula', conditionValue: [key] }
-        : valueProblem(TOO_LONG.formula);
+    const key = typedKey(book, typed, row, column, refusal);
+    return typeof key === 'string' ? { conditionName: 'formula', conditionValue: [key] } : valueProblem(key.message);
 }

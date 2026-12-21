@@ -48,8 +48,7 @@ export function answeredLater(workbook: Workbook): RuleAnswers {
 function answersOf(workbook: Workbook, deliver: (land: () => void) => void): RuleAnswers {
     const rules = new RuleAnswers((ask) => {
         const body = new BookWorker((message) => {
-            if (message.t === 'answers') deliver(() => rules.land(message.id, message.bytes));
-            else if (message.t === 'limit') deliver(() => rules.land(message.id, message.value));
+            if (message.t === 'answers') deliver(() => rules.land(message.id, message.answer));
         });
         body.take({ t: 'load', snapshot: encodeBook(workbook.content()), entries: [] });
         body.take({ t: 'ask', ...ask });

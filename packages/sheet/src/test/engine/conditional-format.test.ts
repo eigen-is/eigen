@@ -133,9 +133,7 @@ describe('engine/conditional-format — colorGradation', () => {
     });
 
     test.each<[string, ScaleStop['at'], unknown]>([
-        ['an error', { number: HIGH }, { text: '#REF!' }],
-        ['a text, also one that reads as a number', { number: HIGH }, '10'],
-        ['a boolean', { number: HIGH }, true],
+        ['an answer that is no number', { number: HIGH }, '10'],
         ['a percent past 100', { percent: HIGH }, 101],
         ['a percentile below 0', { percentile: HIGH }, -1],
     ])('a scale with a limit at %s draws nothing', (_, high, answer) => {

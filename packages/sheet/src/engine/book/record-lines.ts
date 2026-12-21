@@ -335,8 +335,8 @@ export function withRuleKeys(rule: ConditionalFormatRecord, map: (key: string) =
         });
         return stops.every((stop, i) => stop === rule.stops[i]) ? rule : { ...rule, stops };
     }
-    const [text] = ruleKeys(rule);
-    if (text === undefined || rule.type !== 'default') return rule;
+    if (rule.type !== 'default' || rule.conditionName !== 'formula') return rule;
+    const text = String(rule.conditionValue[0]);
     const key = map(text);
     return key === text ? rule : { ...rule, conditionValue: rule.conditionValue.with(0, key) };
 }
