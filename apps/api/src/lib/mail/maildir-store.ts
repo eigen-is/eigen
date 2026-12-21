@@ -235,7 +235,8 @@ export class MaildirStore {
             if (identity === null || this.home.closing || this.watchers.has(dir)) continue;
             try {
                 const watcher = this.storage.watch(dir, (_event, name) => {
-                    const changed = name === null ? undefined : path.join(subdir, name);
+                    // Under a burst, macOS names the watched dir itself rather than the file: that means a whole pass.
+                    const changed = name === null || name === subdir ? undefined : path.join(subdir, name);
                     this.reconcileMailbox(mailbox, changed).catch((err) =>
                         console.error('maildir: mailbox sync failed', err),
                     );
