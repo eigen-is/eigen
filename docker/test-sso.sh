@@ -4,8 +4,10 @@
 # acme.test, and a DNS check is refused until the TXT record goes into the stack's Unbound, which the API resolves
 # through; the check after it proves the domain. Then a person on acme.test signs in through Caddy and authentik's
 # login and comes back as a new member, on the redirect address of that provider, while the shared callback address
-# answers 404. Last, the callback refuses a person whose address is off the domain onto Space's login page, which
-# names the reason and loads.
+# answers 404. Then the callback refuses a person whose address is off the domain onto Space's login page, which
+# names the reason and loads. Last, authentik keeps the members in step over SCIM, its requests counted by a logging
+# proxy: a new person becomes a member, a second full sync writes nothing, and a person disabled or deleted there is
+# deactivated here.
 #
 # Usage:
 #   ./docker/test-sso.sh
@@ -16,7 +18,8 @@
 #         .env.production lists it in EIGEN_SSO_PRIVATE_ORIGINS, and the API resolves through Unbound only through this
 #         harness's override.
 #
-# Runtime is a few minutes: the install's build, and authentik's first start, which migrates its database.
+# Runtime is a few minutes: the install's build, and authentik's first start, which migrates its database. The SCIM
+# probes add well under one.
 
 set -euo pipefail
 
@@ -27,6 +30,8 @@ SSO_DOMAIN=acme.test
 CLIENT_ID=eigen-harness
 CLIENT_SECRET="secret-$$"
 MEMBER_PASSWORD="carol-$$"
+SCIM_TOKEN=$(openssl rand -hex 32)
+AUTHENTIK_TOKEN=$(openssl rand -hex 32)
 # As addSsoProvider names it, so authentik can hold the redirect address before the provider exists.
 PROVIDER_ID="sso-$(printf '%s' "$SSO_DOMAIN" | openssl dgst -sha256 | sed 's/^.* //' | cut -c1-16)"
 CALLBACK="https://localhost/eigen/auth/sso/callback/$PROVIDER_ID"
@@ -72,6 +77,75 @@ sso_sign_in() {
 # user_row <email>: the owner's row of that account in the Admin user list, or nothing.
 user_row() { api GET /settings/users | awk '{ gsub(/\},\{"id"/, "}\n{\"id\""); print }' | grep -F "\"email\":\"$1\"" || true; }
 
+# authentik <method> <path> [json]: the body of a call on authentik's API as its admin, on one line without spaces after
+# colons, or nothing when it refused.
+authentik() {
+    curl -sf --max-time 60 -X "$1" -H "Authorization: Bearer $AUTHENTIK_TOKEN" -H 'Content-Type: application/json' \
+        ${3:+-d "$3"} "http://127.0.0.1:$PORT_AUTHENTIK/api/v3$2" | tr -d '\n' | sed 's/": /":/g' || true
+}
+
+# blueprints_applied: whether authentik has applied all its blueprints. Applies one that failed again, and sets
+# BLUEPRINTS to those still missing.
+blueprints_applied() {
+    local list id
+    list=$(authentik GET '/managed/blueprints/?page_size=100' | awk '{ gsub(/\{"pk":/, "\n&"); print }' |
+        grep '"path":"' || true)
+    BLUEPRINTS=$(printf '%s\n' "$list" | grep -v '"status":"successful"' |
+        sed 's/.*"pk":"\([^"]*\)".*"path":"\([^"]*\)".*"status":"\([^"]*\)".*/\1 \2 \3/' || true)
+    for id in $(printf '%s\n' "$BLUEPRINTS" | sed -n 's/ .* error$//p'); do
+        authentik POST "/managed/blueprints/$id/apply/" >/dev/null
+    done
+    [ -n "$list" ] && [ -z "$BLUEPRINTS" ]
+}
+
+# authentik_person <username>: makes that person on $SSO_DOMAIN, in the group SCIM sends; prints authentik's id of them.
+authentik_person() {
+    authentik POST /core/users/ \
+        "{\"username\":\"$1\",\"name\":\"$1\",\"email\":\"$1@$SSO_DOMAIN\",\"path\":\"users\",\"groups\":[\"$GROUP_ID\"]}" |
+        sed -n 's/^{"pk":\([0-9]*\).*/\1/p'
+}
+
+# Every SCIM request authentik sent so far, as "METHOD path status" lines. The proxy writes a line only after it
+# answered, so a caller waits a moment first.
+scim_requests() {
+    dc logs --no-log-prefix scim-log 2>/dev/null |
+        sed -n 's/.*"method":"\([A-Z]*\)".*"uri":"\([^"]*\)".*"status":\([0-9]*\).*/\1 \2 \3/p' || true
+}
+
+# full_sync: runs authentik's full SCIM sync and waits until it is done. Sets SYNCED to the requests it sent.
+full_sync() {
+    local seen
+    # authentik starts full syncs of its own while it applies the blueprint, and skips one that overlaps another.
+    wait_syncs 1
+    seen=$(scim_requests | wc -l)
+    authentik POST "/tasks/schedules/$SCHEDULE_ID/send/" >/dev/null
+    wait_syncs $((SYNCS + 1))
+    sleep 2
+    SYNCED=$(scim_requests | tail -n "+$((seen + 1))")
+}
+
+# wait_syncs <count>: waits until authentik has run at least that many full syncs and none is waiting or running. Sets
+# SYNCS to how many it has run.
+wait_syncs() {
+    local states started=$SECONDS
+    while :; do
+        states=$(authentik GET "/tasks/tasks/?actor_name=$SYNC_ACTOR&page_size=100" | grep -o '"state":"[a-z]*"' || true)
+        SYNCS=$(printf '%s\n' "$states" | grep -c '"done"' || true)
+        if [ "$SYNCS" -ge "$1" ] && ! printf '%s\n' "$states" | grep -qv '"done"'; then return 0; fi
+        if [ $((SECONDS - started)) -ge 300 ]; then abort "authentik's full SCIM sync did not finish within 5 minutes"; fi
+        sleep 2
+    done
+}
+
+# deactivated <email>: waits up to a minute until the owner's user list shows that account as deactivated.
+deactivated() {
+    for _ in $(seq 1 30); do
+        if user_row "$1" | grep -q '"deactivatedAt":[^n]'; then return 0; fi
+        sleep 2
+    done
+    return 1
+}
+
 # The value of one query parameter of a URL, percent-decoded.
 query_param() {
     local value
@@ -88,7 +162,7 @@ free_port PORT_AUTHENTIK
 awk '{ print } /^  eigen-api:$/ { print "    dns: [\"${EIGEN_UNBOUND_IP}\"]" }' "$INSTALL/docker-compose.override.yml" \
     >"$SCRATCH/override.yml"
 cat "$SCRATCH/override.yml" >"$INSTALL/docker-compose.override.yml"
-printf 'EIGEN_SSO_PRIVATE_ORIGINS=http://authentik:9000\n' >"$INSTALL/.env.production"
+printf 'EIGEN_SSO_PRIVATE_ORIGINS=http://authentik:9000\nEIGEN_SCIM_TOKEN=%s\n' "$SCIM_TOKEN" >"$INSTALL/.env.production"
 chmod 600 "$INSTALL/.env.production"
 
 header "Installing edge,mail,spam"
@@ -96,7 +170,8 @@ run_setup "$SCRATCH/setup.log" --user "$(id -u):$(id -g)" --yes --domain localho
     --contact-email admin@eigen.test --no-proxy --no-relay
 
 # authentik reads the blueprint at its first start: the OIDC provider with a strict redirect address, its application,
-# a person on the provider's domain and one off it.
+# a person on the provider's domain and one off it. SCIM has an application of its own, bound to one group, so it sends
+# only the people a probe puts there, and its group mapping skips every group, as the help article says.
 cat >"$SCRATCH/authentik-blueprint.yaml" <<EOF
 version: 1
 metadata:
@@ -140,8 +215,49 @@ entries:
   - model: authentik_core.user
     identifiers: { username: dave }
     attrs: { name: Dave, email: dave@elsewhere.test, password: $MEMBER_PASSWORD }
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers: { path: system/providers-scim.yaml }
+      required: true
+  - model: authentik_providers_scim.scimmapping
+    id: no-groups
+    identifiers: { name: eigen-no-groups }
+    attrs: { expression: raise SkipObject }
+  - model: authentik_providers_scim.scimprovider
+    id: scim
+    identifiers: { name: eigen-scim }
+    attrs:
+      url: http://scim-log:8080/scim/v2
+      token: $SCIM_TOKEN
+      exclude_users_service_account: true
+      property_mappings:
+        - !Find [authentik_providers_scim.scimmapping, [managed, goauthentik.io/providers/scim/user]]
+      property_mappings_group: [!KeyOf no-groups]
+  - model: authentik_core.group
+    id: people
+    identifiers: { name: eigen-people }
+  - model: authentik_core.application
+    id: scim-app
+    identifiers: { slug: eigen-scim }
+    attrs: { name: Eigen SCIM, backchannel_providers: [!KeyOf scim] }
+  - model: authentik_policies.policybinding
+    identifiers: { target: !KeyOf scim-app, order: 0 }
+    attrs: { group: !KeyOf people }
 EOF
-chmod 644 "$SCRATCH/authentik-blueprint.yaml"
+# The API logs no requests, so authentik reaches it through a Caddy that does.
+cat >"$SCRATCH/scim-log.Caddyfile" <<EOF
+{
+	auto_https off
+}
+:8080 {
+	log {
+		output stdout
+		format json
+	}
+	reverse_proxy eigen-api:8000
+}
+EOF
+chmod 644 "$SCRATCH/authentik-blueprint.yaml" "$SCRATCH/scim-log.Caddyfile"
 cat >>"$INSTALL/docker-compose.override.yml" <<EOF
   authentik-db:
     image: postgres:16-alpine
@@ -154,6 +270,7 @@ cat >>"$INSTALL/docker-compose.override.yml" <<EOF
     depends_on: [authentik-db]
     environment:
       AUTHENTIK_SECRET_KEY: "$(openssl rand -hex 32)"
+      AUTHENTIK_BOOTSTRAP_TOKEN: "$AUTHENTIK_TOKEN"
       AUTHENTIK_POSTGRESQL__HOST: authentik-db
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__PASSWORD: authentik
@@ -161,8 +278,13 @@ cat >>"$INSTALL/docker-compose.override.yml" <<EOF
     volumes: ["$SCRATCH/authentik-blueprint.yaml:/blueprints/custom/eigen.yaml:ro"]
     ports: ["127.0.0.1:$PORT_AUTHENTIK:9000"]
     networks: [eigen]
+  scim-log:
+    image: $EIGEN_FRONTEND_IMAGE
+    command: caddy run --config /etc/scim-log/Caddyfile --adapter caddyfile
+    volumes: ["$SCRATCH/scim-log.Caddyfile:/etc/scim-log/Caddyfile:ro"]
+    networks: [eigen]
 EOF
-dc up -d authentik-db authentik >"$SCRATCH/authentik-up.log" 2>&1 || {
+dc up -d authentik-db authentik scim-log >"$SCRATCH/authentik-up.log" 2>&1 || {
     sed 's/^/    /' "$SCRATCH/authentik-up.log"
     abort "authentik did not start"
 }
@@ -174,18 +296,20 @@ if ! create_admin "$SCRATCH/setup.log" "probe-$RUN-password"; then
     abort "the setup link made no $ADMIN_EMAIL who signs in"
 fi
 
-# Its first start migrates its database; the provider's settings page answers once the blueprint is applied.
+# Its first start migrates its database, then applies its own blueprints and this one in no fixed order: the
+# provider's settings page can answer while the login flow is still missing, and a blueprint fails when it comes before
+# one it needs.
 DISCOVERY="http://authentik:9000/application/o/eigen/.well-known/openid-configuration"
 started=$SECONDS
-until [ "$(curl -s -o /dev/null -w '%{http_code}' --connect-to "authentik:9000:127.0.0.1:$PORT_AUTHENTIK" \
-    "$DISCOVERY" || true)" = 200 ]; do
+until blueprints_applied && [ "$(curl -s -o /dev/null -w '%{http_code}' \
+    --connect-to "authentik:9000:127.0.0.1:$PORT_AUTHENTIK" "$DISCOVERY" || true)" = 200 ]; do
     if [ $((SECONDS - started)) -ge 600 ]; then
         dc logs --tail=30 authentik 2>&1 | sed 's/^/    /' || true
-        abort "authentik's settings page did not answer within 10 minutes"
+        abort "authentik did not apply its blueprints within 10 minutes: $BLUEPRINTS"
     fi
     sleep 3
 done
-ok "authentik is up and applied the blueprint after $((SECONDS - started))s"
+ok "authentik is up and applied every blueprint after $((SECONDS - started))s"
 
 ##############################################################################
 header "Probe 1 — the owner adds authentik for $SSO_DOMAIN and proves the domain through Unbound"
@@ -269,14 +393,72 @@ if [ -z "$RETURN" ]; then
     fail "authentik's login as dave did not finish (authorize address '$AUTHORIZE')"
 elif [ "${LANDED%%\?*}" != "$LOGIN_PAGE" ]; then
     fail "the callback sent dave to '$LANDED', expected $LOGIN_PAGE"
-elif [ "$(query_param "$LANDED" error)" != address_not_allowed ]; then
-    fail "the callback sent dave to '$LANDED', expected error=address_not_allowed"
+elif [ "$(query_param "$LANDED" error)" != address_off_domain ]; then
+    fail "the callback sent dave to '$LANDED', expected error=address_off_domain"
 elif [ "${page%%;*}" != "200 text/html" ]; then
     fail "the login page $LANDED answered '$page', expected 200 and an HTML page"
 elif [ -n "$(user_row dave@elsewhere.test)" ]; then
     fail "the refused sign-in made an account for dave@elsewhere.test"
 else
-    ok "the callback sent dave to $LOGIN_PAGE with error=address_not_allowed, the page loads, and no account was made"
+    ok "the callback sent dave to $LOGIN_PAGE with error=address_off_domain, the page loads, and no account was made"
+fi
+
+##############################################################################
+header "Probe 5 — erin and frank join authentik's group and become members, and a second full sync writes nothing"
+##############################################################################
+SYNC_ACTOR=authentik.providers.scim.tasks.scim_sync
+SCHEDULE_ID=$(authentik GET "/tasks/schedules/?actor_name=$SYNC_ACTOR" | first_id)
+GROUP_ID=$(authentik GET '/core/groups/?name=eigen-people' | grep -o '"pk":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)
+if [ -z "$SCHEDULE_ID" ] || [ -z "$GROUP_ID" ]; then
+    abort "authentik has no full SCIM sync ('$SCHEDULE_ID') or no group eigen-people ('$GROUP_ID')"
+fi
+erin=$(authentik_person erin)
+frank=$(authentik_person frank)
+full_sync
+created=$(scim_requests | grep -c '^POST /scim/v2/Users 201$' || true)
+erin_row=$(user_row "erin@$SSO_DOMAIN")
+frank_row=$(user_row "frank@$SSO_DOMAIN")
+# authentik goes through the logging proxy, so this is the address an operator enters.
+public=$(curl -sk --max-time 30 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SCIM_TOKEN" \
+    "$BASE/scim/v2/ServiceProviderConfig" || true)
+full_sync
+# authentik sends a new person at once too, so a PUT for an answer it did not like may come before the second sync.
+writes=$({ printf '%s\n' "$SYNCED" | grep -v '^GET '; scim_requests | grep '^PUT '; } || true)
+if [ -z "$erin" ] || [ -z "$frank" ]; then
+    fail "authentik made no erin ('$erin') or no frank ('$frank')"
+elif [ "$created" != 2 ] || [ -z "$frank_row" ]; then
+    fail "the first full sync left $created POSTs answered 201, expected 2: $(scim_requests | tr '\n' ';')"
+elif ! printf '%s' "$erin_row" | grep -q '"role":"member"' || ! printf '%s' "$erin_row" | grep -q '"twoFactor":"sso"'; then
+    fail "the owner's user list shows erin as '$erin_row', expected a member without a password"
+elif ! printf '%s\n' "$SYNCED" | grep -q '^GET /scim/v2/Users'; then
+    fail "the second full sync never reached Eigen: '$SYNCED'"
+elif [ -n "$writes" ]; then
+    fail "authentik sent people again though nothing changed: $writes"
+elif [ "$public" != 200 ]; then
+    fail "/eigen/scim/v2/ServiceProviderConfig answered $public through Caddy, expected 200"
+else
+    ok "erin and frank became members without a password, and two full syncs sent neither again; /eigen/scim/v2 answers through Caddy"
+fi
+
+##############################################################################
+header "Probe 6 — erin disabled and frank deleted in authentik are deactivated, and no group was written"
+##############################################################################
+erin_id=$(printf '%s' "$erin_row" | first_id)
+frank_id=$(printf '%s' "$frank_row" | first_id)
+authentik PATCH "/core/users/$erin/" '{"is_active":false}' >/dev/null
+authentik DELETE "/core/users/$frank/" >/dev/null
+if ! deactivated "erin@$SSO_DOMAIN"; then
+    fail "erin is still active: $(scim_requests | tail -n 5 | tr '\n' ';')"
+elif ! deactivated "frank@$SSO_DOMAIN"; then
+    fail "frank is still active, or the account is gone: $(scim_requests | tail -n 5 | tr '\n' ';')"
+elif sleep 2 && ! scim_requests | grep -q "^PUT /scim/v2/Users/$erin_id 200\$"; then
+    fail "authentik sent no PUT for erin: $(scim_requests | tr '\n' ';')"
+elif ! scim_requests | grep -q "^DELETE /scim/v2/Users/$frank_id 204\$"; then
+    fail "authentik sent no DELETE for frank: $(scim_requests | tr '\n' ';')"
+elif scim_requests | grep '/scim/v2/Groups' | grep -qv '^GET '; then
+    fail "authentik wrote a group: $(scim_requests | grep '/scim/v2/Groups' | tr '\n' ';')"
+else
+    ok "a PUT deactivated erin and a DELETE deactivated frank, whose account stayed; authentik wrote no group"
 fi
 
 ##############################################################################

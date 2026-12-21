@@ -189,9 +189,11 @@ The server keeps a mailbox only for an address on its mail domain, with hosted m
 
 Both sides ask the same question. On the server, `requireMailbox` in `apps/api/src/lib/auth/access.ts` answers 403 when they open their own mailbox, on every mail route, and on `/internal/auth/verify` once the password is right, so Dovecot refuses the IMAP and SMTP login ([IMAP.md](IMAP.md#dovecot-asks-the-api-whether-a-password-is-right)). Mail to a role address such as postmaster goes to every admin, but only to those with a mailbox on the server (`apps/api/src/lib/mail/mail.ts`). In the browser, `useHasMailbox` in `packages/lib/src/core/public/hooks/use-public.ts` hides what would use that mailbox, such as Import to mail. The Mail app and Space's mail pages ask `useHasMailAccount` beside it, which a team with a mailbox also satisfies: such a person opens Mail for their teams' mailboxes alone ([MAIL.md](MAIL.md#a-mailbox-opens-for-its-owner-and-for-its-teams-members)). Without any, Mail's root route shows only `MailOffState`, "This server keeps no mailbox for your address", for a bookmarked `/mail`.
 
-## A scratch install with authentik tests the whole sign-in
+## A scratch install with authentik tests the whole sign-in and SCIM
 
 `docker/test-sso.sh` builds a scratch install of the working tree behind Caddy under `/eigen`, with authentik as the login system in the same Compose project. The owner adds the provider, a DNS check is refused until the TXT record goes into the stack's Unbound and passes after it, a person signs in through authentik as a new member on the provider's own redirect address, the shared callback answers 404, and a person off the domain comes back to Space's login page with the reason. The API tests in `apps/api/src/test/auth/` stub the DNS lookups, so this run is the one that proves the record, the proxy's path and the redirect addresses against a real login system.
+
+The same run checks SCIM. authentik sends the people of one group through a proxy that logs every request, since the API logs none: two new people become members, a second full sync sends only GETs and nobody got a PUT, and one person disabled and one deleted in authentik are deactivated. The check for a second write matters most: if Eigen's answer lacked something authentik sent, authentik would send that person again, and nobody would notice.
 
 ## What we could add next
 
