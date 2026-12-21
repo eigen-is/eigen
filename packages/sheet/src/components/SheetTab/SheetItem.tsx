@@ -31,7 +31,7 @@ import {
 
 export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
     const { id } = sheet;
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { context, getContext, setContext, refs } = useContext(WorkbookContext);
     const [editing, setEditing] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const editable = useRef<HTMLSpanElement>(null);
@@ -155,7 +155,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                 <DropdownMenuItem
                     variant="destructive"
                     onClick={() => {
-                        const refusal = lastShownSheetRefusal(context, id, 'delete');
+                        const refusal = lastShownSheetRefusal(getContext(), id, 'delete');
                         if (refusal) {
                             setContext((ctx) => {
                                 ctx.warning = refusal;

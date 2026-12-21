@@ -206,9 +206,14 @@ export function editedCellLook(ctx: Context): Readonly<CellAttrs> | undefined {
     return ctx.editingCellPosition.length > 0 ? ctx.book.sheet(ctx.currentSheetId)?.look(r, c) : undefined;
 }
 
-// A cell's CSS on the current sheet: its conditional format over its look. A cell that holds nothing and wears the plain
-// look has none.
-export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: ComputeMap | null) {
+// A cell's CSS on the current sheet: its conditional format over its look, which conditionalStyles computes unless the
+// caller did, so it reads what that reads. A cell that holds nothing and wears the plain look has none.
+export function getStyleByCell(
+    ctx: Pick<Context, 'book' | 'currentSheetId'> & Parameters<typeof conditionalStyles>[0],
+    r: number,
+    c: number,
+    cfCompute?: ComputeMap | null,
+) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const own = sheet?.look(r, c) ?? {};
     if (!sheet || (sheet.content(r, c) === null && Object.keys(own).length === 0)) return {};

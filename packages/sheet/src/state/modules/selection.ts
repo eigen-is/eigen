@@ -84,7 +84,7 @@ export function reshaped(held: Selection, row: number[], column: number[]): Sele
 }
 
 // The selected ranges, a whole row or column to the grid's end, as Excel formats one.
-export function selectedRanges(ctx: Context): Rect[] {
+export function selectedRanges(ctx: Pick<Context, 'selections'>): Rect[] {
     return (ctx.selections ?? []).map(({ row, column, row_select, column_select }) => [
         row[0],
         column[0],
@@ -147,7 +147,7 @@ export function selectIsOverlap(ctx: Context) {
 
 // The status bar's figures over the shown cells of the selection: every value counts, and a number that is not a date
 // sums.
-export function calcSelectionInfo(ctx: Context) {
+export function calcSelectionInfo(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     let numberC = 0;
     let count = 0;

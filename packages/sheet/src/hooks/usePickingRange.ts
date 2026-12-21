@@ -4,14 +4,17 @@
 // names any other sheet.
 
 import { useContext, useEffect, useRef } from 'react';
-import { WorkbookContext } from '../context';
+import { useWorkbook, WorkbookContext } from '../context';
 import { selectionText } from '../state';
 
 type PickOptions = { picking: boolean; sheetId?: string; several: boolean; onPick: (text: string) => void };
 
 export function usePickingRange({ picking, sheetId, several, onPick }: PickOptions): void {
-    const { context, setContext } = useContext(WorkbookContext);
-    const { currentSheetId, selectionActive: pressed } = context;
+    const { setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const selections = useWorkbook((c) => c.selections);
+    const pressed = useWorkbook((c) => c.selectionActive);
     useEffect(() => {
         if (!picking) return;
         const set = (pickingRange?: boolean) =>
@@ -23,7 +26,7 @@ export function usePickingRange({ picking, sheetId, several, onPick }: PickOptio
     }, [picking, setContext]);
 
     // By its text, as a peer's edit can give the same selection a new object.
-    const text = selectionText(context, sheetId, several);
+    const text = selectionText({ book, currentSheetId, selections }, sheetId, several);
     const seen = useRef({ text, pressed, sheet: currentSheetId });
     useEffect(() => {
         if (several && currentSheetId !== sheetId) return;

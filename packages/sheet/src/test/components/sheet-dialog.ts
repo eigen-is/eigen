@@ -9,8 +9,7 @@ import type { Op } from '@workspace/lib/sheets/ops';
 import { field as namedField, type } from '@workspace/ui/test/form-contract';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
-import { act, createElement, createRef, useEffect, useMemo, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { act, createElement, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ModalProvider } from '../../context/modal';
 import type { Intent } from '../../engine/book/derive';
 import { useDialog } from '../../hooks/useDialog';
@@ -18,24 +17,8 @@ import type { RefValues } from '../../state';
 import type { SheetsContext } from '../state/factories/context';
 import { workbookContextFactory } from '../state/factories/context';
 import { bookOf } from '../state/factories/old-book';
-
-// The workbook's refs, fresh for each render.
-function workbookRefs(): RefValues {
-    return {
-        globalCache: {
-            scrollLeft: 0,
-            scrollTop: 0,
-            scrollListeners: new Set<() => void>(),
-            linkCardHeld: { current: false },
-        },
-        cellInput: createRef<HTMLDivElement | null>(),
-        fxInput: createRef<HTMLDivElement | null>(),
-        canvas: createRef<HTMLCanvasElement | null>(),
-        cellArea: createRef<HTMLDivElement | null>(),
-        workbookContainer: createRef<HTMLDivElement | null>(),
-        hooks: { current: {} },
-    };
-}
+import type { Store } from './workbook-store';
+import { WorkbookStore, workbookRefs, workbookStore } from './workbook-store';
 
 type Dialogs = ReturnType<typeof useDialog>;
 type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => boolean, derive: (intent: Intent) => void) => void;
@@ -44,17 +27,39 @@ type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => boolean, derive: (inten
 // what the workbook draws under the host from its context. A mount for the contract opens its dialog as it mounts, and
 // its dialog writes through `write`.
 type Harness = {
-    context: SheetsContext;
+    store: Store<SheetsContext>;
     // Every batch a write applied, and every intent it handed the worker, in order.
     applied: Op[][];
     derived: Intent[];
     refs: RefValues;
+    setContext: (recipe: Recipe) => void;
     dialogs?: Dialogs;
-    setContext?: (recipe: Recipe) => void;
     grid?: (context: SheetsContext) => ReactNode;
     opensOnMount?: (dialogs: Dialogs) => void;
     write?: (recipe: Recipe) => void;
 };
+
+type Params = Partial<SheetsContext> & { config?: SheetConfig };
+
+// A workbook over the context `params` describe. A test that describes its cells as old sheets reads them through
+// the book again after it writes them; one built on a book holds no old sheets, and keeps its book.
+function harnessOf(params: Params, extra: Pick<Harness, 'grid' | 'opensOnMount' | 'write'> = {}): Harness {
+    const refs = workbookRefs();
+    const applied: Op[][] = [];
+    const derived: Intent[] = [];
+    const store = workbookStore(workbookContextFactory({ getRefs: () => refs, ...params }), {
+        apply: (ops) => applied.push(ops) > 0,
+        derive: (intent) => {
+            derived.push(intent);
+        },
+    });
+    const setContext = (recipe: Recipe) =>
+        store.setContext((ctx, apply, derive) => {
+            recipe(ctx, apply, derive);
+            if (ctx.sheets.length > 0) ctx.book = bookOf(ctx.sheets);
+        });
+    return { store, applied, derived, refs, setContext, ...extra };
+}
 
 function Opener({ harness }: { harness: Harness }) {
     const { showDialog, showConfirm, showNonModalDialog } = useDialog();
@@ -70,36 +75,11 @@ function Opener({ harness }: { harness: Harness }) {
 }
 
 function Workbook({ harness }: { harness: Harness }) {
-    const [rendered, setRendered] = useState(harness.context);
-    // One function each for the life of the workbook, as the editor's are.
-    const [getContext] = useState(() => () => harness.context);
-    const [setContext] = useState(() => (recipe: Recipe) => {
-        const next = { ...harness.context };
-        recipe(
-            next,
-            (ops) => harness.applied.push(ops) > 0,
-            (intent) => harness.derived.push(intent),
-        );
-        // A test that describes its cells as old sheets reads them through the book again after it writes them. One
-        // built on a book holds no old sheets, and keeps its book.
-        if (next.sheets.length > 0) next.book = bookOf(next.sheets);
-        harness.context = next;
-        setRendered(harness.context);
-    });
-    harness.setContext = setContext;
-    const value = {
-        context: rendered,
-        getContext,
-        setContext: harness.write ?? setContext,
-        aspectLocked: false,
-        refs: harness.refs,
-        handleUndo: () => {},
-        handleRedo: () => {},
-        pasteClipboard: () => {},
-    };
+    const { store } = harness;
+    const rendered = useSyncExternalStore(store.subscribe, store.getContext);
     return createElement(
-        WorkbookContext.Provider,
-        { value },
+        WorkbookStore,
+        { store, setContext: harness.write ?? harness.setContext },
         createElement(
             ModalProvider,
             null,
@@ -112,26 +92,16 @@ function Workbook({ harness }: { harness: Harness }) {
     );
 }
 
-type Params = Partial<SheetsContext> & { config?: SheetConfig };
-
 // The dialog `open` opens, as an element expectFormContract renders afresh for each probe. Every write the dialog makes
 // reaches `write`, the submit the contract counts and holds. `context` reads the workbook of the last render.
 export function sheetDialogForm(open: (dialogs: Dialogs) => void, params: Params = {}) {
     let harness: Harness | undefined;
-    const write = mock((recipe: Recipe) => harness?.setContext?.(recipe));
+    const write = mock((recipe: Recipe) => harness?.setContext(recipe));
     const render = () => {
-        const refs = workbookRefs();
-        harness = {
-            context: workbookContextFactory({ getRefs: () => refs, ...params }),
-            refs,
-            applied: [],
-            derived: [],
-            opensOnMount: open,
-            write,
-        };
+        harness = harnessOf(params, { opensOnMount: open, write });
         return createElement(Workbook, { harness });
     };
-    return { render, write, context: () => harness?.context };
+    return { render, write, context: () => harness?.store.getContext() };
 }
 
 export async function renderSheetDialog(
@@ -139,14 +109,7 @@ export async function renderSheetDialog(
     params: Params = {},
     grid?: (context: SheetsContext) => ReactNode,
 ) {
-    const refs = workbookRefs();
-    const harness: Harness = {
-        context: workbookContextFactory({ getRefs: () => refs, ...params }),
-        refs,
-        applied: [],
-        derived: [],
-        grid,
-    };
+    const harness = harnessOf(params, { grid });
     await renderInDocument(createElement(Workbook, { harness }));
     // Opens a dialog in the slot the way the app does, such as a confirm over the one open.
     const show = (open: (dialogs: Dialogs) => void) =>
@@ -163,12 +126,11 @@ export async function renderSheetDialog(
     const { cellInput } = harness.refs;
     const setContext = (recipe: Recipe) =>
         act(async () => {
-            if (!harness.setContext) throw new Error('the workbook did not render');
             harness.setContext(recipe);
         });
 
     return {
-        context: () => harness.context,
+        context: () => harness.store.getContext(),
         applied: () => harness.applied,
         derived: () => harness.derived,
         // A write to the workbook from outside the dialog, such as a switch to another sheet.

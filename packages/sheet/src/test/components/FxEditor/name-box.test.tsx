@@ -6,30 +6,15 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
-const { act, createElement, createRef } = await import('react');
+const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { WorkbookContext } = await import('../../../context');
+const { WorkbookStore, workbookRefs, workbookStore } = await import('../workbook-store');
 const { NameBox } = await import('../../../components/FxEditor/NameBox');
 const { defaultContext } = await import('../../../state');
 
-const refs = {
-    globalCache: {
-        scrollLeft: 0,
-        scrollTop: 0,
-        scrollListeners: new Set<() => void>(),
-        linkCardHeld: { current: false },
-    },
-    cellInput: createRef<HTMLDivElement | null>(),
-    fxInput: createRef<HTMLDivElement | null>(),
-    canvas: createRef<HTMLCanvasElement | null>(),
-    cellArea: createRef<HTMLDivElement | null>(),
-    workbookContainer: createRef<HTMLDivElement | null>(),
-    hooks: { current: {} },
-};
-
 test('the name box names the selection and leaves the focus with the grid', async () => {
     const context = {
-        ...defaultContext(refs),
+        ...defaultContext(workbookRefs()),
         sheets: [
             {
                 id: 'id_1',
@@ -49,24 +34,7 @@ test('the name box names the selection and leaves the focus with the grid', asyn
     document.body.append(container);
     const root = createRoot(container);
     await act(async () => {
-        root.render(
-            createElement(
-                WorkbookContext.Provider,
-                {
-                    value: {
-                        context,
-                        getContext: () => context,
-                        setContext: () => {},
-                        aspectLocked: false,
-                        refs,
-                        handleUndo: () => {},
-                        handleRedo: () => {},
-                        pasteClipboard: () => {},
-                    },
-                },
-                createElement(NameBox),
-            ),
-        );
+        root.render(createElement(WorkbookStore, { store: workbookStore(context) }, createElement(NameBox)));
     });
 
     expect(container.textContent).toBe('B2');

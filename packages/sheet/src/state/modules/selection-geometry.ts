@@ -6,7 +6,13 @@ import { isNumber } from 'es-toolkit/compat';
 import type { Context } from '../context';
 import type { PickedRange } from '../types';
 
-export function rangeBox(ctx: Context, r1: number, r2: number, c1: number, c2: number) {
+export function rangeBox(
+    ctx: Pick<Context, 'visibledatarow' | 'visibledatacolumn'>,
+    r1: number,
+    r2: number,
+    c1: number,
+    c2: number,
+) {
     const row = ctx.visibledatarow[r2];
     const rowTop = r1 === 0 ? 0 : ctx.visibledatarow[r1 - 1];
     const col = ctx.visibledatacolumn[c2];

@@ -5,7 +5,7 @@
 import { useSuggestions } from '@workspace/ui/hooks/use-suggestions';
 import type React from 'react';
 import { useCallback, useContext } from 'react';
-import { WorkbookContext } from '../context';
+import { useWorkbook, WorkbookContext } from '../context';
 import { insertFormulaFunctionDom } from '../state';
 
 type UseFormulaAutocompleteOptions = {
@@ -25,8 +25,8 @@ export function useFormulaAutocomplete({
     targetRef,
     enabled,
 }: UseFormulaAutocompleteOptions): UseFormulaAutocompleteResult {
-    const { context, setContext } = useContext(WorkbookContext);
-    const candidates = context.functionCandidates;
+    const { setContext } = useContext(WorkbookContext);
+    const candidates = useWorkbook((c) => c.functionCandidates);
     const visible = enabled && candidates.length > 0;
 
     const insertFormula = useCallback(
@@ -47,7 +47,11 @@ export function useFormulaAutocomplete({
         });
     }, [setContext]);
 
-    const suggest = useSuggestions({
+    const {
+        selectedIndex,
+        onItemsChange,
+        handleKeyDown: suggestKeyDown,
+    } = useSuggestions({
         visible,
         onSelect: insertFormula,
         onEscape: closeSuggest,
@@ -58,7 +62,7 @@ export function useFormulaAutocomplete({
             // Enter/Tab commits the highlighted candidate. Read items synchronously from context
             // to avoid the effect-driven count race in useSuggestions.
             if ((e.key === 'Enter' || e.key === 'Tab') && visible) {
-                const candidate = candidates[suggest.selectedIndex];
+                const candidate = candidates[selectedIndex];
                 if (candidate) {
                     insertFormula(candidate.n);
                     e.preventDefault();
@@ -66,15 +70,10 @@ export function useFormulaAutocomplete({
                     return true;
                 }
             }
-            return suggest.handleKeyDown(e);
+            return suggestKeyDown(e);
         },
-        [visible, candidates, suggest.selectedIndex, suggest.handleKeyDown, insertFormula],
+        [visible, candidates, selectedIndex, suggestKeyDown, insertFormula],
     );
 
-    return {
-        selectedIndex: suggest.selectedIndex,
-        onItemsChange: suggest.onItemsChange,
-        insertFormula,
-        handleKeyDown,
-    };
+    return { selectedIndex, onItemsChange, insertFormula, handleKeyDown };
 }
