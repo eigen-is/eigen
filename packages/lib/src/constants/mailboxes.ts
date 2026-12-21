@@ -1,5 +1,6 @@
 // The special mailboxes every Maildir carries: wire name (the DB column, SSE payloads), IMAP special-use
-// flag and UI label, and which of them mail can be reported as spam from. React-free so the API imports it.
+// flag and UI label, and which of them mail can be reported as spam from. Also how any folder's name is spelled on
+// disk and shown, such as `Ärger` as `&AMQ-rger`. React-free so the API imports it.
 
 export const MAILBOX_INBOX = 'INBOX';
 export const MAILBOX_SENT = 'Sent';
@@ -33,7 +34,7 @@ const SPECIAL_MAILBOXES: Record<StandardMailbox, SpecialMailbox> = {
     [MAILBOX_ARCHIVE]: { path: MAILBOX_ARCHIVE, flag: '\\Archive', label: 'Archive' },
 };
 
-// Creation order: the Maildir folders are made and the `.subscriptions` file written in this order.
+// The order a Home makes whichever of them its Maildir lacks.
 export const STANDARD_MAILBOXES: readonly StandardMailbox[] = [
     MAILBOX_INBOX,
     MAILBOX_SENT,
@@ -84,6 +85,33 @@ export function mailboxRouteSegment(mailbox: string): string {
 // of UTF-16BE with `,` for `/`, and `&-` is a literal `&`.
 const MODIFIED_BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,';
 const MODIFIED_UTF7_RUN = /&([A-Za-z0-9+,]*)-/g;
+// A literal `&`, or a run of what is not printable ASCII.
+const ENCODED_RUN = /&|[^\x20-\x7e]+/g;
+
+// A lone non-ASCII letter between ASCII ones encodes to five characters, so a name of this many characters of any
+// kind encodes within the 200 the store allows a folder name segment.
+export const MAILBOX_NAME_MAX_LENGTH = 66;
+
+// A folder's own name as Dovecot stores it, so a folder Eigen makes is the one a mail app shows under that name.
+export function encodeModifiedUtf7(segment: string): string {
+    return segment.replace(ENCODED_RUN, (run) => {
+        if (run === '&') return '&-';
+        let acc = 0;
+        let bits = 0;
+        let encoded = '';
+        for (let i = 0; i < run.length; i++) {
+            acc = (acc << 16) | run.charCodeAt(i);
+            bits += 16;
+            while (bits >= 6) {
+                bits -= 6;
+                encoded += MODIFIED_BASE64[(acc >>> bits) & 0x3f];
+            }
+            acc &= (1 << bits) - 1;
+        }
+        if (bits > 0) encoded += MODIFIED_BASE64[(acc << (6 - bits)) & 0x3f];
+        return `&${encoded}-`;
+    });
+}
 
 function decodeModifiedUtf7(segment: string): string {
     return segment.replace(MODIFIED_UTF7_RUN, (raw, run: string) => {
@@ -118,6 +146,10 @@ export function specialMailboxFromFlags(flags: readonly string[] = []): SpecialM
         if (box) return box;
     }
     return undefined;
+}
+
+export function mailboxHasChildren(flags: readonly string[]): boolean {
+    return flags.includes(MAILBOX_HAS_CHILDREN_FLAG);
 }
 
 // Children are read off the whole enumeration: Eigen nests no mailbox itself, but a Dovecot client may.

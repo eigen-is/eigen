@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import {
     canonicalMailbox,
+    encodeModifiedUtf7,
     isStandardMailbox,
     MAILBOX_ARCHIVE,
     MAILBOX_INBOX,
+    MAILBOX_NAME_MAX_LENGTH,
     MAILBOX_SENT,
     mailboxDisplayName,
+    mailboxHasChildren,
     mailboxListFlags,
     mailboxRouteSegment,
 } from '../../constants/mailboxes';
@@ -88,5 +91,38 @@ describe('mailboxListFlags', () => {
         expect(mailboxListFlags('Clients', all)).toEqual(['\\HasChildren']);
         expect(mailboxListFlags('Clients.Acme', all)).toEqual(['\\HasNoChildren']);
         expect(mailboxListFlags('ClientsOld', all)).toEqual(['\\HasNoChildren']);
+    });
+});
+
+describe('encodeModifiedUtf7', () => {
+    test('a name is written the way Dovecot writes it', () => {
+        expect(encodeModifiedUtf7('Ärger')).toBe('&AMQ-rger');
+        expect(encodeModifiedUtf7('R&D')).toBe('R&-D');
+        expect(encodeModifiedUtf7('&Ä')).toBe('&-&AMQ-');
+        expect(encodeModifiedUtf7('台北')).toBe('&U,BTFw-');
+        expect(encodeModifiedUtf7('plain')).toBe('plain');
+        expect(encodeModifiedUtf7('Q1 plans')).toBe('Q1 plans');
+    });
+
+    test.each(['Ärger', 'R&D', '日本語', 'a😀b', '&&', 'x & y', 'é~*%', '&Ä'])('%p reads back as typed', (name) => {
+        expect(mailboxDisplayName(encodeModifiedUtf7(name))).toBe(name);
+    });
+
+    // The store refuses a segment over 200 characters, and a lone non-ASCII letter between ASCII ones encodes longest.
+    test.each([
+        ['letters', 'Äa'.repeat(MAILBOX_NAME_MAX_LENGTH / 2)],
+        ['letters, starting with ASCII', 'aÄ'.repeat(MAILBOX_NAME_MAX_LENGTH / 2)],
+        ['emoji', 'a😀'.repeat(MAILBOX_NAME_MAX_LENGTH / 3)],
+    ])('a name of the longest length in %s fits the store', (_kind, name) => {
+        expect(name.length).toBe(MAILBOX_NAME_MAX_LENGTH);
+        expect(encodeModifiedUtf7(name).length).toBeLessThanOrEqual(200);
+    });
+});
+
+describe('mailboxHasChildren', () => {
+    test('a folder with a folder nested under it has children', () => {
+        const all = ['Clients', 'Clients.Acme'];
+        expect(mailboxHasChildren(mailboxListFlags('Clients', all))).toBe(true);
+        expect(mailboxHasChildren(mailboxListFlags('Clients.Acme', all))).toBe(false);
     });
 });

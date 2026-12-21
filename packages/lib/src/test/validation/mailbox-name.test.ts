@@ -1,0 +1,18 @@
+// A folder name the server would refuse says why under the field, and one it takes says nothing.
+import { expect, test } from 'bun:test';
+import { FIELD_MESSAGES, mailboxNameProblem } from '../../validation';
+
+test.each<[string, string | false]>([
+    ['Projects', false],
+    ['Ärger', false],
+    ['R&D', false],
+    ['a~b', false],
+    ['', FIELD_MESSAGES.nameMissing],
+    ['a.b', "A folder name can't contain . or /"],
+    ['a/b', "A folder name can't contain . or /"],
+    ['~a', "A folder name can't start with ~"],
+    ['inbox', 'This name is taken by a standard folder'],
+    ['Trash', 'This name is taken by a standard folder'],
+])('%p', (name, problem) => {
+    expect(mailboxNameProblem(name)).toBe(problem);
+});
