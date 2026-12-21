@@ -1,9 +1,9 @@
 // The grid's side of the system clipboard. A copy of cells builds what the clipboard carries, an HTML table of the
 // cells' values and styles and the same cells as TSV, and keeps it here as the pending copy. The Workbook's copy
-// listener takes it and puts it on the clipboard. A menu row has no copy event of its own, so it fires one, for cells
-// and for a selected image or chart alike.
+// listener takes it and puts it on the clipboard, or writes a selected chart there and keeps it for a paste in this
+// workbook. A menu row has no copy event of its own, so it fires one, for cells and for a selected image or chart.
 
-import { cellsToTsv } from '@workspace/lib/clipboard';
+import { cellsToTsv, writeEigenClipboard } from '@workspace/lib/clipboard';
 import { escapeHtml } from '@workspace/lib/html';
 import type { CellBorderSides } from '@workspace/lib/sheets';
 import {
@@ -13,10 +13,12 @@ import {
     sheetDefaultColWidth,
     sheetDefaultRowHeight,
 } from '@workspace/lib/sheets';
-import type { Rect } from '@workspace/lib/sheets/ops';
+import type { ChartRecord, Rect } from '@workspace/lib/sheets/ops';
+import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
 import type { Sheet } from '../../engine/book/handle';
 import { numberText } from '../../engine/format';
 import type { Context } from '../context';
+import type { GlobalCache } from '../types';
 import { styleObjectToCss } from '../utils';
 import { carriedLines } from './carry';
 import { getStyleByCell, scalarText } from './cell';
@@ -51,6 +53,17 @@ export function flushPendingCopy() {
 // the event execCommand fires, so a menu copies and cuts the way ⌘C and ⌘X do.
 export function copyActiveObject(cut: boolean) {
     document.execCommand(cut ? 'cut' : 'copy');
+}
+
+// The clipboard gets the ranges as inline data, and the workbook keeps the chart, so a paste here keeps its ranges.
+export function copyChart(
+    e: ClipboardEvent,
+    cache: GlobalCache,
+    item: EigenClipboardChartItem,
+    chart: Readonly<ChartRecord>,
+): void {
+    writeEigenClipboard(e, { version: 1, items: [item] });
+    cache.copiedChart = { inline: item.parts, chart };
 }
 
 // A copy or a cut of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds

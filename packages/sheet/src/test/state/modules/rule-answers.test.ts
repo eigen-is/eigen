@@ -1,6 +1,6 @@
 // The answers a formula rule's paint reads: held in blocks of one of the rule's ranges, each block asked of the worker
 // once for the values of now. A version that changed values alone shows the last answers until the new ones land; one
-// that may have moved cells shows none of them.
+// that may have moved cells shows none of them. Either takes new rules over the same answers, so their readers render.
 
 import { describe, expect, test } from 'bun:test';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
@@ -161,7 +161,9 @@ describe('a version that changed values alone shows the last answers until the n
         const { ctx, asks, answer } = waiting();
         conditionalStyles(ctx, [SCREEN]);
         answer(asks[0], (r) => r % 2 === 1);
+        const before = ctx.rules;
         settleView(ctx, [['s1', [0, 0, 0, 0]]], false);
+        expect(ctx.rules).not.toBe(before);
         const read = { late: false };
         expect(colored(conditionalStyles(ctx, [SCREEN], read))).toEqual(truth(ctx));
         expect(read.late).toBe(true);
@@ -189,7 +191,9 @@ describe('a version that changed values alone shows the last answers until the n
         const { ctx, asks, answer } = waiting();
         conditionalStyles(ctx, [SCREEN]);
         answer(asks[0], (r) => r % 2 === 1);
+        const before = ctx.rules;
         settleView(ctx, [], false);
+        expect(ctx.rules).toBe(before);
         const read = { late: false };
         conditionalStyles(ctx, [SCREEN], read);
         expect(read.late).toBe(false);
@@ -203,7 +207,9 @@ describe('a version that may have moved cells shows no answer of the last one', 
         conditionalStyles(ctx, [SCREEN]);
         answer(asks[0], () => true);
         conditionalStyles(ctx, [[64, 0, 70, 2]]);
+        const before = ctx.rules;
         settleView(ctx, 'all', true);
+        expect(ctx.rules).not.toBe(before);
         // The ask of the second block was on its way: its answer is for cells that may have moved.
         answer(asks[1], () => true);
         expect(conditionalStyles(ctx, [SCREEN, [64, 0, 70, 2]])).toEqual({});

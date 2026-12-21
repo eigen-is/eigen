@@ -1,11 +1,11 @@
-// The Workbook: the sheet editor's root component and the context every part of the grid reads. It runs the Session
-// a host's document loads into and renders the Context the Session commits; an edit runs as a recipe through
+// The Workbook: the sheet editor's root component. It runs the Session a host's document loads into and provides
+// the grid's parts the way to read and write it; each part subscribes to the fields it shows, so the Workbook renders
+// only for a refusal, a Session handed over in its place and the host's props. An edit runs as a recipe through
 // setContext, and undo and redo are a press the Session takes. A document that could not be loaded shows blank and
 // read-only under a banner. It also owns the clipboard listeners, the imperative API and the menu bar over the grid.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { formatForDisplay, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
-import { isSketchCapped, readChartSpec } from '@workspace/lib/charts';
 import {
     buildImageClipboardItem,
     buildTextClipboardItem,
@@ -15,9 +15,7 @@ import {
     writeEigenClipboard,
 } from '@workspace/lib/clipboard';
 import { useMediaResolver } from '@workspace/lib/drive';
-import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { cellFontSize } from '@workspace/lib/sheets';
-import type { ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type {
     EigenClipboardChartItem,
@@ -31,29 +29,27 @@ import React, {
     useCallback,
     useEffect,
     useImperativeHandle,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
     useSyncExternalStore,
 } from 'react';
-import { WorkbookContext } from '../../context';
+import { WorkbookContext, workbookRefs } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
-import { sheetNames } from '../../engine/book/handle';
-import { resolveRangeChartData, seriesName } from '../../engine/chart-data';
-import type { ChartPanelState, Context, GlobalCache, Hooks, RefValues, Settings } from '../../state';
+import type { Context, Hooks, RefValues, Settings } from '../../state';
 import {
+    activeFloating,
     COPY_ACTION_TABLE_MARKER,
-    cancelNormalSelected,
-    createFilterOptions,
     defaultContext,
     handleGlobalKeyDown,
     SHEET_HOTKEYS,
     sheetChartClipboardItem,
 } from '../../state';
-import { consumePendingCopy } from '../../state/modules/clipboard';
+import { consumePendingCopy, copyChart } from '../../state/modules/clipboard';
 import type { Recipe } from '../../state/session';
-import { mayEdit, Session } from '../../state/session';
+import { Session } from '../../state/session';
 import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
 import { pasteCells } from '../../state/writers/paste/paste';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
@@ -63,6 +59,7 @@ import { Sheet } from '../Sheet';
 import { SheetTab } from '../SheetTab';
 import { generateAPIs } from './api';
 import { ComputingChip } from './computing-chip';
+import { HostReports } from './host-reports';
 
 // A hotkey in words, such as Shift+Cmd+Z, for the shortcut list a screen reader reads out.
 const spokenKeys = (hotkey: HotkeyChord) => formatForDisplay(hotkey, { useSymbols: false });
@@ -110,17 +107,6 @@ function buildCellRangeClipboardItem(ctx: Context, text: string): EigenClipboard
     });
 }
 
-// The image or chart the person selected on the current sheet, for the app's panels and the copy. A record keeps its
-// reference while it is unchanged.
-function activeFloating(ctx: Context): { image?: Readonly<ImageRecord>; chart?: Readonly<ChartRecord> } {
-    const { activeObject } = ctx;
-    const sheet = ctx.book.sheet(ctx.currentSheetId);
-    return {
-        image: activeObject?.kind === 'image' ? sheet?.records('image').get(activeObject.id) : undefined,
-        chart: activeObject?.kind === 'chart' ? sheet?.records('chart').get(activeObject.id) : undefined,
-    };
-}
-
 // A cut of the selected image or chart, once the copy listener has written it to the clipboard.
 const cutActiveObject: Recipe = (ctx, apply) => {
     if (ctx.activeObject) deleteFloatingObject(ctx, apply, ctx.activeObject);
@@ -141,102 +127,30 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         },
         ref,
     ) => {
-        const hooksRef = useRef<Hooks>({});
-        hooksRef.current = hooks ?? {};
+        const hooksRef = useRef<Hooks>(hooks ?? {});
+        // Before any effect, so a report a child's effect makes reaches the hooks of this render.
+        useLayoutEffect(() => {
+            hooksRef.current = hooks ?? {};
+        }, [hooks]);
+        const [refs] = useState((): RefValues => ({ ...workbookRefs(), hooks: hooksRef }));
+        const { workbookContainer } = refs;
         const { resolveMediaPath } = useMediaResolver();
-        const globalCache = useRef<GlobalCache>({
-            scrollLeft: 0,
-            scrollTop: 0,
-            scrollListeners: new Set(),
-            linkCardHeld: { current: false },
-        });
-        const cellInput = useRef<HTMLDivElement>(null);
-        const fxInput = useRef<HTMLDivElement>(null);
-        const canvas = useRef<HTMLCanvasElement>(null);
-        const cellArea = useRef<HTMLDivElement>(null);
-        const workbookContainer = useRef<HTMLDivElement>(null);
         const menuBar = useRef<HTMLDivElement>(null);
         const slot = useRef<HTMLDivElement>(null);
 
-        const refs: RefValues = useMemo(
-            () => ({
-                globalCache: globalCache.current,
-                cellInput,
-                fxInput,
-                canvas,
-                cellArea,
-                workbookContainer,
-                hooks: hooksRef,
-            }),
-            [],
-        );
-
         // The document loads in the worker the grid's mount starts, and loads again in the new Session, and new
         // worker, that a Session hands over in its place.
-        const [session, setSession] = useState(() => Session.load({ ...defaultContext(refs), commentCards }, stored));
+        const [session, setSession] = useState(() =>
+            Session.load({ ...defaultContext(refs), commentCards, aspectLocked }, stored),
+        );
         useEffect(() => session.run(setSession), [session]);
-        // The workbook as it was last rendered. `getContext` holds every change so far: a change lands there at its
-        // call and React renders it a moment later, so a read outside render sees a change made just before.
-        const context = useSyncExternalStore(session.subscribe, session.context);
+        const { subscribe } = session;
+        const refusal = useSyncExternalStore(subscribe, () => session.context().refusal);
         const getContext = session.context;
 
         const setContext = session.step;
         const handleUndo = useCallback(() => session.undo(false), [session]);
         const handleRedo = useCallback(() => session.undo(true), [session]);
-
-        // A changed right or card color takes a new context, so the grid's controls and the corner mark follow. A right
-        // taken mid-edit closes the edit, which could never be written.
-        const editable = mayEdit(context, allowEdit);
-        useEffect(() => {
-            setContext((ctx) => {
-                ctx.commentCards = commentCards;
-                if (ctx.allowEdit === editable) return;
-                ctx.allowEdit = editable;
-                if (!editable) cancelNormalSelected(ctx);
-                createFilterOptions(ctx);
-            });
-        }, [editable, commentCards, setContext]);
-
-        useEffect(() => {
-            if (context.selections != null) {
-                hooksRef.current.afterSelectionChange?.(context.currentSheetId, context.selections[0]);
-            }
-        }, [context.currentSheetId, context.selections]);
-
-        // Tells the app which image or chart is selected, for its properties panel. The item is memoized on the record,
-        // so the app's setState bails out when nothing moved.
-        const { image: imageRecord, chart: chartRecord } = activeFloating(context);
-        const activeId = context.activeObject?.id;
-        const activeItem = useMemo((): FloatingRecordItem | null => {
-            if (activeId === undefined) return null;
-            if (imageRecord) return { kind: 'image', id: activeId, object: imageRecord };
-            if (chartRecord) return { kind: 'chart', id: activeId, object: chartRecord };
-            return null;
-        }, [activeId, imageRecord, chartRecord]);
-        useEffect(() => {
-            hooksRef.current.onActiveObjectChange?.(activeItem);
-        }, [activeItem]);
-
-        // Rebuilt on every sheet change while a chart is selected: a renamed sheet renames its data range,
-        // and an edited cell its slices. Memoized, so the app's setState bails out when nothing changed.
-        const chartPanel = useMemo((): ChartPanelState | null => {
-            if (activeId === undefined || !chartRecord) return null;
-            const { spec } = readChartSpec(chartRecord);
-            const data = spec?.data;
-            const resolved = data?.source === 'range' ? resolveRangeChartData(data, context.book) : data;
-            return {
-                id: activeId,
-                chart: chartRecord,
-                sheetId: context.currentSheetId,
-                sheets: sheetNames(context.book),
-                categories: typeof resolved === 'object' ? resolved.categories : [],
-                seriesNames: data?.source === 'range' ? data.series.map((s) => seriesName(s.name, context.book)) : [],
-                sketchCapped: spec !== null && typeof resolved === 'object' && isSketchCapped(spec, resolved),
-            };
-        }, [activeId, chartRecord, context.currentSheetId, context.book]);
-        useEffect(() => {
-            hooksRef.current.onChartPanelChange?.(chartPanel);
-        }, [chartPanel]);
 
         // One paste of what the clipboard holds, from a paste event or from a menu row that read the clipboard. A
         // read-only grid pastes nothing, so no hook uploads an image that can't land.
@@ -290,7 +204,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     if (imageItems.length > 0 || charts.length > 0 || texts.length > 0) {
                         if (imageItems.length > 0) onPasteEigenImages?.(imageItems);
                         // This workbook's own copy keeps the ranges it was copied with.
-                        const copied = globalCache.current.copiedChart;
+                        const copied = refs.globalCache.copiedChart;
                         if (charts.length > 0) setContext((ctx, apply) => pasteCharts(ctx, apply, charts, copied));
                         if (texts.length > 0) {
                             const text = new DataTransfer();
@@ -303,26 +217,21 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
                 toCells(clipboardData);
             },
-            [getContext, setContext],
+            [getContext, setContext, refs],
         );
 
         const providerValue = useMemo(
             () => ({
-                context,
+                subscribe,
                 getContext,
                 setContext,
-                aspectLocked,
                 handleUndo,
                 handleRedo,
                 pasteClipboard,
                 refs,
             }),
-            [context, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
+            [subscribe, getContext, handleUndo, handleRedo, pasteClipboard, refs, setContext],
         );
-
-        useEffect(() => {
-            if (context.refusal === undefined) onChange?.(context.book, context.currentSheetId);
-        }, [context.book, context.currentSheetId, context.refusal, onChange]);
 
         const onKeyDown = useCallback(
             (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -335,12 +244,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 // its menus would open the cell editor too.
                 if (menuBar.current?.contains(e.target)) return;
                 setContext((draftCtx, apply) => {
-                    const input = cellInput.current;
+                    const input = refs.cellInput.current;
                     if (!input) return;
                     handleGlobalKeyDown(draftCtx, apply, input, nativeEvent, allowEdit);
                 });
             },
-            [setContext, allowEdit],
+            [setContext, allowEdit, refs],
         );
 
         // Undo and redo are caught on the page before any handler, so they reach the Session from the grid and from a
@@ -351,17 +260,18 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 const again = [redo, redoAlt].some((keys) => matchesKeyboardEvent(e, keys));
                 if (!again && !matchesKeyboardEvent(e, undo)) return;
                 const { activeElement } = document;
-                const onGrid = activeElement === cellInput.current && getContext().editingCellPosition.length === 0;
+                const onGrid =
+                    activeElement === refs.cellInput.current && getContext().editingCellPosition.length === 0;
                 const inWorkbook =
                     !isTypingTarget() &&
-                    (activeElement === document.body || !!workbookContainer.current?.contains(activeElement));
+                    (activeElement === document.body || !!refs.workbookContainer.current?.contains(activeElement));
                 if (!onGrid && !inWorkbook) return;
                 e.preventDefault();
                 e.stopPropagation();
                 if (again) handleRedo();
                 else handleUndo();
             },
-            [getContext, handleUndo, handleRedo],
+            [getContext, handleUndo, handleRedo, refs],
         );
 
         useEffect(() => {
@@ -380,7 +290,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     !!selection &&
                     !selection.isCollapsed &&
                     inSlot(selection.anchorNode) &&
-                    !workbookContainer.current?.contains(activeElement);
+                    !refs.workbookContainer.current?.contains(activeElement);
                 if (inSlot(activeElement) || selectedInSlot) return;
                 // A text field beside a selected chart or image (the chart panel's title, the image panel's
                 // width) copies its own text.
@@ -393,8 +303,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     const item = sheetChartClipboardItem(ctx, chart);
                     if (!item) return;
                     e.preventDefault();
-                    writeEigenClipboard(e, { version: 1, items: [item] });
-                    globalCache.current.copiedChart = { inline: item.parts, chart };
+                    copyChart(e, refs.globalCache, item, chart);
                     if (e.type === 'cut') setContext(cutActiveObject);
                     return;
                 }
@@ -431,7 +340,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 };
                 writeEigenClipboard(e, eigenData, pending.plainText, pending.html);
             },
-            [getContext, resolveMediaPath, setContext],
+            [getContext, resolveMediaPath, setContext, refs],
         );
 
         const onPaste = useCallback(
@@ -442,10 +351,10 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 const { activeElement } = document;
                 const { editingCellPosition, pickingRange } = getContext();
                 if (
-                    (cellInput.current === activeElement ||
+                    (refs.cellInput.current === activeElement ||
                         activeElement?.className === 'sheet-overlay' ||
                         (activeElement?.matches('[data-floating-id]') &&
-                            workbookContainer.current?.contains(activeElement))) &&
+                            refs.workbookContainer.current?.contains(activeElement))) &&
                     e.clipboardData &&
                     editingCellPosition.length === 0 &&
                     !pickingRange
@@ -454,7 +363,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     pasteClipboard(e.clipboardData);
                 }
             },
-            [getContext, pasteClipboard],
+            [getContext, pasteClipboard, refs],
         );
 
         useEffect(() => {
@@ -511,11 +420,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                                 <li>Move left: Shift, Tab.</li>
                             </ul>
                         </section>
-                        {context.refusal !== undefined && (
+                        {refusal !== undefined && (
                             <div className="flex shrink-0 items-center justify-center gap-2 border-b bg-destructive/10 app-gutter-x py-1.5 text-xs text-destructive">
                                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                                 <span>
-                                    {REFUSAL_NOTICE[context.refusal]} It is shown blank and read-only, so nothing gets
+                                    {REFUSAL_NOTICE[refusal]} It is shown blank and read-only, so nothing gets
                                     overwritten.
                                 </span>
                             </div>
@@ -535,6 +444,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         <FilterMenu />
                     </div>
                 </ModalProvider>
+                <HostReports
+                    onChange={onChange}
+                    allowEdit={allowEdit}
+                    commentCards={commentCards}
+                    aspectLocked={aspectLocked}
+                />
             </WorkbookContext.Provider>
         );
     },

@@ -1,11 +1,19 @@
 // The boxes around the open cell read the book: the name box names a selected merge by its top-left cell alone and a
-// wider range by its range, both editors load the font of the cell's look as text is typed, the toolbar's caret style
-// starts from that look, and the screen reader hears the focus cell as the book shows it.
+// wider range by its range, both editors load the font of the cell's look as text is typed, the cell editor takes a
+// formula rule's color once its answer lands, the toolbar's caret style starts from that look, and the screen reader
+// hears the focus cell as the book shows it.
 
-import { beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { workers } from '../../workers';
 
 installHappyDom();
+
+afterEach(() => {
+    workers.keep(false);
+    workers.deliver();
+});
 
 const loads: [string, string | undefined][] = [];
 beforeEach(() => {
@@ -17,6 +25,8 @@ beforeEach(() => {
                 loads.push([font, text]);
                 return [];
             },
+            // A mounted grid watches the faces on the page, of which there are none.
+            [Symbol.iterator]: () => [].values(),
         },
     });
 });
@@ -29,6 +39,7 @@ const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { SheetOverlay } = await import('../../../components/SheetOverlay');
 const { useEditorSelectionStyle } = await import('../../../hooks/useEditorSelectionStyle');
 const { getFontSet } = await import('../../../state');
+const { mountWorkbook } = await import('../mounted-workbook');
 const { workbookOf } = await import('../../book');
 const { bookParams } = await import('./book-params');
 type SheetSpec = import('../../book').SheetSpec;
@@ -102,6 +113,42 @@ test("typing into the fx box loads the font of the cell's look", async () => {
     await render({ looks: [['A1', SERIF]] }, A1, createElement(FxEditor), true);
     type('sheet-functionbox-cell', '你好');
     expect(loads).toContainEqual([getFontSet(SERIF), '你好']);
+});
+
+// The editor opens while the worker's posts are kept back, so the rule's answer lands only once they are delivered.
+test("the open cell editor takes a formula rule's color once its answer lands", async () => {
+    const grid = await mountWorkbook(
+        [
+            {
+                cells: { A1: 1 },
+                records: {
+                    conditionalFormat: {
+                        r: {
+                            type: 'default',
+                            order: 'a0',
+                            look: { fc: '#ff0000' },
+                            conditionName: 'formula',
+                            conditionValue: ['=RC>0'],
+                            ranges: [[0, 0, 0, 0]],
+                        },
+                    },
+                },
+            },
+        ],
+        () => null,
+    );
+    await waitUntil(() => !grid.context().loading && !grid.context().computing, 'the book settled');
+    workers.keep(true);
+    await act(async () => {
+        grid.find('.sheet-overlay').dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+    });
+    const color = () => grid.find('.sheet-input-box-inner').style.color;
+    expect(color()).toBe('');
+    await act(async () => {
+        workers.keep(false);
+        workers.deliver();
+    });
+    await waitUntil(() => color() === '#ff0000', "the rule's color");
 });
 
 let caret: RunStyle | null = null;

@@ -10,8 +10,8 @@ import { FormShell } from '@workspace/ui/components/form-shell';
 import { InputGroupButton } from '@workspace/ui/components/input-group';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Grid3x3 } from 'lucide-react';
-import { useContext, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useState } from 'react';
+import { useWorkbook } from '../../context';
 import { usePickingRange } from '../../hooks/usePickingRange';
 import { badRangeError, typedRef } from '../../state';
 
@@ -22,13 +22,14 @@ type CellRangeDialogProps = {
 };
 
 export function CellRangeDialog({ value, onConfirm, onCancel }: CellRangeDialogProps) {
-    const { context } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const [rangeText, setRangeText] = useState(value);
     // Without a sheet of its own, as a link is followed from any sheet, so its text always names the sheet.
     usePickingRange({ picking: true, several: false, onPick: setRangeText });
 
     // Only a typed range can be malformed, never one picked on the grid.
-    const error = badRangeError(rangeText, typedRef(context.book, rangeText, context.currentSheetId) !== undefined);
+    const error = badRangeError(rangeText, typedRef(book, rangeText, currentSheetId) !== undefined);
 
     return (
         <>

@@ -2,12 +2,12 @@
 // order. drawFrame paints a frame whole, as after an edit or a resize. After a scroll alone, scrollFrame moves the
 // pixels of each pane that scrolled and repaints what came into view, plus a thin band at the pane's ends. Every
 // painter places the sheet by a plain offset, and each pane of cells is clipped to its own rect, so both give the same
-// picture.
+// picture but for a level or two of shading where two strokes meet.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { Canvas } from '../canvas';
-import type { Context } from '../context';
 import type { Freeze } from '../types';
+import type { Painted } from './types';
 
 export type ScrollPos = { scrollLeft: number; scrollTop: number };
 
@@ -40,7 +40,7 @@ const EDGE = 4;
 const MARGIN = 8;
 const HEADER_MARGIN = 32;
 
-export function drawFrame(canvas: HTMLCanvasElement, ctx: Context, scroll: ScrollPos, freeze: Freeze | undefined) {
+export function drawFrame(canvas: HTMLCanvasElement, ctx: Painted, scroll: ScrollPos, freeze: Freeze | undefined) {
     const renderCtx = canvas.getContext('2d');
     if (!renderCtx) return;
     const painter = new Canvas(canvas, ctx);
@@ -55,7 +55,7 @@ export function drawFrame(canvas: HTMLCanvasElement, ctx: Context, scroll: Scrol
 // the frame must be drawn whole instead.
 export function scrollFrame(
     canvas: HTMLCanvasElement,
-    ctx: Context,
+    ctx: Painted,
     freeze: Freeze | undefined,
     from: ScrollPos,
     to: ScrollPos,
@@ -77,7 +77,7 @@ export function scrollFrame(
 // The copies and repaints of a scroll on a canvas of `width` by `height` device pixels, or undefined when the frame
 // must be drawn whole: the scroll moved by part of a device pixel, or by more than half the canvas.
 export function planScroll(
-    ctx: Context,
+    ctx: Painted,
     freeze: Freeze | undefined,
     from: ScrollPos,
     to: ScrollPos,
@@ -114,7 +114,7 @@ export function planScroll(
 }
 
 // The frame's painter calls in paint order: the panes of cells, main first, then the column and row headers.
-function frameLayers(ctx: Context, scroll: ScrollPos, freeze: Freeze | undefined): Layer[] {
+function frameLayers(ctx: Painted, scroll: ScrollPos, freeze: Freeze | undefined): Layer[] {
     const rows = freeze?.rows;
     const cols = freeze?.columns;
     const [width, height] = ctx.tableContentSize;
@@ -187,7 +187,7 @@ function frozenSize(freeze: Freeze | undefined) {
 }
 
 // Paints the part of a layer that falls in `part`, a box inside the layer's own, in CSS pixels.
-function paintLayer(painter: Canvas, renderCtx: CanvasRenderingContext2D, ctx: Context, layer: Layer, part: Box) {
+function paintLayer(painter: Canvas, renderCtx: CanvasRenderingContext2D, ctx: Painted, layer: Layer, part: Box) {
     const { box, paint } = layer;
     const left = layer.left + part.x0 - box.x0;
     const top = layer.top + part.y0 - box.y0;
@@ -252,7 +252,7 @@ function copyBox(
 function repaint(
     painter: Canvas,
     renderCtx: CanvasRenderingContext2D,
-    ctx: Context,
+    ctx: Painted,
     freeze: Freeze | undefined,
     layers: Layer[],
     box: Box,

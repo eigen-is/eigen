@@ -15,8 +15,8 @@ import { listRule, sourceRule } from '../../state/factories/validations';
 
 installHappyDom();
 
-const { act, createElement, useContext, useState } = await import('react');
-const { WorkbookContext } = await import('../../../context');
+const { act, createElement, useState } = await import('react');
+const { useWorkbook } = await import('../../../context');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel, Workbook } = await import('../../../components');
 const { changeSheet } = await import('../../../state');
@@ -45,7 +45,7 @@ const sheetsWith = (validation: Record<string, ValidationRecord>, cells: SheetSp
 // The app around the panel, which opens it on a loaded workbook.
 function Host() {
     const [open, setOpen] = useState(true);
-    if (useContext(WorkbookContext).context.loading || !open) return null;
+    if (useWorkbook((c) => c.loading) || !open) return null;
     return createElement(RulesPanel, {
         kind: 'validation',
         hidden: false,

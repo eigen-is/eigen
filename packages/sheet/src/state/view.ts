@@ -1,8 +1,8 @@
 // What the grid's view owes to the book: which sheet is on screen, and that sheet's geometry, laid out from the lines
-// the book holds and grown past them as the selection or the scroll goes on. settleView runs for every version of the
-// book, whoever made it, with what it changed, such as a load's everything or a recalc's cells: the rule counts, rule
-// answers and chart drawings that read a change are dropped, and a version that changed more than values lays the view
-// out anew.
+// the book holds and grown past them as the selection or the scroll goes on. A scroll tick moves the scroll bus, which
+// the headers and the canvas follow outside React. settleView runs for every version of the book, whoever made it,
+// with what it changed, such as a load's everything or a recalc's cells: the rule counts, rule answers and chart
+// drawings that read a change are dropped, and a version that changed more than values lays the view out anew.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
@@ -15,6 +15,7 @@ import { forgetChartDrawings } from './modules/chart';
 import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
 import { normalizeSelection } from './modules/selection';
+import type { GlobalCache } from './types';
 
 // The cells a version changed, as rectangles by sheet id: their content, their look or their value. A writer whose
 // version moves cells (lines, a sheet-list change, a sort, a cut-paste move) passes 'all'; a filter does not.
@@ -80,6 +81,18 @@ export function reachView(ctx: Context, row = 0, column = 0): void {
     const scrolledIn =
         scrollTop + ctx.cellmainHeight <= (rows.at(-1) ?? 0) && scrollLeft + ctx.cellmainWidth <= (columns.at(-1) ?? 0);
     if (!inside || !scrolledIn) layOut(ctx, row, column);
+}
+
+// The offsets go on the scroll bus, outside the Context, so no reader renders for a tick. True when the tick reached
+// the end of the axis it moved on, so the view grows past it.
+export function followScroll(cache: GlobalCache, area: HTMLElement): boolean {
+    const grows =
+        (area.scrollTop > cache.scrollTop && area.scrollTop + area.clientHeight >= area.scrollHeight - 1) ||
+        (area.scrollLeft > cache.scrollLeft && area.scrollLeft + area.clientWidth >= area.scrollWidth - 1);
+    cache.scrollLeft = area.scrollLeft;
+    cache.scrollTop = area.scrollTop;
+    for (const follow of cache.scrollListeners) follow();
+    return grows;
 }
 
 // The current sheet's geometry, gridlines, selection and filter boxes. Excel's grid has no end, so the view's grows

@@ -4,7 +4,7 @@
 // position into a row or a column, and cellRectAt gives a cell's rectangle, a merge's included.
 
 import { sortedIndex } from 'es-toolkit/compat';
-import type { Context } from '../context';
+import type { Context, GridView } from '../context';
 import type { CellRect } from '../types';
 import { mergeBorder } from './cell';
 import type { OverlayRegionSpec } from './freeze';
@@ -69,7 +69,7 @@ export function colLocation(x: number, visibleCol: number[]): LineSpan {
     return colLocationByIndex(index >= visibleCol.length && x > 0 ? visibleCol.length - 1 : index, visibleCol);
 }
 
-export function cellRectAt(ctx: Context, r: number, c: number): CellRect {
+export function cellRectAt(ctx: GridView, r: number, c: number): CellRect {
     const rect = {
         top: r === 0 ? 0 : ctx.visibledatarow[r - 1],
         bottom: ctx.visibledatarow[r],

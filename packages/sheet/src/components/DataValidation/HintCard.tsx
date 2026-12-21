@@ -5,24 +5,22 @@
 
 import { Popover, PopoverContent } from '@workspace/ui/components/popover';
 import { cn } from '@workspace/ui/lib/utils';
-import { useContext, useMemo } from 'react';
-import { WorkbookContext } from '../../context';
+import { useContext } from 'react';
+import { useGrid, useWorkbook, WorkbookContext } from '../../context';
 import { getValidationHint } from '../../state';
 import { CellAnchor } from '../SheetOverlay/cell-anchor';
 
 export function ValidationHintCard() {
-    const { context, refs } = useContext(WorkbookContext);
+    const { refs } = useContext(WorkbookContext);
+    const listOpen = useWorkbook((c) => c.validationListOpen);
+    const selections = useWorkbook((c) => c.selections);
+    const grid = useGrid();
 
-    const hint = useMemo(() => {
-        // The open list hangs over the same corner the card does.
-        if (context.validationListOpen) return undefined;
-        const last = context.selections?.at(-1);
-        const row = last?.row_focus;
-        const column = last?.column_focus;
-        if (row == null || column == null) return undefined;
-        return getValidationHint(context, row, column);
-    }, [context]);
-
+    const focus = selections?.at(-1);
+    const row = focus?.row_focus;
+    const column = focus?.column_focus;
+    // The open list hangs over the same corner the card does.
+    const hint = listOpen || row == null || column == null ? undefined : getValidationHint(grid, row, column);
     if (!hint) return null;
 
     return (

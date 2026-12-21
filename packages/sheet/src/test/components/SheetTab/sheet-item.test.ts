@@ -86,12 +86,18 @@ test('Hide hides the sheet while another one is shown', async () => {
     expect(dialog.context().warning).toBeUndefined();
 });
 
-test('Hide on the last shown sheet warns and keeps the sheet', async () => {
+test.each([
+    ['Hide', 'A workbook always shows at least one sheet. To hide this sheet, add a sheet or show a hidden one first.'],
+    [
+        'Delete',
+        'A workbook always shows at least one sheet. To delete this sheet, add a sheet or show a hidden one first.',
+    ],
+])('%s on the last shown sheet warns and keeps the sheet', async (row, warning) => {
     const dialog = await renderTabs([sheet('a', 'Only')]);
-    await pick('Hide');
+    await pick(row);
     expect(dialog.applied()).toEqual([]);
-    expect(dialog.context().warning).toContain('To hide this sheet');
-    expect(dialog.context().warning).not.toContain('delete');
+    expect(dialog.dialogs().length).toBe(0);
+    expect(dialog.context().warning).toBe(warning);
 });
 
 // Double-clicks the first tab's name, types `text` into it and leaves it with `leave`.

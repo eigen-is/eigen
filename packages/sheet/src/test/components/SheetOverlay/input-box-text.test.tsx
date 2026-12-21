@@ -9,30 +9,13 @@ import { reader, workbookOf } from '../../book';
 
 installHappyDom();
 
-const { act, createElement, createRef } = await import('react');
+const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { WorkbookContext } = await import('../../../context');
-
-import type { Recipe } from '../../../state/session';
-
+const { WorkbookStore, workbookStore } = await import('../workbook-store');
+const { workbookRefs } = await import('../../../context');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { defaultContext, committedRuns, RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
-
-const refs = {
-    globalCache: {
-        scrollLeft: 0,
-        scrollTop: 0,
-        scrollListeners: new Set<() => void>(),
-        linkCardHeld: { current: false },
-    },
-    cellInput: createRef<HTMLDivElement | null>(),
-    fxInput: createRef<HTMLDivElement | null>(),
-    canvas: createRef<HTMLCanvasElement | null>(),
-    cellArea: createRef<HTMLDivElement | null>(),
-    workbookContainer: createRef<HTMLDivElement | null>(),
-    hooks: { current: {} },
-};
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -42,8 +25,8 @@ afterEach(async () => {
 
 // An InputBox editing A1 of an empty sheet, its recipes applied the way the Workbook applies them.
 async function openEditor(text: string) {
-    let context: Context = {
-        ...defaultContext(refs),
+    const context: Context = {
+        ...defaultContext(workbookRefs()),
         book: reader(workbookOf({ id: 'id_1' })),
         currentSheetId: 'id_1',
         allowEdit: true,
@@ -55,35 +38,8 @@ async function openEditor(text: string) {
     document.body.append(container);
     const root = createRoot(container);
     const applied: Op[][] = [];
-    const render = () =>
-        root.render(
-            createElement(
-                WorkbookContext.Provider,
-                {
-                    value: {
-                        context,
-                        getContext: () => context,
-                        setContext: (recipe: Recipe) => {
-                            const next = { ...context };
-                            recipe(
-                                next,
-                                (ops) => applied.push(ops) > 0,
-                                () => {},
-                            );
-                            context = next;
-                            render();
-                        },
-                        aspectLocked: false,
-                        refs,
-                        handleUndo: () => {},
-                        handleRedo: () => {},
-                        pasteClipboard: () => {},
-                    },
-                },
-                createElement(InputBox),
-            ),
-        );
-    await act(async () => render());
+    const store = workbookStore(context, { apply: (ops) => applied.push(ops) > 0 });
+    await act(async () => root.render(createElement(WorkbookStore, { store }, createElement(InputBox))));
     cleanup = async () => {
         await act(async () => root.unmount());
         container.remove();
@@ -93,10 +49,7 @@ async function openEditor(text: string) {
     input.innerHTML = text;
     const update = (recipe: (ctx: Context) => void) =>
         act(() => {
-            const next = { ...context };
-            recipe(next);
-            context = next;
-            render();
+            store.setContext(recipe);
         });
     return { input, update, applied };
 }

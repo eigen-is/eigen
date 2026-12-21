@@ -224,10 +224,10 @@ test('the filter by color says the colors are still being worked out, and offers
     await act(async () => byColor?.click());
     expect(document.body.textContent).toContain(SLOW_RULE_FILTER);
     expect(document.body.textContent).not.toContain('Filter by cell color');
-    // The answers land a task later, and the editor cuts a version for them.
+    // The answers land a task later, and the Session's version for them carries new rules.
     await act(() => new Promise((resolve) => setTimeout(resolve)));
     await setContext((ctx) => {
-        ctx.answered += 1;
+        ctx.rules = ctx.rules.next();
     });
     expect(document.body.textContent).not.toContain(SLOW_RULE_FILTER);
     expect(document.body.textContent).toContain('Filter by cell color');

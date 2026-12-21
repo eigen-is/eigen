@@ -1,19 +1,27 @@
-// The grid's cell selection: normalizing a range around its merges into the pixel boxes the overlay draws, the
-// selection of one cell or merge, the selected ranges as rectangles, select all, the headers a selection lights and
-// the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing, and the
-// overlay places a peer's ring by it.
+// The grid's cell selection: the active cell, normalizing a range around its merges into the pixel boxes the overlay
+// draws, the selection of one cell or merge, the selected ranges as rectangles, select all, the headers a selection
+// lights and the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing,
+// and the overlay places a peer's ring by it.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
-import type { Context } from '../context';
+import type { Context, GridView } from '../context';
 import type { Selection } from '../types';
 import { mergeBorder } from './cell';
 
+// The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
+// without a selection.
+export function activeCell(selections: readonly Selection[] | undefined): { row: number; column: number } | null {
+    const last = selections?.at(-1);
+    if (!last) return null;
+    return { row: last.row_focus ?? last.row[0], column: last.column_focus ?? last.column[0] };
+}
+
 // The selections with their lines whole and their pixel boxes as the view lays them out now. One that changes is a
 // new object, as the version before still reads it, and a list in which none changed is the list given.
-export function normalizeSelection<T extends readonly Selection[] | undefined>(ctx: Context, selection: T): T;
-export function normalizeSelection(ctx: Context, selection: readonly Selection[] | undefined) {
+export function normalizeSelection<T extends readonly Selection[] | undefined>(ctx: GridView, selection: T): T;
+export function normalizeSelection(ctx: GridView, selection: readonly Selection[] | undefined) {
     if (!selection) return selection;
     const normalized = selection.map((held): Selection => {
         const r1 = held.row[0];
@@ -62,7 +70,7 @@ export function normalizeSelection(ctx: Context, selection: readonly Selection[]
 
 // The selection a press on one cell makes: the cell, or the whole merge it lies in with the merge's first cell the
 // focus, laid out as the view is now. A peer's ring is placed by it too, so it sits where your own selection would.
-export function cellSelection(ctx: Context, r: number, c: number): Selection {
+export function cellSelection(ctx: GridView, r: number, c: number): Selection {
     const [top, left, bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(r, c) ?? [r, c, r, c];
     const [selection] = normalizeSelection(ctx, [
         { row: [top, bottom], column: [left, right], row_focus: top, column_focus: left },
@@ -84,7 +92,7 @@ export function reshaped(held: Selection, row: number[], column: number[]): Sele
 }
 
 // The selected ranges, a whole row or column to the grid's end, as Excel formats one.
-export function selectedRanges(ctx: Context): Rect[] {
+export function selectedRanges(ctx: Pick<Context, 'selections'>): Rect[] {
     return (ctx.selections ?? []).map(({ row, column, row_select, column_select }) => [
         row[0],
         column[0],
@@ -147,7 +155,7 @@ export function selectIsOverlap(ctx: Context) {
 
 // The status bar's figures over the shown cells of the selection: every value counts, and a number that is not a date
 // sums.
-export function calcSelectionInfo(ctx: Context) {
+export function calcSelectionInfo(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     let numberC = 0;
     let count = 0;

@@ -30,10 +30,11 @@ import {
 } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import {
+    activeCell,
     flushPendingCopy,
     handleContextMenu,
     handleCopy,
@@ -104,8 +105,8 @@ export function useSheetContextMenu(area: SheetMenuArea) {
 // The menus of the four areas, each in the shared section order. A read-only grid opens the same menus with only the
 // sections that write nothing: the clipboard, and the comment rows that open a card.
 function GridMenu({ clipboard, collaborate, ...writing }: MenuSectionsProps) {
-    const { context } = useContext(WorkbookContext);
-    return <MenuSections clipboard={clipboard} collaborate={collaborate} {...(context.allowEdit ? writing : {})} />;
+    const allowEdit = useWorkbook((c) => c.allowEdit);
+    return <MenuSections clipboard={clipboard} collaborate={collaborate} {...(allowEdit ? writing : {})} />;
 }
 
 function CellMenu() {
@@ -203,8 +204,8 @@ type RowColType = 'row' | 'column';
 
 // The shared Cut, Copy, Paste rows on the grid's own clipboard handlers. A read-only grid keeps only Copy.
 function ClipboardItems() {
-    const { context, setContext, pasteClipboard } = useContext(WorkbookContext);
-    const { allowEdit } = context;
+    const { setContext, pasteClipboard } = useContext(WorkbookContext);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
     return (
         <ClipboardMenuItems
             onCut={
@@ -328,10 +329,10 @@ function LinkItem() {
 
 function ImageItem() {
     const { refs } = useContext(WorkbookContext);
-    const { onInsertImage } = refs.hooks.current;
-    if (!onInsertImage) return null;
+    const { hooks } = refs;
+    if (!hooks.current.onInsertImage) return null;
     return (
-        <DropdownMenuItem onClick={() => onInsertImage()}>
+        <DropdownMenuItem onClick={() => hooks.current.onInsertImage?.()}>
             <ImageIcon className="size-4" />
             Insert image
         </DropdownMenuItem>
@@ -341,9 +342,10 @@ function ImageItem() {
 // The same action as Insert › Tick box. Someone who wants to turn a column of TRUE and FALSE into tick boxes looks
 // in the cell's menu first, not under a menu that reads as creating something.
 function TickBoxItem() {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { setContext } = useContext(WorkbookContext);
+    const selected = useWorkbook((c) => c.selections?.[0] != null);
     return (
-        <DropdownMenuItem disabled={context.selections?.[0] == null} onClick={() => setContext(insertTickBox)}>
+        <DropdownMenuItem disabled={!selected} onClick={() => setContext(insertTickBox)}>
             <SquareCheck className="size-4" />
             Tick box
         </DropdownMenuItem>
@@ -356,13 +358,16 @@ function DeleteCommentAsk({ onDelete }: { onDelete: () => void }) {
 }
 
 function CommentItems({ part }: { part: 'rows' | 'delete' }) {
-    const { context, refs } = useContext(WorkbookContext);
+    const { refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
-    const { getCommentInfo, onAddComment, onDeleteComment, commentLifecycle } = refs.hooks.current;
-    const last = context.selections?.at(-1);
-    const row = last?.row_focus ?? last?.row[0] ?? 0;
-    const col = last?.column_focus ?? last?.column[0] ?? 0;
-    const commented = hasComment(context, row, col);
+    const { hooks } = refs;
+    const { getCommentInfo, onAddComment, onDeleteComment, commentLifecycle } = hooks.current;
+    const row = useWorkbook((c) => activeCell(c.selections)?.row ?? 0);
+    const col = useWorkbook((c) => activeCell(c.selections)?.column ?? 0);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
+    const commented = hasComment({ book, currentSheetId }, row, col);
     const info = commented ? getCommentInfo?.(row, col) : null;
 
     if (!commentLifecycle) return null;
@@ -371,11 +376,11 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
         <CommentLifecycleMenuItems
             lifecycle={commentLifecycle}
             item={info ? { card: info.card, entry: info.entry } : null}
-            canWrite={context.allowEdit}
-            onAddComment={onAddComment && (() => onAddComment(row, col))}
+            canWrite={allowEdit}
+            onAddComment={onAddComment && (() => hooks.current.onAddComment?.(row, col))}
             onDelete={
                 onDeleteComment &&
-                ((cardId) => showDialog(<DeleteCommentAsk onDelete={() => onDeleteComment(cardId)} />))
+                ((cardId) => showDialog(<DeleteCommentAsk onDelete={() => hooks.current.onDeleteComment?.(cardId)} />))
             }
             part={part}
         />

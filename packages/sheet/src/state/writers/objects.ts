@@ -29,6 +29,7 @@ import {
 } from '../../engine/chart-range';
 import type { Context } from '../context';
 import type { FloatingRef } from '../modules/floating';
+import { activeCell } from '../modules/selection';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
 import { clipToUsedExtent } from '../utils';
@@ -227,9 +228,7 @@ function keysAbove(sheet: Sheet, count: number): string[] {
 
 // Where an inserted or pasted object lands: the top-left of the selected cell, or of its merge.
 function cellOrigin(ctx: Context, sheet: Sheet): { x: number; y: number } {
-    const last = ctx.selections?.at(-1);
-    const row = last?.row_focus ?? last?.row[0] ?? 0;
-    const column = last?.column_focus ?? last?.column[0] ?? 0;
+    const { row, column } = activeCell(ctx.selections) ?? { row: 0, column: 0 };
     const [top, left] = sheet.merge(row, column) ?? [row, column];
     return {
         x: left === 0 ? 0 : ctx.visibledatacolumn[left - 1],

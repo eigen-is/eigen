@@ -19,7 +19,7 @@ import { NO_AUTOFILL, TextField } from '@workspace/ui/components/text-field';
 import { cn } from '@workspace/ui/lib/utils';
 import { isEqual, upperFirst } from 'es-toolkit';
 import { useContext, useDeferredValue, useId, useMemo, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { Context, RuleProblem, ValidationDraft } from '../../state';
 import {
     byRow,
@@ -114,10 +114,11 @@ type ValidationEditorProps = RuleFormHost & {
 };
 
 export function ValidationEditor({ id, held, ...form }: ValidationEditorProps) {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { getContext, setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
     const { sheetId, isNew, hidden } = form;
-    const ctx = { book: context.book, currentSheetId: sheetId };
-    const [blank, setBlank] = useState(() => newValidationDraft(ctx, selectionText(context, sheetId, true)));
+    const ctx = { book, currentSheetId: sheetId };
+    const [blank, setBlank] = useState(() => newValidationDraft(ctx, selectionText(getContext(), sheetId, true)));
     const { fields, edit, typing } = useFollowedFields(held ? validationDraft(ctx, held) : blank);
     const { type, options } = fields;
     const fieldId = useId();
@@ -317,13 +318,14 @@ type MisfitsNoticeProps = {
 
 // How many cells hold a value the draft's rule refuses, with a button to the next one.
 function MisfitsNotice({ sheetId, made }: MisfitsNoticeProps) {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { setContext } = useContext(WorkbookContext);
+    const current = useWorkbook((c) => c.book);
     // One object while the rule reads the same, as the draft makes a new one on every render.
     const [checked, setChecked] = useState(made);
     if (!isEqual(checked, made)) setChecked(made);
     // A rule may cover 100,000 cells, so typing and the opening panel never wait for the count.
     const rule = useDeferredValue(checked, undefined);
-    const book = useDeferredValue(context.book);
+    const book = useDeferredValue(current);
     const found = useMemo(
         () => rule && misfits({ book, currentSheetId: sheetId }, rule.ranges, rule.rule),
         [book, sheetId, rule],

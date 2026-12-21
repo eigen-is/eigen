@@ -8,21 +8,22 @@ import { ColorPickerButton, FontSizeStepper } from '@workspace/ui/components/med
 import { FontPicker } from '@workspace/ui/components/media/font-picker';
 import { AlignCenter, AlignLeft, AlignRight, Baseline, Bold, Highlighter, Italic } from 'lucide-react';
 import { useContext } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import type { RunStyle } from '../../state';
-import { HORIZONTAL_ALIGNS, runStyleOf } from '../../state';
+import { anchorLook, HORIZONTAL_ALIGNS, runStyleOf } from '../../state';
 import { formatCells, toggleLook } from '../../state/writers/looks';
-import { useAnchorCell } from '../FormatDialogs/useAnchorCell';
 
 // The controls show the anchor cell's colors, font and alignment. While a cell is open, they show the
 // run at its `caret` instead, as the docs toolbar does.
 export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
-    const { context, setContext } = useContext(WorkbookContext);
-    const look = useAnchorCell()?.look;
+    const { setContext } = useContext(WorkbookContext);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
+    // The look alone, not the anchor cell's value, so a move onto a cell that looks the same renders nothing.
+    const look = useWorkbook(anchorLook);
     const refocusCellEditor = useCellEditorRefocus();
 
-    if (!context.allowEdit) return null;
+    if (!allowEdit) return null;
 
     const textColor = caret?.fc ?? look?.fc ?? '';
     const fillColor = look?.bg ?? '';

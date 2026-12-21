@@ -417,7 +417,7 @@ function MergeCellsSubmenu() {
 // `caret` is the style at the open cell editor's caret, null while no cell is open.
 export function FormatMenu({ caret }: { caret: RunStyle | null }) {
     const { setContext, refs } = useContext(WorkbookContext);
-    const { onOpenRules } = refs.hooks.current;
+    const { hooks } = refs;
 
     return (
         <>
@@ -436,8 +436,8 @@ export function FormatMenu({ caret }: { caret: RunStyle | null }) {
 
             <DropdownMenuSeparator />
 
-            {onOpenRules && (
-                <DropdownMenuItem onClick={() => onOpenRules('conditionalFormat')}>
+            {hooks.current.onOpenRules && (
+                <DropdownMenuItem onClick={() => hooks.current.onOpenRules?.('conditionalFormat')}>
                     <Palette className="h-4 w-4" /> Conditional formatting
                 </DropdownMenuItem>
             )}

@@ -157,8 +157,17 @@ export class Session {
         private readonly document: BookDocument,
         private retried: boolean,
     ) {
-        // No edit can enter the log before the load has landed, so until then the grid opens no editor.
-        this.ctx = { ...view, rules: this.rules, loading: true, allowEdit: false };
+        // No edit can enter the log before the load has landed, so until then the grid opens no editor. A view handed
+        // over by the Session this one replaces keeps none of that one's own: its steps, or a scroll it asked for.
+        this.ctx = {
+            ...view,
+            rules: this.rules,
+            loading: true,
+            computing: true,
+            steps: this.steps,
+            scrollRequest: undefined,
+            allowEdit: false,
+        };
     }
 
     // The document, shown in `view`: blank until the worker has loaded it. A load the book refuses, or a text that is
@@ -384,9 +393,11 @@ export class Session {
         let all = false;
         let laysOut = false;
         let landed = false;
+        let answers = false;
         for (const post of this.posts.splice(0)) {
             if (post.t === 'answers') {
                 this.rules.land(post.id, post.bytes);
+                answers = true;
                 continue;
             }
             landed = true;
@@ -425,19 +436,18 @@ export class Session {
                 laysOut ||= ahead.laysOut;
             }
         }
-        this.version(all ? 'all' : cells, all || laysOut);
+        this.version(all ? 'all' : cells, all || laysOut, answers);
     };
 
     // A new version of the Context: of the book too, with a new handle, when a cell changed, and the view settled on
     // what changed.
-    private version(changed: Changed, laysOut: boolean): void {
+    private version(changed: Changed, laysOut: boolean, answers = false): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;
         const ctx = this.draft();
         if (notice) ctx.warning = notice;
-        // Answers alone change no cell: the readers of the book keep theirs, and only the grid paints again.
         if (changed === 'all' || changed.length > 0) ctx.book = cellsOf(this.dress, this.view);
-        else ctx.answered += 1;
+        if (answers) ctx.rules = ctx.rules.next();
         ctx.refusal = refusal;
         ctx.loading = this.g === undefined && refusal === undefined;
         ctx.computing = this.taken < this.sent || !settled;

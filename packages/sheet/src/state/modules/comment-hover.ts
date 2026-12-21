@@ -12,7 +12,7 @@ import { colLocationByIndex, rowLocationByIndex, sheetPoint } from './location';
 const CELL_SURFACE = '.sheet-cell-table, .sheet-cs-draghandle, .sheet-cs-fillhandle';
 
 // Whether a cell of the current sheet holds a comment, for the menus that offer to edit or delete it.
-export function hasComment(ctx: Context, r: number, c: number): boolean {
+export function hasComment(ctx: Pick<Context, 'book' | 'currentSheetId'>, r: number, c: number): boolean {
     return (ctx.book.sheet(ctx.currentSheetId)?.comments(r, c).length ?? 0) > 0;
 }
 

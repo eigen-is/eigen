@@ -16,7 +16,7 @@ import type { Changed } from '../view';
 // record while nobody changes it, and forgetChartDrawings drops a drawing when a version changed a cell it read.
 const drawings = new WeakMap<Readonly<ChartRecord>, { svg: string; reads: readonly CellRangeRef[] }>();
 
-export function sheetChartSvg(ctx: Context, id: string, chart: Readonly<ChartRecord>): string {
+export function sheetChartSvg(ctx: Pick<Context, 'book'>, id: string, chart: Readonly<ChartRecord>): string {
     const drawn = drawings.get(chart);
     if (drawn) return drawn.svg;
     const read = readSheetChart(chart, ctx.book);
@@ -45,7 +45,10 @@ export function forgetChartDrawings(book: Book, changed: Changed): void {
 
 // The chart as another app reads it, its ranges read into inline data and its look carried: what a copy writes and
 // Download image draws. Null for a chart inlineChartSpec can't inline.
-export function sheetChartClipboardItem(ctx: Context, chart: Readonly<ChartRecord>): EigenClipboardChartItem | null {
+export function sheetChartClipboardItem(
+    ctx: Pick<Context, 'book'>,
+    chart: Readonly<ChartRecord>,
+): EigenClipboardChartItem | null {
     const inline = inlineChartSpec(chart, ctx.book);
     return inline ? buildChartClipboardItem({ chart: inline, box: chart, look: readChartLook(chart) }) : null;
 }

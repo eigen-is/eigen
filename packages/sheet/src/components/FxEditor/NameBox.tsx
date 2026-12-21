@@ -3,15 +3,14 @@
 // shows the name: it takes no focus, so the keys stay with the grid.
 
 import { SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { useContext, useMemo } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook } from '../../context';
 import { selectionName } from '../../state';
 
 export function NameBox() {
-    const { context } = useContext(WorkbookContext);
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: depending on the full context object would re-compute on every change; a merge changes the book
-    const rangeText = useMemo(() => selectionName(context), [context.book, context.currentSheetId, context.selections]);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const selections = useWorkbook((c) => c.selections);
+    const rangeText = selectionName({ book, currentSheetId, selections });
 
     return (
         // A press here would move the focus off the grid, which holds it for the keys.

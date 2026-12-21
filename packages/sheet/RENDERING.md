@@ -16,21 +16,30 @@ The fork's class and id prefix is `sheet-`. One engine-private class keeps a bar
       <FxEditor>                                FxEditor/index.tsx         (React + ContentEditable)
       <Sheet>                                   Sheet/index.tsx
         <canvas>                                                           (HTML5 Canvas: cells, grid, borders)
-        <SheetOverlay>                          SheetOverlay/index.tsx     (React DOM overlays)
+        <SheetOverlay>                          SheetOverlay/index.tsx     (React DOM overlays: regions, sizes, freeze)
           <ColumnHeader>                        SheetOverlay/ColumnHeader.tsx
           <RowHeader>                           SheetOverlay/RowHeader.tsx
-          selection divs                                                    (blue rectangles)
-          resize handles
-          freeze lines
-          formula range highlights
-          <InputBox>                            SheetOverlay/InputBox.tsx   (ContentEditable over canvas)
-          <FloatingObjects>                     FloatingObjects/index.tsx
-          <LinkEditCard>                        LinkEditCard/index.tsx
-          <DropdownList>                        DataValidation/DropdownList.tsx
-          cell right-click menu anchor          ContextMenu/useSheetContextMenu.tsx (shared ContextMenuAnchor; column/row anchors live in the headers)
+          <CellArea>                            SheetOverlay/cell-area.tsx (the scroll container)
+            <FocusRegion>                       SheetOverlay/focus-region.tsx (the focus cell's pane, under the tints)
+              <DropdownList>                    DataValidation/DropdownList.tsx
+            <OverlayRegion> per pane            SheetOverlay/OverlayRegion.tsx
+              <OverlayVisuals>                  SheetOverlay/OverlayVisuals.tsx (selection boxes, handles, range highlights)
+              <SearchMatches>                   SheetOverlay/SearchMatches.tsx
+              <FloatingObjects>                 FloatingObjects/index.tsx  (main pane only)
+            <FocusRegion>                       SheetOverlay/focus-region.tsx
+              <InputBox>                        SheetOverlay/InputBox.tsx  (ContentEditable over canvas)
+            <FocusRegion popup>                 SheetOverlay/focus-region.tsx (unclipped)
+              <ValidationHintCard>              DataValidation/HintCard.tsx
+            <LinkCardRegion>                    SheetOverlay/link-card-region.tsx (the link card's pane)
+            <DragLines>                         SheetOverlay/drag-lines.tsx (resize and freeze lines)
+            cell right-click menu anchor        ContextMenu/useSheetContextMenu.tsx (shared ContextMenuAnchor; column/row anchors live in the headers)
+          <SelectionAnnouncer>                  SheetOverlay/selection-announcer.tsx (the screen reader's focus text)
       <SheetTab>                                SheetTab/index.tsx         (React)
-        <SheetItem> per sheet                   SheetTab/SheetItem.tsx     (shadcn ContextMenu + DropdownMenu)
+        <SheetItem> per sheet                   SheetTab/SheetItem.tsx     (shadcn ContextMenu + DropdownMenu, memo by id)
+        <SelectionStats>                        SheetTab/selection-stats.tsx (the selection's sum and count)
+      <ComputingChip>                           Workbook/computing-chip.tsx
       <FilterMenu>                              ContextMenu/FilterMenu.tsx
+    <HostReports>                               Workbook/host-reports.tsx  (renders nothing; reports to the host's hooks)
 ```
 
 ## Rendering Technologies
@@ -41,7 +50,7 @@ The fork's class and id prefix is `sheet-`. One engine-private class keeps a bar
 
 The grid itself (cells, text, gridlines, borders, fill colors) is drawn on an HTML5 Canvas 2D context, because a scrollbar drag or a jump would replace thousands of DOM cells in one frame, which drops frames and shows blank strips. The DOM would also draw a different sheet: CSS has no dash-dot borders, and the browser would break lines its own way, while row heights come from our own text layout (`getCellTextInfo`). What the DOM would give, such as cells a screen reader can read, is cheaper to add beside the canvas, as a hidden `role="grid"` copy of the visible cells, than by a second renderer.
 
-- `Sheet/index.tsx` creates a `<canvas>` element sized to the container. On a context change or a scroll it asks for a redraw through `requestAnimationFrame`, so several changes in one frame paint once.
+- `Sheet/index.tsx` creates a `<canvas>` element sized to the container. It subscribes to the Session outside React: a version that changed a field the painter reads (`PAINTED_KEYS`), or a scroll, asks for a redraw through `requestAnimationFrame`, so several changes in one frame paint once and a selection paints nothing; a hover paints only over a filter button, whose wash is canvas paint ([SHEETS.md § A part of the grid renders only for the fields it shows](../../docs/SHEETS.md#a-part-of-the-grid-renders-only-for-the-fields-it-shows)).
 - `state/canvas.ts` holds the `Canvas` facade class (`drawMain()`, `drawRowHeader()`, `drawColumnHeader()`, `drawFreezeLine()`). Per-cell painting lives in `state/render/`: `cellRender` in `cells.ts`, driven by the `collectVisibleCells → renderCells → renderMergedCells` phases.
 - Gridlines sit on each track's last pixel: a row or column is its stored size, gridline included (`calcRowColSize` in `state/context.ts`). Each cell adds its lines to one path per pass (`gridLines` on `RenderPass`), which `drawMain` strokes once in the `--sheet-grid-line` color before the borders. One stroke per line made thousands of strokes per draw, and the color is translucent, so a corner stroked twice showed as a darker dot.
 - Cell text is `ctx.fillText()` with font metrics from `getMeasureText()`.
@@ -49,11 +58,11 @@ The grid itself (cells, text, gridlines, borders, fill colors) is drawn on an HT
 - Cell backgrounds are `ctx.fillRect()` with the cell's fill color.
 - Borders use `ctx.setLineDash()` over the 13 border styles of `BORDER_STYLES` (`packages/lib/src/sheets/borders.ts`).
 - `state/render/frame.ts` lays a frame out as layers in one paint order: the panes of cells (main, frozen rows, frozen columns, their corner), then the column and row headers, then the freeze lines. Each pane of cells is clipped to its own rect, so a frozen pane's spilled text or merge stops at the freeze line. `drawFrame` paints all of it.
-- A frame after a scroll alone, on the same context and the same canvas size as the frame before, goes through `scrollFrame`. Each pane that follows the scroll copies its own pixels to their new place and repaints only the strip that came into view, plus a 4 px band at its ends across the scroll, where a painter draws its first and last row or column differently. At a fractional pixel ratio two panes share the device pixel where they meet; it is repainted, never copied (`planScroll`). A painter that rounds a position rounds it on the sheet, not the canvas, as the column letters and the text decorations do, so a copy and a repaint agree after a half-pixel scroll. A repaint runs the same painter calls over that rect, clipped to it and drawn 8 px past it (32 px for the column headers, whose letters can be wider than a narrow column), so it gives the pixels a whole frame gives. The one exception: Skia antialiases a glyph or a rounded stroke that the clip cuts a shade differently at the cut, which the next whole frame paints over. Painting the strip on a scratch canvas first is worse: the copy back shifts large areas by a shade or two. A scroll by part of a device pixel, or by more than half the canvas, draws the frame whole. A font face that finishes loading (its `loaded` promise, then `document.fonts.ready`) clears the measured text and draws the next frame whole: one module-level watcher, `watchFontFaces`, watches the faces, and each grid subscribes a listener while it is mounted.
+- A frame after a scroll alone, on the same context and the same canvas size as the frame before, goes through `scrollFrame`. Each pane that follows the scroll copies its own pixels to their new place and repaints only the strip that came into view, plus a 4 px band at its ends across the scroll, where a painter draws its first and last row or column differently. At a fractional pixel ratio two panes share the device pixel where they meet; it is repainted, never copied (`planScroll`). A painter that rounds a position rounds it on the sheet, not the canvas, as the column letters and the text decorations do, so a copy and a repaint agree after a half-pixel scroll. A repaint runs the same painter calls over that rect, clipped to it and drawn 8 px past it (32 px for the column headers, whose letters can be wider than a narrow column), so it gives the pixels a whole frame gives. Two exceptions: Skia antialiases a glyph or a rounded stroke that the clip cuts a shade differently at the cut, which the next whole frame paints over, and a joint two strokes cover, such as the row header's edge, shades a level or two off ([SHEETS-TODO.md](../../docs/SHEETS-TODO.md#code-debt)). Painting the strip on a scratch canvas first is worse: the copy back shifts large areas by a shade or two. A scroll by part of a device pixel, or by more than half the canvas, draws the frame whole. A font face that finishes loading (its `loaded` promise, then `document.fonts.ready`) clears the measured text and draws the next frame whole: one module-level watcher, `watchFontFaces`, watches the faces, and each grid subscribes a listener while it is mounted.
 
 ### React DOM Overlays (interactive elements on top of canvas)
 
-Everything interactive (selection, editing, resize handles, images) is a React DOM element positioned absolutely over the canvas.
+Everything interactive (selection, editing, resize handles, images) is a React DOM element positioned absolutely over the canvas. Each reads only the fields it shows, and a part that follows the focus, a hover or a drag is a leaf of its own, so an arrow key renders those leaves and not `SheetOverlay`, its pane regions or a chart's frame.
 
 ### ContentEditable (cell/formula editing)
 
@@ -139,7 +148,7 @@ The autofilter range border and the per-column buttons are painted on the canvas
 
 - One `FloatingObjectFrame` per image or chart, in `floatingItems` order, so DOM order is paint order and an image above a chart in the index draws above it.
 - Not selected at `z-index: 19`, selected at 20, wearing the shared `ObjectTransform` ring (`packages/ui/src/components/transform/`) for resize and rotate, both kinds.
-- The frame is an unrotated positioned box; the content turns inside it, so a hit follows the turned shape. An image is an `<img>` (`ImageContent`), a chart the painter's SVG on the background color (`ChartContent`). Why a chart redraws only when its cells change: [SHEETS.md § A chart on the grid redraws only when a cell matrix it reads changes](../../docs/SHEETS.md#a-chart-on-the-grid-redraws-only-when-a-cell-it-reads-changes).
+- The frame is an unrotated positioned box; the content turns inside it, so a hit follows the turned shape. An image is an `<img>` (`ImageContent`), a chart the painter's SVG on the background color (`ChartContent`). Why a chart redraws only when its cells change: [SHEETS.md § A chart on the grid redraws only when a cell it reads changes](../../docs/SHEETS.md#a-chart-on-the-grid-redraws-only-when-a-cell-it-reads-changes).
 
 ### 8. Comments
 
@@ -192,7 +201,7 @@ The bottom bar: sheet tabs with drag-and-drop reordering, scroll buttons (Chevro
 
 Scrolling is the browser's own. `cellArea` (`overflow: auto`, holding a full-size `ch_width × rh_height` spacer) is the single scroll surface, so the browser handles the wheel, trackpad momentum, the keyboard (PageUp, PageDown, arrows, Home, End), touch and the scrollbar. There is no custom wheel or touch handler.
 
-- `cellArea`'s `onScroll` writes `globalCache.scrollLeft` / `globalCache.scrollTop` and calls every listener in `globalCache.scrollListeners`, the scroll bus. Scroll state lives in `globalCache`, not in React context, so a scroll tick re-renders no context consumer, except where it reaches the end of the grid and the grid grows.
+- `cellArea`'s `onScroll` writes `globalCache.scrollLeft` / `globalCache.scrollTop` and calls every listener in `globalCache.scrollListeners`, the scroll bus. Scroll state lives in `globalCache`, not in the Context, so a scroll tick renders no part of the grid, except where it reaches the end of the grid and the grid grows.
 - What moves with the grid subscribes to the bus: the canvas redraw (`Sheet`, coalesced per animation frame), the headers' freeze-handle `transform` wrappers (`ColumnHeader` / `RowHeader`), and one `transform` per pane region (`OverlayRegion`, body and header regions alike).
 - A programmatic scroll (back to top, restoring a sheet's position on a switch, following the selection, a freeze reset) writes `cellArea.scrollLeft/scrollTop`, and the native `scroll` event then syncs the bus.
 - `overscroll-behavior: none` turns off the macOS rubber-band bounce, which the canvas, redrawn per animation frame, can't follow. It also stops the scroll from chaining to the page.
@@ -233,3 +242,4 @@ The SheetOverlay, InputBox and FloatingObjects values live inside `.sheet-cell-o
 4. **Scroll in globalCache**: the scroll position lives outside React, so a scroll re-renders nothing.
 5. **Header transform**: the column and row headers translate from the scroll bus, locked to the canvas redraw, instead of scrolling as containers of their own.
 6. **Overlay architecture**: only interactive elements (selection, editing, images) are React DOM.
+7. **A version renders what it changed**: each part reads its own fields through `useWorkbook`, and the canvas draws only when a field it paints changed ([SHEETS.md § A part of the grid renders only for the fields it shows](../../docs/SHEETS.md#a-part-of-the-grid-renders-only-for-the-fields-it-shows)).

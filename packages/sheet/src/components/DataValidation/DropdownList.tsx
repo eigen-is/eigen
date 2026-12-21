@@ -11,29 +11,33 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { dropdownItems, getCellDataValidation, scalarText } from '../../state';
 import { typeCell } from '../../state/writers/typing';
 
 export function DropdownList() {
-    const { context, setContext } = useContext(WorkbookContext);
-    const open = !!context.validationListOpen;
+    const { setContext } = useContext(WorkbookContext);
+    const open = useWorkbook((c) => !!c.validationListOpen);
+    // A closed list reads neither, so an arrow or an edit leaves its menu alone.
+    const selections = useWorkbook((c) => (c.validationListOpen ? c.selections : undefined));
+    const book = useWorkbook((c) => (c.validationListOpen ? c.book : undefined));
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
 
     const cellInfo = useMemo(() => {
-        if (!open) return null;
-        const last = context.selections?.at(-1);
+        if (!book) return null;
+        const last = selections?.at(-1);
         const row = last?.row_focus;
         const column = last?.column_focus;
         if (row == null || column == null) return null;
-        const rule = getCellDataValidation(context, row, column);
+        const rule = getCellDataValidation({ book, currentSheetId }, row, column);
         if (!rule) return null;
-        const list = [...dropdownItems(context, rule).options.keys()];
+        const list = [...dropdownItems({ book }, rule).options.keys()];
         const allowsSeveral = rule.type === 'list' && rule.several === 1;
-        const sheet = context.book.sheet(context.currentSheetId);
+        const sheet = book.sheet(currentSheetId);
         const text = sheet ? scalarText(sheet, row, column) : '';
         const selected = text !== '' ? text.split(',') : [];
         return { row, column, list, allowsSeveral, selected };
-    }, [open, context]);
+    }, [book, currentSheetId, selections]);
 
     // The hint card hangs over the same corner of the cell and hides while this flag is set.
     const setOpen = (next: boolean) => {

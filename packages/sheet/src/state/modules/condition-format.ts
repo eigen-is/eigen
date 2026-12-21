@@ -10,7 +10,7 @@ import { intersect, meets } from '@workspace/lib/sheets/rect';
 import type { Sheet } from '../../engine/book/handle';
 import type { CellFormatStyle, ComputeMap, RangeStyler } from '../../engine/conditional-format';
 import { rangeStylers, styleRange } from '../../engine/conditional-format';
-import type { Context } from '../context';
+import type { Context, RuleView } from '../context';
 import type { Changed } from '../view';
 
 // What each rule counted over its ranges, such as the largest number, kept by its record, which stays the same object
@@ -23,7 +23,7 @@ export type RuleRead = { late: boolean };
 // The styles the current sheet's rules give the cells of `rects`, the rules applied first to last. A formula rule
 // styles a cell by what the worker last answered there, and asks the worker for the cells it has no answer for.
 export function conditionalStyles(
-    ctx: Context,
+    ctx: RuleView,
     rects: readonly Rect[],
     read?: RuleRead,
     draft?: Context['draftRule'],
@@ -71,7 +71,7 @@ function rulesOver(sheet: Sheet, rect: Rect, draft: Context['draftRule']) {
 
 // A version drops the counts of the rules over the cells it changed, and tells the answers of the formula rules.
 export function forgetRules(ctx: Context, changed: Changed): void {
-    ctx.rules.forget(changed);
+    ctx.rules = ctx.rules.forget(changed);
     const { book, draftRule } = ctx;
     if (changed === 'all') {
         for (const sheet of book.sheets()) {

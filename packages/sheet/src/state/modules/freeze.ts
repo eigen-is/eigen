@@ -2,10 +2,10 @@
 // canvas, the overlays and the mouse handlers use, on the geometry of the same context, and the helpers here place the
 // overlay panes and the headers' freeze handles.
 
-import type { Context } from '../context';
+import type { Context, GridView } from '../context';
 import type { Freeze } from '../types';
 
-export function freezeOf(ctx: Context): Freeze | undefined {
+export function freezeOf(ctx: GridView): Freeze | undefined {
     const { frozenRows, frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
     if (!frozenRows && !frozenColumns) return undefined;
 
@@ -191,13 +191,15 @@ function farEnd([first, last]: readonly number[], focus: number | undefined) {
 }
 
 // Where the handle that sets the frozen rows sits: under the last frozen row, or at the top with none frozen.
-export function getFrozenHandleTop(ctx: Context) {
+export function getFrozenHandleTop(ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'scrollTop'>) {
     const { frozenRows } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
     if (!frozenRows) return ctx.scrollTop;
     return ctx.visibledatarow[frozenRows - 1] + ctx.scrollTop;
 }
 
-export function getFrozenHandleLeft(ctx: Context) {
+export function getFrozenHandleLeft(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatacolumn' | 'scrollLeft'>,
+) {
     const { frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
     if (!frozenColumns) return ctx.scrollLeft;
     return ctx.visibledatacolumn[frozenColumns - 1] - 2 + ctx.scrollLeft;

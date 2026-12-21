@@ -1,5 +1,6 @@
-// The types the canvas painter's passes share: the pass itself, which drawMain builds once per pane, the cells it
-// collects, and the map of text that spills into empty neighbors.
+// The types the canvas painter's passes share: the Context fields it paints from, the pass itself, which drawMain
+// builds once per pane, the cells it collects, and the map of text that spills into empty neighbors. The grid books a
+// frame only when one of those fields changed, and the painter takes no other, so a field it reads is on the list.
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import type { LookSpan } from '../../engine/book/bands';
@@ -7,6 +8,24 @@ import type { Sheet } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
 import type { Context } from '../context';
 import type { DataValidationRule } from '../types';
+
+export const PAINTED_KEYS = [
+    'book',
+    'currentSheetId',
+    'visibledatarow',
+    'visibledatacolumn',
+    'ch_width',
+    'devicePixelRatio',
+    'tableContentSize',
+    'showGridLines',
+    'draftRule',
+    'filterOptions',
+    'filterButtonHover',
+    'commentCards',
+    'rules',
+] as const satisfies readonly (keyof Context)[];
+
+export type Painted = Pick<Context, (typeof PAINTED_KEYS)[number]>;
 
 // The text that spills, by row and then by its source column, each with the first and last column it covers. A row
 // with none has no entry.
@@ -26,7 +45,7 @@ export type CellRenderItem = {
 };
 
 export type RenderPass = {
-    sheetCtx: Context;
+    sheetCtx: Painted;
     // The book's current sheet, which every cell read goes through.
     sheet: Sheet;
     renderCtx: CanvasRenderingContext2D;

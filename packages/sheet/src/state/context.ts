@@ -59,10 +59,9 @@ export type Context = {
     computing: boolean;
     // How many steps undo and redo can take.
     steps: readonly [undo: number, redo: number];
-    // What the book's formula rules answered at the cells asked so far, and how often answers landed: each landing
-    // paints the grid again.
+    // What the book's formula rules answered at the cells asked so far: a new object for each version in which answers
+    // landed or were dropped, so the grid paints again.
     rules: RuleAnswers;
-    answered: number;
     devicePixelRatio: number;
     activeObject?: FloatingRef;
     presences?: Presence[];
@@ -164,11 +163,19 @@ export type Context = {
     // The formula editor's reference picker.
     picker: RangePicker;
     commentCards?: Record<string, CommentCard>;
+    // The host's Keep aspect ratio, which the selected object's corner grips follow.
+    aspectLocked: boolean;
 
     sheetFocused: boolean;
 
     getRefs: () => RefValues;
 };
+
+// The open sheet's cells and their pixel edges, which a part laid out on the grid reads.
+export type GridView = Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>;
+
+// The open sheet's cells and the answers its rules have had, which a rule's colors read.
+export type RuleView = Pick<Context, 'book' | 'currentSheetId' | 'rules'>;
 
 export function defaultContext(refs: RefValues): Context {
     return {
@@ -177,7 +184,6 @@ export function defaultContext(refs: RefValues): Context {
         computing: false,
         steps: [0, 0],
         rules: new RuleAnswers(() => {}),
-        answered: 0,
         devicePixelRatio: globalThis.devicePixelRatio,
 
         currentSheetId: '',
@@ -229,6 +235,7 @@ export function defaultContext(refs: RefValues): Context {
 
         showGridLines: true,
         allowEdit: true,
+        aspectLocked: false,
 
         sheetFocused: true,
 
