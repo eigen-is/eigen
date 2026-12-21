@@ -60,8 +60,6 @@
     "packages/formula/src/test/functions/laws.test.ts": 2,
     "packages/formula/src/test/functions/products.test.ts": 6,
     "packages/formula/src/test/recalc/clock.test.ts": 2,
-    "packages/formula/src/test/recalc/marking-shapes.test.ts": 2,
-    "packages/formula/src/test/recalc/seeds.test.ts": 2,
     "packages/lib/src/test/core/calendar/calendar-utils.test.ts": 2,
     "packages/lib/src/test/core/html.test.ts": 4,
     "packages/lib/src/test/sheets/ops-validate.test.ts": 4,
