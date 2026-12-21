@@ -1,8 +1,10 @@
 // The read-only view of who can open a Drive item: the people with access, each with their role, and the link's
-// general access. A long list collapses under a header that counts the roles. It shows where someone may look but not
-// edit, such as an item's details pane. GENERAL_ACCESS and GeneralAccess name and draw the general access wherever it
-// shows, such as in the Share dialog's form, so every place says the same thing.
+// general access with the day it ends. A long list collapses under a header that counts the roles. It shows where
+// someone may look but not edit, such as an item's details pane. GENERAL_ACCESS, GeneralAccess and AccessEnds name and
+// draw the general access wherever it shows, such as in the Share dialog's form, so every place says the same thing.
 
+import { addDays } from '@workspace/lib/calendar';
+import { formatDate } from '@workspace/lib/date';
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
@@ -10,7 +12,7 @@ import { referenceKind } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
-import { Globe, Lock, Unlock, UserRoundPlus } from 'lucide-react';
+import { Globe, Lock, Timer, Unlock, UserRoundPlus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TooltipButton } from '../layout/toolbar';
 import { CollapsibleUserList } from '../user/collapsible-user-list';
@@ -72,7 +74,15 @@ export function DriveAccessList({ path, className, onShareClick, scrollable }: D
             </div>
             <div className="shrink-0 pt-4">
                 <h4 className="text-sm font-medium mb-2">General access</h4>
-                <GeneralAccess visibility={visibility}>
+                <GeneralAccess
+                    visibility={visibility}
+                    note={
+                        visibility !== 'private' &&
+                        path.visibilityExpiresAt && (
+                            <AccessEnds end={path.visibilityExpiresAt} className="text-muted-foreground" />
+                        )
+                    }
+                >
                     {visibility !== 'private' && (
                         <span className="text-xs text-muted-foreground">
                             {visibility === 'public-write' ? 'Can edit' : 'Can view'}
@@ -89,11 +99,13 @@ type GeneralAccessProps = {
     // A control in place of the name, and words in place of the short line under it.
     choice?: ReactNode;
     description?: ReactNode;
+    // A line under the short one, such as the day it ends.
+    note?: ReactNode;
     // What the general access lets someone do, on the right: as text, or the picker that changes it.
     children?: ReactNode;
 };
 
-export function GeneralAccess({ visibility, choice, description, children }: GeneralAccessProps) {
+export function GeneralAccess({ visibility, choice, description, note, children }: GeneralAccessProps) {
     const { label, description: shortDescription, icon: Icon } = GENERAL_ACCESS[visibility];
     return (
         <div className="flex items-center justify-between gap-3">
@@ -104,8 +116,25 @@ export function GeneralAccess({ visibility, choice, description, children }: Gen
                 <div className="ml-3">
                     {choice ?? <p className="text-sm font-medium">{label}</p>}
                     <p className="text-xs text-muted-foreground">{description ?? shortDescription}</p>
+                    {note}
                 </div>
             </div>
+            {children}
+        </div>
+    );
+}
+
+// The last day an access is open: it ends at the midnight that starts the next.
+export function formatLastDay(end: Date): string {
+    return formatDate(addDays(end, -1));
+}
+
+// "Ends 20 Jan 2027", and in the Share dialog's form the buttons that change it.
+export function AccessEnds({ end, className, children }: { end: Date; className?: string; children?: ReactNode }) {
+    return (
+        <div className={cn('mt-1 flex items-center gap-1.5 text-xs', className)}>
+            <Timer className="size-3.5 shrink-0" />
+            Ends {formatLastDay(end)}
             {children}
         </div>
     );

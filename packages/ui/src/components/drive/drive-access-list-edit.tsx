@@ -1,11 +1,12 @@
 // The editable half of the Share dialog: add people or a team, change or remove each one's access, set the link's
-// general access and, for the owner, whether editors may share. It mounts with the dialog, so each opening starts from
-// the item as it is. Save sends only what changed, by the reference stored, so an old dialog can't undo what another
-// sharer added since. A person the server refuses shows under the people field. Anyone with the link is offered where
-// the server takes it, and always on an item that has it, so it can be closed.
+// general access and the day it ends and, for the owner, whether editors may share. It mounts with the dialog, so each
+// opening starts from the item as it is. Save sends only what changed, by the reference stored, so an old dialog can't
+// undo what another sharer added since. A person the server refuses shows under the people field. Anyone with the link
+// is offered where the server takes it, and always on an item that has it, so it can be closed.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
+import { addDays } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import {
     isRefusedPerson,
@@ -22,7 +23,9 @@ import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspac
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind, teamOwnerId } from '@workspace/lib/types/owner';
 import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
+import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
+import { DateCalendar } from '@workspace/ui/components/date-calendar';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -31,6 +34,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { FooterTool, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { OptionSelect } from '@workspace/ui/components/option-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import {
     Select,
     SelectContent,
@@ -40,13 +44,14 @@ import {
     SelectValue,
 } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
-import { ClipboardCopy, Link, Mail, Users } from 'lucide-react';
+import { useNow } from '@workspace/ui/hooks/use-now';
+import { ClipboardCopy, ClockAlert, Link, Mail, Pencil, Timer, Trash2, Users } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
+import { AccessEnds, formatLastDay, GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
 
 const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
     value,
@@ -78,6 +83,10 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const visibility = visibilityOverride ?? path.visibility;
     const [sharingRestrictedOverride, setSharingRestrictedOverride] = useState<boolean | undefined>();
     const sharingRestricted = sharingRestrictedOverride ?? path.sharingRestricted;
+    // The same for the moment the access ends; null removes it.
+    const [endOverride, setEndOverride] = useState<Date | null>();
+    const end = endOverride === undefined ? path.visibilityExpiresAt : endOverride;
+    const now = useNow();
 
     const { data: myTeams } = useMyTeams();
 
@@ -181,6 +190,24 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         setHasChanges(true);
     };
 
+    const handleEndChange = (newEnd: Date | null) => {
+        setEndOverride(newEnd);
+        setHasChanges(true);
+    };
+
+    // Another access starts without a date, and Add end date leaves the access as it is.
+    const handleGeneralAccessChange = (value: string) => {
+        if (value === 'end-date') {
+            // The last day is 30 days from today, so the access ends at the midnight after it.
+            handleEndChange(addDays(now, 31));
+            return;
+        }
+        const choice = choices.find((option) => option.value === value);
+        if (!choice) return;
+        handleVisibilityChange(choice.value);
+        setEndOverride(null);
+    };
+
     const handleSharingRestrictedChange = (checked: boolean | 'indeterminate') => {
         setSharingRestrictedOverride(!checked);
         setHasChanges(true);
@@ -217,6 +244,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 add,
                 remove,
                 visibility: visibilityOverride,
+                // The server stores an access with the date sent beside it, so the role picker's switch sends the date.
+                visibilityExpiresAt: visibilityOverride || endOverride !== undefined ? end : undefined,
                 sharingRestricted: sharingRestrictedOverride,
             });
         } catch (error) {
@@ -359,16 +388,52 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 <GeneralAccess
                     visibility={visibility}
                     choice={
-                        <OptionSelect
-                            aria-label="General access"
+                        <Select
                             // A signed-in link that lets people edit is the same choice; the picker on the right says.
                             value={visibility === 'public-write' ? 'public-read' : visibility}
-                            onChange={handleVisibilityChange}
-                            options={choices}
-                            className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
-                        />
+                            onValueChange={handleGeneralAccessChange}
+                        >
+                            <SelectTrigger
+                                aria-label="General access"
+                                className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {choices.map(({ value, label }) => (
+                                    <SelectItem key={value} value={value}>
+                                        {label}
+                                    </SelectItem>
+                                ))}
+                                {visibility !== 'private' && !end && (
+                                    <>
+                                        <SelectSeparator />
+                                        <SelectItem value="end-date">
+                                            <Timer />
+                                            Add end date
+                                        </SelectItem>
+                                    </>
+                                )}
+                            </SelectContent>
+                        </Select>
                     }
                     description={visibility === 'link' ? linkNote : undefined}
+                    note={
+                        visibility !== 'private' && end ? (
+                            <EndDateEdit end={end} now={now} onChange={handleEndChange} />
+                        ) : (
+                            // An access read as Restricted once its date passed says so until another is picked.
+                            !visibilityOverride &&
+                            path.endedVisibility &&
+                            path.visibilityExpiresAt && (
+                                <p className="mt-1 flex items-center gap-1.5 text-xs text-warning">
+                                    <ClockAlert className="size-3.5 shrink-0" />
+                                    {GENERAL_ACCESS[path.endedVisibility].label} ended on{' '}
+                                    {formatLastDay(path.visibilityExpiresAt)}
+                                </p>
+                            )
+                        )
+                    }
                 >
                     {(visibility === 'public-read' || visibility === 'public-write') && (
                         <OptionSelect
@@ -396,5 +461,56 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 )}
             </div>
         </FormDialogForm>
+    );
+}
+
+type EndDateEditProps = { end: Date; now: Date; onChange: (end: Date | null) => void };
+
+// The day the access ends, with a pencil that opens a calendar from tomorrow on and a bin that removes the date. A
+// picked day is the last one, so the access ends at the midnight after it.
+function EndDateEdit({ end, now, onChange }: EndDateEditProps) {
+    const [open, setOpen] = useState(false);
+    const lastDay = addDays(end, -1);
+    return (
+        <AccessEnds end={end}>
+            {/* Modal, so the keyboard stays in the calendar and not in the dialog under it. */}
+            <Popover open={open} onOpenChange={setOpen} modal>
+                <PopoverTrigger asChild>
+                    <TooltipButton icon={Pencil} tooltipText="Change end date" className="h-6 w-6" />
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-3" align="start">
+                    <DateCalendar
+                        mode="single"
+                        required
+                        selected={lastDay}
+                        defaultMonth={lastDay}
+                        today={now}
+                        disabled={{ before: addDays(now, 1) }}
+                        onSelect={(day) => onChange(addDays(day, 1))}
+                    />
+                    <div className="mt-2 flex items-center justify-between">
+                        <Button
+                            variant="link"
+                            className="h-auto p-0 text-destructive"
+                            onClick={() => {
+                                setOpen(false);
+                                onChange(null);
+                            }}
+                        >
+                            Remove end date
+                        </Button>
+                        <Button size="sm" onClick={() => setOpen(false)}>
+                            Done
+                        </Button>
+                    </div>
+                </PopoverContent>
+            </Popover>
+            <TooltipButton
+                icon={Trash2}
+                tooltipText="Remove end date"
+                className="h-6 w-6"
+                onClick={() => onChange(null)}
+            />
+        </AccessEnds>
     );
 }
