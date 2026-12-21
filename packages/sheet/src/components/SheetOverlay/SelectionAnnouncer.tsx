@@ -19,7 +19,7 @@ export function SelectionAnnouncer() {
     const sheet = book.sheet(currentSheetId);
     const cellValue = focus && sheet ? sheet.display(focus.row_focus ?? 0, focus.column_focus ?? 0) : '';
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: intentional one-shot snapshot on focus toggle — adding rangeText/cellValue as deps would re-snapshot on every selection change and overwrite the cached "last" values
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the lock names the range it was turned on at, not later ones
     useEffect(() => {
         if (sheetFocused) {
             setLastRangeText(rangeText);
@@ -30,7 +30,7 @@ export function SelectionAnnouncer() {
     return (
         <>
             <div id="sr-selection" className="sr-only" role="alert">
-                {!rangeText.includes('NaN')
+                {rangeText !== ''
                     ? `${rangeText} ${cellValue}`
                     : 'A1. To release the sheet focus lock and let keys reach the rest of the app, use Shift, Control, F.'}
             </div>
