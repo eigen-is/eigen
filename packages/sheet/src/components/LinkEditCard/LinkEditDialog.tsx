@@ -10,7 +10,7 @@ import { LinkAddressField, LinkTextField } from '@workspace/ui/components/link-f
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useContext, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import type { LinkCardProps, ViewportPoint } from '../../state';
 import {
@@ -40,14 +40,15 @@ const LINK_TYPES: { label: string; value: CellLinkType }[] = [
 type LinkDraft = { text: string; type: CellLinkType; address: string };
 
 export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: LinkDraft }) {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
     const dialogProps = useDialogProps();
     const { showDialog, showNonModalDialog } = useDialog();
     const [displayText, setDisplayText] = useState(draft?.text ?? link.originText);
     const [linkType, setLinkType] = useState(draft?.type ?? link.originType);
     const [linkAddress, setLinkAddress] = useState(draft?.address ?? link.originAddress);
     const { r, c } = link;
-    const typed = cardLink(context.book, link, linkType, linkAddress);
+    const typed = cardLink(book, link, linkType, linkAddress);
 
     // The position is in sheet-content coordinates, where the cell's overlay region applies the pane's scroll. The
     // picker is portaled and fixed, so it is converted here off the same pane the region would use.
@@ -55,8 +56,9 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
         const area = refs.cellArea.current;
         if (!area) return undefined;
         const { left: areaLeft, top: areaTop } = area.getBoundingClientRect();
-        const freeze = freezeOf(context);
-        const regions = computeOverlayRegions(freeze, context.cellmainWidth, context.cellmainHeight);
+        const ctx = getContext();
+        const freeze = freezeOf(ctx);
+        const regions = computeOverlayRegions(freeze, ctx.cellmainWidth, ctx.cellmainHeight);
         const { fixedLeft, fixedTop } = overlayRegionForCell(regions, freeze, r, c);
         return overlayAnchorToViewport(
             link.position.left,
@@ -113,7 +115,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                                 return;
                             }
                             if (value === 'sheet') {
-                                const { name } = context.book.sheets()[0].fields;
+                                const { name } = getContext().book.sheets()[0].fields;
                                 if (!displayText) setDisplayText(name);
                                 setLinkAddress(name);
                             } else {
@@ -152,9 +154,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                                 if (!displayText) setDisplayText(value);
                                 setLinkAddress(value);
                             }}
-                            options={context.book
-                                .sheets()
-                                .map(({ fields: { name } }) => ({ value: name, label: name }))}
+                            options={book.sheets().map(({ fields: { name } }) => ({ value: name, label: name }))}
                             className="w-full"
                         />
                     </Field>
