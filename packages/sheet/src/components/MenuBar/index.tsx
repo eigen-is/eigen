@@ -17,7 +17,7 @@ import { Menubar } from '@workspace/ui/components/menubar';
 import { PaintRoller, Trash2 } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { useContext } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
 import { copyActiveObject, flushPendingCopy, handleCopy, handleCut, handleFormatPainter, selectAll } from '../../state';
@@ -38,14 +38,18 @@ type WorkbookMenuBarProps = {
 // The bar is a size container, so the icon row folds by the bar's own width.
 // Below 512px the menus get less padding, so they fit beside the share buttons.
 export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarProps) {
-    const { context, setContext, handleUndo, handleRedo, pasteClipboard } = useContext(WorkbookContext);
+    const { getContext, setContext, handleUndo, handleRedo, pasteClipboard } = useContext(WorkbookContext);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
+    const canUndo = useWorkbook((c) => c.steps[0] > 0);
+    const canRedo = useWorkbook((c) => c.steps[1] > 0);
+    const selectionEmpty = useWorkbook((c) => !c.activeObject && !c.selections?.length);
     const refocusCellEditor = useCellEditorRefocus();
     // Read once for the toolbar and the Format menu, so a caret move reads the editor once.
     const caret = useEditorSelectionStyle();
 
     // A selected chart or image cuts and copies itself, through the clipboard event the Workbook listens to.
     const cutOrCopy = (cut: boolean) => {
-        if (context.activeObject) return copyActiveObject(cut);
+        if (getContext().activeObject) return copyActiveObject(cut);
         setContext((draftCtx) => {
             if (cut) handleCut(draftCtx);
             else handleCopy(draftCtx);
@@ -63,9 +67,9 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                     <Menubar className="@max-[512px]:**:data-[slot=menubar-trigger]:px-2">
                         {leftItems}
                         <EditMenu
-                            canEdit={context.allowEdit}
-                            canUndo={context.steps[0] > 0}
-                            canRedo={context.steps[1] > 0}
+                            canEdit={allowEdit}
+                            canUndo={canUndo}
+                            canRedo={canRedo}
                             onUndo={handleUndo}
                             onRedo={handleRedo}
                             contentClassName="w-56 sheet-mousedown-cancel"
@@ -73,15 +77,13 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                             selectionItems={
                                 <>
                                     <ClipboardMenuItems
-                                        onCut={context.allowEdit ? () => cutOrCopy(true) : undefined}
+                                        onCut={allowEdit ? () => cutOrCopy(true) : undefined}
                                         onCopy={() => cutOrCopy(false)}
-                                        onPaste={
-                                            context.allowEdit ? () => pasteFromClipboard(pasteClipboard) : undefined
-                                        }
+                                        onPaste={allowEdit ? () => pasteFromClipboard(pasteClipboard) : undefined}
                                         onSelectAll={() => setContext(selectAll)}
-                                        selectionEmpty={!context.activeObject && !context.selections?.length}
+                                        selectionEmpty={selectionEmpty}
                                     />
-                                    {context.allowEdit && (
+                                    {allowEdit && (
                                         <>
                                             <DropdownMenuItem onClick={() => setContext(handleFormatPainter)}>
                                                 <PaintRoller className="h-4 w-4" /> Paint format
@@ -111,7 +113,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
 
                         {/* These only change the workbook, so a viewer doesn't see them. Edit stays, as Copy and Find
                             check each row. */}
-                        {context.allowEdit && (
+                        {allowEdit && (
                             <>
                                 <AppBarMenu
                                     label="View"

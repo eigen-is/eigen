@@ -10,16 +10,17 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { EyeOff, Snowflake } from 'lucide-react';
 import { useContext } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { freezeAtFocus, showSheet } from '../../state/writers/layout';
 
 export function ViewMenu() {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
 
     const freeze = (rows: boolean, columns: boolean) => () =>
         setContext((ctx, apply) => freezeAtFocus(ctx, apply, rows, columns));
 
-    const hidden = context.book.sheets().filter(({ fields }) => fields.hide === 1);
+    const hidden = book.sheets().filter(({ fields }) => fields.hide === 1);
 
     return (
         <>
