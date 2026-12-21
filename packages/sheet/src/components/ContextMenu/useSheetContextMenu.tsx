@@ -34,6 +34,7 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import {
+    activeCell,
     flushPendingCopy,
     handleContextMenu,
     handleCopy,
@@ -360,12 +361,11 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const { refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
     const { getCommentInfo, onAddComment, onDeleteComment, commentLifecycle } = refs.hooks.current;
-    const last = useWorkbook((c) => c.selections?.at(-1));
+    const row = useWorkbook((c) => activeCell(c.selections)?.row ?? 0);
+    const col = useWorkbook((c) => activeCell(c.selections)?.column ?? 0);
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const allowEdit = useWorkbook((c) => c.allowEdit);
-    const row = last?.row_focus ?? last?.row[0] ?? 0;
-    const col = last?.column_focus ?? last?.column[0] ?? 0;
     const commented = hasComment({ book, currentSheetId }, row, col);
     const info = commented ? getCommentInfo?.(row, col) : null;
 

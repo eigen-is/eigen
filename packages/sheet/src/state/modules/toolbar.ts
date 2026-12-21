@@ -5,24 +5,27 @@
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { showLinkCard } from './hyperlink';
+import { activeCell } from './selection';
 import { hasPartMC } from './validation';
 
 // A cell stores its alignment as the index of its name here: `ht` 0 is center, 1 left and 2 right.
 export const HORIZONTAL_ALIGNS = ['center', 'left', 'right'] as const;
 export const VERTICAL_ALIGNS = ['middle', 'top', 'bottom'] as const;
 
-// What `read` reads of the cell a format applies from, on the current sheet: the focus cell of the last range
-// selected, or its top-left cell without one. Null without a selection.
+// What `read` reads of the cell a format applies from, the active cell on the current sheet. Null without a selection.
 export function anchorCell<T>(
     ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>,
     read: (sheet: Sheet, row: number, column: number) => T,
 ): T | null {
-    const selection = ctx.selections?.at(-1);
-    const row = selection?.row_focus ?? selection?.row[0];
-    const column = selection?.column_focus ?? selection?.column[0];
+    const cell = activeCell(ctx.selections);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (row == null || column == null || !sheet) return null;
-    return read(sheet, row, column);
+    if (!cell || !sheet) return null;
+    return read(sheet, cell.row, cell.column);
+}
+
+// The book hands out one look object while a cell's look is unchanged, so a reader of it renders only when that does.
+export function anchorLook(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>) {
+    return anchorCell(ctx, (sheet, row, column) => sheet.look(row, column));
 }
 
 export function cancelPaintModel(ctx: Context) {

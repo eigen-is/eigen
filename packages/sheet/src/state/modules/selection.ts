@@ -1,7 +1,7 @@
-// The grid's cell selection: normalizing a range around its merges into the pixel boxes the overlay draws, the
-// selection of one cell or merge, the selected ranges as rectangles, select all, the headers a selection lights and
-// the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing, and the
-// overlay places a peer's ring by it.
+// The grid's cell selection: the active cell, normalizing a range around its merges into the pixel boxes the overlay
+// draws, the selection of one cell or merge, the selected ranges as rectangles, select all, the headers a selection
+// lights and the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing,
+// and the overlay places a peer's ring by it.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
@@ -9,6 +9,14 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context, GridView } from '../context';
 import type { Selection } from '../types';
 import { mergeBorder } from './cell';
+
+// The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
+// without a selection.
+export function activeCell(selections: readonly Selection[] | undefined): { row: number; column: number } | null {
+    const last = selections?.at(-1);
+    if (!last) return null;
+    return { row: last.row_focus ?? last.row[0], column: last.column_focus ?? last.column[0] };
+}
 
 // The selections with their lines whole and their pixel boxes as the view lays them out now. One that changes is a
 // new object, as the version before still reads it, and a list in which none changed is the list given.
