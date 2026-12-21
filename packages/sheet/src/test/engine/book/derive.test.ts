@@ -6,7 +6,9 @@ import { deriveOps } from '../../../engine/book/derive';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 
-const sort = (rect: Rect, ascending = true, column = rect[1]): Intent => ({
+type Sort = Extract<Intent, { kind: 'sort' }>;
+
+const sort = (rect: Rect, ascending = true, column = rect[1]): Sort => ({
     kind: 'sort',
     sheet: 's1',
     rect,
@@ -14,7 +16,7 @@ const sort = (rect: Rect, ascending = true, column = rect[1]): Intent => ({
 });
 
 // A column's values down the rectangle once the sort's ops landed: the first key's, unless named.
-function sorted(spec: SheetSpec, intent: Intent, column = intent.keys[0].column): unknown[] {
+function sorted(spec: SheetSpec, intent: Sort, column = intent.keys[0].column): unknown[] {
     const book = workbookOf(spec);
     applyOps(book, deriveOps(reader(book), intent));
     book.engine.recalc();
@@ -83,7 +85,7 @@ describe('engine/book/derive — a sort', () => {
             { column: 0, ascending: true },
             { column: 1, ascending: second },
         ];
-        const by = (second: boolean): Intent => ({ ...sort([0, 0, 4, 1]), keys: keys(second) });
+        const by = (second: boolean): Sort => ({ ...sort([0, 0, 4, 1]), keys: keys(second) });
         expect(sorted({ cells }, by(true), 1)).toEqual(['1', '2', '1', '3', '9']);
         expect(sorted({ cells }, by(false), 1)).toEqual(['2', '1', '3', '1', '9']);
         // A blank in a later key goes last among the rows it ties with.
@@ -99,5 +101,42 @@ describe('engine/book/derive — a sort', () => {
         expect(deriveOps(reader(book), sort([0, 0, 1, 0], false))).toEqual([
             { kind: 'reorder', sheet: 's1', rect: [0, 0, 1, 0], rows: true, order: [1, 0] },
         ]);
+    });
+});
+
+describe('engine/book/derive — a paste of values', () => {
+    const values = (from: string): Intent => ({
+        kind: 'values',
+        sheet: 's1',
+        target: [0, 2, 3, 2],
+        from,
+        rows: [0, 1],
+        columns: [0],
+    });
+
+    test('writes the computed values of the copied cells over the target, whatever sheet they are on', () => {
+        const book = workbookOf({ cells: { C2: 'old' } }, { cells: { A1: '=1/3', A2: '=NA()' } });
+        book.engine.recalc();
+        expect(deriveOps(reader(book), values('s2'))).toEqual([
+            {
+                kind: 'input',
+                sheet: 's1',
+                cells: [
+                    [0, 2, { v: 1 / 3 }],
+                    [1, 2, { v: '#N/A', e: 1 }],
+                    [2, 2, { v: 1 / 3 }],
+                    [3, 2, { v: '#N/A', e: 1 }],
+                ],
+            },
+        ]);
+    });
+
+    test('empties the target of empty cells, and makes no op once a sheet is gone', () => {
+        const book = workbookOf({ cells: { C2: 'old' } });
+        expect(deriveOps(reader(book), values('s1'))).toEqual([
+            { kind: 'input', sheet: 's1', runs: [[[0, 2, 3, 2], null]] },
+        ]);
+        expect(deriveOps(reader(book), values('gone'))).toEqual([]);
+        expect(deriveOps(reader(book), { ...values('s1'), sheet: 'gone' })).toEqual([]);
     });
 });

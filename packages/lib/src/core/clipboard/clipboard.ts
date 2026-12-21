@@ -290,10 +290,10 @@ export function readEigenClipboard(clipboardData: DataTransfer): EigenClipboardD
 }
 
 // A menu's Paste gets no ClipboardEvent, so this reads the clipboard and hands `paste` what a ⌘V would have had, or
-// with `textOnly` a ⇧⌘V. Where the browser refuses the read, or has none, it says to press the key, as Google does.
+// a ⇧⌘V with `textOnly`. Where the browser refuses the read, or has none, it says to press the key, as Google does.
 export async function pasteFromClipboard(
-    paste: (clipboardData: DataTransfer) => void,
-    textOnly = false,
+    paste: (clipboardData: DataTransfer, textOnly: boolean) => void,
+    { textOnly = false } = {},
 ): Promise<void> {
     const clipboardData = new DataTransfer();
     try {
@@ -310,7 +310,7 @@ export async function pasteFromClipboard(
         toast.error(`Your browser blocks Paste from a menu. Press ${key} instead.`);
         return;
     }
-    paste(clipboardData);
+    paste(clipboardData, textOnly);
 }
 
 export function writeEigenClipboard(e: ClipboardEvent, data: EigenClipboardData, plainText?: string, html?: string) {

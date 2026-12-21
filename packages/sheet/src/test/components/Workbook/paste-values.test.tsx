@@ -1,7 +1,7 @@
-// Paste values only, through the real Workbook: the browser's plain paste and the two menus' rows land the values of a
-// copy as one undo step, and leave the look of the cells they land on. An open cell editor takes the text, and a grid
-// that picks a range takes nothing, as on ⌘V.
-import { afterEach, expect, spyOn, test } from 'bun:test';
+// Paste values only, through the real Workbook: the keys of the browser's plain paste and the two menus' rows land the
+// values of a copy as one undo step, and leave the look of the cells they land on. The same text on ⌘V is typed. An
+// open cell editor takes the text, and a grid that picks a range takes nothing, as on ⌘V.
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -14,9 +14,13 @@ let unmount = async () => {};
 afterEach(async () => {
     await unmount();
     unmount = async () => {};
+    mock.restore();
+    Reflect.deleteProperty(document, 'execCommand');
 });
 
-const nextFrame = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+async function until(holds: () => boolean) {
+    while (!holds()) await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+}
 
 // A third shown as 0.33 in bold in A1, copied, and C1 in italic selected.
 async function copied() {
@@ -33,8 +37,7 @@ async function copied() {
         () => null,
     );
     unmount = grid.unmount;
-    // The load opens the grid for edits in a frame after the mount.
-    await nextFrame();
+    await until(() => grid.context().allowEdit);
     const input = grid.find('#sheet-rich-text-editor');
     const select = (column: number) =>
         grid.step((ctx) => {
@@ -66,49 +69,63 @@ async function copied() {
         text.setData('text/plain', held.getData('text/plain'));
         return clipboard('paste', text);
     };
-    return { ...grid, input, held, key, c1, pasteText };
+    const pasted = () => until(() => c1().value !== null);
+    return { ...grid, input, held, key, c1, pasteText, pasted };
 }
 
 const VALUE = { value: 1 / 3, formula: null, look: { it: 1 } } as const;
+const PASTE = { key: 'v', code: 'KeyV', ctrlKey: true };
+const PASTE_VALUES = { ...PASTE, shiftKey: true };
 
-test("the browser's plain paste lands the value of the copy as one undo step", async () => {
-    const { batches, c1, pasteText } = await copied();
+test.each([
+    ['⇧⌘V', PASTE_VALUES],
+    ["Safari's ⌥⇧⌘V", { ...PASTE_VALUES, altKey: true }],
+])('%s lands the value of the copy as one undo step', async (_, keys) => {
+    const { batches, c1, key, pasteText, pasted } = await copied();
+    await key(keys);
     await pasteText();
+    await pasted();
     expect(c1()).toEqual(VALUE);
     expect(batches).toHaveLength(1);
 });
 
-test.each(['Edit menu', "cell's menu"])(
-    'Paste values only in the %s lands what the plain paste lands',
-    async (menu) => {
-        const { container, find, held, at, c1, batches } = await copied();
-        const read = spyOn(navigator.clipboard, 'read').mockResolvedValue([
-            {
-                presentationStyle: 'unspecified',
-                types: ['text/html', 'text/plain'],
-                getType: async (type) => new Blob([held.getData(type)], { type }),
-            },
-        ]);
-        await act(async () => {
-            if (menu === 'Edit menu')
-                [...container.querySelectorAll('button[aria-haspopup="menu"]')]
-                    .find((button) => button.textContent === 'Edit')
-                    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-            else
-                find('.sheet-cell-area').dispatchEvent(
-                    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...at(0, 2) }),
-                );
-        });
-        const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-            item.textContent?.trim().startsWith('Paste values only'),
-        );
-        await act(async () => row?.click());
-        await nextFrame();
-        read.mockRestore();
-        expect(c1()).toEqual(VALUE);
-        expect(batches).toHaveLength(1);
-    },
-);
+// Safari fires no paste on ⇧⌘V, so nothing but the next key takes the wish for values back.
+test('⌘V after a values key that pasted nothing types the text of the copy', async () => {
+    const { c1, key, pasteText, pasted } = await copied();
+    await key(PASTE_VALUES);
+    await key(PASTE);
+    await pasteText();
+    await pasted();
+    expect(c1().value).toBe(0.33);
+});
+
+test.each(['Edit menu', "cell's menu"])('Paste values only in the %s lands what its key lands', async (menu) => {
+    const { container, find, held, at, c1, batches, pasted } = await copied();
+    spyOn(navigator.clipboard, 'read').mockResolvedValue([
+        {
+            presentationStyle: 'unspecified',
+            types: ['text/html', 'text/plain'],
+            getType: async (type) => new Blob([held.getData(type)], { type }),
+        },
+    ]);
+    await act(async () => {
+        if (menu === 'Edit menu')
+            [...container.querySelectorAll('button[aria-haspopup="menu"]')]
+                .find((button) => button.textContent === 'Edit')
+                ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        else
+            find('.sheet-cell-area').dispatchEvent(
+                new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...at(0, 2) }),
+            );
+    });
+    const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        item.textContent?.trim().startsWith('Paste values only'),
+    );
+    await act(async () => row?.click());
+    await pasted();
+    expect(c1()).toEqual(VALUE);
+    expect(batches).toHaveLength(1);
+});
 
 test('an open cell editor takes the text of a plain paste, and the grid none', async () => {
     const { batches, key, pasteText } = await copied();
@@ -116,16 +133,17 @@ test('an open cell editor takes the text of a plain paste, and the grid none', a
     // happy-dom has no execCommand, through which the editor types what it takes.
     document.execCommand = (_command, _showUI, text) => typed.push(text) > 0;
     await key({ key: 'F2', code: 'F2' });
+    await key(PASTE_VALUES);
     await pasteText();
-    Reflect.deleteProperty(document, 'execCommand');
     expect([typed, batches]).toEqual([['0.33'], []]);
 });
 
 test('a grid that picks a range takes no plain paste', async () => {
-    const { batches, input, step, pasteText } = await copied();
+    const { batches, input, key, step, pasteText } = await copied();
     await step((ctx) => {
         ctx.pickingRange = true;
     });
+    await key(PASTE_VALUES);
     await pasteText();
     expect([batches, input.textContent]).toEqual([[], '']);
 });

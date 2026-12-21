@@ -76,7 +76,7 @@ describe('a sort', () => {
         const { ctx, derive, intents } = grid(letters);
         select(ctx, [0, 1_048_575], [0, 4], { column_select: true });
         sortSelection(ctx, derive, true);
-        expect(intents.map(({ rect }) => rect)).toEqual([[0, 0, 2, 1]]);
+        expect(intents).toMatchObject([{ rect: [0, 0, 2, 1] }]);
     });
 
     test('with a header row leaves that row in place and sorts by every key in turn', () => {
@@ -92,7 +92,7 @@ describe('a sort', () => {
             ],
             true,
         );
-        expect(intents[0].rect).toEqual([1, 0, 3, 1]);
+        expect(intents).toMatchObject([{ rect: [1, 0, 3, 1] }]);
         expect([column(0, 4), column(1, 4)]).toEqual([
             ['Name', 'a', 'b', 'b'],
             ['Qty', '2', '1', '0'],

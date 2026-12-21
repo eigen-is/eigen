@@ -64,6 +64,7 @@ export const NOTICES: Record<Notice, string> = {
 const BUSY: Record<Waiting['kind'], string> = {
     undo: 'Undoing, one moment.',
     sort: 'Sorting, one moment.',
+    values: 'Pasting, one moment.',
     lines: 'Updating rows and columns, one moment.',
 };
 
@@ -137,7 +138,7 @@ export class Session {
     private taken = 0;
     // The tab's own batches the worker has not answered, each under `sent` at its message.
     private pending: { n: number; ops: Op[] }[] = [];
-    // While one waits the tab's own edits are refused, and a press or an intent is ignored.
+    // While one waits the tab's own edits and intents are refused, and a press is ignored.
     private waiting: Waiting | undefined;
     // The gesture held now, if any, and the number of gestures begun.
     private gesture: number | undefined;
@@ -268,7 +269,11 @@ export class Session {
 
     // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
     private derive(ctx: Context, intent: Intent): void {
-        if (!ctx.allowEdit || this.g === undefined || this.waiting) return;
+        if (!ctx.allowEdit || this.g === undefined) return;
+        if (this.waiting) {
+            ctx.warning = BUSY[this.waiting.kind];
+            return;
+        }
         this.sent += 1;
         this.waiting = { n: this.sent, kind: intent.kind };
         this.send({ t: 'derive', intent, ...stamp() });

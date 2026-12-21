@@ -519,7 +519,7 @@ describe('the log', () => {
 });
 
 describe('an intent', () => {
-    const sort = (ascending: boolean): Intent => ({
+    const sort = (ascending: boolean): Extract<Intent, { kind: 'sort' }> => ({
         kind: 'sort',
         sheet: 's',
         rect: [0, 0, 2, 1],

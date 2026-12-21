@@ -125,8 +125,8 @@ export type Context = {
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 
-    // The workbook's last copy or cut of cells. A paste is that copy when the clipboard's table carries its id, and the
-    // values of that copy when the clipboard holds nothing but its text.
+    // The workbook's last copy or cut of cells. A paste is that copy when the clipboard's table carries its id, and a
+    // values paste when it brings its text.
     copyState?: {
         id: string;
         text: string;
