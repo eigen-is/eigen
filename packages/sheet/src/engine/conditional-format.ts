@@ -306,7 +306,7 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             const percent = Math.floor((threshold * counted.length) / 100);
             const count = conditionName === 'top10' || conditionName === 'last10' ? threshold : percent;
             const top = conditionName === 'top10' || conditionName === 'top10_percent';
-            const winners = new Set(top ? counted.slice(0, count) : counted.slice(counted.length - count));
+            const winners = new Set(top ? counted.slice(0, count) : counted.slice(Math.max(0, counted.length - count)));
             return where((v) => winners.has(Number(v)));
         }
         case 'formula': {

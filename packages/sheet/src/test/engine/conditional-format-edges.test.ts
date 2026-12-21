@@ -167,6 +167,11 @@ describe('engine/conditional-format edges — top10 family', () => {
         expect(styles).toEqual({ '0_0': RED, '0_1': RED });
     });
 
+    test.each(['top10', 'last10'] as const)('%s with a count past the numbers there are styles them all', (name) => {
+        const styles = evaluateConditionalFormat(sheetOf([[1, 2, 3]], [when(name, ['5'], [[0, 0, 0, 2]])]));
+        expect(styles).toEqual({ '0_0': RED, '0_1': RED, '0_2': RED });
+    });
+
     test('last10_percent takes floor(n% of count) items from the bottom', () => {
         const styles = evaluateConditionalFormat(
             sheetOf([[1, 2, 3, 4]], [when('last10_percent', ['50'], [[0, 0, 0, 3]])]),
