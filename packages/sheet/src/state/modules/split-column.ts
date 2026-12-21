@@ -2,6 +2,7 @@
 // splits into, which the dialog previews and checks before it writes.
 
 import { escapeRegExp } from 'es-toolkit';
+import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { scalarText } from './cell';
 
@@ -19,8 +20,16 @@ export function getRegStr(selected: ReadonlySet<string>, otherValue: string) {
 // The rows of pieces the dialog's preview shows, the first of a selection that can be a whole column.
 const PREVIEW_ROWS = 100;
 
-// How many pieces the widest selected cell splits into, and the first rows of pieces, each padded to that width. With
-// no pattern, each cell is one piece.
+// Cuts the text a cell of `column` shows at the pattern. With no pattern each cell is one piece.
+export function cellSplitter(pattern: string, sheet: Sheet, column: number): (row: number) => string[] {
+    const reg = pattern === '' ? null : new RegExp(pattern, 'g');
+    return (row) => {
+        const text = sheet.display(row, column) || scalarText(sheet, row, column);
+        return reg ? text.split(reg) : [text];
+    };
+}
+
+// How many pieces the widest selected cell splits into, and the first rows of pieces, each padded to that width.
 export function splitPieces(
     regStr: string,
     ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>,
@@ -30,11 +39,7 @@ export function splitPieces(
     if (!selection || !sheet) return { width: 0, rows: [] };
     const [r1, r2] = selection.row;
     const c = selection.column[0];
-    const reg = regStr === '' ? null : new RegExp(regStr, 'g');
-    const split = (r: number) => {
-        const text = sheet.display(r, c) || scalarText(sheet, r, c);
-        return reg ? text.split(reg) : [text];
-    };
+    const split = cellSplitter(regStr, sheet, c);
     // An empty cell is one piece, so only the cells that hold a value can widen the split.
     let width = 1;
     for (const { r } of sheet.values([r1, c, r2, c])) width = Math.max(width, split(r).length);

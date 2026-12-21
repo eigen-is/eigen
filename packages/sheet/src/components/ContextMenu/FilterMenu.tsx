@@ -54,7 +54,7 @@ const DateSelectTreeItem: React.FC<{
     item: FilterDate;
     depth?: number;
     initialExpand: (key: string) => boolean;
-    onExpand?: (key: string, expand: boolean) => void;
+    onExpand: (key: string, expand: boolean) => void;
     isChecked: (key: string) => boolean;
     onChange: (data: FilterDate, checked: boolean) => void;
     isItemVisible: (item: FilterDate) => boolean;
@@ -69,7 +69,7 @@ const DateSelectTreeItem: React.FC<{
                 className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm text-sm"
                 style={{ paddingLeft: 8 + depth * 16 }}
                 onClick={() => {
-                    onExpand?.(item.key, !expand);
+                    onExpand(item.key, !expand);
                     setExpand(!expand);
                 }}
                 tabIndex={0}
@@ -111,7 +111,7 @@ const DateSelectTreeItem: React.FC<{
 const DateSelectTree: React.FC<{
     dates: FilterDate[];
     initialExpand: (key: string) => boolean;
-    onExpand?: (key: string, expand: boolean) => void;
+    onExpand: (key: string, expand: boolean) => void;
     isChecked: (key: string) => boolean;
     onChange: (item: FilterDate, checked: boolean) => void;
     isItemVisible: (item: FilterDate) => boolean;

@@ -11,7 +11,6 @@ import {
     selectAll,
     selectedRanges,
     selectIsOverlap,
-    selectTitlesMap,
     selectTitlesRange,
 } from '../../../state/modules/selection';
 import { extendFocusTo, moveHighlightCell, moveHighlightRange } from '../../../state/modules/selection-move';
@@ -233,9 +232,8 @@ describe('the selection reads the book', () => {
     });
 
     test('the selected lines of a header come as runs of adjoining lines', () => {
-        const lines = selectTitlesMap(selectTitlesMap(selectTitlesMap({}, 4, 6), 1, 2), 9, 9);
-        expect(selectTitlesRange(lines)).toEqual([[1, 2], [4, 5, 6], [9]]);
-        expect(selectTitlesRange({})).toEqual([]);
+        expect(selectTitlesRange(new Set([4, 5, 6, 1, 2, 9]))).toEqual([[1, 2], [4, 5, 6], [9]]);
+        expect(selectTitlesRange(new Set())).toEqual([]);
     });
 
     test('a selection grows over every merge it meets, and over those they reach', () => {
