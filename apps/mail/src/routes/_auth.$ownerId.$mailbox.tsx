@@ -13,7 +13,6 @@ import {
     isInFolder,
     MAILBOX_INBOX,
     MAILBOX_JUNK,
-    MAILBOX_TRASH,
     mailboxRouteSegment,
 } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
@@ -191,6 +190,13 @@ function MailRoute() {
         if (result.needsConfirmation) deleteDialog.openDialog(result.emails);
     };
 
+    // False when the Trash confirm opened instead, so the view moves on only after a real delete.
+    const requestDeleteById = (emailId: string) => {
+        const result = actions.deleteEmailByIdOnly(emailId);
+        confirmIfNeeded(result);
+        return !result.needsConfirmation;
+    };
+
     // The move or delete is not awaited: waiting for the round trip would leave the actioned email on screen.
     // So the next email to open is picked before it starts.
     const actOnOpenEmail = (action: OneClickMove | 'delete') => {
@@ -205,23 +211,12 @@ function MailRoute() {
                   ? orderedEmails[idx + 1]?.id
                   : orderedEmails[idx - 1]?.id;
         if (action === 'delete') {
-            if (selectedEmail?.mailbox === MAILBOX_TRASH) {
-                deleteDialog.openDialog([selectedEmail]);
-                return;
-            }
-            actions.deleteEmailByIdOnly(id);
+            if (!requestDeleteById(id)) return;
         } else {
             actions.moveEmailByIdOnly(id, action);
         }
         if (landId) openEmail(landId);
         else actions.closeDetail();
-    };
-
-    // False when the Trash confirm opened instead, so the cursor moves on only after a real delete.
-    const requestDeleteById = (emailId: string) => {
-        const result = actions.deleteEmailByIdOnly(emailId);
-        confirmIfNeeded(result);
-        return !result.needsConfirmation;
     };
 
     useMailShortcuts({

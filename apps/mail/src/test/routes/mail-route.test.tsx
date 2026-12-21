@@ -7,7 +7,7 @@
 // Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam
 // offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the keyboard
 // shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open and the
-// cursor stays put. Mod+Z undoes the last move from the list, and not from the search field. A line says while the away
+// cursor stays put. `#` in Trash asks first. Mod+Z undoes the last move from the list, and not from the search field. A line says while the away
 // reply is on, in the user's own mailbox only. Until the config says the user has a mailbox here, the app asks for no
 // mailbox, list or message. The open message's row shows what the list holds, so one marked unread shows unread and
 // Shift+I marks it read. `g` and `*` each start a two-key shortcut, whose second key does nothing else, and a search
@@ -64,6 +64,7 @@ const EMAILS = [
 const SPAM = [email('s1', 'Prize', new Date('2026-01-05T13:00:00Z'), 'Junk')];
 const ARCHIVED = [email('a1', 'Old', new Date('2026-01-05T12:00:00Z'), 'Archive')];
 const SENT = [email('t1', 'Reply', new Date('2026-01-05T11:00:00Z'), 'Sent')];
+const TRASH = [email('b1', 'Binned', new Date('2026-01-05T10:30:00Z'), 'Trash')];
 const DRAFTS = [email('d1', 'Unsent', new Date('2026-01-05T10:00:00Z'), 'Drafts')];
 // A message the list holds as unread, as it does after Shift+U on the open message.
 const UNREAD = [{ ...email('u1', 'Later', new Date('2026-01-05T09:00:00Z'), 'Later'), isRead: false }];
@@ -73,11 +74,12 @@ const MIXED = [
     { ...email('x2', 'Unread', new Date('2026-01-05T07:00:00Z'), 'Mixed'), isRead: false },
     { ...email('x3', 'Starred', new Date('2026-01-05T06:00:00Z'), 'Mixed'), isFlagged: true },
 ];
-const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...DRAFTS, ...UNREAD, ...MIXED];
+const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...TRASH, ...DRAFTS, ...UNREAD, ...MIXED];
 const LISTS: Record<string, Email[]> = {
     junk: SPAM,
     archive: ARCHIVED,
     sent: SENT,
+    trash: TRASH,
     drafts: DRAFTS,
     later: UNREAD,
     mixed: MIXED,
@@ -89,6 +91,7 @@ const MAILBOXES: MaildirMailbox[] = [
     mailboxRow('Junk', ['\\Junk']),
     mailboxRow('Sent', ['\\Sent']),
     mailboxRow('Drafts', ['\\Drafts']),
+    mailboxRow('Trash', ['\\Trash']),
     mailboxRow('Archive', ['\\Archive']),
     mailboxRow('later'),
     mailboxRow('mixed'),
@@ -158,6 +161,8 @@ const publicConfig: { data: PublicConfig | undefined } = { data: CONFIG };
 const mailReads: string[] = [];
 // Why a message doesn't open, which a test can set.
 const openError: { answer: Error | null; refetch: () => void } = { answer: null, refetch: () => {} };
+// The open message's body is still on its way, while the list has its row.
+const bodyLoads = { current: false };
 
 const { useSyncExternalStore } = await import('react');
 
@@ -185,6 +190,7 @@ mock.module('@workspace/lib/mail', () => ({
     useEmail: (id: string | undefined) => {
         mailReads.push(`message ${id}`);
         const failed = { data: undefined, isPending: false, error: openError.answer, refetch: openError.refetch };
+        if (bodyLoads.current) return { data: undefined, isPending: true };
         return openError.answer ? failed : { data: ALL.find((e) => e.id === id), isPending: false };
     },
     useMailboxes: () => {
@@ -277,6 +283,7 @@ afterEach(async () => {
     myTeams.answer = NO_TEAMS;
     searchState.isFetching = false;
     openError.answer = null;
+    bodyLoads.current = false;
     folderList.current = MAILBOXES;
     folderWrites.create.length = 0;
     folderWrites.rename.length = 0;
@@ -460,6 +467,15 @@ test('archiving or deleting the open message closes it by going back', async () 
     await settle(() => button('Delete')?.click());
     expect(page.search()).toEqual({});
     expect(page.index()).toBe(0);
+});
+
+test("# on a message in Trash asks first, also before the message's body has loaded", async () => {
+    settings.keyboardShortcuts = true;
+    bodyLoads.current = true;
+    const page = await open(`/${ME}/trash?mailId=b1`);
+    await press('#', true);
+    expect(document.querySelector('[role="alertdialog"], [role="dialog"]')?.textContent).toContain('Delete Binned?');
+    expect(page.search()).toEqual({ mailId: 'b1' });
 });
 
 // The row's menu, as a right-click opens it, then its item by label.
