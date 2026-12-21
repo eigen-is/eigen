@@ -524,12 +524,44 @@ describe("a values paste of this tab's copy", () => {
         expect(grid.sheet().value(0, 3)).toBe(0.67);
     });
 
-    test('⌘V of the same text from elsewhere is typed as text, not our cell', () => {
+    test.each([
+        ['alone is typed as text', {}, 5],
+        [
+            'beside a file leaves the grid to the file',
+            { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
+            null,
+        ],
+        [
+            "beside another program's table lands that table",
+            { html: '<table><tr><td>theirs</td></tr></table>' },
+            'theirs',
+        ],
+    ])('⌘V of the same text %s, not our cell', (_, beside, landed) => {
         const { sheet, apply, paste, copyText } = pasting({ cells: { A1: 5 } });
         const text = copyText(false, 'A1');
         apply([{ kind: 'input', sheet: 's1', cells: [[0, 0, { v: 9 }]] }]);
-        paste('C1', { text });
-        expect(sheet().value(0, 2)).toBe(5);
+        paste('C1', { text, ...beside });
+        expect(sheet().value(0, 2)).toBe(landed);
+    });
+
+    test('onto rows the filter leaves out lands nothing, and leaves the selection', () => {
+        const { ctx, batches, pasteValues, copyText } = pasting({
+            cells: { A1: 1, B1: 2 },
+            records: {
+                filter: { f: { rect: [0, 3, 9, 3] } },
+                filterColumn: { c: { filter: 'f', column: 3, rows: [[1, 1]] } },
+            },
+        });
+        pasteValues('D2', copyText(false, 'A1:B1'));
+        expect([batches, selected(ctx)]).toEqual([
+            [],
+            [
+                [
+                    [1, 1],
+                    [3, 3],
+                ],
+            ],
+        ]);
     });
 
     test('a cell a merge covers in the copy reads as empty', () => {

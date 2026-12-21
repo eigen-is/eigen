@@ -25,6 +25,7 @@ import {
     blockLooks,
     blockRules,
     filteredRows,
+    MAX_LISTED_CELLS,
     replacingMerges,
     ruleKindsNear,
     runsOutside,
@@ -46,9 +47,6 @@ import { readHtmlTable } from './html-table';
 type Clipboard = { getData: (type: string) => string; files: ArrayLike<File> };
 
 type CopyState = NonNullable<Context['copyState']>;
-
-// The fewest characters a typed cell takes in a batch, an emptied one in the first row and column.
-const LEAST_CELL_JSON = '[0,0,null],'.length;
 
 const oneLineEnd = (text: string) => text.replace(/\r\n?/g, '\n');
 
@@ -119,12 +117,14 @@ function placeCopy(ctx: Context, sheet: Sheet, { dataSheetId, copyRange }: CopyS
     return refused(ctx, sheet, target) ? undefined : { rows, columns, target };
 }
 
-// The grid may still show old values, so the worker reads the ones to land.
+// The grid may still show old values, so the worker reads the ones to land. As in `land`, a target the filter leaves
+// out whole lands nothing.
 function pasteValues(ctx: Context, derive: Derive, sheet: Sheet, copyState: CopyState, at: Selection) {
     const placed = placeCopy(ctx, sheet, copyState, at);
     if (!placed) return;
-    derive({ kind: 'values', sheet: sheet.id, from: copyState.dataSheetId, ...placed });
-    select(ctx, placed.target);
+    const { target } = placed;
+    if (runsOutside(target[0], target[2], filteredRows(sheet)).length === 0) return;
+    if (derive({ kind: 'values', sheet: sheet.id, from: copyState.dataSheetId, ...placed })) select(ctx, target);
 }
 
 // The copy lands its live cells and their rules, once or tiled, each formula as its stored key, which names its cells
@@ -292,7 +292,7 @@ function pasteText(ctx: Context, apply: Apply, sheet: Sheet, text: string, at: S
         return;
     }
     const rows = parseTsv(text);
-    if (rows.reduce((count, row) => count + row.length, 0) * LEAST_CELL_JSON > MAX_BATCH_JSON) {
+    if (rows.reduce((count, row) => count + row.length, 0) > MAX_LISTED_CELLS) {
         ctx.warning = NOTICES['too-large'];
         return;
     }

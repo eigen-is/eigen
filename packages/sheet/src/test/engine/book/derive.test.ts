@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Intent } from '../../../engine/book/derive';
@@ -105,7 +106,7 @@ describe('engine/book/derive — a sort', () => {
 });
 
 describe('engine/book/derive — a paste of values', () => {
-    const values = (from: string): Intent => ({
+    const values = (from: string): Extract<Intent, { kind: 'values' }> => ({
         kind: 'values',
         sheet: 's1',
         target: [0, 2, 3, 2],
@@ -138,5 +139,11 @@ describe('engine/book/derive — a paste of values', () => {
         ]);
         expect(deriveOps(reader(book), values('gone'))).toEqual([]);
         expect(deriveOps(reader(book), { ...values('s1'), sheet: 'gone' })).toEqual([]);
+    });
+
+    test('stops listing cells at the column that takes it past what a batch can hold', () => {
+        const book = workbookOf({ cells: { A1: 1, A2: 2 } });
+        const [op] = deriveOps(reader(book), { ...values('s1'), target: [0, 2, GRID_ROWS - 1, 5] });
+        expect(op.kind === 'input' && op.cells?.length).toBe(2 * GRID_ROWS);
     });
 });

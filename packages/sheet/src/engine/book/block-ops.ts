@@ -5,6 +5,7 @@
 // one merge made over cells, with what it covers emptied.
 
 import { MAX_RULE_RANGES, nextRuleOrder, rangesAfter } from '@workspace/lib/sheets';
+import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
 import type {
     CellAttrs,
     CellContent,
@@ -28,6 +29,9 @@ type Cell = readonly [row: number, column: number];
 // A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under, or what
 // `content` holds where they take another, null for none.
 export type Landing = { rect: Rect; from: Cell; content?: CellContent | null };
+
+// The most cells a batch can list, each at the fewest characters it takes: an emptied one in the first row and column.
+export const MAX_LISTED_CELLS = MAX_BATCH_JSON / '[0,0,null],'.length;
 
 const TOO_MANY_RANGES = 'This would split a rule into too many ranges.';
 

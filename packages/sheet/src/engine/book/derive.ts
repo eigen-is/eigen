@@ -8,7 +8,7 @@ import { isError } from '@workspace/formula/format';
 import type { CellContent, Op, Rect, Span } from '@workspace/lib/sheets/ops';
 import { isEqual } from 'es-toolkit';
 import type { Landing } from './block-ops';
-import { blockInput, filteredRows, runsOutside, tileLane } from './block-ops';
+import { blockInput, filteredRows, MAX_LISTED_CELLS, runsOutside, tileLane } from './block-ops';
 import type { Book, Sheet } from './handle';
 
 // A column a sort orders by. A later key orders only the rows the keys before it tie.
@@ -101,6 +101,8 @@ function valuesOps(book: Book, { sheet: id, target, from, rows, columns }: Paste
             for (const [first, last, index] of tileLane(top, repeats, lanes)) {
                 landings.push({ rect: [first, at, last, at], from: [rows[index], column], content: held[index] });
             }
+            // No batch this long is taken, and the landings of a whole sheet would fill the worker's memory.
+            if (landings.length > MAX_LISTED_CELLS) return [blockInput(sheet, landings)];
         }
     }
     // An input takes the link off a cell, so a cell that held one is written again with it, as one typed over is.

@@ -3,14 +3,14 @@
 // commutes with those it overtook; otherwise they are taken back and all land again in the log's order. A press of
 // undo or redo, or an edit the worker built for the tab, lands here at once and is handed back as text to append.
 
-import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
+import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { Batch, LinesOp, Op, RecordOp } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { applyOps, takeBack } from './apply-ops';
-import { commutes } from './commutes';
+import { commutes, heaviest } from './commutes';
 import { shiftOps } from './shift-ops';
 import { stillHolding } from './still-holding';
 import type { Workbook } from './workbook';
@@ -165,6 +165,9 @@ export class Log {
     // newest undo step, handed back as text to append. Read as every own batch, one no reader reads is no edit.
     public derive(ops: Op[], now: number, seed: number): Outcome {
         if (ops.length === 0) return { wrote: [] };
+        // Weighed before it is text, as the Session weighs an own batch: past a limit the text may not fit a string.
+        const over = fits(heaviest(this.book, this.book.weight(), ops, this.book.engine), MIDWAY);
+        if (over) return { wrote: [], refusal: over };
         const made = JSON.stringify({ g: this.book.g, now, seed, ops });
         const batch = readEntry(made);
         if (!batch) return { wrote: [], notice: 'too-large' };

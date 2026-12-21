@@ -2342,9 +2342,9 @@ describe('the door: an intent', () => {
             ctx.selections = [{ row: [0, 0], column: [first, last], row_focus: 0, column_focus: first }];
             handleCopy(ctx);
         });
-    const pasteValues = (session: Session, row: number, column: number) =>
+    const pasteValues = (session: Session, row: number, column: number, bottom = row) =>
         session.step((ctx, apply, derive) => {
-            ctx.selections = [{ row: [row, row], column: [column, column], row_focus: row, column_focus: column }];
+            ctx.selections = [{ row: [row, bottom], column: [column, column], row_focus: row, column_focus: column }];
             const text = ctx.copyState?.text ?? '';
             const clipboard = { getData: (type: string) => (type === 'text/plain' ? text : ''), files: [] };
             pasteCells(ctx, apply, derive, clipboard, true);
@@ -2384,7 +2384,7 @@ describe('the door: an intent', () => {
 
     test('while a values paste waits, an own edit and a second values paste are refused with a notice', () => {
         const { session, land, document } = door([{ id: 'S', cells: { A1: 3 } }]);
-        copyRow(session, 0, 0);
+        copyRow(session, 0, 1);
         pasteValues(session, 1, 0);
         session.step((_, apply) => apply([cell(5, 5, { v: 1 })]));
         expect(session.context().warning).toBe('Pasting, one moment.');
@@ -2393,8 +2393,38 @@ describe('the door: an intent', () => {
         });
         pasteValues(session, 2, 0);
         expect(session.context().warning).toBe('Pasting, one moment.');
+        // The refused paste leaves the selection it was made on, one cell wide.
+        expect(session.context().selections).toMatchObject([{ row: [2, 2], column: [0, 0] }]);
         land();
         expect(document.log).toHaveLength(1);
+    });
+
+    test('a values paste of more text than a workbook holds is refused as an own batch is, and undo keeps its steps', () => {
+        const cells = { A1: 'a'.repeat(600), A2: 'b'.repeat(600) };
+        const { session, sheet, apply, land, document } = door([{ id: 'S', cells }]);
+        apply(cell(0, 1, { v: 'typed' }));
+        land();
+        session.step((ctx) => {
+            ctx.selections = [{ row: [0, 1], column: [0, 0], row_focus: 0, column_focus: 0 }];
+            handleCopy(ctx);
+        });
+        pasteValues(session, 0, 2, GRID_ROWS - 1);
+        land();
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more text than Eigen can hold.');
+        expect([sheet().value(0, 2), document.log.length, session.context().steps]).toEqual([null, 1, [1, 0]]);
+    });
+
+    test("a peer's edit of the copied cell while a values paste waits goes before it, and every reader ends alike", () => {
+        const { session, sheet, land, document, settle } = door([{ id: 'S', cells: { A1: 3 } }]);
+        copyRow(session, 0, 0);
+        pasteValues(session, 1, 0);
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [cell(0, 0, { v: 'peer' })] });
+        land();
+        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['peer', 3]);
+        expect(document.log.map((entry) => readEntry(entry)?.now === 45_000)).toEqual([true, false]);
+        expect(session.context().steps).toEqual([1, 0]);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
     });
 
     test('while it waits, the tab’s own edits and a second intent are refused with a notice, and a press is ignored', () => {

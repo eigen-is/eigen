@@ -29,9 +29,7 @@ export function writerGrid(...specs: SheetSpec[]) {
         ctx.book = reader(book);
         return true;
     };
-    const derive = (intent: Intent) => {
-        apply(deriveOps(reader(book), intent));
-    };
+    const derive = (intent: Intent) => apply(deriveOps(reader(book), intent));
     const sheet = (id?: string): Sheet => {
         const found = id === undefined ? reader(book).sheets()[0] : reader(book).sheet(id);
         if (!found) throw new Error(`No sheet ${id}`);

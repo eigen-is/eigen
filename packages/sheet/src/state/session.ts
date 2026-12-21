@@ -41,8 +41,9 @@ export type BookDocument = {
 // One edit of a step, as a batch of ops: the Session logs it and shows it, and answers false when it refused the batch,
 // for a writer to keep what the person typed. A step applies once at most.
 export type Apply = (ops: Op[]) => boolean;
-// One edit of a step the worker builds over the computed book, such as a sort, instead of an apply.
-export type Derive = (intent: Intent) => void;
+// One edit of a step the worker builds over the computed book, such as a sort, instead of an apply. It answers whether
+// the intent was sent, as the worker may still refuse what it builds.
+export type Derive = (intent: Intent) => boolean;
 // A step's change of the Context: the recipe writes its own copy, assigning each field it changes a new value.
 export type Recipe = (ctx: Context, apply: Apply, derive: Derive) => void;
 
@@ -233,7 +234,7 @@ export class Session {
             },
             (intent) => {
                 once();
-                this.derive(ctx, intent);
+                return this.derive(ctx, intent);
             },
         );
         // A notice the posts at the head brought, which the step wrote over, shows in the frame after the step's warning.
@@ -268,16 +269,17 @@ export class Session {
     };
 
     // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
-    private derive(ctx: Context, intent: Intent): void {
-        if (!ctx.allowEdit || this.g === undefined) return;
+    private derive(ctx: Context, intent: Intent): boolean {
+        if (!ctx.allowEdit || this.g === undefined) return false;
         if (this.waiting) {
             ctx.warning = BUSY[this.waiting.kind];
-            return;
+            return false;
         }
         this.sent += 1;
         this.waiting = { n: this.sent, kind: intent.kind };
         this.send({ t: 'derive', intent, ...stamp() });
         ctx.computing = true;
+        return true;
     }
 
     // The step's edit, one batch at the end of the log. One past what a book may weigh midway is refused before the

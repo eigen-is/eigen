@@ -37,6 +37,7 @@ function grid(...specs: SheetSpec[]) {
         intents.push(intent);
         const ops = deriveOps(reader(book), intent);
         if (ops.length > 0) land(ops);
+        return true;
     };
     const sheet = () => reader(book).sheets()[0];
     const column = (c: number, rows: number) => Array.from({ length: rows }, (_, r) => sheet().display(r, c));
