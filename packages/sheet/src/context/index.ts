@@ -43,9 +43,8 @@ const WorkbookContext = React.createContext<{
     refs: defaultRefs,
 });
 
-// One field of the workbook as it is now, such as its selections, compared by identity: a step assigns each field it
-// changes a new value. `select` returns a field or a value the book hands out, never a fresh object or array, which
-// would differ on every read.
+// One field of the workbook, compared by identity, as a step gives each field it changes a new value. `select` returns
+// a field or a value the book hands out, never a fresh object or array, which would differ on every read.
 function useWorkbook<T>(select: (context: Context) => T): T {
     const { subscribe, getContext } = useContext(WorkbookContext);
     return useSyncExternalStore(subscribe, () => select(getContext()));

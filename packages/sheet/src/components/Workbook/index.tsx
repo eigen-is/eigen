@@ -1,8 +1,8 @@
 // The Workbook: the sheet editor's root component. It runs the Session a host's document loads into and provides
 // the grid's parts the way to read and write it; each part subscribes to the fields it shows, so the Workbook renders
-// only for a refusal. An edit runs as a recipe through setContext, and undo and redo are a press the Session takes. A
-// document that could not be loaded shows blank and read-only under a banner. It also owns the clipboard listeners,
-// the imperative API and the menu bar over the grid.
+// only for a refusal, a Session handed over in its place and the host's props. An edit runs as a recipe through
+// setContext, and undo and redo are a press the Session takes. A document that could not be loaded shows blank and
+// read-only under a banner. It also owns the clipboard listeners, the imperative API and the menu bar over the grid.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { formatForDisplay, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
@@ -144,8 +144,6 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             Session.load({ ...defaultContext(refs), commentCards, aspectLocked }, stored),
         );
         useEffect(() => session.run(setSession), [session]);
-        // `getContext` holds every change so far: a change lands there at its call and a reader renders it a moment
-        // later, so a read outside render sees a change made just before.
         const { subscribe } = session;
         const refusal = useSyncExternalStore(subscribe, () => session.context().refusal);
         const getContext = session.context;
