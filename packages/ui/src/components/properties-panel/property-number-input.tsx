@@ -53,18 +53,16 @@ export function PropertyNumberInput({
             onChange={(e) => {
                 const raw = e.target.value;
                 setDraft(raw);
-                if (raw === '' && onClear) {
-                    hold();
-                    onClear();
-                } else if (raw !== '' && raw !== '-') {
-                    const v = Number(raw);
+                // The browser hands over a half-typed number, such as "-", as an empty text.
+                if (raw !== '') {
                     // The input's own min and max only drive the spinner, so a typed 0 would reach the document.
                     const lo = min ?? Number.NEGATIVE_INFINITY;
                     const hi = max ?? Number.POSITIVE_INFINITY;
-                    if (!Number.isNaN(v)) {
-                        hold();
-                        onChange(Math.min(hi, Math.max(lo, v)));
-                    }
+                    hold();
+                    onChange(Math.min(hi, Math.max(lo, Number(raw))));
+                } else if (onClear) {
+                    hold();
+                    onClear();
                 }
             }}
             // The caret stays in the field, so the next edit is an undo step of its own.
