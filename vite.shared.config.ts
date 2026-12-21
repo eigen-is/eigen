@@ -1,13 +1,33 @@
+// The Vite config of every web app: each app's own config calls createAppConfig with its name, which sets the app's base
+// path, dev port and build folder and adds the plugins all apps share, such as the security headers in each app's HTML
+// and the React Compiler. Scripts that start a dev stack of their own read the ports from APP_PORTS.
+
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
-import type { Plugin, UserConfig } from 'vite';
-import { defineConfig, mergeConfig } from 'vite';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vite';
 import { APP_URLS } from './packages/lib/src/constants/app-urls.ts';
 import { buildSecurityMetaTags, THEME_FLASH_SCRIPT } from './vite.security-headers.ts';
+
+export const APP_PORTS: Record<string, number> = {
+    index: 3000,
+    mail: 3001,
+    drive: 3002,
+    contacts: 3003,
+    space: 3004,
+    calendar: 3005,
+    docs: 3006,
+    stickies: 3007,
+    chat: 3008,
+    admin: 3009,
+    slides: 3012,
+    sheets: 3013,
+    vector: 3014,
+};
 
 const sharedWebAssetDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), 'apps/index/public');
 const sharedWebAssets = [
@@ -16,6 +36,76 @@ const sharedWebAssets = [
     ['safari-pinned-tab.svg', 'image/svg+xml'],
     ['site.webmanifest', 'application/manifest+json'],
 ] as const;
+
+export function createAppConfig(appName: string) {
+    return defineConfig({
+        base: appName === 'index' ? '/' : `/${appName}`,
+        envDir: './../../',
+        plugins: [
+            appUrlsPlugin(),
+            webAppMetadataPlugin(),
+            securityAndThemePlugin(),
+            tanstackRouter({
+                target: 'react',
+                autoCodeSplitting: true,
+            }),
+            react({
+                babel: {
+                    plugins: [['babel-plugin-react-compiler']],
+                },
+            }),
+            tailwindcss(),
+        ],
+        resolve: {
+            alias: {
+                '@': path.resolve(process.cwd(), 'src'),
+            },
+            tsconfigPaths: true,
+        },
+        server: {
+            port: APP_PORTS[appName] ?? 3000,
+        },
+        build: {
+            target: 'es2023',
+            outDir: `./../../dist/${appName}`,
+            emptyOutDir: true,
+            chunkSizeWarningLimit: 1300,
+            rolldownOptions: {
+                treeshake: {
+                    moduleSideEffects: false,
+                    propertyReadSideEffects: false,
+                    unknownGlobalSideEffects: false,
+                },
+                output: {
+                    codeSplitting: {
+                        // Third-party code only. A group takes its modules' dependencies along, so a group for a
+                        // workspace package pulls in ui and lib modules the entry imports, and every page preloads it.
+                        groups: [
+                            { name: 'react', test: /node_modules[\\/]react(?:-dom)?[\\/]/, priority: 7 },
+                            { name: 'radix', test: /node_modules[\\/]@radix-ui[\\/]/, priority: 6 },
+                            { name: 'tanstack', test: /node_modules[\\/]@tanstack[\\/]/, priority: 5 },
+                            { name: 'numfmt', test: /node_modules[\\/]numfmt[\\/]/, priority: 4 },
+                            { name: 'tiptap', test: /node_modules[\\/](?:@tiptap[\\/]|prosemirror-)/, priority: 3 },
+                            { name: 'codemirror', test: /node_modules[\\/](?:@codemirror|@lezer)[\\/]/, priority: 2 },
+                        ],
+                    },
+                },
+            },
+        },
+    });
+}
+
+// A build without them in its environment, like the Docker one, gets the relative app URLs. Vite reads the
+// environment after the config hooks.
+function appUrlsPlugin(): Plugin {
+    return {
+        name: 'eigen-app-urls',
+        config(_, { command }) {
+            if (command !== 'build') return;
+            for (const [key, value] of Object.entries(APP_URLS)) process.env[key] ??= value;
+        },
+    };
+}
 
 function webAppMetadataPlugin(): Plugin {
     return {
@@ -51,9 +141,7 @@ function webAppMetadataPlugin(): Plugin {
     };
 }
 
-// The security policy (CSP + referrer meta) and the theme-flash script are injected together, in that
-// order: the CSP <meta> must precede the inline script so its script-src hash actually governs it.
-// buildContentSecurityPolicy owns THEME_FLASH_SCRIPT and its hash, so the two can never drift.
+// The CSP <meta> goes before the inline theme script, so its script-src hash governs that script.
 function securityAndThemePlugin(): Plugin {
     let apiHost = '';
     return {
@@ -69,95 +157,4 @@ function securityAndThemePlugin(): Plugin {
             },
         },
     };
-}
-
-// A build without them in its environment, like the Docker one, gets the relative app URLs. Vite reads the
-// environment after the config hooks.
-function appUrlsPlugin(): Plugin {
-    return {
-        name: 'eigen-app-urls',
-        config(_, { command }) {
-            if (command !== 'build') return;
-            for (const [key, value] of Object.entries(APP_URLS)) process.env[key] ??= value;
-        },
-    };
-}
-
-export const APP_PORTS: Record<string, number> = {
-    index: 3000,
-    mail: 3001,
-    drive: 3002,
-    contacts: 3003,
-    space: 3004,
-    calendar: 3005,
-    docs: 3006,
-    stickies: 3007,
-    chat: 3008,
-    admin: 3009,
-    slides: 3012,
-    sheets: 3013,
-    vector: 3014,
-};
-
-export function createAppConfig(appName: string, extraConfig?: UserConfig) {
-    const port = APP_PORTS[appName] ?? 3000;
-    const basePath = appName === 'index' ? '/' : `/${appName}`;
-
-    const baseConfig: UserConfig = {
-        base: basePath,
-        envDir: './../../',
-        plugins: [
-            appUrlsPlugin(),
-            webAppMetadataPlugin(),
-            securityAndThemePlugin(),
-            tanstackRouter({
-                target: 'react',
-                autoCodeSplitting: true,
-            }),
-            react({
-                babel: {
-                    plugins: [['babel-plugin-react-compiler']],
-                },
-            }),
-            tailwindcss(),
-        ],
-        resolve: {
-            alias: {
-                '@': path.resolve(process.cwd(), 'src'),
-            },
-            tsconfigPaths: true,
-        },
-        server: {
-            port,
-        },
-        build: {
-            target: 'es2023',
-            outDir: `./../../dist/${appName}`,
-            emptyOutDir: true,
-            chunkSizeWarningLimit: 1300,
-            rolldownOptions: {
-                treeshake: {
-                    moduleSideEffects: false,
-                    propertyReadSideEffects: false,
-                    unknownGlobalSideEffects: false,
-                },
-                output: {
-                    codeSplitting: {
-                        // Third-party code only. A group takes its modules' dependencies along, so a group for a
-                        // workspace package pulls in ui and lib modules the entry imports, and every page preloads it.
-                        groups: [
-                            { name: 'react', test: /node_modules[\\/]react(?:-dom)?[\\/]/, priority: 7 },
-                            { name: 'radix', test: /node_modules[\\/]@radix-ui[\\/]/, priority: 6 },
-                            { name: 'tanstack', test: /node_modules[\\/]@tanstack[\\/]/, priority: 5 },
-                            { name: 'numfmt', test: /node_modules[\\/]numfmt[\\/]/, priority: 4 },
-                            { name: 'tiptap', test: /node_modules[\\/](?:@tiptap[\\/]|prosemirror-)/, priority: 3 },
-                            { name: 'codemirror', test: /node_modules[\\/](?:@codemirror|@lezer)[\\/]/, priority: 2 },
-                        ],
-                    },
-                },
-            },
-        },
-    };
-
-    return defineConfig(extraConfig ? mergeConfig(baseConfig, extraConfig) : baseConfig);
 }
