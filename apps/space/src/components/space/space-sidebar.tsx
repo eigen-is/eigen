@@ -30,6 +30,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
     const hasMailAccount = useHasMailAccount();
     const { data: hasPassword } = useHasPassword();
     const demoMode = useDemoMode();
+    const showSecurity = hasPassword !== undefined && (hasPassword || !demoMode);
 
     return (
         <SidebarBody>
@@ -65,8 +66,8 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                 />
             </SidebarSection>
 
-            {hasPassword !== undefined && (
-                <SidebarSection condensed={condensed}>
+            {showSecurity && (
+                <SidebarSection condensed={condensed} title={condensed ? undefined : 'Security'}>
                     {hasPassword && (
                         <>
                             <SidebarItem
