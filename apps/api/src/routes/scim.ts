@@ -1,7 +1,6 @@
 // SCIM 2.0 under /scim/v2, for a login system such as authentik that creates the members it lets into Eigen and
 // deactivates those it disables or removes. It sends the key in EIGEN_SCIM_TOKEN as a bearer token, so the routes
-// take no session and their paths carry no owner id. Groups are not synced: their list is empty and any write is 501,
-// as is a PATCH, since a person always comes whole by PUT.
+// take no session and their paths carry no owner id. Groups are not synced: their list is empty and any write is 501.
 
 import type { Context } from 'elysia';
 import { Elysia, t } from 'elysia';
@@ -13,6 +12,7 @@ import {
     createScimUser,
     deleteScimUser,
     getScimUser,
+    patchScimUser,
     readScimBody,
     replaceScimUser,
     SCIM_SCHEMAS,
@@ -30,7 +30,7 @@ const EMPTY_LIST = {
 
 const SERVICE_PROVIDER_CONFIG = {
     schemas: [SCIM_SCHEMAS.serviceProviderConfig],
-    patch: { supported: false },
+    patch: { supported: true },
     bulk: { supported: false, maxOperations: 0, maxPayloadSize: 0 },
     filter: { supported: false, maxResults: 0 },
     changePassword: { supported: false },
@@ -71,9 +71,11 @@ export const scimRouter = new Elysia({ name: 'scim' })
         ({ params, body }): Promise<ScimUser> => replaceScimUser(params.id, readScimBody(body)),
         { parse: 'text', body: t.String() },
     )
-    .patch('/scim/v2/Users/:id', (): never => {
-        throw new ApiError(501, 'Eigen takes the whole person by PUT');
-    })
+    .patch(
+        '/scim/v2/Users/:id',
+        ({ params, body }): Promise<ScimUser> => patchScimUser(params.id, readScimBody(body)),
+        { parse: 'text', body: t.String() },
+    )
     .delete('/scim/v2/Users/:id', async ({ params, set }): Promise<void> => {
         await deleteScimUser(params.id);
         set.status = 204;

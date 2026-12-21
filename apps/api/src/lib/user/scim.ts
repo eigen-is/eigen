@@ -1,8 +1,8 @@
 // What a login system such as authentik may do over SCIM: make an account for a person it lets into Eigen, and
 // deactivate one it disables or removes. It reaches only a plain member SSO takes, never the owner, an admin or a
-// guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. The answer to a write
-// repeats the person as the login system sent them, with Eigen's id and state, so its next full sync finds nothing to
-// change; a GET builds the person from the account.
+// guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. The answer to a POST
+// or PUT repeats the person as the login system sent them, with Eigen's id and state, so its next full sync finds
+// nothing to change; a GET or PATCH answers with the person built from the account.
 
 import { isRecord } from '@workspace/lib/guards';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
@@ -85,6 +85,14 @@ export async function replaceScimUser(id: string, body: ScimBody): Promise<ScimU
     return { ...body, id: user.id, active: active && !user.deactivatedAt };
 }
 
+// A PATCH holds only what changed, as Microsoft Entra ID sends it. Any operation that sets `active` to false
+// deactivates, and every other attribute is ignored, as in a PUT.
+export async function patchScimUser(id: string, body: ScimBody): Promise<ScimUser> {
+    const user = await scimMember(id);
+    if (patchedActives(body).includes(false) && !user.deactivatedAt) await deactivateUser(user, 'scim');
+    return getScimUser(id);
+}
+
 // A DELETE deactivates, so a mistake in the login system loses no mail or files.
 export async function deleteScimUser(id: string): Promise<void> {
     const user = await scimMember(id);
@@ -114,10 +122,40 @@ function primaryEmail(body: ScimBody): string {
 }
 
 function activeOf(body: ScimBody): boolean {
-    if (!('active' in body)) return true;
-    const active = body['active'];
+    return 'active' in body ? requireBoolean(body['active']) : true;
+}
+
+function requireBoolean(active: unknown): boolean {
     if (typeof active !== 'boolean') throw new ApiError(400, '"active" must be true or false');
     return active;
+}
+
+// Every value the operations give `active`, which is named by an operation's path or, without one, by a key of its
+// value. The operation's kind doesn't matter: a removal has no value, so it is refused like any other unreadable one.
+function patchedActives(body: ScimBody): boolean[] {
+    const operations = body['Operations'];
+    if (!Array.isArray(operations) || !operations.every(isRecord)) {
+        throw new ApiError(400, 'A PATCH needs a list of "Operations"');
+    }
+    return operations.flatMap(({ path, value }) => {
+        if (typeof path === 'string' && path !== '') return isActiveAttribute(path) ? [patchedActive(value)] : [];
+        if (!isRecord(value)) throw new ApiError(400, 'An operation needs a "path" or a value that names attributes');
+        return Object.entries(value)
+            .filter(([name]) => isActiveAttribute(name))
+            .map(([, active]) => patchedActive(active));
+    });
+}
+
+// RFC 7643 reads attribute names in any case, and RFC 7644 lets a path carry the schema in front.
+function isActiveAttribute(name: string): boolean {
+    const lower = name.toLowerCase();
+    return lower === 'active' || lower === `${SCIM_SCHEMAS.user}:active`.toLowerCase();
+}
+
+// Entra ID sends the words "True" and "False" unless its compliance flag is on.
+function patchedActive(value: unknown): boolean {
+    const word = typeof value === 'string' ? value.toLowerCase() : '';
+    return word === 'true' || word === 'false' ? word === 'true' : requireBoolean(value);
 }
 
 // The account's create hook trims the name, shortens it and falls back to the address.
