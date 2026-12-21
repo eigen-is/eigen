@@ -29,6 +29,7 @@ const defaultWorkbook = defaultContext(defaultRefs);
 
 const WorkbookContext = React.createContext<{
     context: Context;
+    subscribe: (listener: () => void) => () => void;
     getContext: () => Context;
     setContext: (recipe: Recipe) => void;
     aspectLocked: boolean;
@@ -38,6 +39,7 @@ const WorkbookContext = React.createContext<{
     pasteClipboard: (clipboardData: DataTransfer) => void;
 }>({
     context: defaultWorkbook,
+    subscribe: () => () => {},
     getContext: () => defaultWorkbook,
     setContext: () => {},
     aspectLocked: false,

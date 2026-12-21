@@ -177,7 +177,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         useEffect(() => session.run(setSession), [session]);
         // The workbook as it was last rendered. `getContext` holds every change so far: a change lands there at its
         // call and React renders it a moment later, so a read outside render sees a change made just before.
-        const context = useSyncExternalStore(session.subscribe, session.context);
+        const { subscribe } = session;
+        const context = useSyncExternalStore(subscribe, session.context);
         const getContext = session.context;
 
         const setContext = session.step;
@@ -309,6 +310,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const providerValue = useMemo(
             () => ({
                 context,
+                subscribe,
                 getContext,
                 setContext,
                 aspectLocked,
@@ -317,7 +319,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 pasteClipboard,
                 refs,
             }),
-            [context, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
+            [context, subscribe, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
         );
 
         useEffect(() => {

@@ -6,28 +6,14 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
-const { act, createElement, createRef } = await import('react');
+const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { WorkbookContext } = await import('../../../context');
+const { WorkbookStore, workbookRefs, workbookStore } = await import('../workbook-store');
 const { SheetOverlay } = await import('../../../components/SheetOverlay');
 const { defaultContext } = await import('../../../state');
-type GlobalCache = import('../../../state').GlobalCache;
 
-const globalCache: GlobalCache = {
-    scrollLeft: 0,
-    scrollTop: 0,
-    scrollListeners: new Set<() => void>(),
-    linkCardHeld: { current: false },
-};
-const refs = {
-    globalCache,
-    cellInput: createRef<HTMLDivElement | null>(),
-    fxInput: createRef<HTMLDivElement | null>(),
-    canvas: createRef<HTMLCanvasElement | null>(),
-    cellArea: createRef<HTMLDivElement | null>(),
-    workbookContainer: createRef<HTMLDivElement | null>(),
-    hooks: { current: {} },
-};
+const refs = workbookRefs();
+const { globalCache } = refs;
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -46,24 +32,7 @@ async function renderOverlay() {
     document.body.append(container);
     const root = createRoot(container);
     await act(async () =>
-        root.render(
-            createElement(
-                WorkbookContext.Provider,
-                {
-                    value: {
-                        context,
-                        getContext: () => context,
-                        setContext: () => {},
-                        aspectLocked: false,
-                        refs,
-                        handleUndo: () => {},
-                        handleRedo: () => {},
-                        pasteClipboard: () => {},
-                    },
-                },
-                createElement(SheetOverlay),
-            ),
-        ),
+        root.render(createElement(WorkbookStore, { store: workbookStore(context) }, createElement(SheetOverlay))),
     );
     cleanup = async () => {
         await act(async () => root.unmount());

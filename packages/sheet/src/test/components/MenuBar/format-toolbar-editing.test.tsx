@@ -10,33 +10,15 @@ import { reader, workbookOf } from '../../book';
 
 installHappyDom();
 
-const { act, createElement, createRef, Fragment } = await import('react');
+const { act, createElement, Fragment } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { WorkbookContext } = await import('../../../context');
-
-import type { Recipe } from '../../../state/session';
-
+const { WorkbookStore, workbookRefs, workbookStore } = await import('../workbook-store');
 const { useCellEditorRefocus } = await import('../../../hooks/useCellEditorRefocus');
 const { useEditorSelectionStyle } = await import('../../../hooks/useEditorSelectionStyle');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { WorkbookMenuBar } = await import('../../../components/MenuBar');
 const { committedRuns, defaultContext, RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
-
-const refs = {
-    globalCache: {
-        scrollLeft: 0,
-        scrollTop: 0,
-        scrollListeners: new Set<() => void>(),
-        linkCardHeld: { current: false },
-    },
-    cellInput: createRef<HTMLDivElement | null>(),
-    fxInput: createRef<HTMLDivElement | null>(),
-    canvas: createRef<HTMLCanvasElement | null>(),
-    cellArea: createRef<HTMLDivElement | null>(),
-    workbookContainer: createRef<HTMLDivElement | null>(),
-    hooks: { current: {} },
-};
 
 // The handler the menu bar gives its menus as they close.
 let refocusCellEditor: ((event: Event) => void) | undefined;
@@ -66,8 +48,8 @@ const BIG =
 
 // The menu bar and an editor open on A1, their recipes applied the way the Workbook applies them.
 async function openEditor(html: string) {
-    let context: Context = {
-        ...defaultContext(refs),
+    const context: Context = {
+        ...defaultContext(workbookRefs()),
         book: reader(workbookOf({ id: 'id_1' })),
         currentSheetId: 'id_1',
         allowEdit: true,
@@ -78,31 +60,11 @@ async function openEditor(html: string) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
-    const render = () =>
+    await act(async () =>
         root.render(
             createElement(
-                WorkbookContext.Provider,
-                {
-                    value: {
-                        context,
-                        getContext: () => context,
-                        setContext: (recipe: Recipe) => {
-                            const next = { ...context };
-                            recipe(
-                                next,
-                                () => true,
-                                () => {},
-                            );
-                            context = next;
-                            render();
-                        },
-                        aspectLocked: false,
-                        refs,
-                        handleUndo: () => {},
-                        handleRedo: () => {},
-                        pasteClipboard: () => {},
-                    },
-                },
+                WorkbookStore,
+                { store: workbookStore(context) },
                 createElement(
                     Fragment,
                     null,
@@ -112,8 +74,8 @@ async function openEditor(html: string) {
                     createElement(CaretStyleProbe),
                 ),
             ),
-        );
-    await act(async () => render());
+        ),
+    );
     cleanup = async () => {
         await act(async () => root.unmount());
         container.remove();
