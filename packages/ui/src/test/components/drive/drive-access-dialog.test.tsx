@@ -10,8 +10,10 @@
 // row is a reference shown by its lookup, a former member as deleted, and a change or a Remove sends the reference
 // stored, a team's included; a picked member goes as their reference, and a typed person by address. A person the server
 // refuses, such as an address with no account yet, is named under the field, and any other failure is the hook's toast.
-// An access request opens with the requester waiting in the list.
-import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+// An access request opens with the requester waiting in the list. A General access other than Restricted can get an end
+// date, 30 days out at first, which a calendar from tomorrow on changes and the bin removes; it is saved with the access,
+// another access starts without one, and an access whose date passed reads Restricted with a line that says it ended.
+import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -188,6 +190,7 @@ const plans = drivePath({ id: 'plans', name: 'Plans.eigendoc', mimeType: DRIVE_M
 const onOpenChange = mock((_open: boolean) => {});
 let unmount = async () => {};
 afterEach(() => unmount());
+afterEach(() => setSystemTime());
 beforeEach(() => {
     updateACL.mockReset();
     updateACL.mockImplementation(async () => {});
@@ -696,6 +699,7 @@ test('Save sends exactly what changed and closes once it is saved', async () => 
                 ],
                 remove: ['ada@example.com'],
                 visibility: 'public-read',
+                visibilityExpiresAt: null,
                 sharingRestricted: true,
             },
         ],
@@ -998,4 +1002,159 @@ test('an open link reads the same to whoever opens Share, with the role it gives
     await open();
     expect(dialog()?.textContent).toContain(`${ANYONE}No sign-in neededCan view`);
     expect(dialog()?.textContent).not.toContain(PUBLIC_LINK_NOTE);
+});
+
+// Monday 21 December 2026, mid-morning on this machine's clock; an end is the local midnight after the last day.
+const TODAY = new Date(2026, 11, 21, 10, 0);
+const endAfter = (year: number, month: number, day: number) => new Date(year, month, day + 1);
+// The line under General access that says when it ends, or why it ended.
+const lastDayLine = () => /Ends \d+ \w+ \d{4}/.exec(dialog()?.textContent ?? '')?.[0];
+const endedLine = () =>
+    [...(dialog()?.querySelectorAll('p') ?? [])].find((line) => line.textContent?.includes(' ended on '))?.textContent;
+const popover = () => document.querySelector('[data-slot="popover-content"]');
+const dayButton = (isoDate: string) => popover()?.querySelector<HTMLButtonElement>(`[data-day="${isoDate}"] button`);
+const popoverButton = (label: string) =>
+    [...(popover()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label);
+
+test('Add end date is offered only while General access is not Restricted, and ends 30 days out', async () => {
+    setSystemTime(TODAY);
+    await open();
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
+    await chooseGeneralAccess(ANYONE);
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE, 'Add end date']);
+
+    await chooseGeneralAccess('Add end date');
+    expect(generalAccess().textContent).toBe(ANYONE);
+    expect(lastDayLine()).toBe('Ends 20 Jan 2027');
+    // One date at a time: the pencil changes it.
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
+    expect(updateACL).not.toHaveBeenCalled();
+
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) })],
+    ]);
+});
+
+test('the bin removes the end date in the dialog, and Save sends only that', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await open();
+    expect(lastDayLine()).toBe('Ends 20 Jan 2027');
+    await click(dialog()?.querySelector('button[aria-label="Remove end date"]'));
+    expect(lastDayLine()).toBeUndefined();
+    expect(updateACL).not.toHaveBeenCalled();
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[{ path: sharedPath, add: [], remove: [], visibilityExpiresAt: null }]]);
+    expect(updateACL.mock.calls[0]?.[0]).not.toHaveProperty('visibility', expect.anything());
+});
+
+test('the pencil opens a calendar from tomorrow on, whose day and Done change the date without saving', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2026, 11, 31) };
+    await open();
+    await click(dialog()?.querySelector('button[aria-label="Change end date"]'));
+    expect(dayButton('2026-12-20')?.disabled).toBe(true);
+    expect(dayButton('2026-12-21')?.disabled).toBe(true);
+    expect(dayButton('2026-12-22')?.disabled).toBe(false);
+    expect(popover()?.querySelector('[aria-selected="true"]')?.getAttribute('data-day')).toBe('2026-12-31');
+
+    // A day takes Enter as a click, which picks it and submits nothing.
+    const day = dayButton('2026-12-24');
+    if (!day) throw new Error('the calendar shows no 24 December');
+    await act(async () => pressKey(day, 'Enter'));
+    expect(lastDayLine()).toBe('Ends 24 Dec 2026');
+    await click(popoverButton('Done'));
+    await settle();
+    expect(popover()).toBeNull();
+    expect(updateACL).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: sharedPath, add: [], remove: [], visibilityExpiresAt: endAfter(2026, 11, 24) }],
+    ]);
+});
+
+test("Esc closes the calendar and not the dialog, and the calendar's Remove end date removes it", async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await open();
+    await click(dialog()?.querySelector('button[aria-label="Change end date"]'));
+    await click(dayButton('2027-01-22'));
+    const target = dayButton('2027-01-22');
+    if (!target) throw new Error('the calendar shows no 22 January');
+    await act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(popover()).toBeNull();
+    const titles = [...document.querySelectorAll('[role="dialog"] h2')].map((h) => h.textContent);
+    expect(titles).toEqual(["Share 'Notes'"]);
+    expect(lastDayLine()).toBe('Ends 22 Jan 2027');
+
+    await click(dialog()?.querySelector('button[aria-label="Change end date"]'));
+    await click(popoverButton('Remove end date'));
+    await settle();
+    expect(popover()).toBeNull();
+    expect(lastDayLine()).toBeUndefined();
+});
+
+test('the role a signed-in link gives keeps its date, and another access starts without one', async () => {
+    setSystemTime(TODAY);
+    const end = endAfter(2027, 2, 31);
+    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: end };
+    await open();
+    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
+    await click(options().find((option) => option.textContent === 'Can edit'));
+    expect(lastDayLine()).toBe('Ends 31 Mar 2027');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ visibility: 'public-write', visibilityExpiresAt: end })],
+    ]);
+    await unmount();
+
+    updateACL.mockClear();
+    await open();
+    await chooseGeneralAccess(ANYONE);
+    expect(lastDayLine()).toBeUndefined();
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ visibility: 'link', visibilityExpiresAt: null })],
+    ]);
+});
+
+test('an access whose date passed reads Restricted with a line that says it ended, until another is picked', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibilityExpiresAt: endAfter(2026, 10, 30), endedVisibility: 'link' };
+    await open();
+    expect(generalAccess().textContent).toBe(RESTRICTED);
+    expect(endedLine()).toBe('Anyone with the link ended on 30 Nov 2026');
+    expect(lastDayLine()).toBeUndefined();
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
+
+    await chooseGeneralAccess(SIGNED_IN);
+    expect(endedLine()).toBeUndefined();
+    expect(lastDayLine()).toBeUndefined();
+});
+
+test('someone who may only look sees when the access ends, with no pencil or bin, and nothing once it ended', async () => {
+    setSystemTime(TODAY);
+    isGuest = true;
+    sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await open();
+    expect(dialog()?.textContent).toContain(`${ANYONE}No sign-in neededEnds 20 Jan 2027Can view`);
+    expect(dialog()?.querySelector('button[aria-label="Change end date"]')).toBeNull();
+    expect(dialog()?.querySelector('button[aria-label="Remove end date"]')).toBeNull();
+    await unmount();
+
+    sharedPath = { ...notes, visibilityExpiresAt: endAfter(2026, 10, 30), endedVisibility: 'link' };
+    await open();
+    expect(dialog()?.textContent).toContain(`${RESTRICTED}Only people with access`);
+    expect(dialog()?.textContent).not.toContain('2026');
 });
