@@ -68,8 +68,7 @@ export const InputBox: React.FC = () => {
         if (editing) refs.hooks.current.onCommentHover?.(null);
     }, [editing, refs.hooks]);
 
-    // Here and not in cancelNormalSelected, because a peer's batch that fails rolls its close back, and the typed text
-    // must survive that. A layout effect, so it can't run after the write of the next opener.
+    // Every close empties the editor here. A layout effect, so it can't run after the write of the next opener.
     useLayoutEffect(() => {
         const input = cellInputRef.current;
         if (editingCellPosition.length === 0 && input) {

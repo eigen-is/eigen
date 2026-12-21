@@ -20,7 +20,7 @@ import { Log } from './log';
 import type { Run, ValuePost } from './value-view';
 import type { Workbook } from './workbook';
 
-// A formula rule as typed at its anchor cell, asked at every cell of a rectangle of a sheet.
+// A formula rule by its stored key, asked at every cell of a rectangle of a sheet.
 export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect };
 
 // What the tab sends: the stored document, the entries its log gained at `at`, one press of undo or redo, an edit
