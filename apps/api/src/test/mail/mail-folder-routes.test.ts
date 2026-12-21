@@ -93,6 +93,21 @@ describe('Making a folder', () => {
         expect(subscribed(user)).toBe(`V\t2\n\n${path}\n`);
     });
 
+    test("a folder is made when Dovecot's subscriptions file can't be edited, and the failure is only logged", async () => {
+        const user = await mailUser();
+        mkdirSync(subscriptionsOf(user));
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            expect((await create(user, 'Projects')).status).toBe(200);
+            expect(errors.mock.calls.map(([message]) => message)).toEqual([
+                'maildir: editing the subscriptions failed',
+            ]);
+        } finally {
+            errors.mockRestore();
+        }
+        expect(folders(user)).toEqual(['Projects']);
+    });
+
     test('a name a folder has, in any case, is refused and nothing changes', async () => {
         const user = await mailUser();
         expect((await create(user, 'Projects')).status).toBe(200);
