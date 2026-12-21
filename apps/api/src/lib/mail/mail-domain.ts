@@ -228,13 +228,15 @@ export class Mail {
         return mailbox;
     }
 
+    // Both also tell the tabs when they fail part-way, since some folders may have moved or some mail be in Trash.
     public async mailboxRename(mailbox: string, name: string): Promise<MaildirMailbox> {
-        const renamed = await this.store.renameMailbox(canonicalMailbox(mailbox), name);
-        this.broadcast([buildMailAccountChangedEvent(this.home.user.id)]);
-        return renamed;
+        try {
+            return await this.store.renameMailbox(canonicalMailbox(mailbox), name);
+        } finally {
+            this.broadcast([buildMailAccountChangedEvent(this.home.user.id)]);
+        }
     }
 
-    // Also when it fails part-way, since some of the mail may be in Trash already.
     public async mailboxDelete(mailbox: string): Promise<void> {
         try {
             await this.store.deleteMailbox(canonicalMailbox(mailbox));

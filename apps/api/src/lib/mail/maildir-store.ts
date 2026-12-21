@@ -309,7 +309,7 @@ export class MaildirStore {
         return paths.map((name) => this.getMailboxInfo(name, paths));
     }
 
-    // Refused in any case, so on a case-insensitive disk such as APFS a new folder never lands on another one.
+    // Refused in any case, by decoded name, as a mail app compares them.
     public async createMailbox(name: string): Promise<MaildirMailbox> {
         const mailbox = folderName(name);
         await this.storeLock.run(async () => {
