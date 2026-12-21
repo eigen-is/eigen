@@ -136,7 +136,7 @@ export function isCheckboxChecked(rule: TickBoxRule, cellValue: CellValueForVali
 }
 
 // The rule that governs one cell on the current sheet.
-export function getCellDataValidation(ctx: Context, r: number, c: number) {
+export function getCellDataValidation(ctx: Pick<Context, 'book' | 'currentSheetId'>, r: number, c: number) {
     return ctx.book.sheet(ctx.currentSheetId)?.validation(r, c)?.rule;
 }
 
@@ -231,7 +231,11 @@ export function describeValidationRule(rule: DataValidationRule, kind: HintKind)
 }
 
 // What the card says and where, worked out from the focus cell on every render.
-export function getValidationHint(ctx: Context, r: number, c: number): ValidationHint | undefined {
+export function getValidationHint(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
+    r: number,
+    c: number,
+): ValidationHint | undefined {
     const rule = getCellDataValidation(ctx, r, c);
     if (!rule) return undefined;
     const sheet = ctx.book.sheet(ctx.currentSheetId);

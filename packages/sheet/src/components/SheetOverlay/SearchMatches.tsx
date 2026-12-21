@@ -5,7 +5,7 @@
 import { cn } from '@workspace/ui/lib/utils';
 import { isEqual } from 'es-toolkit';
 import { useContext, useLayoutEffect, useMemo, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { OverlayRegionSpec, SearchHighlight } from '../../state';
 import { colLocation, rangeBox, rowLocation } from '../../state';
 
@@ -17,8 +17,12 @@ type Lines = { top: number; bottom: number; left: number; right: number };
 const MOST_DRAWN = 1000;
 
 export function SearchMatches({ left, top, width, height, fixedLeft, fixedTop }: Props) {
-    const { context, refs } = useContext(WorkbookContext);
-    const { visibledatarow, visibledatacolumn, currentSheetId, searchActive, searchHighlights } = context;
+    const { refs } = useContext(WorkbookContext);
+    const visibledatarow = useWorkbook((c) => c.visibledatarow);
+    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const searchActive = useWorkbook((c) => c.searchActive);
+    const searchHighlights = useWorkbook((c) => c.searchHighlights);
     const [lines, setLines] = useState<Lines>();
 
     useLayoutEffect(() => {
@@ -56,7 +60,7 @@ export function SearchMatches({ left, top, width, height, fixedLeft, fixedTop }:
     }, [searchHighlights, lines, currentSheetId, active]);
 
     return drawn.map((match) => {
-        const rect = rangeBox(context, match.r, match.r, match.c, match.c);
+        const rect = rangeBox({ visibledatarow, visibledatacolumn }, match.r, match.r, match.c, match.c);
         if (!rect) return null;
         return (
             <div

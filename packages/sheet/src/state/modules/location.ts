@@ -69,7 +69,11 @@ export function colLocation(x: number, visibleCol: number[]): LineSpan {
     return colLocationByIndex(index >= visibleCol.length && x > 0 ? visibleCol.length - 1 : index, visibleCol);
 }
 
-export function cellRectAt(ctx: Context, r: number, c: number): CellRect {
+export function cellRectAt(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
+    r: number,
+    c: number,
+): CellRect {
     const rect = {
         top: r === 0 ? 0 : ctx.visibledatarow[r - 1],
         bottom: ctx.visibledatarow[r],

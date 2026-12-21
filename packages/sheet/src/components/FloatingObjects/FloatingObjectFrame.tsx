@@ -10,7 +10,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { deselectFloatingObject, selectFloatingObject } from '../../state';
 import { deleteFloatingObject, updateFloatingBox } from '../../state/writers/objects';
 
@@ -38,7 +38,8 @@ export function FloatingObjectFrame({
     onContextMenu,
     children,
 }: FloatingObjectFrameProps) {
-    const { context, setContext, aspectLocked } = useContext(WorkbookContext);
+    const { getContext, setContext, aspectLocked } = useContext(WorkbookContext);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
     const { kind, id, object } = item;
     const ref = { kind, id };
     const stored = sheetFloatingBox(object);
@@ -61,7 +62,7 @@ export function FloatingObjectFrame({
         // A finger on an object not yet selected pans the grid; the tap that follows selects it (onClick).
         if (e.pointerType === 'touch' && !active) return;
         if (!active) setContext((ctx) => selectFloatingObject(ctx, ref));
-        if (!context.allowEdit) return;
+        if (!getContext().allowEdit) return;
         const controller = new AbortController();
         drag.current?.abort();
         drag.current = controller;
@@ -122,8 +123,8 @@ export function FloatingObjectFrame({
                 className={cn(
                     'size-full overflow-hidden pointer-events-auto select-none',
                     kind === 'chart' && 'bg-background',
-                    context.allowEdit && 'cursor-move',
-                    active && context.allowEdit && 'touch-none',
+                    allowEdit && 'cursor-move',
+                    active && allowEdit && 'touch-none',
                 )}
                 style={{
                     transform: box.angle ? `rotate(${box.angle}deg)` : undefined,
@@ -146,7 +147,7 @@ export function FloatingObjectFrame({
                 {children(box)}
             </div>
             {active &&
-                context.allowEdit &&
+                allowEdit &&
                 ringLayer &&
                 createPortal(
                     <ObjectTransform
