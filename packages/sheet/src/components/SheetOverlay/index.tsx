@@ -127,8 +127,8 @@ export const SheetOverlay: React.FC = () => {
         [cellAreaRef, setContext],
     );
 
-    // No setContext on a scroll tick, which would re-render every context consumer, but where the tick reaches the end
-    // of the axis it moved on, so the grid grows a screen past it: an axis that stands at its end grows nothing.
+    // A scroll tick moves the bus and makes no version, except where it reaches the end of the axis it moved on, so the
+    // grid grows a screen past it: an axis that stands at its end grows nothing.
     const onCellAreaScroll = useCallback(() => {
         const area = cellAreaRef.current;
         if (!area) return;
