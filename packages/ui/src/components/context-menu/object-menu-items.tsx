@@ -7,6 +7,7 @@ import {
     CUT_HOTKEY,
     DUPLICATE_HOTKEY,
     PASTE_HOTKEY,
+    PASTE_VALUES_HOTKEY,
     SELECT_ALL_HOTKEY,
 } from '@workspace/lib/constants/hotkeys';
 import { downloadDriveFile } from '@workspace/lib/download';
@@ -19,6 +20,7 @@ import {
     ChevronDown,
     ChevronUp,
     ClipboardPaste,
+    ClipboardType,
     Copy,
     CopyPlus,
     Download,
@@ -62,13 +64,13 @@ export function OrderMenuSub({ onApply }: { onApply: (op: ZOp) => void }) {
     );
 }
 
-// Cut, Copy and Paste, then Select all, Duplicate and Delete, the order of every Edit menu. Each row appears only when
-// its callback is supplied, so a host that can only paste here (an empty canvas) and one with the full set compose the
-// same rows. With nothing selected, the rows that act on the selection grey out; while the host is locked, all do.
+// The clipboard rows in the order of every Edit menu, each drawn only when its callback is supplied. With nothing
+// selected, the rows that act on the selection grey out; while the host is locked, all do.
 export function ClipboardMenuItems({
     onCut,
     onCopy,
     onPaste,
+    onPasteValues,
     onSelectAll,
     onDuplicate,
     onDelete,
@@ -78,6 +80,7 @@ export function ClipboardMenuItems({
     onCut?: () => void;
     onCopy?: () => void;
     onPaste?: () => void;
+    onPasteValues?: () => void;
     onSelectAll?: () => void;
     onDuplicate?: () => void;
     onDelete?: () => void;
@@ -104,6 +107,12 @@ export function ClipboardMenuItems({
                 <DropdownMenuItem onClick={onPaste} disabled={locked}>
                     <ClipboardPaste className="h-4 w-4" /> Paste
                     <DropdownMenuShortcut>{hotkeyLabel(PASTE_HOTKEY)}</DropdownMenuShortcut>
+                </DropdownMenuItem>
+            )}
+            {onPasteValues && (
+                <DropdownMenuItem onClick={onPasteValues} disabled={locked}>
+                    <ClipboardType className="h-4 w-4" /> Paste values only
+                    <DropdownMenuShortcut>{hotkeyLabel(PASTE_VALUES_HOTKEY)}</DropdownMenuShortcut>
                 </DropdownMenuItem>
             )}
             {(onSelectAll || onDuplicate || onDelete) && <DropdownMenuSeparator />}

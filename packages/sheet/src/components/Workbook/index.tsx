@@ -345,9 +345,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         const onPaste = useCallback(
             (e: ClipboardEvent) => {
-                // With more than one workbook on a page, only the focused one takes the paste. A selected image or
-                // chart holds the focus too. The open cell editor pastes into itself, as text, and a range pick on the
-                // grid only selects.
+                // Of several workbooks on a page the focused one takes the paste, by a selected image or chart too. An
+                // open cell editor pastes into itself, as text, and a range pick only selects.
                 const { activeElement } = document;
                 const { editingCellPosition, pickingRange } = getContext();
                 if (
@@ -412,6 +411,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                                 <li>Cut: {spokenKeys(SHEET_HOTKEYS.cut)}.</li>
                                 <li>Copy: {spokenKeys(SHEET_HOTKEYS.copy)}.</li>
                                 <li>Paste: {spokenKeys(SHEET_HOTKEYS.paste)}.</li>
+                                <li>Paste values only: {spokenKeys(SHEET_HOTKEYS.pasteValues)}.</li>
                                 <li>Undo: {spokenKeys(SHEET_HOTKEYS.undo)}.</li>
                                 <li>Redo: {spokenKeys(SHEET_HOTKEYS.redo)}.</li>
                                 <li>Delete cell content: Delete or Backspace.</li>
