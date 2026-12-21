@@ -60,6 +60,7 @@
     "./auth": "./src/core/auth/index.ts",
     "./calendar": "./src/core/calendar/index.ts",
     "./calendar/calendar-utils": "./src/core/calendar/calendar-utils.ts",
+    "./call": "./src/core/call/index.ts",
     "./chat": "./src/core/chat/index.ts",
     "./chat/built-in-emotes": "./src/core/chat/built-in-emotes.ts",
     "./chat/commands": "./src/core/chat/commands.ts",

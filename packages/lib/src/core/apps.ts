@@ -11,6 +11,7 @@ import {
     getDocsAppUrl,
     getDriveAppUrl,
     getMailAppUrl,
+    getMeetAppUrl,
     getSheetsAppUrl,
     getSlidesAppUrl,
     getSpaceAppUrl,
@@ -30,6 +31,7 @@ import {
     Shield,
     SquareKanban,
     UsersRound,
+    Video,
 } from 'lucide-react';
 
 const apps = [
@@ -114,6 +116,15 @@ const apps = [
 
 type AppEntry = (typeof apps)[number];
 
+// Apart from the list too, because a server offers calls only once its operator runs the media server.
+const meetApp = {
+    name: 'Meet',
+    color: 'var(--app-meet-color)',
+    href: getMeetAppUrl(),
+    icon: Video,
+    description: 'Talk with your team and guests',
+} satisfies AppEntry;
+
 const adminApp = {
     name: 'Admin',
     color: 'var(--app-admin-color)',
@@ -126,4 +137,4 @@ const adminApp = {
 // way to spot its entry.
 const isMailApp = (app: AppEntry) => app.name === 'Mail';
 
-export { adminApp, apps, isMailApp };
+export { adminApp, apps, isMailApp, meetApp };

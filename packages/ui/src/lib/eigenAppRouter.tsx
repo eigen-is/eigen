@@ -37,7 +37,7 @@ export function createEigenAppRouter<TRouteTree extends AnyRoute>(options: {
     });
 }
 
-export function mountEigenApp(router: AnyRouter): void {
+export function mountEigenApp(router: AnyRouter, options: { eventStream?: boolean } = {}): void {
     // The router context is filled in from inside the tree so it reads the live
     // auth session from the AuthProvider that <EigenApp> renders above it.
     function InnerApp() {
@@ -47,7 +47,7 @@ export function mountEigenApp(router: AnyRouter): void {
 
     mountReactApp(
         'app',
-        <EigenApp>
+        <EigenApp {...options}>
             <InnerApp />
         </EigenApp>,
     );

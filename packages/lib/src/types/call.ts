@@ -59,6 +59,8 @@ export type CallAnswer =
           identity: string;
           token: string;
           title: string;
+          // A Meeting has none.
+          type?: DrivePathType;
           // Lets this person back in without knocking while the call goes on. A document's call has none.
           pass?: string;
           letsIn: boolean;

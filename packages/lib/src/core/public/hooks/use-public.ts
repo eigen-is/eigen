@@ -4,7 +4,7 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { publicApi } from '@workspace/lib/api';
-import { apps, isMailApp } from '@workspace/lib/apps';
+import { apps, isMailApp, meetApp } from '@workspace/lib/apps';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { addressDomain } from '@workspace/lib/validation';
@@ -65,10 +65,19 @@ export function useDemoMode(): boolean {
     return data?.demoMode ?? prerenderedDemo;
 }
 
-// The apps registry as this server offers it to the signed-in user: without Mail when they have no account in it.
+// Off until the config lands, so a server without calls never flashes a Talk button.
+export function useCallsEnabled(): boolean {
+    const { data } = usePublicConfig();
+    return data?.callsEnabled === true;
+}
+
+// The apps registry as this server offers it to the signed-in user: without Mail when they have no account in it, and
+// with Meet when the server has calls.
 export function useEnabledApps(): typeof apps {
     const hasMailAccount = useHasMailAccount();
-    return apps.filter((app) => hasMailAccount || !isMailApp(app));
+    const callsEnabled = useCallsEnabled();
+    const offered = apps.filter((app) => hasMailAccount || !isMailApp(app));
+    return callsEnabled ? [...offered, meetApp] : offered;
 }
 
 // The name of the budget mail, contacts and calendar share, which leaves Mail out on a server without it.

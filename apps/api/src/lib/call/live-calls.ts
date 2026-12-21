@@ -16,6 +16,7 @@ import type {
     ShownDocument,
 } from '@workspace/lib/types/call';
 import { callPlaceKey } from '@workspace/lib/types/call';
+import type { DrivePathType } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import { readerRefs } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -75,7 +76,14 @@ type LiveCall = {
 };
 
 // What the place's own rule says of one person.
-type Entry = { walksIn: boolean; letsIn: boolean; ownsPlace: boolean; title: string; access?: Meeting['access'] };
+type Entry = {
+    walksIn: boolean;
+    letsIn: boolean;
+    ownsPlace: boolean;
+    title: string;
+    type?: DrivePathType;
+    access?: Meeting['access'];
+};
 
 const calls = new Map<string, LiveCall>();
 const starting = new Map<string, Promise<LiveCall>>();
@@ -127,6 +135,7 @@ export async function askForCall(place: CallPlace, asker: Asker, input: AskInput
         identity,
         token: livekit.joinToken(call.room, person),
         title: entry.title,
+        type: entry.type,
         pass: place.meetingId ? passFor(call.room, identity) : undefined,
         letsIn: entry.letsIn,
         ownsPlace: entry.ownsPlace,
@@ -245,7 +254,7 @@ async function entryOf(place: CallPlace, user: User | null, call: LiveCall | und
         const access = user && (await pathAccess(place, user));
         if (!access) return null;
         const title = access.byName ? stripEigenExtension(access.name) : '';
-        return { walksIn: access.byName, letsIn: access.canShare, ownsPlace: false, title };
+        return { walksIn: access.byName, letsIn: access.canShare, ownsPlace: false, title, type: access.type };
     }
     const colleague = user !== null && !isGuest(user);
     const meeting = colleague ? await meetingAt(place.ownerId, place.meetingId) : call;

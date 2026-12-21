@@ -5,6 +5,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { handleAdminSSEvent } from '@workspace/lib/admin';
 import { handleCalendarSSEvent } from '@workspace/lib/calendar';
+import { handleCallSSEvent } from '@workspace/lib/call';
 import { handleChatSSEvent } from '@workspace/lib/chat';
 import { handleContactsSSEvent } from '@workspace/lib/contacts';
 import { handleDriveSSEvent } from '@workspace/lib/drive';
@@ -19,6 +20,7 @@ export function handleSSEvent(event: SSEvent, queryClient: QueryClient, userId: 
     handleMailSSEvent(event, queryClient);
     handleContactsSSEvent(event, queryClient, userId);
     handleChatSSEvent(event, queryClient);
+    handleCallSSEvent(event, queryClient);
     handleCalendarSSEvent(event, queryClient, userId);
     handleNotificationSSEvent(event, queryClient, userId);
     handleAdminSSEvent(event, queryClient);

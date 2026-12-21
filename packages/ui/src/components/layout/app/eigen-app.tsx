@@ -25,6 +25,8 @@ import { ThemeProvider } from './theme-provider';
 const HOTKEY_DEFAULTS: HotkeysProviderOptions = { hotkey: { conflictBehavior: 'allow' } };
 
 type EigenAppProps = {
+    // Off in the call window, which must not reload after a restore and leaves a connection free for other tabs.
+    eventStream?: boolean;
     children: React.ReactNode;
 };
 
@@ -33,7 +35,7 @@ function GlobalHotkeys() {
     return null;
 }
 
-export function EigenApp({ children }: EigenAppProps) {
+export function EigenApp({ eventStream = true, children }: EigenAppProps) {
     // A text field is exempt, because its default is the drop itself: text dragged into it is inserted.
     useEffect(() => {
         const preventDragover = (e: DragEvent) => e.preventDefault();
@@ -61,23 +63,23 @@ export function EigenApp({ children }: EigenAppProps) {
             }),
     );
 
+    const page = (
+        <UploadProvider>
+            <PreviewProvider>
+                <CommandPaletteProvider>
+                    <GlobalHotkeys />
+                    <ErrorBoundary>{children}</ErrorBoundary>
+                    <Toaster />
+                </CommandPaletteProvider>
+            </PreviewProvider>
+        </UploadProvider>
+    );
+
     return (
         <HotkeysProvider defaultOptions={HOTKEY_DEFAULTS}>
             <QueryClientProvider client={queryClient}>
                 <AuthProvider loadingFallback={<LoadingScreen />}>
-                    <ThemeProvider>
-                        <SSEProvider>
-                            <UploadProvider>
-                                <PreviewProvider>
-                                    <CommandPaletteProvider>
-                                        <GlobalHotkeys />
-                                        <ErrorBoundary>{children}</ErrorBoundary>
-                                        <Toaster />
-                                    </CommandPaletteProvider>
-                                </PreviewProvider>
-                            </UploadProvider>
-                        </SSEProvider>
-                    </ThemeProvider>
+                    <ThemeProvider>{eventStream ? <SSEProvider>{page}</SSEProvider> : page}</ThemeProvider>
                 </AuthProvider>
             </QueryClientProvider>
         </HotkeysProvider>
