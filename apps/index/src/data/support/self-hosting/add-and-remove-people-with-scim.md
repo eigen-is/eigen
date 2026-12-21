@@ -45,7 +45,7 @@ Every person in your login system needs their own email address. Two people with
 
 <div class="eigen-callout">
 
-Eigen's SCIM connection is tested with authentik, but not with Microsoft Entra ID yet. If you use Entra ID or any login system other than authentik, test it before you rely on it: disable one new person and one who already had an Eigen account, and check in Admin that Eigen deactivated both.
+Eigen's SCIM connection is tested with authentik, but not with Microsoft Entra ID yet. If you use Entra ID or any login system other than authentik, test it before you rely on it. Disable two people: one whose Eigen account your login system created, and one who already had an account. Wait for its next sync, about 40 minutes with Entra ID, and check in Admin that Eigen deactivated both.
 
 </div>
 

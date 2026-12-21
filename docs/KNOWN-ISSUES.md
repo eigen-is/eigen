@@ -23,6 +23,12 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:` or `to:` search scans them all, about 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
 
+## Single sign-on
+
+- **A person disabled at authentik soon after an admin reactivated them can stay active** (S): For a deactivated account a POST or PUT answers `active: false` to a sent `true` (`replaceScimUser` and `createScimUser` in `apps/api/src/lib/user/scim.ts`), and authentik sends nothing while its next change equals the last answer. So a disable that comes after Reactivate and before authentik's next PUT for them, at most four hours later, never reaches Eigen. Answering with the `active` that was sent closes it. Read in authentik's source, not run.
+- **Deleting someone at authentik who became an Eigen admin gives no warning** (XS): SCIM answers 404 for an admin, which authentik takes as gone (`scimMember` in `apps/api/src/lib/user/scim.ts`), so the account stays active unseen. A 403, as for a domain no longer proven, would show in its log.
+- **An address changed at the login system before the first SSO sign-in makes a second account** (S): SCIM keeps its id on the first account, since a PUT never changes the address, and the sign-in makes a new one at the new address. Disabling the person then deactivates the unused one. Not run.
+
 ## Comments, chat and notifications
 
 - **A chat toast shows while you are in that room** (S): `handleNotificationSSEvent` (`packages/lib/src/core/notification/sse-handlers.ts`) raises one for every new message. Skip the toast, not the bell row, for the open room.
