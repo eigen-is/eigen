@@ -19,10 +19,15 @@ type FontSizeStepperProps = {
 // Google Docs' and Sheets' "− [11] +", as narrow as theirs: a 32px box between 24px buttons.
 export function FontSizeStepper({ value, onChange, onStep, returnFocus }: FontSizeStepperProps) {
     const shown = value === undefined ? '' : String(value);
-    // What is typed in the box, none while nobody types, so the box follows the selection and the step buttons.
+    // What is typed in the box, none while nobody types, so the box follows the selection. A step drops it.
     const [draft, setDraft] = useState<string | null>(null);
     // Escape blurs too, and that blur's handler still holds the typed draft.
     const escaped = useRef(false);
+
+    const step = (by: 1 | -1) => {
+        setDraft(null);
+        onStep(by);
+    };
 
     const commit = () => {
         const size = escaped.current || !draft?.trim() ? undefined : readFontSize(Number(draft));
@@ -43,7 +48,7 @@ export function FontSizeStepper({ value, onChange, onStep, returnFocus }: FontSi
                 tooltipText="Decrease font size"
                 className="h-6 w-6"
                 preventFocusLoss
-                onClick={() => onStep(-1)}
+                onClick={() => step(-1)}
             />
             <input
                 value={draft ?? shown}
@@ -66,7 +71,7 @@ export function FontSizeStepper({ value, onChange, onStep, returnFocus }: FontSi
                 tooltipText="Increase font size"
                 className="h-6 w-6"
                 preventFocusLoss
-                onClick={() => onStep(1)}
+                onClick={() => step(1)}
             />
         </div>
     );

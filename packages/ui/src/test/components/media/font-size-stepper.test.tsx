@@ -89,3 +89,13 @@ test('the Enter that applies a size does nothing else', async () => {
     expect(enter.defaultPrevented).toBe(true);
     expect(onChange.mock.calls).toEqual([[18]]);
 });
+
+test('a step drops what was typed, so leaving the box applies nothing over it', async () => {
+    const input = await render(11);
+    await act(async () => input.focus());
+    await type(input, '30');
+    await act(async () => button('Increase font size')?.click());
+    await act(async () => input.blur());
+    expect(onStep.mock.calls).toEqual([[1]]);
+    expect(onChange).not.toHaveBeenCalled();
+});
