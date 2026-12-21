@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { account, ssoProvider, user as userSchema } from '../../auth-schema';
 import { app } from '../app';
 import { auth, getAuthDrizzleDb } from '../lib/auth/auth';
@@ -27,13 +28,14 @@ export function registerProvider(sessionToken: string, providerId: string, domai
     });
 }
 
-// The DNS check asks public DNS, so a test writes the proof as the plugin writes it.
-export function setDomainVerified(providerId: string, verified: boolean): void {
-    getAuthDrizzleDb()
-        .update(ssoProvider)
-        .set({ domainVerified: verified })
-        .where(eq(ssoProvider.providerId, providerId))
-        .run();
+// The DNS check asks public DNS, so a test writes the proof as the plugin writes it, in this process's database or
+// in that of an API it spawned.
+export function setDomainVerified(
+    providerId: string,
+    verified: boolean,
+    db: Pick<BunSQLiteDatabase, 'update'> = getAuthDrizzleDb(),
+): void {
+    db.update(ssoProvider).set({ domainVerified: verified }).where(eq(ssoProvider.providerId, providerId)).run();
 }
 
 // A role list such as "admin,member" is no OrgRole, so it is written as raw SQL.

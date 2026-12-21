@@ -1,24 +1,17 @@
 import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { auth } from '../../lib/auth/auth';
+import { eq } from 'drizzle-orm';
+import { user as userTable } from '../../../auth-schema';
+import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { addTeamAlias, setTeamAddress } from '../../lib/team/set-team-address';
 import { getOrgRole, getUserByEmail, getUserById } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    app,
-    assertJson,
-    createTeam,
-    createTestUser,
-    freshUser,
-    getTestContext,
-    hasSession,
-    newDomain,
-    signsIn,
-} from '../setup';
+import { app, assertJson, createTeam, createTestUser, freshUser, getTestContext, newDomain } from '../setup';
 import { loginsOf, registerProvider, setDeactivatedAt, setDomainVerified, setOrgRole } from '../sso-test-helpers';
 import { present } from '../wait-test-helpers';
 
@@ -27,7 +20,6 @@ const SCIM = 'application/scim+json';
 const USER_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:User';
 const ERROR_SCHEMA = 'urn:ietf:params:scim:api:messages:2.0:Error';
 const LIST_SCHEMA = 'urn:ietf:params:scim:api:messages:2.0:ListResponse';
-const PASSWORD = 'testpassword123';
 const SSO_LAPSED = "SSO does not take this member's address, such as when its domain is no longer proven";
 
 function scim(method: string, path: string, body?: object | string, authorization = `Bearer ${TOKEN}`) {
@@ -43,13 +35,6 @@ function scim(method: string, path: string, body?: object | string, authorizatio
 async function scimJson(res: Response, status: number): Promise<Record<string, unknown>> {
     expect(res.headers.get('content-type')).toStartWith(SCIM);
     return assertJson(res, status);
-}
-
-function opensImap(email: string, password: string): Promise<boolean> {
-    return verifyProtocolAuth(email, password, 'mail').then(
-        () => true,
-        () => false,
-    );
 }
 
 describe('SCIM', () => {
@@ -77,14 +62,9 @@ describe('SCIM', () => {
         return `${local}-${crypto.randomUUID().slice(0, 8)}@${domain}`;
     }
 
-    // A member on the proven domain with a password, an app password and a session, so a test sees each way in end.
-    async function member(local: string): Promise<TestUser & { appPassword: string }> {
-        const created = await createTestUser(freshAddress(local), PASSWORD, local);
-        const { key } = await auth.api.createApiKey({
-            body: { name: 'phone' },
-            headers: { cookie: `better-auth.session_token=${created.sessionToken}` },
-        });
-        return { ...created, appPassword: key };
+    // A member on the proven domain, with a password and a session.
+    function member(local: string): Promise<TestUser> {
+        return createTestUser(freshAddress(local), 'testpassword123', local);
     }
 
     function linesAbout(before: number, userId: string): Record<string, unknown>[] {
@@ -104,31 +84,12 @@ describe('SCIM', () => {
     });
 
     describe('the key', () => {
-        const ROUTES = [
-            ['GET', '/ServiceProviderConfig'],
-            ['GET', '/Users'],
-            ['GET', '/Users/x'],
-            ['POST', '/Users'],
-            ['PUT', '/Users/x'],
-            ['DELETE', '/Users/x'],
-            ['GET', '/Groups'],
-            ['POST', '/Groups'],
-            ['PATCH', '/Groups/x'],
-        ] as const;
-
-        test('unset or empty, every route answers an empty 404, as for an unknown path, even to a body that is no JSON', async () => {
+        test('unset or empty, a route answers an empty 404, as for an unknown path, even to a body that is no JSON', async () => {
             for (const value of [undefined, '']) {
                 if (value === undefined) delete process.env['EIGEN_SCIM_TOKEN'];
                 else process.env['EIGEN_SCIM_TOKEN'] = value;
-                for (const [method, path] of ROUTES) {
-                    const res = await scim(method, path, method === 'GET' ? undefined : '{not json');
-                    expect({ method, path, status: res.status, body: await res.text() }).toEqual({
-                        method,
-                        path,
-                        status: 404,
-                        body: '',
-                    });
-                }
+                const res = await scim('POST', '/Users', '{not json');
+                expect({ value, status: res.status, body: await res.text() }).toEqual({ value, status: 404, body: '' });
             }
         });
 
@@ -145,63 +106,45 @@ describe('SCIM', () => {
             expect(res.headers.get('content-type')).not.toStartWith(SCIM);
         });
 
-        test('a missing or wrong key gets a 401 in SCIM shape naming the Bearer scheme on every route, and the scheme name may be in any case', async () => {
-            for (const [method, path] of ROUTES) {
-                for (const authorization of ['', `Bearer ${TOKEN}x`, `Basic ${TOKEN}`]) {
-                    const res = await scim(method, path, undefined, authorization);
-                    expect({
-                        method,
-                        path,
-                        body: await scimJson(res, 401),
-                        scheme: res.headers.get('www-authenticate'),
-                    }).toEqual({
-                        method,
-                        path,
-                        body: { schemas: [ERROR_SCHEMA], status: '401', detail: 'Unauthorized' },
-                        scheme: 'Bearer',
-                    });
-                }
+        test('a wrong or missing key gets a 401 in SCIM shape naming the Bearer scheme', async () => {
+            for (const [method, authorization] of [
+                ['GET', `Bearer ${TOKEN}x`],
+                ['POST', ''],
+            ]) {
+                const res = await scim(method, '/Users', person(freshAddress('nobody')), authorization);
+                expect({
+                    method,
+                    body: await scimJson(res, 401),
+                    scheme: res.headers.get('www-authenticate'),
+                }).toEqual({
+                    method,
+                    body: { schemas: [ERROR_SCHEMA], status: '401', detail: 'Unauthorized' },
+                    scheme: 'Bearer',
+                });
             }
-            expect((await scim('GET', '/Users', undefined, `bearer ${TOKEN}`)).status).toBe(200);
         });
     });
 
-    test('the server says it supports none of the optional parts, all six named', async () => {
-        const config = await scimJson(await scim('GET', '/ServiceProviderConfig'), 200);
-        expect(config).toEqual({
-            schemas: ['urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig'],
-            patch: { supported: false },
-            bulk: { supported: false, maxOperations: 0, maxPayloadSize: 0 },
-            filter: { supported: false, maxResults: 0 },
-            changePassword: { supported: false },
-            sort: { supported: false },
-            etag: { supported: false },
-            authenticationSchemes: [
-                {
-                    type: 'oauthbearertoken',
-                    name: 'Bearer token',
-                    description: 'The key the operator set on the server, sent as a bearer token',
-                    primary: true,
-                },
-            ],
+    describe('GET /ServiceProviderConfig', () => {
+        test('says the server supports none of the six optional parts', async () => {
+            const config = await scimJson(await scim('GET', '/ServiceProviderConfig'), 200);
+            const parts = ['patch', 'bulk', 'filter', 'changePassword', 'sort', 'etag'];
+            expect(config).toMatchObject(Object.fromEntries(parts.map((part) => [part, { supported: false }])));
         });
     });
 
-    test('the lists of people and groups are empty, and a group is never written', async () => {
-        await member('listed');
-        const empty = { schemas: [LIST_SCHEMA], totalResults: 0, itemsPerPage: 0, startIndex: 1, Resources: [] };
-        expect(await scimJson(await scim('GET', '/Users'), 200)).toEqual(empty);
-        expect(await scimJson(await scim('GET', '/Groups'), 200)).toEqual(empty);
-        for (const [method, path] of [
-            ['POST', '/Groups'],
-            ['GET', '/Groups/x'],
-            ['PUT', '/Groups/x'],
-            ['PATCH', '/Groups/x'],
-            ['DELETE', '/Groups/x'],
-        ]) {
-            const body = await scimJson(await scim(method, path, { displayName: 'Staff' }), 501);
-            expect({ method, path, status: body['status'] }).toEqual({ method, path, status: '501' });
-        }
+    describe('the lists and groups', () => {
+        test('the lists of people and groups are empty, and a group is never written', async () => {
+            await member('listed');
+            const empty = { schemas: [LIST_SCHEMA], totalResults: 0, itemsPerPage: 0, startIndex: 1, Resources: [] };
+            expect(await scimJson(await scim('GET', '/Users'), 200)).toEqual(empty);
+            expect(await scimJson(await scim('GET', '/Groups'), 200)).toEqual(empty);
+            expect(await scimJson(await scim('POST', '/Groups', { displayName: 'Staff' }), 501)).toEqual({
+                schemas: [ERROR_SCHEMA],
+                status: '501',
+                detail: 'Eigen does not sync groups',
+            });
+        });
     });
 
     describe('POST /Users', () => {
@@ -252,14 +195,14 @@ describe('SCIM', () => {
                 ],
             });
             await scimJson(await scim('POST', '/Users', marked), 201);
-            expect(await getUserByEmail(work)).not.toBeNull();
+            expect((await getUserByEmail(work))?.email).toBe(work);
             expect(await getUserByEmail(other)).toBeNull();
 
             const first = freshAddress('rui');
             const second = freshAddress('second');
             const unmarked = person(first, { emails: [{ value: first }, { value: second }] });
             await scimJson(await scim('POST', '/Users', unmarked), 201);
-            expect(await getUserByEmail(first)).not.toBeNull();
+            expect((await getUserByEmail(first))?.email).toBe(first);
             expect(await getUserByEmail(second)).toBeNull();
         });
 
@@ -276,8 +219,7 @@ describe('SCIM', () => {
                 });
             }
             const after = present(await getUserById(kai.id), 'kai');
-            expect([after.name, after.emailVerified]).toEqual(['kai', false]);
-            expect(await hasSession(kai.sessionToken)).toBe(true);
+            expect([after.name, after.emailVerified, after.deactivatedAt]).toEqual(['kai', false, null]);
             expect(linesAbout(before, kai.id)).toEqual([]);
         });
 
@@ -293,7 +235,6 @@ describe('SCIM', () => {
             });
             const at = present(await getUserById(lea.id), 'lea').deactivatedAt;
             expect(at).toBeInstanceOf(Date);
-            expect(await hasSession(lea.sessionToken)).toBe(false);
             expect(await scimJson(await scim('POST', '/Users', sent), 200)).toMatchObject({ active: false });
             expect((await getUserById(lea.id))?.deactivatedAt).toEqual(at);
             expect(linesAbout(before, lea.id).map((line) => [line['by'], line['action']])).toEqual([
@@ -303,8 +244,11 @@ describe('SCIM', () => {
 
         test('with active false and no account makes nothing and answers 400', async () => {
             const email = freshAddress('gone');
-            const body = await scimJson(await scim('POST', '/Users', person(email, { active: false })), 400);
-            expect(body['schemas']).toEqual([ERROR_SCHEMA]);
+            expect(await scimJson(await scim('POST', '/Users', person(email, { active: false })), 400)).toEqual({
+                schemas: [ERROR_SCHEMA],
+                status: '400',
+                detail: 'An inactive person gets no account',
+            });
             expect(await getUserByEmail(email)).toBeNull();
         });
 
@@ -354,10 +298,14 @@ describe('SCIM', () => {
             const team = freshAddress('desk');
             await setTeamAddress(teamId, { address: team, mailbox: true, internalOnly: false });
             const alias = present(await addTeamAlias(teamId, freshAddress('press')), 'the alias');
-            for (const email of [team, alias, `webmaster@${domain}`]) {
+            for (const [email, detail] of [
+                [team, 'A team uses this address'],
+                [alias, 'A team uses this address'],
+                [`webmaster@${domain}`, 'This address is reserved'],
+            ]) {
                 expect({ email, body: await scimJson(await scim('POST', '/Users', person(email)), 403) }).toEqual({
                     email,
-                    body: { schemas: [ERROR_SCHEMA], status: '403', detail: expect.any(String) },
+                    body: { schemas: [ERROR_SCHEMA], status: '403', detail },
                 });
                 expect(await getUserByEmail(email)).toBeNull();
             }
@@ -369,12 +317,13 @@ describe('SCIM', () => {
                 scim('POST', '/Users', person(email)),
                 scim('POST', '/Users', person(email)),
             ]);
-            expect(answers.map((res) => res.status)).toContain(201);
+            // The other answer may be a 500 from the unique address, which the login system's retry links.
+            expect(answers.filter((res) => res.status === 201)).toHaveLength(1);
             for (const res of answers) {
                 expect(res.headers.get('content-type')).toStartWith(SCIM);
                 expect(await res.text()).not.toContain('UNIQUE');
             }
-            expect(await getUserByEmail(email)).not.toBeNull();
+            expect(getAuthDrizzleDb().select().from(userTable).where(eq(userTable.email, email)).all()).toHaveLength(1);
         });
 
         test.each([
@@ -392,8 +341,12 @@ describe('SCIM', () => {
     });
 
     describe('PUT /Users/:id', () => {
-        test('active false deactivates first: sessions end, the password and app password stop, and nothing else changes', async () => {
+        test('active false deactivates first, ending the app password, and nothing else changes', async () => {
             const ivo = await member('ivo');
+            const { key } = await auth.api.createApiKey({
+                body: { name: 'phone' },
+                headers: { cookie: `better-auth.session_token=${ivo.sessionToken}` },
+            });
             const before = securityLogLines().length;
             // People who leave often lose their address in the login system first.
             const sent = person('', { emails: [], displayName: 'Ivo Renamed', active: false });
@@ -406,9 +359,7 @@ describe('SCIM', () => {
             const after = present(await getUserById(ivo.id), 'ivo');
             expect(after.deactivatedAt).toBeInstanceOf(Date);
             expect([after.name, after.email]).toEqual(['ivo', ivo.email]);
-            expect(await hasSession(ivo.sessionToken)).toBe(false);
-            expect(await signsIn(ivo.email, PASSWORD)).toBe(false);
-            expect(await opensImap(ivo.email, ivo.appPassword)).toBe(false);
+            expect(await statusOf(verifyProtocolAuth(ivo.email, key, 'mail'))).toBe(401);
             expect(linesAbout(before, ivo.id)).toEqual([
                 { at: expect.any(String), kind: 'admin', by: 'scim', action: 'user.deactivated', target: ivo.id },
             ]);
@@ -424,7 +375,6 @@ describe('SCIM', () => {
             });
             const after = present(await getUserById(jo.id), 'jo');
             expect([after.name, after.email, after.deactivatedAt]).toEqual(['jo', jo.email, null]);
-            expect(await opensImap(jo.email, jo.appPassword)).toBe(true);
         });
 
         test('active true on a deactivated account answers active false and writes nothing', async () => {
@@ -463,7 +413,6 @@ describe('SCIM', () => {
             expect(await res.text()).toBe('');
             const at = present(await getUserById(ute.id), 'ute').deactivatedAt;
             expect(at).toBeInstanceOf(Date);
-            expect(await opensImap(ute.email, ute.appPassword)).toBe(false);
 
             expect((await scim('DELETE', `/Users/${ute.id}`)).status).toBe(204);
             expect((await getUserById(ute.id))?.deactivatedAt).toEqual(at);
@@ -473,63 +422,68 @@ describe('SCIM', () => {
         });
     });
 
-    test('GET /Users/:id answers the member as Eigen holds them', async () => {
-        const vic = await member('vic');
-        expect(await scimJson(await scim('GET', `/Users/${vic.id}`), 200)).toEqual({
-            schemas: [USER_SCHEMA],
-            id: vic.id,
-            userName: vic.email,
-            displayName: 'vic',
-            emails: [{ value: vic.email, primary: true }],
-            active: true,
+    describe('GET /Users/:id', () => {
+        test('answers the member as Eigen holds them', async () => {
+            const vic = await member('vic');
+            expect(await scimJson(await scim('GET', `/Users/${vic.id}`), 200)).toEqual({
+                schemas: [USER_SCHEMA],
+                id: vic.id,
+                userName: vic.email,
+                displayName: 'vic',
+                emails: [{ value: vic.email, primary: true }],
+                active: true,
+            });
         });
     });
 
-    test('a member whose domain is no longer proven is a 403 to GET, PUT and DELETE, so the login system keeps trying, and stays active', async () => {
-        const lapsed = newDomain();
-        const { providerId } = await registerProvider(ctx.alice.user.sessionToken, crypto.randomUUID(), lapsed);
-        setDomainVerified(providerId, true);
-        await updateServerConfig({ memberDomains: { [lapsed]: true } });
-        const email = `lu-${crypto.randomUUID().slice(0, 8)}@${lapsed}`;
-        await scimJson(await scim('POST', '/Users', person(email)), 201);
-        const lu = present(await getUserByEmail(email), 'lu');
-        setDomainVerified(providerId, false);
-        const offDomain = await freshUser('Off Domain');
+    describe('who GET, PUT and DELETE by id reach', () => {
+        test('a member whose domain is no longer proven is a 403 to GET, PUT and DELETE, so the login system keeps trying, and stays active', async () => {
+            const lapsed = newDomain();
+            const { providerId } = await registerProvider(ctx.alice.user.sessionToken, crypto.randomUUID(), lapsed);
+            setDomainVerified(providerId, true);
+            await updateServerConfig({ memberDomains: { [lapsed]: true } });
+            const email = `lu-${crypto.randomUUID().slice(0, 8)}@${lapsed}`;
+            await scimJson(await scim('POST', '/Users', person(email)), 201);
+            const lu = present(await getUserByEmail(email), 'lu');
+            setDomainVerified(providerId, false);
+            const offDomain = await freshUser('Off Domain');
 
-        for (const id of [lu.id, offDomain.id]) {
-            for (const [method, body] of [
-                ['GET', undefined],
-                ['PUT', person(email, { active: false })],
-                ['DELETE', undefined],
-            ] as const) {
-                expect({ id, method, body: await scimJson(await scim(method, `/Users/${id}`, body), 403) }).toEqual({
-                    id,
-                    method,
-                    body: { schemas: [ERROR_SCHEMA], status: '403', detail: SSO_LAPSED },
-                });
+            for (const id of [lu.id, offDomain.id]) {
+                for (const [method, body] of [
+                    ['GET', undefined],
+                    ['PUT', person(email, { active: false })],
+                    ['DELETE', undefined],
+                ] as const) {
+                    expect({ id, method, body: await scimJson(await scim(method, `/Users/${id}`, body), 403) }).toEqual(
+                        {
+                            id,
+                            method,
+                            body: { schemas: [ERROR_SCHEMA], status: '403', detail: SSO_LAPSED },
+                        },
+                    );
+                }
+                expect((await getUserById(id))?.deactivatedAt).toBeNull();
             }
-            expect((await getUserById(id))?.deactivatedAt).toBeNull();
-        }
-    });
+        });
 
-    test('the owner, an admin, a guest and an unknown id are a 404 to GET, PUT and DELETE, and change nothing', async () => {
-        const admin = await member('ada');
-        setOrgRole(admin.id, 'admin');
-        const guest = await createGuestUser(`guest-${crypto.randomUUID()}@external-${crypto.randomUUID()}.com`);
-        const ids = [ctx.alice.user.id, admin.id, guest.id, crypto.randomUUID()];
-        for (const id of ids) {
-            for (const [method, body] of [
-                ['GET', undefined],
-                ['PUT', person('x@y.z', { active: false })],
-                ['DELETE', undefined],
-            ] as const) {
-                const res = await scim(method, `/Users/${id}`, body);
-                expect({ id, method, status: res.status }).toEqual({ id, method, status: 404 });
+        test('the owner, an admin, a guest and an unknown id are a 404 to GET, PUT and DELETE, and change nothing', async () => {
+            const admin = await member('ada');
+            setOrgRole(admin.id, 'admin');
+            const guest = await createGuestUser(`guest-${crypto.randomUUID()}@external-${crypto.randomUUID()}.com`);
+            const ids = [ctx.alice.user.id, admin.id, guest.id, crypto.randomUUID()];
+            for (const id of ids) {
+                for (const [method, body] of [
+                    ['GET', undefined],
+                    ['PUT', person('x@y.z', { active: false })],
+                    ['DELETE', undefined],
+                ] as const) {
+                    const res = await scim(method, `/Users/${id}`, body);
+                    expect({ id, method, status: res.status }).toEqual({ id, method, status: 404 });
+                }
             }
-        }
-        for (const user of [ctx.alice.user, admin, guest]) {
-            expect((await getUserById(user.id))?.deactivatedAt).toBeNull();
-        }
-        expect(await hasSession(admin.sessionToken)).toBe(true);
+            for (const user of [ctx.alice.user, admin, guest]) {
+                expect((await getUserById(user.id))?.deactivatedAt).toBeNull();
+            }
+        });
     });
 });

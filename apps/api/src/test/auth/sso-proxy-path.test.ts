@@ -1,9 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { SsoProvider } from '@workspace/lib/types/sso';
-import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
-import { ssoProvider } from '../../../auth-schema';
 import { SERVER_DATABASES } from '../../lib/config/paths';
 import type { Admin, ApiProcess } from '../api-process-helpers';
 import {
@@ -16,7 +14,7 @@ import {
     signIn,
     startApi,
 } from '../api-process-helpers';
-import { codeFor, LOGIN_PAGE, startLoginSystem } from '../sso-test-helpers';
+import { codeFor, LOGIN_PAGE, setDomainVerified, startLoginSystem } from '../sso-test-helpers';
 import { runSlow, SSO_STUB_ORIGIN, TEST_DATA_DIR } from '../test-env';
 
 // An install serves the API under a path, such as /eigen, behind a proxy that strips it, as Caddy's handle_path does.
@@ -77,13 +75,8 @@ describe.skipIf(!runSlow)('the auth routes behind a proxy path', () => {
         );
         const [listed] = await json<SsoProvider[]>(await apiFetch(api, '/settings/sso/providers', admin.token));
         expect(listed.redirectUrl).toBe(`${api.base}${PROXY_PATH}/auth/sso/callback/${added.providerId}`);
-        // The DNS check asks public DNS, so the proof is written as the plugin writes it.
         const users = drizzle(join(DATA_ROOT, 'server', SERVER_DATABASES.users));
-        users
-            .update(ssoProvider)
-            .set({ domainVerified: true })
-            .where(eq(ssoProvider.providerId, added.providerId))
-            .run();
+        setDomainVerified(added.providerId, true, users);
         users.$client.close();
 
         const start = await fetch(`${api.base}/auth/sign-in/sso`, {

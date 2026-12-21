@@ -4,7 +4,7 @@ import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { colorSquareSvg } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
-import { eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { ssoProvider } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig } from '../../lib/config/server-config';
@@ -13,7 +13,7 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, createTestGuest, freshUser, getTestContext, TEST_PNG_BYTES } from '../setup';
-import { registerProvider } from '../sso-test-helpers';
+import { registerProvider, setDomainVerified } from '../sso-test-helpers';
 import { present } from '../wait-test-helpers';
 
 // All /p/* routes are intentionally PUBLIC (unauthenticated) — that is what the /p/ prefix means.
@@ -123,11 +123,8 @@ describe('Public Routes', () => {
             await registerProvider(ctx.alice.user.sessionToken, ids[0], alsoProven);
             await registerProvider(ctx.alice.user.sessionToken, ids[1], unproven);
             await registerProvider(ctx.alice.user.sessionToken, ids[2], proven);
-            const db = getAuthDrizzleDb();
-            db.update(ssoProvider)
-                .set({ domainVerified: true })
-                .where(inArray(ssoProvider.domain, [proven, alsoProven]))
-                .run();
+            setDomainVerified(ids[0], true);
+            setDomainVerified(ids[2], true);
             try {
                 const { ssoDomains } = await assertJson<{ ssoDomains: string[] }>(
                     await ctx.app.handle(new Request('http://localhost/p/config')),
@@ -135,7 +132,8 @@ describe('Public Routes', () => {
                 expect(ssoDomains.filter((domain) => domain.includes(run))).toEqual([proven, alsoProven]);
                 expect(ssoDomains).toEqual(ssoDomains.toSorted());
             } finally {
-                for (const id of ids) db.delete(ssoProvider).where(eq(ssoProvider.providerId, id)).run();
+                for (const id of ids)
+                    getAuthDrizzleDb().delete(ssoProvider).where(eq(ssoProvider.providerId, id)).run();
             }
         });
 
