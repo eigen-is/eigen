@@ -77,11 +77,7 @@ async function openLinkField() {
     await act(async () => {
         editor().chain().focus().selectAll().run();
     });
-    await act(async () => {
-        document
-            .querySelector('button[aria-label="Link"]')
-            ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    });
+    await act(async () => toolbarButton('Link').click());
     expect(document.activeElement).toBe(linkField());
 }
 
@@ -100,11 +96,34 @@ test('a button lights up while the selection has its formatting', async () => {
     const lit = async (from: number, to: number) => {
         await act(async () => void editor().chain().focus().setTextSelection({ from, to }).run());
         await showToolbar();
-        return ['Bold', 'Italic'].map((name) => toolbarButton(name).classList.contains('bg-muted'));
+        return ['Bold', 'Italic'].map((name) => toolbarButton(name).dataset.variant === 'secondary');
     };
     expect(await lit(1, 6)).toEqual([false, false]);
     expect(await lit(7, 11)).toEqual([true, false]);
     expect(await lit(1, 6)).toEqual([false, false]);
+});
+
+test('Enter or Space on a button does what a mouse click on it does', async () => {
+    await open({ toolbar: 'floating' });
+    await act(async () => void editor().chain().focus().selectAll().run());
+    await showToolbar();
+    // A key on a focused button reaches it as a click with no press before it.
+    await act(async () => toolbarButton('Bold').click());
+    expect(editor().getHTML()).toBe('<p><strong>Read this</strong></p>');
+});
+
+test('a mouse click on a button acts once and leaves the focus and the selection in the text', async () => {
+    await open({ toolbar: 'floating' });
+    await act(async () => void editor().chain().focus().selectAll().run());
+    await showToolbar();
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    await act(async () => {
+        toolbarButton('Bold').dispatchEvent(press);
+        toolbarButton('Bold').click();
+    });
+    expect(press.defaultPrevented).toBe(true);
+    expect(editor().getHTML()).toBe('<p><strong>Read this</strong></p>');
+    expect(editor().state.selection.empty).toBe(false);
 });
 
 test('Enter in the link field sets the link and does not submit the form around it', async () => {
@@ -166,7 +185,7 @@ test('Escape in the link field inside a dialog closes the field and leaves the d
 });
 
 test('Escape in the editor inside a dialog still closes the dialog', async () => {
-    await open({ inDialog: true });
+    await open({ inDialog: true, toolbar: 'floating' });
     await act(async () => {
         document
             .querySelector('.ProseMirror')

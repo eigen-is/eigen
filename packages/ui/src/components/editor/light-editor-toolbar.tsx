@@ -7,7 +7,7 @@ import { useEditorState } from '@tiptap/react';
 import { webLinkHref } from '@workspace/lib/validation';
 import { Bold, Italic, Link, List, ListChecks, ListOrdered, Quote } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { cn } from '../../lib/utils';
+import { TooltipButton } from '../layout/toolbar/tooltip-button';
 
 // The key of the bubble menu a floating toolbar sits in, so the toolbar can ask the menu to place itself again.
 export const LIGHT_EDITOR_BUBBLE_MENU = 'lightEditorBubbleMenu';
@@ -52,47 +52,61 @@ export function LightEditorToolbar({ editor }: { editor: Editor }) {
 
     return (
         <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md">
-            <ToolbarButton
+            <TooltipButton
                 icon={Bold}
-                isActive={active.bold}
+                active={active.bold}
+                className="h-7 w-7"
+                preventFocusLoss
                 onClick={() => editor.chain().focus().toggleBold().run()}
-                title="Bold"
+                tooltipText="Bold"
             />
-            <ToolbarButton
+            <TooltipButton
                 icon={Italic}
-                isActive={active.italic}
+                active={active.italic}
+                className="h-7 w-7"
+                preventFocusLoss
                 onClick={() => editor.chain().focus().toggleItalic().run()}
-                title="Italic"
+                tooltipText="Italic"
             />
-            <ToolbarButton
+            <TooltipButton
                 icon={List}
-                isActive={active.bulletList}
+                active={active.bulletList}
+                className="h-7 w-7"
+                preventFocusLoss
                 onClick={() => editor.chain().focus().toggleBulletList().run()}
-                title="Bullet list"
+                tooltipText="Bullet list"
             />
-            <ToolbarButton
+            <TooltipButton
                 icon={ListOrdered}
-                isActive={active.orderedList}
+                active={active.orderedList}
+                className="h-7 w-7"
+                preventFocusLoss
                 onClick={() => editor.chain().focus().toggleOrderedList().run()}
-                title="Numbered list"
+                tooltipText="Numbered list"
             />
             {editor.schema.nodes.taskList && (
-                <ToolbarButton
+                <TooltipButton
                     icon={ListChecks}
-                    isActive={active.taskList}
+                    active={active.taskList}
+                    className="h-7 w-7"
+                    preventFocusLoss
                     onClick={() => editor.chain().focus().toggleTaskList().run()}
-                    title="Checklist"
+                    tooltipText="Checklist"
                 />
             )}
-            <ToolbarButton
+            <TooltipButton
                 icon={Quote}
-                isActive={active.blockquote}
+                active={active.blockquote}
+                className="h-7 w-7"
+                preventFocusLoss
                 onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                title="Quote"
+                tooltipText="Quote"
             />
-            <ToolbarButton
+            <TooltipButton
                 icon={Link}
-                isActive={active.link}
+                active={active.link}
+                className="h-7 w-7"
+                preventFocusLoss
                 onClick={() => {
                     if (active.link) {
                         editor.chain().focus().unsetLink().run();
@@ -100,7 +114,7 @@ export function LightEditorToolbar({ editor }: { editor: Editor }) {
                         setShowLinkInput(true);
                     }
                 }}
-                title="Link"
+                tooltipText="Link"
             />
             {showLinkInput && (
                 <input
@@ -120,29 +134,5 @@ export function LightEditorToolbar({ editor }: { editor: Editor }) {
                 />
             )}
         </div>
-    );
-}
-
-type ToolbarButtonProps = {
-    icon: React.ComponentType<{ className?: string }>;
-    isActive?: boolean;
-    onClick: () => void;
-    title: string;
-};
-
-function ToolbarButton({ icon: Icon, isActive, onClick, title }: ToolbarButtonProps) {
-    return (
-        <button
-            type="button"
-            title={title}
-            aria-label={title}
-            className={cn('p-1.5 rounded hover:bg-muted transition-colors', isActive && 'bg-muted text-foreground')}
-            onMouseDown={(e) => {
-                e.preventDefault();
-                onClick();
-            }}
-        >
-            <Icon className="h-4 w-4" />
-        </button>
     );
 }
