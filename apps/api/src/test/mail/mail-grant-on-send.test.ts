@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { DriveACLDelta, DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -93,10 +94,7 @@ async function createChat(name: string): Promise<string> {
     return chat.id;
 }
 
-async function setAcl(
-    pathId: string,
-    body: { add?: Array<{ id: string; read: boolean; write: boolean }>; visibility?: string },
-): Promise<void> {
+async function setAcl(pathId: string, body: DriveACLDelta): Promise<void> {
     await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${pathId}/acl`, body);
 }
 
@@ -208,6 +206,32 @@ describe('Mail — grant access to references at send', () => {
 
         const entries = (await getAcl(docId))?.filter((a) => a.id === email) ?? [];
         expect(entries).toEqual([{ id: email, read: true, write: false }]);
+    });
+
+    // An access with an end date closes on it, though the mail promised the document.
+    test.each<[string, Date | null, boolean]>([
+        ['a dated public-read grants a member an entry', new Date('2099-01-21T00:00:00Z'), true],
+        ['a public-read without a date grants none', null, false],
+    ])('%s', async (_name, visibilityExpiresAt, granted) => {
+        startCapture();
+        const docId = await createDoc(`grant-dated-${crypto.randomUUID()}`);
+        await setAcl(docId, { visibility: 'public-read', visibilityExpiresAt });
+        const check = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${docId}/access-check`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ emails: [ctx.bob.user.email] }),
+            },
+        );
+        const { recipients } = await assertJson<DriveAccessCheckResult>(check);
+        expect(recipients.map((r) => r.hasReadAccess)).toEqual([!granted]);
+
+        const { res } = await sendWithGrant({ to: ctx.bob.user.email, refs: [ref(docId)], grant: [docId] });
+        expect(res.status).toBe(200);
+        const entries = (await getAcl(docId))?.filter((a) => a.id === ctx.bob.user.id) ?? [];
+        expect(entries).toEqual(granted ? [{ id: ctx.bob.user.id, read: true, write: false }] : []);
     });
 
     // 4. A public-read doc grants read to everyone already, so no ACL delta — but a closed-signup

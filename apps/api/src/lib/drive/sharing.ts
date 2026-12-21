@@ -93,9 +93,12 @@ export async function checkAccessForEmails(
         ...readersFromCrumbs(owner, crumbs),
         ...readerRefs(await membersFromCrumbs(owner, crumbs)),
     ]);
+    // An access with an end date closes on it, so a send that promises the path grants an entry instead.
     const ancestorPublic =
-        !isTrashedChain(crumbs) && crumbs.some((crumb) => grantsPublicRead(crumb.visibility, publicLinks));
-    const readByLink = publicLinks && canReadByLink(crumbs) !== null;
+        !isTrashedChain(crumbs) &&
+        crumbs.some((crumb) => crumb.visibilityExpiresAt === null && grantsPublicRead(crumb.visibility, publicLinks));
+    const linkHead = canReadByLink(crumbs);
+    const readByLink = publicLinks && linkHead !== null && crumbs[linkHead]?.visibilityExpiresAt === null;
     const openSignup = getServerSettings().guests.openSignup;
 
     const recipients: DriveAccessRecipient[] = [];
