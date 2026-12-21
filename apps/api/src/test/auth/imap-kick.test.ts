@@ -235,7 +235,7 @@ describe('ending access kicks IMAP after the change', () => {
         expect(kicks[0]?.body).toEqual([['kick', { mask: lea.email }, 'kick']]);
     });
 
-    test('Deactivate, once the column and the sessions changed, and Reactivate kicks nothing', async () => {
+    test('Deactivate, once the column and the sessions changed, again on a repeat, and Reactivate kicks nothing', async () => {
         const mo = await member('kick-deactivate');
         const appPassword = await appPasswordOf(mo);
         atKick = async () => ({
@@ -252,6 +252,9 @@ describe('ending access kicks IMAP after the change', () => {
         expect((await setActive(false)).status).toBe(200);
         expect(kicks.map((kick) => kick.seen)).toEqual([{ session: false, appPassword: false }]);
         expect(kicks[0]?.body).toEqual([['kick', { mask: mo.email }, 'kick']]);
+        kicks = [];
+        expect((await setActive(false)).status).toBe(200);
+        expect(kicks.map((kick) => kick.body)).toEqual([[['kick', { mask: mo.email }, 'kick']]]);
         kicks = [];
         expect((await setActive(true)).status).toBe(200);
         expect(kicks).toEqual([]);

@@ -426,6 +426,7 @@ describe('SCIM', () => {
             for (const operations of [
                 [rename, off],
                 [off, rename, on],
+                [{ op: 'replace', value: { displayName: 'Renamed', active: false } }],
             ]) {
                 const una = await member('una');
                 await scimJson(await scim('PATCH', `/Users/${una.id}`, patch(...operations)), 200);
