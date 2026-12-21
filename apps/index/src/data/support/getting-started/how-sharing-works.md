@@ -43,5 +43,5 @@ Type their full email address. They don't need an account set up in advance: the
 ## Stay in control
 
 - **Change or remove access at any time.** Open the **Share** dialog again and set someone's dropdown to **Viewer**, **Editor**, or **Remove**.
-- **Let a link close by itself.** Give a link an end date under **General access**, and after that day only the people you added can open the file. See [Give the link an end date](/support/drive/share-a-file#give-the-link-an-end-date).
+- **Let a link close by itself.** Give a link an expiry date under **General access**, and after that day only the people you added can open the file. See [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).
 - **Stop editors from re-sharing.** If you own a file, turn off **Editors can share**. Then only you can add or remove people. Editors can still work on the file.

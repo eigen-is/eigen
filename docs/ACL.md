@@ -109,6 +109,10 @@ Every value but `private` can carry an end date, which whoever may change sharin
 
 Accepted: a tab already open keeps what it loaded. A reader who is not live, a visitor included, sees the item until their next fetch, which is refused, while a live reader's socket closes at its next 15 s check ([§ Share Propagation](#share-propagation)). Pushing at the date needs a job at the date. Reopen if an open page must close at the minute.
 
+Accepted: a Share dialog left open past the date still shows the access as live. A Save there that sends the access with the date it shows, such as a role switch, answers 400 "The end date must be in the future" and changes nothing, while one that picks another day or another access opens it again, as a pick does. Reopen if sharers trip over the 400.
+
+Accepted: the route takes any form `t.Date()` parses, such as a bare year, and any year up to 275760. Only someone who may share can send one, and the worst it does is keep the access open as long as no date would. Reopen if a client other than the dialog sets dates.
+
 Accepted: the date ends only the item's own General access. A folder above with an open access of its own keeps the item open, as access only adds up. Reopen if owners expect a dated item inside a public folder to close.
 
 Accepted: an ended date stays in the row until the next change to General access, so the dialog can say "Access expired on 20 Jan 2027". A change to the people keeps it, and clearing it at the date needs a write nothing makes. Reopen if anything reads the column outside `toDrivePath` and `checkAccessForEmails`.

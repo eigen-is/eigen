@@ -38,7 +38,7 @@ Under **General access**, a file starts as **Restricted**: only the people you a
 
 Click **Copy link**, then **Save**, and send the link to whoever you like.
 
-### Give the link an end date
+### Give the link an expiry date
 
 A link can close by itself on a day you choose. People you added by name keep their access.
 

@@ -31,7 +31,7 @@ Under **General access**, a board starts as **Restricted**: only the people you 
 - **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
 - **Anyone with the link**: anyone who has the link can view the board, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
 
-To have the link stop working on a day you choose, see [Give the link an end date](/support/drive/share-a-file#give-the-link-an-end-date).
+To have the link stop working on a day you choose, see [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).
 
 Click the link icon next to **People with access** to copy the link, then click **Save**, and send the link to whoever you like.
 

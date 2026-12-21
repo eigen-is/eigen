@@ -1,6 +1,7 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
+import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
 import {
@@ -167,6 +168,24 @@ describe('An end date on General access', () => {
             expect(general(await save(file.id, { visibility: 'link' }))).toEqual({
                 visibility: 'link',
                 visibilityExpiresAt: null,
+            });
+        });
+
+        describe('while public links are off', () => {
+            afterEach(() => updateServerSettings({ sharing: { publicLinks: true } }));
+
+            test('a link picked again is refused as a new link, while a live one still takes a new date', async () => {
+                const closed = await ended('link');
+                const live = await newFile();
+                await save(live.id, { visibility: 'link', visibilityExpiresAt: FUTURE });
+                await updateServerSettings({ sharing: { publicLinks: false } });
+                const before = await stored(closed.id);
+                expect((await putACL(closed.id, { visibility: 'link', visibilityExpiresAt: LATER })).status).toBe(403);
+                expect(general(await stored(closed.id))).toEqual(general(before));
+                expect(general(await save(live.id, { visibility: 'link', visibilityExpiresAt: LATER }))).toEqual({
+                    visibility: 'link',
+                    visibilityExpiresAt: LATER,
+                });
             });
         });
 

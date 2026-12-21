@@ -33,7 +33,7 @@ Under **General access**, a document starts as **Restricted**: only the people y
 - **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
 - **Anyone with the link**: anyone who has the link can view the document, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
 
-To have the link stop working on a day you choose, see [Give the link an end date](/support/drive/share-a-file#give-the-link-an-end-date).
+To have the link stop working on a day you choose, see [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).
 
 To copy the link, click the link icon next to **People with access**. Then click **Save**, and send the link to whoever you like.
 

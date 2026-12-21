@@ -29,7 +29,7 @@ Under **General access**, a presentation starts as **Restricted**: only the peop
 - **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
 - **Anyone with the link**: anyone who has the link can view it, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
 
-To have the link stop working on a day you choose, see [Give the link an end date](/support/drive/share-a-file#give-the-link-an-end-date).
+To have the link stop working on a day you choose, see [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).
 
 Click the copy-link button (the chain-link icon) in the **People with access** header, then **Save**, and send the link to whoever you like.
 
