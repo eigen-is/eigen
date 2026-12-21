@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password, two-factor, sessions, deactivate]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-18
+updated: 2026-12-21
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin, as an admin or the owner. Most of what you do starts in a member's detail panel: click their name to open it.
@@ -79,6 +79,8 @@ The person is signed out everywhere and locked out of every way to sign in, app 
 
 To let them back in, click **Edit** in their detail panel, then **Reactivate** beside the **Deactivated** date, and confirm.
 
+When your login system [adds and removes people in Eigen](/support/self-hosting/add-and-remove-people-with-scim), it deactivates the people you disable or remove there on its own. Bringing them back is still **Reactivate** in Admin.
+
 You can deactivate a [guest](/support/admin/guests) the same way.
 
 ## Allow single sign-on
@@ -93,7 +95,7 @@ Before you allow someone, make sure the account is really theirs. SSO lets them 
 
 </div>
 
-To end a member's SSO sign-in, [reset their password](#reset-a-members-password). To keep someone out for good, remove them at your login system as well.
+To end a member's SSO sign-in, [reset their password](#reset-a-members-password). To keep someone out for good, remove them at your login system as well. When your login system [adds and removes people in Eigen](/support/self-hosting/add-and-remove-people-with-scim), removing them there is enough: it deactivates them in Eigen.
 
 ## Remove a member
 
@@ -106,6 +108,6 @@ Deleting a user permanently removes their account, files, emails, contacts, and 
 1. In the member's detail panel, scroll to **Danger zone**.
 2. Click **Delete user**, read the confirmation, and confirm.
 
-To lock someone out and keep their data, [deactivate them](#deactivate-a-member) instead. Someone who signs in with [SSO](#allow-single-sign-on) gets a new account at their next SSO sign-in, so remove them at your login system as well.
+To lock someone out and keep their data, [deactivate them](#deactivate-a-member) instead. Someone who signs in with [SSO](#allow-single-sign-on) gets a new account at their next SSO sign-in, so remove them at your login system as well. When your login system [adds and removes people in Eigen](/support/self-hosting/add-and-remove-people-with-scim), its next change for them makes a new account too, so take them out of Eigen's application there before you delete them.
 
 Where the person still appears, such as in a share list or a chat, they show as their name followed by **(deleted)**.

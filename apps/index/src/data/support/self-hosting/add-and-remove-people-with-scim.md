@@ -1,0 +1,74 @@
+---
+title: "Add and remove people from your login system"
+description: "Let your login system create Eigen accounts for new people and lock out the people you disable or remove there, over SCIM."
+type: how-to
+category: Maintenance
+tags: [self-hosting, sso, scim, authentik, members, deactivate]
+related: [admin/single-sign-on, admin/manage-members]
+order: 117
+updated: 2026-12-21
+---
+
+Your organization's login system can keep Eigen's members in step with it over SCIM 2.0. A person it lets into Eigen gets an account before their first sign-in. A person you disable or remove there is locked out of Eigen without an admin clicking **Deactivate**. This works for people whose address is on a domain you [set up for single sign-on](/support/admin/single-sign-on), so do that first.
+
+## Turn it on in Eigen
+
+1. Make a key on the server:
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+2. Add it to `.env.production` in the install folder:
+
+   ```bash
+   EIGEN_SCIM_TOKEN=<your key>
+   ```
+
+3. Restart Eigen, so it reads the key:
+
+   ```bash
+   ./eigen restart
+   ```
+
+Your login system now reaches Eigen at `https://<your domain>/eigen/scim/v2`, with the key as a bearer token. To turn it off again, remove the line and run `./eigen restart`.
+
+## Connect your login system
+
+In your login system, add a SCIM connection for the application you made for Eigen:
+
+1. Enter the address above as its URL and the key as its bearer token.
+2. Send people only, not groups or service accounts. Eigen refuses every group.
+3. Reach only the people who use Eigen. Leave out Eigen's owner and admins: Eigen never changes their accounts, and refuses every change for them.
+
+Every person in your login system needs their own email address. Two people with one address share one account in Eigen, and removing either one locks it.
+
+<div class="eigen-callout">
+
+Eigen locks someone out when your login system sends their whole record with them turned off (a `PUT`), or removes them (a `DELETE`). authentik works this way. If your login system sends only the field that changed (a `PATCH`), Eigen doesn't lock those people out, so deactivate them in Admin as well.
+
+</div>
+
+### In authentik
+
+1. Create a SCIM provider. Enter the address above as its URL and the key as its token.
+2. Turn on **Exclude service accounts**.
+3. Create a SCIM property mapping whose expression is only this line. Under **Group Property Mappings**, remove the default mapping and select this one alone, so authentik sends no groups at all:
+
+   ```python
+   raise SkipObject
+   ```
+
+4. In the application you made for Eigen, add the SCIM provider under **Backchannel Providers**.
+5. Bind that application only to the people who use Eigen.
+
+authentik treats everyone the application no longer reaches as removed. A wrong binding, such as one group swapped for another, locks out every person it leaves out at authentik's next full sync, and mail to their addresses is refused until an admin reactivates them. Check the binding before you save it.
+
+## What changes in Eigen
+
+- **A new person** gets an account with the display name your login system sends. They sign in with **Sign in with SSO**, and their account has no Eigen password.
+- **A person you disable, delete, or take out of the application** is deactivated, as with **Deactivate** in Admin. They are signed out everywhere, and their app passwords stop working. Their files and mail stay. See [Deactivate a member](/support/admin/manage-members#deactivate-a-member).
+- **An account you delete in Eigen** comes back as a new, empty account the next time your login system sends a change for that person. To remove someone for good, take them out of the application in your login system first.
+- **Bringing someone back** stays in Admin. Enabling a person again in your login system doesn't reactivate them: an admin [reactivates them](/support/admin/manage-members#deactivate-a-member).
+
+Eigen keeps the name and address each member has. A name someone changes in your login system doesn't change their name in Eigen. A person who already has an Eigen account keeps it, and their [single sign-on](/support/admin/manage-members#allow-single-sign-on) stays as an admin set it.

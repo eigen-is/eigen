@@ -51,6 +51,7 @@ import { logAdmin, readSecurityLogDay, settingChanges } from '../lib/security-lo
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getOrgRole, getUserById } from '../lib/user';
 import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
+import { deactivateUser } from '../lib/user/deactivate-user';
 import { deleteUserCompletely } from '../lib/user/delete-user';
 import { allowSso, createMember, setMemberRole } from '../lib/user/member';
 import { referenceOfUser } from '../lib/user/references';
@@ -493,10 +494,12 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             if ((await getOrgRole(target.id)) === 'owner') {
                 throw new ApiError(400, "The owner's account can't be deactivated");
             }
-            await setUserActive(target.id, body.active);
-            if (!body.active) await kickImap(target);
-            const action = body.active ? 'user.reactivated' : 'user.deactivated';
-            logAdmin(user, { action, target: referenceOfUser(target) });
+            if (body.active) {
+                await setUserActive(target.id, true);
+                logAdmin(user, { action: 'user.reactivated', target: referenceOfUser(target) });
+            } else {
+                await deactivateUser(target, user);
+            }
             return { success: true };
         },
         { body: t.Object({ active: t.Boolean() }), auth: true },

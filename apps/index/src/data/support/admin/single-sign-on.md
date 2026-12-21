@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, sso, sign-in, security]
 related: [admin/manage-members, admin/guests, account/sign-in-with-sso]
 order: 55
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 Single sign-on (SSO) lets the people on one email domain sign in to Eigen through your organization's own login system, such as authentik or Keycloak. You add the login system as a sign-in provider and verify the domain with a DNS record. Then admins choose which existing members may use SSO, and someone on the domain without an account gets one at their first SSO sign-in. Admins and the owner always sign in with a password.
@@ -53,7 +53,7 @@ A new provider shows **Not verified** until you verify the domain.
 2. Under **Verify the domain**, copy the **Name** and the **Value**, and add a TXT record with them in the DNS settings of the provider's domain.
 3. Click **Check record**. If the record doesn't show yet, wait a little and try again.
 
-Once the check passes, the provider shows **Verified**. Admins can now [allow single sign-on](/support/admin/manage-members#allow-single-sign-on) for existing members on the domain.
+Once the check passes, the provider shows **Verified**. Admins can now [allow single sign-on](/support/admin/manage-members#allow-single-sign-on) for existing members on the domain. Whoever runs the server can also let your login system [add and remove people](/support/self-hosting/add-and-remove-people-with-scim) on it.
 
 ### Guests on the domain
 

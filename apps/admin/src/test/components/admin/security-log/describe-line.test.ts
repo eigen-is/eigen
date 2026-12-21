@@ -1,6 +1,6 @@
 // A line of the security log reads as one sentence about what happened, with the people it names by name, and the
-// row names who did it apart: a member by name, ./eigen and the setup link by what they are, a failure that named no
-// account as such.
+// row names who did it apart: a member by name, ./eigen, the setup link and SCIM by what they are, a failure that
+// named no account as such.
 import { expect, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
@@ -200,6 +200,9 @@ test('the row names who acted, and the people a line names are its references', 
     expect(lineActor({ at, kind: 'admin', by: 'setup', action: 'server.setup-link-created' }, nameOf)).toBe(
         'The setup link',
     );
+    const scim: SecurityLogLine = { at, kind: 'admin', by: 'scim', action: 'user.deactivated', target: BOB };
+    expect(lineActor(scim, nameOf)).toBe('The login system (SCIM)');
+    expect(lineReferences(scim)).toEqual([BOB]);
     expect(
         lineActor({ at, kind: 'sign-in', via: 'mail', outcome: 'failed', reason: 'no-account', ip: null }, nameOf),
     ).toBe('An address with no account');

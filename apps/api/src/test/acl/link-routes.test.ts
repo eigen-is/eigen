@@ -85,8 +85,9 @@ async function expectRefused(route: string, res: Response): Promise<void> {
 }
 
 // Routes that answer without a login by design: the public surface, first-run setup, the guest's code, what the
-// server's own mail and proxy call, the monitor's metrics behind their own key, better-auth's mount and the app's own two.
-const OPEN_BY_DESIGN = /^\/(?:$|\*$|health$|metrics$|p\/|setup\/|guest-auth\/|internal\/|mail\/deliver\/)/;
+// server's own mail and proxy call, the monitor's metrics and the login system's SCIM behind their own keys,
+// better-auth's mount and the app's own two.
+const OPEN_BY_DESIGN = /^\/(?:$|\*$|health$|metrics$|scim\/|p\/|setup\/|guest-auth\/|internal\/|mail\/deliver\/)/;
 
 describe('files and folders without a login', () => {
     restoreEnvAfterEach(['EIGEN_DEMO']);

@@ -1,13 +1,15 @@
 // The guards a route calls before it acts. requireSelf, requireSelfOrMember, requireTeamAccess and the like throw
 // a 403 ApiError when the caller may not do this. requireLocalhost admits only callers on a trusted network,
-// such as the mail containers that call the internal routes directly. clientIpKey is the one way to read
-// the real client IP behind Caddy, which the server's own rate limits key on and the security log stores.
+// such as the mail containers that call the internal routes directly, and requireBearerToken a program that holds
+// the key the operator set, such as a monitor. clientIpKey is the one way to read the real client IP behind Caddy,
+// which the server's own rate limits key on and the security log stores.
 
+import { timingSafeEqual } from 'node:crypto';
 import { isAdminRole } from '@workspace/lib/types/admin';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SecurityLogClient } from '@workspace/lib/types/security-log';
 import { isMailAppEnabled } from '../config/env';
-import { isHostedAddress } from '../config/server-config';
+import { isHostedAddress, isSetupRequired } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import type { User } from '../user';
 import { getMemberships, getOrgRole, isGuest } from '../user';
@@ -38,6 +40,14 @@ export function requireLocalhost(request: Request, server: RequestServer): void 
     if (proxied || !ip || !isIpTrusted(ip)) {
         throw new ApiError(403, 'Access denied: localhost only');
     }
+}
+
+// Off, or before setup, a route behind a key answers as an unknown path does, with an empty 404. The scheme name is
+// case-insensitive (RFC 9110), and both sides are hashed, so they have one length and compare in constant time.
+export function requireBearerToken(authorization: string | undefined, token: string | undefined): void {
+    if (!token || isSetupRequired()) throw new ApiError(404, '');
+    const sent = (authorization ?? '').replace(/^bearer /i, 'Bearer ');
+    if (!timingSafeEqual(sha256(sent), sha256(`Bearer ${token}`))) throw new ApiError(401, 'Unauthorized');
 }
 
 export function requireSelf(ownerId: string, userId: string): void {
@@ -87,4 +97,8 @@ export async function requireAdmin(userId: string): Promise<void> {
 
 export async function requireOwner(userId: string): Promise<void> {
     if ((await getOrgRole(userId)) !== 'owner') throw new ApiError(403, 'Only the server owner can do this');
+}
+
+function sha256(text: string): Buffer {
+    return Bun.CryptoHasher.hash('sha256', text);
 }
