@@ -14,6 +14,7 @@ import {
     assertJson,
     createTestGuest,
     createTestUser,
+    freshAddress,
     getTestContext,
     hasSession,
     sendJson,
@@ -25,10 +26,6 @@ import { present } from '../wait-test-helpers';
 const PASSWORD = 'testpassword123';
 const NEW_PASSWORD = 'new-password-1';
 const NEEDS_PASSWORD = 'An admin signs in only with a password, so make this person an admin with a new password';
-
-function address(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
 
 function signedOut(method: string, path: string, body: object): Promise<Response> {
     return app.handle(
@@ -57,7 +54,7 @@ describe('the member routes', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        admin = await createTestUser(address('route-admin'), PASSWORD, 'Route Admin');
+        admin = await createTestUser(freshAddress('route-admin'), PASSWORD, 'Route Admin');
         setOrgRole(admin.id, 'admin');
     });
 
@@ -74,7 +71,7 @@ describe('the member routes', () => {
         test('makes a member and an admin in one request each, in the default team, who sign in', async () => {
             const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team');
             for (const role of ['member', 'admin'] as const) {
-                const email = address(`made-${role}`);
+                const email = freshAddress(`made-${role}`);
                 const res = await create(admin.sessionToken, { name: `Made ${role}`, email, password: PASSWORD, role });
                 const { id } = await assertJson<{ id: string }>(res);
                 expect(await signsIn(email, PASSWORD)).toBe(true);
@@ -91,7 +88,7 @@ describe('the member routes', () => {
         });
 
         test("is an admin's: a member's call is 403 and no session is 401, and neither makes an account", async () => {
-            const email = address('not-made');
+            const email = freshAddress('not-made');
             const body = { name: 'Not Made', email, password: PASSWORD, role: 'member' };
             expect((await create(ctx.bob.user.sessionToken, body)).status).toBe(403);
             expect((await signedOut('POST', '/settings/users', body)).status).toBe(401);
@@ -99,7 +96,7 @@ describe('the member routes', () => {
         });
 
         test('without a password, an address off every sign-on domain is 400 and makes nothing', async () => {
-            const email = address('no-password');
+            const email = freshAddress('no-password');
             const res = await create(admin.sessionToken, { name: 'No Password', email, role: 'member' });
             expect(res.status).toBe(400);
             expect(await res.text()).toBe(
@@ -116,7 +113,7 @@ describe('the member routes', () => {
                 { name: 'x'.repeat(MEMBER_NAME_MAX_LENGTH + 1), password: PASSWORD, role: 'member' },
             ],
         ])('%s is 422 and makes nothing', async (_, body) => {
-            const email = address('refused');
+            const email = freshAddress('refused');
             const res = await create(admin.sessionToken, { ...body, email });
             expect(res.status).toBe(422);
             expect(await getUserByEmail(email)).toBeNull();
@@ -127,7 +124,7 @@ describe('the member routes', () => {
                 [`jan-${crypto.randomUUID()}@other.org`, PASSWORD],
                 ['postmaster@test.eigen.is', PASSWORD],
                 ['not-an-address', PASSWORD],
-                [address('short'), 'short'],
+                [freshAddress('short'), 'short'],
             ]) {
                 const res = await create(admin.sessionToken, { name: 'Refused', email, password, role: 'member' });
                 expect({ email, status: res.status }).toEqual({ email, status: 400 });
@@ -152,7 +149,7 @@ describe('the member routes', () => {
 
     describe('PUT /settings/user/:userId/role', () => {
         test('makes a member an admin and back; requireAdmin follows and user.role is untouched', async () => {
-            const max = await createTestUser(address('max'), PASSWORD, 'Max');
+            const max = await createTestUser(freshAddress('max'), PASSWORD, 'Max');
             expect((await sendJson(max.sessionToken, 'GET', '/settings/users')).status).toBe(403);
 
             const promoted = await setRole(admin.sessionToken, max.id, { role: 'admin' });
@@ -167,14 +164,14 @@ describe('the member routes', () => {
         });
 
         test("is an admin's: a member's call is 403 and no session is 401", async () => {
-            const nils = await createTestUser(address('nils'), PASSWORD, 'Nils');
+            const nils = await createTestUser(freshAddress('nils'), PASSWORD, 'Nils');
             expect((await setRole(ctx.bob.user.sessionToken, nils.id, { role: 'admin' })).status).toBe(403);
             expect((await signedOut('PUT', `/settings/user/${nils.id}/role`, { role: 'admin' })).status).toBe(401);
             expect(await getOrgRole(nils.id)).toBe('member');
         });
 
         test('a role but admin or member is 422 and changes nothing', async () => {
-            const olga = await createTestUser(address('olga'), PASSWORD, 'Olga');
+            const olga = await createTestUser(freshAddress('olga'), PASSWORD, 'Olga');
             for (const role of ['owner', 'user', 'admin,member', '']) {
                 const res = await setRole(admin.sessionToken, olga.id, { role });
                 expect({ role, status: res.status }).toEqual({ role, status: 422 });
@@ -183,7 +180,7 @@ describe('the member routes', () => {
         });
 
         test('an omitted role is 422 and changes nothing', async () => {
-            const piet = await createTestUser(address('piet'), PASSWORD, 'Piet');
+            const piet = await createTestUser(freshAddress('piet'), PASSWORD, 'Piet');
             expect((await setRole(admin.sessionToken, piet.id, {})).status).toBe(422);
             expect((await setRole(admin.sessionToken, piet.id, { password: NEW_PASSWORD })).status).toBe(422);
             expect(await getOrgRole(piet.id)).toBe('member');
@@ -205,7 +202,7 @@ describe('the member routes', () => {
 
         test('a guest and an account outside the org are 400, an unknown id 404', async () => {
             const guest = await createTestGuest('Role Guest');
-            const orphan = await createTestUser(address('orphan'), PASSWORD, 'Orphan');
+            const orphan = await createTestUser(freshAddress('orphan'), PASSWORD, 'Orphan');
             getAuthDrizzleDb().delete(memberSchema).where(eq(memberSchema.userId, orphan.id)).run();
             for (const id of [guest.id, orphan.id]) {
                 const res = await setRole(admin.sessionToken, id, { role: 'admin' });
@@ -218,7 +215,7 @@ describe('the member routes', () => {
         });
 
         test('a password member is promoted without a password, keeps their sign-ins and loses the mark', async () => {
-            const pia = await createTestUser(address('pia'), PASSWORD, 'Pia');
+            const pia = await createTestUser(freshAddress('pia'), PASSWORD, 'Pia');
             getAuthDrizzleDb().update(userSchema).set({ emailVerified: true }).where(eq(userSchema.id, pia.id)).run();
             const appPassword = await auth.api.createApiKey({
                 body: { name: 'phone' },
@@ -232,7 +229,7 @@ describe('the member routes', () => {
         });
 
         test('a member with no password is refused without one, and with one becomes an admin who signs in', async () => {
-            const rik = await createTestUser(address('rik'), PASSWORD, 'Rik');
+            const rik = await createTestUser(freshAddress('rik'), PASSWORD, 'Rik');
             dropCredential(rik.id);
             const refused = await setRole(admin.sessionToken, rik.id, { role: 'admin' });
             expect(refused.status).toBe(400);
@@ -246,7 +243,7 @@ describe('the member routes', () => {
         });
 
         test('a password with role member, or a short one, is 400 and writes nothing', async () => {
-            const sam = await createTestUser(address('sam'), PASSWORD, 'Sam');
+            const sam = await createTestUser(freshAddress('sam'), PASSWORD, 'Sam');
             const withMember = await setRole(admin.sessionToken, sam.id, { role: 'member', password: NEW_PASSWORD });
             expect(withMember.status).toBe(400);
             expect(await withMember.text()).toBe('A password is set only when someone is made an admin');
@@ -259,7 +256,7 @@ describe('the member routes', () => {
         });
 
         test('a failure past the password keeps the role, and a retry with the same password finishes', async () => {
-            const tea = await createTestUser(address('tea'), PASSWORD, 'Tea');
+            const tea = await createTestUser(freshAddress('tea'), PASSWORD, 'Tea');
             dropCredential(tea.id);
             const sqlite = getAuthDrizzleDb().$client;
             sqlite.run(
@@ -282,7 +279,7 @@ describe('the member routes', () => {
 
     describe('the org role is the one admin role', () => {
         test("a member whose user.role is 'admin' gains nothing", async () => {
-            const uwe = await createTestUser(address('uwe'), PASSWORD, 'Uwe');
+            const uwe = await createTestUser(freshAddress('uwe'), PASSWORD, 'Uwe');
             getAuthDrizzleDb().update(userSchema).set({ role: 'admin' }).where(eq(userSchema.id, uwe.id)).run();
             expect((await sendJson(uwe.sessionToken, 'GET', '/settings/users')).status).toBe(403);
             expect((await setRole(uwe.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
@@ -295,7 +292,7 @@ describe('the member routes', () => {
         });
 
         test("an org role list such as 'admin,member' is no admin", async () => {
-            const vera = await createTestUser(address('vera'), PASSWORD, 'Vera');
+            const vera = await createTestUser(freshAddress('vera'), PASSWORD, 'Vera');
             setOrgRole(vera.id, 'admin,member');
             expect((await sendJson(vera.sessionToken, 'GET', '/settings/users')).status).toBe(403);
             expect((await setRole(vera.sessionToken, ctx.bob.user.id, { role: 'admin' })).status).toBe(403);
@@ -324,7 +321,7 @@ describe('the member routes', () => {
         });
 
         test("better-auth's update-user is 404 for a member and a guest, and their row stays as it was", async () => {
-            const wim = await createTestUser(address('wim'), PASSWORD, 'Wim');
+            const wim = await createTestUser(freshAddress('wim'), PASSWORD, 'Wim');
             const guest = await createTestGuest('Renaming Guest');
             for (const person of [wim, guest]) {
                 const before = await getUserById(person.id);
@@ -423,10 +420,10 @@ describe('the member routes', () => {
     });
 
     test('a row says whether making the person an admin needs a password', async () => {
-        const withPassword = await createTestUser(address('yan'), PASSWORD, 'Yan');
-        const withoutPassword = await createTestUser(address('zoe'), PASSWORD, 'Zoe');
+        const withPassword = await createTestUser(freshAddress('yan'), PASSWORD, 'Yan');
+        const withoutPassword = await createTestUser(freshAddress('zoe'), PASSWORD, 'Zoe');
         dropCredential(withoutPassword.id);
-        const withLogin = await createTestUser(address('ari'), PASSWORD, 'Ari');
+        const withLogin = await createTestUser(freshAddress('ari'), PASSWORD, 'Ari');
         const now = new Date();
         getAuthDrizzleDb()
             .insert(account)

@@ -3,7 +3,7 @@ import { auth } from '../../lib/auth/auth';
 import { mailing } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { createTestUser, getTestContext } from '../setup';
+import { createTestUser, freshAddress, getTestContext } from '../setup';
 import type { Browser } from '../two-factor-test-helpers';
 import {
     asksForCode,
@@ -18,10 +18,6 @@ import {
     turnOffTwoFactor,
     twoFactorState,
 } from '../two-factor-test-helpers';
-
-function address(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
 
 // 2FA on, and a second browser that ticked Trust this device.
 async function trustedLaptop(user: TestUser): Promise<{ desk: Browser; laptop: Browser }> {
@@ -40,7 +36,7 @@ describe('setting 2FA up again', () => {
     });
 
     test('after turning it off in Space, the other browser asks for the code', async () => {
-        const dana = await createTestUser(address('dana'), PASSWORD, 'Dana');
+        const dana = await createTestUser(freshAddress('dana'), PASSWORD, 'Dana');
         const { desk, laptop } = await trustedLaptop(dana);
 
         const disabled = await auth.api.disableTwoFactor({
@@ -55,11 +51,11 @@ describe('setting 2FA up again', () => {
     });
 
     test("forgets every trust row left while 2FA was off, and only this person's", async () => {
-        const eli = await createTestUser(address('eli'), PASSWORD, 'Eli');
+        const eli = await createTestUser(freshAddress('eli'), PASSWORD, 'Eli');
         const { desk, laptop } = await trustedLaptop(eli);
         turnOffTwoFactor(eli.id);
         trustDevice(eli.id);
-        const other = await createTestUser(address('otto'), PASSWORD, 'Otto');
+        const other = await createTestUser(freshAddress('otto'), PASSWORD, 'Otto');
         const othersDevice = trustDevice(other.id);
         expect(trustedDevices(eli.id)).toHaveLength(2);
 
@@ -74,7 +70,7 @@ describe('an emailed code as the second factor', () => {
     test('is refused, so a signed-in session cannot turn 2FA on without the password and an authenticator', async () => {
         await getTestContext();
         await mailing(async ({ sent }) => {
-            const fay = await createTestUser(address('fay'), PASSWORD, 'Fay');
+            const fay = await createTestUser(freshAddress('fay'), PASSWORD, 'Fay');
             const headers = cookiesOf(signedInBrowser(fay));
             const send = await rejectionOf(auth.api.sendTwoFactorOTP({ body: {}, headers }));
             expect(send.message).toBe("otp isn't configured");

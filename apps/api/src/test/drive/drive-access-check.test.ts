@@ -188,6 +188,7 @@ describe('Drive access check', () => {
             const datedFolderId = await createFolder('dated-link');
             await setAcl(datedFolderId, { visibility: 'link', visibilityExpiresAt: END });
             expect((await checkDoc('link', undefined, datedFolderId))[0]?.hasReadAccess).toBe(true);
+            expect((await checkDoc('private', undefined, datedFolderId))[0]?.hasReadAccess).toBe(false);
         });
 
         test('a public-read with an end date does not count for a member, so a send grants an entry', async () => {

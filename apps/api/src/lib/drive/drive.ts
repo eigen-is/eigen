@@ -48,7 +48,7 @@ import { CollabDocument } from '../collab/collab-document';
 import { enforceMaxUploadSize, getMountRoom } from '../config/enforcement';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, computeEtag, insufficientStorage, storageGone } from '../core';
+import { ApiError, cleanMediaType, computeEtag, insufficientStorage, storageGone } from '../core';
 import type { Home } from '../home';
 import type { DatabaseHold, RemovedFile } from '../mount';
 import { createMountConfig, DEFAULT_MOUNT_ID, Mount, REMOVE_OBJECTS_BATCH } from '../mount';
@@ -634,8 +634,9 @@ export class Drive {
         const oldMembers = newParentId ? await this.membersToTellOf(mount, oldChain) : [];
         // A file's type follows its name: a new extension with a known type gives the file that type. Bun answers
         // octet-stream for a name it doesn't know, and then the type stays.
-        const named = to.name !== undefined && path.type === DRIVE_TYPE_FILE ? Bun.file(to.name).type : UNKNOWN_TYPE;
-        const retyped = named !== UNKNOWN_TYPE && named !== Bun.file(path.name).type;
+        const typeOf = (name: string) => cleanMediaType(Bun.file(name).type);
+        const named = to.name !== undefined && path.type === DRIVE_TYPE_FILE ? typeOf(to.name) : UNKNOWN_TYPE;
+        const retyped = named !== UNKNOWN_TYPE && named !== typeOf(path.name);
         const updated = await mount.updatePath(path.id, { ...to, ...(retyped && { mimeType: named }) });
         // A WebDAV client can't refresh or unlock a lock at the old URL, so each lock at or under the path would hold
         // the home until it expires.
@@ -876,7 +877,7 @@ export class Drive {
     }
 
     // Each item goes under its own lock with its own events, while the objects wait to go a request's worth at a time.
-    // A failed request fails the item it held back and every later one, so those stay in the trash.
+    // When removeObjects throws, the item waiting on it and every later one fail and stay in the trash.
     public async permanentlyDeletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
         const mount = this.getMount(mountId);
         const held: RemovedFile[] = [];

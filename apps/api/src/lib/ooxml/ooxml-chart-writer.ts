@@ -42,7 +42,7 @@ import type {
 } from '@workspace/lib/types/chart';
 import { CHART_VALUE_AXIS_IDS } from '@workspace/lib/types/chart';
 import { isBordered, isTransparentFill, parseFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
-import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
+import { escapeXml } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
 import { BLANK_SHEET_ID, engineBook, loadBook } from '@workspace/sheet/engine';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
@@ -81,11 +81,11 @@ const MAX_GAP_WIDTH = 500;
 // A 100% stack's value axis runs from 0 to 1, so Excel labels it in this whatever the values' format.
 const PERCENT_AXIS_FORMAT = '0%';
 
-// The reader's tables turned around. Where two spellings read the same, the reader's first is the one written:
+// The reader's tables, inverted. Where two spellings read the same, the reader's first is the one written:
 // clustered rather than standard, r rather than tr.
-const GROUPING_BY_STACKING = turned(STACKING_BY_GROUPING);
-const POSITION_BY_LEGEND = turned(LEGEND_BY_POSITION);
-const CROSS_BETWEEN_BY_PLACEMENT = turned(PLACEMENT_BY_CROSS_BETWEEN);
+const GROUPING_BY_STACKING = inverted(STACKING_BY_GROUPING);
+const POSITION_BY_LEGEND = inverted(LEGEND_BY_POSITION);
+const CROSS_BETWEEN_BY_PLACEMENT = inverted(PLACEMENT_BY_CROSS_BETWEEN);
 
 // A frame's graphic, showing the chart part its relationship names. c:chart declares its own prefixes, as Office
 // writes it, so no host part has to.
@@ -216,14 +216,14 @@ function embeddedSource(
     };
 }
 
-// The workbook a docx's or pptx's chart embeds, as embeddedSource's refs name it, each value in its cache's format and
-// each label stripped as its cache is, so the two can't disagree. Range data names its own cells and embeds none.
+// The workbook a docx's or pptx's chart embeds, as embeddedSource's refs name it, each value in its cache's format.
+// Range data names its own cells and embeds none.
 export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     if (spec.data.source !== 'inline') return undefined;
     const { categories, series } = spec.data;
     const cells: Placed<InputContent>[] = [
-        ...series.map(({ name }, i): Placed<InputContent> => [0, seriesColumn(i), { v: stripNonXmlChars(name) }]),
-        ...categories.map((category, r): Placed<InputContent> => [r + 1, 0, { v: stripNonXmlChars(category) }]),
+        ...series.map(({ name }, i): Placed<InputContent> => [0, seriesColumn(i), { v: name }]),
+        ...categories.map((category, r): Placed<InputContent> => [r + 1, 0, { v: category }]),
     ];
     const formats: Op[] = [];
     for (const [i, { id, values }] of series.entries()) {
@@ -511,8 +511,8 @@ function lineXml(width: number, color: string, { opacity = 1, round = false } = 
 }
 
 // An axis title is drawn at the labels' size, as Eigen draws it.
-function axisTitleXml(title: string, upright: boolean, size: number): string {
-    return title ? titleXml(title, { bold: false, size, turned: upright }) : '';
+function axisTitleXml(title: string, turned: boolean, size: number): string {
+    return title ? titleXml(title, { bold: false, size, turned }) : '';
 }
 
 // A vertical axis's title turns a quarter, so it reads upward.
@@ -532,6 +532,6 @@ function legendXml(position: Exclude<LegendPosition, 'none'>): string {
     return `<c:legend><c:legendPos val="${POSITION_BY_LEGEND.get(position)}"/><c:overlay val="0"/></c:legend>`;
 }
 
-function turned<K, V>(read: ReadonlyMap<K, V>): Map<V, K> {
+function inverted<K, V>(read: ReadonlyMap<K, V>): Map<V, K> {
     return new Map([...read].reverse().map(([key, value]) => [value, key]));
 }

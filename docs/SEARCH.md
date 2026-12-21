@@ -24,9 +24,9 @@ Every search runs in two passes. Pass 1 is raw SQL: the FTS join ranks by `bm25(
 
 `emails_fts` covers the subject, the sender and recipient columns and `textShort`, tokenized `porter unicode61`. Received mail stores its whole plain text in `textShort`. The list view cuts it to `MAIL_PREVIEW_MAX_LENGTH` (200) at the response, so search still matches the full body. A draft save writes `textShort` already cut to 200 characters, so a draft is found only by its opening. The UPDATE trigger has no column gate, because a draft save rewrites several indexed columns at once.
 
-## A mail filter narrows before the index ranks
+## A mail filter is part of the ranking query
 
-`MailDB.searchMail` (`apps/api/src/lib/mail/maildb.ts`) applies `from` and `to` first: a `LIKE` over the sender and recipient columns picks the candidate ids, and the FTS pass ranks only those. That gives exact recall at any selectivity, with no over-fetched candidate pool. A filter with no text term is a query on its own and ranks by date.
+`MailDB.searchMail` (`apps/api/src/lib/mail/maildb.ts`) puts `from` and `to`, a `LIKE` over the sender and recipient columns, in the same `WHERE` as the FTS match, before the limit. That gives exact recall at any selectivity, with no over-fetched candidate pool, and only the rows that hold the words are read. A filter with no text term reads the messages in the searched mailboxes and ranks by date.
 
 Trash and Junk are left out unless the caller names a mailbox. `Mail.search` (`apps/api/src/lib/mail/mail-domain.ts`) canonicalizes the names first, because the filter compares the stored value exactly.
 

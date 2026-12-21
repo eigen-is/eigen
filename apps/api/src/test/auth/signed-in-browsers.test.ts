@@ -10,6 +10,7 @@ import {
     authedRequest,
     createTestUser,
     extractSessionToken,
+    freshAddress,
     getTestContext,
     sendJson,
     sessionIdOf,
@@ -22,10 +23,6 @@ const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 const FIREFOX = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:133.0) Gecko/20100101 Firefox/133.0';
 
 type Listed = { id: string; token: string; ipAddress: string | null; userAgent: string | null };
-
-function address(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
 
 // A password sign-in over HTTP, as a browser at that address sends it, so the session keeps both.
 async function signInFrom(email: string, ip: string, userAgent: string): Promise<string> {
@@ -75,7 +72,7 @@ describe('Signed-in browsers', () => {
     });
 
     test('a session signed in two days ago lists every session of the account, with its address and browser', async () => {
-        const ada = await createTestUser(address('ada'), PASSWORD, 'Ada');
+        const ada = await createTestUser(freshAddress('ada'), PASSWORD, 'Ada');
         const laptop = await signInFrom(ada.email, '203.0.113.7', FIREFOX);
         await age(ada.sessionToken);
 
@@ -92,7 +89,7 @@ describe('Signed-in browsers', () => {
 
     // Pins existing behaviour: better-auth has no cookie cache here, so the revoked session is out at once.
     test('signing out another session ends it at its next request and keeps this one', async () => {
-        const ben = await createTestUser(address('ben'), PASSWORD, 'Ben');
+        const ben = await createTestUser(freshAddress('ben'), PASSWORD, 'Ben');
         const phone = await signInFrom(ben.email, '198.51.100.4', FIREFOX);
         expect((await settingsOf(ben, phone)).status).toBe(200);
 
@@ -105,8 +102,8 @@ describe('Signed-in browsers', () => {
 
     // Pins existing behaviour: better-auth deletes a session by token only when it is the caller's own.
     test("another person's session token signs nobody out", async () => {
-        const cat = await createTestUser(address('cat'), PASSWORD, 'Cat');
-        const dan = await createTestUser(address('dan'), PASSWORD, 'Dan');
+        const cat = await createTestUser(freshAddress('cat'), PASSWORD, 'Cat');
+        const dan = await createTestUser(freshAddress('dan'), PASSWORD, 'Dan');
 
         const token = await listedToken(dan.sessionToken, dan.sessionToken);
         await sendJson(cat.sessionToken, 'POST', '/auth/revoke-session', { token });
@@ -117,7 +114,7 @@ describe('Signed-in browsers', () => {
     // The revocation pins existing behaviour: it has no age check of its own, and leaves app passwords and trust.
     // Reading the list back from the old session is the new part.
     test('signing out the others from an old session keeps this one, the app passwords and the trusted browsers', async () => {
-        const eve = await createTestUser(address('eve'), PASSWORD, 'Eve');
+        const eve = await createTestUser(freshAddress('eve'), PASSWORD, 'Eve');
         const appPassword = await auth.api.createApiKey({
             body: { name: 'phone' },
             headers: { cookie: `better-auth.session_token=${eve.sessionToken}` },
@@ -142,7 +139,7 @@ describe('Signed-in browsers', () => {
     // Pins existing behaviour: both routes check the session's age themselves, which freshAge 0 turns off, so a
     // version of better-auth or a setting that opens either must fail here.
     test('an old session finds no unlink-account and no delete-user', async () => {
-        const fay = await createTestUser(address('fay'), PASSWORD, 'Fay');
+        const fay = await createTestUser(freshAddress('fay'), PASSWORD, 'Fay');
         await age(fay.sessionToken);
 
         const [password] = loginsOf(fay.id);
