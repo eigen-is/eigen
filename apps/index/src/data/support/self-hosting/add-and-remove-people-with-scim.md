@@ -9,7 +9,7 @@ order: 117
 updated: 2026-12-21
 ---
 
-When your organization's login system speaks SCIM, such as authentik, it can keep Eigen's members in step with it. A person it lets into Eigen gets an account before their first sign-in. A person you disable or remove there is locked out of Eigen without an admin clicking **Deactivate**. This works for people whose address is on a domain you [set up for single sign-on](/support/admin/single-sign-on), so do that first.
+When your organization's login system is authentik, it can keep Eigen's members in step with it over SCIM. A person it lets into Eigen gets an account before their first sign-in. A person you disable or remove there is locked out of Eigen without an admin clicking **Deactivate**. This works for people whose address is on a domain you [set up for single sign-on](/support/admin/single-sign-on), so do that first. Login systems that change a person with a partial update instead of sending the whole person, such as Microsoft Entra ID, can't deactivate anyone in Eigen yet.
 
 ## Turn it on in Eigen
 

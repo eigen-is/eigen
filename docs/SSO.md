@@ -173,6 +173,8 @@ It reaches only a member `canUseSso` accepts, a plain member on a proven provide
 
 Accepted: one key covers every proven provider's domain, so on a server with two login systems, the admin of one can deactivate the members of the other. Reopen with a key per provider when a server has two.
 
+Accepted: Eigen has no route for SCIM's partial update, PATCH, and `ServiceProviderConfig` says it is unsupported. authentik sends the whole person in a PUT, so nothing is lost for it. Microsoft Entra ID sends every change as a PATCH and disables a person with one that sets `active` to false, so it can create members but not deactivate them. `active` is taken as a boolean or as the string "True" or "False", which Entra sends. Reopen with PATCH for `active` alone when a team on Entra or Okta asks.
+
 Accepted: two POSTs for one new address at once both pass the lookup, and the second fails with a 500 or a 409, depending on how far the first got. authentik retries it, and the retry finds the account.
 
 Accepted: the API's limit of 1000 requests a minute per address covers the login system too, so a first sync of more than about a thousand people gets 429s for the rest, which authentik retries at its next full sync four hours later. Reopen if a team that size asks.
