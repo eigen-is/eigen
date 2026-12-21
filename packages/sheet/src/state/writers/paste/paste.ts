@@ -1,8 +1,8 @@
-// The paste into the grid, as one batch: the cells this tab copied, with their formulas, looks, merges and rules, or
-// their values alone, tiled over a selection that holds the copy a whole number of times; a cut, which moves its cells;
-// a table another program wrote, with its looks and merges; or plain text, each cell read as typed. An image file goes
-// to the host's insert. A paste skips the rows the filter leaves out, replaces the merges it covers unless it lands
-// values alone, and is refused before it is written where it would cut a merge in two.
+// The paste into the grid, as one batch: the cells this tab copied, with their formulas, looks, merges and rules,
+// tiled over a selection that holds the copy a whole number of times, or their values alone, which the worker reads; a
+// cut, which moves its cells; a table another program wrote, with its looks and merges; or plain text, each cell read as
+// typed. An image file goes to the host's insert. A paste lands on every row but those the filter leaves out, and is
+// refused before it is written where it would cut a merge in two.
 
 import { isError } from '@workspace/formula/format';
 import { parseTsv } from '@workspace/lib/clipboard';
@@ -35,7 +35,7 @@ import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../context';
 import { carriedLines } from '../../modules/carry';
 import { normalizeSelection } from '../../modules/selection';
-import type { Apply } from '../../session';
+import type { Apply, Derive } from '../../session';
 import { NOTICES } from '../../session';
 import type { Selection } from '../../types';
 import { moveCells, refused } from '../cells';
@@ -52,9 +52,16 @@ const LEAST_CELL_JSON = '[0,0,null],'.length;
 
 const oneLineEnd = (text: string) => text.replace(/\r\n?/g, '\n');
 
-// The one paste of the grid, into one selected range. The clipboard's table names this tab's own copy by its id. The
-// browser's plain paste leaves only the text of that copy, which lands its values.
-export function pasteCells(ctx: Context, apply: Apply, clipboard: Clipboard, onImageFile?: (file: File) => void) {
+// The one paste of the grid, into one selected range. The clipboard's table names this tab's own copy by its id. A
+// values paste brings only text, so it is our copy when it brings the copy's text.
+export function pasteCells(
+    ctx: Context,
+    apply: Apply,
+    derive: Derive,
+    clipboard: Clipboard,
+    valuesOnly: boolean,
+    onImageFile?: (file: File) => void,
+) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.length === 1 ? ctx.selections[0] : undefined;
     if (!sheet || !selection || !ctx.allowEdit) return;
@@ -63,12 +70,18 @@ export function pasteCells(ctx: Context, apply: Apply, clipboard: Clipboard, onI
     const { copyState } = ctx;
     const copied = copyState && ctx.book.sheet(copyState.dataSheetId);
     const [file] = Array.from(clipboard.files);
-    const textAlone = text !== '' && html === '' && !file;
     if (copyState && copied && html.includes(`data-copy-id="${copyState.id}"`)) {
         if (copyState.cut) pasteCut(ctx, apply, copyState, selection);
-        else pasteCopy(ctx, apply, sheet, copied, copyState, selection, false);
-    } else if (copyState && copied && !copyState.cut && textAlone && oneLineEnd(text) === oneLineEnd(copyState.text)) {
-        pasteCopy(ctx, apply, sheet, copied, copyState, selection, true);
+        else pasteCopy(ctx, apply, sheet, copied, copyState, selection);
+    } else if (
+        valuesOnly &&
+        copyState &&
+        copied &&
+        !copyState.cut &&
+        text !== '' &&
+        oneLineEnd(text) === oneLineEnd(copyState.text)
+    ) {
+        pasteValues(ctx, derive, sheet, copyState, selection);
     } else if (/<table\b/i.test(html)) pasteTable(ctx, apply, sheet, html, selection);
     else if (clipboard.files.length === 1 && file.type.startsWith('image')) onImageFile?.(file);
     else pasteText(ctx, apply, sheet, text, selection);
@@ -91,20 +104,11 @@ function pasteCut(
     select(ctx, [top, left, top + from[2] - from[0], left + from[3] - from[1]]);
 }
 
-// Lands the live cells, once or tiled, a formula as its stored key, which reads the cells beside where it lands; a copy
-// of several ranges lands the formulas' values. With `valuesOnly` the target takes values and keeps all else.
-function pasteCopy(
-    ctx: Context,
-    apply: Apply,
-    sheet: Sheet,
-    copied: Sheet,
-    copyState: CopyState,
-    at: Selection,
-    valuesOnly: boolean,
-) {
-    const ranges = copyState.copyRange;
-    const lines = carriedLines(ctx, copied.id, ranges);
-    if (!lines || lines.rows.length === 0) return;
+// The lines a copy carries and the range they land on, tiled over a selection that holds them a whole number of times.
+// None, with a notice, where they can't be copied or can't land.
+function placeCopy(ctx: Context, sheet: Sheet, { dataSheetId, copyRange }: CopyState, at: Selection) {
+    const lines = carriedLines(ctx, dataSheetId, copyRange);
+    if (!lines || lines.rows.length === 0) return undefined;
     const { rows, columns } = lines;
     const [top, bottom] = at.row;
     const [left, right] = at.column;
@@ -112,26 +116,42 @@ function pasteCopy(
     const target: Rect = tiled
         ? [top, left, bottom, right]
         : [top, left, top + rows.length - 1, left + columns.length - 1];
-    if (refused(ctx, sheet, target)) return;
+    return refused(ctx, sheet, target) ? undefined : { rows, columns, target };
+}
+
+// The grid may still show old values, so the worker reads the ones to land.
+function pasteValues(ctx: Context, derive: Derive, sheet: Sheet, copyState: CopyState, at: Selection) {
+    const placed = placeCopy(ctx, sheet, copyState, at);
+    if (!placed) return;
+    derive({ kind: 'values', sheet: sheet.id, from: copyState.dataSheetId, ...placed });
+    select(ctx, placed.target);
+}
+
+// The copy lands its live cells and their rules, once or tiled, each formula as its stored key, which names its cells
+// by distance, so it reads the cells beside where it lands. A copy of several ranges lands the values of its formulas.
+function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copyState: CopyState, at: Selection) {
+    const ranges = copyState.copyRange;
+    const placed = placeCopy(ctx, sheet, copyState, at);
+    if (!placed) return;
+    const { rows, columns, target } = placed;
+    const [top, left] = target;
+    const values = ranges.length > 1;
     const read = (row: number, column: number): CellContent | null => {
-        const value = copied.value(row, column);
-        const bare: CellContent | null =
-            value === null ? null : isError(value) ? { v: value.text, e: 1 } : { v: value };
-        if (valuesOnly) return bare;
         const held = copied.content(row, column);
-        if (ranges.length === 1 || held?.f === undefined) return held;
+        if (!values || held?.f === undefined) return held;
         const { f: _, v: __, ...rest } = held;
-        return bare && { ...rest, ...bare };
+        const value = copied.value(row, column);
+        return value === null ? null : isError(value) ? { ...rest, v: value.text, e: 1 } : { ...rest, v: value };
     };
     const filtered = filteredRows(sheet);
-    const kept = valuesOnly ? sheet.mergesIn(target) : [];
+    const lanes = runsOutside(top, target[2], filtered);
     const source: Rect = [
         Math.min(...ranges.map(({ row }) => row[0])),
         Math.min(...ranges.map(({ column }) => column[0])),
         Math.max(...ranges.map(({ row }) => row[1])),
         Math.max(...ranges.map(({ column }) => column[1])),
     ];
-    const kinds = valuesOnly ? [] : ruleKindsNear(copied, source, sheet, target);
+    const kinds = ruleKindsNear(copied, source, sheet, target);
     const landings: Landing[] = [];
     const contents: (CellContent | null)[] = [];
     // Each copied column tiles down every column it lands on, as a fill does.
@@ -140,47 +160,17 @@ function pasteCopy(
         const repeats = rows.map((row, i) => {
             const before = (i + rows.length - 1) % rows.length;
             return (
-                (valuesOnly || copied.look(row, from) === copied.look(rows[before], from)) &&
+                copied.look(row, from) === copied.look(rows[before], from) &&
                 isEqual(held[i], held[before]) &&
                 sameRules(copied, kinds, [row, from], [rows[before], from])
             );
         });
         for (let column = left + j; column <= target[3]; column += columns.length) {
-            // A merge that stays shows its first cell alone, so the cells it covers are not written.
-            const covered = kept
-                .filter((merge) => merge[1] <= column && column <= merge[3])
-                .map((merge): Span => [merge[1] === column ? merge[0] + 1 : merge[0], merge[2]]);
-            const lanes = runsOutside(top, target[2], [...filtered, ...covered]);
             for (const [first, last, index] of tileLane(top, repeats, lanes)) {
                 landings.push({ rect: [first, column, last, column], from: [rows[index], from] });
                 contents.push(held[index]);
             }
         }
-    }
-    const texts = new Map<string, number>();
-    const runs: [Rect, InputContent | null][] = [];
-    const cells: Placed<InputContent | null>[] = [];
-    for (const [index, { rect }] of landings.entries()) {
-        const content = contents[index];
-        const written = content && indexed(texts, content);
-        if (rect[0] === rect[2]) cells.push([rect[0], rect[1], written]);
-        else runs.push([rect, written]);
-    }
-    if (valuesOnly) {
-        // A cell written keeps the link it holds, as one typed over does.
-        const linked = sheet.links(target).flatMap(({ row, column, link }): Placed<InputContent>[] => {
-            const merge = sheet.merge(row, column);
-            if (sheet.row(row).filtered || (merge && (merge[0] !== row || merge[1] !== column))) return [];
-            const value = read(rows[(row - top) % rows.length], columns[(column - left) % columns.length]);
-            return value ? [[row, column, indexed(texts, { ...value, link })]] : [];
-        });
-        land(ctx, apply, sheet, target, [...input(sheet, texts, runs, cells), ...input(sheet, texts, [], linked)]);
-        return;
-    }
-    const rules = blockRules(copied, sheet, landings, kinds);
-    if (typeof rules === 'string') {
-        ctx.warning = rules;
-        return;
     }
     const rowAt = new Map(rows.map((row, i) => [row, i]));
     const columnAt = new Map(columns.map((column, j) => [column, j]));
@@ -206,6 +196,20 @@ function pasteCopy(
                 }
             }
         }
+    }
+    const texts = new Map<string, number>();
+    const runs: [Rect, InputContent | null][] = [];
+    const cells: Placed<InputContent | null>[] = [];
+    for (const [index, { rect }] of landings.entries()) {
+        const content = contents[index];
+        const written = content && indexed(texts, content);
+        if (rect[0] === rect[2]) cells.push([rect[0], rect[1], written]);
+        else runs.push([rect, written]);
+    }
+    const rules = blockRules(copied, sheet, landings, kinds);
+    if (typeof rules === 'string') {
+        ctx.warning = rules;
+        return;
     }
     const looks = blockLooks(copied, landings).map((op): FormatOp => ({ ...op, sheet: sheet.id }));
     land(ctx, apply, sheet, target, [...looks, ...input(sheet, texts, runs, cells), ...rules], merges);
@@ -320,11 +324,11 @@ function input(
     return [op];
 }
 
-// The paste's batch, `merges` in place of the ones the target covers, which stay without it. The target is then the
-// selection. A target the filter leaves out whole lands nothing.
-function land(ctx: Context, apply: Apply, sheet: Sheet, target: Rect, ops: Op[], merges?: readonly Rect[]) {
+// The paste's batch, in place of the merges the target covers, with the ones it brings. Once the Session took it,
+// the target is the selection. A target the filter leaves out whole lands nothing.
+function land(ctx: Context, apply: Apply, sheet: Sheet, target: Rect, ops: Op[], merges: readonly Rect[]) {
     if (runsOutside(target[0], target[2], filteredRows(sheet)).length === 0) return;
-    if (apply(merges ? replacingMerges(sheet, target, ops, merges) : ops)) select(ctx, target);
+    if (apply(replacingMerges(sheet, target, ops, merges))) select(ctx, target);
 }
 
 function select(ctx: Context, [top, left, bottom, right]: Rect) {

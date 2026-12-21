@@ -26,8 +26,8 @@ import type { RuleKind } from './records';
 type Cell = readonly [row: number, column: number];
 
 // A rectangle of cells that all take what the cell at `from` holds and wears, and the rules it lies under, or what
-// `content` holds where they continue a series.
-export type Landing = { rect: Rect; from: Cell; content?: CellContent };
+// `content` holds where they take another, null for none.
+export type Landing = { rect: Rect; from: Cell; content?: CellContent | null };
 
 const TOO_MANY_RANGES = 'This would split a rule into too many ranges.';
 
@@ -67,7 +67,7 @@ export function blockInput(sheet: Sheet, landings: readonly Landing[]): InputOp 
     const cells: Placed<InputContent | null>[] = [];
     for (const landing of landings) {
         const { rect, from } = landing;
-        const held = landing.content ?? sheet.content(from[0], from[1]);
+        const held = landing.content === undefined ? sheet.content(from[0], from[1]) : landing.content;
         let content: InputContent | null = null;
         if (held) {
             const { f, ...rest } = held;

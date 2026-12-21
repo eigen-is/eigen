@@ -55,7 +55,10 @@ export const SHEET_HOTKEYS = {
     focusLock: 'Control+Shift+F',
 } as const satisfies Record<string, HotkeyChord>;
 
-const PASTES = [SHEET_HOTKEYS.paste, SHEET_HOTKEYS.pasteValues, SHEET_HOTKEYS.pasteValuesAlt];
+// The keys on which the browser pastes the text alone, which the grid takes for the values of its own copy.
+export function isValuesPaste(e: KeyboardEvent): boolean {
+    return matchesKeyboardEvent(e, SHEET_HOTKEYS.pasteValues) || matchesKeyboardEvent(e, SHEET_HOTKEYS.pasteValuesAlt);
+}
 
 const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -213,8 +216,8 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
         if (!floatingObjectSelected(ctx)) handleCopy(ctx);
         e.stopPropagation();
         return;
-    } else if (PASTES.some((keys) => matchesKeyboardEvent(e, keys))) {
-        // The browser fires its paste next, which the Workbook takes: of a values paste, the text alone.
+    } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.paste) || isValuesPaste(e)) {
+        // The browser fires its paste next, which the Workbook takes.
         e.stopPropagation();
         return;
     } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.cut)) {

@@ -232,7 +232,7 @@ function ClipboardItems() {
                 })
             }
             onPaste={allowEdit ? () => pasteFromClipboard(pasteClipboard) : undefined}
-            onPasteValues={allowEdit ? () => pasteFromClipboard(pasteClipboard, true) : undefined}
+            onPasteValues={allowEdit ? () => pasteFromClipboard(pasteClipboard, { textOnly: true }) : undefined}
         />
     );
 }
