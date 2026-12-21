@@ -1,18 +1,3 @@
-// The Share dialog keeps the dialog contract. It lists who has access and saves only what changed, then closes; with
-// nothing changed Save closes like Cancel. Enter in the people field adds that person and saves nothing, and Save adds
-// a person still typed there first. A person already listed, by their address too, or yourself, is refused under the
-// field, and a person set to Remove, yourself included, may be added back. Copy emails copies today's addresses, once
-// every lookup has answered. A save that fails stays open with the edits kept. General access is one picker of three
-// choices, the third offered on a file, folder or document while the server allows public links, and a stored link
-// shows whatever the server says. The read-only list's header is a button the keyboard reaches. The owner gets the
-// Share with team menu, and a viewer who may only look gets Close alone, as does someone who edits only through the
-// signed-in link: sharing needs an owner, or write held by name. In the trash, even the owner only sees the list. Every
-// row is a reference shown by its lookup, a former member as deleted, and a change or a Remove sends the reference
-// stored, a team's included; a picked member goes as their reference, and a typed person by address. A person the server
-// refuses, such as an address with no account yet, is named under the field, and any other failure is the hook's toast.
-// An access request opens with the requester waiting in the list. A General access other than Restricted can get an end
-// date, 30 days out at first, which a calendar from tomorrow on changes and the bin removes; it is saved with the access,
-// another access starts without one, and an access whose date passed reads Restricted with a line that says it ended.
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
@@ -1012,7 +997,11 @@ const lastDayLine = () => /Ends \d+ \w+ \d{4}/.exec(dialog()?.textContent ?? '')
 const endedLine = () =>
     [...(dialog()?.querySelectorAll('p') ?? [])].find((line) => line.textContent?.includes(' ended on '))?.textContent;
 const popover = () => document.querySelector('[data-slot="popover-content"]');
-const dayButton = (isoDate: string) => popover()?.querySelector<HTMLButtonElement>(`[data-day="${isoDate}"] button`);
+const dayButton = (isoDate: string) => {
+    const day = popover()?.querySelector<HTMLButtonElement>(`[data-day="${isoDate}"] button`);
+    if (!day) throw new Error(`the calendar shows no ${isoDate}`);
+    return day;
+};
 const popoverButton = (label: string) =>
     [...(popover()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label);
 
@@ -1048,7 +1037,41 @@ test('the bin removes the end date in the dialog, and Save sends only that', asy
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([[{ path: sharedPath, add: [], remove: [], visibilityExpiresAt: null }]]);
-    expect(updateACL.mock.calls[0]?.[0]).not.toHaveProperty('visibility', expect.anything());
+});
+
+test('a remove gives the focus to General access, from the bin and from the calendar', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await open();
+    const bin = dialog()?.querySelector<HTMLButtonElement>('button[aria-label="Remove end date"]');
+    bin?.focus();
+    await click(bin);
+    await settle();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('General access');
+
+    await chooseGeneralAccess('Add end date');
+    await click(dialog()?.querySelector('button[aria-label="Change end date"]'));
+    popoverButton('Remove end date')?.focus();
+    await click(popoverButton('Remove end date'));
+    await settle();
+    expect(popover()).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('General access');
+});
+
+test('a date edit is not sent once another sharer made the item Restricted, so the people added still save', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    ({ unmount } = await renderInDocument(createElement(RouteHarness)));
+    await click(dialog()?.querySelector('button[aria-label="Remove end date"]'));
+    await addByEnter('dan@example.com');
+    const restricted: DrivePath = { ...notes, visibility: 'private' };
+    await act(async () => showPath(restricted));
+    expect(generalAccess().textContent).toBe(RESTRICTED);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: restricted, add: [{ id: 'dan@example.com', read: true, write: true }], remove: [] }],
+    ]);
 });
 
 test('the pencil opens a calendar from tomorrow on, whose day and Done change the date without saving', async () => {
@@ -1056,15 +1079,14 @@ test('the pencil opens a calendar from tomorrow on, whose day and Done change th
     sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2026, 11, 31) };
     await open();
     await click(dialog()?.querySelector('button[aria-label="Change end date"]'));
-    expect(dayButton('2026-12-20')?.disabled).toBe(true);
-    expect(dayButton('2026-12-21')?.disabled).toBe(true);
-    expect(dayButton('2026-12-22')?.disabled).toBe(false);
+    expect(dayButton('2026-12-20').disabled).toBe(true);
+    expect(dayButton('2026-12-21').disabled).toBe(true);
+    expect(dayButton('2026-12-22').disabled).toBe(false);
     expect(popover()?.querySelector('[aria-selected="true"]')?.getAttribute('data-day')).toBe('2026-12-31');
+    expect(document.activeElement?.closest('[data-day]')?.getAttribute('data-day')).toBe('2026-12-31');
 
     // A day takes Enter as a click, which picks it and submits nothing.
-    const day = dayButton('2026-12-24');
-    if (!day) throw new Error('the calendar shows no 24 December');
-    await act(async () => pressKey(day, 'Enter'));
+    await act(async () => pressKey(dayButton('2026-12-24'), 'Enter'));
     expect(lastDayLine()).toBe('Ends 24 Dec 2026');
     await click(popoverButton('Done'));
     await settle();
@@ -1085,10 +1107,10 @@ test("Esc closes the calendar and not the dialog, and the calendar's Remove end 
     await open();
     await click(dialog()?.querySelector('button[aria-label="Change end date"]'));
     await click(dayButton('2027-01-22'));
-    const target = dayButton('2027-01-22');
-    if (!target) throw new Error('the calendar shows no 22 January');
     await act(async () => {
-        target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        dayButton('2027-01-22').dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
     });
     await settle();
     expect(popover()).toBeNull();
@@ -1127,6 +1149,17 @@ test('the role a signed-in link gives keeps its date, and another access starts 
     expect(updateACL.mock.calls).toEqual([
         [expect.objectContaining({ visibility: 'link', visibilityExpiresAt: null })],
     ]);
+});
+
+test('Restricted picked on a dated access is sent without a date', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await open();
+    await chooseGeneralAccess(RESTRICTED);
+    expect(lastDayLine()).toBeUndefined();
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[{ path: sharedPath, add: [], remove: [], visibility: 'private' }]]);
 });
 
 test('an access whose date passed reads Restricted with a line that says it ended, until another is picked', async () => {

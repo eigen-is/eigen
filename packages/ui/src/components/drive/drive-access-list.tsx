@@ -12,7 +12,7 @@ import { referenceKind } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
-import { Globe, Lock, Timer, Unlock, UserRoundPlus } from 'lucide-react';
+import { ClockAlert, Globe, Lock, Timer, Unlock, UserRoundPlus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TooltipButton } from '../layout/toolbar';
 import { CollapsibleUserList } from '../user/collapsible-user-list';
@@ -108,7 +108,7 @@ type GeneralAccessProps = {
 export function GeneralAccess({ visibility, choice, description, note, children }: GeneralAccessProps) {
     const { label, description: shortDescription, icon: Icon } = GENERAL_ACCESS[visibility];
     return (
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-start justify-between gap-3">
             <div className="flex items-start">
                 <AvatarIcon className="w-8 h-8 shrink-0">
                     <Icon />
@@ -124,19 +124,24 @@ export function GeneralAccess({ visibility, choice, description, note, children 
     );
 }
 
-// The last day an access is open: it ends at the midnight that starts the next.
-export function formatLastDay(end: Date): string {
-    return formatDate(addDays(end, -1));
-}
+type AccessEndsProps = {
+    end: Date;
+    // The access that ended on that day, which then reads as a warning.
+    ended?: DriveVisibility;
+    className?: string;
+    children?: ReactNode;
+};
 
-// "Ends 20 Jan 2027", and in the Share dialog's form the buttons that change it.
-export function AccessEnds({ end, className, children }: { end: Date; className?: string; children?: ReactNode }) {
+// "Ends 20 Jan 2027", or that an access ended, with the last day it was open: it ends at the midnight that starts the
+// next. In the Share dialog's form the buttons that change it follow.
+export function AccessEnds({ end, ended, className, children }: AccessEndsProps) {
+    const Icon = ended ? ClockAlert : Timer;
     return (
-        <div className={cn('mt-1 flex items-center gap-1.5 text-xs', className)}>
-            <Timer className="size-3.5 shrink-0" />
-            Ends {formatLastDay(end)}
+        <p className={cn('mt-1 flex items-center gap-1.5 text-xs', ended && 'text-warning', className)}>
+            <Icon className="size-3.5 shrink-0" />
+            {ended ? `${GENERAL_ACCESS[ended].label} ended on` : 'Ends'} {formatDate(addDays(end, -1))}
             {children}
-        </div>
+        </p>
     );
 }
 
