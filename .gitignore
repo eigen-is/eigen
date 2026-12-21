@@ -80,7 +80,10 @@ next-env.d.ts
 .claude/data/
 .env.eigen
 .vscode/
-/docs/superpowers/
+!/docs/superpowers/
+/docs/superpowers/*
+# On the calls branch only: its state file
+!/docs/superpowers/calls-poc/
 /docs/plans/
 /data/guest/
 /apps/index/src/content/.generated/
