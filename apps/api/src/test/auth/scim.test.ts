@@ -1,7 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
-import { ssoProvider } from '../../../auth-schema';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { auth } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
@@ -21,7 +19,7 @@ import {
     newDomain,
     signsIn,
 } from '../setup';
-import { loginsOf, registerProvider, setDeactivatedAt, setOrgRole } from '../sso-test-helpers';
+import { loginsOf, registerProvider, setDeactivatedAt, setDomainVerified, setOrgRole } from '../sso-test-helpers';
 import { present } from '../wait-test-helpers';
 
 const TOKEN = 'scim-test-token';
@@ -30,6 +28,7 @@ const USER_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:User';
 const ERROR_SCHEMA = 'urn:ietf:params:scim:api:messages:2.0:Error';
 const LIST_SCHEMA = 'urn:ietf:params:scim:api:messages:2.0:ListResponse';
 const PASSWORD = 'testpassword123';
+const SSO_LAPSED = "SSO does not take this member's address, such as when its domain is no longer proven";
 
 function scim(method: string, path: string, body?: object | string, authorization = `Bearer ${TOKEN}`) {
     return app.handle(
@@ -96,11 +95,7 @@ describe('SCIM', () => {
         ctx = await getTestContext();
         domain = newDomain();
         const { providerId } = await registerProvider(ctx.alice.user.sessionToken, crypto.randomUUID(), domain);
-        getAuthDrizzleDb()
-            .update(ssoProvider)
-            .set({ domainVerified: true })
-            .where(eq(ssoProvider.providerId, providerId))
-            .run();
+        setDomainVerified(providerId, true);
         await updateServerConfig({ memberDomains: { [domain]: true } });
     });
 
@@ -485,12 +480,38 @@ describe('SCIM', () => {
         });
     });
 
-    test('the owner, an admin, a guest, a member SSO does not take and an unknown id are a 404 to GET, PUT and DELETE, and change nothing', async () => {
+    test('a member whose domain is no longer proven is a 403 to GET, PUT and DELETE, so the login system keeps trying, and stays active', async () => {
+        const lapsed = newDomain();
+        const { providerId } = await registerProvider(ctx.alice.user.sessionToken, crypto.randomUUID(), lapsed);
+        setDomainVerified(providerId, true);
+        await updateServerConfig({ memberDomains: { [lapsed]: true } });
+        const email = `lu-${crypto.randomUUID().slice(0, 8)}@${lapsed}`;
+        await scimJson(await scim('POST', '/Users', person(email)), 201);
+        const lu = present(await getUserByEmail(email), 'lu');
+        setDomainVerified(providerId, false);
+        const offDomain = await freshUser('Off Domain');
+
+        for (const id of [lu.id, offDomain.id]) {
+            for (const [method, body] of [
+                ['GET', undefined],
+                ['PUT', person(email, { active: false })],
+                ['DELETE', undefined],
+            ] as const) {
+                expect({ id, method, body: await scimJson(await scim(method, `/Users/${id}`, body), 403) }).toEqual({
+                    id,
+                    method,
+                    body: { schemas: [ERROR_SCHEMA], status: '403', detail: SSO_LAPSED },
+                });
+            }
+            expect((await getUserById(id))?.deactivatedAt).toBeNull();
+        }
+    });
+
+    test('the owner, an admin, a guest and an unknown id are a 404 to GET, PUT and DELETE, and change nothing', async () => {
         const admin = await member('ada');
         setOrgRole(admin.id, 'admin');
         const guest = await createGuestUser(`guest-${crypto.randomUUID()}@external-${crypto.randomUUID()}.com`);
-        const offDomain = await freshUser('Off Domain');
-        const ids = [ctx.alice.user.id, admin.id, guest.id, offDomain.id, crypto.randomUUID()];
+        const ids = [ctx.alice.user.id, admin.id, guest.id, crypto.randomUUID()];
         for (const id of ids) {
             for (const [method, body] of [
                 ['GET', undefined],
@@ -501,7 +522,7 @@ describe('SCIM', () => {
                 expect({ id, method, status: res.status }).toEqual({ id, method, status: 404 });
             }
         }
-        for (const user of [ctx.alice.user, admin, guest, offDomain]) {
+        for (const user of [ctx.alice.user, admin, guest]) {
             expect((await getUserById(user.id))?.deactivatedAt).toBeNull();
         }
         expect(await hasSession(admin.sessionToken)).toBe(true);

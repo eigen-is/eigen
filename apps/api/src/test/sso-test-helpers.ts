@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { account, user as userSchema } from '../../auth-schema';
+import { account, ssoProvider, user as userSchema } from '../../auth-schema';
 import { app } from '../app';
 import { auth, getAuthDrizzleDb } from '../lib/auth/auth';
 import { assertJson } from './setup';
@@ -25,6 +25,15 @@ export function registerProvider(sessionToken: string, providerId: string, domai
         },
         headers: new Headers({ cookie: `better-auth.session_token=${sessionToken}` }),
     });
+}
+
+// The DNS check asks public DNS, so a test writes the proof as the plugin writes it.
+export function setDomainVerified(providerId: string, verified: boolean): void {
+    getAuthDrizzleDb()
+        .update(ssoProvider)
+        .set({ domainVerified: verified })
+        .where(eq(ssoProvider.providerId, providerId))
+        .run();
 }
 
 // A role list such as "admin,member" is no OrgRole, so it is written as raw SQL.

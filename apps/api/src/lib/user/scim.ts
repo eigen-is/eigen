@@ -82,9 +82,15 @@ export async function deleteScimUser(id: string): Promise<void> {
     if (!user.deactivatedAt) await deactivateUser(user, 'scim');
 }
 
+// A member SSO no longer takes is a 403, not a 404, which the login system would take as gone and forget them by.
 async function scimMember(id: string): Promise<User> {
     const user = await getUserById(id);
-    if (!user || !(await isScimMember(user))) throw new ApiError(404, 'No member SCIM may change has this id');
+    if (!user || (await getOrgRole(user.id)) !== 'member') {
+        throw new ApiError(404, 'No member SCIM may change has this id');
+    }
+    if (!canUseSso('member', user.email, new Set(provenSsoDomains()))) {
+        throw new ApiError(403, "SSO does not take this member's address, such as when its domain is no longer proven");
+    }
     return user;
 }
 
