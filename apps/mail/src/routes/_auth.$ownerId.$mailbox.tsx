@@ -151,7 +151,11 @@ function MailRoute() {
     // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
     // replace the paged list while it runs.
     const isSearching = searchQuery.trim().length > 0;
-    const { data: searchData, isLoading: isSearchLoading } = useSearchQuery({
+    const {
+        data: searchData,
+        isLoading: isSearchLoading,
+        error: searchError,
+    } = useSearchQuery({
         ownerId,
         q: searchQuery,
         sources: ['mail'],
@@ -394,7 +398,7 @@ function MailRoute() {
                         cursorIndex={cursorIndex}
                         setCursorIndex={setCursorIndex}
                         isLoading={isListLoading}
-                        error={emailsError}
+                        error={isSearching ? searchError : emailsError}
                         // Paging only applies to the live mailbox; search returns a single capped set.
                         hasMore={!isSearching && !!hasNextPage}
                         isFetchingMore={isFetchingNextPage}

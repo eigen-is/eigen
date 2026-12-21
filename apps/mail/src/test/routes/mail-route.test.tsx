@@ -5,7 +5,7 @@
 // and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves the
 // open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in Spam,
 // Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam
-// offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the keyboard
+// offers Not spam too, and a search keeps its rows while it refetches and says when it fails. Sent and Drafts offer neither. With the keyboard
 // shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open and the
 // cursor stays put. `#` in Trash asks first. Mod+Z undoes the last move from the list, and not from the search field. A line says while the away
 // reply is on, in the user's own mailbox only. Until the config says the user has a mailbox here, the app asks for no
@@ -159,6 +159,8 @@ const CONFIG: PublicConfig = {
 // The config the app sees, which a test can hold back or point at another mail domain, and each mail query it reads.
 const publicConfig: { data: PublicConfig | undefined } = { data: CONFIG };
 const mailReads: string[] = [];
+// Why the folder's list doesn't load, which a test can set.
+const listError: { current: Error | null } = { current: null };
 // Why a message doesn't open, which a test can set.
 const openError: { answer: Error | null; refetch: () => void } = { answer: null, refetch: () => {} };
 // The open message's body is still on its way, while the list has its row.
@@ -179,12 +181,12 @@ mock.module('@workspace/lib/mail', () => ({
     useEmails: (mailbox: string) => {
         mailReads.push(`list ${mailbox}`);
         return {
-            emails: LISTS[mailbox] ?? EMAILS,
+            emails: listError.current ? [] : (LISTS[mailbox] ?? EMAILS),
             fetchNextPage: () => {},
             hasNextPage: false,
             isFetchingNextPage: false,
             isLoading: false,
-            error: null,
+            error: listError.current,
         };
     },
     useEmail: (id: string | undefined) => {
@@ -241,12 +243,17 @@ mock.module('@workspace/lib/space', () => ({
     ...realSpace,
     useSpaceSettings: () => ({ data: { email: settings } }),
 }));
-// Any search finds the message in Spam, and a test can have it refetch.
-const searchState = { isFetching: false };
+// Any search finds the message in Spam, and a test can have it refetch, find nothing or fail.
+const searchState: { isFetching: boolean; hits: Email[]; error: Error | null } = {
+    isFetching: false,
+    hits: SPAM,
+    error: null,
+};
 mock.module('@workspace/lib/search', () => ({
     ...realSearch,
     useSearchQuery: ({ enabled }: { enabled: boolean }) => ({
-        data: enabled ? { mail: SPAM } : undefined,
+        data: enabled && !searchState.error ? { mail: searchState.hits } : undefined,
+        error: enabled ? searchState.error : null,
         isLoading: false,
         isFetching: enabled && searchState.isFetching,
     }),
@@ -282,6 +289,9 @@ afterEach(async () => {
     publicConfig.data = CONFIG;
     myTeams.answer = NO_TEAMS;
     searchState.isFetching = false;
+    searchState.hits = SPAM;
+    searchState.error = null;
+    listError.current = null;
     openError.answer = null;
     bodyLoads.current = false;
     folderList.current = MAILBOXES;
@@ -714,6 +724,28 @@ test('a search keeps its rows on screen while it refetches', async () => {
     await open(`/${ME}/inbox`);
     await typeSearch('prize');
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
+});
+
+test('a search that fails says so, and not that it found nothing', async () => {
+    searchState.error = new Error('The search is busy');
+    await open(`/${ME}/inbox`);
+    await typeSearch('prize');
+    await waitUntil(() => row(0) === undefined, 'the search to replace the list');
+    expect(document.body.textContent).toContain('The search is busy');
+    expect(document.body.textContent).not.toContain('No emails found');
+});
+
+test("a search that finds nothing says so, whatever became of the folder's list", async () => {
+    listError.current = new Error('The folder is busy');
+    searchState.hits = [];
+    await open(`/${ME}/inbox`);
+    expect(document.body.textContent).toContain('The folder is busy');
+    await typeSearch('prize');
+    await waitUntil(
+        () => document.body.textContent?.includes('No emails found') === true,
+        'the search to say it found nothing',
+    );
+    expect(document.body.textContent).not.toContain('The folder is busy');
 });
 
 // Mod+Z, the platform's undo key, works without the opt-in, like Delete, and never in a text field, whose own undo wins.
