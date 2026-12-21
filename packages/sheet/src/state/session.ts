@@ -157,8 +157,17 @@ export class Session {
         private readonly document: BookDocument,
         private retried: boolean,
     ) {
-        // No edit can enter the log before the load has landed, so until then the grid opens no editor.
-        this.ctx = { ...view, rules: this.rules, loading: true, allowEdit: false };
+        // No edit can enter the log before the load has landed, so until then the grid opens no editor. A view handed
+        // over by the Session this one replaces keeps none of that one's own: its steps, or a scroll it asked for.
+        this.ctx = {
+            ...view,
+            rules: this.rules,
+            loading: true,
+            computing: true,
+            steps: this.steps,
+            scrollRequest: undefined,
+            allowEdit: false,
+        };
     }
 
     // The document, shown in `view`: blank until the worker has loaded it. A load the book refuses, or a text that is

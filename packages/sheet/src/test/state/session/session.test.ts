@@ -691,6 +691,25 @@ describe('the document changed under the grid', () => {
         stop();
     });
 
+    test('the Session handed over starts as a fresh one: no scroll asked again, no steps to undo, and computing', () => {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const next: Session[] = [];
+        const stop = session.run((again) => next.push(again));
+        frames.run();
+        allow(session);
+        session.step((ctx, apply) => {
+            ctx.scrollRequest = { top: 9440 };
+            apply([cell(0, 0, { v: 4 })]);
+        });
+        frames.run();
+        expect(session.context()).toMatchObject({ computing: false, steps: [1, 0], scrollRequest: { top: 9440 } });
+        document.again();
+        expect(next[0].context()).toMatchObject({ computing: true, steps: [0, 0] });
+        expect(next[0].context().scrollRequest).toBeUndefined();
+        stop();
+    });
+
     test('a Session the grid stopped takes no word of the host', () => {
         const document = documentOf(text);
         const session = Session.load(blankView(), document.stored);
