@@ -46,7 +46,7 @@ export function resolveRangeChartData(data: RangeChartData, book: Book): ChartDa
         if (!usable(s.values) || (typeof s.name !== 'string' && !book.sheet(s.name.sheetId))) return 'ref';
     }
 
-    if (rangeChartPoints(data) === null) return 'too-many-points';
+    if (exceedsChartPoints(data)) return 'too-many-points';
 
     const resolved = series.map(({ id, name, values }) => ({
         id,
@@ -178,13 +178,11 @@ function cellFormat(spec: ChartSpec, axis: ChartValueAxisId, book: Book): string
     return first ? book.sheet(first.sheetId)?.look(first.row[0], first.column[0]).fa : undefined;
 }
 
-// The values and labels a range chart's refs hold, counted before a cell is read, so a whole-column selection
-// costs nothing before it is refused. Null past MAX_CHART_POINTS, where the chart draws a message instead.
-function rangeChartPoints({ series, categories }: RangeChartData): number | null {
+// Counted from the refs before a cell is read, so a whole-column selection costs nothing before it is refused.
+function exceedsChartPoints({ series, categories }: RangeChartData): boolean {
     const count = (ref: CellRangeRef | null) => (ref ? Math.max(0, size(ref)) : 0);
     const values = series.reduce((sum, s) => sum + count(s.values), 0);
-    const labels = count(categories);
-    return values > MAX_CHART_POINTS || labels > MAX_CHART_POINTS ? null : values + labels;
+    return values > MAX_CHART_POINTS || count(categories) > MAX_CHART_POINTS;
 }
 
 function size(ref: CellRangeRef): number {
