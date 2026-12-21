@@ -1,6 +1,6 @@
-// The row of formatting buttons above or over a LightEditor: bold, italic, lists, quote and a link. The link button
-// opens a small URL field. Enter there sets the link without submitting a form the editor sits in, and Escape drops
-// what was typed without closing a dialog around it; both give the focus back to the editor.
+// The row of formatting buttons that floats over a LightEditor's selection: bold, italic, lists, quote and a link. The
+// link button opens a small URL field. Enter there sets the link without submitting a form the editor sits in, and
+// Escape drops what was typed without closing a dialog around it; both give the focus back to the editor.
 
 import type { Editor } from '@tiptap/react';
 import { useEditorState } from '@tiptap/react';
@@ -9,7 +9,7 @@ import { Bold, Italic, Link, List, ListChecks, ListOrdered, Quote } from 'lucide
 import { useEffect, useRef, useState } from 'react';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 
-// The key of the bubble menu a floating toolbar sits in, so the toolbar can ask the menu to place itself again.
+// The key of the bubble menu the toolbar sits in, so the toolbar can ask the menu to place itself again.
 export const LIGHT_EDITOR_BUBBLE_MENU = 'lightEditorBubbleMenu';
 
 export function LightEditorToolbar({ editor }: { editor: Editor }) {
@@ -30,8 +30,8 @@ export function LightEditorToolbar({ editor }: { editor: Editor }) {
         }),
     });
 
-    // The field widens a floating toolbar past where its menu was placed, and in a dialog that scrolls, focusing the
-    // field would scroll the dialog sideways to show it. So the menu places itself again and the focus does not scroll.
+    // The field widens the toolbar past where its menu was placed, and in a dialog that scrolls, focusing the field
+    // would scroll the dialog sideways to show it. So the menu places itself again and the focus does not scroll.
     useEffect(() => {
         if (!showLinkInput) return;
         linkField.current?.focus({ preventScroll: true });

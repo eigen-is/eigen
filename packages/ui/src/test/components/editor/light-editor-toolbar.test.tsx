@@ -1,8 +1,7 @@
-// The link field of the light editor's toolbar, inside a form such as the card form or Email collaborators. Enter in
-// the field sets the link and leaves the form alone. Escape closes the field, drops what was typed in it and gives the
+// The light editor's toolbar, inside a form such as the card form or Email collaborators. A button shows what the
+// selection has, and works by mouse and by keyboard. Enter in the link field sets the link and leaves the form alone. Escape closes the field, drops what was typed in it and gives the
 // focus back to the editor, and inside a dialog closes only the field: Radix hears Escape on the document before the
-// field does. Opening the field in the floating toolbar places the toolbar
-// again, and the focus does not scroll the dialog.
+// field does. Opening the field places the toolbar again, and the focus does not scroll the dialog.
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Editor } from '@tiptap/react';
 import { type } from '../../form-contract';
@@ -25,11 +24,7 @@ afterEach(async () => {
     onOpenChange.mockClear();
 });
 
-async function open({
-    inDialog = false,
-    toolbar = 'fixed' as 'fixed' | 'floating',
-    content = '<p>Read this</p>',
-} = {}) {
+async function open({ inDialog = false, content = '<p>Read this</p>' } = {}) {
     const form = createElement(
         'form',
         {
@@ -39,7 +34,7 @@ async function open({
                 onSubmit(event);
             },
         },
-        createElement(LightEditor, { content, toolbar }),
+        createElement(LightEditor, { content }),
     );
     ({ unmount } = await renderInDocument(
         inDialog
@@ -77,6 +72,7 @@ async function openLinkField() {
     await act(async () => {
         editor().chain().focus().selectAll().run();
     });
+    await showToolbar();
     await act(async () => toolbarButton('Link').click());
     expect(document.activeElement).toBe(linkField());
 }
@@ -92,7 +88,7 @@ const pressKey = (key: string) =>
     });
 
 test('a button lights up while the selection has its formatting', async () => {
-    await open({ toolbar: 'floating', content: '<p>plain <strong>bold</strong></p>' });
+    await open({ content: '<p>plain <strong>bold</strong></p>' });
     const lit = async (from: number, to: number) => {
         await act(async () => void editor().chain().focus().setTextSelection({ from, to }).run());
         await showToolbar();
@@ -104,7 +100,7 @@ test('a button lights up while the selection has its formatting', async () => {
 });
 
 test('Enter or Space on a button does what a mouse click on it does', async () => {
-    await open({ toolbar: 'floating' });
+    await open();
     await act(async () => void editor().chain().focus().selectAll().run());
     await showToolbar();
     // A key on a focused button reaches it as a click with no press before it.
@@ -113,7 +109,7 @@ test('Enter or Space on a button does what a mouse click on it does', async () =
 });
 
 test('a mouse click on a button acts once and leaves the focus and the selection in the text', async () => {
-    await open({ toolbar: 'floating' });
+    await open();
     await act(async () => void editor().chain().focus().selectAll().run());
     await showToolbar();
     const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
@@ -185,7 +181,7 @@ test('Escape in the link field inside a dialog closes the field and leaves the d
 });
 
 test('Escape in the editor inside a dialog still closes the dialog', async () => {
-    await open({ inDialog: true, toolbar: 'floating' });
+    await open({ inDialog: true });
     await act(async () => {
         document
             .querySelector('.ProseMirror')
@@ -194,8 +190,8 @@ test('Escape in the editor inside a dialog still closes the dialog', async () =>
     expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
-test('the floating toolbar places itself again for the link field, and the focus does not scroll the dialog', async () => {
-    await open({ inDialog: true, toolbar: 'floating' });
+test('the toolbar places itself again for the link field, and the focus does not scroll the dialog', async () => {
+    await open({ inDialog: true });
     const focus = spyOn(HTMLInputElement.prototype, 'focus');
     try {
         // The menu shows a quarter second after the selection settles.
@@ -205,7 +201,7 @@ test('the floating toolbar places itself again for the link field, and the focus
         await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
         // The menu as it was placed when it showed, moved off so a new placement shows.
         const menu = document.querySelector('button[aria-label="Link"]')?.closest<HTMLElement>('[style*="position"]');
-        if (!menu) throw new Error('the floating toolbar did not show');
+        if (!menu) throw new Error('the toolbar did not show');
         menu.style.left = '999px';
 
         await openLinkField();
