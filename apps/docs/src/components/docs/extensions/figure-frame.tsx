@@ -332,6 +332,9 @@ function inEdgeBand(edge: Element, text: HTMLElement | null, { clientX: x, clien
     return x < left + band('left') || x > right - band('right') || y < top + band('top') || y > bottom - band('bottom');
 }
 
+// The grips fill the frame, which already draws at the box's size.
+const fillFrame = (): React.CSSProperties => ({ inset: 0 });
+
 // A selected positioned figure's chrome is a sibling at the same place above both layers, so text over a behind image
 // never covers its grips.
 export function FigureFrame({
@@ -359,7 +362,6 @@ export function FigureFrame({
     const placement = figurePlacement(frame);
     // A figure draws smaller than its stored size on a page drawn scaled, or when wider than its room, so a grip's
     // delta divides by its drawn width over its stored one, measured as it is pressed.
-    const boxToStyle = useCallback((): React.CSSProperties => ({ inset: 0 }), []);
     const scale = useRef(1);
     const screenDeltaToScene = useCallback(
         (dx: number, dy: number) => ({ dx: dx / scale.current, dy: dy / scale.current }),
@@ -385,7 +387,7 @@ export function FigureFrame({
     const transform = box && (
         <ObjectTransform
             box={box}
-            boxToStyle={boxToStyle}
+            boxToStyle={fillFrame}
             screenDeltaToScene={screenDeltaToScene}
             showRotate={false}
             resizeMode={resizeMode}
