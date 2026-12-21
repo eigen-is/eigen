@@ -66,6 +66,11 @@ export const InputBox: React.FC = () => {
         return {};
     }, [book, currentSheetId, rules, answered, editing, focusRow, focusColumn]);
 
+    // A key or a double click opens the editor under a resting pointer, and no move comes to report it.
+    useEffect(() => {
+        if (editing) refs.hooks.current.onCommentHover?.(null);
+    }, [editing, refs.hooks]);
+
     // Here and not in cancelNormalSelected, because a peer's batch that fails rolls its close back, and the typed text
     // must survive that. A layout effect, so it can't run after the write of the next opener.
     useLayoutEffect(() => {
