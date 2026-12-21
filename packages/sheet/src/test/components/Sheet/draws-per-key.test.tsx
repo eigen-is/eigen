@@ -127,6 +127,17 @@ test.each(GESTURES)('%s paints the frame once', async (_name, gesture) => {
     expect(draws).toHaveBeenCalledTimes(1);
 });
 
+// The edit paints once and the worker's values once: its acknowledging posts change nothing the canvas shows.
+test("a typed value and the worker's posts for it paint two frames", async () => {
+    const { input, press } = await mountGrid();
+    await press('q');
+    input.textContent = 'q';
+    await press('Enter');
+    await act(async () => workers.deliver());
+    await settle();
+    expect(draws).toHaveBeenCalledTimes(2);
+});
+
 // A Session that loads the document again replaces the one the grid listened to.
 test('a load in a new Session paints the grid', async () => {
     await mountGrid();

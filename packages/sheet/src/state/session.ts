@@ -384,9 +384,11 @@ export class Session {
         let all = false;
         let laysOut = false;
         let landed = false;
+        let answers = false;
         for (const post of this.posts.splice(0)) {
             if (post.t === 'answers') {
                 this.rules.land(post.id, post.bytes);
+                answers = true;
                 continue;
             }
             landed = true;
@@ -425,19 +427,19 @@ export class Session {
                 laysOut ||= ahead.laysOut;
             }
         }
-        this.version(all ? 'all' : cells, all || laysOut);
+        this.version(all ? 'all' : cells, all || laysOut, answers);
     };
 
     // A new version of the Context: of the book too, with a new handle, when a cell changed, and the view settled on
     // what changed.
-    private version(changed: Changed, laysOut: boolean): void {
+    private version(changed: Changed, laysOut: boolean, answers = false): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;
         const ctx = this.draft();
         if (notice) ctx.warning = notice;
-        // Answers alone change no cell: the readers of the book keep theirs, and only the grid paints again.
         if (changed === 'all' || changed.length > 0) ctx.book = cellsOf(this.dress, this.view);
-        else ctx.answered += 1;
+        // Answers land in place in the Session's one RuleAnswers, so their stamp is what tells the grid to paint again.
+        if (answers) ctx.answered += 1;
         ctx.refusal = refusal;
         ctx.loading = this.g === undefined && refusal === undefined;
         ctx.computing = this.taken < this.sent || !settled;
