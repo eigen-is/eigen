@@ -70,7 +70,7 @@ Accepted: a failed write of `subscriptions` is only logged, and the folder chang
 
 The dialog edits the folder's own name, its last segment, decoded. The server trims it, folds it to NFC, so `é` typed two ways is one folder, and writes it in modified UTF-7 (`encodeModifiedUtf7`, beside its decoder in `packages/lib/src/constants/mailboxes.ts`), so `Ärger` is `.&AMQ-rger` on disk and a mail app shows it as `Ärger`.
 
-`mailboxNameProblem` (`packages/lib/src/validation/mailbox-name.ts`) refuses a name in the field and again on the server: an empty one, one with `.` or `/`, which would nest the folder, one with a control character or a leading `~`, which Dovecot refuses ([IMAP.md](IMAP.md#a-mailbox-name-is-refused-only-for-what-breaks-a-path)), and the name of a standard folder in any case. Only the server sees the disk, so it alone refuses a name that exists, in any case, with a 409 the form shows under the field. On a case-insensitive disk such as APFS a new `projects` would land on `Projects`. A mail app can still make the two, and Eigen lists both ([§ A mailbox name is a folder name](#a-mailbox-name-is-a-folder-name-not-an-id)).
+`mailboxNameProblem` (`packages/lib/src/validation/mailbox-name.ts`) refuses a name in the field and again on the server: an empty one, one with `.` or `/`, which would nest the folder, one with a control character or a leading `~`, which Dovecot refuses ([IMAP.md](IMAP.md#a-mailbox-name-is-refused-only-for-what-breaks-a-path)), and the name of a standard folder in any case. Only the server sees the disk, so it alone refuses a name that exists, in any case, with a 409 the form shows under the field. It compares the decoded names, since the base64 in modified UTF-7 is case-sensitive: `©` is `&AKk-` and `橉` is `&akk-`, two folders on ext4. On APFS they are one directory, a case only a development Mac meets. On a case-insensitive disk such as APFS a new `projects` would land on `Projects`. A mail app can still make the two, and Eigen lists both ([§ A mailbox name is a folder name](#a-mailbox-name-is-a-folder-name-not-an-id)).
 
 A name has at most `MAILBOX_NAME_MAX_LENGTH`, 66 characters, in the field and in the route's schema. A lone non-ASCII letter between ASCII ones encodes to five characters, so 66 of any kind stay within the 200 the store allows a segment. A rename also checks that every directory name it writes fits the 255 bytes ext4 and APFS allow one entry, since a subfolder's whole `.parent.child` is one name.
 
@@ -79,6 +79,10 @@ A name has at most `MAILBOX_NAME_MAX_LENGTH`, 66 characters, in the field and in
 Renaming `testmap.child` to `notes` gives `testmap.notes`, and `testmap.child.x` goes along as `testmap.notes.x`. A case-only rename, `projects` to `Projects`, is a rename, and the same name answers the folder unchanged. The store checks every target before the first rename, since Maildir++ allows a subfolder without its parent and a rename would silently replace an empty directory. It then renames one directory per folder and rewrites their rows by exact name (`MailDB.renameMailboxRows`) in a `finally`, so the rows follow every directory that moved, however far it got.
 
 Accepted: a crash halfway through a rename of a folder with subfolders leaves some of them under the old name. Each is still a valid folder and can be renamed again. Reopen if it happens.
+
+Accepted: a rename that fails halfway, such as on a disk error, leaves `subscriptions` naming the folders it moved by their old names, so a subscribed-only view misses them until a mail app subscribes them again. Reopen if it happens.
+
+Accepted: a rename rewrites the rows of the folder and its subfolders in one transaction, which holds the event loop for a very large folder: about 270 ms per 5,200 rows at 100k messages ([IMAP.md](IMAP.md#the-files-are-the-truth-because-dovecot-writes-them-too)). Reopen if renames of large folders stall other requests.
 
 Accepted: a mail app that has the folder open while it is renamed or deleted sees the change on its next refresh. Reopen if a mail app loses track of mail over it.
 
@@ -90,14 +94,16 @@ A delete moves the mail of the folder and of each of its subfolders to Trash, an
 
 1. Each folder is drained in place. A chunk of `INDEX_CHUNK` files per `storeLock` hold is renamed into Trash's `cur/`, both folders are fsynced and the rows are moved by id, so deliveries go in between and rows and files agree at every yield. A crash leaves a smaller, ordinary folder.
 2. Under one lock hold the store drops the rows still on those paths and renames each folder directory into `eigen.mail/deleted-folders/<uuid>`, beside the Maildir as `draft-attachments` is, where neither Eigen nor Dovecot lists anything. Dovecot counts a folder deleted once its directory is gone, so one rename takes it from every mail app at once, where removing `cur/`, `new/` and `tmp/` would race Dovecot making them again.
-3. What arrived during the drain is drained from there into Trash, and the directory is removed whole, Dovecot's files and `tmp/` with it.
-4. A holding directory a crash left is drained the next time the Home opens (`drainHeldFolders`, in `Mail`'s upkeep).
+3. What arrived during the drain is drained from there into Trash, and the directory is removed whole, Dovecot's files and `tmp/` with it. From step 2 on the delete is done, since the folder is gone for every mail app: a holding directory that fails to clear is logged and left to step 4, and the delete still answers success.
+4. A holding directory a crash or a failure left is drained the next time the Home opens (`drainHeldFolders`, in `Mail`'s upkeep), each on its own, so one that keeps failing never blocks the others.
 
-A file whose id Trash or another folder already has gets a fresh id and is indexed by Trash's next sync, so it never replaces a file in Trash nor takes another message's row. A Trash a mail app deleted is made again first. A large folder takes minutes, so the route lifts the idle timeout and holds the Home (`withHomeHeld`), as the import does, and each chunk stops if the Home is closing.
+A file whose id Trash, in `new/` as well as `cur/`, or another folder already has gets a fresh id and is indexed by Trash's next sync, so it never replaces a file in Trash nor takes another message's row. A Trash a mail app deleted is made again first. A large folder takes minutes, so the route lifts the idle timeout and holds the Home (`withHomeHeld`), as the import does, and each chunk stops if the Home is closing.
 
-The confirm closes at once, and the sidebar hides the folder and its subfolders while the delete runs (`useMailboxesBeingDeleted`), since it empties before it goes. A failed delete shows a toast and the folder comes back.
+The confirm closes at once, and the sidebar hides the folder and its subfolders while the delete runs (`useMailboxesBeingDeleted`), since it empties before it goes. A delete that fails before step 2 shows a toast and the folder comes back, holding the mail not yet moved; every tab is still told, since some of its mail may be in Trash.
 
-Accepted: a delete racing another tab's rename of the same folder answers 200 while the folder survives under its new name. Nothing is lost, and a second delete takes it. Reopen if people report a folder that came back.
+Accepted: a delete racing another tab's rename of the same folder answers 200 while the folder survives under its new name. The mail the drain had moved is in Trash and the renamed folder keeps the rest, and the two edits of `subscriptions` land in either order, so the renamed folder may end up unsubscribed. Nothing is lost on disk, and a second delete takes the rest. Reopen if people report a folder that came back.
+
+Accepted: a backup or a download of the mailbox taken while a delete runs can miss a message moved during its walk, such as one waiting in a holding directory, which neither lists. It is on disk and in Trash once the delete is done. Reopen if a restore misses mail.
 
 ## A mailbox downloads as a zip of its files
 
