@@ -10,6 +10,7 @@ import {
     driveCopy,
     driveGet,
     driveGetPermission,
+    drivePost,
     driveRestore,
     driveTrash,
     driveUpload,
@@ -60,11 +61,18 @@ describe('An end date on General access', () => {
         };
     }
 
-    // The route refuses a past date, so an access that has ended gets its date straight into the row.
-    async function endNow(pathId: string): Promise<void> {
+    // Straight into the row, for what the route refuses to write, such as a past date.
+    async function writeRow(
+        pathId: string,
+        change: Partial<Pick<DrivePath, 'visibility' | 'visibilityExpiresAt'>>,
+    ): Promise<void> {
         const { drive } = await getHome(ctx.alice.user.id);
         const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);
-        await mount.updatePath(pathId, { visibilityExpiresAt: PAST });
+        await mount.updatePath(pathId, change);
+    }
+
+    function endNow(pathId: string): Promise<void> {
+        return writeRow(pathId, { visibilityExpiresAt: PAST });
     }
 
     async function ended(
@@ -152,6 +160,20 @@ describe('An end date on General access', () => {
             const before = await stored(file.id);
             expect((await putACL(file.id, delta)).status).toBe(400);
             expect(general(await stored(file.id))).toEqual(general(before));
+        });
+
+        test('a date alone on a part of a document that holds an access is stored, as it grants no one', async () => {
+            const doc = await drivePost(aliceToken(), ctx.alice.user.id, mountId, `folder/${rootId}/create/doc`, {
+                fileName: crypto.randomUUID(),
+            });
+            const parts = await driveGet<DrivePath[]>(aliceToken(), ctx.alice.user.id, mountId, `folder/${doc.id}`);
+            const media = findOrFail(parts, (part) => part.name === 'media');
+            await writeRow(media.id, { visibility: 'public-read' });
+            expect(general(await save(media.id, { visibilityExpiresAt: FUTURE }))).toEqual({
+                visibility: 'public-read',
+                visibilityExpiresAt: FUTURE,
+                endedVisibility: null,
+            });
         });
     });
 

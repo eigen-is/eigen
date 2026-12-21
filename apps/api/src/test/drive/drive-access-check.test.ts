@@ -60,6 +60,7 @@ describe('Drive access check', () => {
         body: {
             add?: Array<{ id: string; read: boolean; write: boolean }>;
             visibility?: string;
+            visibilityExpiresAt?: Date;
             sharingRestricted?: boolean;
         },
     ): Promise<void> {
@@ -164,7 +165,10 @@ describe('Drive access check', () => {
 
         test('an own-domain address nobody holds reads a document by its public link, not by a signed-in link', async () => {
             const nobody = `ac-nobody-${crypto.randomUUID()}@test.eigen.is`;
-            const checkDoc = async (visibility: string): Promise<DriveAccessCheckResult['recipients']> => {
+            const checkDoc = async (
+                visibility: string,
+                visibilityExpiresAt?: Date,
+            ): Promise<DriveAccessCheckResult['recipients']> => {
                 const doc = await drivePost<DrivePath>(
                     ctx.alice.user.sessionToken,
                     ctx.alice.user.id,
@@ -172,7 +176,7 @@ describe('Drive access check', () => {
                     `folder/${aliceRootId}/create/doc`,
                     { fileName: `link-doc-${crypto.randomUUID()}` },
                 );
-                await setAcl(doc.id, { visibility });
+                await setAcl(doc.id, { visibility, visibilityExpiresAt });
                 const res = await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, doc.id, [nobody]);
                 return (await assertJson<DriveAccessCheckResult>(res)).recipients;
             };
@@ -180,6 +184,8 @@ describe('Drive access check', () => {
                 { email: nobody, ref: null, hasReadAccess: true, needsGuestAdmission: false },
             ]);
             expect((await checkDoc('public-read'))[0]?.hasReadAccess).toBe(false);
+            // A link with an end date closes on it, so a mail send doesn't count on it.
+            expect((await checkDoc('link', new Date('2099-01-21T00:00:00Z')))[0]?.hasReadAccess).toBe(false);
         });
 
         test('fully private denies read', async () => {

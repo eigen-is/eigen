@@ -69,10 +69,7 @@ export function writeOldMount(
     });
 }
 
-// A metadata.db this build wrote, put back to how 0.4.x left it: v10 added the list of old sheets, v12 named a
-// history row's actor once, v13 indexed the dirty rows, v14 the shared rows and marked the parts of documents, v15 added
-// the list of pending moves, v16 the end of a General access, and v11 changed no table, so a file without the lists,
-// the indexes, the mark and the end, with the old history and stamped 9 is a v9 file. `shares` adds one file shared with those entries.
+// Puts a metadata.db this build wrote back to how 0.4.x left it: strips everything v10 to v16 added and stamps 9.
 export function ageMountToV9(filePath: string, shares?: OldShare[]): void {
     const db = new Database(filePath, { readwrite: true, create: false });
     try {
