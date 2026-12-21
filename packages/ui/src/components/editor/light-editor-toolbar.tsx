@@ -3,6 +3,7 @@
 // what was typed without closing a dialog around it; both give the focus back to the editor.
 
 import type { Editor } from '@tiptap/react';
+import { useEditorState } from '@tiptap/react';
 import { webLinkHref } from '@workspace/lib/validation';
 import { Bold, Italic, Link, List, ListChecks, ListOrdered, Quote } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -15,6 +16,19 @@ export function LightEditorToolbar({ editor }: { editor: Editor }) {
     const [linkUrl, setLinkUrl] = useState('');
     const [showLinkInput, setShowLinkInput] = useState(false);
     const linkField = useRef<HTMLInputElement>(null);
+    // The editor re-renders nothing on a new selection, so the toolbar follows what it shows.
+    const active = useEditorState({
+        editor,
+        selector: ({ editor: e }) => ({
+            bold: e.isActive('bold'),
+            italic: e.isActive('italic'),
+            bulletList: e.isActive('bulletList'),
+            orderedList: e.isActive('orderedList'),
+            taskList: e.isActive('taskList'),
+            blockquote: e.isActive('blockquote'),
+            link: e.isActive('link'),
+        }),
+    });
 
     // The field widens a floating toolbar past where its menu was placed, and in a dialog that scrolls, focusing the
     // field would scroll the dialog sideways to show it. So the menu places itself again and the focus does not scroll.
@@ -40,47 +54,47 @@ export function LightEditorToolbar({ editor }: { editor: Editor }) {
         <div className="flex items-center gap-0.5 p-1 rounded-md border bg-popover text-popover-foreground shadow-md">
             <ToolbarButton
                 icon={Bold}
-                isActive={editor.isActive('bold')}
+                isActive={active.bold}
                 onClick={() => editor.chain().focus().toggleBold().run()}
                 title="Bold"
             />
             <ToolbarButton
                 icon={Italic}
-                isActive={editor.isActive('italic')}
+                isActive={active.italic}
                 onClick={() => editor.chain().focus().toggleItalic().run()}
                 title="Italic"
             />
             <ToolbarButton
                 icon={List}
-                isActive={editor.isActive('bulletList')}
+                isActive={active.bulletList}
                 onClick={() => editor.chain().focus().toggleBulletList().run()}
                 title="Bullet list"
             />
             <ToolbarButton
                 icon={ListOrdered}
-                isActive={editor.isActive('orderedList')}
+                isActive={active.orderedList}
                 onClick={() => editor.chain().focus().toggleOrderedList().run()}
                 title="Numbered list"
             />
             {editor.schema.nodes.taskList && (
                 <ToolbarButton
                     icon={ListChecks}
-                    isActive={editor.isActive('taskList')}
+                    isActive={active.taskList}
                     onClick={() => editor.chain().focus().toggleTaskList().run()}
                     title="Checklist"
                 />
             )}
             <ToolbarButton
                 icon={Quote}
-                isActive={editor.isActive('blockquote')}
+                isActive={active.blockquote}
                 onClick={() => editor.chain().focus().toggleBlockquote().run()}
                 title="Quote"
             />
             <ToolbarButton
                 icon={Link}
-                isActive={editor.isActive('link')}
+                isActive={active.link}
                 onClick={() => {
-                    if (editor.isActive('link')) {
+                    if (active.link) {
                         editor.chain().focus().unsetLink().run();
                     } else {
                         setShowLinkInput(true);

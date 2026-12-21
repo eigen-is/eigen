@@ -14,6 +14,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { Dialog, DialogContent, DialogTitle } = await import('../../../components/dialog');
 const { LightEditor } = await import('../../../components/editor/light-editor');
+const { LIGHT_EDITOR_BUBBLE_MENU } = await import('../../../components/editor/light-editor-toolbar');
 
 const onSubmit = mock((_event: unknown) => {});
 const onOpenChange = mock((_open: boolean) => {});
@@ -24,7 +25,11 @@ afterEach(async () => {
     onOpenChange.mockClear();
 });
 
-async function open({ inDialog = false, toolbar = 'fixed' as 'fixed' | 'floating' } = {}) {
+async function open({
+    inDialog = false,
+    toolbar = 'fixed' as 'fixed' | 'floating',
+    content = '<p>Read this</p>',
+} = {}) {
     const form = createElement(
         'form',
         {
@@ -34,7 +39,7 @@ async function open({ inDialog = false, toolbar = 'fixed' as 'fixed' | 'floating
                 onSubmit(event);
             },
         },
-        createElement(LightEditor, { content: '<p>Read this</p>', toolbar }),
+        createElement(LightEditor, { content, toolbar }),
     );
     ({ unmount } = await renderInDocument(
         inDialog
@@ -54,6 +59,19 @@ const editor = (): Editor => {
     return editable.editor;
 };
 const linkField = () => document.querySelector<HTMLInputElement>('input[aria-label="Link URL"]');
+
+const toolbarButton = (name: string) => {
+    const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`);
+    if (!button) throw new Error(`no ${name} button`);
+    return button;
+};
+
+// The menu waits a quarter second to show a selection; its own message shows it now.
+const showToolbar = () =>
+    act(async () => {
+        const { view } = editor();
+        view.dispatch(view.state.tr.setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'show'));
+    });
 
 async function openLinkField() {
     await act(async () => {
@@ -76,6 +94,18 @@ const pressKey = (key: string) =>
         const keydown = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
         if (field.dispatchEvent(keydown) && key === 'Enter') form?.requestSubmit();
     });
+
+test('a button lights up while the selection has its formatting', async () => {
+    await open({ toolbar: 'floating', content: '<p>plain <strong>bold</strong></p>' });
+    const lit = async (from: number, to: number) => {
+        await act(async () => void editor().chain().focus().setTextSelection({ from, to }).run());
+        await showToolbar();
+        return ['Bold', 'Italic'].map((name) => toolbarButton(name).classList.contains('bg-muted'));
+    };
+    expect(await lit(1, 6)).toEqual([false, false]);
+    expect(await lit(7, 11)).toEqual([true, false]);
+    expect(await lit(1, 6)).toEqual([false, false]);
+});
 
 test('Enter in the link field sets the link and does not submit the form around it', async () => {
     await open();
