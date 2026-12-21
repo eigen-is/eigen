@@ -106,9 +106,9 @@ function colorBetween(color1: string, color2: string, value1: number, value2: nu
 }
 
 // One of a rule's ranges, ready to style its cells: what the rule counts is counted once and held in `style`. A formula
-// rule asks every cell, an empty one too; any other only the cells that hold a value.
+// rule has its stored key in `formula` and asks every cell, an empty one too; any other only the cells with a value.
 export type RangeStyler = {
-    everyCell: boolean;
+    formula?: string;
     stop?: true;
     style: (
         sheet: Sheet,
@@ -133,11 +133,11 @@ export function rangeStylers(sheet: Sheet, rule: Readonly<ConditionalFormatRecor
 export function styleRange(
     map: ComputeMap,
     sheet: Sheet,
-    { everyCell, stop, style }: RangeStyler,
+    { formula, stop, style }: RangeStyler,
     part: Rect,
     evaluate?: ConditionalFormatFormulaEvaluator,
 ): void {
-    if (everyCell) {
+    if (formula !== undefined) {
         const [top, left, bottom, right] = part;
         for (let r = top; r <= bottom; r += 1) {
             for (let c = left; c <= right; c += 1) {
@@ -158,8 +158,9 @@ export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRule
     const computeMap: ComputeMap = {};
     for (const [, rule] of sheet.rules('conditionalFormat')) {
         for (const [at, styler] of rangeStylers(sheet, rule).entries()) {
-            if (!styler || (styler.everyCell && !formulas)) continue;
-            const part = styler.everyCell && formulas ? intersect(rule.ranges[at], formulas.within) : rule.ranges[at];
+            if (!styler) continue;
+            const range = rule.ranges[at];
+            const part = styler.formula === undefined ? range : formulas && intersect(range, formulas.within);
             if (part) styleRange(computeMap, sheet, styler, part, formulas?.evaluate);
         }
     }
@@ -178,7 +179,6 @@ function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): Ra
     const plusLen = min < 0 ? Math.round((max / (max - min)) * 10) / 10 : 1;
     const minusLen = min < 0 ? Math.round((Math.abs(min) / (max - min)) * 10) / 10 : 0;
     return {
-        everyCell: false,
         style: (read, r, c, v) => {
             const n = countedNumber(read, r, c, v);
             if (n === null) return null;
@@ -223,7 +223,6 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly Scal
         return stops[stops.length - 1].color;
     };
     return {
-        everyCell: false,
         style: (read, r, c, v) => {
             const n = countedNumber(read, r, c, v);
             return n === null ? null : { bg: colorOf(n) };
@@ -245,7 +244,6 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
     const stop = rule.stop === 1 || undefined;
     const [first, second] = conditionValue;
     const where = (matches: (v: Scalar, sheet: Sheet, r: number, c: number) => boolean): RangeStyler => ({
-        everyCell: false,
         stop,
         style: (read, r, c, v) => (v !== null && matches(v, read, r, c) ? look : null),
     });
@@ -313,11 +311,11 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             return where((v) => winners.has(Number(v)));
         }
         case 'formula': {
-            const key = String(first);
+            const formula = String(first);
             return {
-                everyCell: true,
+                formula,
                 stop,
-                style: (_read, r, c, _v, evaluate) => (ruleHolds(evaluate?.(key, r, c)) ? look : null),
+                style: (_read, r, c, _v, evaluate) => (ruleHolds(evaluate?.(formula, r, c)) ? look : null),
             };
         }
     }
