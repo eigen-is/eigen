@@ -15,8 +15,8 @@ import { debounce, omit, union, xor } from 'es-toolkit/compat';
 import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
-import type { FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
+import { useWorkbook, WorkbookContext } from '../../context';
+import type { Context, FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
 import {
     conditionHiddenRows,
     FILTER_CONDITION_ITEMS,
@@ -140,10 +140,21 @@ const CONDITION_OPTIONS: { value: FilterConditionName | 'none'; label: string }[
 const conditionNamed = (name: string | undefined) =>
     FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.name ?? 'none';
 
+// Mounted only while open, so a closed menu reads nothing of the workbook.
 export const FilterMenu: React.FC = () => {
-    const { context, getContext, setContext } = useContext(WorkbookContext);
-    const { filterContextMenu } = context;
-    const col = filterContextMenu?.col;
+    const menu = useWorkbook((c) => c.filterContextMenu);
+    return menu ? <OpenFilterMenu filterContextMenu={menu} /> : null;
+};
+
+function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<Context['filterContextMenu']> }) {
+    const { getContext, setContext } = useContext(WorkbookContext);
+    const { col } = filterContextMenu;
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const visibledatarow = useWorkbook((c) => c.visibledatarow);
+    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
+    const rules = useWorkbook((c) => c.rules);
+    const answered = useWorkbook((c) => c.answered);
     const [data, setData] = useState<{
         dates: FilterDate[];
         dateRowMap: Record<string, number[]>;
@@ -296,7 +307,6 @@ export const FilterMenu: React.FC = () => {
         });
 
     useEffect(() => {
-        if (!filterContextMenu) return;
         setSearchText('');
         setShowSubMenu(false);
         dateTreeExpandState.current = {};
@@ -318,15 +328,14 @@ export const FilterMenu: React.FC = () => {
         setConditionExpanded(savedCondition != null);
     }, [filterContextMenu, getContext]);
 
-    // The colors are read again at each version, as a cell or a rule's answers change, so the menu offers them once
-    // they land.
+    // The colors are read again as a cell or a rule's answers change, so the menu offers them once they land.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the rules' answers change in place, and `answered` counts each landing
     useEffect(() => {
-        const rect = shownFilterRect(context);
-        if (col == null || !rect) return;
-        setFilterColors(getFilterColumnColors(context, col, rect[0], rect[2]));
-    }, [col, context]);
+        const rect = shownFilterRect({ book, currentSheetId, visibledatarow, visibledatacolumn });
+        if (!rect) return;
+        setFilterColors(getFilterColumnColors({ book, currentSheetId, rules }, col, rect[0], rect[2]));
+    }, [col, book, currentSheetId, visibledatarow, visibledatacolumn, rules, answered]);
 
-    if (!filterContextMenu) return null;
     const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);
     const valueNames = arity === 2 ? ['Value 1', 'Value 2'] : ['Value'];
 
@@ -553,4 +562,4 @@ export const FilterMenu: React.FC = () => {
             </PopoverContent>
         </Popover>
     );
-};
+}
