@@ -60,6 +60,7 @@ import { UploadQueue } from './upload-queue';
 type Tx = DatabaseTx<typeof schema>;
 
 const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
+const SHARING_FIELDS: ReadonlySet<string> = new Set(['acl', 'visibility', 'visibilityExpiresAt', 'sharingRestricted']);
 
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
 export type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
@@ -451,12 +452,13 @@ export class Mount {
     }
 
     // A folder whose cached size was cleared gets it computed and stored again here, so a plain read
-    // can write.
+    // can write. An access past its end date reads as private, so every check sees it closed.
     public toDrivePath(row: typeof paths.$inferSelect): DrivePath {
         let size = row.size;
         if (row.type !== 'file' && size === null) {
             size = this.db.transaction((tx) => sizes.computeFolderSizeInTx(tx, row.id));
         }
+        const ended = row.visibilityExpiresAt !== null && row.visibilityExpiresAt <= new Date();
         return {
             id: row.id,
             mountId: this.id,
@@ -469,7 +471,8 @@ export class Mount {
             hash: row.hash,
             thumbnail: row.thumbnail,
             acl: row.acl,
-            visibility: row.visibility,
+            visibility: ended ? 'private' : row.visibility,
+            visibilityExpiresAt: row.visibilityExpiresAt,
             sharingRestricted: row.sharingRestricted,
             details: row.details,
             trashedAt: row.trashedAt,
@@ -677,6 +680,7 @@ export class Mount {
                 | 'details'
                 | 'acl'
                 | 'visibility'
+                | 'visibilityExpiresAt'
                 | 'sharingRestricted'
                 | 'updatedAt'
             >
@@ -684,8 +688,10 @@ export class Mount {
     ): Promise<DrivePath> {
         // Validated first, so the row and the `local` storage key both get the name's NFC form.
         if (updates.name !== undefined) updates.name = validateName(updates.name);
-        // A caller's updatedAt wins: collab stamps the time of the edit, not of the write.
-        const set: Partial<typeof paths.$inferInsert> = { updatedAt: new Date(), ...updates };
+        // A sharing change leaves Modified, and so a hashless etag, alone, or an open editor would see a conflict. A
+        // caller's updatedAt wins: collab stamps the time of the edit, not of the write.
+        const modifies = Object.keys(updates).some((key) => !SHARING_FIELDS.has(key));
+        const set: Partial<typeof paths.$inferInsert> = { ...(modifies && { updatedAt: new Date() }), ...updates };
 
         if (updates.name === undefined && updates.parentId === undefined) {
             // An ACL goes only onto a live row, so a trash that landed after the caller's check never reaches a new

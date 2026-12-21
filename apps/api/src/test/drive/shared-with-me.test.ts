@@ -50,7 +50,7 @@ describe('Shared with me reads each row from its owner', () => {
 
     async function shareWithBob(pathId: string, write = false): Promise<void> {
         const add = [{ id: ctx.bob.user.id, read: true, write }];
-        await alice.drive.updateACLDelta(MOUNT, pathId, { add }, undefined, undefined, alice.user);
+        await alice.drive.updateACLDelta(MOUNT, pathId, { add }, alice.user);
         await drainHomeDeliveries();
     }
 
@@ -103,7 +103,7 @@ describe('Shared with me reads each row from its owner', () => {
         const file = await sharedWithBob();
         expect((await listed(file.id))?.id).toBe(file.id);
         const remove = [ctx.bob.user.id];
-        await alice.drive.updateACLDelta(MOUNT, file.id, { remove }, undefined, undefined, alice.user);
+        await alice.drive.updateACLDelta(MOUNT, file.id, { remove }, alice.user);
         expect(await listed(file.id)).toBeUndefined();
         expect(await bobsRow(file.id)).toBeUndefined();
     });
@@ -198,7 +198,7 @@ describe('Shared with me reads each row from its owner', () => {
                 owner.user,
             );
             const add = [{ id: ctx.bob.user.email, read: true, write: false }];
-            await owner.drive.updateACLDelta(MOUNT, file.id, { add }, undefined, undefined, owner.user);
+            await owner.drive.updateACLDelta(MOUNT, file.id, { add }, owner.user);
             files.push(file);
         }
         await drainHomeDeliveries();
@@ -265,7 +265,7 @@ describe('Shared with me and the drives a user is in', () => {
             alice.user,
         );
         const add = [{ id: teamOwnerId(teamId), read: true, write: false }];
-        await alice.drive.updateACLDelta(MOUNT, file.id, { add }, undefined, undefined, alice.user);
+        await alice.drive.updateACLDelta(MOUNT, file.id, { add }, alice.user);
         await drainHomeDeliveries();
 
         expect(await listedAndBell(ctx.alice.user.sessionToken, ctx.alice.user.id, name)).toEqual([false, []]);
@@ -280,7 +280,7 @@ describe('Shared with me and the drives a user is in', () => {
         const name = `${crypto.randomUUID()}.txt`;
         const file = await team.drive.createFileFromData(mountId, root.id, name, 'text/plain', Buffer.from('x'), alice);
         const add = [{ id, read: true, write: false }];
-        await team.drive.updateACLDelta(mountId, file.id, { add }, undefined, undefined, alice);
+        await team.drive.updateACLDelta(mountId, file.id, { add }, alice);
         await drainHomeDeliveries();
         return file;
     }

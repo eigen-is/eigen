@@ -110,8 +110,6 @@ export const chatRouter = new Elysia({ name: 'chat' })
                         params.mountId,
                         chat.id,
                         { add: members.map((id) => ({ id, read: true, write: true })) },
-                        undefined,
-                        undefined,
                         user,
                         { suppressShareEmail: 'registered' },
                     );

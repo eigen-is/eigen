@@ -5,7 +5,7 @@ type: how-to
 tags: [chat, rooms, sharing, permissions, access]
 related: [chat/create-room, chat/personal-and-team-chats]
 order: 90
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 Share a room with people, with a team, or with anyone on your Eigen server who has the link. Everyone who opens a room signs in to Eigen.
@@ -26,6 +26,8 @@ Click **Share with team** at the bottom of the dialog and pick the team. Everyon
 ## Share with a link
 
 Under **General access**, a room starts as **Restricted**: only the people you added can open it. To let anyone on your Eigen server join, choose **Anyone signed in with the link**, then **Can view** or **Can edit** beside it, and click **Save**. Copy the link with the copy-link icon next to **People with access**, and send it to whoever you like.
+
+To have the link stop working on a day you choose, see [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).
 
 ## Let people know by email
 

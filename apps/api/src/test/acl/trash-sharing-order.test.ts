@@ -30,8 +30,6 @@ describe('Shared with me around a trash', () => {
             MOUNT,
             pathId,
             { add: [{ id: ctx.bob.user.email, read: true, write: false }] },
-            undefined,
-            undefined,
             alice.user,
         );
         await drainHomeDeliveries();

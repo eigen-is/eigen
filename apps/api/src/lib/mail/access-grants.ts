@@ -50,7 +50,7 @@ export async function grantAccessForReferences(
             return [{ id, read: true, write: path.acl?.find((entry) => entry.id === id)?.write ?? false }];
         });
         if (needingAcl.length > 0) {
-            await drive.updateACLDelta(ref.mountId, ref.id, { add: needingAcl }, undefined, undefined, user, {
+            await drive.updateACLDelta(ref.mountId, ref.id, { add: needingAcl }, user, {
                 suppressShareEmail: 'all',
             });
         }

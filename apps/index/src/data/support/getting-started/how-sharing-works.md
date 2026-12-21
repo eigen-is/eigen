@@ -6,7 +6,7 @@ category: Sharing
 tags: [sharing, permissions, collaboration, getting-started, guests]
 related: [drive/share-a-file, drive/get-started, admin/guests]
 order: 4
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 Sharing works the same way everywhere in Eigen: for your files in Drive, and for the documents, spreadsheets, presentations, boards, and chats you create. This page explains the ideas, so you know what you give away before you share. For the steps, see [Share a file or folder](/support/drive/share-a-file).
@@ -43,4 +43,5 @@ Type their full email address. They don't need an account set up in advance: the
 ## Stay in control
 
 - **Change or remove access at any time.** Open the **Share** dialog again and set someone's dropdown to **Viewer**, **Editor**, or **Remove**.
+- **Let a link close by itself.** Give a link an expiry date under **General access**, and after that day only the people you added can open the file. See [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).
 - **Stop editors from re-sharing.** If you own a file, turn off **Editors can share**. Then only you can add or remove people. Editors can still work on the file.

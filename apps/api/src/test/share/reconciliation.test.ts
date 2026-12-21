@@ -157,14 +157,7 @@ describe('share reconciliation', () => {
             Buffer.from('x'),
             alice.user,
         );
-        await alice.drive.updateACLDelta(
-            'default',
-            file.id,
-            { add: [{ id, read: true, write: false }] },
-            undefined,
-            undefined,
-            alice.user,
-        );
+        await alice.drive.updateACLDelta('default', file.id, { add: [{ id, read: true, write: false }] }, alice.user);
         await relay.drainHomeDeliveries();
         return file;
     }
@@ -283,8 +276,6 @@ describe('share reconciliation', () => {
             mountId,
             fromTeam.id,
             { add: [{ id: user.email, read: true, write: false }] },
-            undefined,
-            undefined,
             alice.user,
         );
         await relay.drainHomeDeliveries();
@@ -324,8 +315,6 @@ describe('share reconciliation', () => {
                 'default',
                 file.id,
                 { add: [{ id: slow.user.email, read: true, write: false }] },
-                undefined,
-                undefined,
                 alice.user,
             );
             const pulling = reconcileShares(user).then(() => {

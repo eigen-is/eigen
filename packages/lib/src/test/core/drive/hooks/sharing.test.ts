@@ -31,6 +31,7 @@ const path = (ownerId: string): DrivePath => ({
     thumbnail: null,
     acl: null,
     visibility: 'private',
+    visibilityExpiresAt: null,
     sharingRestricted: false,
     details: null,
     trashedAt: null,
@@ -65,6 +66,7 @@ async function updateACL(target: DrivePath): Promise<readonly unknown[][]> {
             path: target,
             add: [{ id: 'ada@example.com', read: true, write: false }],
             visibility: 'public-read',
+            visibilityExpiresAt: new Date('2027-01-20T23:00:00Z'),
         });
     });
     await unmount();
@@ -72,13 +74,17 @@ async function updateACL(target: DrivePath): Promise<readonly unknown[][]> {
 }
 
 describe('useUpdateACL', () => {
-    test("puts the change to the path's own owner and mount", async () => {
+    test("puts the change to the path's own owner and mount, its end date included", async () => {
         await updateACL(path(TEAM));
         expect(requests).toEqual([
             {
                 method: 'PUT',
                 url: `/drive/${TEAM}/m2/path/doc/acl`,
-                body: { add: [{ id: 'ada@example.com', read: true, write: false }], visibility: 'public-read' },
+                body: {
+                    add: [{ id: 'ada@example.com', read: true, write: false }],
+                    visibility: 'public-read',
+                    visibilityExpiresAt: '2027-01-20T23:00:00.000Z',
+                },
             },
         ]);
     });

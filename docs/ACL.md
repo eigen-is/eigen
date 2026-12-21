@@ -2,7 +2,7 @@
 
 > **TLDR:** Sharing in Drive works with access lists (ACLs). Any file or folder can carry a list of who may read it and who may write it, and a folder's list also counts for everything inside it. An entry names a person or a team by a reference: a member's id, a guest's address, or `team_` and the team's id. Every access check runs on the owner's side, against the owner's data. A recipient only gets a pointer in their own database, so the item shows under **Shared with me**. The check is `apps/api/src/lib/drive/acl.ts`, and the push to recipients is `apps/api/src/lib/drive/acl-propagation.ts`.
 
-Everything a user stores lives in their Home, the data folder of one user or one team ([STORAGE.md](STORAGE.md)). Drive keeps files in mounts, and each file or folder is a path: a row in the mount's database. A path's owner always has full access. Everyone else gets in through one of three things: an entry in the path's own ACL, an entry on any folder above it, or the visibility of the path or any folder above it, which can open it to every signed-in user for reading or for writing, or to anyone with its link for reading, with no login at all. A team drive adds one rule: every member of the team counts as an owner.
+Everything a user stores lives in their Home, the data folder of one user or one team ([STORAGE.md](STORAGE.md)). Drive keeps files in mounts, and each file or folder is a path: a row in the mount's database. A path's owner always has full access. Everyone else gets in through one of three things: an entry in the path's own ACL, an entry on any folder above it, or the visibility of the path or any folder above it, which can open it to every signed-in user for reading or for writing, or to anyone with its link for reading, with no login at all. That visibility, called General access in the Share dialog, can carry an end date, after which it reads as private ([§ An end date closes General access as the row is read](#an-end-date-closes-general-access-as-the-row-is-read)). A team drive adds one rule: every member of the team counts as an owner.
 
 Access only adds up. A child can grant more than its parent and can never take away what the parent gave. There is no deny entry, and no entry for the whole organization: a team covers that. This keeps the check to one walk over the path's breadcrumb, the chain of folders from the mount's root down to the path itself, stopping at the first one that lets the user in. A user's memberships, the list of teams they are in, decide whether a team entry matches.
 
@@ -12,16 +12,19 @@ The recipient still needs to find what was shared. So when an ACL changes, the o
 
 Three rules sit on top. A client never sends a whole ACL: the route takes a delta, the entries to add and the ids to remove, and the server merges it, so two people sharing at once can't undo each other ([ACL Route](#acl-route)). An editor by name, someone whose write comes from ownership, a team or an ACL entry, can share onward and move the item, unless the path has `sharingRestricted` set, which keeps both to the owner. Write that comes only from `public-write` edits the content: it never changes who has access, moves the item to another folder or mails the people who have it ([Re-Share Prevention](#re-share-prevention)). And a part of a document has no sharing of its own ([§ A part of a document has no sharing of its own](#a-part-of-a-document-has-no-sharing-of-its-own)), so inviting someone to a chat inside a document shares the document ([Chat Invite Bubbling](#chat-invite-bubbling)).
 
-The sections run in this order: the types and the check, the rules, visibility, public links and the routes a visitor reaches, who has access in effect, propagation and the registry, chat invites, and restricted sharing with the ACL route.
+The sections run in this order: the types and the check, the rules, visibility and its end date, public links and the routes a visitor reaches, who has access in effect, propagation and the registry, chat invites, and restricted sharing with the ACL route.
 
 ## Types
 
 ```typescript
 type DriveACL = { id: Reference; read: boolean; write: boolean }  // a member's id, a guest's address or team_{id}
 type DriveVisibility = 'private' | 'public-read' | 'public-write' | 'link'
+
+// On DrivePath, beside visibility
+visibilityExpiresAt: Date | null  // the stored end, kept after it passes
 ```
 
-Defined in `packages/lib/src/types/drive-access.ts`.
+`DriveACL` and `DriveVisibility` are defined in `packages/lib/src/types/drive-access.ts`, `DrivePath` in `packages/lib/src/types/drive.ts`.
 
 A share entry from before 0.5.0 names a person by address. The update pass converts each one with the accounts as they are at the update (`metadata.db` v11 in `apps/api/src/lib/mount/db-config.ts`, [DATABASE.md](DATABASE.md#the-update-pass-converts-every-home-once-before-the-server-listens)): a member's address becomes the member's id, an outside address stays as the guest's entry, and an address on a member domain that nobody holds is a deleted user's, so its entry goes, with a line in the log.
 
@@ -94,6 +97,30 @@ Reopen if a server turns out to hold such grants: the read checks could then ign
 
 `public-read` and `public-write` need a session: every route that serves them asks for one, so they never reach a visitor.
 
+## An end date closes General access as the row is read
+
+Every value but `private` can carry an end date, which whoever may change sharing sets in the Share dialog. It is the `visibilityExpiresAt` column on `paths` (`metadata.db` v16), in Unix seconds like every other `paths` timestamp. The dialog stores the moment the chosen last day ends, the local midnight that starts the next day, so the server compares two moments and needs no time zone. There is no date by default, and none on a person's entry.
+
+**`Mount.toDrivePath` is the one place the date is read.** Every read of a row goes through it: a path, a listing, a breadcrumb, the trash, the search index. A stored access whose date has passed comes out as `visibility: 'private'` with its date, and as the server never stores a date on `private`, that pair means an access that expired. So every check sees the item closed with no case of its own, `canReadFromAncestors`, `canWriteFromAncestors`, `canReadByLink` and `LinkDrive`, `readerAccess`, `findChatsByMembers`, WebDAV and the browser among them, and nothing runs at the date: no sweep, no event, no notice. `checkAccessForEmails` also treats a General access that still has a date as no access, so a mail send grants the recipient an entry that outlasts the date. A job at the date would be a second mechanism with a window in which the access is still open, and a write into every Home. `LinkDrive` blanks a path's `acl` for a visitor and keeps both fields, as a visitor reaches only a path whose link is live and the date says nothing about who has access.
+
+**Nothing writes a read `DrivePath`'s `visibility` back to its row.** The row holds what the owner chose and the `DrivePath` what is in effect now; only `Drive.updateACLDelta` writes the column. A write-back would store an ended access as `private` and lose the line that says it ended. Keep it so.
+
+**The date is a column, not a key in `details`.** `details` is an untyped bag that a WebDAV PROPPATCH (`updatePathDetails`), an upload and a copy replace whole, so an editor through `public-write` could wipe the date. And after a rollback a build that knows no date would ignore the key and quietly reopen the access. A build from before v16 refuses the newer database, and `./eigen rollback` restores the backup from before the update ([BACKUP.md](BACKUP.md#a-rollback-keeps-the-data-when-the-build-before-opens-it)).
+
+Accepted: a tab already open keeps what it loaded. A reader who is not live, a visitor included, sees the item until their next fetch, which is refused, while a live reader's socket closes at its next 15 s check ([§ Share Propagation](#share-propagation)). Pushing at the date needs a job at the date. Reopen if an open page must close at the minute.
+
+Accepted: a Share dialog left open past the date still shows the access as live. A Save there that sends the access with the date it shows, such as a role switch, answers 400 "The end date must be in the future" and changes nothing, while one that picks another day or another access opens it again, as a pick does. Reopen if sharers trip over the 400.
+
+Accepted: the route takes any form `t.Date()` parses, such as a bare year, and any year up to 275760. Only someone who may share can send one, and the worst it does is keep the access open as long as no date would. Reopen if a client other than the dialog sets dates.
+
+Accepted: the date ends only the item's own General access. A folder above with an open access of its own keeps the item open, as access only adds up. Reopen if owners expect a dated item inside a public folder to close.
+
+Accepted: an ended date stays in the row until the next change to General access, so the dialog can say "Access expired on 20 Jan 2027". A change to the people keeps it, and clearing it at the date needs a write nothing makes. Reopen if anything reads the column outside `toDrivePath` and `checkAccessForEmails`.
+
+Accepted: the last day is the day in the time zone of the browser that saved it. A reader west of it sees the access end earlier on their own clock, and a reader east of it sees it end on the morning after. Storing one moment keeps time zones off the server. Reopen if people in other time zones report it.
+
+Accepted: only General access has an end date. A person's entry has none, and an admin sets no maximum, by the owner's ruling. A date per person brings most of the lazy costs, such as an open tab or a shared folder above that keeps the person in, and a gap of its own: a mail send or a chat invite that names the person again adds an entry with no date. Dropbox, Proton and Microsoft's newest sharing design date links only. Reopen if owners need to give one person access for a time, or an admin must cap how long an open access lasts.
+
 ## A public link opens a path to anyone without a login
 
 The link is the item's ordinary URL, the one in the address bar, so an item has one URL for members and visitors alike. `Mount` makes every path id with `crypto.randomUUID()`, 122 random bits, so the URL is the secret; the owner id and the mount id add nothing to it, and choosing another General access closes it. A key in a second URL was the alternative: it needs an ACL entry kind of its own, a cookie and an entry route without a login, and gives one item two links. A visitor carries nothing, so an `<img>`, a media request and the state fetch are plain requests to the item's URL.
@@ -120,7 +147,7 @@ Accepted: every signed-in reader gets the access lists of what they can read, in
 
 **The server switch closes every link for everyone.** `sharing.publicLinks` is on by default and never on a demo server: `arePublicLinksEnabled()` in `lib/config/server-settings.ts` ([SERVER-SETTINGS.md](SERVER-SETTINGS.md)). `LinkDrive` refuses every path while it is off, before it opens the owner's Home, so with links off a request with no login opens no Home and an unknown owner answers 403, and `grantsPublicRead` counts `link` only while it is on, so a signed-in non-member or a guest loses the read too. People with an ACL entry, the owner and the team keep theirs. The stored value stays, so turning the switch on opens the same URLs again.
 
-**`Drive.updateACLDelta` is the one place that refuses a new link**: 403 while public links are off, and 400 on anything but a file, a folder or a collab document (`canHaveLink`). A path that already has `link` saves as before, so its people can still be changed, or the link closed, while the switch is off. Who may turn a link on is who may make any sharing change: write by name, and the owner when sharing is restricted ([Re-Share Prevention](#re-share-prevention)).
+**`Drive.updateACLDelta` is the one place that refuses a new link**: 403 while public links are off, and 400 on anything but a file, a folder or a collab document (`canHaveLink`). A path that already has `link` saves as before, so its people can still be changed, or the link closed, while the switch is off. An ended link counts as new there, as its `DrivePath` reads `private`. Who may turn a link on is who may make any sharing change: write by name, and the owner when sharing is restricted ([Re-Share Prevention](#re-share-prevention)).
 
 Accepted: the read-only `DriveAccessList`, in the details pane and a viewer's Share dialog, names the stored value without reading the switch, so it says "No sign-in needed" for a public item while public links are off. Reopen if a viewer acts on it.
 
@@ -138,7 +165,7 @@ Accepted: any request without a login opens the Home its URL names on every opt-
 
 ## A link lives and dies with its path's row
 
-A link is one value in one row, so it follows the path with no sweep and no cleanup. A trash closes it, since the rule refuses a chain in the trash, and a restore opens the same URL again. A move stays in its mount and keeps the row, so the URL holds, while a path moved out of a public folder is closed. A copy is a new row with the default `private`. A delete for good, or a deleted owner or team, takes the row or the Home with it.
+A link is one value in one row, with its end date beside it, so both follow the path with no sweep and no cleanup. A trash closes the link, since the rule refuses a chain in the trash, and a restore opens the same URL again with the same date; a restore after the date reads Restricted. A move stays in its mount and keeps the row, so the URL and the date hold, while a path moved out of a public folder is closed. A copy is a new row with the default `private` and no date. A delete for good, or a deleted owner or team, takes the row or the Home with it.
 
 ## Effective Members
 
@@ -296,10 +323,16 @@ For an editor by name, "can edit content" and "can manage access" are one permis
 `PUT /drive/:ownerId/:mountId/path/:pathId/acl` takes a **delta**, not a full array:
 
 ```typescript
-{ add?: DriveACL[]; remove?: string[]; visibility?: DriveVisibility; sharingRestricted?: boolean }
+{ add?: DriveACL[]; remove?: string[]; visibility?: DriveVisibility; visibilityExpiresAt?: Date | null; sharingRestricted?: boolean }
 ```
 
-The server merges onto the path's current ACL (`mergeACLDelta` in `acl.ts`): removals first, then upserts. A removed id must be a reference and matches only the entry that stores it exactly, so removing one that isn't there does nothing. An added id the list holds already, a former member's included, replaces its entry as it is, which is how a permission changes. Any other added id is someone to let in, checked as every share is: a reference that must name someone now, or a typed address the border turns into one. An address that turns into an id the list holds already is refused, so it can't change that person's rights. `Drive.updateACLDelta` serializes the read-merge-write per path, then validates, saves and propagates the merged ACL. Full-array replace is deliberately not accepted from clients: a dialog built from a stale cache would silently revert entries a concurrent sharer just added. The FE share dialog (`DriveAccessListEdit`) diffs its edited list against the initial one and sends only the delta, and sends `visibility` only when the person picked a general access in that dialog and `sharingRestricted` only when the owner changed **Editors can share** there, so a Save that only adds someone cannot undo a change someone else made to it meanwhile. Defined in `apps/api/src/routes/drive-sharing.ts`. Each `add[].id` is bounded by `EMAIL_MAX_LENGTH` at the schema (an id is a reference or a typed address, the same bound the chat invite route uses); `add` holds at most `MAX_SEND_RECIPIENTS` (100) entries, the cap the access-check route puts on its email list.
+The body is `DriveACLDelta` (`packages/lib/src/types/drive-access.ts`), and `Drive.updateACLDelta` takes it as one object.
+
+The server merges onto the path's current ACL (`mergeACLDelta` in `acl.ts`): removals first, then upserts. A removed id must be a reference and matches only the entry that stores it exactly, so removing one that isn't there does nothing. An added id the list holds already, a former member's included, replaces its entry as it is, which is how a permission changes. Any other added id is someone to let in, checked as every share is: a reference that must name someone now, or a typed address the border turns into one. An address that turns into an id the list holds already is refused, so it can't change that person's rights. `Drive.updateACLDelta` serializes the read-merge-write per path, then validates, saves and propagates the merged ACL. Full-array replace is deliberately not accepted from clients: a dialog built from a stale cache would silently revert entries a concurrent sharer just added. The FE share dialog (`DriveAccessListEdit`) diffs its edited list against the initial one and sends only the delta, sends `visibility` and `visibilityExpiresAt` together, the access it shows and its date, only when either changed in that dialog, and `sharingRestricted` only when the owner changed **Editors can share** there, so a Save that only adds someone cannot undo a change someone else made to it meanwhile. Defined in `apps/api/src/routes/drive-sharing.ts`. Each `add[].id` is bounded by `EMAIL_MAX_LENGTH` at the schema (an id is a reference or a typed address, the same bound the chat invite route uses); `add` holds at most `MAX_SEND_RECIPIENTS` (100) entries, the cap the access-check route puts on its email list.
+
+**General access is one unit, its visibility and its date.** A delta that sets `visibility` stores the date sent with it, or none, and a date or its removal sent without `visibility` answers 400, so a dialog can't date an access it never showed. A delta with neither keeps both, so an ended access stays ended. The dialog's Can view / Can edit picker sends `public-read` or `public-write` with the date it holds, so switching the role keeps the date. A date at or before now answers 400, and so does a date on `private`. An ended link picked again is checked as a new link, as its `DrivePath` reads `private`. Whoever may change the visibility may change its date (`requireShare`). `apps/api/src/test/acl/visibility-end-date.test.ts` holds each rule.
+
+Accepted: a dialog left open that changes the date sends the access it showed then, so it can reopen a link another sharer closed meanwhile, and the last save wins, as with a role switch. A date sent alone would need rules of its own for an access the dialog never showed. Reopen if sharers find an access they closed open again.
 
 `GET /drive/:ownerId/:mountId/path/:pathId/permissions` answers `{ canRead, canWrite }` for any caller, never 403, a visitor without a login included, from `getReaderAccess` (`lib/drive/get-drive.ts`). A stranger gets `{ false, false }`, which is what the request-access view keys off, and a visitor gets `canWrite: false` with the link rule's read.
 

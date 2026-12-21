@@ -276,7 +276,9 @@ export type DrivePath = {
     hash: string | null;
     thumbnail: string | null;
     acl: DriveACL[] | null;
+    // An access past its end date reads as private and keeps the date, so a date on private means it expired.
     visibility: DriveVisibility;
+    visibilityExpiresAt: Date | null;
     sharingRestricted: boolean;
     details: DrivePathDetails;
     trashedAt: Date | null;

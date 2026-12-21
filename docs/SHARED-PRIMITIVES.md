@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2781 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2783 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (346)
+## Components (347)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -125,6 +125,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DialogFooter` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
 | `DialogHeader` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
 | `DialogTitle` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
+| `AccessExpiry` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `DocumentImportPicker` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/document-import-picker.tsx |
 | `DriveAccessList` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `DriveBrowser` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-browser.tsx |
@@ -1318,7 +1319,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1499)
+## Utilities & constants (1500)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2719,6 +2720,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `eigenDocSharedTitle` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `GENERAL_ACCESS` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `getFileIcon` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/file-presentation.tsx |
+| `lastDayBefore` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `SHEETS_CONFIG` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `SLIDES_CONFIG` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `STICKIES_CONFIG` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
