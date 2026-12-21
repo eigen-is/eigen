@@ -1,10 +1,12 @@
 // The canvas paints a frame only when something it shows changed: an arrow that keeps the view in place draws none,
-// while a typed value, a format, a sheet switch and a landing of the rules' answers each draw the frame once. The
+// while a typed value, a format, a sheet switch and the stamp of landed rule answers each draw the frame once. The
 // worker's answer to an edit lands in a later frame of its own, so a gesture's posts are kept back while it is counted.
 
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { stored } from '../../document';
+import { inputOp, workbookOf } from '../../book';
+import { documentOf } from '../../document';
 import { workers } from '../../workers';
 
 const window = installHappyDom();
@@ -50,12 +52,11 @@ async function mountGrid() {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
+    const { stored, log } = documentOf(
+        encodeBook(workbookOf({ id: 's1', name: 'One', cells: { A1: 'x' } }, { id: 's2', name: 'Two' }).content()),
+    );
     await act(async () => {
-        root.render(
-            createElement(Workbook, {
-                ...stored({ id: 's1', name: 'One', cells: { A1: 'x' } }, { id: 's2', name: 'Two' }),
-            }),
-        );
+        root.render(createElement(Workbook, { stored }));
     });
     await settle();
     unmount = async () => {
@@ -75,7 +76,7 @@ async function mountGrid() {
     draws.mockClear();
     scrolls.mockClear();
     workers.keep(true);
-    return { container, input, press };
+    return { container, input, press, log };
 }
 
 const frames = () => ({ draws: draws.mock.calls.length, scrolls: scrolls.mock.calls.length });
@@ -113,7 +114,7 @@ const GESTURES: [string, (grid: Grid) => Promise<void>][] = [
     ],
     // Answers change no field but their stamp, as the Session keeps them in one store for its life.
     [
-        "a landing of the rules' answers",
+        'the stamp of a landing of answers',
         async () => {
             await act(async () => workers.started.at(-1)?.post({ t: 'answers', id: -1, bytes: new Uint8Array() }));
             await settle();
@@ -138,11 +139,13 @@ test("a typed value and the worker's posts for it paint two frames", async () =>
     expect(draws).toHaveBeenCalledTimes(2);
 });
 
-// A Session that loads the document again replaces the one the grid listened to.
-test('a load in a new Session paints the grid', async () => {
-    await mountGrid();
+// A Session that loads the document again replaces the one the grid listened to. The entry it finds in the log was
+// never handed to the first Session, so only the new one's book shows it.
+test('a load in a new Session paints the grid with its book', async () => {
+    const { log } = await mountGrid();
     workers.keep(false);
+    log.push(JSON.stringify({ g: 0, now: 45_001, seed: 1, ops: [inputOp('s1', { cells: [[0, 0, { v: 'y' }]] })] }));
     await act(async () => workers.started.at(-1)?.post({ t: 'reload' }));
     await settle();
-    expect(draws.mock.calls.length).toBeGreaterThan(0);
+    expect(draws.mock.calls.at(-1)?.[1].book.sheet('s1')?.value(0, 0)).toBe('y');
 });
