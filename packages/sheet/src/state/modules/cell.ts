@@ -27,7 +27,11 @@ export function scalarText(sheet: Sheet, r: number, c: number): string {
 
 // The merge over a cell of the current sheet: the pixels it spans down and across, then its first and last line. Its
 // top bound sits a pixel above its first row.
-export function mergeBorder(ctx: Context, row: number, column: number) {
+export function mergeBorder(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
+    row: number,
+    column: number,
+) {
     const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column);
     if (!merge) return null;
     const [top, left, bottom, right] = merge;
@@ -140,7 +144,7 @@ function isWholeRowRef(range: RangeOrWholeAxis): range is { row: number[]; colum
 
 // A range as text like A1:A2. Null rows make a whole-column ref (`A:A`), null columns a whole-row ref (`1:1`).
 export function rangeLabel(
-    ctx: Context,
+    ctx: Pick<Context, 'book' | 'currentSheetId'>,
     sheetId: string,
     range: RangeOrWholeAxis,
     currentId: string = ctx.currentSheetId,
@@ -168,7 +172,7 @@ export function rangeLabel(
 
 // The last selection's name: a selection that is one merge is named by its first cell, as one cell is, a wider one by
 // its range. The screen reader's line names it so too.
-export function selectionName(context: Context): string {
+export function selectionName(context: Pick<Context, 'book' | 'currentSheetId' | 'selections'>): string {
     const last = context.selections?.at(-1);
     if (!(last && last.row_focus != null && last.column_focus != null)) return '';
     const { row, column } = last;
@@ -201,7 +205,9 @@ export function shownRange(book: Book, { sheet: sheetId, rect }: SheetRef): Form
 }
 
 // The look of the cell the editor has open, which the editor types and loads fonts in; undefined while none is open.
-export function editedCellLook(ctx: Context): Readonly<CellAttrs> | undefined {
+export function editedCellLook(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'editingCellPosition'>,
+): Readonly<CellAttrs> | undefined {
     const [r, c] = ctx.editingCellPosition;
     return ctx.editingCellPosition.length > 0 ? ctx.book.sheet(ctx.currentSheetId)?.look(r, c) : undefined;
 }

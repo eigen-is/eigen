@@ -12,8 +12,14 @@ import { mergeBorder } from './cell';
 
 // The selections with their lines whole and their pixel boxes as the view lays them out now. One that changes is a
 // new object, as the version before still reads it, and a list in which none changed is the list given.
-export function normalizeSelection<T extends readonly Selection[] | undefined>(ctx: Context, selection: T): T;
-export function normalizeSelection(ctx: Context, selection: readonly Selection[] | undefined) {
+export function normalizeSelection<T extends readonly Selection[] | undefined>(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
+    selection: T,
+): T;
+export function normalizeSelection(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
+    selection: readonly Selection[] | undefined,
+) {
     if (!selection) return selection;
     const normalized = selection.map((held): Selection => {
         const r1 = held.row[0];
@@ -62,7 +68,11 @@ export function normalizeSelection(ctx: Context, selection: readonly Selection[]
 
 // The selection a press on one cell makes: the cell, or the whole merge it lies in with the merge's first cell the
 // focus, laid out as the view is now. A peer's ring is placed by it too, so it sits where your own selection would.
-export function cellSelection(ctx: Context, r: number, c: number): Selection {
+export function cellSelection(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
+    r: number,
+    c: number,
+): Selection {
     const [top, left, bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(r, c) ?? [r, c, r, c];
     const [selection] = normalizeSelection(ctx, [
         { row: [top, bottom], column: [left, right], row_focus: top, column_focus: left },
