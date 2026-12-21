@@ -23,7 +23,10 @@ export const SCIM_SCHEMAS = {
     error: 'urn:ietf:params:scim:api:messages:2.0:Error',
 } as const;
 
-// A person as the login system sent them, every key kept, with Eigen's id and whether the account is active here.
+// RFC 7643 reads attribute names in any case, and RFC 7644 lets a path carry the schema in front.
+const ACTIVE_NAMES = ['active', `${SCIM_SCHEMAS.user}:active`.toLowerCase()];
+
+// A person with Eigen's id and whether the account is active here, beside any key the login system sent.
 export type ScimUser = { [key: string]: unknown; id: string; active: boolean };
 
 type ScimBody = Record<string, unknown>;
@@ -85,8 +88,7 @@ export async function replaceScimUser(id: string, body: ScimBody): Promise<ScimU
     return { ...body, id: user.id, active: active && !user.deactivatedAt };
 }
 
-// A PATCH holds only what changed, as Microsoft Entra ID sends it. Any operation that sets `active` to false
-// deactivates, and every other attribute is ignored, as in a PUT.
+// A PATCH holds only what changed, as Microsoft Entra ID sends it. As in a PUT, only `active: false` is ever written.
 export async function patchScimUser(id: string, body: ScimBody): Promise<ScimUser> {
     const user = await scimMember(id);
     if (patchedActives(body).includes(false)) await deactivateUser(user, 'scim');
@@ -121,40 +123,36 @@ function primaryEmail(body: ScimBody): string {
 }
 
 function activeOf(body: ScimBody): boolean {
-    return 'active' in body ? requireBoolean(body['active']) : true;
+    return 'active' in body ? requireActive(body['active']) : true;
 }
 
-function requireBoolean(active: unknown): boolean {
+function requireActive(active: unknown): boolean {
     if (typeof active !== 'boolean') throw new ApiError(400, '"active" must be true or false');
     return active;
 }
 
-// Every value the operations give `active`, which is named by an operation's path or, without one, by a key of its
-// value. The operation's kind doesn't matter: a removal has no value, so it is refused like any other unreadable one.
+// Every value the operations give `active`. Entra ID names an attribute by an operation's path, Okta by a key of its
+// value.
 function patchedActives(body: ScimBody): boolean[] {
     const operations = body['Operations'];
     if (!Array.isArray(operations) || !operations.every(isRecord)) {
         throw new ApiError(400, 'A PATCH needs a list of "Operations"');
     }
     return operations.flatMap(({ path, value }) => {
-        if (typeof path === 'string' && path !== '') return isActiveAttribute(path) ? [patchedActive(value)] : [];
-        if (!isRecord(value)) throw new ApiError(400, 'An operation needs a "path" or a value that names attributes');
-        return Object.entries(value)
-            .filter(([name]) => isActiveAttribute(name))
-            .map(([, active]) => patchedActive(active));
+        const changes = typeof path === 'string' && path !== '' ? { [path]: value } : value;
+        if (!isRecord(changes)) throw new ApiError(400, 'An operation needs a "path" or a value that names attributes');
+        return Object.entries(changes)
+            .filter(([name]) => ACTIVE_NAMES.includes(name.toLowerCase()))
+            .map(([, active]) => readActiveWord(active));
     });
 }
 
-// RFC 7643 reads attribute names in any case, and RFC 7644 lets a path carry the schema in front.
-function isActiveAttribute(name: string): boolean {
-    const lower = name.toLowerCase();
-    return lower === 'active' || lower === `${SCIM_SCHEMAS.user}:active`.toLowerCase();
-}
-
 // Entra ID sends the words "True" and "False" unless its compliance flag is on.
-function patchedActive(value: unknown): boolean {
-    const word = typeof value === 'string' ? value.toLowerCase() : '';
-    return word === 'true' || word === 'false' ? word === 'true' : requireBoolean(value);
+function readActiveWord(value: unknown): boolean {
+    const word = typeof value === 'string' ? value.toLowerCase() : value;
+    if (word === 'true') return true;
+    if (word === 'false') return false;
+    return requireActive(value);
 }
 
 // The account's create hook trims the name, shortens it and falls back to the address.

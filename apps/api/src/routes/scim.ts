@@ -46,9 +46,8 @@ const SERVICE_PROVIDER_CONFIG = {
     ],
 } as const;
 
-// Elysia reads the body as raw text before the key check, and readScimBody parses it only after, so a body that is no
-// JSON still gets the empty 404 while the routes are off. Elysia parses JSON only under application/json, and the login
-// system sends application/scim+json.
+// The body comes as text, since Elysia parses JSON only under application/json, and readScimBody parses it after the key
+// check, so a body that is no JSON still gets the empty 404 while the routes are off.
 export const scimRouter = new Elysia({ name: 'scim' })
     .onBeforeHandle(({ headers, set }) => {
         requireBearerToken(headers['authorization'], getScimToken());
@@ -84,9 +83,8 @@ export const scimRouter = new Elysia({ name: 'scim' })
     .all('/scim/v2/Groups', groupsNotSupported)
     .all('/scim/v2/Groups/*', groupsNotSupported);
 
-// The app's error handler passes its answer through here, since a plugin's own onError would take the app's handler away
-// from every route registered before it. Only while the routes are on, so off they answer as an unknown path does, and
-// the empty 404 of the off switch stays empty.
+// The app's error handler calls this, since a plugin's own onError would take the app's handler away from every route
+// registered before it. With the routes off it changes nothing, so they answer as an unknown path does.
 export function scimErrorAnswer(
     { request, set }: { request: Request; set: Context['set'] },
     detail: string | undefined,

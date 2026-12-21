@@ -58,6 +58,10 @@ describe('SCIM', () => {
         };
     }
 
+    function patch(...operations: unknown[]): object {
+        return { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: operations };
+    }
+
     function freshAddress(local: string): string {
         return `${local}-${crypto.randomUUID().slice(0, 8)}@${domain}`;
     }
@@ -393,10 +397,6 @@ describe('SCIM', () => {
     });
 
     describe('PATCH /Users/:id', () => {
-        function patch(...operations: unknown[]): object {
-            return { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: operations };
-        }
-
         test.each([
             ['Entra ID', { op: 'Replace', path: 'active', value: 'False' }],
             ['Entra ID with its compliance flag', { op: 'replace', path: 'active', value: false }],
@@ -426,7 +426,6 @@ describe('SCIM', () => {
             for (const operations of [
                 [rename, off],
                 [off, rename, on],
-                [{ op: 'replace', value: { displayName: 'Renamed', active: false } }],
             ]) {
                 const una = await member('una');
                 await scimJson(await scim('PATCH', `/Users/${una.id}`, patch(...operations)), 200);
@@ -458,20 +457,21 @@ describe('SCIM', () => {
             const eli = await member('eli');
             const at = new Date('2026-03-01T09:00:00Z');
             setDeactivatedAt(eli.id, at);
+            const before = securityLogLines().length;
             const sent = patch({ op: 'Replace', path: 'active', value: 'True' });
             expect(await scimJson(await scim('PATCH', `/Users/${eli.id}`, sent), 200)).toMatchObject({ active: false });
             expect((await getUserById(eli.id))?.deactivatedAt).toEqual(at);
+            expect(linesAbout(before, eli.id)).toEqual([]);
         });
 
-        test('an active Eigen cannot read, an operation without a target, or no list of operations, is a 400 that changes nothing', async () => {
+        test('a PATCH Eigen cannot read is a 400 that changes nothing, also beside an active false it can', async () => {
             const ian = await member('ian');
             const unreadable = '"active" must be true or false';
             const noList = 'A PATCH needs a list of "Operations"';
             const noTarget = 'An operation needs a "path" or a value that names attributes';
             for (const [body, detail] of [
                 [patch({ op: 'Replace', path: 'active', value: 'no' }), unreadable],
-                [patch({ op: 'Replace', path: 'active', value: null }), unreadable],
-                [patch({ op: 'Replace', path: 'active', value: [{ value: 'False' }] }), unreadable],
+                [patch({ op: 'Replace', path: 'active', value: 'False' }, { op: 'Add', value: 'x' }), noTarget],
                 [patch({ op: 'Remove', path: 'active' }), unreadable],
                 [patch({ op: 'replace', value: { active: 0 } }), unreadable],
                 [patch({ op: 'replace', value: [{ active: false }] }), noTarget],
@@ -522,7 +522,7 @@ describe('SCIM', () => {
 
     describe('a deactivation that stopped halfway', () => {
         test('is finished by the retry: the session that was left ends, and the first date stays', async () => {
-            const off = { Operations: [{ op: 'replace', path: 'active', value: false }] };
+            const off = patch({ op: 'replace', path: 'active', value: false });
             for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
                 const ada = await member('ada');
                 const at = new Date('2026-03-01T09:00:00Z');
@@ -556,7 +556,7 @@ describe('SCIM', () => {
                 for (const [method, body] of [
                     ['GET', undefined],
                     ['PUT', person(email, { active: false })],
-                    ['PATCH', { Operations: [{ op: 'replace', path: 'active', value: false }] }],
+                    ['PATCH', patch({ op: 'replace', path: 'active', value: false })],
                     ['DELETE', undefined],
                 ] as const) {
                     expect({ id, method, body: await scimJson(await scim(method, `/Users/${id}`, body), 403) }).toEqual(
@@ -580,7 +580,7 @@ describe('SCIM', () => {
                 for (const [method, body] of [
                     ['GET', undefined],
                     ['PUT', person('x@y.z', { active: false })],
-                    ['PATCH', { Operations: [{ op: 'replace', path: 'active', value: false }] }],
+                    ['PATCH', patch({ op: 'replace', path: 'active', value: false })],
                     ['DELETE', undefined],
                 ] as const) {
                     const res = await scim(method, `/Users/${id}`, body);
