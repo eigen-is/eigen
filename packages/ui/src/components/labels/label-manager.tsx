@@ -3,12 +3,9 @@
 
 import { useAddLabel, useDeleteLabel, useUpdateLabel } from '@workspace/lib/contacts';
 import type { Label } from '@workspace/lib/types/label';
-import { cn, SOFT_HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
-import { Pencil, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { SidebarItem } from '../layout/sidebar';
-import { DroppableSidebarItem } from '../layout/sidebar/droppable-sidebar-item';
-import { SidebarSection } from '../layout/sidebar/sidebar-section';
+import { DroppableSidebarItem, EditableSidebarItem, SidebarItem, SidebarSection } from '../layout/sidebar';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { LabelDialog } from './label-dialog';
 import type { LabelManagerProps } from './types';
@@ -65,7 +62,12 @@ export function LabelManager({
                         className: condensed ? '' : 'pr-8 group-hover:bg-muted group-hover:text-foreground',
                     };
                     return (
-                        <div key={label.id} className="group relative">
+                        <EditableSidebarItem
+                            key={label.id}
+                            editLabel="Edit label"
+                            onEdit={() => handleEditClick(label)}
+                            condensed={condensed}
+                        >
                             {dropAcceptTypes && onItemDrop ? (
                                 <DroppableSidebarItem
                                     acceptTypes={dropAcceptTypes}
@@ -75,22 +77,7 @@ export function LabelManager({
                             ) : (
                                 <SidebarItem {...itemProps} />
                             )}
-                            {/* Beside the link, or a click on it would open the label too. */}
-                            {!condensed && (
-                                <div
-                                    className={cn(
-                                        SOFT_HOVER_REVEAL_CLASS,
-                                        'absolute inset-y-0 right-2 flex items-center',
-                                    )}
-                                >
-                                    <TooltipButton
-                                        icon={Pencil}
-                                        tooltipText="Edit label"
-                                        onClick={() => handleEditClick(label)}
-                                    />
-                                </div>
-                            )}
-                        </div>
+                        </EditableSidebarItem>
                     );
                 })}
             </SidebarSection>
