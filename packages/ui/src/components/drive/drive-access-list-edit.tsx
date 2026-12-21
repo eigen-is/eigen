@@ -8,7 +8,6 @@ import { getDriveShareUrl } from '@workspace/lib/api';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { addDays } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import { formatDate } from '@workspace/lib/date';
 import {
     isRefusedPerson,
     useDriveAccess,
@@ -450,13 +449,10 @@ function ExpiryPicker({ end, now, onChange }: ExpiryPickerProps) {
             <PopoverTrigger asChild>
                 <button
                     type="button"
-                    className={cn(
-                        'inline-flex items-center gap-1 whitespace-nowrap rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                        lastDay && 'text-foreground',
-                    )}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
-                    {lastDay ? `Access expires ${formatDate(lastDay)}` : 'Add expiry'}
-                    <Pencil className="size-3" />
+                    {end ? <AccessExpiry end={end} /> : 'Add expiry'}
+                    <Pencil className={cn('size-3', end && 'text-foreground')} />
                 </button>
             </PopoverTrigger>
             <PopoverContent
