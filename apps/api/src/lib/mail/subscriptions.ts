@@ -66,13 +66,7 @@ async function editSubscriptions(
 }
 
 async function readLines(storage: LocalFilesystem, file: string): Promise<string[]> {
-    let text: string;
-    try {
-        text = await storage.file(file).text();
-    } catch (e: unknown) {
-        if (isEnoent(e)) return [];
-        throw e;
-    }
+    const text = (await storage.file(file).text().catch(nullIfGone)) ?? '';
     return (text.startsWith(HEADER) ? text.slice(HEADER.length) : text).split('\n').filter((line) => line !== '');
 }
 
@@ -85,12 +79,18 @@ async function takeLock(lockPath: string): Promise<void> {
         } catch (e: unknown) {
             if (errnoOf(e) !== 'EEXIST') throw e;
         }
-        const held = await fsp.stat(lockPath).catch(() => null);
+        const held = await fsp.stat(lockPath).catch(nullIfGone);
         if (held && Date.now() - held.mtimeMs > LOCK_STALE_MS) {
-            await fsp.unlink(lockPath).catch(() => {});
+            await fsp.unlink(lockPath).catch(nullIfGone);
             continue;
         }
         if (Date.now() > deadline) throw new Error(`Timed out waiting for ${lockPath}`);
         await Bun.sleep(LOCK_RETRY_MS);
     }
+}
+
+// Another process may remove the file between two steps, which is no failure.
+function nullIfGone(e: unknown): null {
+    if (isEnoent(e)) return null;
+    throw e;
 }
