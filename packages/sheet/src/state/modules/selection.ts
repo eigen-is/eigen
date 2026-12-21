@@ -147,7 +147,7 @@ export function selectIsOverlap(ctx: Context) {
 
 // The status bar's figures over the shown cells of the selection: every value counts, and a number that is not a date
 // sums.
-export function calcSelectionInfo(ctx: Context) {
+export function calcSelectionInfo(ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     let numberC = 0;
     let count = 0;

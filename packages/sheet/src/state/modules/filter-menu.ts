@@ -161,7 +161,12 @@ export type FilterValue = {
     rows: number[];
 };
 
-export function getFilterColumnValues(ctx: Context, col: number, startRow: number, endRow: number) {
+export function getFilterColumnValues(
+    ctx: Pick<Context, 'book' | 'currentSheetId'>,
+    col: number,
+    startRow: number,
+    endRow: number,
+) {
     const visibleRows: number[] = [];
     const flattenValues: string[] = [];
     const dates: FilterDate[] = [];
@@ -304,7 +309,12 @@ export const SLOW_RULE_FILTER = 'The colors of this column are still being worke
 
 // The cell and text colors a column's rows show, conditional formats included. A kind with one color offers none,
 // and a formula rule still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
-export function getFilterColumnColors(ctx: Context, col: number, startRow: number, endRow: number) {
+export function getFilterColumnColors(
+    ctx: Pick<Context, 'book' | 'currentSheetId'> & Parameters<typeof conditionalStyles>[0],
+    col: number,
+    startRow: number,
+    endRow: number,
+) {
     const bgMap = new Map<string, FilterColor>();
     const fcMap = new Map<string, FilterColor>();
 
