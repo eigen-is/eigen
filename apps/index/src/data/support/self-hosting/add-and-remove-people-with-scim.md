@@ -46,9 +46,11 @@ Your login system now reaches Eigen at `https://<your domain>/eigen/scim/v2`, wi
 4. Add the SCIM provider to the application you made for Eigen, as a backchannel provider.
 5. Bind that application only to the people who use Eigen. Leave out Eigen's owner and admins: Eigen never changes their accounts, and authentik would log a warning for each of them at every sync.
 
+Every person in your login system needs their own email address. Two people with one address share one account in Eigen, and removing either one locks it.
+
 <div class="eigen-callout">
 
-authentik treats everyone the application no longer reaches as removed. A wrong binding, such as one group swapped for another, locks out every person it leaves out at authentik's next full sync. Check the binding before you save it.
+authentik treats everyone the application no longer reaches as removed. A wrong binding, such as one group swapped for another, locks out every person it leaves out at authentik's next full sync, and mail to their addresses is refused until an admin reactivates them. Check the binding before you save it.
 
 </div>
 
