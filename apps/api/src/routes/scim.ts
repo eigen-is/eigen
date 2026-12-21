@@ -2,6 +2,7 @@
 // deactivates those it disables or removes. It sends the key in EIGEN_SCIM_TOKEN as a bearer token, so the routes
 // take no session and their paths carry no owner id. Groups are not synced: their list is empty and any write is 501.
 
+import type { Context } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireBearerToken } from '../lib/auth/access';
 import { getScimToken } from '../lib/config/env';
@@ -41,14 +42,6 @@ const SERVICE_PROVIDER_CONFIG: ScimServiceProviderConfig = {
 // The body is read as text and parsed after the key is checked, so the routes stay an empty 404 while they are off.
 // Elysia parses JSON only under application/json, and the login system sends application/scim+json.
 export const scimRouter = new Elysia({ name: 'scim' })
-    // The empty 404 of the off switch goes to the app's handler, which answers it as an unknown path.
-    .onError(({ error, set }) => {
-        if (!(error instanceof ApiError) || error.message === '') return;
-        set.status = error.status;
-        set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
-        const body: ScimError = { schemas: [SCIM_SCHEMAS.error], status: String(error.status), detail: error.message };
-        return JSON.stringify(body);
-    })
     .onBeforeHandle(({ headers, set }) => {
         requireBearerToken(headers['authorization'], getScimToken());
         set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
@@ -78,6 +71,19 @@ export const scimRouter = new Elysia({ name: 'scim' })
     .get('/scim/v2/Groups', (): ScimListResponse => EMPTY_LIST)
     .all('/scim/v2/Groups', groupsNotSupported)
     .all('/scim/v2/Groups/*', groupsNotSupported);
+
+// The app's error handler calls this with its words, since a plugin's own onError would cost every route registered
+// before it the app's handler. The empty 404 of the off switch stays empty, as for an unknown path.
+export function scimErrorAnswer(
+    { request, set }: { request: Request; set: Context['set'] },
+    detail: string | undefined,
+): string | undefined {
+    if (!detail || !new URL(request.url).pathname.startsWith('/scim/')) return detail;
+    set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
+    if (set.status === 401) set.headers['WWW-Authenticate'] = 'Bearer';
+    const body: ScimError = { schemas: [SCIM_SCHEMAS.error], status: String(set.status), detail };
+    return JSON.stringify(body);
+}
 
 function groupsNotSupported(): never {
     throw new ApiError(501, 'Eigen does not sync groups');

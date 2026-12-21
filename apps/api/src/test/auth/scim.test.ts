@@ -126,14 +126,20 @@ describe('SCIM', () => {
             }
         });
 
-        test('a missing or wrong key gets a 401 in SCIM shape on every route, and the scheme name may be in any case', async () => {
+        test('a missing or wrong key gets a 401 in SCIM shape naming the Bearer scheme on every route, and the scheme name may be in any case', async () => {
             for (const [method, path] of ROUTES) {
                 for (const authorization of ['', `Bearer ${TOKEN}x`, `Basic ${TOKEN}`]) {
                     const res = await scim(method, path, undefined, authorization);
-                    expect({ method, path, body: await scimJson(res, 401) }).toEqual({
+                    expect({
+                        method,
+                        path,
+                        body: await scimJson(res, 401),
+                        scheme: res.headers.get('www-authenticate'),
+                    }).toEqual({
                         method,
                         path,
                         body: { schemas: [ERROR_SCHEMA], status: '401', detail: 'Unauthorized' },
+                        scheme: 'Bearer',
                     });
                 }
             }
@@ -300,6 +306,20 @@ describe('SCIM', () => {
                 expect((await getUserById(user.id))?.deactivatedAt).toBeNull();
             }
             expect(await getOrgRole(admin.id)).toBe('admin');
+        });
+
+        test('two POSTs at once for one new address make one account, and neither answer shows a database error', async () => {
+            const email = freshAddress('twin');
+            const answers = await Promise.all([
+                scim('POST', '/Users', person(email)),
+                scim('POST', '/Users', person(email)),
+            ]);
+            expect(answers.map((res) => res.status)).toContain(201);
+            for (const res of answers) {
+                expect(res.headers.get('content-type')).toStartWith(SCIM);
+                expect(await res.text()).not.toContain('UNIQUE');
+            }
+            expect(await getUserByEmail(email)).not.toBeNull();
         });
 
         test.each([
