@@ -33,10 +33,14 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
-- **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
+- **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before. **Bottom 10** colors every number in a range that holds fewer than ten, not only the lowest
 - **Linking to cells in Sheets** — picking the range for a link only selects cells. It no longer ticks a tick box or opens a drop-down list on the way
 - **Renamed and moved cells in Sheets** — a drop-down list that takes its options from cells, and a link to a range, follow them when you rename their sheet, insert or delete rows and columns, or move them. A link to a sheet follows a rename. A link whose cells are all deleted goes away, and undo brings it back
 - **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so, and Admin's add dialog says which domain to enter. Admin's login page shows only the password form
+- **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses
+- **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space
+- **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
+- **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and a text file in Drive that can't be opened says why instead of showing a blank page
 
 ## [0.5.2] - 2026-12-18
 

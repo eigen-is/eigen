@@ -3,14 +3,13 @@ import { ErrorState } from './error-state';
 import { LoadingState } from './loading-state';
 
 type EigenDocRouteStatusProps = {
-    // From useEigenDocEditorRoute — the doc-info query has no answer yet.
     isError: boolean;
     error: Error | null;
     onRetry: () => void;
 };
 
-// What an EigenDoc editor route renders until its doc-info query answers. A failed query is not a
-// verdict on access, so this never offers to request it; retry, because the query's own attempts are spent.
+// What the route of an Eigen document or a text file renders until the query for the file's row answers. A failed query
+// is not a verdict on access, so this never offers to request it; retry, because the query's own attempts are spent.
 export function EigenDocRouteStatus({ isError, error, onRetry }: EigenDocRouteStatusProps) {
     if (!isError) return <LoadingState />;
     return (

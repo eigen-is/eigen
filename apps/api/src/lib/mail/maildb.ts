@@ -1,7 +1,6 @@
 // The mail index of a user's or a team's Home: one SQLite database with a row for each message, and full-text search
-// over it.
-// The message itself stays in the maildir. The index keeps what lists and search need, such as the sender, the
-// subject, the flags and the text. The Maildir store uses it for everything it reads and writes there.
+// over it. The message itself stays in the maildir. The index keeps what lists and search need, such as the sender,
+// the subject, the flags and the text. The Maildir store uses it for everything it reads and writes there.
 
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
