@@ -6,7 +6,7 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 ## Features
 
-- **Shared by me lists items that are only public** (S): `Drive.getSharedPathsByMe` (`apps/api/src/lib/drive/drive.ts`) lists the paths with an ACL, so an item whose only sharing is "Anyone with the link" or "Anyone signed in with the link" is missing from Drive's **Shared by me**. List a path whose `visibility` is not `private` too ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)).
+- **Shared by me lists items that are only public** (S): `Drive.getSharedPathsByMe` (`apps/api/src/lib/drive/drive.ts`) lists the paths with an ACL, so an item whose only sharing is "Anyone with the link" or "Anyone signed in with the link" is missing from Drive's **Shared by me**. List a path whose `visibility` is not `private` too, read as `toDrivePath` gives it, so an ended link doesn't list ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)).
 
 ## Speed
 
