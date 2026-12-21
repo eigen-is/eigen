@@ -84,7 +84,7 @@ Accepted: a rename that fails halfway, such as on a disk error, leaves `subscrip
 
 Accepted: a rename rewrites the rows of the folder and its subfolders in one transaction, which holds the event loop for a very large folder: about 270 ms per 5,200 rows at 100k messages ([IMAP.md](IMAP.md#the-files-are-the-truth-because-dovecot-writes-them-too)). Reopen if renames of large folders stall other requests.
 
-Accepted: a mail app that has the folder open while it is renamed or deleted sees the change on its next refresh. Reopen if a mail app loses track of mail over it.
+Accepted: a mail app that has the folder open while it is renamed or deleted sees the change on its next refresh; Dovecot lists it to an open connection after its next `NOOP` (probe 54). Reopen if a mail app loses track of mail over it.
 
 **A tab follows the folder it shows.** The mailbox route sends a tab to the Inbox when a folder list arrives without the folder on screen, so another member's rename or delete never leaves it on "Mailbox not found". It reacts only to an arriving list, never to a new URL. The rename's mutation settles as the server answers, without waiting for the refetched list, so the tab that renamed the folder moves to the new name before a list without the old one comes in.
 
