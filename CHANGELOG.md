@@ -18,7 +18,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash. **Move to folder → New folder** makes one and moves the mail into it
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access
 - **Server metrics for Prometheus** — put `EIGEN_METRICS_TOKEN` in `.env.production`, and a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`
-- **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and authentik creates accounts for new people on your SSO domain and deactivates the ones you disable or remove there. Reactivating stays in Admin
+- **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and your login system, such as authentik, creates accounts for new people on your SSO domain and deactivates the ones you disable or remove there. Reactivating stays in Admin
 
 ### Changed
 

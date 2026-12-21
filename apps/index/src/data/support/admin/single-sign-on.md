@@ -53,7 +53,7 @@ A new provider shows **Not verified** until you verify the domain.
 2. Under **Verify the domain**, copy the **Name** and the **Value**, and add a TXT record with them in the DNS settings of the provider's domain.
 3. Click **Check record**. If the record doesn't show yet, wait a little and try again.
 
-Once the check passes, the provider shows **Verified**. Admins can now [allow single sign-on](/support/admin/manage-members#allow-single-sign-on) for existing members on the domain. Whoever runs the server can also let authentik [add and remove people](/support/self-hosting/add-and-remove-people-with-scim) on it.
+Once the check passes, the provider shows **Verified**. Admins can now [allow single sign-on](/support/admin/manage-members#allow-single-sign-on) for existing members on the domain. Whoever runs the server can also let your login system [add and remove people](/support/self-hosting/add-and-remove-people-with-scim) on it.
 
 ### Guests on the domain
 
