@@ -55,15 +55,13 @@ export const scimRouter = new Elysia({ name: 'scim' })
         if (!detail) return detail;
         set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
         if (set.status === 401) set.headers['WWW-Authenticate'] = 'Bearer';
-        const body = { schemas: [SCIM_SCHEMAS.error], status: String(set.status), detail };
-        return JSON.stringify(body);
+        return JSON.stringify({ schemas: [SCIM_SCHEMAS.error], status: String(set.status), detail });
     })
     .onBeforeHandle(({ headers, set }) => {
         requireBearerToken(headers['authorization'], getScimToken());
         set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
     })
     .get('/scim/v2/ServiceProviderConfig', (): typeof SERVICE_PROVIDER_CONFIG => SERVICE_PROVIDER_CONFIG)
-    // The login system lists people only to link those it hasn't yet, and a POST links them too.
     .get('/scim/v2/Users', (): typeof EMPTY_LIST => EMPTY_LIST)
     .get('/scim/v2/Users/:id', ({ params }): Promise<ScimUser> => getScimUser(params.id))
     .post(

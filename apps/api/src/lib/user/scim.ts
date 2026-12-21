@@ -50,7 +50,7 @@ export async function createScimUser(body: ScimBody): Promise<{ created: boolean
     }
     const existing = await getUserByEmail(email);
     if (existing) {
-        if (!(await isScimMember(existing))) {
+        if ((await getOrgRole(existing.id)) !== 'member') {
             throw new ApiError(403, 'The address belongs to the owner, an admin or a guest');
         }
         if (!active && !existing.deactivatedAt) await deactivateUser(existing, 'scim');
@@ -101,10 +101,6 @@ async function scimMember(id: string): Promise<User> {
         throw new ApiError(403, "SSO does not take this member's address, such as when its domain is no longer proven");
     }
     return user;
-}
-
-async function isScimMember(user: User): Promise<boolean> {
-    return canUseSso(await getOrgRole(user.id), user.email, new Set(provenSsoDomains()));
 }
 
 // The email marked primary, else the first: RFC 7643 lets a client mark none.
