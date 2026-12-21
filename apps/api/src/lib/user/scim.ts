@@ -9,6 +9,7 @@ import { addressLocalPart, EMAIL_MAX_LENGTH, truncateText } from '@workspace/lib
 import { provenSsoDomains } from '../auth/sso';
 import { ApiError } from '../core/errors';
 import { logAdmin } from '../security-log/security-log';
+import { accountAddressRefusal } from './address-owner';
 import { deactivateUser } from './deactivate-user';
 import { canUseSso, createMember } from './member';
 import { referenceOfUser } from './references';
@@ -48,6 +49,8 @@ export async function createScimUser(body: ScimBody): Promise<{ created: boolean
         return { created: false, user: { ...body, id: existing.id, active: active && !existing.deactivatedAt } };
     }
     if (!active) throw new ApiError(400, 'An inactive person gets no account');
+    const refusal = await accountAddressRefusal(email);
+    if (refusal) throw new ApiError(403, refusal === 'team' ? 'A team uses this address' : 'This address is reserved');
     const created = await createMember({ name: nameOf(body, email), email });
     logAdmin('scim', { action: 'user.created', target: referenceOfUser(created), role: 'member', ssoOnly: true });
     return { created: true, user: { ...body, id: created.id, active: true } };

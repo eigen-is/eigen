@@ -4,12 +4,23 @@ import { ssoProvider } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
+import { addTeamAlias, setTeamAddress } from '../../lib/team/set-team-address';
 import { getOrgRole, getUserByEmail, getUserById } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { app, assertJson, createTestUser, freshUser, getTestContext, hasSession, newDomain, signsIn } from '../setup';
+import {
+    app,
+    assertJson,
+    createTeam,
+    createTestUser,
+    freshUser,
+    getTestContext,
+    hasSession,
+    newDomain,
+    signsIn,
+} from '../setup';
 import { loginsOf, registerProvider, setDeactivatedAt, setOrgRole } from '../sso-test-helpers';
 import { present } from '../wait-test-helpers';
 
@@ -43,7 +54,7 @@ function opensImap(email: string, password: string): Promise<boolean> {
 }
 
 describe('SCIM', () => {
-    restoreEnvAfterEach(['EIGEN_SCIM_TOKEN']);
+    restoreEnvAfterEach(['EIGEN_SCIM_TOKEN', 'MAIL_DOMAIN']);
     let ctx: TestContext;
     let domain: string;
 
@@ -306,6 +317,21 @@ describe('SCIM', () => {
                 expect((await getUserById(user.id))?.deactivatedAt).toBeNull();
             }
             expect(await getOrgRole(admin.id)).toBe('admin');
+        });
+
+        test('refuses with 403 a team address, a team alias and a reserved address, and makes nothing', async () => {
+            process.env['MAIL_DOMAIN'] = domain;
+            const teamId = await createTeam(ctx, getPublicConfig().orgId, `SCIM Team ${crypto.randomUUID()}`);
+            const team = freshAddress('desk');
+            await setTeamAddress(teamId, { address: team, mailbox: true, internalOnly: false });
+            const alias = present(await addTeamAlias(teamId, freshAddress('press')), 'the alias');
+            for (const email of [team, alias, `webmaster@${domain}`]) {
+                expect({ email, body: await scimJson(await scim('POST', '/Users', person(email)), 403) }).toEqual({
+                    email,
+                    body: { schemas: [ERROR_SCHEMA], status: '403', detail: expect.any(String) },
+                });
+                expect(await getUserByEmail(email)).toBeNull();
+            }
         });
 
         test('two POSTs at once for one new address make one account, and neither answer shows a database error', async () => {
