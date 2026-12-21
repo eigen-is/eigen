@@ -18,7 +18,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Every gate `bun run check` runs except the API, formula and sheet suites, beside the jobs that run them.
+  # Every gate `bun run check` runs, beside the jobs that run the suites.
   checks:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -55,10 +55,32 @@ jobs:
       - name: Primitives index
         run: bun run primitives:check
 
-      # In dependency order, one workspace after another: run all at once, they finish only 15 s sooner on four cores,
-      # and the tests that time a run against a tenth of it fail.
-      - name: Test packages
-        run: bun --filter '!@apps/api' --filter '!@workspace/formula' --filter '!@workspace/sheet' test --timeout 30000
+  # Every other suite but the API's, formula's and sheet's, the packages and the apps on runners of their own: in one
+  # job the apps waited for the packages, and took the checks job past 6 minutes. Within a job bun runs a workspace
+  # after those it depends on: the packages one after another, the apps all together.
+  suites:
+    name: ${{ matrix.group }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: packages
+            filter: "--filter '@workspace/*' --filter '!@workspace/formula' --filter '!@workspace/sheet'"
+          - group: apps
+            filter: "--filter '@apps/*' --filter '!@apps/api'"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - run: bun install --frozen-lockfile
+
+      - name: Test ${{ matrix.group }}
+        run: bun ${{ matrix.filter }} test --timeout 30000
 
   # The formula suite on its own runner: in the checks job it and the sheet suite took the job past its 10 minutes.
   formula:
@@ -203,15 +225,22 @@ jobs:
           echo "shards ran $ran of $total ${{ matrix.suite }} test files"
           [ "$ran" -eq "$total" ]
 
-  # The launcher under dash, BusyBox and the runner's sh, with a stub docker: no stack, no Bun.
+  # The launcher under dash, BusyBox and the runner's sh, with a stub docker: no stack, no Bun. One job per shell: each
+  # runs about 136 tests in 2 to 3 minutes, so the three in one job took about 8.
   launcher:
+    name: launcher ${{ matrix.shell }}
     runs-on: ubuntu-26.04
-    # Each shell runs about 136 tests: dash and BusyBox took 5 minutes on the runner, so the three take about 8.
-    timeout-minutes: 15
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [dash, busybox, host]
     steps:
       - uses: actions/checkout@v7
 
       - run: bash docker/test-launcher.sh
+        env:
+          LAUNCHER_SHELLS: ${{ matrix.shell }}
 
   # The operator commands on a built install, on Linux, where the checks Docker Desktop's file share hides run.
   cli:

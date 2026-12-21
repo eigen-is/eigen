@@ -75,7 +75,7 @@
     },
     {
       // Vite loads these with Node's native TS loader, which needs full specifiers.
-      "includes": ["**/vite.config.ts", "vite.shared.config.ts"],
+      "includes": ["**/vite.config.ts", "vite.*.ts"],
       "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
     },
     {

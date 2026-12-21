@@ -3,7 +3,7 @@
 // way to deploy Eigen inherits one policy. The index app's prerender pins the scripts it adds to a finished page.
 
 import { createHash } from 'node:crypto';
-import { THEME_COPY_KEY } from './packages/lib/src/constants/theme';
+import { THEME_COPY_KEY } from './packages/lib/src/constants/theme.ts';
 
 // Sets the theme before the first paint: the copy useTheme keeps, or without one the computer's setting.
 export const THEME_FLASH_SCRIPT = `try{var t=localStorage.getItem(${JSON.stringify(THEME_COPY_KEY)});var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme:dark)").matches);if(d)document.documentElement.classList.add("dark")}catch{}`;
