@@ -13,6 +13,7 @@ import { MAX_RULE_RANGES, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { generateNKeysBetween } from '@workspace/lib/vector';
+import { escapeXml } from '@workspace/lib/xml';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { rulesXml } from '../../../../lib/export/sheets/xlsx/rules';
 import type { SheetSpec } from '../../../fixtures/sheets-book';
@@ -189,6 +190,35 @@ describe('a conditional format', () => {
                 '<cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule>' +
                 '</conditionalFormatting>',
         );
+    });
+
+    test("a scale's limit that is a formula is written as it reads at A1, without its =", async () => {
+        const scale = (number: string, percent: string, percentile: string): FormatList[number] => ({
+            type: 'colorGradation',
+            ranges: RANGE,
+            stops: [
+                { color: '#F8696B', at: { number } },
+                { color: '#FFEB84', at: { percent } },
+                { color: '#63BE7B', at: { percentile } },
+            ],
+        });
+        const { xml, lost } = await written({
+            conditionalFormats: formatsOf([
+                scale('=[s2]!R34C2', '=IF(R1C1="a<b",10,20)', '=R2C3'),
+                scale('=[gone]!R1C1', '=5', '=R1C1'),
+                // More text than Excel holds.
+                scale(`=${Array(2700).fill('R1C1').join('+')}`, '=5', '=R1C1'),
+            ]),
+        });
+        expect(xml.match(/<cfvo [^>]*>/g)).toEqual([
+            `<cfvo type="num" val="${escapeXml("'Q1 ''plan'' data'!$B$34")}"/>`,
+            '<cfvo type="percent" val="IF($A$1=&quot;a&lt;b&quot;,10,20)"/>',
+            '<cfvo type="percentile" val="$C$2"/>',
+            '<cfvo type="num" val="#REF!"/>',
+            '<cfvo type="percent" val="5"/>',
+            '<cfvo type="percentile" val="$A$1"/>',
+        ]);
+        expect(lost).toEqual(['conditional-formats-dropped']);
     });
 
     test('a formula is written without its = and with the prefix Excel stores a newer function under', async () => {

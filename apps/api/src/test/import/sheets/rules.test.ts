@@ -369,25 +369,76 @@ describe('a conditional format', () => {
         ]);
     });
 
-    // A stop at a formula's value, or at a cell's, moves as the sheet changes, which a stop that holds a number can't.
-    test('a scale with a stop at a formula, a reference, a percent off the scale or a number past any float is counted and left out', () => {
+    // A scale from its lowest value to `cfvo`, in the 2007 schema.
+    const scaleTo = (priority: number, cfvo: string) =>
+        `<cfRule type="colorScale" priority="${priority}"><colorScale><cfvo type="min"/>${cfvo}<color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule>`;
+    const highStops = ({ conditionalFormat }: ReturnType<typeof read>) =>
+        ruleList(conditionalFormat).map((rule) => rule.type === 'colorGradation' && rule.stops[1].at);
+
+    test("a scale's stop at a cell, a name or a formula is read at A1, every reference absolute", () => {
+        const rules = read(
+            cf(
+                'C5:C9',
+                scaleTo(5, '<cfvo type="num" val="Red"/>'),
+                scaleTo(4, '<cfvo type="num" val="$B$1"/>'),
+                scaleTo(3, '<cfvo type="formula" val="MAX(A:A)"/>'),
+                scaleTo(2, '<cfvo type="percent" val="B2"/>'),
+                scaleTo(1, '<cfvo type="percentile" val="Lists!$A$1*10"/>'),
+            ),
+            { inline: (formula) => formula.replace('Red', 'Param!$B$34') },
+        );
+        expect(highStops(rules)).toEqual([
+            { number: '=[Param]!R34C2' },
+            { number: '=R1C2' },
+            { number: '=MAX(C1:C1)' },
+            { percent: '=R2C2' },
+            { percentile: '=[Lists]!R1C1*10' },
+        ]);
+    });
+
+    test("a scale's stop at a percent off the scale, a number past any float or a text that is no formula is counted and left out", () => {
         const lost: CountedWarningCode[] = [];
-        const scale = (priority: number, cfvo: string) =>
-            `<cfRule type="colorScale" priority="${priority}"><colorScale><cfvo type="min"/>${cfvo}<color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule>`;
-        const { conditionalFormat } = read(
+        const rules = read(
             cf(
                 'A1:A3',
-                scale(1, '<cfvo type="formula" val="MAX($A:$A)"/>'),
-                scale(2, '<cfvo type="num" val="$B$1"/>'),
-                scale(3, '<cfvo type="percent" val="120"/>'),
-                scale(4, '<cfvo type="percentile"/>'),
-                scale(5, '<cfvo type="num" val="1E999"/>'),
-                scale(6, '<cfvo type="max"/>'),
+                scaleTo(1, '<cfvo type="num" val="A1+"/>'),
+                scaleTo(2, '<cfvo type="autoMax"/>'),
+                scaleTo(3, '<cfvo type="percent" val="120"/>'),
+                scaleTo(4, '<cfvo type="percentile"/>'),
+                scaleTo(5, '<cfvo type="num" val="1E999"/>'),
+                scaleTo(6, '<cfvo type="max"/>'),
             ),
             { lost: (code) => lost.push(code) },
         );
-        expect(ruleList(conditionalFormat)).toHaveLength(1);
+        expect(highStops(rules)).toEqual(['max']);
         expect(lost).toEqual(Array(5).fill('conditional-formats-dropped'));
+    });
+
+    test("Excel 2010's color scale, which holds a stop on another sheet, is read by its own names", () => {
+        const lost: CountedWarningCode[] = [];
+        const { conditionalFormat, charged } = read(
+            extension(
+                '<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="colorScale" priority="1" id="{1}"><x14:colorScale><x14:cfvo type="num"><xm:f>Param!$B$34</xm:f></x14:cfvo><x14:cfvo type="percentile"><xm:f>50</xm:f></x14:cfvo><x14:cfvo type="max"/><x14:color rgb="FFF8696B"/><x14:color theme="0" tint="-0.5"/><x14:color rgb="FF63BE7B"/></x14:colorScale></x14:cfRule><xm:sqref>B2:C9</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>',
+            ),
+            { lost: (code) => lost.push(code) },
+        );
+        expect(ruleList(conditionalFormat)).toEqual([
+            {
+                type: 'colorGradation',
+                ranges: [[1, 1, 8, 2]],
+                stops: [
+                    { color: '#F8696B', at: { number: '=[Param]!R34C2' } },
+                    { color: '#808080', at: { percentile: 50 } },
+                    { color: '#63BE7B', at: 'max' },
+                ],
+            },
+        ]);
+        expect(lost).toEqual([]);
+        // Its range, then the text of its stops.
+        expect(charged).toEqual([
+            { cells: 1, text: 0 },
+            { cells: 0, text: 'Param!$B$34'.length + '50'.length },
+        ]);
     });
 
     test('a highlight that stops the rules after it keeps its stop', () => {
