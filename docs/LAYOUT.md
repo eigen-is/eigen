@@ -202,7 +202,7 @@ Every right-click and ⋮ menu composes `MenuSections` (`packages/ui/src/compone
 | Group | Rows |
 |---|---|
 | `open` | Open, Open in new tab, Quick preview, View comment, Reply, Forward |
-| `clipboard` | Cut, Copy, Paste, from `ClipboardMenuItems` |
+| `clipboard` | Cut, Copy, Paste and Sheets' values paste, from `ClipboardMenuItems` |
 | `create` | New slide, Insert, Compress, Duplicate, Edit, Rename |
 | `organize` | Move to, Copy to, Archive, labels, color, assign, resolve, hide, sort, filter, Clear contents |
 | `arrange` | An object's `OrderMenuSub`, a sheet tab's Move left and right |
@@ -245,7 +245,7 @@ The bar of every document app is a `CenteredToolbar`: menus left, the icon row a
 
 **An editor's bar menus read File, Edit, View, Insert, Format, the app's own menus, Tools and Help, as Google's do, and each app shows the ones it has.** Docs has File, Edit, Insert, Format and Tools; Sheets File, Edit, View, Insert, Format and Data; Slides and Vector File, Edit and Insert; Stickies File, Edit, Insert and Filter. A user who knows Google Docs or Sheets looks for a menu in that place, so an app that adds a menu puts it in its Google place.
 
-Every editor's Edit is `EditMenu` (`packages/ui/src/components/layout/toolbar/edit-menu.tsx`): Undo and Redo, the host's rows, then Find. A host that cuts and copies hands it `ClipboardMenuItems`, the rows its right-click menus draw, so Cut, Copy, Paste, Select all, Duplicate and Delete have one label, icon and order in Docs, Sheets, Slides and Vector. Stickies has no clipboard rows.
+Every editor's Edit is `EditMenu` (`packages/ui/src/components/layout/toolbar/edit-menu.tsx`): Undo and Redo, the host's rows, then Find. A host that cuts and copies hands it `ClipboardMenuItems`, the rows its right-click menus draw, so Cut, Copy, Paste, Select all, Duplicate and Delete have one label, icon and order in Docs, Sheets, Slides and Vector. Sheets adds **Paste values only** under Paste. Stickies has no clipboard rows.
 
 ## A row greys while it waits, and hides when it can never act
 
