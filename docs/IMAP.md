@@ -61,17 +61,19 @@ Dovecot appends lowercase letters for IMAP keywords and maps them in its `doveco
 eigen.mail/Maildir/        INBOX: cur/ new/ tmp/
   .Sent/                   cur/ new/ tmp/, plus the maildirfolder marker
   .Drafts/ .Trash/ .Junk/ .Archive/
-  .Projects/               a folder an IMAP client made
+  .Projects/               a folder the web app or an IMAP client made
   .Clients.Acme/           nesting is the `.` delimiter, not a nested directory
 ```
 
-Each time a Home with a mailbox opens, Eigen makes whichever of the standard six (`STANDARD_MAILBOXES`) has no `cur/`, since Dovecot makes a folder only once a mail app uses it, and a mail app can delete one. Any other folder comes from Dovecot, which makes one for any client that asks, and Eigen lists it under the name Dovecot gave it. Eigen has no route that creates a folder. A message sits in exactly one folder. Folder membership is the only organization mail has, and there are no labels.
+Each time a Home with a mailbox opens, Eigen makes whichever of the standard six (`STANDARD_MAILBOXES`) has no `cur/`, since Dovecot makes a folder only once a mail app uses it, and a mail app can delete one. Any other folder is made in the web app ([MAIL.md](MAIL.md#the-web-app-makes-renames-and-deletes-folders-the-way-a-mail-app-does)) or by Dovecot, which makes one for any client that asks, and Eigen lists it under the name Dovecot gave it. A message sits in exactly one folder. Folder membership is the only organization mail has, and there are no labels.
 
 Accepted: a mailbox whose first use is a mail app gets no welcome mail, since that mail goes only into a Maildir Eigen makes itself and Dovecot made this one. Reopen if new people ask where it is.
 
 ## A mailbox name is refused only for what breaks a path
 
 `maildirFolder` (`apps/api/src/lib/mail/mailutils.ts`) maps `INBOX` to the root and any other name to `.{name}`, and the seed script and the mail tests call it rather than copy the layout. It joins a `/`-delimited name with `.`, so `Clients/Acme` and `Clients.Acme` are one directory. `isValidMailboxPath` splits a name on both delimiters and refuses a segment that is empty, over 200 characters, holds a control character, or starts or ends with a space. Splitting on both leaves no way to spell `..`. It refuses nothing else, because Dovecot writes non-ASCII names in modified UTF-7 (`Ärger` is `.&AMQ-rger`), and those are ordinary folders ([MAIL.md § A mailbox name is a folder name](MAIL.md#a-mailbox-name-is-a-folder-name-not-an-id)).
+
+Dovecot 2.3.19, in our image on Debian bookworm, accepts `* % # \ " & | ? :` and spaces in a name, and refuses a leading `~` and control characters. So a name the web app makes is refused for those two as well (`mailboxNameProblem`), and a folder Eigen makes is always one a mail app sees ([MAIL.md](MAIL.md#a-folders-name-is-written-as-a-mail-app-writes-it)).
 
 `canonicalMailbox` folds every spelling of a standard name onto one and passes any other name through ([MAIL.md § The inbox is INBOX, and only URLs lowercase it](MAIL.md#the-inbox-is-inbox-and-only-urls-lowercase-it)). So a folder's own spelling is the one Eigen addresses it by. On a case-sensitive file system this has a limit: a folder whose name differs from a standard one only in case (`.archive` beside `.Archive`) is neither listed nor addressable, because every spelling of it lands on the standard one ([ROADMAP-POST-1.md](ROADMAP-POST-1.md)).
 
@@ -164,14 +166,14 @@ On macOS, Bun keeps every watched path of the process in one FSEvents stream and
 
 On macOS, `rmSync` of a watched folder usually fires no event and no `error`, so no sync runs. Its old watchers stay in `watchers`, so a listing takes the folder for watched: it attaches nothing and starts none of the syncs that drop a deleted folder's rows. FSEvents watches by path, so those watchers fire again once a folder is recreated at the path, and the identity check then re-attaches and reconciles it. Accepted: on macOS a removed watched folder keeps its rows in the index and sends no `MAIL_DELETED`. Eigen's servers run Linux, where inotify reports the removal and the sync it starts drops the rows. Reopen if Eigen is served from macOS.
 
-## Eigen never writes Dovecot's files
+## Eigen touches Dovecot's files only to change a folder
 
 | File | Owner | Eigen |
 |---|---|---|
-| `dovecot-uidlist` | Dovecot | Never touches it. Deleting it makes every IMAP client re-download the mailbox. |
-| `dovecot-keywords` | Dovecot | Never touches it. It maps the lowercase flag letters to keyword names. |
-| `dovecot.index*` | Dovecot | Ignores them. Dovecot rebuilds them if deleted. |
-| `subscriptions` | Dovecot | The one exception: Eigen adds a folder it makes, renames one it renames and removes one it deletes, in Dovecot's format (`V\t2` header, a tab between the parts of a nested name) and under Dovecot's dotlock (`subscriptions.lock`, created exclusively, renamed over the file, broken once nobody changed it for 30 seconds, as Dovecot breaks it). So a mail app that lists only subscribed folders, as Thunderbird does, shows them. `auto = subscribe` in `dovecot.conf` subscribes every mail app to the standard folders. |
+| `dovecot-uidlist` | Dovecot | Never touches it, but a folder delete removes it with the folder. Deleting it on its own makes every IMAP client re-download the mailbox. |
+| `dovecot-keywords` | Dovecot | Never touches it, but a folder delete removes it with the folder. It maps the lowercase flag letters to keyword names. |
+| `dovecot.index*` | Dovecot | Ignores them, but a folder delete removes them with the folder. Dovecot rebuilds them if deleted. |
+| `subscriptions` | Dovecot | The one Eigen writes: it adds a folder it makes, renames one it renames and removes one it deletes, subfolders included, so a mail app that lists only subscribed folders, as Thunderbird does, shows them. Dovecot's format: a `V`, a tab and `2`, then a blank line, then one name per line, in modified UTF-7 as on disk, with a tab between the parts of a nested name. Dovecot's dotlock: the new contents are written into `subscriptions.lock`, created exclusively, which is then renamed over the file. A lock nobody changed for 30 seconds is broken, as Dovecot breaks it, so a crash never blocks a change for good. `auto = subscribe` in `dovecot.conf` subscribes every mail app to the standard folders. |
 | `maildirfolder` | Eigen | An empty marker in each subfolder, which Maildir++ requires. |
 | `mail.db` | Eigen | Dovecot ignores it. |
 

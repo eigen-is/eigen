@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, folders, organize]
 related: [mail/get-started, mail/archive-delete-spam, mail/work-with-several-emails]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 Move a message into another folder to keep your Inbox tidy or to file it where you'll find it later. You can move it to any mailbox in the sidebar, including your own folders under **Folders**.
@@ -24,6 +24,8 @@ Move a message into another folder to keep your Inbox tidy or to file it where y
 3. Click the folder you want.
 
 For a message you're reading, open the **More actions** menu (the **⋮** button) and choose **Move to folder**.
+
+To move it into a folder you don't have yet, choose **New folder** at the bottom of **Move to folder**. See [Make, rename, and delete folders](/support/mail/make-rename-and-delete-folders).
 
 To move several messages at once, select them first, then drag them or right-click and choose **Move to folder**. See [Work with several emails at once](/support/mail/work-with-several-emails).
 

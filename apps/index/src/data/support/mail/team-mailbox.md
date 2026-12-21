@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, team, shared mailbox, email]
 related: [mail/get-started, connect/mail-client, admin/teams, mail/download-your-mailbox]
 order: 35
-updated: 2026-12-16
+updated: 2026-12-21
 ---
 
 A team mailbox holds the mail sent to your team, such as `support@`. Everyone in the team reads the same messages and answers from the team's address. An admin sets it up: see [Give a team a mail address](/support/admin/teams#give-a-team-a-mail-address).
@@ -33,7 +33,7 @@ When you [link a document](/support/mail/share-a-linked-document) from Drive, yo
 
 - **Read and unread.** A message you open is marked as read for everyone. If it still needs an answer, right-click it in the list and choose **Mark as unread**.
 - **Drafts.** Your colleagues see the team's drafts too. Work on a draft one at a time, because the last one to save it overwrites the other.
-- **Folders and Trash.** A message you move or delete moves for everyone.
+- **Folders and Trash.** A message you move or delete moves for everyone. A folder you make, rename, or delete changes for everyone too.
 
 New mail in a team mailbox sends no notification. Instead, a dot at the top of the sidebar shows that another of your mailboxes has unread messages in its inbox. Open the list to see which one.
 

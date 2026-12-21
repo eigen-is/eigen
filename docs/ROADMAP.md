@@ -72,9 +72,8 @@ The mail basics people expect on day one.
 - **Recent recipients in the address fields** (S–M, route, from the feedback board, not the checklist): An outside address you mailed last week must be typed again. Read recents from the Sent index; no contact is made automatically (owner).
 - **Search mail by date and attachment** (S): `after:`, `before:` and `has:attachment`, as `from:` and `to:` work today. The index already holds both.
 - **Answer an invitation and save a sender from the mail** (S): An invitation in Mail only links to Calendar. Add its answer buttons, and Add to contacts on a sender.
-- **Make, rename and delete mail folders in the web app** (S–M, route): Today only an IMAP client can.
 - **Forwarding** (M, [#76](https://github.com/eigen-is/eigen/issues/76)): A check in the API's delivery, as the away reply runs, with no Sieve. What is still open is in the issue.
-- **Filters** ([proposal](proposals/PROPOSAL_MAIL_FILTERS.md), [#77](https://github.com/eigen-is/eigen/issues/77)) (L, after making folders): A filter made from a message moves mail like it to a folder at delivery, with no Sieve. Filters by mailing list come after that and need a route.
+- **Filters** ([proposal](proposals/PROPOSAL_MAIL_FILTERS.md), [#77](https://github.com/eigen-is/eigen/issues/77)) (L): A filter made from a message moves mail like it to a folder at delivery, with no Sieve. Filters by mailing list come after that and need a route.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
 - **Aliases for a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M, route): A team's aliases are built, and a team mailbox writes from them. Next an admin gives a person aliases too, which needs a route and an invitation to an alias reaching that person's calendar.
 - **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
