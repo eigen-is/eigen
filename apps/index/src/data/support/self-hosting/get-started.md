@@ -31,7 +31,7 @@ Eigen is not 1.0 yet. Your data stays readable across releases, but the `./eigen
 - [Back up and restore the whole server](/support/self-hosting/back-up-and-restore), and run the backup every night.
 - [Move Eigen to another server](/support/self-hosting/move-to-another-server) with a backup.
 - [Commands, logs, and files](/support/self-hosting/commands-and-files) lists what `./eigen` does and where everything lives.
-- [Watch your server with Prometheus](/support/self-hosting/monitor-with-prometheus), so you hear when a backup fails or the disk fills up.
+- [Monitor your server](/support/self-hosting/monitor), so you hear when a backup fails or the disk fills up.
 - [Add and remove people from your login system](/support/self-hosting/add-and-remove-people-with-scim), so someone who leaves is locked out of Eigen too.
 - [Reset a password from the server](/support/self-hosting/reset-a-password) when nobody can sign in to Admin.
 - [Fix common server problems](/support/self-hosting/troubleshooting) when something does not start or mail does not arrive.
