@@ -1,19 +1,21 @@
 // The parts of a folder rename and delete that no route reaches: a long delete lets deliveries in between its chunks,
-// a rename that fails halfway still writes the rows of the folders it moved, and the upkeep finishes a delete a crash
-// cut off.
+// a rename that fails halfway still writes the rows of the folders it moved, the upkeep finishes a delete a crash cut
+// off, and a message whose id another folder has keeps its own row.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { LocalFilesystem } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
 import type { MailStoreEvents } from '../../lib/mail/mail-store';
+import { MailDB } from '../../lib/mail/maildb';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { getMailIDfromFileName } from '../../lib/mail/mailutils';
 import { boxDir, maildirOf, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer, freshUser } from '../setup';
+import { present } from '../wait-test-helpers';
 
 beforeAll(async () => {
     await ensureServer();
@@ -28,6 +30,26 @@ async function mailStore() {
     await store.init(NO_EVENTS);
     const trashIds = () => readdirSync(join(boxDir(user.id, MAILBOX_TRASH), 'cur')).map(getMailIDfromFileName);
     return { userId: user.id, store, trashIds };
+}
+
+// A folder a delete moved beside the Maildir and a crash left there, its rows already dropped.
+function heldFolder(userId: string): string {
+    const held = join(mailRootOf(userId), 'deleted-folders', crypto.randomUUID());
+    seedMaildirFolder(userId, 'Old');
+    mkdirSync(join(mailRootOf(userId), 'deleted-folders'), { recursive: true });
+    renameSync(boxDir(userId, 'Old'), held);
+    return held;
+}
+
+// The folders the index names, read through an index of its own, as the listing's sync reads them.
+async function indexedFolders(userId: string): Promise<string[]> {
+    const db = new MailDB(await getHome(userId));
+    await db.init();
+    try {
+        return db.indexedMailboxes();
+    } finally {
+        await db.destruct();
+    }
 }
 
 describe("A folder's delete", () => {
@@ -68,21 +90,95 @@ describe("A folder's delete", () => {
 
     test('a crash left beside the Maildir is finished by the upkeep, its mail in Trash', async () => {
         const { userId, store, trashIds } = await mailStore();
-        seedMaildirFolder(userId, 'Old');
-        seedMaildirFile(userId, 'Old', 'indexed.1', makeEml('Indexed before the crash'));
-        await store.listMessages('Old', { limit: 10 });
-        const held = join(mailRootOf(userId), 'deleted-folders', crypto.randomUUID());
-        mkdirSync(join(mailRootOf(userId), 'deleted-folders'), { recursive: true });
-        renameSync(boxDir(userId, 'Old'), held);
+        const held = heldFolder(userId);
+        writeFileSync(join(held, 'cur', 'read.1:2,S'), makeEml('Read before the crash'));
         writeFileSync(join(held, 'new', 'unread.1'), makeEml('Arrived as it went'));
         writeFileSync(join(held, 'tmp', 'staged.1'), 'half');
         writeFileSync(join(held, 'dovecot-uidlist'), '3 V1 N2\n');
 
         await store.drainHeldFolders();
 
-        expect(trashIds().toSorted()).toEqual(['indexed.1', 'unread.1']);
-        expect(store.getSummary('indexed.1')?.mailbox).toBe(MAILBOX_TRASH);
+        expect(trashIds().toSorted()).toEqual(['read.1', 'unread.1']);
         expect(existsSync(held)).toBe(false);
+    });
+
+    test('that finds Trash gone as it moves the mail keeps the mail for the next upkeep', async () => {
+        const { userId, store, trashIds } = await mailStore();
+        const held = heldFolder(userId);
+        writeFileSync(join(held, 'cur', 'kept.1:2,S'), makeEml('Kept'));
+        const trashCur = join(boxDir(userId, MAILBOX_TRASH), 'cur');
+        const realRename = fsPromises.rename;
+        const rename = spyOn(fsPromises, 'rename').mockImplementation(async (from, to) => {
+            if (String(to).startsWith(trashCur)) rmSync(boxDir(userId, MAILBOX_TRASH), { recursive: true });
+            return realRename(from, to);
+        });
+        try {
+            expect((await rejectionOf(store.drainHeldFolders())).message).toContain('still holds mail');
+        } finally {
+            rename.mockRestore();
+        }
+        expect(readdirSync(join(held, 'cur'))).toEqual(['kept.1:2,S']);
+
+        await store.drainHeldFolders();
+
+        expect(trashIds()).toEqual(['kept.1']);
+        expect(existsSync(held)).toBe(false);
+    });
+
+    test('of a file whose id another folder has keeps that message where it is', async () => {
+        const { userId, store, trashIds } = await mailStore();
+        seedMaildirFile(userId, MAILBOX_INBOX, 'twin.1', makeEml('In the Inbox'));
+        await store.listMessages(MAILBOX_INBOX, { limit: 10 });
+        writeFileSync(join(heldFolder(userId), 'cur', 'twin.1:2,S'), makeEml('In the deleted folder'));
+
+        await store.drainHeldFolders();
+
+        expect(store.getSummary('twin.1')?.mailbox).toBe(MAILBOX_INBOX);
+        expect(trashIds()).toHaveLength(1);
+        expect(trashIds()).not.toContain('twin.1');
+    });
+
+    test('of a file whose id Trash has under another name keeps both, each indexed', async () => {
+        const { userId, store } = await mailStore();
+        seedMaildirFolder(userId, 'Projects');
+        seedMaildirFile(userId, 'Projects', 'twin.1', makeEml('In the folder'), { flags: '' });
+        await store.listMessages('Projects', { limit: 10 });
+        seedMaildirFile(userId, MAILBOX_TRASH, 'twin.1', makeEml('Already in Trash'));
+
+        await store.deleteMailbox('Projects');
+
+        const inTrash = await store.listMessages(MAILBOX_TRASH, { limit: 10 });
+        expect(inTrash.map(({ subject }) => subject).toSorted()).toEqual(['Already in Trash', 'In the folder']);
+    });
+
+    test('drops the row of a message whose file went missing, and its bytes from the size', async () => {
+        const { userId, store } = await mailStore();
+        seedMaildirFolder(userId, 'Old');
+        const file = seedMaildirFile(userId, 'Old', 'lost.1', makeEml('Lost'));
+        await store.listMessages('Old', { limit: 10 });
+        const before = await store.size();
+        const { size } = present(store.getSummary('lost.1'), 'the indexed row');
+        unlinkSync(file);
+
+        await store.deleteMailbox('Old');
+
+        expect(store.getSummary('lost.1')).toBeUndefined();
+        expect(await indexedFolders(userId)).not.toContain('Old');
+        expect(await store.size()).toBe(before - size);
+    });
+
+    test('moves the rows and their bytes to Trash, so the size stays the same', async () => {
+        const { userId, store } = await mailStore();
+        seedMaildirFolder(userId, 'Old');
+        for (const id of ['a.1', 'b.1']) seedMaildirFile(userId, 'Old', id, makeEml(`Message ${id}`));
+        await store.listMessages('Old', { limit: 10 });
+        const before = await store.size();
+
+        await store.deleteMailbox('Old');
+
+        expect(before).toBeGreaterThan(0);
+        expect(await store.size()).toBe(before);
+        expect(store.getSummary('a.1')?.mailbox).toBe(MAILBOX_TRASH);
     });
 });
 

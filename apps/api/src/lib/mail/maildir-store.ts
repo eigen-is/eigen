@@ -367,12 +367,15 @@ export class MaildirStore {
         const folders = await this.folderPaths();
         if (!folders.includes(mailbox)) throw new ApiError(404, `Mailbox '${mailbox}' not found`);
         for (const folder of folders.filter((each) => isInFolder(each, mailbox))) {
-            await this.drain(this.folderDir(folder));
+            await this.drain(this.folderDir(folder), folder);
         }
         const held = await this.storeLock.run(async () => {
             this.home.refuseIfClosing();
             // Read again, as a mail app may have added a subfolder, or another delete taken one.
             const gone = (await this.folderPaths()).filter((folder) => isInFolder(folder, mailbox));
+            // Before the folders move, so no row names a held file: a row whose file the drain never found, or of one
+            // that arrived since, which Trash's sync indexes again.
+            for (const folder of gone) this.dropRows(this.db.listReconcileRows(folder));
             await this.storage.mkdir(DELETED_FOLDERS_DIR);
             const dirs: string[] = [];
             for (const folder of gone) {
@@ -381,8 +384,6 @@ export class MaildirStore {
             }
             await this.storage.syncDir(DELETED_FOLDERS_DIR);
             await this.storage.syncDir(this.basePath);
-            // A row whose file the drain never found, so no later sync of a folder on disk would drop it.
-            for (const folder of gone) this.dropRows(this.db.listReconcileRows(folder));
             return dirs;
         });
         await this.keepSubscribed(unsubscribeMailbox(this.storage, this.basePath, mailbox));
@@ -396,53 +397,59 @@ export class MaildirStore {
         }
     }
 
-    // Its `tmp/` and Dovecot's own files go with it.
+    // Its `tmp/` and Dovecot's own files go with it, but only once no message is left, such as one whose move found
+    // Trash gone: the next upkeep drains it again.
     private async removeHeld(dir: string): Promise<void> {
         await this.drain(dir);
+        if ((await this.messageFiles(dir)).length > 0)
+            throw new Error(`maildir: ${dir} still holds mail after its drain`);
         await fsp.rm(this.storage.absolutePath(dir), { recursive: true, force: true });
     }
 
     // Moves a folder's message files into Trash's cur/, a chunk per lock hold so deliveries go in between, and re-homes
-    // the rows found by id. By file, since a message that doesn't parse has no row. A name Trash has already gets a
-    // fresh id, its file indexed by Trash's next sync, since a rename would replace the file there.
-    private async drain(dir: string): Promise<void> {
+    // the rows of `source`, the folder being drained, none for a held directory. By file, since a message that doesn't
+    // parse has no row. A file whose id Trash or another folder has gets a fresh one, its file indexed by Trash's next
+    // sync, so it never replaces a file in Trash nor takes another message's row.
+    private async drain(dir: string, source?: string): Promise<void> {
         const trash = this.curOf(MAILBOX_TRASH);
         for await (const chunk of inChunks(await this.messageFiles(dir), INDEX_CHUNK)) {
             await this.storeLock.run(async () => {
                 this.home.refuseIfClosing();
                 // A mail app may have deleted Trash.
                 if (!(await this.storage.dirExists(trash))) await this.createMailboxDir(MAILBOX_TRASH);
-                const moved: { id: string; filename: string; collided: boolean }[] = [];
+                const inTrash = new Set((await this.namesById(MAILBOX_TRASH)).keys());
+                const rows = new Map(
+                    this.db
+                        .getFileRows(chunk.map((file) => getMailIDfromFileName(path.basename(file))))
+                        .map((row) => [row.id, row]),
+                );
+                const moved: { filename: string; row?: EmailFileRow; collided: boolean }[] = [];
                 for (const file of chunk) {
                     const name = path.basename(file);
                     const id = getMailIDfromFileName(name);
-                    let filename = name.includes(':') ? name : `${name}:2,`;
-                    const collided = await this.storage.exists(path.join(trash, filename));
-                    if (collided) filename = createUniqueMessageId() + filename.slice(id.length);
+                    const found = rows.get(id);
+                    const row = found?.mailbox === source ? found : undefined;
+                    const collided = inTrash.has(id) || found !== row;
+                    const suffix = name.slice(id.length);
+                    const filename =
+                        (collided ? createUniqueMessageId() : id) + (name.includes(':') ? suffix : `${suffix}:2,`);
+                    // Not moved, such as when Trash went missing meanwhile: the caller finds the file still there.
                     if ((await unlessGone(this.storage.rename(file, path.join(trash, filename)))) === null) continue;
-                    moved.push({ id, filename, collided });
+                    inTrash.add(getMailIDfromFileName(filename));
+                    moved.push({ filename, row, collided });
                 }
                 await this.storage.syncDir(trash);
                 for (const subdir of new Set(chunk.map((file) => path.dirname(file)))) {
                     await this.storage.syncDir(subdir);
                 }
-                const rows = new Map(this.db.getFileRows(moved.map(({ id }) => id)).map((row) => [row.id, row]));
-                const rehomed = moved.filter(({ id, collided }) => !collided && rows.has(id));
                 this.db.updateFiles(
-                    rehomed.map(({ id, filename }) => ({
-                        id,
-                        mailbox: MAILBOX_TRASH,
-                        filename,
-                        ...emailFlagsOf(filename),
-                    })),
+                    moved.flatMap(({ filename, row, collided }) =>
+                        row && !collided
+                            ? [{ id: row.id, mailbox: MAILBOX_TRASH, filename, ...emailFlagsOf(filename) }]
+                            : [],
+                    ),
                 );
-                // The row of a collided file's old id may be the one of the file Trash had already.
-                this.dropRows(
-                    moved.flatMap(({ id, collided }) => {
-                        const row = rows.get(id);
-                        return collided && row && row.mailbox !== MAILBOX_TRASH ? [row] : [];
-                    }),
-                );
+                this.dropRows(moved.flatMap(({ row, collided }) => (row && collided ? [row] : [])));
             });
         }
     }

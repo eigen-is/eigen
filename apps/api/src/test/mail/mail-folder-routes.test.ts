@@ -228,6 +228,7 @@ describe('Deleting a folder', () => {
         const user = await mailUser();
         seedMaildirFolder(user.id, 'Projects');
         const file = seedMaildirFile(user.id, 'Projects', 'twin.1', makeEml('In the folder'));
+        await (await getHome(user.id)).mail.mailboxGet('Projects');
         writeFileSync(join(trashCur(user), basename(file)), makeEml('Already in Trash'));
 
         expect((await remove(user, 'Projects')).status).toBe(200);
@@ -236,6 +237,7 @@ describe('Deleting a folder', () => {
             (name) => readFileSync(join(trashCur(user), name), 'utf-8').match(/^Subject: (.*)$/m)?.[1],
         );
         expect(subjects.toSorted()).toEqual(['Already in Trash', 'In the folder']);
+        expect(await mailboxOf(user, 'twin.1')).not.toBe('Projects');
     });
 
     test('makes Trash again when a mail app removed it', async () => {

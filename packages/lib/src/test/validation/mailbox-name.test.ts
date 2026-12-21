@@ -11,6 +11,8 @@ test.each<[string, string | false]>([
     ['a.b', "A folder name can't contain . or /"],
     ['a/b', "A folder name can't contain . or /"],
     ['~a', "A folder name can't start with ~"],
+    ['a\tb', "A folder name can't contain control characters"],
+    ['a\u007fb', "A folder name can't contain control characters"],
     ['inbox', 'This name is taken by a standard folder'],
     ['Trash', 'This name is taken by a standard folder'],
 ])('%p', (name, problem) => {

@@ -4,10 +4,13 @@
 import { isStandardMailbox } from '../constants/mailboxes';
 import { FIELD_MESSAGES } from './field-messages';
 
-// For a name already trimmed and folded to NFC. Dovecot refuses a leading `~` from a mail app too.
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+// For a name already trimmed and folded to NFC. Dovecot refuses a control character and a leading `~` too.
 export function mailboxNameProblem(name: string): string | false {
     if (name === '') return FIELD_MESSAGES.nameMissing;
     if (name.includes('.') || name.includes('/')) return "A folder name can't contain . or /";
+    if (CONTROL_CHARACTER.test(name)) return "A folder name can't contain control characters";
     if (name.startsWith('~')) return "A folder name can't start with ~";
     if (isStandardMailbox(name)) return 'This name is taken by a standard folder';
     return false;
