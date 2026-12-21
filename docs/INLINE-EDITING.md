@@ -8,7 +8,7 @@ A plain file is not an Eigen document. It has no Yjs document behind it ([COLLAB
 
 Drive opens a file at the inline-edit route when `isInlineEditable(mimeType, name)` accepts it (`getDriveItemUrl`). The page starts in view mode, which renders the server's text preview, the same body the Drive preview shows. The preview stops at 1 MiB ([PREVIEWS.md](PREVIEWS.md)) and the editor at 5 MiB, so a file between the two shows "This file is too large to preview." in view mode and still opens in Edit. The Edit button shows only when `useCheckPermissions` reports write access and `GET /editor/.../content` has answered. Edit mode mounts the editor on that content. The page is `TextFilePage` (`text-file-page.tsx`), and it loads the edit page, `CodeEditor` (`code-editor.tsx`), lazily on the first Edit.
 
-Until the file's own row has loaded, the route shows the status screen the Eigen documents use (`EigenDocRouteStatus`): the loader, or why the load failed with **Try again**. A 403 offers to request access instead. A file already open stays when a later read fails, since its editor may hold unsaved text.
+Until the file's own row has loaded, the route shows the status screen the Eigen documents use (`EigenDocRouteStatus`): the loader, or why the load failed with **Try again**. A 403 offers to request access instead. A file that is gone reads as not found, because the path route answers a missing path with null, not with a 404. A file already open stays when a later read fails, since its editor may hold unsaved text.
 
 ## The crumbs read the file's own chain
 

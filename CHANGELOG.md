@@ -40,7 +40,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses
 - **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space
 - **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
-- **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and a text file in Drive that can't be opened says why instead of showing a blank page
+- **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and opening a text file that is gone from Drive says it could not be found instead of showing a blank page
 
 ## [0.5.2] - 2026-12-18
 
