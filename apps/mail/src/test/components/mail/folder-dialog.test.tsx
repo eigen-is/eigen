@@ -35,11 +35,13 @@ mock.module('@workspace/lib/mail', () => ({
     useCreateMailbox: () => useFakeMutation(create),
     useRenameMailbox: () => useFakeMutation(rename),
     useDeleteMailbox: () => ({ mutate: remove }),
+    useMailAccount: () => ({ ownerId: 'u1', name: 'Jan', address: 'jan@example.com', aliases: [] }),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/mail', () => realMail);
 });
 
+const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { FolderDialog } = await import('../../../components/mail/folder-dialog');
 
 const onCreated = mock((_: MaildirMailbox) => {});
@@ -64,8 +66,14 @@ function Harness({ edited }: { edited: MaildirMailbox | null }) {
     });
 }
 
+// In a router, which the dialog asks for the folder on screen.
 async function open(edited: MaildirMailbox | null) {
-    ({ unmount } = await renderInDocument(createElement(Harness, { edited })));
+    const router = createRouter({
+        routeTree: createRootRoute({ component: () => createElement(Harness, { edited }) }),
+        history: createMemoryHistory(),
+    });
+    await router.load();
+    ({ unmount } = await renderInDocument(createElement(RouterProvider, { router })));
 }
 
 const dialogTitled = (title: string) =>

@@ -1,6 +1,6 @@
 // The mailbox list beside the mail app's message list: the standard six and any folder a person or a mail client made,
 // each with its counts, and what the account switcher shows of other accounts' inboxes. Every mail change refetches a
-// list through the same debounce as the message lists. Also making, renaming and deleting a folder, each of which
+// list through the same debounce as the message lists. Also making, renaming and deleting a folder; a make or a delete
 // settles once the refetched list holds the change.
 
 import type { MutationState } from '@tanstack/react-query';
@@ -66,7 +66,8 @@ export function useCreateMailbox() {
     });
 }
 
-// `mailbox` is the folder's dot path, which the route reads as it stands.
+// `mailbox` is the folder's dot path, which the route reads as it stands. It settles as the server answers, without
+// waiting for the list, so a tab on the folder follows it before a list without the old name arrives.
 export function useRenameMailbox() {
     const queryClient = useQueryClient();
     const { ownerId } = useMailAccount();
@@ -76,7 +77,9 @@ export function useRenameMailbox() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => invalidateMailboxesChanged(queryClient, ownerId),
+        onSuccess: () => {
+            void invalidateMailboxesChanged(queryClient, ownerId);
+        },
         onError: onNameError,
     });
 }

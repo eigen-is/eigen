@@ -57,6 +57,7 @@ afterAll(() => {
 });
 
 const { act } = await import('react');
+const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { EmailSidebar } = await import('../../../components/mail/email-sidebar');
 
 let unmount = async () => {};
@@ -74,7 +75,13 @@ const MAILBOXES: MaildirMailbox[] = [
 async function labels(list: MaildirMailbox[] | undefined): Promise<(string | null)[]> {
     mailboxes = list;
     let container: HTMLElement;
-    ({ container, unmount } = await renderInDocument(createElement(EmailSidebar, { condensed: false })));
+    // In a router, which the folder dialog asks for the folder on screen.
+    const router = createRouter({
+        routeTree: createRootRoute({ component: () => createElement(EmailSidebar, { condensed: false }) }),
+        history: createMemoryHistory(),
+    });
+    await router.load();
+    ({ container, unmount } = await renderInDocument(createElement(RouterProvider, { router })));
     return [...container.querySelectorAll('a')].map((a) => a.textContent);
 }
 

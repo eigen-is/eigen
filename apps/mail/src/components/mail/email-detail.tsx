@@ -30,6 +30,7 @@ type EmailDetailToolbarProps = {
     onNotSpam: (emailId: string) => void;
     onDelete: (emailId: string) => void;
     onMoveToFolder: (emailId: string, folderId: string) => void;
+    onNewFolder: (emailIds: string[]) => void;
     mailboxes: MaildirMailbox[];
 };
 
@@ -45,6 +46,7 @@ export function EmailDetailToolbar({
     onNotSpam,
     onDelete,
     onMoveToFolder,
+    onNewFolder,
     mailboxes,
 }: EmailDetailToolbarProps) {
     return (
@@ -98,6 +100,7 @@ export function EmailDetailToolbar({
                             onMoveToFolder={(ids, folderId) => {
                                 for (const id of ids) onMoveToFolder(id, folderId);
                             }}
+                            onNewFolder={onNewFolder}
                             onPrint={() => printDocument()}
                         />
                     </DropdownMenuContent>

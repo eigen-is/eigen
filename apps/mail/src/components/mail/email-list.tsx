@@ -88,6 +88,7 @@ type EmailListProps = {
     onNotSpam?: (emailIds: string[]) => void;
     onDelete?: (emailIds: string[]) => void;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
+    onNewFolder?: (emailIds: string[]) => void;
     mailboxes?: MaildirMailbox[];
     // A line above the rows about the open mailbox, such as Spam's expiry or the away reply.
     notice?: ReactNode;
@@ -116,6 +117,7 @@ export function EmailList({
     onNotSpam,
     onDelete,
     onMoveToFolder,
+    onNewFolder,
     mailboxes = [],
     notice,
 }: EmailListProps) {
@@ -323,6 +325,7 @@ export function EmailList({
                     onNotSpam={onNotSpam}
                     onDelete={onDelete}
                     onMoveToFolder={onMoveToFolder}
+                    onNewFolder={onNewFolder}
                     onClose={contextMenu.close}
                 />
             </ContextMenuAnchor>

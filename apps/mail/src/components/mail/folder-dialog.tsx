@@ -1,9 +1,23 @@
 // The dialog that makes a mail folder or edits one: its own name, and deleting it after a confirmation that says its
 // mail goes to Trash. The sidebar opens it from the Folders section, and Move to folder opens it to make the folder
-// the selection moves into. A name the server refuses, such as one that exists, shows under the field.
+// the selection moves into. A name the server refuses, such as one that exists, shows under the field. A tab on the
+// renamed folder, or on one inside it, follows it to its new name.
 
-import { MAILBOX_NAME_MAX_LENGTH, mailboxDisplayName, mailboxHasChildren } from '@workspace/lib/constants/mailboxes';
-import { isMailboxNameRefusal, useCreateMailbox, useDeleteMailbox, useRenameMailbox } from '@workspace/lib/mail';
+import { useNavigate, useParams } from '@tanstack/react-router';
+import {
+    canonicalMailbox,
+    MAILBOX_NAME_MAX_LENGTH,
+    mailboxDisplayName,
+    mailboxHasChildren,
+    mailboxRouteSegment,
+} from '@workspace/lib/constants/mailboxes';
+import {
+    isMailboxNameRefusal,
+    useCreateMailbox,
+    useDeleteMailbox,
+    useMailAccount,
+    useRenameMailbox,
+} from '@workspace/lib/mail';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { mailboxNameProblem } from '@workspace/lib/validation';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -75,6 +89,9 @@ function FolderForm({
     const [name, setName] = useState(initial);
     const create = useCreateMailbox();
     const rename = useRenameMailbox();
+    const { ownerId } = useMailAccount();
+    const { mailbox: shown } = useParams({ strict: false });
+    const navigate = useNavigate();
     const save = folder ? rename : create;
     const typed = name.trim().normalize('NFC');
     const problem = mailboxNameProblem(typed);
@@ -86,8 +103,19 @@ function FolderForm({
             onSubmit={async () => {
                 if (problem) return false;
                 try {
-                    if (folder) await rename.mutateAsync({ mailbox: folder.path, name: typed });
-                    else onCreated?.(await create.mutateAsync({ name: typed }));
+                    if (folder) {
+                        const renamed = await rename.mutateAsync({ mailbox: folder.path, name: typed });
+                        const on = shown === undefined ? '' : canonicalMailbox(shown);
+                        if (on === folder.path || on.startsWith(`${folder.path}.`)) {
+                            const mailbox = mailboxRouteSegment(renamed.path + on.slice(folder.path.length));
+                            await navigate({
+                                to: '/$ownerId/$mailbox',
+                                params: { ownerId, mailbox },
+                                search: true,
+                                replace: true,
+                            });
+                        }
+                    } else onCreated?.(await create.mutateAsync({ name: typed }));
                 } catch (error) {
                     // The hook left a refused name to the field, which shows the mutation's error.
                     if (isMailboxNameRefusal(error)) return false;
