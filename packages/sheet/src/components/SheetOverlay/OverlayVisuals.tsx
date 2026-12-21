@@ -10,7 +10,7 @@ import { PresenceLabel } from '@workspace/ui/components/collab';
 import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import { useContext } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { OverlayRegionSpec } from '../../state';
 import {
     cellGlyphAtPointer,
@@ -42,7 +42,20 @@ const COPY_EDGES = (
 const MAX_OUTLINED_RANGES = 100;
 
 export function OverlayVisuals({ containerRef, pane }: Props) {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const selections = useWorkbook((c) => c.selections);
+    const visibledatarow = useWorkbook((c) => c.visibledatarow);
+    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
+    const ruleOutline = useWorkbook((c) => c.ruleOutline);
+    const formulaRangeSelect = useWorkbook((c) => c.formulaRangeSelect);
+    const formulaRangeHighlight = useWorkbook((c) => c.formulaRangeHighlight);
+    const formulaRangeSelections = useWorkbook((c) => c.formulaRangeSelections);
+    const presences = useWorkbook((c) => c.presences);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
+    const pickingRange = useWorkbook((c) => c.pickingRange);
+    const grid = { book, currentSheetId, visibledatarow, visibledatacolumn };
 
     // A list chevron or a tick box under the pointer outranks the move band and the fill handle: the press bubbles to
     // the cell area, which opens the list or toggles the box. Decided outside the recipe, as stopPropagation can't
@@ -50,7 +63,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
     const onHandleMouseDown = (e: React.MouseEvent<HTMLDivElement>, handle: 'move' | 'fill') => {
         const { nativeEvent } = e;
         const cellArea = refs.cellArea.current;
-        if (!cellArea || cellGlyphAtPointer(context, nativeEvent, cellArea) != null) return;
+        if (!cellArea || cellGlyphAtPointer(getContext(), nativeEvent, cellArea) != null) return;
         e.stopPropagation();
         setContext((draftCtx) => {
             const container = containerRef.current;
@@ -62,24 +75,20 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             }
         });
     };
-    const focus = context.selections?.at(-1);
-    const freeze = freezeOf(context);
-    const { ruleOutline } = context;
-    const outlined = ruleOutline?.sheetId === context.currentSheetId ? ruleOutline.ranges : [];
+    const focus = selections?.at(-1);
+    const freeze = freezeOf(grid);
+    const outlined = ruleOutline?.sheetId === currentSheetId ? ruleOutline.ranges : [];
     // A whole column runs past the lines laid out, where no box can be placed.
-    const laidOut: Rect = [0, 0, context.visibledatarow.length - 1, context.visibledatacolumn.length - 1];
+    const laidOut: Rect = [0, 0, visibledatarow.length - 1, visibledatacolumn.length - 1];
 
     return (
         <>
-            {context.formulaRangeSelect && (
-                <div
-                    className="sheet-selection-copy sheet-formula-functionrange-select"
-                    style={context.formulaRangeSelect}
-                >
+            {formulaRangeSelect && (
+                <div className="sheet-selection-copy sheet-formula-functionrange-select" style={formulaRangeSelect}>
                     {COPY_EDGES}
                 </div>
             )}
-            {context.formulaRangeHighlight.map(({ backgroundColor, ...box }) => (
+            {formulaRangeHighlight.map(({ backgroundColor, ...box }) => (
                 <div
                     key={box.rangeIndex}
                     className="sheet-selection-highlight sheet-formula-functionrange-highlight"
@@ -118,10 +127,10 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                         : {}
                 }
             />
-            {context.formulaRangeSelections.length > 0 && (
+            {formulaRangeSelections.length > 0 && (
                 <div>
-                    {context.formulaRangeSelections.map(({ row, column }) => {
-                        const box = rangeBox(context, row[0], row[1], column[0], column[1]);
+                    {formulaRangeSelections.map(({ row, column }) => {
+                        const box = rangeBox(grid, row[0], row[1], column[0], column[1]);
                         if (!box) return null;
                         return (
                             <div
@@ -137,7 +146,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             )}
             {outlined.slice(0, MAX_OUTLINED_RANGES).map((range, at) => {
                 const shown = intersect(range, laidOut);
-                const box = shown && rangeBox(context, shown[0], shown[2], shown[1], shown[3]);
+                const box = shown && rangeBox(grid, shown[0], shown[2], shown[1], shown[3]);
                 if (!box) return null;
                 return (
                     // biome-ignore lint/suspicious/noArrayIndexKey: a rule may name one range twice
@@ -148,9 +157,9 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             })}
             <div className="sheet-cell-selected-extend" />
             <div className="sheet-cell-selected-move" onMouseDown={(e) => e.preventDefault()} />
-            {context.selections && context.selections.length > 0 && (
+            {selections && selections.length > 0 && (
                 <div>
-                    {context.selections.map((selection) => (
+                    {selections.map((selection) => (
                         <div
                             key={`${selection.row[0]}-${selection.row[1]}-${selection.column[0]}-${selection.column[1]}`}
                             className="sheet-cell-selected"
@@ -166,7 +175,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                             <div className="sheet-cs-inner-border" />
                             {/* A read-only grid and a range pick have neither handle, so a press on the selection's
                                 edge selects a cell. */}
-                            {context.allowEdit && !context.pickingRange && (
+                            {allowEdit && !pickingRange && (
                                 <>
                                     {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill
                                         wins. */}
@@ -187,9 +196,9 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                     ))}
                 </div>
             )}
-            {context.presences?.map(({ clientId, sheetId, selection, color, username }) => {
-                if (sheetId !== context.currentSheetId) return null;
-                const peer = cellSelection(context, selection.r, selection.c);
+            {presences?.map(({ clientId, sheetId, selection, color, username }) => {
+                if (sheetId !== currentSheetId) return null;
+                const peer = cellSelection(grid, selection.r, selection.c);
                 const { left_move, top_move, width_move, height_move } = peer;
                 // A peer can publish a cursor before this client's view is laid out, or past its last line.
                 if (![left_move, top_move, width_move, height_move].every(Number.isFinite)) return null;

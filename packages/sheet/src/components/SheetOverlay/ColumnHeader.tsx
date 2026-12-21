@@ -8,7 +8,7 @@ import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
     colLocation,
@@ -29,7 +29,17 @@ import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { OverlayRegion } from './OverlayRegion';
 
 export const ColumnHeader: React.FC = () => {
-    const { context, getContext, setContext, refs } = useContext(WorkbookContext);
+    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const selections = useWorkbook((c) => c.selections);
+    const visibledatarow = useWorkbook((c) => c.visibledatarow);
+    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
+    const cellmainWidth = useWorkbook((c) => c.cellmainWidth);
+    const scrollLeft = useWorkbook((c) => c.scrollLeft);
+    const colsResizing = useWorkbook((c) => c.colsResizing);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
+    const pickingRange = useWorkbook((c) => c.pickingRange);
     const { onContextMenu, openAtPoint, anchor: columnMenuAnchor } = useSheetContextMenu('column');
     // A long press opens the column menu on touch, as it does on the cell area. A touch browser sends no contextmenu,
     // so without it a header has no menu there.
@@ -40,20 +50,18 @@ export const ColumnHeader: React.FC = () => {
         col_pre: -1,
         col_index: -1,
     });
-    const freezeHandleLeft = getFrozenHandleLeft(context);
+    const freezeHandleLeft = getFrozenHandleLeft({ book, currentSheetId, visibledatacolumn, scrollLeft });
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            if (context.colsResizing) return;
+            const ctx = getContext();
+            if (ctx.colsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
-            const [col_pre, col, col_index] = colLocation(
-                sheetPoint(context, e, cellArea).x,
-                context.visibledatacolumn,
-            );
+            const [col_pre, col, col_index] = colLocation(sheetPoint(ctx, e, cellArea).x, ctx.visibledatacolumn);
             if (col_index === hoverLocation.col_index) return;
             setHoverLocation({ col_pre, col, col_index });
         },
-        [context, hoverLocation.col_index, refs.cellArea],
+        [getContext, hoverLocation.col_index, refs.cellArea],
     );
 
     const onMouseDown = useCallback(
@@ -80,9 +88,9 @@ export const ColumnHeader: React.FC = () => {
     );
 
     const onMouseLeave = useCallback(() => {
-        if (context.colsResizing) return;
+        if (getContext().colsResizing) return;
         setHoverLocation({ col: -1, col_pre: -1, col_index: -1 });
-    }, [context.colsResizing]);
+    }, [getContext]);
 
     const onColSizeHandleMouseDown = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
@@ -122,21 +130,21 @@ export const ColumnHeader: React.FC = () => {
 
     const selectedLocation = useMemo(() => {
         let columnTitleMap: Record<number, number> = {};
-        for (const selection of context.selections ?? []) {
+        for (const selection of selections ?? []) {
             columnTitleMap = selectTitlesMap(columnTitleMap, selection.column[0], selection.column[1]);
         }
         const selects: { col: number; col_pre: number; c1: number; c2: number }[] = [];
         for (const columns of selectTitlesRange(columnTitleMap)) {
             const c1 = columns[0];
             const c2 = columns[columns.length - 1];
-            const col = colLocationByIndex(c2, context.visibledatacolumn)[1];
-            const col_pre = colLocationByIndex(c1, context.visibledatacolumn)[0];
+            const col = colLocationByIndex(c2, visibledatacolumn)[1];
+            const col_pre = colLocationByIndex(c1, visibledatacolumn)[0];
             if (typeof col === 'number' && typeof col_pre === 'number') {
                 selects.push({ col, col_pre, c1, c2 });
             }
         }
         return selects;
-    }, [context.selections, context.visibledatacolumn]);
+    }, [selections, visibledatacolumn]);
 
     // The header follows the one scroll offset on the bus by translating its content. The scroll handler calls it
     // synchronously, so the header moves in step with the canvas labels, and the first call sets the offset on mount.
@@ -156,13 +164,13 @@ export const ColumnHeader: React.FC = () => {
     // The header splits into the body's panes on its own axis: a frozen band that stays put and a main band that
     // scrolls. Each band's clip cuts the highlights at the freeze boundary.
     const headerHeight = SHEET_COLUMN_HEADER_HEIGHT - 1.5;
-    const freeze = freezeOf(context);
+    const freeze = freezeOf({ book, currentSheetId, visibledatarow, visibledatacolumn });
     const colFreeze: Freeze | undefined = freeze?.columns ? { columns: freeze.columns } : undefined;
-    const regions = computeColumnHeaderRegions(colFreeze, context.cellmainWidth, headerHeight);
+    const regions = computeColumnHeaderRegions(colFreeze, cellmainWidth, headerHeight);
     const hoverRegion = overlayRegionForCell(regions, colFreeze, 0, hoverLocation.col_index);
 
     // A read-only grid changes no lines, and while a field picks a range a press on a header only selects.
-    const changesLines = context.allowEdit && !context.pickingRange;
+    const changesLines = allowEdit && !pickingRange;
 
     return (
         <>
@@ -206,11 +214,11 @@ export const ColumnHeader: React.FC = () => {
                             style={{
                                 left: hoverLocation.col - 5,
                                 height: headerHeight,
-                                opacity: context.colsResizing ? 1 : 0,
+                                opacity: colsResizing ? 1 : 0,
                             }}
                         />
                     )}
-                    {!context.colsResizing && hoverLocation.col_index >= 0 ? (
+                    {!colsResizing && hoverLocation.col_index >= 0 ? (
                         <div
                             className="sheet-col-header-hover"
                             style={{

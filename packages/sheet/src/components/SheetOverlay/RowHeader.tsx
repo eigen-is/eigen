@@ -7,7 +7,7 @@ import { SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
     computeRowHeaderRegions,
@@ -27,7 +27,17 @@ import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { OverlayRegion } from './OverlayRegion';
 
 export const RowHeader: React.FC = () => {
-    const { context, getContext, setContext, refs } = useContext(WorkbookContext);
+    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const selections = useWorkbook((c) => c.selections);
+    const visibledatarow = useWorkbook((c) => c.visibledatarow);
+    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
+    const cellmainHeight = useWorkbook((c) => c.cellmainHeight);
+    const scrollTop = useWorkbook((c) => c.scrollTop);
+    const rowsResizing = useWorkbook((c) => c.rowsResizing);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
+    const pickingRange = useWorkbook((c) => c.pickingRange);
     const { onContextMenu, openAtPoint, anchor: rowMenuAnchor } = useSheetContextMenu('row');
     // A long press opens the row menu on touch, as it does on the cell area. A touch browser sends no contextmenu,
     // so without it a header has no menu there.
@@ -38,19 +48,20 @@ export const RowHeader: React.FC = () => {
         row_pre: -1,
         row_index: -1,
     });
-    const freezeHandleTop = getFrozenHandleTop(context);
+    const freezeHandleTop = getFrozenHandleTop({ book, currentSheetId, visibledatarow, scrollTop });
 
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            if (context.rowsResizing) return;
+            const ctx = getContext();
+            if (ctx.rowsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
-            const [row_pre, row, row_index] = rowLocation(sheetPoint(context, e, cellArea).y, context.visibledatarow);
+            const [row_pre, row, row_index] = rowLocation(sheetPoint(ctx, e, cellArea).y, ctx.visibledatarow);
             if (row_pre !== hoverLocation.row_pre || row !== hoverLocation.row) {
                 setHoverLocation({ row_pre, row, row_index });
             }
         },
-        [context, hoverLocation.row, hoverLocation.row_pre, refs.cellArea],
+        [getContext, hoverLocation.row, hoverLocation.row_pre, refs.cellArea],
     );
 
     const onMouseDown = useCallback(
@@ -77,9 +88,9 @@ export const RowHeader: React.FC = () => {
     );
 
     const onMouseLeave = useCallback(() => {
-        if (context.rowsResizing) return;
+        if (getContext().rowsResizing) return;
         setHoverLocation({ row: -1, row_pre: -1, row_index: -1 });
-    }, [context.rowsResizing]);
+    }, [getContext]);
 
     const onRowSizeHandleMouseDown = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
@@ -111,21 +122,21 @@ export const RowHeader: React.FC = () => {
 
     const selectedLocation = useMemo(() => {
         let rowTitleMap: Record<number, number> = {};
-        for (const selection of context.selections ?? []) {
+        for (const selection of selections ?? []) {
             rowTitleMap = selectTitlesMap(rowTitleMap, selection.row[0], selection.row[1]);
         }
         const selects: { row: number; row_pre: number; r1: number; r2: number }[] = [];
         for (const rows of selectTitlesRange(rowTitleMap)) {
             const r1 = rows[0];
             const r2 = rows[rows.length - 1];
-            const row = rowLocationByIndex(r2, context.visibledatarow)[1];
-            const row_pre = rowLocationByIndex(r1, context.visibledatarow)[0];
+            const row = rowLocationByIndex(r2, visibledatarow)[1];
+            const row_pre = rowLocationByIndex(r1, visibledatarow)[0];
             if (typeof row_pre === 'number' && typeof row === 'number') {
                 selects.push({ row, row_pre, r1, r2 });
             }
         }
         return selects;
-    }, [context.selections, context.visibledatarow]);
+    }, [selections, visibledatarow]);
 
     // The header follows the one scroll offset on the bus by translating its content. The scroll handler calls it
     // synchronously, so the header moves in step with the canvas labels, and the first call sets the offset on mount.
@@ -145,13 +156,13 @@ export const RowHeader: React.FC = () => {
     // The header splits into the body's panes on its own axis: a frozen band that stays put and a main band that
     // scrolls. Each band's clip cuts the highlights at the freeze boundary.
     const headerWidth = SHEET_ROW_HEADER_WIDTH - 1.5;
-    const freeze = freezeOf(context);
+    const freeze = freezeOf({ book, currentSheetId, visibledatarow, visibledatacolumn });
     const rowFreeze: Freeze | undefined = freeze?.rows ? { rows: freeze.rows } : undefined;
-    const regions = computeRowHeaderRegions(rowFreeze, headerWidth, context.cellmainHeight);
+    const regions = computeRowHeaderRegions(rowFreeze, headerWidth, cellmainHeight);
     const hoverRegion = overlayRegionForCell(regions, rowFreeze, hoverLocation.row_index, 0);
 
     // A read-only grid changes no lines, and while a field picks a range a press on a header only selects.
-    const changesLines = context.allowEdit && !context.pickingRange;
+    const changesLines = allowEdit && !pickingRange;
 
     return (
         <>
@@ -159,7 +170,7 @@ export const RowHeader: React.FC = () => {
                 className="sheet-row-header"
                 style={{
                     width: headerWidth,
-                    height: context.cellmainHeight,
+                    height: cellmainHeight,
                 }}
                 onMouseMove={onMouseMove}
                 onMouseDown={onMouseDown}
@@ -199,11 +210,11 @@ export const RowHeader: React.FC = () => {
                                 style={{
                                     top: hoverLocation.row - 5,
                                     width: headerWidth,
-                                    opacity: context.rowsResizing ? 1 : 0,
+                                    opacity: rowsResizing ? 1 : 0,
                                 }}
                             />
                         )}
-                        {!context.rowsResizing && hoverLocation.row_index >= 0 ? (
+                        {!rowsResizing && hoverLocation.row_index >= 0 ? (
                             <div
                                 className="sheet-row-header-hover"
                                 style={{
