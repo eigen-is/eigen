@@ -59,7 +59,6 @@ export function LabelManager({
                         colorDot: label.color,
                         to: getLabelPath(label),
                         condensed,
-                        className: condensed ? '' : 'pr-8 group-hover:bg-muted group-hover:text-foreground',
                     };
                     return (
                         <EditableSidebarItem
