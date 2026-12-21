@@ -242,21 +242,6 @@ function setRangeSelect(container: HTMLDivElement, left: number, top: number, he
     }
 }
 
-// Where the picked range spans on one axis as the pointer reaches the line from `start` to `end`, the line `index`:
-// from the line to the far edge of what was picked, keeping the picked line the drag began on.
-function dragSpan(
-    picked: number[],
-    pickedStart: number,
-    pickedSize: number,
-    start: number,
-    end: number,
-    index: number,
-) {
-    if (pickedStart > start) return { start, size: pickedStart + pickedSize - start, span: [index, picked[1]] };
-    if (pickedStart === start) return { start, size: pickedStart + pickedSize - start, span: [index, picked[0]] };
-    return { start: pickedStart, size: end - pickedStart - 1, span: [picked[0], index] };
-}
-
 // The range being picked, with the pixel rect it was picked at.
 function pickedRange(ctx: Context) {
     const picked = ctx.picker.picked;
@@ -278,15 +263,23 @@ export function rangeDrag(
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const [rowStart, rowEnd, row] = rowLocation(y, ctx.visibledatarow);
     const [colStart, colEnd, col] = colLocation(x, ctx.visibledatacolumn);
-    const rows = dragSpan(picked.row, from.top, from.height, rowStart, rowEnd, row);
-    const columns = dragSpan(picked.column, from.left, from.width, colStart, colEnd, col);
+    const rows = extendSelectionGeometry(from.top, from.height, picked.row, picked.row_focus, rowStart, rowEnd, row);
+    const columns = extendSelectionGeometry(
+        from.left,
+        from.width,
+        picked.column,
+        picked.column_focus,
+        colStart,
+        colEnd,
+        col,
+    );
 
-    let rowSpan = rows.span;
-    let columnSpan = columns.span;
+    let rowSpan = rows.selected;
+    let columnSpan = columns.selected;
     let top = rows.start;
-    let height = rows.size;
+    let height = rows.span;
     let left = columns.start;
-    let width = columns.size;
+    let width = columns.span;
     const merged = mergeMoveMain(ctx, columnSpan, rowSpan, top, height, left, width);
     if (merged != null) [columnSpan, rowSpan, top, height, left, width] = merged;
 
@@ -317,11 +310,19 @@ export function rangeDragColumn(
     const lastRow = ctx.visibledatarow.length - 1;
     const bottom = ctx.visibledatarow[lastRow];
     const [colStart, colEnd, col] = colLocation(x, ctx.visibledatacolumn);
-    const columns = dragSpan(picked.column, from.left, from.width, colStart, colEnd, col);
+    const columns = extendSelectionGeometry(
+        from.left,
+        from.width,
+        picked.column,
+        picked.column_focus,
+        colStart,
+        colEnd,
+        col,
+    );
 
-    let columnSpan = columns.span;
+    let columnSpan = columns.selected;
     let left = columns.start;
-    let width = columns.size;
+    let width = columns.span;
     const merged = mergeMoveMain(ctx, columnSpan, [0, lastRow], 0, bottom - 1, left, width);
     if (merged != null) [columnSpan, , , , left, width] = merged;
 
@@ -348,11 +349,11 @@ export function rangeDragRow(
     const [rowStart, rowEnd, row] = rowLocation(y, ctx.visibledatarow);
     const lastColumn = ctx.visibledatacolumn.length - 1;
     const right = ctx.visibledatacolumn[lastColumn];
-    const rows = dragSpan(picked.row, from.top, from.height, rowStart, rowEnd, row);
+    const rows = extendSelectionGeometry(from.top, from.height, picked.row, picked.row_focus, rowStart, rowEnd, row);
 
-    let rowSpan = rows.span;
+    let rowSpan = rows.selected;
     let top = rows.start;
-    let height = rows.size;
+    let height = rows.span;
     const merged = mergeMoveMain(ctx, [0, lastColumn], rowSpan, top, height, 0, right - 1);
     if (merged != null) [, rowSpan, top, height] = merged;
 
