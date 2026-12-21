@@ -129,10 +129,7 @@ export function createRangeHighlight(ctx: Context, inputInnerHtmlStr: string, ig
         if (rangeIndex === ignoreRangeIndex) continue;
         const cellrange = referenceRange(ctx, ele.textContent || '');
         if (rangeIndex === ctx.picker.selectingRangeIndex || cellrange == null) continue;
-        if (
-            cellrange.sheetId === ctx.currentSheetId ||
-            (!cellrange.sheetId && ctx.picker.toSheet === ctx.currentSheetId)
-        ) {
+        if (cellrange.sheetId === ctx.currentSheetId) {
             const rect = rangeBox(ctx, cellrange.row[0], cellrange.row[1], cellrange.column[0], cellrange.column[1]);
             if (rect) {
                 formulaRanges.push({
@@ -211,22 +208,10 @@ export function rangeSetValue(
 }
 
 export function onFormulaRangeDragEnd(ctx: Context) {
-    if (ctx.picker.picked) {
-        const { left_move: left, top_move: top, width_move: width, height_move: height } = ctx.picker.picked;
-        if (
-            left != null &&
-            top != null &&
-            width != null &&
-            height != null &&
-            (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow)
-        )
-            ctx.formulaRangeSelect = {
-                rangeIndex: 0,
-                left,
-                top,
-                width,
-                height,
-            };
+    const { picked, started, dragColumn, dragRow } = ctx.picker;
+    if (picked && (started || dragColumn || dragRow)) {
+        const { left_move: left, top_move: top, width_move: width, height_move: height } = picked;
+        ctx.formulaRangeSelect = { rangeIndex: 0, left, top, width, height };
     }
     ctx.picker.selectingRangeIndex = -1;
 }
@@ -242,13 +227,6 @@ function setRangeSelect(container: HTMLDivElement, left: number, top: number, he
     }
 }
 
-// The range being picked, with the pixel rect it was picked at.
-function pickedRange(ctx: Context) {
-    const picked = ctx.picker.picked;
-    if (picked?.left == null || picked.top == null || picked.width == null || picked.height == null) return undefined;
-    return { picked, left: picked.left, top: picked.top, width: picked.width, height: picked.height };
-}
-
 export function rangeDrag(
     ctx: Context,
     e: MouseEvent,
@@ -257,16 +235,23 @@ export function rangeDrag(
     container: HTMLDivElement,
     fxInput?: HTMLDivElement | null,
 ) {
-    const from = pickedRange(ctx);
-    if (!from) return;
-    const { picked } = from;
+    const { picked } = ctx.picker;
+    if (!picked) return;
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const [rowStart, rowEnd, row] = rowLocation(y, ctx.visibledatarow);
     const [colStart, colEnd, col] = colLocation(x, ctx.visibledatacolumn);
-    const rows = extendSelectionGeometry(from.top, from.height, picked.row, picked.row_focus, rowStart, rowEnd, row);
+    const rows = extendSelectionGeometry(
+        picked.top,
+        picked.height,
+        picked.row,
+        picked.row_focus,
+        rowStart,
+        rowEnd,
+        row,
+    );
     const columns = extendSelectionGeometry(
-        from.left,
-        from.width,
+        picked.left,
+        picked.width,
         picked.column,
         picked.column_focus,
         colStart,
@@ -303,16 +288,15 @@ export function rangeDragColumn(
     container: HTMLDivElement,
     fxInput?: HTMLDivElement | null,
 ) {
-    const from = pickedRange(ctx);
-    if (!from) return;
-    const { picked } = from;
+    const { picked } = ctx.picker;
+    if (!picked) return;
     const { x } = sheetPoint(ctx, e, cellArea);
     const lastRow = ctx.visibledatarow.length - 1;
     const bottom = ctx.visibledatarow[lastRow];
     const [colStart, colEnd, col] = colLocation(x, ctx.visibledatacolumn);
     const columns = extendSelectionGeometry(
-        from.left,
-        from.width,
+        picked.left,
+        picked.width,
         picked.column,
         picked.column_focus,
         colStart,
@@ -342,14 +326,21 @@ export function rangeDragRow(
     container: HTMLDivElement,
     fxInput?: HTMLDivElement | null,
 ) {
-    const from = pickedRange(ctx);
-    if (!from) return;
-    const { picked } = from;
+    const { picked } = ctx.picker;
+    if (!picked) return;
     const { y } = sheetPoint(ctx, e, cellArea);
     const [rowStart, rowEnd, row] = rowLocation(y, ctx.visibledatarow);
     const lastColumn = ctx.visibledatacolumn.length - 1;
     const right = ctx.visibledatacolumn[lastColumn];
-    const rows = extendSelectionGeometry(from.top, from.height, picked.row, picked.row_focus, rowStart, rowEnd, row);
+    const rows = extendSelectionGeometry(
+        picked.top,
+        picked.height,
+        picked.row,
+        picked.row_focus,
+        rowStart,
+        rowEnd,
+        row,
+    );
 
     let rowSpan = rows.selected;
     let top = rows.start;

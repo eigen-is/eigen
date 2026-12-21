@@ -297,9 +297,7 @@ export function handleGlobalKeyDown(
         return;
     }
 
-    if (key === 'Escape' && ctx.formulaRangeSelections) {
-        ctx.formulaRangeSelections = [];
-    }
+    if (key === 'Escape') ctx.formulaRangeSelections = [];
 
     if (ctx.editingCellPosition.length > 0 && key !== 'Enter' && key !== 'Tab' && !ARROW_KEYS.has(key)) return;
 
