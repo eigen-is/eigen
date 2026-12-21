@@ -125,12 +125,13 @@ The drive resilience suites run on doubles at the `src/test/` root, each listing
 
 `.github/workflows/check.yml` runs on a push to `main`, `develop`, `release-*` or `ci-*` (for work on the workflow itself) and on a pull request to `main` or `develop`. Its jobs run side by side:
 
-- `checks`: the gates of `bun run check` except the API suite, then every other suite in turn except formula's and sheet's, with `bun --filter '!@apps/api' --filter '!@workspace/formula' --filter '!@workspace/sheet' test --timeout 30000`.
+- `checks`: the gates of `bun run check`.
+- `packages` and `apps`: every other suite but the API's, formula's and sheet's, the packages (`@workspace/*`) one after another in dependency order and the apps (`@apps/*`) all together, each on a runner of its own. In one job the apps waited for the packages.
 - `formula`: the formula suite on its own runner. Together with the sheet suite in `checks` it took that job past its 10 minutes.
 - `sheet 1/3` to `sheet 3/3`: the sheet suite in three shards, one file at a time each, balanced by the per-file times in `packages/sheet/src/test/timings.json`. On one runner it took 10.5 minutes, and two suites side by side on one runner fail the tests that time a run.
 - `api 1/3` to `api 3/3`: the API suite in three shards of four isolated workers each, in the one shuffled order of `--randomize --seed=11`, balanced by the per-file times in `apps/api/src/test/timings.json`. Only these install the PDF engine.
 - `api-files` and `sheet-files` fail unless a suite's shards together ran every one of its test files.
-- `launcher` runs `docker/test-launcher.sh`.
+- `launcher dash`, `launcher busybox` and `launcher host` run `docker/test-launcher.sh` under one shell each (`LAUNCHER_SHELLS`); the three in one job took about 8 minutes.
 - `cli` runs `docker/test-cli.sh` on a built install, with the checks that Docker Desktop's file share skips on a Mac.
 
 `.github/workflows/soak.yml` runs the soak ([TESTING-DOCKER.md § The soak runs alone, for hours](TESTING-DOCKER.md#the-soak-runs-alone-for-hours)) on `develop` with 20 users: two hours each night at 02:17 UTC, and by hand from the Actions tab for 1 to 300 minutes. The run folder is the artifact `soak-<run id>`, kept 14 days, on every outcome; the job fails unless the summary opens with `PASS`.

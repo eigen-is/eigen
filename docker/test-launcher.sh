@@ -28,7 +28,8 @@
 #     newest build of main, and its folder;
 #   - the installer script apps/index/public/install on this host, as a file and on stdin, for setup and restore.
 #
-# Usage:  ./docker/test-launcher.sh
+# Usage:  ./docker/test-launcher.sh, or LAUNCHER_SHELLS=dash ./docker/test-launcher.sh for some of the shells (dash,
+#         busybox, host), as each CI job runs one.
 # Needs:  docker (pulls debian:bookworm-slim and busybox once).
 
 set -euo pipefail
@@ -404,7 +405,7 @@ waited_for_backup() {
     [ "$(printf '%s\n' "$OUT" | grep -o -e 'Waited for ' -e 'Eigen stopped' | tr '\n' '|')" = 'Waited for |Eigen stopped|' ]
 }
 
-for SHELL_NAME in dash busybox host; do
+for SHELL_NAME in ${LAUNCHER_SHELLS:-dash busybox host}; do
     case $SHELL_NAME in
         dash) IMAGE=debian:bookworm-slim SHELL_CMD=dash ;;
         busybox) IMAGE=busybox SHELL_CMD=sh ;;
