@@ -23,7 +23,7 @@ export type RuleRead = { late: boolean };
 // The styles the current sheet's rules give the cells of `rects`, the rules applied first to last. A formula rule
 // styles a cell by what the worker last answered there, and asks the worker for the cells it has no answer for.
 export function conditionalStyles(
-    ctx: Context,
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'rules'>,
     rects: readonly Rect[],
     read?: RuleRead,
     draft?: Context['draftRule'],

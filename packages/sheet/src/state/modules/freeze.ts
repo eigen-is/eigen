@@ -5,7 +5,9 @@
 import type { Context } from '../context';
 import type { Freeze } from '../types';
 
-export function freezeOf(ctx: Context): Freeze | undefined {
+export function freezeOf(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
+): Freeze | undefined {
     const { frozenRows, frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
     if (!frozenRows && !frozenColumns) return undefined;
 

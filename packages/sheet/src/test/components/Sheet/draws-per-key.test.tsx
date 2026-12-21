@@ -1,0 +1,137 @@
+// The canvas paints a frame only when something it shows changed: an arrow that keeps the view in place draws none,
+// while a typed value, a format, a sheet switch and a landing of the rules' answers each draw the frame once. The
+// worker's answer to an edit lands in a later frame of its own, so a gesture's posts are kept back while it is counted.
+
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { stored } from '../../document';
+import { workers } from '../../workers';
+
+const window = installHappyDom();
+
+const { act, createElement } = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { detectPlatform } = await import('@tanstack/react-hotkeys');
+const { Workbook } = await import('../../../components/Workbook');
+const frameModule = await import('../../../state/render/frame');
+
+// happy-dom lays nothing out, and the grid skips a frame on a 0 × 0 surface. Every happy-dom window shares one
+// HTMLElement class, so the stubs are undone after this file.
+const elementPrototype = window.HTMLElement.prototype;
+const realSizes = new Map<string, PropertyDescriptor | undefined>();
+for (const key of ['clientWidth', 'clientHeight']) {
+    realSizes.set(key, Object.getOwnPropertyDescriptor(elementPrototype, key));
+    Object.defineProperty(elementPrototype, key, { configurable: true, get: () => 600 });
+}
+
+const draws = spyOn(frameModule, 'drawFrame').mockImplementation(() => {});
+const scrolls = spyOn(frameModule, 'scrollFrame').mockImplementation(() => true);
+
+afterAll(() => {
+    for (const [key, descriptor] of realSizes) {
+        if (descriptor) Object.defineProperty(elementPrototype, key, descriptor);
+        else Reflect.deleteProperty(elementPrototype, key);
+    }
+    draws.mockRestore();
+    scrolls.mockRestore();
+});
+
+// Long enough for the worker's posts to land in the Session's frame and the grid's frame after it.
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+
+let unmount = async () => {};
+afterEach(async () => {
+    workers.keep(false);
+    workers.deliver();
+    await unmount();
+});
+
+async function mountGrid() {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+        root.render(
+            createElement(Workbook, {
+                ...stored({ id: 's1', name: 'One', cells: { A1: 'x' } }, { id: 's2', name: 'Two' }),
+            }),
+        );
+    });
+    await settle();
+    unmount = async () => {
+        unmount = async () => {};
+        await act(async () => root.unmount());
+        container.remove();
+    };
+    const input = container.querySelector<HTMLDivElement>('#sheet-rich-text-editor');
+    if (!input) throw new Error('no cell editor');
+    input.focus();
+    const press = async (key: string, init: KeyboardEventInit = {}) => {
+        await act(async () => {
+            input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+        });
+        await settle();
+    };
+    draws.mockClear();
+    scrolls.mockClear();
+    workers.keep(true);
+    return { container, input, press };
+}
+
+const frames = () => ({ draws: draws.mock.calls.length, scrolls: scrolls.mock.calls.length });
+
+test('an arrow that keeps the view in place paints no frame', async () => {
+    const { press } = await mountGrid();
+    await press('ArrowDown');
+    await press('ArrowRight');
+    expect(frames()).toEqual({ draws: 0, scrolls: 0 });
+});
+
+type Grid = Awaited<ReturnType<typeof mountGrid>>;
+
+const GESTURES: [string, (grid: Grid) => Promise<void>][] = [
+    [
+        'a typed value',
+        async ({ input, press }) => {
+            await press('q');
+            input.textContent = 'q';
+            await press('Enter');
+        },
+    ],
+    ['a format', ({ press }) => press('b', detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true })],
+    [
+        'a sheet switch',
+        async ({ container }) => {
+            const tab = [...container.querySelectorAll('[role="button"] span')].find(
+                (span) => span.textContent === 'Two',
+            );
+            if (!tab?.parentElement) throw new Error('no tab');
+            const tabElement = tab.parentElement;
+            await act(async () => tabElement.click());
+            await settle();
+        },
+    ],
+    // Answers change no field but their stamp, as the Session keeps them in one store for its life.
+    [
+        "a landing of the rules' answers",
+        async () => {
+            await act(async () => workers.started.at(-1)?.post({ t: 'answers', id: -1, bytes: new Uint8Array() }));
+            await settle();
+        },
+    ],
+];
+
+// happy-dom fires a scroll event when a switch sets the scroll it already has, so only the draws count here.
+test.each(GESTURES)('%s paints the frame once', async (_name, gesture) => {
+    await gesture(await mountGrid());
+    expect(draws).toHaveBeenCalledTimes(1);
+});
+
+// A Session that loads the document again replaces the one the grid listened to.
+test('a load in a new Session paints the grid', async () => {
+    await mountGrid();
+    workers.keep(false);
+    await act(async () => workers.started.at(-1)?.post({ t: 'reload' }));
+    await settle();
+    expect(draws.mock.calls.length).toBeGreaterThan(0);
+});
