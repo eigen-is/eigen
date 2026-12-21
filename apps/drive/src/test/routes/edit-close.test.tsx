@@ -1,6 +1,6 @@
 // Closing a text file returns to its folder, or to Shared with me when the file was shared on its own and
 // the viewer can't read that folder (the file then heads its own breadcrumb chain). A file they may not open offers
-// to ask for access.
+// to ask for access. While the file loads the page shows that, and a load that failed says why and offers another try.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
@@ -22,7 +22,12 @@ const file = drivePath({
     name: 'notes.md',
     mimeType: 'text/markdown',
 });
-const pathInfo: { data?: DrivePath; error: Error | null } = { data: file, error: null };
+const pathInfo: { data?: DrivePath; isError: boolean; error: Error | null; refetch: () => void } = {
+    data: file,
+    isError: false,
+    error: null,
+    refetch: () => {},
+};
 const folder = drivePath({
     id: 'folder-1',
     ownerId: OWNER,
@@ -78,8 +83,11 @@ let unmount = async () => {};
 afterEach(async () => {
     await unmount();
     pathInfo.data = file;
+    pathInfo.isError = false;
     pathInfo.error = null;
 });
+
+const refusal = (status: number, value: string) => new AppError({ error: { status, value }, status });
 
 async function openFile() {
     const router = createRouter({
@@ -123,13 +131,33 @@ test('closing a file shared on its own goes to Shared with me', async () => {
 
 test('a file the viewer may not open offers to ask for access', async () => {
     pathInfo.data = undefined;
-    pathInfo.error = new AppError({ error: { status: 403, value: 'No read permission' }, status: 403 });
+    pathInfo.isError = true;
+    pathInfo.error = refusal(403, 'No read permission');
     const { container } = await openFile();
     expect(container.textContent).toContain('You need access');
 });
 
+test('a file still loading shows that it loads', async () => {
+    pathInfo.data = undefined;
+    const { container } = await openFile();
+    expect(container.querySelector('main [aria-label="Loading"]')).not.toBeNull();
+});
+
+test('a file that is gone says why it does not open, and offers to try again', async () => {
+    pathInfo.data = undefined;
+    pathInfo.isError = true;
+    pathInfo.error = refusal(404, 'Path not found');
+    pathInfo.refetch = mock(() => {});
+    const { container } = await openFile();
+    expect(container.textContent).toContain('Path not found');
+    const again = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
+    await act(async () => again?.click());
+    expect(pathInfo.refetch).toHaveBeenCalledTimes(1);
+});
+
 test('a file that is open stays open when a later read is refused', async () => {
-    pathInfo.error = new AppError({ error: { status: 403, value: 'No read permission' }, status: 403 });
+    pathInfo.isError = true;
+    pathInfo.error = refusal(403, 'No read permission');
     breadcrumb.data = [file];
     expect(await closeFile()).toBe('/shared/with-me');
 });
