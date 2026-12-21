@@ -14,7 +14,7 @@ const FILTER_BUTTON_HEIGHT = 15;
 // The current sheet's filter range as border and button rects, in sheet coordinates. Every canvas pass and every
 // mouse move reads them, so the view builds them once, when the range or the grid geometry changes.
 export function createFilterOptions(ctx: Context) {
-    delete ctx.filterOptions;
+    ctx.filterOptions = undefined;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const rect = shownFilterRect(ctx);
     if (!ctx.allowEdit || !sheet || !rect) return;
