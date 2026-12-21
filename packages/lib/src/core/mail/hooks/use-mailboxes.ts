@@ -16,6 +16,7 @@ import { mailApi } from '@workspace/lib/api';
 import { isStandardMailbox, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
+import { useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import type { MailAccount } from '../mail-account';
 import { useMailAccount } from '../mail-account';
@@ -101,17 +102,20 @@ export function useMailboxesBeingDeleted(): ReadonlySet<string> {
     const deletes = useMutationState<MutationState<void, Error, { mailbox: string }>>({
         filters: { mutationKey: deleteKey(ownerId), status: 'pending' },
     });
-    return new Set(deletes.flatMap((state) => state.variables?.mailbox ?? []));
+    return useMemo(() => new Set(deletes.flatMap((state) => state.variables?.mailbox ?? [])), [deletes]);
+}
+
+// A taken name (409) or one the server refuses (400) is about the name, so the form shows it under the field.
+export function isMailboxNameRefusal(error: unknown): error is AppError {
+    return error instanceof AppError && (error.status === 409 || error.status === 400);
 }
 
 function deleteKey(ownerId: string) {
     return [...mailboxKeys.owner(ownerId), 'delete'] as const;
 }
 
-// A taken name (409) or one the server refuses (400) is about the field, so the form shows it there instead.
 function onNameError(error: Error): void {
-    if (error instanceof AppError && (error.status === 409 || error.status === 400)) return;
-    onMutationError(error);
+    if (!isMailboxNameRefusal(error)) onMutationError(error);
 }
 
 function inboxUnread(mailboxes: readonly MaildirMailbox[]): number | undefined {
