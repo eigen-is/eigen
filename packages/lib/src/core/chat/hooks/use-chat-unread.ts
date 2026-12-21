@@ -68,7 +68,8 @@ function useMarkChatRead(userId: string): (pathId: string, chatName?: string) =>
         mutationKey: notificationKeys.owner(userId),
         mutationFn: async (ids: readonly string[]) => {
             const api = notificationApi({ ownerId: userId });
-            await Promise.allSettled(ids.map((id) => api({ id }).read.patch()));
+            // A PATCH without a body can arrive chunked over HTTP/3, which the server refuses.
+            await Promise.allSettled(ids.map((id) => api({ id }).read.patch({})));
         },
         onMutate: (ids) => patchNotifications(queryClient, userId, ids, 'read'),
         onSettled: () => invalidateNotificationsSoon(queryClient, userId),

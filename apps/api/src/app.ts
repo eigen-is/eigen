@@ -55,7 +55,7 @@ const MAX_STRANGER_BODY_BYTES = 1024 * 1024;
 const MAX_PARSED_BODY_BYTES = 32 * 1024 * 1024;
 // The routes that read their own body, or take one from the local mail server alone.
 const OWN_BODY_LIMIT =
-    /^(\w+ \/(webdav|dav|scim)\/|POST \/(mail\/deliver\/[^/]+|mail\/[^/]+\/message\/draft\/attachment|admin\/backup\/artifacts|drive\/[^/]+\/[^/]+\/file\/[^/]+(\/import)?)$)/;
+    /^(\w+ \/(webdav|dav|scim)(\/|$)|POST \/(mail\/deliver\/[^/]+|mail\/[^/]+\/message\/draft\/attachment|admin\/backup\/artifacts|drive\/[^/]+\/[^/]+\/file\/[^/]+(\/import)?)$)/;
 // Per request: Elysia's store is shared, so concurrent requests would overwrite one start time.
 const requestStarts = new WeakMap<Request, number>();
 
@@ -71,6 +71,9 @@ const WEBDAV_CAPABILITY_HEADERS = {
 };
 
 export const app = new Elysia({
+    // Bun's router matches the path as sent, `..` and all, where a hook reads it resolved: one could pass a check for
+    // another route.
+    systemRouter: false,
     // Elysia builds Bun's WebSocket handler from the root app's options only, and ignores them on a plugin such as
     // collabRouter.
     websocket: {
@@ -131,7 +134,7 @@ export const app = new Elysia({
         const length = Number(headers.get('content-length'));
         if (!chunked && length <= MAX_STRANGER_BODY_BYTES) return;
         if (OWN_BODY_LIMIT.test(`${method} ${new URL(url).pathname}`)) return;
-        // A chunked body names no size to check. Browsers send one only for a stream, which no app does.
+        // A chunked body names no size to check.
         if (chunked) throw new ApiError(411, 'Send the size of the body');
         if (length > MAX_PARSED_BODY_BYTES) throw payloadTooLarge();
         if (!(await auth.api.getSession({ headers }))) throw new ApiError(401, 'Unauthorized');

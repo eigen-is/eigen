@@ -32,6 +32,10 @@ Elysia and better-auth read a body whole and parse it on the event loop before a
 
 `OWN_BODY_LIMIT` there lists the routes the hook leaves alone: those that read their own body after their own login check, such as an upload, a backup archive, SCIM and all of DAV, and the local mail server's delivery, which Postfix limits to 25 MB. A new route that streams a large body needs `parse: 'none'` and a place in that list; without the place it answers 413.
 
+The list only holds because `app.ts` sets `systemRouter: false`. Bun's own router matches the path as sent, while a hook reads it resolved, so `/editor/%2e%2e/dav/x/content` ran an editor route that the hook took for DAV. Caddy passes `%2e%2e` on.
+
+An app's PATCH always sends a body, `{}` if it has nothing to say: a browser names no length on an empty one, and over HTTP/3 a proxy may then send it chunked, which answers 411.
+
 Accepted: a signed-in user can still hold up the server for about a second with a 32 MiB body made for it. Accepted: an avatar over 32 MiB is refused even where `maxUploadSizeMB` is higher, since Elysia parses that form. Reopen if someone needs either.
 
 ## A crashed upload's temp is swept at the next mount init

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { connect } from 'node:net';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { isRecord } from '@workspace/lib/guards';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -180,12 +181,33 @@ describe('The size of a body', () => {
         ['POST', '/admin/backup/artifacts?name=a'],
         ['PUT', '/webdav/owner/default/big.json'],
         ['PUT', '/dav/calendars/owner/calendar/event.ics'],
+        ['PROPFIND', '/dav'],
     ])('is left to a route that reads its own, behind its login check: %s %s', async (method, path) => {
         const res = await send(method, path, { ...CHUNKED, 'Content-Type': 'application/json' });
         expect(res.status).toBe(401);
         const large = await send(method, path, { ...sized(32 * MIB + 1), 'Content-Type': 'application/json' });
         expect(large.status).toBe(401);
     });
+
+    // Only a raw socket sends such a path: fetch and app.handle() resolve it first.
+    test.each(['/editor/%2e%2e/dav/x/content', '/editor/../dav/x/content'])(
+        'is not judged by another route than the one that runs: %s',
+        async (path) => {
+            const { promise, resolve } = Promise.withResolvers<string>();
+            const socket = connect(listenOnPort(), '127.0.0.1');
+            try {
+                socket.on('data', (data) => resolve(data.toString().split('\r\n')[0]));
+                socket.write(
+                    `PUT ${path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{"a":\r\n0\r\n\r\n`,
+                );
+                // The editor route would answer 400: it parses the body before its login check.
+                expect(await promise).toBe('HTTP/1.1 404 Not Found');
+            } finally {
+                socket.destroy();
+                await stopListening();
+            }
+        },
+    );
 
     test('is not checked on a mail from the local mail server, whose own limit is 25 MB', async () => {
         const res = await send('POST', '/mail/deliver/nobody@test.eigen.is', sized(25 * MIB));

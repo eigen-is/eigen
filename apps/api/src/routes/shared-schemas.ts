@@ -54,7 +54,7 @@ export const memberNameSchema = t.String({ minLength: 1, maxLength: MEMBER_NAME_
 export const orgNameSchema = t.String({ minLength: 1, maxLength: ORG_NAME_MAX_LENGTH });
 
 // An integer in a URL path, such as an index or a time, which the handler converts. A time before 1970 is negative. It
-// stays a string, because Elysia's coercion of a path param throws over a real Bun server (elysiajs/elysia#2045).
+// stays a string, because Elysia's coercion of a path param throws behind Bun's own router (elysiajs/elysia#2045).
 export const integerParam = t.String({ pattern: '^-?\\d+$' });
 
 // The ids a bulk route acts on, in its body: always a list, even of one.
