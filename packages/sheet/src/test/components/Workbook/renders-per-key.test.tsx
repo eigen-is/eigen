@@ -1,9 +1,10 @@
 // An arrow key moves the selection and renders only the parts that show it. The menu bar, the format toolbar for a
 // cell of the same look, the tabs, the overlay's regions, the chart's frame and the filter menu stay as they were in
-// the commit the key makes, and no more parts render than show the focus. In happy-dom nothing is laid out, so every arrow also scrolls and makes a second commit:
-// the commit counted is the one in which the name box shows the new selection.
+// the commit the key makes, and no more parts render than show the focus. In happy-dom nothing is laid out, so every
+// arrow also scrolls and makes a second commit: the commit counted is the one in which the name box shows the new
+// selection.
 
-import { expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -16,8 +17,8 @@ installHappyDom();
 const { act } = await import('react');
 const { mountWorkbook } = await import('../mounted-workbook');
 
-// The renders of the key's commit today: the parts that show the focus, such as the name box, the formula bar's, the
-// input box's and the headers'. A part a regression gives a new subtree to render passes it.
+// The renders of the key's commit: the parts that show the focus, such as the name box, the formula bar's, the input
+// box's and the headers'. A part a regression gives a new subtree to render passes it.
 const MOST_RENDERS = 21;
 
 // The parts an arrow key gives nothing new to show.
@@ -65,23 +66,31 @@ async function pressArrowDown() {
     return { grid, commits, key: commits.find((commit) => commit.has('NameBox')) };
 }
 
-test('an arrow key moves the selection in a commit that renders the name box once', async () => {
-    const { grid, commits, key } = await pressArrowDown();
+// One press for every test: each reads its commits, which outlive the mount.
+let pressed: Awaited<ReturnType<typeof pressArrowDown>>;
+let focusRow: number | undefined;
+beforeAll(async () => {
+    pressed = await pressArrowDown();
+    focusRow = pressed.grid.context().selections?.[0]?.row_focus;
+});
+
+test('an arrow key moves the selection in a commit that renders the name box once', () => {
+    const { commits, key } = pressed;
     expect(commits.length).toBeGreaterThan(0);
-    expect(grid.context().selections?.[0]?.row_focus).toBe(1);
+    expect(focusRow).toBe(1);
     expect(key?.get('NameBox')).toBe(1);
 });
 
-test('an arrow key renders none of the parts it gives nothing new to show', async () => {
-    const { key } = await pressArrowDown();
+test('an arrow key renders none of the parts it gives nothing new to show', () => {
+    const { key } = pressed;
     if (!key) throw new Error('the name box rendered in no commit');
     expect(Object.fromEntries(UNMOVED.map((name) => [name, key.get(name) ?? 0]))).toEqual(
         Object.fromEntries(UNMOVED.map((name) => [name, 0])),
     );
 });
 
-test('an arrow key renders no more than the parts that show the focus', async () => {
-    const { key } = await pressArrowDown();
+test('an arrow key renders no more than the parts that show the focus', () => {
+    const { key } = pressed;
     if (!key) throw new Error('the name box rendered in no commit');
     expect([...key.values()].reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(MOST_RENDERS);
 });

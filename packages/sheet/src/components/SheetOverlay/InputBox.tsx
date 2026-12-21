@@ -45,7 +45,6 @@ export const InputBox: React.FC = () => {
     const selections = useWorkbook((c) => c.selections);
     const editingCellPosition = useWorkbook((c) => c.editingCellPosition);
     const rules = useWorkbook((c) => c.rules);
-    const answered = useWorkbook((c) => c.answered);
     const pickingRange = useWorkbook((c) => c.pickingRange);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const editingLook = useWorkbook(editedCellLook);
@@ -58,13 +57,12 @@ export const InputBox: React.FC = () => {
     const preText = useRef('');
     const editing = editingCellPosition.length > 0;
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: `rules` is written in place, and `answered` stamps each answer that lands in it
     const inputBoxStyle = useMemo(() => {
         if (focusRow != null && focusColumn != null && editing) {
             return getStyleByCell({ book, currentSheetId, rules }, focusRow, focusColumn);
         }
         return {};
-    }, [book, currentSheetId, rules, answered, editing, focusRow, focusColumn]);
+    }, [book, currentSheetId, rules, editing, focusRow, focusColumn]);
 
     // A key or a double click opens the editor under a resting pointer, and no move comes to report it.
     useEffect(() => {

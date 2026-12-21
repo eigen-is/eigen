@@ -59,10 +59,9 @@ export type Context = {
     computing: boolean;
     // How many steps undo and redo can take.
     steps: readonly [undo: number, redo: number];
-    // What the book's formula rules answered at the cells asked so far, and how often answers landed: each landing
-    // paints the grid again.
+    // What the book's formula rules answered at the cells asked so far: a new object for each version in which answers
+    // landed or were dropped, so the grid paints again.
     rules: RuleAnswers;
-    answered: number;
     devicePixelRatio: number;
     activeObject?: FloatingRef;
     presences?: Presence[];
@@ -185,7 +184,6 @@ export function defaultContext(refs: RefValues): Context {
         computing: false,
         steps: [0, 0],
         rules: new RuleAnswers(() => {}),
-        answered: 0,
         devicePixelRatio: globalThis.devicePixelRatio,
 
         currentSheetId: '',

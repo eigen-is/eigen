@@ -83,9 +83,8 @@ export function reachView(ctx: Context, row = 0, column = 0): void {
     if (!inside || !scrolledIn) layOut(ctx, row, column);
 }
 
-// A scroll tick of the cell area: the scroll bus takes the area's offsets, kept outside the Context so no reader
-// renders for a tick, and tells its listeners. True when the tick reached the end of the axis it moved on, so the view
-// should grow past it.
+// The offsets go on the scroll bus, outside the Context, so no reader renders for a tick. True when the tick reached
+// the end of the axis it moved on, so the view grows past it.
 export function followScroll(cache: GlobalCache, area: HTMLElement): boolean {
     const grows =
         (area.scrollTop > cache.scrollTop && area.scrollTop + area.clientHeight >= area.scrollHeight - 1) ||

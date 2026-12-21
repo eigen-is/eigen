@@ -12,7 +12,7 @@ import { useContext, useId, useMemo, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { FormulaFunctionEntry } from '../../state';
-import { FUNCTION_CATEGORIES, FUNCTION_LIST, functionCallHtml, openCellEditor } from '../../state';
+import { activeCell, FUNCTION_CATEGORIES, FUNCTION_LIST, functionCallHtml, openCellEditor } from '../../state';
 
 // Each function with its name and description in lower case, so a search ignores case without lowering them per key.
 const SEARCHABLE_FUNCTIONS = FUNCTION_LIST.map((fn) => ({
@@ -53,10 +53,8 @@ export function InsertFunctionDialog() {
         if (functions.length === 0) return false;
         const name = functions[highlight].n;
         setContext((ctx) => {
-            const last = ctx.selections?.at(-1);
-            const r = last?.row_focus ?? last?.row[0] ?? 0;
-            const c = last?.column_focus ?? last?.column[0] ?? 0;
-            openCellEditor(ctx, r, c, { html: functionCallHtml(name), caret: name.length + 2 });
+            const { row, column } = activeCell(ctx.selections) ?? { row: 0, column: 0 };
+            openCellEditor(ctx, row, column, { html: functionCallHtml(name), caret: name.length + 2 });
             ctx.functionHint = name;
             ctx.functionCandidates = [];
         });

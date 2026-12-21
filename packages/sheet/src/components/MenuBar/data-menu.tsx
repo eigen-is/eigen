@@ -19,7 +19,7 @@ import { SplitColumn } from '../SplitColumn';
 export function DataMenu() {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
-    const { onOpenRules } = refs.hooks.current;
+    const { hooks } = refs;
 
     const filterActive = useWorkbook((c) => (c.book.sheet(c.currentSheetId)?.records('filter').size ?? 0) > 0);
     // A sort works on one selected range.
@@ -63,8 +63,8 @@ export function DataMenu() {
 
             <DropdownMenuSeparator />
 
-            {onOpenRules && (
-                <DropdownMenuItem onClick={() => onOpenRules('validation')}>
+            {hooks.current.onOpenRules && (
+                <DropdownMenuItem onClick={() => hooks.current.onOpenRules?.('validation')}>
                     <ShieldCheck className="h-4 w-4" /> Data validation
                 </DropdownMenuItem>
             )}

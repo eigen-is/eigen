@@ -34,6 +34,7 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import {
+    activeCell,
     flushPendingCopy,
     handleContextMenu,
     handleCopy,
@@ -328,10 +329,10 @@ function LinkItem() {
 
 function ImageItem() {
     const { refs } = useContext(WorkbookContext);
-    const { onInsertImage } = refs.hooks.current;
-    if (!onInsertImage) return null;
+    const { hooks } = refs;
+    if (!hooks.current.onInsertImage) return null;
     return (
-        <DropdownMenuItem onClick={() => onInsertImage()}>
+        <DropdownMenuItem onClick={() => hooks.current.onInsertImage?.()}>
             <ImageIcon className="size-4" />
             Insert image
         </DropdownMenuItem>
@@ -359,13 +360,13 @@ function DeleteCommentAsk({ onDelete }: { onDelete: () => void }) {
 function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const { refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
-    const { getCommentInfo, onAddComment, onDeleteComment, commentLifecycle } = refs.hooks.current;
-    const last = useWorkbook((c) => c.selections?.at(-1));
+    const { hooks } = refs;
+    const { getCommentInfo, onAddComment, onDeleteComment, commentLifecycle } = hooks.current;
+    const row = useWorkbook((c) => activeCell(c.selections)?.row ?? 0);
+    const col = useWorkbook((c) => activeCell(c.selections)?.column ?? 0);
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const allowEdit = useWorkbook((c) => c.allowEdit);
-    const row = last?.row_focus ?? last?.row[0] ?? 0;
-    const col = last?.column_focus ?? last?.column[0] ?? 0;
     const commented = hasComment({ book, currentSheetId }, row, col);
     const info = commented ? getCommentInfo?.(row, col) : null;
 
@@ -376,10 +377,10 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
             lifecycle={commentLifecycle}
             item={info ? { card: info.card, entry: info.entry } : null}
             canWrite={allowEdit}
-            onAddComment={onAddComment && (() => onAddComment(row, col))}
+            onAddComment={onAddComment && (() => hooks.current.onAddComment?.(row, col))}
             onDelete={
                 onDeleteComment &&
-                ((cardId) => showDialog(<DeleteCommentAsk onDelete={() => onDeleteComment(cardId)} />))
+                ((cardId) => showDialog(<DeleteCommentAsk onDelete={() => hooks.current.onDeleteComment?.(cardId)} />))
             }
             part={part}
         />

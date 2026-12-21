@@ -55,8 +55,7 @@ export function copyActiveObject(cut: boolean) {
     document.execCommand(cut ? 'cut' : 'copy');
 }
 
-// A copy of the selected chart: the clipboard gets its ranges read into inline data, and the workbook keeps the chart,
-// so a paste here keeps the ranges.
+// The clipboard gets the ranges as inline data, and the workbook keeps the chart, so a paste here keeps its ranges.
 export function copyChart(
     e: ClipboardEvent,
     cache: GlobalCache,

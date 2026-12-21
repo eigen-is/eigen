@@ -11,7 +11,7 @@ import { useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import type { RunStyle } from '../../state';
-import { anchorCell, HORIZONTAL_ALIGNS, runStyleOf } from '../../state';
+import { anchorLook, HORIZONTAL_ALIGNS, runStyleOf } from '../../state';
 import { formatCells, toggleLook } from '../../state/writers/looks';
 
 // The controls show the anchor cell's colors, font and alignment. While a cell is open, they show the
@@ -19,9 +19,8 @@ import { formatCells, toggleLook } from '../../state/writers/looks';
 export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
     const { setContext } = useContext(WorkbookContext);
     const allowEdit = useWorkbook((c) => c.allowEdit);
-    // The look alone, not the anchor cell's value: the book hands out one look object per look, so a move onto a cell
-    // that looks the same renders nothing.
-    const look = useWorkbook((c) => anchorCell(c, (sheet, row, column) => sheet.look(row, column)));
+    // The look alone, not the anchor cell's value, so a move onto a cell that looks the same renders nothing.
+    const look = useWorkbook(anchorLook);
     const refocusCellEditor = useCellEditorRefocus();
 
     if (!allowEdit) return null;

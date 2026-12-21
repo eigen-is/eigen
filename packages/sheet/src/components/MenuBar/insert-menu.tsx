@@ -24,7 +24,7 @@ import {
 import { useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
-import { handleLink, hasComment } from '../../state';
+import { activeCell, handleLink, hasComment } from '../../state';
 import { autosum } from '../../state/writers/cells';
 import { addSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
@@ -42,23 +42,15 @@ const AUTO_SUM_FUNCTIONS = [
 
 export function InsertMenu() {
     const { setContext, refs } = useContext(WorkbookContext);
-    const { onInsertImage, onAddComment, commentLifecycle, getCommentInfo } = refs.hooks.current;
+    const { hooks } = refs;
     const { showDialog } = useDialog();
 
-    const selected = useWorkbook((c) => c.selections?.[0] != null);
-    const rowFocus = useWorkbook((c) => c.selections?.[0]?.row_focus);
-    const columnFocus = useWorkbook((c) => c.selections?.[0]?.column_focus);
-
-    const commentRow = useWorkbook((c) => {
-        const last = c.selections?.at(-1);
-        return last?.row_focus ?? last?.row[0] ?? 0;
-    });
-    const commentColumn = useWorkbook((c) => {
-        const last = c.selections?.at(-1);
-        return last?.column_focus ?? last?.column[0] ?? 0;
-    });
+    const row = useWorkbook((c) => activeCell(c.selections)?.row);
+    const column = useWorkbook((c) => activeCell(c.selections)?.column);
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const commentRow = row ?? 0;
+    const commentColumn = column ?? 0;
     const commented = hasComment({ book, currentSheetId }, commentRow, commentColumn);
 
     const insert = (rows: boolean, before: boolean) => () =>
@@ -71,10 +63,10 @@ export function InsertMenu() {
                     <Rows3 className="h-4 w-4" /> Row
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem disabled={rowFocus == null} onClick={insert(true, true)}>
+                    <DropdownMenuItem disabled={row == null} onClick={insert(true, true)}>
                         Insert 1 row above
                     </DropdownMenuItem>
-                    <DropdownMenuItem disabled={rowFocus == null} onClick={insert(true, false)}>
+                    <DropdownMenuItem disabled={row == null} onClick={insert(true, false)}>
                         Insert 1 row below
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
@@ -85,10 +77,10 @@ export function InsertMenu() {
                     <Columns3 className="h-4 w-4" /> Column
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
-                    <DropdownMenuItem disabled={columnFocus == null} onClick={insert(false, true)}>
+                    <DropdownMenuItem disabled={column == null} onClick={insert(false, true)}>
                         Insert 1 column left
                     </DropdownMenuItem>
-                    <DropdownMenuItem disabled={columnFocus == null} onClick={insert(false, false)}>
+                    <DropdownMenuItem disabled={column == null} onClick={insert(false, false)}>
                         Insert 1 column right
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
@@ -100,12 +92,12 @@ export function InsertMenu() {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem disabled={!selected} onClick={() => setContext(insertChart)}>
+            <DropdownMenuItem disabled={row == null} onClick={() => setContext(insertChart)}>
                 <ChartColumn className="h-4 w-4" /> Chart
             </DropdownMenuItem>
 
-            {onInsertImage && (
-                <DropdownMenuItem onClick={onInsertImage}>
+            {hooks.current.onInsertImage && (
+                <DropdownMenuItem onClick={() => hooks.current.onInsertImage?.()}>
                     <ImagePlus className="h-4 w-4" /> Image
                 </DropdownMenuItem>
             )}
@@ -136,25 +128,26 @@ export function InsertMenu() {
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 
-            <DropdownMenuItem disabled={!selected} onClick={() => setContext(insertTickBox)}>
+            <DropdownMenuItem disabled={row == null} onClick={() => setContext(insertTickBox)}>
                 <CheckSquare className="h-4 w-4" /> Tick box
             </DropdownMenuItem>
 
             <DropdownMenuSeparator />
 
             {commented
-                ? commentLifecycle && (
+                ? hooks.current.commentLifecycle && (
                       <DropdownMenuItem
                           onClick={() => {
+                              const { getCommentInfo, commentLifecycle } = hooks.current;
                               const card = getCommentInfo?.(commentRow, commentColumn)?.card;
-                              if (card) commentLifecycle.setOpenCardId(card.id);
+                              if (card) commentLifecycle?.setOpenCardId(card.id);
                           }}
                       >
                           <MessageSquare className="h-4 w-4" /> View comment
                       </DropdownMenuItem>
                   )
-                : onAddComment && (
-                      <DropdownMenuItem onClick={() => onAddComment(commentRow, commentColumn)}>
+                : hooks.current.onAddComment && (
+                      <DropdownMenuItem onClick={() => hooks.current.onAddComment?.(commentRow, commentColumn)}>
                           <MessageSquarePlus className="h-4 w-4" /> Comment
                       </DropdownMenuItem>
                   )}

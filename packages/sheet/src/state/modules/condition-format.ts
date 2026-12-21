@@ -71,7 +71,7 @@ function rulesOver(sheet: Sheet, rect: Rect, draft: Context['draftRule']) {
 
 // A version drops the counts of the rules over the cells it changed, and tells the answers of the formula rules.
 export function forgetRules(ctx: Context, changed: Changed): void {
-    ctx.rules.forget(changed);
+    ctx.rules = ctx.rules.forget(changed);
     const { book, draftRule } = ctx;
     if (changed === 'all') {
         for (const sheet of book.sheets()) {

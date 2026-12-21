@@ -1,5 +1,5 @@
 // The canvas paints a frame only when something it shows changed: an arrow that keeps the view in place draws none,
-// while a typed value, a format, a sheet switch and the stamp of landed rule answers each draw the frame once. The
+// while a typed value, a format, a sheet switch and a landing of rule answers each draw the frame once. The
 // worker's answer to an edit lands in a later frame of its own, so a gesture's posts are kept back while it is counted.
 
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
@@ -38,8 +38,12 @@ afterAll(() => {
     scrolls.mockRestore();
 });
 
-// Long enough for the worker's posts to land in the Session's frame and the grid's frame after it.
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+// The worker's posts land in the Session's frame, and the grid paints their version in the frame after it.
+const settle = () =>
+    act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
 
 let unmount = async () => {};
 afterEach(async () => {
@@ -112,9 +116,9 @@ const GESTURES: [string, (grid: Grid) => Promise<void>][] = [
             await settle();
         },
     ],
-    // Answers change no field but their stamp, as the Session keeps them in one store for its life.
+    // Answers change no field but the rules, which take a new identity over the same answers.
     [
-        'the stamp of a landing of answers',
+        'a landing of answers',
         async () => {
             await act(async () => workers.started.at(-1)?.post({ t: 'answers', id: -1, bytes: new Uint8Array() }));
             await settle();

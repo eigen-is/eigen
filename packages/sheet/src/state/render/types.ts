@@ -9,7 +9,6 @@ import type { ComputeMap } from '../../engine/conditional-format';
 import type { Context } from '../context';
 import type { DataValidationRule } from '../types';
 
-// `rules` is one RuleAnswers for the Session's life, written in place, so `answered` stamps each landing of answers.
 export const PAINTED_KEYS = [
     'book',
     'currentSheetId',
@@ -24,7 +23,6 @@ export const PAINTED_KEYS = [
     'filterButtonHover',
     'commentCards',
     'rules',
-    'answered',
 ] as const satisfies readonly (keyof Context)[];
 
 export type Painted = Pick<Context, (typeof PAINTED_KEYS)[number]>;
