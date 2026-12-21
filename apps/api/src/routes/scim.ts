@@ -73,6 +73,9 @@ export const scimRouter = new Elysia({ name: 'scim' })
         ({ params, body }): Promise<ScimUser> => replaceScimUser(params.id, readScimBody(body)),
         { parse: 'text', body: t.String() },
     )
+    .patch('/scim/v2/Users/:id', (): never => {
+        throw new ApiError(501, 'Eigen takes the whole person by PUT');
+    })
     .delete('/scim/v2/Users/:id', async ({ params, set }): Promise<void> => {
         await deleteScimUser(params.id);
         set.status = 204;

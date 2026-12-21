@@ -449,6 +449,19 @@ describe('SCIM', () => {
         });
     });
 
+    describe('PATCH /Users/:id', () => {
+        test('is a 501 that changes nothing, never a 404 a login system takes as gone', async () => {
+            const ona = await member('ona');
+            const patch = { Operations: [{ op: 'replace', path: 'active', value: false }] };
+            expect(await scimJson(await scim('PATCH', `/Users/${ona.id}`, patch), 501)).toEqual({
+                schemas: [ERROR_SCHEMA],
+                status: '501',
+                detail: 'Eigen takes the whole person by PUT',
+            });
+            expect((await getUserById(ona.id))?.deactivatedAt).toBeNull();
+        });
+    });
+
     describe('DELETE /Users/:id', () => {
         test('deactivates and deletes nothing, and a repeat answers 204 and writes nothing', async () => {
             const ute = await member('ute');
