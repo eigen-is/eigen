@@ -438,8 +438,7 @@ export class Session {
         const ctx = this.draft();
         if (notice) ctx.warning = notice;
         if (changed === 'all' || changed.length > 0) ctx.book = cellsOf(this.dress, this.view);
-        // Answers land in place in the Session's one RuleAnswers, so their stamp is what tells the grid to paint again.
-        if (answers) ctx.answered += 1;
+        if (answers) ctx.rules = ctx.rules.next();
         ctx.refusal = refusal;
         ctx.loading = this.g === undefined && refusal === undefined;
         ctx.computing = this.taken < this.sent || !settled;

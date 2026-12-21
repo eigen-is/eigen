@@ -154,7 +154,6 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     const visibledatarow = useWorkbook((c) => c.visibledatarow);
     const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
     const rules = useWorkbook((c) => c.rules);
-    const answered = useWorkbook((c) => c.answered);
     const [data, setData] = useState<{
         dates: FilterDate[];
         dateRowMap: Record<string, number[]>;
@@ -329,12 +328,11 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     }, [filterContextMenu, getContext]);
 
     // The colors are read again as a cell or a rule's answers change, so the menu offers them once they land.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the rules' answers change in place, and `answered` counts each landing
     useEffect(() => {
         const rect = shownFilterRect({ book, currentSheetId, visibledatarow, visibledatacolumn });
         if (!rect) return;
         setFilterColors(getFilterColumnColors({ book, currentSheetId, rules }, col, rect[0], rect[2]));
-    }, [col, book, currentSheetId, visibledatarow, visibledatacolumn, rules, answered]);
+    }, [col, book, currentSheetId, visibledatarow, visibledatacolumn, rules]);
 
     const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);
     const valueNames = arity === 2 ? ['Value 1', 'Value 2'] : ['Value'];

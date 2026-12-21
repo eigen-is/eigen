@@ -766,7 +766,7 @@ test('an editor nobody types in starts no version of its own when an answer or a
     let last: Context | undefined;
     for (let answers = 0; answers < 3; answers += 1) {
         await panel.step((ctx) => {
-            ctx.answered += 1;
+            ctx.rules = ctx.rules.next();
             last = ctx;
         });
         expect(panel.context() === last).toBe(true);
