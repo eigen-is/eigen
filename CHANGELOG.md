@@ -15,7 +15,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right. Excel, Word and PowerPoint charts of this kind come in and go out
 - **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
-- **An end date on shared links in Drive** — under **General access** in the **Share** dialog, **Add end date** closes a link after the day you pick. People you added by name keep their access
+- **An end date on shared links in Drive** — under **General access** in the **Share** dialog, **Ends** closes a link after the day you pick. People you added by name keep their access
 - **Server metrics for Prometheus** — put `EIGEN_METRICS_TOKEN` in `.env.production`, and a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`
 
 ### Changed

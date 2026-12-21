@@ -42,8 +42,8 @@ Click **Copy link**, then **Save**, and send the link to whoever you like.
 
 A link can close by itself on a day you choose. People you added by name keep their access.
 
-1. Under **General access**, pick **Anyone signed in with the link** or **Anyone with the link**. Click **Add end date** under your choice. The date starts 30 days from today, and a line in place of the button shows it, such as "Ends 20 Jan 2027".
-2. To pick another day, click **Change end date** (the pencil), choose the last day the link works, and click **Done**. To drop the date, click **Remove end date** (the bin).
+1. Under **General access**, pick **Anyone signed in with the link** or **Anyone with the link**. Under your choice, click **No end date** and pick the last day the link works, then click **Done**. The date shows in its place, such as "20 Jan 2027".
+2. To change the date, click it, pick another day and click **Done**. To remove it, click the date and then **Remove end date**.
 3. Click **Save**.
 
 The link works until the end of that day. After it, the file reads as **Restricted**, and the dialog says when the link ended. To open it again, pick a choice under **General access** and click **Save**.
