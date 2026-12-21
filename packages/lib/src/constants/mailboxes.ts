@@ -1,6 +1,7 @@
 // The special mailboxes every Maildir carries: wire name (the DB column, SSE payloads), IMAP special-use
 // flag and UI label, and which of them mail can be reported as spam from. Also how any folder's name is spelled on
-// disk and shown, such as `Ärger` as `&AMQ-rger`. React-free so the API imports it.
+// disk and shown, such as `Ärger` as `&AMQ-rger`, and which folders sit inside another. React-free so the API imports
+// it.
 
 export const MAILBOX_INBOX = 'INBOX';
 export const MAILBOX_SENT = 'Sent';
@@ -79,6 +80,11 @@ export function canReportSpam(mailbox: string): boolean {
 // case-folds only the standard names, so `Projects` lowercased would address no mailbox at all.
 export function mailboxRouteSegment(mailbox: string): string {
     return isStandardMailbox(mailbox) ? mailbox.toLowerCase() : mailbox;
+}
+
+// Whether a dot path is this folder or one inside it, so `Clients.Acme` is in `Clients` and `ClientsOld` is not.
+export function isInFolder(mailbox: string, folder: string): boolean {
+    return mailbox === folder || mailbox.startsWith(`${folder}.`);
 }
 
 // IMAP modified UTF-7 (RFC 3501 §5.1.3), Dovecot's spelling of a name with `&` or non-ASCII: `&…-` wraps base64

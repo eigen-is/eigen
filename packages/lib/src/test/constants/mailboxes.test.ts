@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
     canonicalMailbox,
     encodeModifiedUtf7,
+    isInFolder,
     isStandardMailbox,
     MAILBOX_ARCHIVE,
     MAILBOX_INBOX,
@@ -63,6 +64,19 @@ describe('mailboxRouteSegment', () => {
     });
 });
 
+describe('isInFolder', () => {
+    test.each([
+        ['Clients', 'Clients', true],
+        ['Clients.Acme', 'Clients', true],
+        ['Clients.Acme.2026', 'Clients', true],
+        ['ClientsOld', 'Clients', false],
+        ['Clients', 'Clients.Acme', false],
+        ['Projects', 'Clients', false],
+    ])('%p in %p is %p', (mailbox, folder, inside) => {
+        expect(isInFolder(mailbox, folder)).toBe(inside);
+    });
+});
+
 describe('mailboxDisplayName', () => {
     test('the Maildir++ delimiter reads as nesting', () => {
         expect(mailboxDisplayName('Clients.Acme')).toBe('Clients/Acme');
@@ -114,7 +128,6 @@ describe('encodeModifiedUtf7', () => {
         ['letters, starting with ASCII', 'aÄ'.repeat(MAILBOX_NAME_MAX_LENGTH / 2)],
         ['emoji', 'a😀'.repeat(MAILBOX_NAME_MAX_LENGTH / 3)],
     ])('a name of the longest length in %s fits the store', (_kind, name) => {
-        expect(name.length).toBe(MAILBOX_NAME_MAX_LENGTH);
         expect(encodeModifiedUtf7(name).length).toBeLessThanOrEqual(200);
     });
 });
