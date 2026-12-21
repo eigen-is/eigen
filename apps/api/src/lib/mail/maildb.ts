@@ -212,6 +212,17 @@ export class MailDB {
             .all();
     }
 
+    // By exact name, as the store reads the folders off the disk. A prefix match in SQL would need care, since LIKE
+    // ignores case and would take `projects.x` along with `Projects`.
+    public renameMailboxRows(moves: readonly { from: string; to: string }[]): void {
+        if (moves.length === 0) return;
+        this.db.transaction((tx) => {
+            for (const { from, to } of moves) {
+                tx.update(schema.emails).set({ mailbox: to }).where(eq(schema.emails.mailbox, from)).run();
+            }
+        });
+    }
+
     public indexedMailboxes(): string[] {
         return this.db
             .selectDistinct({ mailbox: schema.emails.mailbox })

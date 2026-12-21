@@ -1,17 +1,21 @@
 // MaildirStore keeps a Home's mail as plain files in the Maildir layout, the same folders the IMAP
 // server reads, so Eigen and other mail apps always see the same mail. Next to the files it keeps an
-// index database for fast lists and search. The mail part of a Home reads, writes and moves
-// messages and drafts through it. A Home with no mailbox here opens neither, and only counts what it kept.
+// index database for fast lists and search. The mail part of a Home reads, writes and moves messages
+// and drafts through it, and makes, renames and deletes folders. A Home with no mailbox here opens
+// neither, and only counts what it kept.
 
 import type { FSWatcher } from 'node:fs';
+import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import {
+    encodeModifiedUtf7,
     isStandardMailbox,
     MAILBOX_DRAFTS,
     MAILBOX_INBOX,
     MAILBOX_JUNK,
     MAILBOX_SENT,
+    MAILBOX_TRASH,
     mailboxListFlags,
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
@@ -25,6 +29,7 @@ import type {
     ParsedMail,
 } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
+import { mailboxNameProblem } from '@workspace/lib/validation';
 import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { PATHS } from '../config/paths';
@@ -43,6 +48,7 @@ import {
     getMailIDfromFileName,
     maildirFolder,
 } from './mailutils';
+import { renameSubscriptions, subscribeMailbox, unsubscribeMailbox } from './subscriptions';
 
 // The Maildir spec's own age: a `tmp/` file older than this is a crash leftover, never an in-flight write.
 const STALE_MAILDIR_TEMP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
@@ -50,6 +56,9 @@ const STALE_MAILDIR_TEMP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 const BACKGROUND_RECONCILE_INTERVAL_MS = 60 * 1000;
 // Sibling of the Maildir tree (not inside it) so Dovecot IMAP doesn't see it as a folder.
 const DRAFT_ATTACHMENTS_DIR = 'draft-attachments';
+// A deleted folder's directory waits here, beside the Maildir for the same reason, while what is left in it moves to
+// Trash. Dovecot counts a folder deleted once its directory is gone, so one rename takes it from every mail app at once.
+const DELETED_FOLDERS_DIR = 'deleted-folders';
 // A file uploaded for a draft is folded into the draft at its next save: one older than this was abandoned.
 const DRAFT_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const JUNK_MAX_AGE_MS = JUNK_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
@@ -71,6 +80,10 @@ export async function readMailTotalSize(homeFs: LocalFilesystem): Promise<number
 // not characters.
 const MAILBOX_SEGMENT_MAX_LENGTH = 200;
 const CONTROL_CHARACTER = /\p{Cc}/u;
+// ext4 and APFS cap one directory entry at this many bytes, and a nested folder's whole `.parent.child` is one entry.
+const DIR_NAME_MAX_BYTES = 255;
+const MAILBOX_EXISTS = 'A folder with this name already exists';
+const MAILBOX_NAME_TOO_LONG = 'The folder name is too long';
 
 function isValidMailboxPath(mailbox: string): boolean {
     return mailbox
@@ -82,6 +95,22 @@ function isValidMailboxPath(mailbox: string): boolean {
                 !CONTROL_CHARACTER.test(segment) &&
                 segment.trim() === segment,
         );
+}
+
+// A name as a person typed it, spelled as Dovecot spells it on disk. Folded to NFC, so `é` typed two ways is one folder.
+function folderName(typed: string): string {
+    const name = typed.trim().normalize('NFC');
+    const problem = mailboxNameProblem(name);
+    if (problem) throw new ApiError(400, problem);
+    const encoded = encodeModifiedUtf7(name);
+    if (encoded.length > MAILBOX_SEGMENT_MAX_LENGTH) throw new ApiError(400, MAILBOX_NAME_TOO_LONG);
+    if (!isValidMailboxPath(encoded)) throw new ApiError(400, `Invalid mailbox name: ${name}`);
+    return encoded;
+}
+
+// The folder itself or one nested under it, by its exact name.
+function isInFolder(mailbox: string, folder: string): boolean {
+    return mailbox === folder || mailbox.startsWith(`${folder}.`);
 }
 
 // Folded to NFC, the rule `isSafePathSegment` assumes, so an accented id names one file and not two. Refused, never
@@ -281,6 +310,149 @@ export class MaildirStore {
         return paths.map((name) => this.getMailboxInfo(name, paths));
     }
 
+    // Refused in any case, so on a case-insensitive disk such as APFS a new folder never lands on another one.
+    public async createMailbox(name: string): Promise<MaildirMailbox> {
+        const mailbox = folderName(name);
+        await this.storeLock.run(async () => {
+            const taken = (await this.folderPaths()).map((folder) => folder.toLowerCase());
+            if (taken.includes(mailbox.toLowerCase())) throw new ApiError(409, MAILBOX_EXISTS);
+            await this.createMailboxDir(mailbox);
+        });
+        await this.keepSubscribed(subscribeMailbox(this.storage, this.basePath, mailbox));
+        return this.getMailboxInfo(mailbox, await this.listMailboxPaths());
+    }
+
+    // Renames the folder's own last segment, so it keeps its parent, and takes its subfolders along. Every target is
+    // checked before the first rename, since Maildir++ allows a subfolder without its parent and a rename would silently
+    // replace an empty directory. One rename per directory, so the rows of those already moved are written however
+    // far it gets.
+    public async renameMailbox(mailbox: string, name: string): Promise<MaildirMailbox> {
+        if (isStandardMailbox(mailbox)) throw new ApiError(400, "A standard folder can't be renamed");
+        const target = `${mailbox.slice(0, mailbox.lastIndexOf('.') + 1)}${folderName(name)}`;
+        const renamed = await this.storeLock.run(async () => {
+            const folders = await this.folderPaths();
+            if (!folders.includes(mailbox)) throw new ApiError(404, `Mailbox '${mailbox}' not found`);
+            if (target === mailbox) return false;
+            // Sorted, so the folder goes before its subfolders.
+            const moves = folders
+                .filter((folder) => isInFolder(folder, mailbox))
+                .sort()
+                .map((from) => ({ from, to: target + from.slice(mailbox.length) }));
+            const others = folders.filter((folder) => !isInFolder(folder, mailbox)).map((f) => f.toLowerCase());
+            if (moves.some(({ to }) => others.includes(to.toLowerCase()))) throw new ApiError(409, MAILBOX_EXISTS);
+            if (moves.some(({ to }) => Buffer.byteLength(`.${to}`) > DIR_NAME_MAX_BYTES)) {
+                throw new ApiError(400, MAILBOX_NAME_TOO_LONG);
+            }
+            const moved: typeof moves = [];
+            try {
+                for (const move of moves) {
+                    await this.storage.rename(this.folderDir(move.from), this.folderDir(move.to));
+                    moved.push(move);
+                }
+            } finally {
+                await this.storage.syncDir(this.basePath);
+                this.db.renameMailboxRows(moved);
+            }
+            return true;
+        });
+        if (renamed) await this.keepSubscribed(renameSubscriptions(this.storage, this.basePath, mailbox, target));
+        return this.getMailboxInfo(target, await this.listMailboxPaths());
+    }
+
+    // Its mail and that of its subfolders moves to Trash. Drained in place first, so rows and files agree at every yield
+    // and a crash leaves a smaller folder. Then the folders go beside the Maildir in one lock hold, gone for every mail
+    // app at once, and what arrived meanwhile is drained from there.
+    public async deleteMailbox(mailbox: string): Promise<void> {
+        if (isStandardMailbox(mailbox)) throw new ApiError(400, "A standard folder can't be deleted");
+        const folders = await this.folderPaths();
+        if (!folders.includes(mailbox)) throw new ApiError(404, `Mailbox '${mailbox}' not found`);
+        for (const folder of folders.filter((each) => isInFolder(each, mailbox))) {
+            await this.drain(this.folderDir(folder));
+        }
+        const held = await this.storeLock.run(async () => {
+            this.home.refuseIfClosing();
+            // Read again, as a mail app may have added a subfolder, or another delete taken one.
+            const gone = (await this.folderPaths()).filter((folder) => isInFolder(folder, mailbox));
+            await this.storage.mkdir(DELETED_FOLDERS_DIR);
+            const dirs: string[] = [];
+            for (const folder of gone) {
+                const dir = path.join(DELETED_FOLDERS_DIR, crypto.randomUUID());
+                if ((await unlessGone(this.storage.rename(this.folderDir(folder), dir))) !== null) dirs.push(dir);
+            }
+            await this.storage.syncDir(DELETED_FOLDERS_DIR);
+            await this.storage.syncDir(this.basePath);
+            // A row whose file the drain never found, so no later sync of a folder on disk would drop it.
+            for (const folder of gone) this.dropRows(this.db.listReconcileRows(folder));
+            return dirs;
+        });
+        await this.keepSubscribed(unsubscribeMailbox(this.storage, this.basePath, mailbox));
+        for (const dir of held) await this.removeHeld(dir);
+    }
+
+    // What a delete a crash cut off left beside the Maildir, out of every mail app's sight.
+    public async drainHeldFolders(): Promise<void> {
+        for (const name of (await unlessGone(this.storage.readdir(DELETED_FOLDERS_DIR))) ?? []) {
+            await this.removeHeld(path.join(DELETED_FOLDERS_DIR, name));
+        }
+    }
+
+    // Its `tmp/` and Dovecot's own files go with it.
+    private async removeHeld(dir: string): Promise<void> {
+        await this.drain(dir);
+        await fsp.rm(this.storage.absolutePath(dir), { recursive: true, force: true });
+    }
+
+    // Moves a folder's message files into Trash's cur/, a chunk per lock hold so deliveries go in between, and re-homes
+    // the rows found by id. By file, since a message that doesn't parse has no row. A name Trash has already gets a
+    // fresh id, its file indexed by Trash's next sync, since a rename would replace the file there.
+    private async drain(dir: string): Promise<void> {
+        const trash = this.curOf(MAILBOX_TRASH);
+        for await (const chunk of inChunks(await this.messageFiles(dir), INDEX_CHUNK)) {
+            await this.storeLock.run(async () => {
+                this.home.refuseIfClosing();
+                // A mail app may have deleted Trash.
+                if (!(await this.storage.dirExists(trash))) await this.createMailboxDir(MAILBOX_TRASH);
+                const moved: { id: string; filename: string; collided: boolean }[] = [];
+                for (const file of chunk) {
+                    const name = path.basename(file);
+                    const id = getMailIDfromFileName(name);
+                    let filename = name.includes(':') ? name : `${name}:2,`;
+                    const collided = await this.storage.exists(path.join(trash, filename));
+                    if (collided) filename = createUniqueMessageId() + filename.slice(id.length);
+                    if ((await unlessGone(this.storage.rename(file, path.join(trash, filename)))) === null) continue;
+                    moved.push({ id, filename, collided });
+                }
+                await this.storage.syncDir(trash);
+                for (const subdir of new Set(chunk.map((file) => path.dirname(file)))) {
+                    await this.storage.syncDir(subdir);
+                }
+                const rows = new Map(this.db.getFileRows(moved.map(({ id }) => id)).map((row) => [row.id, row]));
+                const rehomed = moved.filter(({ id, collided }) => !collided && rows.has(id));
+                this.db.updateFiles(
+                    rehomed.map(({ id, filename }) => ({
+                        id,
+                        mailbox: MAILBOX_TRASH,
+                        filename,
+                        ...emailFlagsOf(filename),
+                    })),
+                );
+                // The row of a collided file's old id may be the one of the file Trash had already.
+                this.dropRows(
+                    moved.flatMap(({ id, collided }) => {
+                        const row = rows.get(id);
+                        return collided && row && row.mailbox !== MAILBOX_TRASH ? [row] : [];
+                    }),
+                );
+            });
+        }
+    }
+
+    // A folder missing from the subscribed-only view is still in every mail app's full list, so a failed edit of
+    // Dovecot's file never fails the change itself.
+    private async keepSubscribed(edit: Promise<void>): Promise<void> {
+        await edit.catch((err) => console.error('maildir: editing the subscriptions failed', err));
+    }
+
     public async listMessages(
         mailbox: string,
         opts: { limit: number; before?: { receivedAt: Date; id: string } },
@@ -369,15 +541,13 @@ export class MaildirStore {
         // No lock is held, so files and folders are renamed and moved meanwhile: look again until nothing new is found.
         do {
             before = sent.size;
-            const found = (await this.storage.readdir(this.basePath, { withFileTypes: true }))
-                .filter((entry) => entry.isDirectory() && entry.name.startsWith('.'))
-                .map((entry) => entry.name);
+            const found = (await this.folderPaths()).map((folder) => `.${folder}`);
             for (const dir of new Set([...standard, ...found.sort()])) {
                 const folder = await unlessGone(this.storage.stat(path.join(this.basePath, dir)));
                 if (!folder) continue;
                 if (!sent.has(dir)) yield { dir, modified: folder.mtime };
                 sent.add(dir);
-                for (const file of await this.messageFiles(dir)) {
+                for (const file of await this.messageFiles(path.join(this.basePath, dir))) {
                     const id = getMailIDfromFileName(path.basename(file));
                     const key = `${dir}/${id}`;
                     if (sent.has(key)) continue;
@@ -865,14 +1035,22 @@ export class MaildirStore {
             if (await this.mailboxExists(name)) standard.push(name);
         }
 
-        const custom: string[] = [];
-        for (const entry of await this.storage.readdir(this.basePath, { withFileTypes: true })) {
-            if (!entry.isDirectory() || !entry.name.startsWith('.')) continue;
-            const mailbox = entry.name.slice(1);
-            if (isStandardMailbox(mailbox) || !isValidMailboxPath(mailbox)) continue;
-            custom.push(mailbox);
-        }
+        const custom = (await this.folderPaths()).filter(
+            (mailbox) => !isStandardMailbox(mailbox) && isValidMailboxPath(mailbox),
+        );
         return [...standard, ...custom.sort()];
+    }
+
+    // Every folder directory by its name on disk, without its dot, a name the listing skips included.
+    private async folderPaths(): Promise<string[]> {
+        return (await this.storage.readdir(this.basePath, { withFileTypes: true }))
+            .filter((entry) => entry.isDirectory() && entry.name.startsWith('.'))
+            .map((entry) => entry.name.slice(1));
+    }
+
+    // Unlike mailboxDir, it takes a name this store can't address, such as a subfolder a mail app ended in a space.
+    private folderDir(folder: string): string {
+        return path.join(this.basePath, `.${folder}`);
     }
 
     private async createMailboxDir(mailbox: string): Promise<void> {
@@ -943,7 +1121,7 @@ export class MaildirStore {
     private async messageFiles(dir: string): Promise<string[]> {
         const files: string[] = [];
         for (const subdir of [PATHS.MAIL.NEW, PATHS.MAIL.CUR]) {
-            const parent = path.join(this.basePath, dir, subdir);
+            const parent = path.join(dir, subdir);
             for (const entry of (await unlessGone(this.storage.readdir(parent, { withFileTypes: true }))) ?? []) {
                 if (entry.isFile() && !entry.name.startsWith('.')) files.push(path.join(parent, entry.name));
             }
