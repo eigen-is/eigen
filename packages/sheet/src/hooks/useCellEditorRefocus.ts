@@ -10,18 +10,18 @@ import { WorkbookContext } from '../context';
 import { restoreEditorSelection } from '../state';
 
 export function useCellEditorRefocus(): (event?: Event) => void {
-    const { getContext, refs } = useContext(WorkbookContext);
+    const { getContext } = useContext(WorkbookContext);
     // The editing state is read as the control closes, not as it rendered: a dialog's OK, such as Insert function's,
     // opens the editor in the same step that closes the dialog.
     return useCallback(
         (event?: Event) => {
-            const input = refs.cellInput.current;
+            const input = getContext().getRefs().cellInput.current;
             if (!input) return;
             event?.preventDefault();
             if (!focusLeftToEditor()) return;
             if (getContext().editingCellPosition.length > 0) restoreEditorSelection(input);
             else input.focus({ preventScroll: true });
         },
-        [getContext, refs],
+        [getContext],
     );
 }

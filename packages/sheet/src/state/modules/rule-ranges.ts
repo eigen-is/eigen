@@ -65,7 +65,11 @@ export function typedRef(book: Book, text: string, sheetId: string): SheetRef | 
 
 // The selected ranges as a field on `sheetId` holds them: every one, or the last alone. A range on another sheet names
 // it, and without a `sheetId` every range does.
-export function selectionText(ctx: Context, sheetId: string | undefined, several: boolean): string {
+export function selectionText(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>,
+    sheetId: string | undefined,
+    several: boolean,
+): string {
     const ranges = selectedRanges(ctx);
     const picked = several ? ranges : ranges.slice(-1);
     const sheet = ctx.currentSheetId === sheetId ? undefined : ctx.book.sheet(ctx.currentSheetId);

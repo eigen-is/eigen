@@ -84,7 +84,7 @@ export function reshaped(held: Selection, row: number[], column: number[]): Sele
 }
 
 // The selected ranges, a whole row or column to the grid's end, as Excel formats one.
-export function selectedRanges(ctx: Context): Rect[] {
+export function selectedRanges(ctx: Pick<Context, 'selections'>): Rect[] {
     return (ctx.selections ?? []).map(({ row, column, row_select, column_select }) => [
         row[0],
         column[0],
