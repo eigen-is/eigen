@@ -64,7 +64,7 @@ keys:
   eigen: $SECRET
 YAML
 
-docker compose -f scripts/calls-poc/compose.yml up -d --force-recreate --quiet-pull
+docker compose -f scripts/calls-poc/compose.yml up -d --quiet-pull
 
 if [ -f "$STATE/api.pid" ] && kill -0 "$(cat "$STATE/api.pid")" 2>/dev/null; then
     kill "$(cat "$STATE/api.pid")"

@@ -5,11 +5,15 @@ import type { CallAnswer, CallKnock, CallPlace, KnockAnswer } from '@workspace/l
 import type { DrivePathType } from '@workspace/lib/types/drive';
 import { isChatType } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
+import { EmptyState } from '@workspace/ui/components/layout/app';
 import { UserAvatar } from '@workspace/ui/components/user';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
+import { useFloat } from '../lib/use-float';
 import { CallControls } from './call-controls';
 import { CallTiles } from './call-tiles';
+import { FloatingCall } from './floating-call';
 
 type InCallProps = {
     place: CallPlace;
@@ -20,6 +24,7 @@ type InCallProps = {
 
 export function InCall({ place, session, call, answer }: InCallProps) {
     const { title, type, knocks, showing } = answer;
+    const float = useFloat();
     const me = call.people.find((person) => person.isMe);
 
     return (
@@ -57,8 +62,22 @@ export function InCall({ place, session, call, answer }: InCallProps) {
                     />
                 ))}
             </div>
-            <CallTiles place={place} people={call.people} ownsPlace={answer.ownsPlace} letsIn={answer.letsIn} />
-            <CallControls place={place} title={title} session={session} call={call} />
+            {float?.body ? (
+                <>
+                    <EmptyState
+                        message="The call floats in a small window."
+                        action={
+                            <Button variant="outline" onClick={float.toggle}>
+                                Bring it back
+                            </Button>
+                        }
+                    />
+                    {createPortal(<FloatingCall session={session} call={call} />, float.body)}
+                </>
+            ) : (
+                <CallTiles place={place} people={call.people} ownsPlace={answer.ownsPlace} letsIn={answer.letsIn} />
+            )}
+            <CallControls place={place} title={title} session={session} call={call} float={float} />
         </main>
     );
 }

@@ -75,7 +75,7 @@ export function CallTiles({ place, people, ownsPlace, letsIn }: CallTilesProps) 
 
 type TileProps = { person: PersonInCall; small: boolean; onRemove?: () => void };
 
-function Tile({ person, small, onRemove }: TileProps) {
+export function Tile({ person, small, onRemove }: TileProps) {
     const { name, kind, ref, isMe, speaking, muted, camera } = person;
     return (
         <article
@@ -116,7 +116,7 @@ function Tile({ person, small, onRemove }: TileProps) {
     );
 }
 
-function Video({ track, className }: { track: Track; className: string }) {
+export function Video({ track, className }: { track: Track; className: string }) {
     const ref = useRef<HTMLVideoElement>(null);
     useEffect(() => {
         const element = ref.current;

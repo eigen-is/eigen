@@ -19,15 +19,33 @@ import {
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import type { LocalAudioTrack } from 'livekit-client';
 import { createAudioAnalyser, Room } from 'livekit-client';
-import { FileText, Link, Mic, MicOff, MonitorUp, PhoneOff, Settings2, Video, VideoOff } from 'lucide-react';
+import {
+    FileText,
+    Link,
+    Mic,
+    MicOff,
+    MonitorUp,
+    PhoneOff,
+    PictureInPicture2,
+    Settings2,
+    Video,
+    VideoOff,
+} from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
+import type { Float } from '../lib/use-float';
 
-type CallControlsProps = { place: CallPlace; title: string; session: CallSession; call: CallSnapshot };
+type CallControlsProps = {
+    place: CallPlace;
+    title: string;
+    session: CallSession;
+    call: CallSnapshot;
+    float: Float | null;
+};
 
 const BUTTON = 'size-10 rounded-full';
 
-export function CallControls({ place, title, session, call }: CallControlsProps) {
+export function CallControls({ place, title, session, call, float }: CallControlsProps) {
     const { user } = useAuth();
     const [showOpen, setShowOpen] = useState(false);
     const isGuest = useIsGuest();
@@ -82,6 +100,15 @@ export function CallControls({ place, title, session, call }: CallControlsProps)
                         }}
                     />
                 </>
+            )}
+            {float && (
+                <TooltipButton
+                    icon={PictureInPicture2}
+                    tooltipText="Float"
+                    active={float.body !== null}
+                    className={BUTTON}
+                    onClick={float.toggle}
+                />
             )}
             <DeviceMenu session={session} />
             <TooltipButton

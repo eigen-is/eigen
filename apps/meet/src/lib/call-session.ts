@@ -195,7 +195,7 @@ export class CallSession {
             savePass(this.place, answer.pass);
             this.set({ answer });
             this.askIn(CALL_ASK_INTERVAL_MS);
-            if (this.roomName !== answer.room) await this.connect(answer);
+            if (!this.room || this.roomName !== answer.room) await this.connect(answer);
             this.tellPages();
             return;
         }
@@ -203,7 +203,11 @@ export class CallSession {
             await this.closeRoom();
             this.channel?.post({ type: 'state', call: null });
         }
-        if (answer.status === 'ended') savePass(this.place, undefined);
+        if (answer.status === 'ended') {
+            savePass(this.place, undefined);
+            // A second question would come from someone who is not in the call, and ask them to knock.
+            this.askAgain = false;
+        }
         const reason = answer.status === 'cant-knock' ? answer.reason : undefined;
         this.set({ phase: answer.status, reason, answer: undefined, people: [], microphone: undefined });
         // After "not started" the wish stays, so someone early knocks by itself once the call goes on.
@@ -275,17 +279,12 @@ export class CallSession {
                 void this.disconnect();
                 this.set({ phase: 'moved', answer: undefined, people: [] });
             } else {
-                void this.askAfterDrop();
+                // Removed, ended or only a lost connection: the API's answer tells which. One may be on its way already.
+                this.room = undefined;
+                this.set({ phase: 'reconnecting' });
+                if (!this.asking) void this.ask();
             }
         });
-    }
-
-    // Removed, ended or only a lost connection: the API's answer tells which.
-    private async askAfterDrop(): Promise<void> {
-        const dropped = this.roomName;
-        await this.ask();
-        const { answer } = this.snapshot;
-        if (answer && dropped && this.roomName === dropped) await this.connect(answer);
     }
 
     private takeLock(steal: boolean): Promise<boolean> {
@@ -409,6 +408,9 @@ function deviceProblemOf(device: string, error: unknown): string | undefined {
     const failure = MediaDeviceFailure.getFailure(error);
     // Closing the browser's own picker of a screen is no problem.
     if (device === 'screen' && failure === MediaDeviceFailure.PermissionDenied) return undefined;
+    if (device === 'screen' && failure === MediaDeviceFailure.DeviceInUse) {
+        return "Your computer doesn't let this browser record the screen. Allow it in the computer's privacy settings.";
+    }
     if (failure === MediaDeviceFailure.PermissionDenied) return `Your browser blocks the ${device} for this page.`;
     if (failure === MediaDeviceFailure.NotFound) return `No ${device} was found.`;
     if (failure === MediaDeviceFailure.DeviceInUse) return `Another program is using the ${device}.`;
