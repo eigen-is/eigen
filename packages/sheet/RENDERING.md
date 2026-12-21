@@ -20,13 +20,15 @@ The fork's class and id prefix is `sheet-`. One engine-private class keeps a bar
           <ColumnHeader>                        SheetOverlay/ColumnHeader.tsx
           <RowHeader>                           SheetOverlay/RowHeader.tsx
           <CellArea>                            SheetOverlay/cell-area.tsx (the scroll container)
+            <FocusRegion>                       SheetOverlay/focus-region.tsx (the focus cell's pane, under the tints)
+              <DropdownList>                    DataValidation/DropdownList.tsx
             <OverlayRegion> per pane            SheetOverlay/OverlayRegion.tsx
               <OverlayVisuals>                  SheetOverlay/OverlayVisuals.tsx (selection boxes, handles, range highlights)
               <SearchMatches>                   SheetOverlay/SearchMatches.tsx
               <FloatingObjects>                 FloatingObjects/index.tsx  (main pane only)
-            <FocusRegion> leaves                SheetOverlay/focus-region.tsx (the focus cell's pane)
-              <DropdownList>                    DataValidation/DropdownList.tsx
+            <FocusRegion>                       SheetOverlay/focus-region.tsx
               <InputBox>                        SheetOverlay/InputBox.tsx  (ContentEditable over canvas)
+            <FocusRegion popup>                 SheetOverlay/focus-region.tsx (unclipped)
               <ValidationHintCard>              DataValidation/HintCard.tsx
             <LinkCardRegion>                    SheetOverlay/link-card-region.tsx (the link card's pane)
             <DragLines>                         SheetOverlay/drag-lines.tsx (resize and freeze lines)
