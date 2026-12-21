@@ -24,11 +24,15 @@ The parser's `maxFileSize` throws before it yields the chunk that would cross th
 
 The limit is per file part. Every part of a multi-file upload may use the whole remaining quota, so a batch can end past the mount's quota: quotas are a soft limit ([QUOTA.md](QUOTA.md)). The server's own `maxRequestBodySize` is `MAX_REQUEST_BODY_BYTES` (1 GiB, `packages/lib/src/constants/mount.ts`), a backstop under the parser.
 
-## Only a route that reads its own body takes more than 32 MiB
-
-Elysia and better-auth read a body whole and parse it on the event loop before any login check, so one 200 MB JSON body from a stranger would hold up everyone for more than a second. A hook in `app.ts` therefore refuses a body over 32 MiB by its headers, before a byte is read: 413 for a length past the cap, 411 for a chunked body, which names no length. `OWN_BODY_LIMIT` there lists the paths that read their own body under a limit of their own, such as an upload, a backup archive and all of DAV. A new route that streams a large body needs `parse: 'none'` and a place in that list; without the place it answers 413.
-
 An upload is not resumable. A dropped connection starts over.
+
+## A body over 1 MiB takes a login, and only a route that reads its own takes more than 32 MiB
+
+Elysia and better-auth read a body whole and parse it on the event loop before any login check, so one large JSON body from a stranger would hold up everyone. The cost depends on the shape as much as the size: 32 MiB of distinct keys take 1.4 s of CPU, 1 MiB takes 30 ms. So a hook in `app.ts` judges a body by its headers, before a byte is read: over 1 MiB it needs a session (401), over 32 MiB it is refused (413), and a chunked body, which names no length, is refused too (411).
+
+`OWN_BODY_LIMIT` there lists the routes the hook leaves alone: those that read their own body after their own login check, such as an upload, a backup archive, SCIM and all of DAV, and the local mail server's delivery, which Postfix limits to 25 MB. A new route that streams a large body needs `parse: 'none'` and a place in that list; without the place it answers 413.
+
+Accepted: a signed-in user can still hold up the server for about a second with a 32 MiB body made for it. Accepted: an avatar over 32 MiB is refused even where `maxUploadSizeMB` is higher, since Elysia parses that form. Reopen if someone needs either.
 
 ## A crashed upload's temp is swept at the next mount init
 

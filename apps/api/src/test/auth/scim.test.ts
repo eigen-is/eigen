@@ -204,6 +204,24 @@ describe('SCIM', () => {
             expect(await getUserByEmail(second)).toBeNull();
         });
 
+        test('takes a body sent in chunks, as some login systems do, and refuses one past 1 MiB', async () => {
+            const chunked = (text: string) =>
+                app.handle(
+                    new Request('http://localhost/scim/v2/Users', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': SCIM,
+                            Authorization: `Bearer ${TOKEN}`,
+                            'Transfer-Encoding': 'chunked',
+                        },
+                        body: new Response(text).body,
+                    }),
+                );
+            const sent = person(`chunked-${crypto.randomUUID()}@${domain}`);
+            await scimJson(await chunked(JSON.stringify(sent)), 201);
+            await scimJson(await chunked(JSON.stringify({ ...sent, photos: 'x'.repeat(1024 * 1024) })), 413);
+        });
+
         test('for a member who has the address answers with their id and changes nothing, the name included', async () => {
             const kai = await member('kai');
             const before = securityLogLines().length;

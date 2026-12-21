@@ -9,7 +9,7 @@ import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
 import Elysia from 'elysia';
 import { rateLimit } from 'elysia-rate-limit';
 import { clientIpKey } from './lib/auth/access';
-import { getTrustedOrigins } from './lib/auth/auth';
+import { auth, getTrustedOrigins } from './lib/auth/auth';
 import { caldavRouter } from './lib/caldav/caldav-router';
 import { carddavRouter } from './lib/carddav/carddav-router';
 import { isProduction } from './lib/config/env';
@@ -49,12 +49,13 @@ import { setLoopLabel } from './utils/loop-lag';
 
 const SLOW_REQUEST_MS = 200;
 const MAX_WS_FRAME_BYTES = 128 * 1024 * 1024;
-// Elysia and better-auth read a body whole and parse it on the event loop, before any login check. The largest one an app
-// sends, a 5 MB text file as JSON, fits with room to spare.
+// Elysia and better-auth parse a body on the event loop before any login check, so a stranger gets a limit that parses
+// fast whatever the body holds.
+const MAX_STRANGER_BODY_BYTES = 1024 * 1024;
 const MAX_PARSED_BODY_BYTES = 32 * 1024 * 1024;
-// The routes that read their own body, each under a limit of its own.
+// The routes that read their own body, or take one from the local mail server alone.
 const OWN_BODY_LIMIT =
-    /^\/(webdav|dav|mail\/deliver)\/|^\/mail\/[^/]+\/message\/draft\/attachment$|^\/admin\/backup\/artifacts$|^\/drive\/[^/]+\/[^/]+\/file\/[^/]+(\/import)?$/;
+    /^(\w+ \/(webdav|dav|scim)\/|POST \/(mail\/deliver\/[^/]+|mail\/[^/]+\/message\/draft\/attachment|admin\/backup\/artifacts|drive\/[^/]+\/[^/]+\/file\/[^/]+(\/import)?)$)/;
 // Per request: Elysia's store is shared, so concurrent requests would overwrite one start time.
 const requestStarts = new WeakMap<Request, number>();
 
@@ -124,14 +125,16 @@ export const app = new Elysia({
         if (pathname.startsWith('/webdav') || pathname.startsWith('/dav')) return;
         throw new ApiError(403, 'Only a page of this server may do this');
     })
-    // By path, not by content type: Elysia guesses the parser from one letter of the type, so a made-up one is parsed too.
-    .onRequest(({ request: { headers, url } }) => {
+    // By route, not by content type: Elysia guesses the parser from one letter of the type, so a made-up one is parsed too.
+    .onRequest(async ({ request: { headers, method, url } }) => {
         const chunked = headers.has('transfer-encoding');
-        if (!chunked && Number(headers.get('content-length')) <= MAX_PARSED_BODY_BYTES) return;
-        if (OWN_BODY_LIMIT.test(new URL(url).pathname)) return;
+        const length = Number(headers.get('content-length'));
+        if (!chunked && length <= MAX_STRANGER_BODY_BYTES) return;
+        if (OWN_BODY_LIMIT.test(`${method} ${new URL(url).pathname}`)) return;
         // A chunked body names no size to check. Browsers send one only for a stream, which no app does.
         if (chunked) throw new ApiError(411, 'Send the size of the body');
-        throw payloadTooLarge();
+        if (length > MAX_PARSED_BODY_BYTES) throw payloadTooLarge();
+        if (!(await auth.api.getSession({ headers }))) throw new ApiError(401, 'Unauthorized');
     })
     .use(
         rateLimit({

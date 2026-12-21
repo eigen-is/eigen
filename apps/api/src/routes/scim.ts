@@ -4,7 +4,7 @@
 // as is a PATCH, since a person always comes whole by PUT.
 
 import type { Context } from 'elysia';
-import { Elysia, t } from 'elysia';
+import { Elysia } from 'elysia';
 import { requireBearerToken } from '../lib/auth/access';
 import { getScimToken } from '../lib/config/env';
 import { ApiError } from '../lib/core/errors';
@@ -46,9 +46,8 @@ const SERVICE_PROVIDER_CONFIG = {
     ],
 } as const;
 
-// Elysia reads the body as raw text before the key check, and readScimBody parses it only after, so a body that is no
-// JSON still gets the empty 404 while the routes are off. Elysia parses JSON only under application/json, and the login
-// system sends application/scim+json.
+// The routes read the body themselves, after the key check: Elysia would read it before, and it parses JSON only under
+// application/json, where a login system sends application/scim+json.
 export const scimRouter = new Elysia({ name: 'scim' })
     .onBeforeHandle(({ headers, set }) => {
         requireBearerToken(headers['authorization'], getScimToken());
@@ -59,17 +58,17 @@ export const scimRouter = new Elysia({ name: 'scim' })
     .get('/scim/v2/Users/:id', ({ params }): Promise<ScimUser> => getScimUser(params.id))
     .post(
         '/scim/v2/Users',
-        async ({ body, set }): Promise<ScimUser> => {
-            const { created, user } = await createScimUser(readScimBody(body));
+        async ({ request, set }): Promise<ScimUser> => {
+            const { created, user } = await createScimUser(await readScimBody(request));
             if (created) set.status = 201;
             return user;
         },
-        { parse: 'text', body: t.String() },
+        { parse: 'none' },
     )
     .put(
         '/scim/v2/Users/:id',
-        ({ params, body }): Promise<ScimUser> => replaceScimUser(params.id, readScimBody(body)),
-        { parse: 'text', body: t.String() },
+        async ({ params, request }): Promise<ScimUser> => replaceScimUser(params.id, await readScimBody(request)),
+        { parse: 'none' },
     )
     .patch('/scim/v2/Users/:id', (): never => {
         throw new ApiError(501, 'Eigen takes the whole person by PUT');

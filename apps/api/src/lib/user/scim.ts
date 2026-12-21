@@ -8,6 +8,7 @@ import { isRecord } from '@workspace/lib/guards';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import { provenSsoDomains } from '../auth/sso';
 import { ApiError } from '../core/errors';
+import { readBoundedBodyBytes } from '../core/http';
 import { logAdmin } from '../security-log/security-log';
 import { accountAddressRefusal } from './address-owner';
 import { deactivateUser } from './deactivate-user';
@@ -28,11 +29,15 @@ export type ScimUser = { [key: string]: unknown; id: string; active: boolean };
 
 type ScimBody = Record<string, unknown>;
 
+// One person, with room for a photo a login system sends inside it.
+const SCIM_BODY_MAX_BYTES = 1024 * 1024;
+
 // The body as sent: a schema would drop the keys it doesn't name, which the answer must repeat.
-export function readScimBody(text: string): ScimBody {
+export async function readScimBody(request: Request): Promise<ScimBody> {
+    const bytes = await readBoundedBodyBytes(request, SCIM_BODY_MAX_BYTES);
     let body: unknown;
     try {
-        body = JSON.parse(text);
+        body = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
         throw new ApiError(400, 'The body is not JSON');
     }

@@ -129,22 +129,48 @@ test("every route answers its errors through the app's handler", () => {
     expect(without).toEqual([]);
 });
 
-describe('A body past 32 MiB', () => {
-    // The cap reads the headers alone, so the bodies themselves stay small.
+describe('The size of a body', () => {
+    const MIB = 1024 * 1024;
+    // The check reads the headers alone, so the bodies themselves stay small.
     const send = (method: string, path: string, headers: Record<string, string>) =>
         app.handle(new Request(`http://localhost${path}`, { method, headers, body: '{}' }));
-    const TOO_LARGE = { 'Content-Length': String(32 * 1024 * 1024 + 1) };
+    const sized = (bytes: number) => ({ 'Content-Length': String(bytes) });
     const CHUNKED = { 'Transfer-Encoding': 'chunked' };
 
     test.each([
-        ['a route behind a login', '/users/lookup', 'application/json'],
-        ['a public route', '/p/users', 'application/json'],
-        ["better-auth's sign-in", '/auth/sign-in/email', 'application/json'],
-        ['a form', '/users/lookup', 'multipart/form-data; boundary=b'],
-        ['a made-up type Elysia reads as JSON', '/users/lookup', 'application/jfoo'],
-    ])('is refused before it is read: %s', async (_name, path, type) => {
-        expect((await send('POST', path, { ...TOO_LARGE, 'Content-Type': type })).status).toBe(413);
-        expect((await send('POST', path, { ...CHUNKED, 'Content-Type': type })).status).toBe(411);
+        ['a route behind a login', 'POST', '/users/lookup', 'application/json'],
+        ['a public route', 'POST', '/p/users', 'application/json'],
+        ["better-auth's sign-in", 'POST', '/auth/sign-in/email', 'application/json'],
+        ['a form', 'POST', '/users/lookup', 'multipart/form-data; boundary=b'],
+        ['a made-up type Elysia reads as JSON', 'POST', '/users/lookup', 'application/jfoo'],
+        [
+            "a mailbox named after the local mail server's route",
+            'PUT',
+            '/mail/deliver/message/draft',
+            'application/json',
+        ],
+    ])('over 1 MiB takes a login before it is read: %s', async (_name, method, path, type) => {
+        const statusOfBody = async (size: Record<string, string>) =>
+            (await send(method, path, { ...size, 'Content-Type': type })).status;
+        expect([401, 411, 413]).not.toContain(await statusOfBody(sized(MIB)));
+        expect(await statusOfBody(sized(MIB + 1))).toBe(401);
+        expect(await statusOfBody(sized(32 * MIB + 1))).toBe(413);
+        expect(await statusOfBody(CHUNKED)).toBe(411);
+    });
+
+    test('is up to 32 MiB for someone signed in', async () => {
+        const { user } = (await getTestContext()).alice;
+        const lookup = async (bytes: number) =>
+            (
+                await authedRequest(user.sessionToken, '/users/lookup', {
+                    method: 'POST',
+                    headers: { ...sized(bytes), 'Content-Type': 'application/json' },
+                    body: '{}',
+                })
+            ).status;
+        // Past the check, the route's own schema refuses the empty body.
+        expect(await lookup(32 * MIB)).toBe(422);
+        expect(await lookup(32 * MIB + 1)).toBe(413);
     });
 
     test.each([
@@ -154,14 +180,16 @@ describe('A body past 32 MiB', () => {
         ['POST', '/admin/backup/artifacts?name=a'],
         ['PUT', '/webdav/owner/default/big.json'],
         ['PUT', '/dav/calendars/owner/calendar/event.ics'],
-    ])('reaches the login check of a route that reads its own body: %s %s', async (method, path) => {
-        for (const headers of [TOO_LARGE, CHUNKED]) {
-            expect((await send(method, path, { ...headers, 'Content-Type': 'application/json' })).status).toBe(401);
-        }
+    ])('is left to a route that reads its own, behind its login check: %s %s', async (method, path) => {
+        const res = await send(method, path, { ...CHUNKED, 'Content-Type': 'application/json' });
+        expect(res.status).toBe(401);
+        const large = await send(method, path, { ...sized(32 * MIB + 1), 'Content-Type': 'application/json' });
+        expect(large.status).toBe(401);
     });
 
-    test('is still taken from the local mail server, whose own limit holds', async () => {
-        expect([411, 413]).not.toContain((await send('POST', '/mail/deliver/nobody@test.eigen.is', TOO_LARGE)).status);
+    test('is not checked on a mail from the local mail server, whose own limit is 25 MB', async () => {
+        const res = await send('POST', '/mail/deliver/nobody@test.eigen.is', sized(25 * MIB));
+        expect([401, 411, 413]).not.toContain(res.status);
     });
 });
 
