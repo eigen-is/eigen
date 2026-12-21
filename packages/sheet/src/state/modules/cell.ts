@@ -206,8 +206,8 @@ export function editedCellLook(ctx: Context): Readonly<CellAttrs> | undefined {
     return ctx.editingCellPosition.length > 0 ? ctx.book.sheet(ctx.currentSheetId)?.look(r, c) : undefined;
 }
 
-// A cell's CSS on the current sheet: its conditional format over its look, which conditionalStyles computes unless the
-// caller did, so it reads what that reads. A cell that holds nothing and wears the plain look has none.
+// A cell's CSS on the current sheet: its conditional format, the caller's or computed here, over its look. A cell that
+// holds nothing and wears the plain look has none.
 export function getStyleByCell(
     ctx: Pick<Context, 'book' | 'currentSheetId'> & Parameters<typeof conditionalStyles>[0],
     r: number,

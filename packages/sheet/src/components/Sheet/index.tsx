@@ -6,20 +6,20 @@
 import type React from 'react';
 import { memo, useCallback, useContext, useEffect, useRef } from 'react';
 import { WorkbookContext } from '../../context';
-import type { Context } from '../../state';
 import { freezeOf, updateContextWithCanvas, watchFontFaces } from '../../state';
 import type { ScrollPos } from '../../state/render/frame';
 import { drawFrame, scrollFrame } from '../../state/render/frame';
+import type { Painted } from '../../state/render/types';
 import { PAINTED_KEYS } from '../../state/render/types';
 import { SheetOverlay } from '../SheetOverlay';
 
 // What the canvas shows. When only the scroll changed since, scrollFrame moves it instead of drawing it again.
-type DrawnFrame = { ctx: Context; scroll: ScrollPos };
+type DrawnFrame = { ctx: Painted; scroll: ScrollPos };
 
 const MemoizedSheetOverlay = memo(SheetOverlay);
 
 // Whether `ctx` paints another picture than `drawn`: only when a field the painter reads was replaced.
-function paintedChanged(drawn: Context, ctx: Context) {
+function paintedChanged(drawn: Painted, ctx: Painted) {
     return PAINTED_KEYS.some((key) => drawn[key] !== ctx[key]);
 }
 

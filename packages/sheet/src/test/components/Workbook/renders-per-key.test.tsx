@@ -1,7 +1,7 @@
 // An arrow key moves the selection and renders only the parts that show it. The menu bar, the format toolbar for a
 // cell of the same look, the tabs, the overlay's regions, the chart's frame and the filter menu stay as they were in
-// the commit the key makes. In happy-dom nothing is laid out, so every arrow also scrolls and makes a second commit,
-// which this test does not count.
+// the commit the key makes. In happy-dom nothing is laid out, so every arrow also scrolls and makes a second commit:
+// the commit counted is the one in which the name box shows the new selection.
 
 import { expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
@@ -19,8 +19,9 @@ const { mountWorkbook } = await import('../mounted-workbook');
 // The parts an arrow key gives nothing new to show.
 const UNMOVED = ['WorkbookMenuBar', 'FormatToolbar', 'SheetItem', 'OverlayRegion', 'FloatingObjectFrame', 'FilterMenu'];
 
-// Fails while the provider hands out the whole context, which renders every reader on every step.
-test.failing('an arrow key renders none of the parts it gives nothing new to show', async () => {
+// Two tabs, a chart and a validated cell, loaded and settled, then ArrowDown from A1: the renders of each commit the
+// key made, and the grid.
+async function pressArrowDown() {
     const grid = await mountWorkbook(
         [
             {
@@ -44,21 +45,33 @@ test.failing('an arrow key renders none of the parts it gives nothing new to sho
         ],
         () => null,
     );
+    // A list rule asks the worker nothing, so a settled book has every answer the validated cell shows.
+    await waitUntil(() => !grid.context().loading && !grid.context().computing, 'the book settled');
     await waitUntil(() => grid.container.querySelector('[data-floating-id="c1"]') !== null, 'the chart');
     const input = grid.find('#sheet-rich-text-editor');
-    input.focus();
+    await act(async () => input.focus());
 
-    const [key] = await countRenders(() =>
+    const commits = await countRenders(() =>
         act(async () => {
             input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
             await new Promise((resolve) => setTimeout(resolve));
             await new Promise((resolve) => requestAnimationFrame(resolve));
         }),
     );
+    return { grid, commits, key: commits.find((commit) => commit.has('NameBox')) };
+}
 
-    if (!key) throw new Error('the key made no commit');
+test('an arrow key moves the selection in a commit that renders the name box once', async () => {
+    const { grid, commits, key } = await pressArrowDown();
+    expect(commits.length).toBeGreaterThan(0);
     expect(grid.context().selections?.[0]?.row_focus).toBe(1);
-    expect(key.get('NameBox')).toBe(1);
+    expect(key?.get('NameBox')).toBe(1);
+});
+
+// Fails until the components read their own fields (U3) and the provider no longer hands out the whole context (U4).
+test.failing('an arrow key renders none of the parts it gives nothing new to show', async () => {
+    const { key } = await pressArrowDown();
+    if (!key) throw new Error('the name box rendered in no commit');
     expect(Object.fromEntries(UNMOVED.map((name) => [name, key.get(name) ?? 0]))).toEqual(
         Object.fromEntries(UNMOVED.map((name) => [name, 0])),
     );
