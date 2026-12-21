@@ -3,10 +3,6 @@
     --app-current-color-soft: var(--app-stickies-color-soft);
 }
 
-.bg-app {
-    background-color: var(--app-stickies-color);
-}
-
 .text-app {
     color: var(--app-stickies-color);
 }

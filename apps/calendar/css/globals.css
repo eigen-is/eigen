@@ -6,10 +6,6 @@
     --app-detail-w: 320px;
 }
 
-.bg-app {
-    background-color: var(--app-calendar-color);
-}
-
 .text-app {
     color: var(--app-calendar-color);
 }

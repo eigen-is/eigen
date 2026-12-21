@@ -12,10 +12,6 @@
     --site-wide: calc(var(--app-reading-w) + 2 * var(--site-gutter) + 2 * var(--site-gap));
 }
 
-.bg-app {
-    background-color: var(--app-space-color);
-}
-
 .text-app {
     color: var(--app-space-color);
 }
