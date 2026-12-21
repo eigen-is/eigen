@@ -232,7 +232,7 @@ A folder or document copy creates its top folder first and then copies the child
 
 Accepted: a copy inside one bucket takes its size from the source's row, so it is wrong where that row is. After a whole-server restore or a rollback that keeps the bucket as it is ([BACKUP.md](BACKUP.md#an-s3-mount-keeps-its-bucket-as-it-is)), a file edited since the backup has an older size than its key holds, and its copy has it too. Reopen if a restore learns to measure the bytes it keeps.
 
-Accepted: a copy inside one bucket has no hash, so its ETag is its id, `updatedAt` and size until its next overwrite hashes it. A rename or a move while it is open in the editor changes that ETag and shows a false "changed elsewhere"; no update is lost. Reopen if people report it.
+Accepted: a copy inside one bucket has no hash, so its ETag is its id, `updatedAt` and size until its next overwrite hashes it. A rename or a move while it is open in the editor changes that ETag and shows a false "changed elsewhere"; no update is lost. A sharing change leaves it alone, as `Mount.updatePath` stamps `updatedAt` only for a change to the item itself. Reopen if people report it.
 
 Accepted: a database's sync or version restore takes no path lock on the database, so one that lands between the `owesUpload` check and the CopyObject gives a copy of the new bytes with the old size. The copy's next write sets its size. Reopen if a database copy shows a wrong size in practice.
 

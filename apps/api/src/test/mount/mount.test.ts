@@ -330,6 +330,24 @@ describe('Mount (local-key storage)', () => {
         expect(moved.parentId).toBe(dstId);
     });
 
+    test('a sharing change leaves Modified and a hashless etag alone, and a details change moves them', async () => {
+        const fileId = await seedFile(mount, rootId, 'shared.txt', 'text/plain', 1, Buffer.from('s'));
+        mount.db.update(paths).set({ hash: null }).where(eq(paths.id, fileId)).run();
+        const modified = new Date('2020-01-01T00:00:00Z');
+        const before = await mount.updatePath(fileId, { updatedAt: modified });
+        const shared = await mount.updatePath(fileId, {
+            acl: [{ id: testRef('reader@other.example'), read: true, write: false }],
+            visibility: 'link',
+            visibilityExpiresAt: new Date('2099-01-01T00:00:00Z'),
+            sharingRestricted: true,
+        });
+        expect(shared.updatedAt).toEqual(modified);
+        expect(computeEtag(shared)).toBe(computeEtag(before));
+        const edited = await mount.updatePath(fileId, { details: { width: 1 } });
+        expect(edited.updatedAt.getTime()).toBeGreaterThan(modified.getTime());
+        expect(computeEtag(edited)).not.toBe(computeEtag(before));
+    });
+
     test('an update of a path deleted for good answers 404', async () => {
         const fileId = await seedFile(mount, rootId, 'gone.txt', 'text/plain', 1, Buffer.from('g'));
         await mount.deletePath(fileId);

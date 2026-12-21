@@ -60,6 +60,7 @@ import { UploadQueue } from './upload-queue';
 type Tx = DatabaseTx<typeof schema>;
 
 const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
+const SHARING_FIELDS: ReadonlySet<string> = new Set(['acl', 'visibility', 'visibilityExpiresAt', 'sharingRestricted']);
 
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
 export type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
@@ -687,8 +688,10 @@ export class Mount {
     ): Promise<DrivePath> {
         // Validated first, so the row and the `local` storage key both get the name's NFC form.
         if (updates.name !== undefined) updates.name = validateName(updates.name);
-        // A caller's updatedAt wins: collab stamps the time of the edit, not of the write.
-        const set: Partial<typeof paths.$inferInsert> = { updatedAt: new Date(), ...updates };
+        // A sharing change leaves Modified, and so a hashless etag, alone, or an open editor would see a conflict. A
+        // caller's updatedAt wins: collab stamps the time of the edit, not of the write.
+        const modifies = Object.keys(updates).some((key) => !SHARING_FIELDS.has(key));
+        const set: Partial<typeof paths.$inferInsert> = { ...(modifies && { updatedAt: new Date() }), ...updates };
 
         if (updates.name === undefined && updates.parentId === undefined) {
             // An ACL goes only onto a live row, so a trash that landed after the caller's check never reaches a new
