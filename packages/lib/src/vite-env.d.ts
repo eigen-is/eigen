@@ -16,5 +16,6 @@ interface ImportMetaEnv {
     readonly VITE_APP_VECTOR_URL?: string;
     readonly VITE_APP_CALENDAR_URL?: string;
     readonly VITE_APP_ADMIN_URL?: string;
+    readonly VITE_APP_MEET_URL?: string;
     readonly VITE_APP_INDEX_URL?: string;
 }

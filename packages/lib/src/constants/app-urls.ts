@@ -14,5 +14,6 @@ export const APP_URLS = {
     VITE_APP_SLIDES_URL: '/slides',
     VITE_APP_SHEETS_URL: '/sheets',
     VITE_APP_VECTOR_URL: '/vector',
+    VITE_APP_MEET_URL: '/meet',
     VITE_APP_INDEX_URL: '/',
 };

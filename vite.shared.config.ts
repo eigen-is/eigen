@@ -24,6 +24,7 @@ export const APP_PORTS: Record<string, number> = {
     stickies: 3007,
     chat: 3008,
     admin: 3009,
+    meet: 3010,
     slides: 3012,
     sheets: 3013,
     vector: 3014,

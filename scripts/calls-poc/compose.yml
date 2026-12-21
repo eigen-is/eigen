@@ -1,0 +1,28 @@
+# The two containers of the calls proof of concept: Caddy, which serves every built app on http://localhost:3010, and
+# LiveKit, which moves the media. The API runs on the host (start.sh), since SQLite and Docker Desktop's mounts don't mix.
+name: eigen-calls-poc
+
+services:
+  caddy:
+    image: caddy:2
+    ports:
+      - "127.0.0.1:3010:3010"
+    volumes:
+      - ../../.calls-poc/caddy:/etc/caddy:ro
+      - ../../dist:/www:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  livekit:
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    command: --config /etc/livekit/livekit.yaml
+    ports:
+      # 7880 also serves LiveKit's admin API, so only this Mac reaches it.
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881/tcp"
+      - "127.0.0.1:7882:7882/udp"
+      - "127.0.0.1:3478:3478/udp"
+    volumes:
+      - ../../.calls-poc/livekit:/etc/livekit:ro
+    restart: unless-stopped

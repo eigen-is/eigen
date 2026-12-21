@@ -86,3 +86,6 @@ next-env.d.ts
 /apps/index/src/content/.generated/
 # TanStack router generator scratch
 .tanstack/
+
+# The calls proof of concept: its data, secrets and logs (scripts/calls-poc)
+/.calls-poc/

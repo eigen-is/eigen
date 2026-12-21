@@ -19,17 +19,20 @@
     header X-Frame-Options SAMEORIGIN
     header X-Content-Type-Options nosniff
     header Referrer-Policy "strict-origin-when-cross-origin"
-    header Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    # Only the call window may use the camera and the microphone.
+    @not_meet not path /meet/*
+    header @not_meet Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    header /meet/* Permissions-Policy "camera=(self), microphone=(self), geolocation=()"
 
     # Only the apps' own files: an answer of the API can be private, whatever its path ends in.
     @static {
         path *.js *.css *.png *.jpg *.svg *.woff2 *.ttf *.woff *.eot
-        not path /eigen/* /dav/* /.well-known/*
+        not path /eigen/* /dav/* /livekit/* /.well-known/*
     }
     header @static Cache-Control "public, max-age=31536000, immutable"
 
     # HTML shells revalidate so a deploy isn't masked by the browser's heuristic cache; `?` keeps what @static set.
-    @html not path /eigen/* /dav/* /.well-known/*
+    @html not path /eigen/* /dav/* /livekit/* /.well-known/*
     header @html ?Cache-Control "no-cache"
 
     # Localhost-only API routes (mail delivery + credential verify) must not be internet-reachable;
@@ -52,6 +55,12 @@
             header_up X-Forwarded-For {client_ip}
             header_up X-Forwarded-Proto {scheme}
         }
+    }
+
+    # The browser's connection to the media server. Its admin API is on the same port, so nothing else is forwarded.
+    handle /livekit/rtc* {
+        uri strip_prefix /livekit
+        reverse_proxy livekit:7880
     }
 
     # CalDAV + CardDAV — keep /dav/ prefix (API routes include it). Set X-Real-IP to the real client and
@@ -105,6 +114,7 @@
     import app slides
     import app sheets
     import app vector
+    import app meet
     import app space
     import app admin
 
