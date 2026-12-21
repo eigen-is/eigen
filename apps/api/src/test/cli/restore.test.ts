@@ -46,7 +46,7 @@ import {
     SERVER_FILES,
     SERVER_RUNTIME_FILES,
 } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
@@ -72,14 +72,11 @@ import {
     createTeam,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
-    openMountMetadata,
-    present,
-    TEST_DATA_DIR,
+    openMetadataFile,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 import {
     ageMountToV9,
     ageNotificationsToV2,
@@ -88,6 +85,7 @@ import {
     share,
     sharesIn,
 } from '../update-pass-test-helpers';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // ./eigen restore as the launcher runs it: `restore <archive> --stage` as uid 1000 while Eigen runs, on the data
 // root the API uses, then `restore --swap` as root in the install folder with Eigen stopped. Both run here as
@@ -204,8 +202,7 @@ async function backup(level: BackupLevel): Promise<string> {
     const started = await startServerBackup({ level, reason: 'manual' });
     const job = await waitForJob(started.id);
     expect(job.error).toBeUndefined();
-    if (!job.artifact) throw new Error('the server job names no archive');
-    return join(getBackupsDir(), job.artifact);
+    return join(getBackupsDir(), present(job.artifact, 'the archive the server job names'));
 }
 
 // A copy of `source` with its members changed: `replace` swaps a member's bytes for a file, `drop` leaves one out,
@@ -440,7 +437,7 @@ beforeAll(async () => {
     alice = ctx.alice.user;
     for (const user of [ctx.alice.user, ctx.bob.user, ctx.charlie.user]) await getHome(user.id);
     teamName = `Restore CLI Team ${crypto.randomUUID()}`;
-    teamOwner = teamOwnerId(await createTeam(ctx, present(getServerConfig(), 'the server config').orgId, teamName));
+    teamOwner = teamOwnerId(await createTeam(ctx, getPublicConfig().orgId, teamName));
     await getHome(teamOwner);
     realShape = await realShapeHome();
 
@@ -463,7 +460,7 @@ beforeAll(async () => {
     const deleted = await driveTrash(alice.sessionToken, alice.id, aliceMountId, [trashedId]);
     expect(await assertJson<BulkResult>(deleted)).toEqual({ failed: [] });
     // Trashed long ago, so a purge at the next boot would take it: the restore has to start its clock over.
-    const live = openMountMetadata(join((await getHome(alice.id)).homeDir, 'mounts', aliceMountId, 'metadata.db'));
+    const live = openMetadataFile(join((await getHome(alice.id)).homeDir, 'mounts', aliceMountId, 'metadata.db'));
     try {
         live.run('UPDATE paths SET trashedAt = 1000 WHERE id = ?', [trashedId]);
     } finally {
@@ -1362,7 +1359,7 @@ describe('restore --check-data, which a rollback runs first with the build it go
                 `Database.prototype.query = function (sql) { if (sql === 'PRAGMA quick_check' && resolve(this.filename) === ${JSON.stringify(users)}) writeFileSync(${JSON.stringify(marker)}, ''); return query.call(this, sql); };`,
             ],
         });
-        await eventually(async () => existsSync(marker) || undefined, 'the check to reach users3.db');
+        await eventually(async () => existsSync(marker), 'the check to reach users3.db');
         expect(await lock.release()).toBe(0);
         const checked = await checking;
         expect(checked.stderr).toBe('');

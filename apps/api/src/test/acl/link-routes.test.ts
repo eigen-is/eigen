@@ -19,11 +19,11 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
     firstMountId,
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A request with no cookie: a visitor.
 function visit(path: string, init?: RequestInit): Promise<Response> {
@@ -176,7 +176,7 @@ describe('files and folders without a login', () => {
         // The thumbnail is made in the background.
         await eventually(async () => {
             const res = await authedRequest(token, `/drive/${aliceId}/${mountId}/thumb/${inFolder.image.id}.webp`);
-            return res.status === 200 ? true : undefined;
+            return res.status === 200;
         }, 'the thumbnail');
 
         // An entry beside the link, so a member's answer has an ACL to show.

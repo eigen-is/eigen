@@ -9,7 +9,8 @@ import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // One mailbox, as people read it and as a mail server spells it.
 const READABLE = 'zoe@münchen.de';
@@ -201,7 +202,7 @@ describe('a member on an international domain', () => {
                 body: JSON.stringify({ status: 'accepted' }),
             });
             expect(answered.status).toBe(200);
-            await eventually(async () => (await statusHeld()) === 'accepted' || undefined, 'the answer to arrive');
+            await eventually(async () => (await statusHeld()) === 'accepted', 'the answer to arrive');
 
             const reply = vevent(uid, `ATTENDEE;PARTSTAT=DECLINED:mailto:${spelling}`);
             await deliver('REPLY', mia.email, DOMAIN, reply);
@@ -269,7 +270,7 @@ describe('another spelling of a guest', () => {
             occurrence: '2027-08-08',
         });
         expect(created.status).toBe(200);
-        await eventually(async () => subjects('One date').length || undefined, 'the mail about the date');
+        await eventually(async () => subjects('One date').length > 0, 'the mail about the date');
         expect(await peopleLines(uid)).toContain(
             `ATTENDEE;CUTYPE=INDIVIDUAL;PARTSTAT=NEEDS-ACTION;ROLE=REQ-PARTICIPANT:mailto:${ENCODED}`,
         );
@@ -281,7 +282,7 @@ describe('another spelling of a guest', () => {
             { method: 'DELETE' },
         );
         expect(deleted.status).toBe(200);
-        await eventually(async () => subjects('Weekly').length || undefined, 'the cancellation');
+        await eventually(async () => subjects('Weekly').length > 0, 'the cancellation');
         expect(subjects('One date')).toEqual(['Updated invitation: One date']);
         expect(subjects('Weekly')).toEqual(['Canceled: Weekly']);
     });
@@ -304,7 +305,7 @@ describe('another spelling of a guest', () => {
 
         // A real change made second takes the path the color must not.
         expect((await write('PUT', `/${series.id}`, { title: 'Renamed date', ...onDate })).status).toBe(200);
-        await eventually(async () => subjects('Renamed date').length || undefined, 'the mail about the new title');
+        await eventually(async () => subjects('Renamed date').length > 0, 'the mail about the new title');
         expect(sent.mock.calls.map(([mail]) => mail.subject)).toEqual(['Updated invitation: Renamed date']);
     });
 
@@ -360,7 +361,7 @@ describe("a phone's event", () => {
         expect((await write('PUT', `/${event.id}`, { ...restated, title: 'Renamed' })).status).toBe(200);
         expect((await eventsOf(uid))[0].title).toBe('Renamed');
         expect(await peopleLines(uid)).toEqual(lines);
-        await eventually(async () => subjects('Renamed').length === guests.length || undefined, 'the updates');
+        await eventually(async () => subjects('Renamed').length === guests.length, 'the updates');
         expect(sent.mock.calls.map(([mail]) => mail.subject)).toEqual(guests.map(() => 'Updated invitation: Renamed'));
     });
 

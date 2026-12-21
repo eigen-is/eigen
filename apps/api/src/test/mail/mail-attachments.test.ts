@@ -9,7 +9,8 @@ import * as mailer from '../../lib/mailer/mailer';
 import { cleanMailInProcess, mailboxRows, mailRootOf } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, call, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import { assertJson, authedRequest, call, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 cleanMailInProcess();
 

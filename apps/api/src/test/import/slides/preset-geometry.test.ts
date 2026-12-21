@@ -8,6 +8,7 @@ import { affords, withWorkBudget } from '../../../lib/import/slides/lookup';
 import { PRESET_KINDS, presetGeometry } from '../../../lib/import/slides/preset-geometry';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
 import { NS } from '../../fixtures/pptx';
+import { present } from '../../wait-test-helpers';
 
 // A shape's a:prstGeom → the native kind it is, or the paths Ecma's preset definitions draw for its adjust values.
 
@@ -16,9 +17,7 @@ const PRESETS_FILE = join(SLIDES, 'presetShapeDefinitions.xml');
 
 const avLst = (guides: Record<string, string>): XmlElement => {
     const gds = Object.entries(guides).map(([name, fmla]) => `<a:gd name="${name}" fmla="${fmla}"/>`);
-    const element = parseOoxml(`<a:avLst ${NS}>${gds.join('')}</a:avLst>`);
-    if (!element) throw new Error('not XML');
-    return element;
+    return present(parseOoxml(`<a:avLst ${NS}>${gds.join('')}</a:avLst>`), 'the guide list');
 };
 
 const FILLED = { closed: true, filled: true, stroked: true };

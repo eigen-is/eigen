@@ -5,7 +5,8 @@ import { getBackupStagingDir, wipeBackupStagingDir } from '../../lib/backup/path
 import { snapshotHomeHeld } from '../../lib/home/home-jobs';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
-import { getTestContext, TEST_DATA_DIR } from '../setup';
+import { getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A job stages a home unpacked, auth rows and every file, inside backups/, which the operator's group lists because
 // ./eigen reads it. The staging root and each job's folder are the API's user's alone, so what a job

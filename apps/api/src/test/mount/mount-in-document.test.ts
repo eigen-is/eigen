@@ -13,7 +13,8 @@ import { MAX_FOLDER_DEPTH } from '../../lib/mount/names';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { present, TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const DIR = join(TEST_DATA_DIR, 'mount-in-document');
 mkdirSync(DIR, { recursive: true });

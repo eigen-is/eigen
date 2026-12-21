@@ -14,13 +14,16 @@ import {
     addMember,
     app,
     assertJson,
-    authedRequest,
     call,
     createTeam,
     createTestGuest,
     createTestUser,
+    freshAddress,
+    freshIp,
     getTestContext,
     newDomain,
+    removeMember,
+    removeTeam,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
@@ -33,7 +36,6 @@ describe('Signing a mail app in to a team mailbox', () => {
     let member: TestUser;
     let appPassword: string;
 
-    const freshAddress = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
     const person = (name: string) => createTestUser(freshAddress(name), PASSWORD, name);
 
     async function teammate(name: string): Promise<TestUser> {
@@ -62,17 +64,10 @@ describe('Signing a mail app in to a team mailbox', () => {
 
     const statusOf = async (password: string, login = address) => (await verify(login, password)).status;
 
-    // An IP's count of failures lasts as long as the process, so a test that fills one makes its own.
-    function freshIp(): string {
-        return `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
-    }
-
     restoreEnvAfterEach(['MAIL_ENABLED', 'MAIL_DOMAIN']);
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { orgId } = getPublicConfig();
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
         member = await person('mia');
         appPassword = (await appPasswordOf(member)).key;
     });
@@ -156,9 +151,7 @@ describe('Signing a mail app in to a team mailbox', () => {
         const fay = await teammate('fay');
         const { key } = await appPasswordOf(fay);
         expect(await statusOf(key)).toBe(200);
-        await assertJson(
-            await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', { teamId, userId: fay.id }),
-        );
+        await removeMember(ctx, teamId, fay.id);
         expect(await statusOf(key)).toBe(401);
         expect(await statusOf(key, fay.email)).toBe(200);
     });
@@ -304,12 +297,7 @@ describe('Signing a mail app in to a team mailbox', () => {
             }),
         );
         expect(await statusOf(appPassword, login)).toBe(200);
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: doomed, organizationId: orgId }),
-        });
-        expect(removed.status).toBe(200);
+        await removeTeam(ctx, doomed);
         expect(await statusOf(appPassword, login)).toBe(401);
     });
 });

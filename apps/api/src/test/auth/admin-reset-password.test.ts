@@ -3,18 +3,13 @@ import { and, eq } from 'drizzle-orm';
 import { member as memberSchema, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { getServerConfig } from '../../lib/config/server-config';
-import { rejectionOf } from '../rejection-test-helpers';
+import { getPublicConfig } from '../../lib/config/server-config';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, createTestUser, getTestContext, hasSession, signsIn } from '../setup';
+import { authedRequest, createTestUser, freshAddress, getTestContext, hasSession, signsIn } from '../setup';
 import { trustDevice, trustedDevices } from '../two-factor-test-helpers';
 
 const OLD_PASSWORD = 'old-password-1';
-
-// An address of the domain the suite's members have, unique to the run.
-function freshAddress(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
 
 describe('PUT /settings/user/:userId/password', () => {
     let ctx: TestContext;
@@ -46,9 +41,7 @@ describe('PUT /settings/user/:userId/password', () => {
         expect(res.status).toBe(200);
 
         expect(await hasSession(dana.sessionToken)).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).message).toBe(
-            'Unauthorized',
-        );
+        expect(await statusOf(verifyProtocolAuth(dana.email, appPassword.key, 'mail'))).toBe(401);
         expect(await signsIn(dana.email, OLD_PASSWORD)).toBe(false);
         expect(await signsIn(dana.email, 'new-password-1')).toBe(true);
         expect(getAuthDrizzleDb().select().from(userSchema).where(danaRow).get()?.emailVerified).toBe(false);
@@ -76,7 +69,7 @@ describe('PUT /settings/user/:userId/password', () => {
 
     test("the owner's password is not another admin's to reset", async () => {
         const gil = await createTestUser(freshAddress('gil-admin-reset'), OLD_PASSWORD, 'Gil Reset');
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         const membership = and(eq(memberSchema.userId, gil.id), eq(memberSchema.organizationId, orgId));
         // The auth database is the whole suite's: the role goes back to 'member' at the end.
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership);

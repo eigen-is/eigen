@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { InviteResult } from '@workspace/lib/types';
 import { getHome } from '../../lib/home';
-import * as mailer from '../../lib/mailer/mailer';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -12,10 +12,10 @@ import {
     driveGetList,
     drivePost,
     drivePut,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 function invite(token: string, ownerId: string, mountId: string, chatId: string, member: string) {
     return authedRequest(token, `/chat/${ownerId}/${mountId}/${chatId}/invite`, {
@@ -38,24 +38,12 @@ describe('ACL Bubbling', () => {
     });
 
     // Every test makes its own chat or document, so no test reads an ACL another one changed.
-    function newChat(name: string): Promise<{ id: string }> {
+    function newFile(kind: 'chat' | 'doc', name: string): Promise<{ id: string }> {
         return drivePost(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             aliceMountId,
-            `folder/${aliceRootId}/create/chat`,
-            {
-                fileName: `${name}-${crypto.randomUUID()}`,
-            },
-        );
-    }
-
-    function newDoc(name: string): Promise<{ id: string }> {
-        return drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${aliceRootId}/create/doc`,
+            `folder/${aliceRootId}/create/${kind}`,
             {
                 fileName: `${name}-${crypto.randomUUID()}`,
             },
@@ -71,7 +59,7 @@ describe('ACL Bubbling', () => {
     }
 
     async function docWithThread(name: string): Promise<{ docId: string; chatId: string }> {
-        const doc = await newDoc(name);
+        const doc = await newFile('doc', name);
         const chat = await startThread(doc.id, 'discussion');
         return { docId: doc.id, chatId: chat.id };
     }
@@ -87,7 +75,7 @@ describe('ACL Bubbling', () => {
 
     describe('standalone chat (not inside a container)', () => {
         test('owner invite sets ACL on the chat itself', async () => {
-            const chat = await newChat('standalone-room');
+            const chat = await newFile('chat', 'standalone-room');
             const res = await invite(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -102,7 +90,7 @@ describe('ACL Bubbling', () => {
         });
 
         test('duplicate invite returns alreadyHasAccess', async () => {
-            const chat = await newChat('standalone-room');
+            const chat = await newFile('chat', 'standalone-room');
             const send = () =>
                 invite(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, chat.id, ctx.charlie.user.email);
             expect((await assertJson<InviteResult>(await send())).alreadyHasAccess).toBe(false);
@@ -111,7 +99,7 @@ describe('ACL Bubbling', () => {
         });
 
         test('editor can invite to standalone chat', async () => {
-            const chat = await newChat('standalone-room');
+            const chat = await newFile('chat', 'standalone-room');
             await setAcl(chat.id, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
             const res = await invite(
                 ctx.bob.user.sessionToken,
@@ -127,7 +115,7 @@ describe('ACL Bubbling', () => {
         });
 
         test('an invite and a concurrent ACL change both land', async () => {
-            const chat = await newChat('standalone-room');
+            const chat = await newFile('chat', 'standalone-room');
             const { drive, user } = await getHome(ctx.alice.user.id);
             await Promise.all([
                 drive.inviteToChat(aliceMountId, chat.id, 'racer-a@other.example', user),
@@ -194,7 +182,7 @@ describe('ACL Bubbling', () => {
             const { docId, chatId } = await docWithThread('acl-bubble-doc');
             await setAcl(docId, { add: [{ id: ctx.bob.user.email, read: true, write: true }] });
             const { drive } = await getHome(ctx.alice.user.id);
-            const other = await newDoc('acl-bubble-other');
+            const other = await newFile('doc', 'acl-bubble-other');
             const findContainerPath = drive.findContainerPath.bind(drive);
             let lookups = 0;
             const spy = spyOn(drive, 'findContainerPath').mockImplementation(async (mountId, pathId) => {
@@ -234,7 +222,7 @@ describe('ACL Bubbling', () => {
 
     describe('validation and permissions', () => {
         test('invalid email returns 400', async () => {
-            const chat = await newChat('perm-test-room');
+            const chat = await newFile('chat', 'perm-test-room');
             const res = await invite(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -247,7 +235,7 @@ describe('ACL Bubbling', () => {
         });
 
         test('user without write permission on chat gets 403', async () => {
-            const chat = await newChat('perm-test-room');
+            const chat = await newFile('chat', 'perm-test-room');
             const res = await invite(
                 ctx.bob.user.sessionToken,
                 ctx.alice.user.id,
@@ -260,7 +248,7 @@ describe('ACL Bubbling', () => {
         });
 
         test('viewer on chat gets 403', async () => {
-            const chat = await newChat('perm-test-room');
+            const chat = await newFile('chat', 'perm-test-room');
             await setAcl(chat.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
 
             const res = await invite(
@@ -275,7 +263,7 @@ describe('ACL Bubbling', () => {
         });
 
         test('email is case-insensitive', async () => {
-            const chat = await newChat('perm-test-room');
+            const chat = await newFile('chat', 'perm-test-room');
             const first = await invite(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -297,7 +285,7 @@ describe('ACL Bubbling', () => {
         });
 
         test('self-invite is allowed', async () => {
-            const chat = await newChat('perm-test-room');
+            const chat = await newFile('chat', 'perm-test-room');
             const res = await invite(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -392,17 +380,14 @@ describe('ACL Bubbling', () => {
     describe('a guest', () => {
         test('with write on a chat is refused an invite, which adds no one and mails no one', async () => {
             const { email, sessionToken: guestToken } = await createTestGuest('Invite Guest');
-            const chat = await newChat('guest-room');
+            const chat = await newFile('chat', 'guest-room');
             await setAcl(chat.id, { add: [{ id: email, read: true, write: true }] });
 
-            const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-            try {
+            await mailing(async ({ sent }) => {
                 const res = await invite(guestToken, ctx.alice.user.id, aliceMountId, chat.id, 'outsider@external.com');
                 expect(res.status).toBe(403);
-                expect(sent).not.toHaveBeenCalled();
-            } finally {
-                sent.mockRestore();
-            }
+                expect(sent()).toEqual([]);
+            });
             expect(await aclOf(chat.id)).toHaveLength(1);
         });
     });

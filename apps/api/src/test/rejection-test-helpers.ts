@@ -1,6 +1,6 @@
-// The error a promise rejects with, and the status of a refusal, for a test of a domain call that refuses or fails
-// rather than a route that answers. Such a promise may settle an event-loop turn late, as a backup, a restore or a
-// large storage read does. It loads no app, so a unit test that imports it stays cheap.
+// The error a promise rejects with, and the status, or status and message, of a refusal, for a test of a domain call
+// that refuses or fails rather than a route that answers. Such a promise may settle an event-loop turn late, as a
+// backup, a restore or a large storage read does. It loads no app, so a unit test that imports it stays cheap.
 
 import { ApiError } from '../lib/core/errors';
 
@@ -16,7 +16,11 @@ export async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
 }
 
 export async function statusOf(promise: Promise<unknown>): Promise<number> {
+    return (await refusal(promise)).status;
+}
+
+export async function refusal(promise: Promise<unknown>): Promise<{ status: number; message: string }> {
     const error = await rejectionOf(promise);
     if (!(error instanceof ApiError)) throw new Error(`Expected an ApiError, got ${error.name}: ${error.message}`);
-    return error.status;
+    return { status: error.status, message: error.message };
 }

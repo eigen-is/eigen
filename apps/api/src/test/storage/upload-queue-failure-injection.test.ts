@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { eventLoopTurn } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
@@ -11,13 +10,16 @@ import type { FaultStorage } from '../fault-storage-helpers';
 import {
     countBackingRows,
     createFaultMount,
+    docSchema,
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
+    readItems,
     SETTLE_BOUND_MS,
     settlesWithin,
-    waitFor,
 } from '../fault-storage-helpers';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Failure-injection pass over the write-behind upload queue (docs/SYNC.md, upload-queue.ts):
 // process death mid-drain, corrupted staged bytes, and the orphaned-PUT class — a PUT that
@@ -25,12 +27,9 @@ import {
 // after a newer PUT for the same key already landed. Pins the orphan-tracking repair
 // (trackOrphan) and the staged-copy integrity check. Sibling of sync-resilience.test.ts.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-uq-failure-injection-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'uq-failure-injection');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 // No snapshot config — a close-time version enqueue would just be noise here.
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-chaos-doc',
@@ -39,11 +38,6 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
-
-// The rows of a document database, read inside one withDatabase call.
-async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
-    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
-}
 
 const createdMounts: Mount[] = [];
 
@@ -92,7 +86,7 @@ describe('process death mid-drain', () => {
             ])
             .run();
         await m1.mount.closeDatabase(dataDbId); // enqueues; the kicked drain parks in storage.write
-        await waitFor(() => m1.fault.parkedCount === 1);
+        await eventually(() => m1.fault.parkedCount === 1, 'the PUT to park');
         expect(pendingUploadCount(m1.mount)).toBe(1);
 
         // "Restart": a fresh mount over the same metadata.db/staging/backing store. reconcile must
@@ -266,11 +260,8 @@ describe('corrupted staged copy', () => {
 });
 
 describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan)', () => {
-    // Finding 1 of the upload-queue deep-dive: a PUT stalls past its timeout (treated as failed),
-    // the user's newer bytes land via a later PUT and ack — row deleted, staged copy deleted,
-    // local temp cleaned by the doc close. Then the orphan completes server-side and rolls the
-    // object back, with nothing queued to re-drive it. The fix retains the acked bytes while the
-    // orphan is unsettled and re-uploads them through the guarded path once it settles.
+    // A PUT stalls past its timeout and counts as failed, and the newer bytes land and ack through a later one. When
+    // the orphan then completes it rolls the object back, so the acked bytes are kept until it settles and re-uploaded.
     test('an orphan landing after a newer acked PUT is repaired: the acked bytes are re-uploaded', async () => {
         const m1 = await createS3Mount('orphan-regression');
         await m1.mount.init();
@@ -306,9 +297,10 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         // settlement re-enqueues the retained {1,2} bytes; wait for that repair to land and ack
         // before simulating the restart (in a real restart the old process is gone).
         await m1.fault.releaseOldestParked();
-        await waitFor(
+        await eventually(
             async () =>
                 (await countBackingRows(m1.mount, dataDbId, TEST_DIR)) === 2 && pendingUploadCount(m1.mount) === 0,
+            'the repair to land and ack',
         );
 
         // A later restart+reopen converges on the newest synced bytes {1,2}.
@@ -386,18 +378,15 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
 
         // The orphan lands, rolling the object back to v1; its settlement re-stages the retained v2.
         await fault.releaseOldestParked();
-        await waitFor(async () => {
+        await eventually(async () => {
             const object = mount.storage.read(key);
             return (await object.exists()) && (await object.text()) === 'v2';
-        });
+        }, 'the re-staged v2 to land');
         expect(await mount.storage.read(key).text()).toBe('v2');
     });
 
-    // Finding 2: invariant 7 had a timeout-shaped hole. The in-time variant is guarded (putOk &&
-    // row-gone → delete the resurrected object), but a PUT that times out FIRST has already left
-    // performUpload when the cancel lands — the late-landing PUT recreated the deleted object
-    // with nothing left to delete it. The fix flags the cancel on the orphan state and re-issues
-    // the delete when the orphan settles.
+    // A PUT that timed out has left performUpload when the cancel lands, so its late landing would recreate the
+    // deleted object: the cancel is flagged on the orphan, and the delete runs again when the orphan settles.
     test('cancel during a timed-out orphaned PUT: the late landing must not leave deleted bytes in storage', async () => {
         const { mount, fault } = await createS3Mount('orphan-cancel');
         await mount.init();
@@ -424,7 +413,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         // The orphan lands after the delete, resurrecting the object; its settlement re-issues
         // the delete (fire-and-forget), so poll — deleted bytes must not survive in the bucket.
         await fault.releaseOldestParked();
-        await waitFor(async () => !(await fault.exists(key)));
+        await eventually(async () => !(await fault.exists(key)), 'the re-issued delete');
         expect(await fault.exists(key)).toBe(false);
     });
 
@@ -458,7 +447,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
 
         // The orphan lands after the delete; its settlement must re-issue the delete.
         await fault.releaseOldestParked();
-        await waitFor(async () => !(await fault.exists(key)));
+        await eventually(async () => !(await fault.exists(key)), 'the re-issued delete');
         expect(await fault.exists(key)).toBe(false);
     });
 });
@@ -517,7 +506,7 @@ describe('supersede while a PUT is in flight (no timeout involved)', () => {
         fault.parkWrites = true;
         managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
         await managed.flush();
-        await waitFor(() => fault.parkedCount === 1);
+        await eventually(() => fault.parkedCount === 1, 'the PUT to park');
 
         // Newer bytes {1,2} supersede the row while {1} is mid-PUT.
         managed.db.insert(docSchema.items).values({ id: 2, data: 'b' }).run();

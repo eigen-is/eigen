@@ -16,11 +16,11 @@ import {
     drivePut,
     driveTrash,
     driveUpload,
-    findOrFail,
     getTestContext,
     listVersions,
     TEST_PNG_BYTES,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 // Inside a document a person only adds a file to its media/ or a thread to its chat/. Every other add there is
 // refused, and so is every change to something inside it, the owner's included, all with one 423.

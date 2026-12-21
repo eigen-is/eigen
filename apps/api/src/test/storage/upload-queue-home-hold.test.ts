@@ -2,7 +2,6 @@ import { afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
@@ -14,6 +13,7 @@ import {
     countBackingRows,
     countRowsInFile,
     createHomeFaultMount,
+    docSchema,
     holdUploadRetries,
     passPutDeadline,
     registerFaultMount,
@@ -21,7 +21,9 @@ import {
     STALL_BOUND_MS,
     settlesWithin,
 } from '../fault-storage-helpers';
-import { createTestUser, eventually, getTestContext, TEST_DATA_DIR } from '../setup';
+import { createTestUser, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // An upload on its way is a user of its Home, so the upload queue holds the Home while a PUT is on the
 // wire. An idle close then never meets a PUT and never waits for one. An eviction, such as for a
@@ -32,9 +34,6 @@ import { createTestUser, eventually, getTestContext, TEST_DATA_DIR } from '../se
 const USER_IDLE_MS = 5 * 60_000;
 const BACKING = join(TEST_DATA_DIR, `upload-queue-home-hold-${crypto.randomUUID()}`);
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-home-hold-doc',
     currentVersion: 1,
@@ -139,7 +138,7 @@ describe('an upload on its way holds its Home', () => {
             const writesAtRequest = fault.writeCount;
             release();
 
-            await eventually(async () => home.closing || undefined, 'the idle Home to close', 5 * idleMs);
+            await eventually(async () => home.closing, 'the idle Home to close', 5 * idleMs);
             expect(home.closing).toBe(true);
             // It closed once its idle time after the request was up, with the queue retrying all along.
             expect(Date.now() - requestedAt).toBeGreaterThanOrEqual(idleMs - 20);

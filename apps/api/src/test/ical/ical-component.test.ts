@@ -21,7 +21,7 @@ import type { VEventEdit, WriteContext } from '../../lib/ical/ical-component';
 import * as icalParse from '../../lib/ical/ical-parse';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { findOrFail, present } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 // Stamps as Eigen writes them: a member's id, and one a client forged.
 const ALICE = testRef('alice0123456789abcdefghijklmnopq');

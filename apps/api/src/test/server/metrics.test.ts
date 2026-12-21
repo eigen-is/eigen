@@ -10,9 +10,10 @@ import * as serverConfig from '../../lib/config/server-config';
 import { serverManifestOf, writeServerRecord } from '../backup/backup-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
-import { app, createTestGuest, freshUser, getTestContext, present } from '../setup';
+import { app, createTestGuest, freshUser, getTestContext } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const TOKEN = 'metrics-test-token';
 const DAY_MS = 24 * 60 * 60 * 1000;

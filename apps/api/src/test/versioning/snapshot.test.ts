@@ -4,10 +4,11 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Mount } from '../../lib/mount/mount';
 import { replaceContainerDataDb } from '../../lib/versioning/snapshot';
-import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers } from '../backup/backup-test-helpers';
-import { createFaultMount, provisionDoc } from '../fault-storage-helpers';
+import { MARKER_DB_CONFIG, readMarkers } from '../backup/backup-test-helpers';
+import { createFaultMount, docSchema, provisionDoc } from '../fault-storage-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-versioning-snapshot-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'versioning-snapshot');
 const OWNER_ID = 'test-owner-id';
 
 // Closed after each test so no mount's upload-queue retry timer outlives it.
@@ -27,7 +28,7 @@ describe('replaceContainerDataDb on an s3 mount', () => {
         await mount.init();
         const { containerId, dataDbId } = await provisionDoc(mount);
         const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'live' }).run();
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'live' }).run();
         const sourcePath = join(TEST_DIR, 'restored.db');
         const source = new Database(sourcePath, { create: true });
         source.run('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)');

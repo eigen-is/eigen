@@ -3,9 +3,9 @@ import { COLLAB_REFUSED_CLOSE, COLLAB_STORAGE_UNAVAILABLE_CLOSE } from '@workspa
 import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import { evictHome } from '../../lib/home/get-home';
-import { waitFor } from '../fault-storage-helpers';
 import type { TestUser } from '../setup';
 import { driveGet, drivePost, driveTrash, freshUser, getTestContext, listenOnPort, stopListening } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A socket the Home's teardown closes reaches the route's close handler after the document has dropped
 // every connection. Needs a real listening server.
@@ -57,13 +57,17 @@ describe('collab close log', () => {
         ws.onclose = () => {
             closed = true;
         };
-        await waitFor(() => synced, 10_000);
+        await eventually(() => synced, 'the socket to sync', 10_000);
 
         const logs = spyOn(console, 'log');
         try {
             await evictHome(user.id);
-            await waitFor(() => closed, 10_000);
-            await waitFor(() => logs.mock.calls.some(([line]) => String(line).startsWith('[collab] close ')), 10_000);
+            await eventually(() => closed, 'the socket to close', 10_000);
+            await eventually(
+                () => logs.mock.calls.some(([line]) => String(line).startsWith('[collab] close ')),
+                'the close log line',
+                10_000,
+            );
             const closeLines = logs.mock.calls
                 .map(([line]) => String(line))
                 .filter((l) => l.startsWith('[collab] close '));

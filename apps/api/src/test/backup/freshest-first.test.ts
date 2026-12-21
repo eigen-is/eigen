@@ -16,6 +16,7 @@ import {
     countBackingRows,
     createHomeFaultMount,
     createS3MountConfig,
+    docSchema,
     openFaultMount,
     passStorageDeadline,
     provisionDoc,
@@ -27,8 +28,10 @@ import {
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { findOrFail, freshUser, getTestContext, present, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
-import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers, snapshotInto } from './backup-test-helpers';
+import { freshUser, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { findOrFail, present } from '../wait-test-helpers';
+import { MARKER_DB_CONFIG, readMarkers, snapshotInto } from './backup-test-helpers';
 
 const STALE_MOUNT_ID = 'backup-s3-stale';
 const FULL_MOUNT_ID = 'backup-s3-full';
@@ -108,7 +111,7 @@ async function expectWalTailArchived(mount: Mount): Promise<void> {
     const { containerId, dataDbId } = await provisionDoc(mount);
     const containerName = present(await mount.getPath(containerId), 'the container').name;
     const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-    managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
+    managed.db.insert(docSchema.items).values({ id: 1, data: 'settled' }).run();
     await settleContainer(mount, containerId);
     const temp = mount.getTempPath(dataDbId);
     const writer = writeWalTailDb(temp, 'settled', 'crash tail');
@@ -151,7 +154,7 @@ beforeAll(async () => {
     const { containerId, dataDbId } = await provisionDoc(fullMount);
     docFolderName = present(await fullMount.getPath(containerId), 'the container').name;
     const managed = await fullMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-    managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
+    managed.db.insert(docSchema.items).values({ id: 1, data: 'settled' }).run();
     await settleContainer(fullMount, containerId);
 
     trashedFileId = await seedFile(
@@ -187,14 +190,14 @@ describe('Backup freshest-first on an s3 mount', () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
         const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'stored' }).run();
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'stored' }).run();
         await managed.flush();
         await staleMount.uploadQueue?.drain({ flushNow: true });
         expect(await countBackingRows(staleMount, dataDbId, backingRoot)).toBe(1);
 
         // The outage: the second commit is staged and enqueued, and its PUT never lands. Closing
         // the database first leaves no live handle, so the staged copy is the only fresh source.
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 2, data: 'parked' }).run();
+        managed.db.insert(docSchema.items).values({ id: 2, data: 'parked' }).run();
         staleFault.parkWrites = true;
         await staleMount.closeDatabase(dataDbId);
         const storageKey = await staleMount.getStorageKey(dataDbId);
@@ -224,7 +227,7 @@ describe('Backup freshest-first on an s3 mount', () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
         const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'acked' }).run();
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'acked' }).run();
         await managed.flush();
         await staleMount.uploadQueue?.drain({ flushNow: true });
 
@@ -232,11 +235,11 @@ describe('Backup freshest-first on an s3 mount', () => {
         // adds 'staged', and 'live' only ever exists in the open handle. Nothing flushes it, so a
         // capture that settled for the staged copy would silently drop it.
         staleFault.parkWrites = true;
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 2, data: 'staged' }).run();
+        managed.db.insert(docSchema.items).values({ id: 2, data: 'staged' }).run();
         await managed.flush();
         const storageKey = await staleMount.getStorageKey(dataDbId);
         await staleFault.waitForParked((p) => p.key === storageKey);
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 3, data: 'live' }).run();
+        managed.db.insert(docSchema.items).values({ id: 3, data: 'live' }).run();
         expect(await countBackingRows(staleMount, dataDbId, backingRoot)).toBe(1);
 
         const { manifest, folder } = await snapshotInto(home);
@@ -316,7 +319,7 @@ describe('Backup freshest-first on an s3 mount', () => {
         await withFakeS3Mount(FAILING_CONTAINER_MOUNT_ID, async (mount, fake) => {
             const { containerId, dataDbId } = await provisionDoc(mount);
             const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-            managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'stored' }).run();
+            managed.db.insert(docSchema.items).values({ id: 1, data: 'stored' }).run();
             // No live handle and nothing staged, so the copy has to go to the stored object.
             await settleContainer(mount, containerId);
             const storageKey = await mount.getStorageKey(dataDbId);
@@ -333,7 +336,7 @@ describe('Backup freshest-first on an s3 mount', () => {
         await withFakeS3Mount(NO_BUCKET_MOUNT_ID, async (mount, fake) => {
             const { containerId, dataDbId } = await provisionDoc(mount);
             const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-            managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'stored' }).run();
+            managed.db.insert(docSchema.items).values({ id: 1, data: 'stored' }).run();
             await settleContainer(mount, containerId);
             const storageKey = await mount.getStorageKey(dataDbId);
             fake.faults.set(storageKey, 'no-bucket');
@@ -428,7 +431,7 @@ describe('Backup freshest-first on an s3 mount', () => {
             }
             const { dataDbId } = await provisionDoc(mount);
             const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-            managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'staged' }).run();
+            managed.db.insert(docSchema.items).values({ id: 1, data: 'staged' }).run();
             const docKey = await mount.getStorageKey(dataDbId);
             fake.faults.set(docKey, 'fail-put');
             await mount.closeDatabase(dataDbId);
@@ -542,7 +545,7 @@ describe('Backup freshest-first on an s3 mount', () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
         const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'settled' }).run();
         await settleContainer(staleMount, containerId);
         try {
             // What a SIGKILL leaves: tmp/ holds a commit the bucket never got, which the next open adopts.
@@ -564,7 +567,7 @@ describe('Backup freshest-first on an s3 mount', () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
         const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'settled' }).run();
         await settleContainer(staleMount, containerId);
         try {
             const temp = staleMount.getTempPath(dataDbId);
@@ -586,7 +589,7 @@ describe('Backup freshest-first on an s3 mount', () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
         const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
-        managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'settled' }).run();
         await settleContainer(staleMount, containerId);
         try {
             writeFileSync(staleMount.getTempPath(dataDbId), '');

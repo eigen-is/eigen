@@ -27,7 +27,7 @@ import { withHomeSlot } from '../../lib/backup/jobs';
 import { buildHomeFolderName, buildRestoreStagingDir, freeArtifactName, getBackupsDir } from '../../lib/backup/paths';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import * as verifyModule from '../../lib/backup/verify';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { atHome, getHome } from '../../lib/home/get-home';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
@@ -38,13 +38,13 @@ import {
     createTeam,
     driveGetList,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
-    TEST_DATA_DIR,
+    removeTeam,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 import { waitForJob } from './backup-test-helpers';
 
 type ArtifactList = { artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] };
@@ -627,15 +627,14 @@ describe('Backup routes', () => {
     // A team has no auth rows to bring it back, so its home would answer 404 for good. Its archives stay the admin's
     // to list and delete.
     test("refuses to restore a deleted team's archive, which still lists and deletes", async () => {
-        const organizationId = getServerConfig()?.orgId ?? '';
-        await adminJson('/auth/organization/set-active', { organizationId });
+        const organizationId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, organizationId, `Backup Routes Gone ${crypto.randomUUID()}`);
         const ownerId = teamOwnerId(teamId);
         await getHome(ownerId);
         const backup = await startAndFinish(`/admin/backup/home/${ownerId}`);
         expect(backup.state).toBe('done');
         const name = backup.artifact ?? '';
-        expect((await adminJson('/auth/organization/remove-team', { teamId, organizationId })).status).toBe(200);
+        await removeTeam(ctx, teamId);
 
         const job = await startAndFinish(`/admin/backup/artifacts/${name}/restore`, { ownerId });
 
@@ -751,7 +750,7 @@ describe('Backup routes', () => {
         let admin: TestUser;
 
         function membership(userId: string) {
-            const orgId = getServerConfig()?.orgId ?? '';
+            const orgId = getPublicConfig().orgId;
             return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
         }
 
@@ -765,8 +764,10 @@ describe('Backup routes', () => {
         }
 
         async function preRestoreCopy(ownerId: string): Promise<string> {
-            const copy = (await listArtifacts(ownerId)).safetyCopies.find((entry) => entry.kind === 'pre-restore');
-            if (!copy) throw new Error(`no pre-restore copy of ${ownerId}`);
+            const copy = present(
+                (await listArtifacts(ownerId)).safetyCopies.find((entry) => entry.kind === 'pre-restore'),
+                `the pre-restore copy of ${ownerId}`,
+            );
             return copy.name;
         }
 
@@ -864,8 +865,7 @@ describe('Backup routes', () => {
         // A team's settings hold its mounts' S3 secrets, which no route hands an admin, so its archive is the owner's.
         test("that admin is refused a team's backup and archive download, and still lists and verifies them", async () => {
             const owner = ctx.alice.user;
-            const organizationId = getServerConfig()?.orgId ?? '';
-            await adminJson('/auth/organization/set-active', { organizationId });
+            const organizationId = getPublicConfig().orgId;
             const teamOwner = teamOwnerId(
                 await createTeam(ctx, organizationId, `Backup Routes Team ${crypto.randomUUID()}`),
             );

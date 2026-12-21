@@ -9,7 +9,7 @@ import { Mount } from '../../lib/mount/mount';
 import * as sizes from '../../lib/mount/sizes';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 const DIR = join(TEST_DATA_DIR, `mount-total-size-${crypto.randomUUID()}`);
 const OWNER_ID = 'total-size-owner';

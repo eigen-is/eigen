@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { mailAddress, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import { rejectionOf } from '../rejection-test-helpers';
@@ -67,7 +67,7 @@ describe('Member addresses', () => {
 
     test("no server path moves an account to a team's address", async () => {
         const { internalAdapter } = await auth.$context;
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Moved To Team');
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Moved To Team');
         const teamAddress = `team-${crypto.randomUUID()}@test.eigen.is`;
         getAuthDrizzleDb().insert(mailAddress).values({ address: teamAddress, teamId }).run();
         const error = await rejectionOf(internalAdapter.updateUser(member.id, { email: teamAddress }));

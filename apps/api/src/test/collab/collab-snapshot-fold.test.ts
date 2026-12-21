@@ -11,7 +11,8 @@ import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, eventually, getTestContext } from '../setup';
+import { driveGet, drivePost, getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // The stored updates fold into one snapshot once they hold a share of the document's size, or once there are many of
 // them. The fold runs a turn after the update that triggers it and compresses off the event loop, so it must keep the
@@ -60,7 +61,7 @@ describe('a collab document folds its updates into one snapshot', () => {
     async function foldedThrough(collab: CollabDocument, updateId: number): Promise<void> {
         await eventually(async () => {
             const { snapshots } = await stored(collab);
-            return snapshots.some((snapshot) => snapshot.lastUpdateId >= updateId) ? true : undefined;
+            return snapshots.some((snapshot) => snapshot.lastUpdateId >= updateId);
         }, `a snapshot through update ${updateId}`);
     }
 

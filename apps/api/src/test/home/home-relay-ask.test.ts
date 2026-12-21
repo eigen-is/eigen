@@ -5,7 +5,8 @@ import { askHome, getFromHomes } from '../../lib/home/home-relay';
 import { getUserById } from '../../lib/user';
 import { storedEvents, vevent } from '../calendar-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { findOrFail, freshUser, present } from '../setup';
+import { freshUser } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 afterEach(() => mock.restore());
 

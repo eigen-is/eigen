@@ -7,7 +7,7 @@ import type { MountInfo } from '@workspace/lib/types/mount';
 import { SSEventType } from '@workspace/lib/types/sse';
 import * as Y from 'yjs';
 import * as enforcement from '../../lib/config/enforcement';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import { copySize } from '../../lib/mount/copy';
@@ -33,14 +33,12 @@ import {
     drivePost,
     drivePut,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
     setMaxUploadSizeMB,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 function copyFile(
     sessionToken: string,
@@ -358,13 +356,7 @@ describe('Drive — /copy and /import-from-drive', () => {
             const token = () => ctx.alice.user.sessionToken;
 
             beforeAll(async () => {
-                const orgId = getServerConfig()?.orgId;
-                if (!orgId) throw new Error('the server has no org');
-                await authedRequest(token(), '/auth/organization/set-active', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ organizationId: orgId }),
-                });
+                const orgId = getPublicConfig().orgId;
                 const teamId = await createTeam(ctx, orgId, `Copy Parity ${crypto.randomUUID()}`);
                 teamOwner = teamOwnerId(teamId);
                 await addMember(ctx, teamId, ctx.alice.user.id);
@@ -667,8 +659,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ownerRoot.id,
                 new File(['mine'], 'mine.txt'),
             );
-            const ownerUser = await getUserById(owner.id);
-            if (!ownerUser) throw new Error('the owner has no user row');
+            const ownerUser = present(await getUserById(owner.id), "the owner's user row");
             const ownerDrive = (await getHome(owner.id)).drive;
             const { mount } = await ownerDrive.resolveFile(mountId, inbox.id);
             const createFileFromTemp = mount.createFileFromTemp.bind(mount);
@@ -753,8 +744,7 @@ describe('Drive — /copy and /import-from-drive', () => {
         test('a failed copy whose half-built folder was shared meanwhile goes to the trash', async () => {
             const { owner, inbox } = await writerAndInbox();
             const { half } = await folderWithLostFile(owner);
-            const ownerUser = await getUserById(owner.id);
-            if (!ownerUser) throw new Error('the owner has no user row');
+            const ownerUser = present(await getUserById(owner.id), "the owner's user row");
             const ownerDrive = (await getHome(owner.id)).drive;
 
             const res = await copyIntoInbox(owner, half, inbox, (folderId) =>

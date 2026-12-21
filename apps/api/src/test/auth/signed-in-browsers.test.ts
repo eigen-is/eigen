@@ -5,7 +5,15 @@ import { app } from '../../app';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, extractSessionToken, getTestContext, sessionIdOf } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTestUser,
+    extractSessionToken,
+    getTestContext,
+    sendJson,
+    sessionIdOf,
+} from '../setup';
 import { loginsOf } from '../sso-test-helpers';
 import type { Browser } from '../two-factor-test-helpers';
 import { asksForCode, PASSWORD, setUpTotp, signedInBrowser, signInTrusted } from '../two-factor-test-helpers';
@@ -40,14 +48,6 @@ async function age(token: string): Promise<void> {
         .set({ createdAt: new Date(Date.now() - TWO_DAYS_MS) })
         .where(eq(session.id, id))
         .run();
-}
-
-function post(token: string, path: string, body: object): Promise<Response> {
-    return authedRequest(token, path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
 }
 
 async function listSessions(token: string): Promise<Listed[]> {
@@ -97,7 +97,7 @@ describe('Signed-in browsers', () => {
         expect((await settingsOf(ben, phone)).status).toBe(200);
 
         const token = await listedToken(ben.sessionToken, phone);
-        expect((await post(ben.sessionToken, '/auth/revoke-session', { token })).status).toBe(200);
+        expect((await sendJson(ben.sessionToken, 'POST', '/auth/revoke-session', { token })).status).toBe(200);
 
         expect((await settingsOf(ben, phone)).status).toBe(401);
         expect((await settingsOf(ben, ben.sessionToken)).status).toBe(200);
@@ -109,7 +109,7 @@ describe('Signed-in browsers', () => {
         const dan = await createTestUser(address('dan'), PASSWORD, 'Dan');
 
         const token = await listedToken(dan.sessionToken, dan.sessionToken);
-        await post(cat.sessionToken, '/auth/revoke-session', { token });
+        await sendJson(cat.sessionToken, 'POST', '/auth/revoke-session', { token });
 
         expect((await settingsOf(dan, dan.sessionToken)).status).toBe(200);
     });
@@ -131,7 +131,7 @@ describe('Signed-in browsers', () => {
         const own = desk.get('better-auth.session_token') ?? '';
         await age(own);
 
-        expect((await post(own, '/auth/revoke-other-sessions', {})).status).toBe(200);
+        expect((await sendJson(own, 'POST', '/auth/revoke-other-sessions', {})).status).toBe(200);
 
         expect((await settingsOf(eve, tablet)).status).toBe(401);
         expect((await listSessions(own)).map((row) => row.id)).toEqual([await sessionIdOf(own)]);
@@ -146,8 +146,8 @@ describe('Signed-in browsers', () => {
         await age(fay.sessionToken);
 
         const [password] = loginsOf(fay.id);
-        const unlink = await post(fay.sessionToken, '/auth/unlink-account', { accountId: password.id });
-        const deleted = await post(fay.sessionToken, '/auth/delete-user', {});
+        const unlink = await sendJson(fay.sessionToken, 'POST', '/auth/unlink-account', { accountId: password.id });
+        const deleted = await sendJson(fay.sessionToken, 'POST', '/auth/delete-user', {});
 
         expect([unlink.status, deleted.status]).toEqual([404, 404]);
         expect((await settingsOf(fay, fay.sessionToken)).status).toBe(200);

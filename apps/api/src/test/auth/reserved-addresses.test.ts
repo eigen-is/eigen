@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import { rejectionOf } from '../rejection-test-helpers';
@@ -87,7 +87,7 @@ describe('Reserved mail addresses', () => {
     });
 
     test('an address a team holds is refused with 409, through createMember and POST /settings/users', async () => {
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Reserved Address Team');
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Reserved Address Team');
         const email = `sales-${crypto.randomUUID()}@test.eigen.is`;
         getAuthDrizzleDb().insert(mailAddress).values({ address: email, teamId }).run();
 
@@ -104,7 +104,7 @@ describe('Reserved mail addresses', () => {
     });
 
     test("an alias of a team is refused with 409, as the team's own address is", async () => {
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Reserved Extra Team');
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Reserved Extra Team');
         const email = `press-${crypto.randomUUID()}@test.eigen.is`;
         getAuthDrizzleDb()
             .insert(mailAddress)

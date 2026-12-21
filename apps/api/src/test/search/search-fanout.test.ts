@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SearchResponse } from '@workspace/lib/types/search';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { flushContentReindex } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
@@ -17,7 +17,6 @@ import {
     driveUpload,
     firstMountId,
     getTestContext,
-    present,
 } from '../setup';
 
 // Upload a plaintext file with a distinctive name AND body — plaintext bodies get contentDirty at
@@ -58,13 +57,7 @@ describe('Search team fan-out', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const { orgId } = present(getServerConfig(), 'the server config');
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const { orgId } = getPublicConfig();
 
         // team1: alice + bob; team2: alice only (bob must never see team2 content).
         const team1Id = await createTeam(ctx, orgId, 'Search Fanout Team 1');

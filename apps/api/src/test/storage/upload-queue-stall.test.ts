@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
 import { setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
@@ -10,23 +9,22 @@ import type { FaultStorage, ParkedWrite } from '../fault-storage-helpers';
 import {
     countBackingRows,
     createFaultMount,
+    docSchema,
     pendingUploadCount,
     provisionDoc,
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
-    waitFor,
 } from '../fault-storage-helpers';
 import { overwriteFile, seedFile } from '../mount-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Shutdown drain, further edits and direct (non-queued) PUTs while one PUT is parked on the wire.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-stall-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'upload-queue-stall');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-stall-doc',
     currentVersion: 1,
@@ -159,7 +157,7 @@ describe('edits while a PUT is stalled', () => {
         const { mount, land } = await editBehindParkedPut('stalled-supersede-leak');
         // The in-flight copy and the newest one; the two between were superseded. A superseded copy is
         // unlinked best-effort off the enqueue path, so wait for it rather than count at once.
-        await waitFor(() => readdirSync(mount.stagingDir).length === 2);
+        await eventually(() => readdirSync(mount.stagingDir).length === 2, 'the superseded copies to be unlinked');
         expect(readdirSync(mount.stagingDir)).toHaveLength(2);
 
         await land();

@@ -1,5 +1,4 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
@@ -15,8 +14,8 @@ import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import { parseIcs } from '../../lib/ical';
 import * as mailer from '../../lib/mailer/mailer';
 import {
-    CALENDAR_TEST_ROOT,
     defaultCalendarId,
+    eventsUrl,
     makeCalendar,
     putResource,
     receiveMailed,
@@ -28,16 +27,8 @@ import {
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    assertJson,
-    call,
-    createTestGuest,
-    eventually,
-    findOrFail,
-    freshUser,
-    getTestContext,
-    present,
-} from '../setup';
+import { assertJson, call, createTestGuest, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let alice: TestUser;
@@ -61,7 +52,6 @@ const ONE_HOUR = {
 const later = (time: Date, ms: number) => new Date(time.getTime() + ms);
 
 const calendarsUrl = (owner: TestUser) => `/calendar/${owner.id}/calendars`;
-const eventsUrl = (owner: TestUser, calendarId: string) => `${calendarsUrl(owner)}/${calendarId}/events`;
 
 const calendarsOf = async (owner: TestUser) =>
     assertJson<CalendarItem[]>(await call(owner, 'GET', calendarsUrl(owner)));
@@ -1151,10 +1141,7 @@ describe('Event move across calendars', () => {
             expect(removed.status).toBe(200);
             const mailsTo = (address: string) =>
                 sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address === address));
-            await eventually(
-                async () => mailsTo('control@example.com').length || undefined,
-                "the control delete's decline",
-            );
+            await eventually(async () => mailsTo('control@example.com').length > 0, "the control delete's decline");
             expect(mailsTo('org@example.com')).toEqual([]);
         } finally {
             sent.mockRestore();
@@ -1334,10 +1321,6 @@ test('a series-wide edit from a later occurrence moves every occurrence, the fir
 });
 
 describe('the calendar byte counter', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('two concurrent attendee updates keep both answers, and the byte counter stays exact', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);

@@ -14,15 +14,12 @@ import {
 } from '../../../lib/import/slides/lookup';
 import { A_NS, P_NS, parseOoxml, R_NS } from '../../../lib/ooxml/ooxml';
 import { countVisits, NS } from '../../fixtures/pptx';
+import { present } from '../../wait-test-helpers';
 
 // The reader's lookups into an element: a layout's, master's or theme's is looked into again by everything inheriting
 // it, so its children are scanned once.
 
-const parse = (xml: string) => {
-    const element = parseOoxml(xml);
-    if (!element) throw new Error(`not XML: ${xml}`);
-    return element;
-};
+const parse = (xml: string) => present(parseOoxml(xml), `the element of ${xml}`);
 
 const isFill = (child: XmlElement) => child.ns === A_NS && child.local.endsWith('Fill');
 

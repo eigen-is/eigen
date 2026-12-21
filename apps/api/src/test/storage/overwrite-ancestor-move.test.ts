@@ -2,25 +2,28 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BunFile } from 'bun';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { computeEtag } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { writeTempWithHash } from '../../lib/storage';
 import { LocalStorage } from '../../lib/storage/local-storage';
-import { createGetLocalDatabase, openMountMetadata, SETTLE_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
+import {
+    createGetLocalDatabase,
+    docSchema,
+    openMountMetadata,
+    SETTLE_BOUND_MS,
+    settlesWithin,
+} from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // On `local` a key is its folder path: a key-derived write racing an ancestor rename, trash or a
 // delete must land at the key the row ends up with, never rebuild the old tree.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-overwrite-ancestor-move-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'overwrite-ancestor-move');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'ancestor-move-doc',
     currentVersion: 1,

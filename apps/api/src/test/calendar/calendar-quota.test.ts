@@ -3,17 +3,18 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
-import { getMailDomain, getServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
-import { makeCalendar } from '../calendar-test-helpers';
+import { eventsUrl, makeCalendar } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, app, assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
+import { addMember, app, assertJson, authedRequest, call, createTeam, createTestUser, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const MB = 1024 * 1024;
 
@@ -46,19 +47,7 @@ function eventBody(title: string, padding: number) {
 }
 
 function postEvent(user: TestUser, calendarId: string, body: Record<string, unknown>): Promise<Response> {
-    return authedRequest(user.sessionToken, `/calendar/${user.id}/calendars/${calendarId}/events`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-}
-
-function putJson(user: TestUser, url: string, body: Record<string, unknown>): Promise<Response> {
-    return authedRequest(user.sessionToken, url, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
+    return call(user, 'POST', `/calendar/${user.id}/calendars/${calendarId}/events`, body);
 }
 
 function createEvent(user: TestUser, calendarId: string, title: string, padding = 0): Promise<Response> {
@@ -149,7 +138,7 @@ const weeklyIcs = (uid: string, exdate: string | null) =>
 // Every edit below rewrites a resource the Home already stores, which the edit grace takes at any budget.
 // The create and the 2 KiB growth beside them are what proves the meter is still on.
 async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Promise<void>): Promise<void> {
-    const eventsUrl = `/calendar/${user.id}/calendars/${calendarId}/events`;
+    const events = eventsUrl(user, calendarId);
     const davPut = async (body: string) =>
         app.handle(
             new Request(`http://localhost/dav/calendars/${user.id}/${calendarId}/dav-edit.ics`, {
@@ -162,8 +151,8 @@ async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Pr
     const series = await assertJson<CalendarEvent>(
         await postEvent(user, calendarId, { ...eventBody('Weekly', 1.5 * MB), rrule: 'FREQ=WEEKLY;COUNT=8' }),
     );
-    const seriesUrl = `${eventsUrl}/${series.id}`;
-    const moved = await putJson(user, seriesUrl, {
+    const seriesUrl = `${events}/${series.id}`;
+    const moved = await call(user, 'PUT', seriesUrl, {
         ...eventBody('Moved', 0),
         startTime: new Date('2026-05-11T12:00:00Z'),
         endTime: new Date('2026-05-11T13:00:00Z'),
@@ -178,25 +167,25 @@ async function expectEditsFit(user: TestUser, calendarId: string, fill: () => Pr
 
     expect((await createEvent(user, calendarId, 'Refused')).status).toBe(507);
     const grown = { description: 'x'.repeat(1.5 * MB + 2048) };
-    expect((await putJson(user, seriesUrl, grown)).status).toBe(507);
+    expect((await call(user, 'PUT', seriesUrl, grown)).status).toBe(507);
 
-    expect((await putJson(user, seriesUrl, { title: 'Weekly renamed' })).status).toBe(200);
-    expect((await putJson(user, `${eventsUrl}/${linked.id}/rsvp`, { status: 'accepted' })).status).toBe(200);
+    expect((await call(user, 'PUT', seriesUrl, { title: 'Weekly renamed' })).status).toBe(200);
+    expect((await call(user, 'PUT', `${events}/${linked.id}/rsvp`, { status: 'accepted' })).status).toBe(200);
 
     const deleteAt = (url: string) => authedRequest(user.sessionToken, url, { method: 'DELETE' });
     // Deleting one occurrence of an own series: an EXDATE plus its stamp, a few bytes MORE on disk.
     expect((await deleteAt(`${seriesUrl}?scope=this&occurrence=2026-05-18`)).status).toBe(200);
     const cancelled = { status: 'cancelled', scope: 'this', occurrence: '2026-05-11' };
-    expect((await putJson(user, seriesUrl, cancelled)).status).toBe(200);
+    expect((await call(user, 'PUT', seriesUrl, cancelled)).status).toBe(200);
 
-    const linkedUrl = `${eventsUrl}/${linked.id}`;
+    const linkedUrl = `${events}/${linked.id}`;
     expect((await deleteAt(`${linkedUrl}?scope=this&occurrence=2026-05-11`)).status).toBe(200);
     expect((await deleteAt(`${linkedUrl}?scope=this-and-following&occurrence=2026-05-18`)).status).toBe(200);
 
     expect((await davPut(weeklyIcs('dav-edit@test', '20260511T090000Z'))).status).toBe(204);
 
     const shrunk = { description: 'x'.repeat(1.5 * MB - 512) };
-    expect((await putJson(user, seriesUrl, shrunk)).status).toBe(200);
+    expect((await call(user, 'PUT', seriesUrl, shrunk)).status).toBe(200);
 }
 
 const icsResource = (uid: string, summary: string, padding = 0) =>
@@ -268,8 +257,8 @@ describe('Calendar storage quota', () => {
             const home = await getHome(user.id);
             await setBudget(((await sizeHome(home, [])).homeData.used - 1.5 * MB) / MB);
 
-            expect((await putJson(user, url, { description: 'x'.repeat(1.5 * MB + 800) })).status).toBe(507);
-            expect((await putJson(user, url, { description: 'x'.repeat(1.5 * MB - 800) })).status).toBe(200);
+            expect((await call(user, 'PUT', url, { description: 'x'.repeat(1.5 * MB + 800) })).status).toBe(507);
+            expect((await call(user, 'PUT', url, { description: 'x'.repeat(1.5 * MB - 800) })).status).toBe(200);
             expect((await authedRequest(user.sessionToken, url, { method: 'DELETE' })).status).toBe(200);
         });
     });
@@ -664,26 +653,14 @@ describe('Calendar storage quota', () => {
 
 describe('Team calendar storage quota', () => {
     test('a team calendar meters against the team Home, refusing REST with 507 and the DAV seam with quota', async () => {
-        const orgId = getServerConfig()!.orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        const team = await assertJson<{ id: string }>(
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Calendar Quota Team', organizationId: orgId }),
-            }),
-        );
-        const ownerId = teamOwnerId(team.id);
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Calendar Quota Team');
+        const ownerId = teamOwnerId(teamId);
         await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/settings`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ calendar: { enabled: true } }),
         });
-        await addMember(ctx, team.id, ctx.alice.user.id);
+        await addMember(ctx, teamId, ctx.alice.user.id);
 
         const calendars = await assertJson<CalendarItem[]>(
             await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ownerId}/calendars`),

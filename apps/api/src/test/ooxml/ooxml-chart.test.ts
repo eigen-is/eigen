@@ -29,6 +29,7 @@ import {
     readChartPartLook,
 } from '../../lib/ooxml/ooxml-chart';
 import type { Relationship } from '../../lib/ooxml/opc';
+import { present } from '../wait-test-helpers';
 
 const STRICT = 'http://purl.oclc.org/ooxml';
 const ACCENTS = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47'];
@@ -85,9 +86,7 @@ function space(plot: string, { head = '<c:autoTitleDeleted val="0"/>', tail = LE
 }
 
 function read(xml: string, data: Parameters<typeof readChart>[1]['data'] = 'cache'): ChartRead {
-    const root = parseOoxml(xml);
-    if (!root) throw new Error('no root');
-    return readChart(root, { theme, data, emuPerPx: EMU_PER_PX });
+    return readChart(present(parseOoxml(xml), 'the root'), { theme, data, emuPerPx: EMU_PER_PX });
 }
 
 function spec(xml: string): ChartSpec {
@@ -412,9 +411,7 @@ describe('an area chart', () => {
 
     test("its look: the series line's width when it states one, and none for an unfilled series with a line", () => {
         const root = (xml: string) => {
-            const parsed = parseOoxml(xml);
-            if (!parsed) throw new Error('no root');
-            return readChartPartLook(parsed, { theme, emuPerPx: 9525, host: 'xlsx' });
+            return readChartPartLook(present(parseOoxml(xml), 'the root'), { theme, emuPerPx: 9525, host: 'xlsx' });
         };
         expect(root(space(area(THREE) + AXES))).toMatchObject({ seriesFillStyle: 'solid', seriesStrokeWidth: 2.67 });
         const unfilled =
@@ -924,8 +921,7 @@ describe('a combo', () => {
         const xml = space(
             `${many(lines([], { axis: 4 }))}${many(columns([]))}${many(category(5))}${category(1)}${value(2, { inner: many('<c:axPos val="l"/>') })}${value(4, { ...MAX, inner: many('<c:axPos val="r"/>') })}`,
         );
-        const root = parseOoxml(xml);
-        if (!root) throw new Error('no root');
+        const root = present(parseOoxml(xml), 'the root');
         const limit = 100 * count;
         const walked = await countCalls(
             limit,
@@ -941,9 +937,11 @@ describe('a combo', () => {
         const hidden = '<c:spPr><a:ln w="28575"><a:noFill/></a:ln></c:spPr>';
         const outlined = '<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr>';
         const widths = (plot: string) => {
-            const root = parseOoxml(space(plot + AXES));
-            if (!root) throw new Error('no root');
-            const look = readChartPartLook(root, { theme, emuPerPx: EMU_PER_PX, host: 'xlsx' });
+            const look = readChartPartLook(present(parseOoxml(space(plot + AXES)), 'the root'), {
+                theme,
+                emuPerPx: EMU_PER_PX,
+                host: 'xlsx',
+            });
             const { data, series } = spec(space(plot + AXES));
             return [look.seriesStrokeWidth, ...data.series.map(({ id }) => series[id].line.widthPx)];
         };
@@ -1034,10 +1032,12 @@ describe('the data from the caches', () => {
     test('a line chart of many series over a long group reads its group once', async () => {
         const series = Array.from({ length: MAX_CHART_SERIES }, (_, idx) => ser({ idx, name: `S${idx}`, values: [1] }));
         const filler = '<c:axId val="1"/>'.repeat(200_000);
-        const root = parseOoxml(
-            space(`<c:lineChart><c:grouping val="standard"/>${series.join('')}${filler}</c:lineChart>${AXES}`),
+        const root = present(
+            parseOoxml(
+                space(`<c:lineChart><c:grouping val="standard"/>${series.join('')}${filler}</c:lineChart>${AXES}`),
+            ),
+            'the root',
         );
-        if (!root) throw new Error('no root');
         // The read walks the group's 200,000 children six times. Its marker flag looked up again for each of the 32
         // series walked them 37 times.
         const walked = await countCalls(
@@ -1466,9 +1466,7 @@ describe('the chart part an r:id names', () => {
 
 describe('the cost of reading a chart', () => {
     const cost = (xml: string) => {
-        const root = parseOoxml(xml);
-        if (!root) throw new Error('no root');
-        return chartCost(root);
+        return chartCost(present(parseOoxml(xml), 'the root'));
     };
     const chartSpace = (inner: string) => `<c:chartSpace xmlns:c="${C_NS}" xmlns:a="${A_NS}">${inner}</c:chartSpace>`;
 
@@ -1495,9 +1493,7 @@ describe('a chart with no spec, in words', () => {
 
 describe("the chart area's look, as Office draws it", () => {
     const look = (xml: string, host: ChartHost = 'xlsx') => {
-        const root = parseOoxml(xml);
-        if (!root) throw new Error('no root');
-        return readChartPartLook(root, { theme, emuPerPx: 9525, host });
+        return readChartPartLook(present(parseOoxml(xml), 'the root'), { theme, emuPerPx: 9525, host });
     };
     const corners = (before: string) => look(space(bar(), { before })).corners;
     // A bar chart whose chart area has the shape properties `shape`.

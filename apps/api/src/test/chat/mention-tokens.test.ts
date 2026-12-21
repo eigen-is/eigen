@@ -22,12 +22,11 @@ import {
     createTestUser,
     driveGet,
     drivePost,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let mountId: string;

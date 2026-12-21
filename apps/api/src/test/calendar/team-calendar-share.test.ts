@@ -14,7 +14,8 @@ import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { makeSyntheticUser } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, call, createTeam, eventually, findOrFail, getTestContext } from '../setup';
+import { addMember, assertJson, call, createTeam, getTestContext, removeMember, removeTeam } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let orgId: string;
@@ -26,16 +27,14 @@ beforeAll(async () => {
     ctx = await getTestContext();
     orgId = getPublicConfig().orgId;
     [alice, bob, charlie] = [ctx.alice.user, ctx.bob.user, ctx.charlie.user];
-    // Removing a team or a member reads the active organization of Alice's session.
-    await assertJson(await call(alice, 'POST', '/auth/organization/set-active', { organizationId: orgId }));
 });
 
-interface TeamCalendar {
+type TeamCalendar = {
     teamId: string;
     owner: Reference;
     name: string;
     calendarId: string;
-}
+};
 
 const calendarsUrl = (owner: string) => `/calendar/${owner}/calendars`;
 
@@ -346,8 +345,7 @@ describe('Team calendar administration', () => {
 });
 
 describe("A team that is no longer among the member's teams", () => {
-    const removeBob = async (teamId: string) =>
-        assertJson(await call(alice, 'POST', '/auth/organization/remove-team-member', { teamId, userId: bob.id }));
+    const removeBob = (teamId: string) => removeMember(ctx, teamId, bob.id);
 
     test("a member removed from a team no longer lists the team's calendars", async () => {
         const { teamId, owner } = await newTeam([bob]);
@@ -362,8 +360,7 @@ describe("A team that is no longer among the member's teams", () => {
         const { teamId, owner } = await newTeam([bob]);
         expect(await entriesOf(bob, owner)).toHaveLength(1);
 
-        const deleted = await call(alice, 'POST', '/auth/organization/remove-team', { teamId, organizationId: orgId });
-        expect(deleted.status).toBe(200);
+        await removeTeam(ctx, teamId);
 
         expect(await entriesOf(bob, owner)).toEqual([]);
     });

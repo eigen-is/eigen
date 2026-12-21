@@ -3,7 +3,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } f
 import { existsSync, mkdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BunFile } from 'bun';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { ApiError, ManagedDatabase } from '../../lib/core';
 import { HOLDER_WAIT_MS, IDLE_CLOSE_MS, withDocumentDb } from '../../lib/mount/document-db';
@@ -15,25 +14,24 @@ import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import {
     countRowsInFile,
     createGetLocalDatabase,
+    docSchema,
     openMountMetadata,
+    readItems,
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
-    waitFor,
 } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
-// Regression net for the open/close serialization in docs/SYNC.md: every open, create and close of
-// one pathId queues on its mount.documentDbs slot, and tick/close snapshots never park on the
-// container lock (the H→F→C deadlock).
+// Every open, create and close of one pathId queues on its mount.documentDbs slot, and tick/close snapshots never
+// park on the container lock (the H→F→C deadlock).
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-docdb-open-close-race-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'docdb-open-close-race');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'race-doc',
     currentVersion: 1,
@@ -114,11 +112,6 @@ class GatedLocalStorage extends LocalStorage {
             },
         });
     }
-}
-
-// The rows of a document database, read inside one withDatabase call.
-async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
-    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
 }
 
 const createdMounts: Mount[] = [];
@@ -313,7 +306,11 @@ describe('the sync tick of an open document', () => {
         gate.release();
 
         // On a wedged tick, afterEach must not park on the close that waits for it.
-        await waitFor(async () => (await versionCount(mount, containerId)) > 0, SETTLE_BOUND_MS).catch(() => {
+        await eventually(
+            async () => (await versionCount(mount, containerId)) > 0,
+            'the tick to store a version',
+            SETTLE_BOUND_MS,
+        ).catch(() => {
             createdMounts.splice(createdMounts.indexOf(mount), 1);
         });
         expect(await versionCount(mount, containerId)).toBe(1);

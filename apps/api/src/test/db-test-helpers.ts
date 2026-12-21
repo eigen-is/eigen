@@ -38,12 +38,12 @@ export function writeDatabaseAt<S extends SchemaType>(
     const db = new Database(filePath, { create: true });
     try {
         db.run('PRAGMA journal_mode = WAL');
+        // As ManagedDatabase opens a file, so a migration that leans on a cascade builds the same older file.
+        db.run('PRAGMA foreign_keys = ON');
         db.exec(
             'CREATE TABLE __schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL DEFAULT 0)',
         );
-        for (const migration of config.migrations) {
-            if (migration.version <= version) migration.up(db);
-        }
+        migrateUpTo(db, config, version);
         db.run('INSERT INTO __schema_version (id, version) VALUES (1, ?)', [version]);
         seed?.(db);
     } finally {
@@ -75,6 +75,12 @@ export function configAt<S extends SchemaType>(config: DatabaseConfig<S>, versio
         currentVersion: version,
         migrations: config.migrations.filter((migration) => migration.version <= version),
     };
+}
+
+// Runs a config's migrations up to `version` on an open database, as an older build left it, so a test can seed
+// rows in that shape and then run the next migration itself.
+export function migrateUpTo<S extends SchemaType>(db: Database, config: DatabaseConfig<S>, version: number): void {
+    for (const migration of configAt(config, version).migrations) migration.up(db);
 }
 
 // One statement straight on a database file, such as a stamp put back.

@@ -14,11 +14,10 @@ import {
     drivePut,
     driveTrash,
     driveUpload,
-    findOrFail,
     firstMountId,
     getTestContext,
-    present,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 // The deliver route answers once the message is indexed, so a search right after it finds the message.
 async function deliver(headers: string[]): Promise<void> {

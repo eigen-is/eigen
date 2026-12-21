@@ -45,12 +45,11 @@ import {
     driveGet,
     drivePost,
     driveUpload,
-    eventually,
     getTestContext,
-    present,
     TEST_PNG_BYTES,
 } from '../setup';
 import { runSlow } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 // The cache's own tests read as a member's request: a miss runs in the foreground.
 const foreground = async (): Promise<TransformPriority> => 'foreground';
@@ -364,11 +363,9 @@ describe("a visitor's preview miss", () => {
                 if (res.status === 503) refused += 1;
             });
             // Every visitor is queued or refused: one job runs and eight wait, past the wait a foreground job admits under.
-            await eventually(async () => (admitted.visitors + refused >= docs.length ? true : undefined));
+            await eventually(async () => admitted.visitors + refused >= docs.length);
             const member = authedRequest(token, previewUrl('vcard-preview', card.id));
-            await eventually(
-                async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground') || undefined,
-            );
+            await eventually(async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground'));
             visitorsDone.resolve();
             expect((await member).status).toBe(200);
             await Promise.all(visitors);
@@ -390,14 +387,10 @@ describe("a visitor's preview miss", () => {
         });
         try {
             const visitor = visit(previewUrl('vcard-preview', card.id));
-            await eventually(async () => (started.includes('background') ? true : undefined));
+            await eventually(async () => started.includes('background'));
             const member = authedRequest(memberToken, previewUrl('vcard-preview', card.id));
             // A member who joined the visitor's held build would start no job of their own and wait on the gate.
-            await eventually(
-                async () => (started.includes('foreground') ? true : undefined),
-                "the member's own build",
-                10_000,
-            );
+            await eventually(async () => started.includes('foreground'), "the member's own build", 10_000);
             expect((await member).status).toBe(200);
             gate.resolve();
             expect((await visitor).status).toBe(200);
@@ -443,13 +436,11 @@ describe("a visitor's preview miss", () => {
                 const res = await authedRequest(guestToken, previewUrl('text-preview', doc.id));
                 if (res.status === 503) refused += 1;
             });
-            await eventually(async () => (admitted.visitors + refused >= docs.length ? true : undefined));
+            await eventually(async () => admitted.visitors + refused >= docs.length);
             const members = Promise.all(
                 Array.from({ length: 5 }, () => authedRequest(memberToken, previewUrl('vcard-preview', card.id))),
             );
-            await eventually(
-                async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground') || undefined,
-            );
+            await eventually(async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground'));
             guestsDone.resolve();
             expect((await members).map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
             await Promise.all(guests);
@@ -511,7 +502,7 @@ describe("a visitor's preview miss", () => {
                     const res = await authedRequest(guestToken, previewUrl('export/html', doc.id));
                     if (res.status === 503) refused += 1;
                 });
-                await eventually(async () => (admitted.visitors + refused >= docs.length ? true : undefined));
+                await eventually(async () => admitted.visitors + refused >= docs.length);
                 const members = Promise.all([
                     ...Array.from({ length: 3 }, () =>
                         authedRequest(memberToken, previewUrl('export/html', memberDoc.id)),
@@ -520,9 +511,7 @@ describe("a visitor's preview miss", () => {
                         authedRequest(memberToken, previewUrl('text-preview', memberPreview.id)),
                     ),
                 ]);
-                await eventually(
-                    async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground') || undefined,
-                );
+                await eventually(async () => run.mock.calls.some(([, opts]) => opts.priority === 'foreground'));
                 guestsDone.resolve();
                 // An empty document has no text preview, so its answer is a 404 rather than the queue's 503.
                 expect((await members).map((res) => res.status)).toEqual([200, 200, 200, 404, 404]);
@@ -1093,7 +1082,7 @@ describe('a failed preview', () => {
             const v2 = { ...path, updatedAt: new Date(2000) };
             expect((await getVCardPreview(mount, v2, foreground))?.stale).toBe(true);
             await eventually(
-                async () => readdirSync(mount.previewsDir).find((name) => name.endsWith('.failed')),
+                async () => readdirSync(mount.previewsDir).some((name) => name.endsWith('.failed')),
                 'the failure marker',
             );
             const again = await getVCardPreview(mount, v2, foreground);

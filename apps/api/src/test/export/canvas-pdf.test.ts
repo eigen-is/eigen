@@ -13,11 +13,10 @@ import {
     textBoxDefaults,
 } from '@workspace/lib/vector';
 import { exportDocument } from '../../lib/export/export-document';
-import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
 import { seedVectorDoc } from '../fixtures/golden-documents';
 import type { Raster, Rgb } from '../pdf-test-helpers';
-import { pixelAt, rasterize, rasterizer, weasyPrintPython } from '../pdf-test-helpers';
+import { pixelAt, rasterize, rasterizer, warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
@@ -125,8 +124,7 @@ suite('canvas PDF — text, opaque and translucent elements print wherever they 
     let rootId: string;
 
     beforeAll(async () => {
-        // The first render looks for WeasyPrint, which imports it once more.
-        await htmlToPdf('<p>x</p>');
+        await warmWeasyPrint();
         ctx = await getTestContext();
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, 'default', 'root');
         rootId = root.id;

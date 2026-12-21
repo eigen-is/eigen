@@ -1,6 +1,3 @@
-// An invitation that travels as the message's body, the text/calendar part beside the text and the HTML, is the invite
-// card's to draw when a calendar file beside it repeats it: no list of files counts it. Without that file, and for a
-// calendar file a person attached, the part is a file.
 import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -6,6 +6,7 @@ import { evaluateGuides, guideListOf, guideValue, MAX_GUIDES } from '../../../li
 import { affords, withWorkBudget } from '../../../lib/import/slides/lookup';
 import { A_NS, parseOoxml } from '../../../lib/ooxml/ooxml';
 import { NS } from '../../fixtures/pptx';
+import { present } from '../../wait-test-helpers';
 
 // DrawingML's shape guide formulas: lengths in EMU, angles in 60,000ths of a degree, every result finite.
 
@@ -205,8 +206,10 @@ describe('the guides of a shape', () => {
     });
 
     test('are read once for their list, however many shapes it draws', () => {
-        const list = parseOoxml(`<a:avLst ${NS}>${'<a:gd name="a" fmla="val 5"/>'.repeat(100)}</a:avLst>`);
-        if (!list) throw new Error('not XML');
+        const list = present(
+            parseOoxml(`<a:avLst ${NS}>${'<a:gd name="a" fmla="val 5"/>'.repeat(100)}</a:avLst>`),
+            'the guide list',
+        );
         withWorkBudget(1000, () => {
             const first = guideListOf(list);
             expect(guideListOf(list)).toBe(first);

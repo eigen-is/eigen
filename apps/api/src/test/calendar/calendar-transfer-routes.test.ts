@@ -14,9 +14,10 @@ import { getHome } from '../../lib/home';
 import { parseResource } from '../../lib/ical';
 import * as icalParse from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
+import * as mailer from '../../lib/mailer/mailer';
 import { storedEvents } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
-import { vcal } from '../ics-test-helpers';
+import { VTIMEZONE_NEW_YORK, vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
 import {
     app,
@@ -28,14 +29,13 @@ import {
     driveGet,
     drivePost,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     testServer,
 } from '../setup';
 import { importFromDriveRequest, importRaw } from '../transfer-test-helpers';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const vevent = (uid: string, summary: string, start: string, end: string, extra: string[] = []) => [
     'BEGIN:VEVENT',
@@ -45,26 +45,6 @@ const vevent = (uid: string, summary: string, start: string, end: string, extra:
     `DTEND:${end}`,
     ...extra,
     'END:VEVENT',
-];
-
-const VTZ_NY = [
-    'BEGIN:VTIMEZONE',
-    'TZID:America/New_York',
-    'BEGIN:DAYLIGHT',
-    'TZOFFSETFROM:-0500',
-    'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
-    'DTSTART:20070311T020000',
-    'TZNAME:EDT',
-    'TZOFFSETTO:-0400',
-    'END:DAYLIGHT',
-    'BEGIN:STANDARD',
-    'TZOFFSETFROM:-0400',
-    'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
-    'DTSTART:20071104T020000',
-    'TZNAME:EST',
-    'TZOFFSETTO:-0500',
-    'END:STANDARD',
-    'END:VTIMEZONE',
 ];
 
 const veventOf = (ics: string, uid: string): ICAL.Component =>
@@ -241,28 +221,39 @@ describe('Calendar transfer routes', () => {
                 .sort(),
         ).toEqual(['Demo', 'Kickoff', 'Retro']);
 
-        const mailer = await import('../../lib/mailer/mailer');
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear();
+        try {
+            spy.mockClear();
 
-        const kickoff = findOrFail(listed, (e) => e.uid === `plain-1-${stamp}@other`);
-        const edit = await call(alice, 'PUT', `/calendar/${alice.id}/calendars/${calendarId}/events/${kickoff.id}`, {
-            title: 'Kickoff (moved)',
-        });
-        expect((await assertJson<CalendarEvent>(edit)).title).toBe('Kickoff (moved)');
+            const kickoff = findOrFail(listed, (e) => e.uid === `plain-1-${stamp}@other`);
+            const edit = await call(
+                alice,
+                'PUT',
+                `/calendar/${alice.id}/calendars/${calendarId}/events/${kickoff.id}`,
+                {
+                    title: 'Kickoff (moved)',
+                },
+            );
+            expect((await assertJson<CalendarEvent>(edit)).title).toBe('Kickoff (moved)');
 
-        const retro = findOrFail(listed, (e) => e.uid === `plain-2-${stamp}@other`);
-        const removed = await call(alice, 'DELETE', `/calendar/${alice.id}/calendars/${calendarId}/events/${retro.id}`);
-        expect(removed.status).toBe(200);
+            const retro = findOrFail(listed, (e) => e.uid === `plain-2-${stamp}@other`);
+            const removed = await call(
+                alice,
+                'DELETE',
+                `/calendar/${alice.id}/calendars/${calendarId}/events/${retro.id}`,
+            );
+            expect(removed.status).toBe(200);
 
-        const control = await controlCancellation();
-        await eventually(
-            async () => spy.mock.calls.some((c) => c[0].subject === control) || undefined,
-            "the control delete's cancellation mail",
-        );
+            const control = await controlCancellation();
+            await eventually(
+                async () => spy.mock.calls.some((c) => c[0].subject === control),
+                "the control delete's cancellation mail",
+            );
 
-        expect(straySubjects(spy.mock.calls.map((c) => c[0]))).toEqual([]);
-        spy.mockRestore();
+            expect(straySubjects(spy.mock.calls.map((c) => c[0]))).toEqual([]);
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     test('re-importing the same file skips every event', async () => {
@@ -356,30 +347,37 @@ describe('Calendar transfer routes', () => {
         // Alarms are not scheduling: the write seam bounds a resource by its size, as it does a device PUT.
         expect(stored.data?.reminders?.length).toBe(alarmCount);
 
-        const mailer = await import('../../lib/mailer/mailer');
         const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear();
+        try {
+            spy.mockClear();
 
-        const edited = await call(alice, 'PUT', `/calendar/${alice.id}/calendars/${calendarId}/events/${stored.id}`, {
-            title: 'Offsite (rescheduled)',
-        });
-        expect((await assertJson<CalendarEvent>(edited)).title).toBe('Offsite (rescheduled)');
+            const edited = await call(
+                alice,
+                'PUT',
+                `/calendar/${alice.id}/calendars/${calendarId}/events/${stored.id}`,
+                {
+                    title: 'Offsite (rescheduled)',
+                },
+            );
+            expect((await assertJson<CalendarEvent>(edited)).title).toBe('Offsite (rescheduled)');
 
-        const removed = await call(
-            alice,
-            'DELETE',
-            `/calendar/${alice.id}/calendars/${calendarId}/events/${stored.id}`,
-        );
-        expect(removed.status).toBe(200);
+            const removed = await call(
+                alice,
+                'DELETE',
+                `/calendar/${alice.id}/calendars/${calendarId}/events/${stored.id}`,
+            );
+            expect(removed.status).toBe(200);
 
-        const control = await controlCancellation();
-        await eventually(
-            async () => spy.mock.calls.some((c) => c[0].subject === control) || undefined,
-            "the control delete's cancellation mail",
-        );
+            const control = await controlCancellation();
+            await eventually(
+                async () => spy.mock.calls.some((c) => c[0].subject === control),
+                "the control delete's cancellation mail",
+            );
 
-        expect(straySubjects(spy.mock.calls.map((c) => c[0]))).toEqual([]);
-        spy.mockRestore();
+            expect(straySubjects(spy.mock.calls.map((c) => c[0]))).toEqual([]);
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     // The stored bytes are the truth, so an import keeps every line the client wrote and drops scheduling only.
@@ -413,7 +411,7 @@ describe('Calendar transfer routes', () => {
             'END:VALARM',
             'END:VEVENT',
         ];
-        const source = vcal(VTZ_NY, vevent);
+        const source = vcal(VTIMEZONE_NEW_YORK, vevent);
 
         expect(await assertJson<ImportCountsResult>(await importRequest(alice, calendarId, source))).toEqual({
             imported: 1,
@@ -423,7 +421,7 @@ describe('Calendar transfer routes', () => {
 
         const stored = findOrFail(await april(), (e) => e.uid === uid);
         const served = await davGet(`/dav/calendars/${alice.id}/${calendarId}/${stored.uri}`);
-        const before = properties(veventOf(vcal(VTZ_NY, vevent), uid));
+        const before = properties(veventOf(vcal(VTIMEZONE_NEW_YORK, vevent), uid));
         const after = properties(veventOf(served, uid));
 
         const scheduling = ['organizer', 'attendee'];
@@ -602,7 +600,7 @@ describe('Calendar transfer routes', () => {
             `DTEND;TZID=America/New_York:2026041${day}T100000`,
             'END:VEVENT',
         ];
-        const file = vcal(VTZ_NY, timed(uids[0], 'Zone A', '9'), timed(uids[1], 'Zone B', '9'));
+        const file = vcal(VTIMEZONE_NEW_YORK, timed(uids[0], 'Zone A', '9'), timed(uids[1], 'Zone B', '9'));
 
         expect(await assertJson<ImportCountsResult>(await importRequest(alice, calendarId, file))).toEqual({
             imported: 2,
@@ -622,7 +620,7 @@ describe('Calendar transfer routes', () => {
     // names one too, and the series file has to carry the definition or the alarm's wall time floats.
     test('a VTIMEZONE a VALARM trigger names travels with the series', async () => {
         const uid = `alarm-zone-${crypto.randomUUID()}@other`;
-        const file = vcal(VTZ_NY, [
+        const file = vcal(VTIMEZONE_NEW_YORK, [
             'BEGIN:VEVENT',
             `UID:${uid}`,
             'SUMMARY:Alarm zone',
@@ -1210,7 +1208,8 @@ describe('Calendar transfer routes', () => {
     });
 
     test('many series behind a long run of other components all import', async () => {
-        const count = 3_000;
+        // Past index 100,000, where ical.js's cache turns sparse; 60 series span three of the import's chunks.
+        const count = 60;
         const stamp = crypto.randomUUID();
         const file = vcal(
             Array<string>(100_000).fill('BEGIN:X-FIRST\r\nEND:X-FIRST'),
@@ -1243,7 +1242,8 @@ describe('Calendar transfer routes', () => {
         const uid = crypto.randomUUID();
         const standard =
             'BEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD';
-        const zone = ['BEGIN:VTIMEZONE', 'TZID:Own', ...Array(40_000).fill(standard), 'END:VTIMEZONE'];
+        // One long line, copied into every series: 20 copies pass the cap, and one is cheap to parse and serialize.
+        const zone = ['BEGIN:VTIMEZONE', 'TZID:Own', `X-PAD:${'a'.repeat(4_000_000)}`, standard, 'END:VTIMEZONE'];
         const refused = Array.from({ length: 20 }, (_, i) => [
             'BEGIN:VEVENT',
             `UID:${uid}-${i}@other`,
@@ -1435,7 +1435,7 @@ describe('Calendar transfer routes', () => {
             expect(result.imported).toBe(1);
 
             await eventually(
-                async () => (sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENTS_CHANGED) ? true : undefined),
+                async () => sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENTS_CHANGED),
                 "the sharee's tabs to hear about the import",
             );
         } finally {
@@ -1497,7 +1497,7 @@ describe('Calendar transfer routes', () => {
 
         // A weekly series in New York with lines Eigen has no field for.
         const kitchenSink = () =>
-            vcal(VTZ_NY, [
+            vcal(VTIMEZONE_NEW_YORK, [
                 'BEGIN:VEVENT',
                 `UID:${crypto.randomUUID()}@client`,
                 'DTSTAMP:20260101T000000Z',
@@ -1557,7 +1557,7 @@ describe('Calendar transfer routes', () => {
                 'END:VEVENT',
             ];
 
-            const text = await exported(await calendarWith(kitchenSink(), vcal(VTZ_NY, earlier)));
+            const text = await exported(await calendarWith(kitchenSink(), vcal(VTIMEZONE_NEW_YORK, earlier)));
 
             expect(text.match(/BEGIN:VCALENDAR/g)).toHaveLength(1);
             expect(text.match(/BEGIN:VTIMEZONE/g)).toHaveLength(1);

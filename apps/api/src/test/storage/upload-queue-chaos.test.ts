@@ -2,12 +2,20 @@ import { Database } from 'bun:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
 import type { FaultStorage, ParkedWrite } from '../fault-storage-helpers';
-import { createFaultMount, passPutDeadline, pendingUploadCount, provisionDoc, waitFor } from '../fault-storage-helpers';
+import {
+    createFaultMount,
+    docSchema,
+    passPutDeadline,
+    pendingUploadCount,
+    provisionDoc,
+    readItems,
+} from '../fault-storage-helpers';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // Chaos verification for the "orphaned PUT lands after a newer PUT and regresses the object" class
 // (performUpload's Promise.race timeout; repaired in-process via trackOrphan). A PUT that stalls
@@ -16,12 +24,9 @@ import { createFaultMount, passPutDeadline, pendingUploadCount, provisionDoc, wa
 // with a storage stub that captures each PUT body up-front and lets the test choose WHEN (and in
 // what order) each PUT "lands" server-side, and pin the settlement repair.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-chaos-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'upload-queue-chaos');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'chaos-test-doc',
     currentVersion: 1,
@@ -29,11 +34,6 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
-
-// The rows of a document database, read inside one withDatabase call.
-async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
-    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
-}
 
 const createdMounts: Mount[] = [];
 
@@ -121,7 +121,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         await managed.flush();
         const newest = await parkedWithRows(fault, 3);
         await newest.land();
-        await waitFor(() => pendingUploadCount(mount) === 0);
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload queue to empty');
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // newest write confirmed on "S3"
 
         // Doc closes cleanly: final sync is clean, so cleanupTemp deletes the local working copy.
@@ -130,15 +130,15 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
 
         // The orphan(s) — every remaining parked PUT carries the older {1,2} bytes — now land
         // server-side, regressing the object. Their settlement logs loudly and re-uploads the
-        // retained {1,2,3} bytes through the guarded path, repairing the regression.
+        // retained {1,2,3} bytes through the guarded path, putting the newest bytes back.
         fault.parkWrites = false; // the repair PUT must go straight through
         const errorSpy = spyOn(console, 'error');
         await fault.landAllRemaining();
-        await waitFor(() => pendingUploadCount(mount) === 0);
+        await eventually(() => pendingUploadCount(mount) === 0, 'the repair to empty the queue');
         const errors = errorSpy.mock.calls.map((c) => String(c[0]));
         errorSpy.mockRestore();
         expect(errors.some((line) => line.includes('landed after a newer upload acked'))).toBe(true);
-        expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // regression repaired
+        expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // the newest bytes are back
 
         // "Restart": a fresh mount over the same metadata.db + object store. The repair already
         // acked, so reconcile finds nothing to replay and reopen serves the newest bytes.
@@ -174,7 +174,10 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         // that repair PUT to finish before reading — otherwise the read races its overwrite.
         const writesBefore = fault.writeCount;
         await fault.landAllRemaining();
-        await waitFor(() => fault.writeCount > writesBefore && pendingUploadCount(mount) === 0);
+        await eventually(
+            () => fault.writeCount > writesBefore && pendingUploadCount(mount) === 0,
+            'the repair PUT to finish',
+        );
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(1);
     });
 
@@ -204,7 +207,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         // The orphan lands after the delete, resurrecting the object — its settlement re-issues
         // the delete (invariant 7), so deleted bytes must not survive in the bucket.
         await fault.landAllRemaining();
-        await waitFor(async () => !(await fault.inner.exists(key)));
+        await eventually(async () => !(await fault.inner.exists(key)), 'the re-issued delete');
         expect(await fault.inner.exists(key)).toBe(false);
     });
 
@@ -246,7 +249,7 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(2); // regressed
         fault.parkWrites = false; // the re-PUT must go straight through
         newest.respond();
-        await waitFor(() => pendingUploadCount(mount) === 0);
+        await eventually(() => pendingUploadCount(mount) === 0, 'the re-PUT to empty the queue');
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // newest bytes re-asserted
     });
 });

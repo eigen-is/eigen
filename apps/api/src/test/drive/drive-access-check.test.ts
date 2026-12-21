@@ -5,7 +5,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { addRegistryEntry } from '../../lib/share/registry';
 import { testRef } from '../reference-test-helpers';
@@ -21,9 +21,9 @@ import {
     drivePost,
     drivePut,
     driveTrash,
-    findOrFail,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const MOUNT = 'default';
 
@@ -320,12 +320,7 @@ describe('Drive access check', () => {
     // 6. Team ACL entries expand to member emails, which then count as read access.
     describe('team-owned ACL expansion', () => {
         test('a member of an ACL-granted team has read access', async () => {
-            const orgId = getServerConfig()!.orgId;
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
+            const orgId = getPublicConfig().orgId;
             const teamId = await createTeam(ctx, orgId, 'Access Check Team');
             await addMember(ctx, teamId, ctx.bob.user.id);
 
@@ -339,7 +334,7 @@ describe('Drive access check', () => {
         });
 
         test("a team's address is the team, which reads once an entry names the team", async () => {
-            const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Access Check Address Team');
+            const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Access Check Address Team');
             const address = `ac-sales-${crypto.randomUUID()}@test.eigen.is`;
             getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
             const folderId = await createFolder('team-address');

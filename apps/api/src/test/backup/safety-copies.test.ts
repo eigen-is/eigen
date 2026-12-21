@@ -26,7 +26,6 @@ import { restoreHome, restoreSafetyCopy } from '../../lib/backup/restore';
 import { deleteSafetyCopy, listSafetyCopies } from '../../lib/backup/safety-copy';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { ApiError } from '../../lib/core';
 import { getDataEpoch } from '../../lib/home/data-epoch';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import * as mountHelpers from '../../lib/mount/helpers';
@@ -43,7 +42,7 @@ import {
     settlesWithin,
     unregisterFaultMount,
 } from '../fault-storage-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { refusal, rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -52,15 +51,14 @@ import {
     createTestUserOnStorage,
     driveGetList,
     driveUpload,
-    eventually,
     extractSessionToken,
     firstMountId,
     getTestContext,
-    openMountMetadata,
-    present,
-    TEST_DATA_DIR,
+    openMetadataFile,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
 const MOUNT_ID = 'safety-s3';
 const PASSWORD = 'testpassword123';
@@ -72,7 +70,7 @@ const MARKER_BYTES = 512;
 const RUN = crypto.randomUUID().slice(0, 8);
 
 function fileKeysOf(metadataPath: string): string[] {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         // A remote mount stores flat keys, so the key of a file row is its own `file` value.
         return db
@@ -86,7 +84,7 @@ function fileKeysOf(metadataPath: string): string[] {
 }
 
 function keyOf(metadataPath: string, pathId: string): string {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         const row = db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId);
         return present(row, `the paths row of ${pathId}`).file;
@@ -532,11 +530,9 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
             expect(existsSync(copyDir)).toBe(false);
 
             renameSync(aside, copyDir);
-            const refused = await rejectionOf(
-                restoreSafetyCopy(userId, copy, `safety-rollback-gone-${crypto.randomUUID()}`),
-            );
-            expect(refused instanceof ApiError && refused.status).toBe(404);
-            expect(refused.message).toBe(`${userId} no longer exists`);
+            expect(
+                await refusal(restoreSafetyCopy(userId, copy, `safety-rollback-gone-${crypto.randomUUID()}`)),
+            ).toEqual({ status: 404, message: `${userId} no longer exists` });
             expect(existsSync(copyDir)).toBe(true);
         } finally {
             rmSync(aside, { recursive: true, force: true });
@@ -655,7 +651,7 @@ describe('Backup safety copies of a home on the server bucket', () => {
         // The copy names one object the live home still points at and one only it does.
         const copyDir = `${homeDir}${PRE_RESTORE_SUFFIX}20200101-000000`;
         cpSync(homeDir, copyDir, { recursive: true });
-        const db = openMountMetadata(join(copyDir, 'mounts', 'default', 'metadata.db'));
+        const db = openMetadataFile(join(copyDir, 'mounts', 'default', 'metadata.db'));
         try {
             db.run("UPDATE paths SET file = 'copy-only.png' WHERE file = ?", [liveKeys[1]]);
         } finally {

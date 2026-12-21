@@ -1,13 +1,13 @@
+// A PDF's pixels and pages, for the tests that read what WeasyPrint printed. CI installs no rasterizer, so those
+// suites skip without one, and every PDF suite skips without WeasyPrint.
+
 import { expect } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import sharp from 'sharp';
-import { shebangPython } from '../lib/export/weasyprint';
-
-// A PDF's pixels and pages, for the tests that read what WeasyPrint printed. CI installs no rasterizer, so those
-// suites skip without one, and every PDF suite skips without WeasyPrint.
+import { htmlToPdf, shebangPython } from '../lib/export/weasyprint';
 
 // The Python renders run under, found as the export finds it: the one the `weasyprint` launcher names, else python3.
 // Null when neither imports a WeasyPrint the export accepts.
@@ -23,6 +23,12 @@ async function findWeasyPrintPython(): Promise<string | null> {
         if ((await proc.exited) === 0) return python;
     }
     return null;
+}
+
+// The first render starts Python twice, once to check WeasyPrint's version and once to print, and each start imports
+// WeasyPrint, which is slow. A PDF suite pays that once in its beforeAll, outside any test's 5 s.
+export async function warmWeasyPrint(): Promise<void> {
+    await htmlToPdf('<p>x</p>');
 }
 
 // The PDF's first page at 72 dpi, one pixel per point: macOS's sips or poppler's pdftoppm.

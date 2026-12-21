@@ -37,11 +37,10 @@ import {
     createTeam,
     driveGet,
     driveUpload,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 // A new mount answers with its id. A list or an update answers with the settings alone.
 type AddedMount = { id: string } & MountSettingsView;
@@ -221,11 +220,6 @@ describe('Team Mount Management', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
-        });
     });
 
     // An S3 config a local mount keeps beside its own storage, so no connection check stands in the way.

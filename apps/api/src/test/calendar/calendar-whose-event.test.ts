@@ -5,9 +5,11 @@ import { user as userSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
+import { eventsUrl } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const slug = crypto.randomUUID().slice(0, 8);
 
@@ -28,8 +30,6 @@ async function defaultCalendar(user: TestUser): Promise<string> {
     );
     return findOrFail(calendars, (c) => c.isDefault).id;
 }
-
-const eventsUrl = (user: TestUser, calendarId: string) => `/calendar/${user.id}/calendars/${calendarId}/events`;
 
 async function rangeOf(user: TestUser): Promise<CalendarEventOccurrence[]> {
     const from = Date.parse('2026-01-01T00:00:00Z') / 1000;

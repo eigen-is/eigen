@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
@@ -19,6 +19,7 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
+import { present } from '../wait-test-helpers';
 
 // Delete history: an owner of the drive deletes every version of a document and of its comment threads.
 describe('DELETE .../file/:pathId/versions', () => {
@@ -35,13 +36,7 @@ describe('DELETE .../file/:pathId/versions', () => {
         aliceRootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root'))
             .id;
 
-        const orgId = getServerConfig()?.orgId;
-        if (!orgId) throw new Error('no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, 'Delete History Team');
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addMember(ctx, teamId, ctx.bob.user.id);
@@ -64,10 +59,8 @@ describe('DELETE .../file/:pathId/versions', () => {
         const { mount } = await drive.resolveFile(mountId, doc.id);
         await drive.saveVersion(mountId, doc.id);
         await drive.saveVersion(mountId, doc.id);
-        const chat = await mount.getChildByName(doc.id, 'chat');
-        if (!chat) throw new Error('no chat folder');
-        const author = await getUserById(ctx.alice.user.id);
-        if (!author) throw new Error('no author');
+        const chat = present(await mount.getChildByName(doc.id, 'chat'), 'the chat folder');
+        const author = present(await getUserById(ctx.alice.user.id), 'the author');
         const thread = await drive.create(mountId, chat.id, `thread-${crypto.randomUUID()}`, 'chat', author);
         await (await drive.getChat(mountId, thread.id)).postMessage(author, 'hello');
         await drive.saveVersion(mountId, thread.id);
@@ -139,7 +132,7 @@ describe('DELETE .../file/:pathId/versions', () => {
 
     // Every account of the organization is a member of its default team, so each of them owns that team's drive.
     test('a member of the default team deletes the history of its documents, and a guest gets 403', async () => {
-        const defaultTeamId = getServerConfig()?.defaultTeamId;
+        const defaultTeamId = getPublicConfig().defaultTeamId;
         if (!defaultTeamId) throw new Error('no default team');
         const owner = teamOwnerId(defaultTeamId);
         await addTeamMount(ctx, defaultTeamId, 'Default Team Drive');

@@ -35,18 +35,8 @@ import {
     seedMaildirFolder,
 } from '../mail-test-helpers';
 import type { SSECollector, TestUser } from '../setup';
-import {
-    app,
-    assertJson,
-    authedRequest,
-    collectSSE,
-    createTestUser,
-    ensureServer,
-    eventually,
-    findOrFail,
-    freshUser,
-    present,
-} from '../setup';
+import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, freshUser } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // createTestUser hits the auth DB directly, so the setup wizard (which creates the auth schema and
 // configures the org) must have run first. Under --parallel each file boots its own server; gate on it.
@@ -94,7 +84,7 @@ function inboxHolds(user: TestUser, subjects: readonly string[]): Promise<true> 
             const listed = (await listBox(user.sessionToken, user.id, MAILBOX_INBOX, 50)).map(
                 (message) => message.subject,
             );
-            return subjects.every((subject) => listed.includes(subject)) ? true : undefined;
+            return subjects.every((subject) => listed.includes(subject));
         },
         `the inbox to list ${subjects.join(', ')}`,
     );
@@ -376,7 +366,7 @@ describe('Only the delivered message is new', () => {
         renameSync(sameName, join(inboxNew, basename(sameName).split(':')[0]));
         renameSync(newName, join(inboxNew, basename(newName).split(':')[0].replace('.old', '.renamed')));
         await eventually(
-            async () => ((await mail.mailboxGet(from)).emails.length === 0 ? true : undefined),
+            async () => (await mail.mailboxGet(from)).emails.length === 0,
             'the rows dropped from the folder the files left',
         );
 
@@ -386,7 +376,7 @@ describe('Only the delivered message is new', () => {
             await mail.messageImport(Buffer.from(makeEml('Imported')));
             await eventually(async () => {
                 const subjects = (await mail.mailboxGet(MAILBOX_INBOX)).emails.map((message) => message.subject);
-                return moved.every((subject) => subjects.includes(subject)) ? true : undefined;
+                return moved.every((subject) => subjects.includes(subject));
             }, 'the moved files indexed in the inbox');
         });
 

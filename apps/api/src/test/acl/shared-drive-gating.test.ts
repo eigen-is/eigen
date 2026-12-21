@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ApiError } from '../../lib/core';
 import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
-import { statusOf } from '../rejection-test-helpers';
+import { refusal, statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, driveUpload, firstMountId, getTestContext } from '../setup';
 
@@ -382,12 +381,6 @@ describe('SharedDrive gating enumeration', () => {
         });
     }
 
-    const refusal = (call: Promise<unknown>): Promise<unknown> =>
-        call.then(
-            () => null,
-            (e: unknown) => (e instanceof ApiError ? `${e.status} ${e.message}` : e),
-        );
-
     test('a copy into a folder the caller may only read is a 403 and writes nothing', async () => {
         const home = await getHome(ctx.alice.user.id);
         const bob = await getUserById(ctx.bob.user.id);
@@ -415,9 +408,10 @@ describe('SharedDrive gating enumeration', () => {
         expect((await reader.copyPaths(mountId, [file.id], to)).failed).toEqual([
             { id: file.id, message: 'No write permission on target folder' },
         ]);
-        expect(await refusal(reader.copyPathOver(mountId, file.id, folder.id, 'copy.txt', null))).toBe(
-            '403 No write permission on target folder',
-        );
+        expect(await refusal(reader.copyPathOver(mountId, file.id, folder.id, 'copy.txt', null))).toEqual({
+            status: 403,
+            message: 'No write permission on target folder',
+        });
         expect((await home.drive.getFolderContents(mountId, folder.id)).map((path) => path.name)).toEqual([
             'readable.txt',
         ]);

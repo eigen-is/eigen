@@ -1,5 +1,4 @@
-import type { Mock } from 'bun:test';
-import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { chatActivityTag } from '@workspace/lib/notification/tags';
 import type { ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -10,10 +9,10 @@ import { eq } from 'drizzle-orm';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { getHome } from '../../lib/home';
-import * as mailer from '../../lib/mailer/mailer';
 import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -23,11 +22,11 @@ import {
     createTestUser,
     driveGet,
     drivePost,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let mountId: string;
@@ -37,12 +36,6 @@ beforeAll(async () => {
     ctx = await getTestContext();
     mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root')).id;
-});
-
-let mailSpy: Mock<typeof mailer.sendMail> | undefined;
-afterEach(() => {
-    mailSpy?.mockRestore();
-    mailSpy = undefined;
 });
 
 const alice = () => ctx.alice.user;
@@ -214,15 +207,21 @@ describe('New Anna gets nothing of old Anna in a chat', () => {
         await writeOldMessages(chatId, [{ id: 'old-hello', author: oldAnna.email }]);
         const anna = await newAnna();
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        const res = await call(alice(), 'POST', `/drive/${alice().id}/${mountId}/path/${chatId}/email-collaborators`, {
-            message: 'about the old chat',
-            sendCopyToSelf: false,
+        await mailing(async ({ sent }) => {
+            const res = await call(
+                alice(),
+                'POST',
+                `/drive/${alice().id}/${mountId}/path/${chatId}/email-collaborators`,
+                {
+                    message: 'about the old chat',
+                    sendCopyToSelf: false,
+                },
+            );
+            expect(await assertJson(res)).toEqual({ failedRecipients: [] });
+            const recipients = sent().flatMap((mail) => mail.to.map((to) => to.address));
+            expect(recipients).toEqual([bob.email]);
+            expect(recipients).not.toContain(anna.email);
         });
-        expect(await assertJson(res)).toEqual({ failedRecipients: [] });
-        const to = mailSpy.mock.calls.flatMap((call) => call[0].to.map((t) => t.address));
-        expect(to).toEqual([bob.email]);
-        expect(to).not.toContain(anna.email);
     });
 });
 

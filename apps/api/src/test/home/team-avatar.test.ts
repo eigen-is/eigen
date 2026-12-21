@@ -21,12 +21,6 @@ describe('Team Avatar', () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
 
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-
         teamId = await createTeam(ctx, orgId, 'Avatar Team');
         // Bob is a plain member; Charlie is a non-member.
         await addMember(ctx, teamId, ctx.bob.user.id);

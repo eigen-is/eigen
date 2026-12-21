@@ -15,17 +15,10 @@ import * as decoding from 'lib0/decoding';
 import { SERVER_RUNTIME_FILES } from '../../lib/config/paths';
 import { getDataEpoch, rotateHomeDataEpoch } from '../../lib/home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
-import { waitFor } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import {
-    driveGet,
-    drivePost,
-    firstMountId,
-    getTestContext,
-    listenOnPort,
-    stopListening,
-    TEST_DATA_DIR,
-} from '../setup';
+import { driveGet, drivePost, firstMountId, getTestContext, listenOnPort, stopListening } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // A tab that loaded a document before ./eigen restore holds state the restored data lacks, and its sync would merge it
 // back. The epoch tells such a tab from one that was only offline: the open hands it out, and a reconnect that names
@@ -90,7 +83,7 @@ describe('Collab data epoch', () => {
         // The first use draws it and writes the file without waiting, so wait for the file.
         const epoch = getDataEpoch(ownerId);
         const file = join(TEST_DATA_DIR, 'server', SERVER_RUNTIME_FILES.epoch);
-        await waitFor(() => existsSync(file));
+        await eventually(() => existsSync(file), 'the epoch file');
         expect(epoch).toStartWith(readFileSync(file, 'utf8'));
     });
 

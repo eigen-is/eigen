@@ -18,11 +18,11 @@ import {
     driveGet,
     drivePut,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 // A distinctive type and name, so these lists hold only this file's uploads.
 const MIME = 'application/x-eigen-aggregate';
@@ -39,11 +39,6 @@ describe('Reads across homes', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
 
         caller = await asUser(ctx.alice.user);
         const liveTeam = await newTeam(orgId);
@@ -61,8 +56,7 @@ describe('Reads across homes', () => {
     afterEach(() => mock.restore());
 
     async function asUser(testUser: TestUser): Promise<User> {
-        const user = await getUserById(testUser.id);
-        if (!user) throw new Error(`No user row for ${testUser.email}`);
+        const user = present(await getUserById(testUser.id), `the user row of ${testUser.email}`);
         return user;
     }
 
@@ -140,7 +134,7 @@ describe('Reads across homes', () => {
         });
         const sharedDb = await getSharedDatabase(await getHome(bob.user.id));
         const mirrorRows = () => sharedDb.select().from(sharedPaths).where(eq(sharedPaths.ownerId, owner.id)).all();
-        await eventually(async () => (mirrorRows().length > 0 ? true : undefined), 'the row');
+        await eventually(async () => mirrorRows().length > 0, 'the row');
         expect((await watch(bob.user.sessionToken, shared)).status).toBe(200);
         const own = await upload(bob.user.id, 'own', bob.user.sessionToken);
         expect((await watch(bob.user.sessionToken, own)).status).toBe(200);

@@ -8,7 +8,7 @@ import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestUser } from '../setup';
-import { createTestUser, ensureServer } from '../setup';
+import { createTestUser, ensureServer, freshIp } from '../setup';
 import type { Browser } from '../two-factor-test-helpers';
 import {
     cookiesOf,
@@ -20,12 +20,6 @@ import {
 } from '../two-factor-test-helpers';
 
 const FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
-
-// better-auth limits sign-ins and codes per IP, so every test comes from an address of its own.
-function freshIp(): string {
-    const bytes = crypto.getRandomValues(new Uint8Array(3));
-    return `10.${bytes[0]}.${bytes[1]}.${bytes[2]}`;
-}
 
 function post(path: string, body: object, ip: string, browser: Browser = new Map()): Promise<Response> {
     const headers = cookiesOf(browser);

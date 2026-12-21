@@ -16,9 +16,8 @@ import {
     signIn,
     startApi,
 } from '../api-process-helpers';
-import { TEST_DATA_DIR } from '../setup';
 import { codeFor, LOGIN_PAGE, startLoginSystem } from '../sso-test-helpers';
-import { runSlow, SSO_STUB_ORIGIN } from '../test-env';
+import { runSlow, SSO_STUB_ORIGIN, TEST_DATA_DIR } from '../test-env';
 
 // An install serves the API under a path, such as /eigen, behind a proxy that strips it, as Caddy's handle_path does.
 // The API reads that path as it starts, so it is spawned with it, and every request here arrives as the proxy hands it

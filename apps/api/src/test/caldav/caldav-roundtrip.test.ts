@@ -1,17 +1,18 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import ICAL from 'ical.js';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { getHome } from '../../lib/home/get-home';
 import { parseIcs, parseResource, serializeEventForImip } from '../../lib/ical';
 import type { OutboundMail } from '../../lib/mailer/mailer';
-import * as mailer from '../../lib/mailer/mailer';
 import { davRequest } from '../dav-test-helpers';
-import { vcal } from '../ics-test-helpers';
+import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, call, eventually, findOrFail, getTestContext, present } from '../setup';
+import { assertJson, call, getTestContext } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 const zone = (tzid: string, daylight: string[], standard: string[]) => [
     'BEGIN:VTIMEZONE',
@@ -24,24 +25,6 @@ const zone = (tzid: string, daylight: string[], standard: string[]) => [
     'END:STANDARD',
     'END:VTIMEZONE',
 ];
-
-const VTZ_NY = zone(
-    'America/New_York',
-    [
-        'TZOFFSETFROM:-0500',
-        'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
-        'DTSTART:20070311T020000',
-        'TZNAME:EDT',
-        'TZOFFSETTO:-0400',
-    ],
-    [
-        'TZOFFSETFROM:-0400',
-        'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
-        'DTSTART:20071104T020000',
-        'TZNAME:EST',
-        'TZOFFSETTO:-0500',
-    ],
-);
 
 const VTZ_AMS = zone(
     'Europe/Amsterdam',
@@ -61,8 +44,6 @@ const VTZ_AMS = zone(
     ],
 );
 
-const vevent = (uid: string, lines: string[]) => ['BEGIN:VEVENT', `UID:${uid}`, ...lines, 'END:VEVENT'];
-
 const HOUR = 3600_000;
 
 // The one VEVENT of a resource that has no RECURRENCE-ID, and the one that has.
@@ -78,22 +59,8 @@ function timeOf(component: ICAL.Component, name: string): ICAL.Time {
     return value;
 }
 
-// Runs `run` with every mail caught instead of sent; `sent` reads what was caught so far.
-async function mailing<T>(run: (sent: () => OutboundMail[]) => Promise<T>): Promise<T> {
-    const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    mail.mockClear();
-    try {
-        return await run(() => mail.mock.calls.map(([sent]) => sent));
-    } finally {
-        mail.mockRestore();
-    }
-}
-
-const untilMailed = (sent: () => OutboundMail[], address: string) =>
-    eventually(
-        async () => sent().find((mail) => mail.to.some((to) => to.address === address)),
-        `the mail to ${address}`,
-    );
+const untilMailed = (to: (address: string) => OutboundMail[], address: string) =>
+    eventually(async () => to(address)[0], `the mail to ${address}`);
 
 describe('CalDAV round-trip fidelity', () => {
     let alice: TestUser;
@@ -127,7 +94,7 @@ describe('CalDAV round-trip fidelity', () => {
     // Stores one VEVENT under a uid of its own, which it answers.
     async function stored(lines: string[], zones: string[] = []): Promise<string> {
         const uid = crypto.randomUUID();
-        expect(await putIcs(uid, zones, vevent(uid, lines))).toBe(201);
+        expect(await putIcs(uid, zones, veventOf(uid, lines))).toBe(201);
         return uid;
     }
 
@@ -187,7 +154,7 @@ describe('CalDAV round-trip fidelity', () => {
                     'ATTACH;FMTTYPE=audio/basic:ftp://example.com/pub/sounds/bell-01.aud',
                     'END:VALARM',
                 ],
-                VTZ_NY,
+                VTIMEZONE_NEW_YORK,
             );
             const before = snapshot(masterIn(await getIcs(uid)));
             expect(Object.keys(before)).toEqual(
@@ -202,9 +169,9 @@ describe('CalDAV round-trip fidelity', () => {
             );
 
             // The room hears of the rename after the save answers: a mail still on its way would reach the next test.
-            await mailing(async (sent) => {
+            await mailing(async ({ to }) => {
                 await webSave((await rowOf(uid)).id, { title: 'Kitchen sink, renamed' });
-                await untilMailed(sent, 'room42@x.com');
+                await untilMailed(to, 'room42@x.com');
             });
 
             const after = snapshot(masterIn(await getIcs(uid)));
@@ -321,9 +288,9 @@ describe('CalDAV round-trip fidelity', () => {
             ]);
             const before = await whenOf(uid);
 
-            const [updated, mail] = await mailing(async (sent) => [
+            const [updated, mail] = await mailing(async ({ to }) => [
                 await dialogSave(await rowOf(uid), 'Guest event (renamed)'),
-                await untilMailed(sent, guest),
+                await untilMailed(to, guest),
             ]);
 
             expect(await whenOf(uid)).toEqual(before);
@@ -346,9 +313,9 @@ describe('CalDAV round-trip fidelity', () => {
                 `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:${guest}`,
             ]);
 
-            const [updated, mail] = await mailing(async (sent) => [
+            const [updated, mail] = await mailing(async ({ to }) => [
                 await dialogSave(await rowOf(uid), 'Guest event', { start: HOUR, end: HOUR }),
-                await untilMailed(sent, guest),
+                await untilMailed(to, guest),
             ]);
 
             expect(updated.sequence).toBe(5);
@@ -429,7 +396,7 @@ describe('CalDAV round-trip fidelity', () => {
                     'EXDATE:20260320T030000Z',
                     'SUMMARY:UTC exdate series',
                 ],
-                VTZ_NY,
+                VTIMEZONE_NEW_YORK,
             );
             expect(await startsOf(uid, '2026-03-01', '2026-04-01')).toEqual([
                 '2026-03-06T04:00:00.000Z',
@@ -461,7 +428,7 @@ describe('CalDAV round-trip fidelity', () => {
                     'DTEND;TZID=America/New_York:20260306T000000',
                     'SUMMARY:RT instant',
                 ],
-                VTZ_NY,
+                VTIMEZONE_NEW_YORK,
             );
             const ics = await getIcs(uid);
             expect(ics).toContain('DTSTART;TZID=America/New_York:20260305T230000');
@@ -479,13 +446,13 @@ describe('CalDAV round-trip fidelity', () => {
             const uid = crypto.randomUUID();
             const status = await putIcs(
                 uid,
-                vevent(uid, [
+                veventOf(uid, [
                     'DTSTART:20260401T100000Z',
                     'DTEND:20260401T110000Z',
                     'RRULE:FREQ=WEEKLY',
                     'SUMMARY:UTC series',
                 ]),
-                vevent(uid, [
+                veventOf(uid, [
                     'RECURRENCE-ID:20260408T100000Z',
                     'DTSTART:20260408T140000Z',
                     'DTEND:20260408T150000Z',
@@ -503,14 +470,14 @@ describe('CalDAV round-trip fidelity', () => {
             const uid = crypto.randomUUID();
             const status = await putIcs(
                 uid,
-                VTZ_NY,
-                vevent(uid, [
+                VTIMEZONE_NEW_YORK,
+                veventOf(uid, [
                     'DTSTART;TZID=America/New_York:20260305T230000',
                     'DTEND;TZID=America/New_York:20260305T235000',
                     'RRULE:FREQ=WEEKLY',
                     'SUMMARY:NY series',
                 ]),
-                vevent(uid, [
+                veventOf(uid, [
                     'RECURRENCE-ID;TZID=America/New_York:20260312T230000',
                     'DTSTART;TZID=America/New_York:20260312T210000',
                     'DTEND;TZID=America/New_York:20260312T215000',
@@ -535,7 +502,7 @@ describe('CalDAV round-trip fidelity', () => {
             const uid = await stored([...series, 'EXDATE:20260415T100000Z']);
             expect(await daysDrawn(uid)).toEqual(['2026-04-01', '2026-04-08', '2026-04-22', '2026-04-29']);
 
-            expect(await putIcs(uid, vevent(uid, series))).toBe(204);
+            expect(await putIcs(uid, veventOf(uid, series))).toBe(204);
             expect(await daysDrawn(uid)).toEqual([
                 '2026-04-01',
                 '2026-04-08',
@@ -554,13 +521,13 @@ describe('CalDAV round-trip fidelity', () => {
         test('a master-less PUT replaces the whole resource', async () => {
             const uid = crypto.randomUUID();
             const moved = (summary: string) =>
-                vevent(uid, [
+                veventOf(uid, [
                     'RECURRENCE-ID:20260508T100000Z',
                     'DTSTART:20260508T140000Z',
                     'DTEND:20260508T150000Z',
                     `SUMMARY:${summary}`,
                 ]);
-            const series = vevent(uid, [
+            const series = veventOf(uid, [
                 'DTSTART:20260501T100000Z',
                 'DTEND:20260501T110000Z',
                 'RRULE:FREQ=WEEKLY',
@@ -713,7 +680,7 @@ describe('CalDAV round-trip fidelity', () => {
             const [first, second] = [newGuest(), newGuest()];
             const uid = await stored(own('Design review', [first]));
             const later = ['DTSTART:20260512T140000Z', 'DTEND:20260512T150000Z'];
-            expect(await putIcs(uid, vevent(uid, own('Design review (moved)', [first, second], later)))).toBe(204);
+            expect(await putIcs(uid, veventOf(uid, own('Design review (moved)', [first, second], later)))).toBe(204);
 
             const [occurrence, ...others] = await drawn(uid, '2026-05-01', '2026-06-01');
             expect(others).toEqual([]);
@@ -728,9 +695,9 @@ describe('CalDAV round-trip fidelity', () => {
             const uid = await stored(own('Design review', [guest]));
             const { id, sequence } = await rowOf(uid);
 
-            const [updated, mail] = await mailing(async (sent) => [
+            const [updated, mail] = await mailing(async ({ to }) => [
                 await webSave(id, { title: 'Design review (web)' }),
-                await untilMailed(sent, guest),
+                await untilMailed(to, guest),
             ]);
 
             expect(updated.title).toBe('Design review (web)');
@@ -747,9 +714,9 @@ describe('CalDAV round-trip fidelity', () => {
 
             // The edit dialog posts the whole event.data back with its attendee list; EventDataSchema
             // has no organizer, so the payload the route sees carries attendees only.
-            await mailing(async (sent) => {
+            await mailing(async ({ to }) => {
                 await webSave(id, { title: 'Design review (web, again)', data });
-                await untilMailed(sent, guests[1]);
+                await untilMailed(to, guests[1]);
             });
 
             const [served] = parseIcs(await getIcs(uid)).events;
@@ -764,7 +731,7 @@ describe('CalDAV round-trip fidelity', () => {
             const uid = await stored([...lines, `ORGANIZER;CN=Alice Test:mailto:${alice.email}`]);
             expect(masterIn(await getIcs(uid)).getFirstPropertyValue('organizer')).toBe(`mailto:${alice.email}`);
 
-            expect(await putIcs(uid, vevent(uid, lines))).toBe(204);
+            expect(await putIcs(uid, veventOf(uid, lines))).toBe(204);
             const replaced = masterIn(await getIcs(uid));
             expect(replaced.hasProperty('organizer')).toBe(false);
             expect(replaced.getFirstPropertyValue('attendee')).toBe(`mailto:${guest}`);
@@ -795,7 +762,7 @@ describe('CalDAV round-trip fidelity', () => {
                 `ATTENDEE;PARTSTAT=NEEDS-ACTION:MAILTO:${guest}`,
             ];
             const uid = await stored(lines('Budget'));
-            expect(await putIcs(uid, vevent(uid, lines('Budget (moved)')))).toBe(204);
+            expect(await putIcs(uid, veventOf(uid, lines('Budget (moved)')))).toBe(204);
 
             const row = await rowOf(uid);
             expect(row.title).toBe('Budget (moved)');
@@ -805,14 +772,14 @@ describe('CalDAV round-trip fidelity', () => {
 
         test('a CalDAV PUT mails the guests nothing — invitations fan out from the web route only', async () => {
             const guest = newGuest();
-            await mailing(async (sent) => {
+            await mailing(async ({ sent, to }) => {
                 const uid = await stored(own('Quiet sync', [guest]));
-                expect(await putIcs(uid, vevent(uid, own('Quiet sync (moved)', [guest])))).toBe(204);
+                expect(await putIcs(uid, veventOf(uid, own('Quiet sync (moved)', [guest])))).toBe(204);
 
                 // A device sync mails nobody, so there is nothing of its own to wait for. The control is a web
                 // edit of the same event, made second: it mails the guest through the path a PUT must not take.
                 await webSave((await rowOf(uid)).id, { title: 'Quiet sync (web)' });
-                await untilMailed(sent, guest);
+                await untilMailed(to, guest);
 
                 expect(sent().map((mail) => mail.subject)).toEqual(['Updated invitation: Quiet sync (web)']);
             });
@@ -821,12 +788,12 @@ describe('CalDAV round-trip fidelity', () => {
         test('the web route deletes it without composing a decline', async () => {
             const guest = newGuest();
             const uid = await stored(own('Design review', [guest]));
-            await mailing(async (sent) => {
+            await mailing(async ({ sent, to }) => {
                 const res = await call(alice, 'DELETE', webUrl((await rowOf(uid)).id));
                 expect(res.status).toBe(200);
                 // The organizer deleting cancels for the guests; a decline REPLY beside that mail would mean the
                 // event was read as someone else's invitation.
-                await untilMailed(sent, guest);
+                await untilMailed(to, guest);
                 expect(sent().map((mail) => mail.subject)).toEqual(['Canceled: Design review']);
             });
             const read = await davRequest('GET', davPath(`${uid}.ics`), { email: alice.email });
@@ -843,7 +810,7 @@ describe('CalDAV round-trip fidelity', () => {
                 guestLine(alice.email),
             ];
             const uid = await stored(foreign('Partner sync'));
-            expect(await putIcs(uid, vevent(uid, foreign('Partner sync (rewritten)')))).toBe(204);
+            expect(await putIcs(uid, veventOf(uid, foreign('Partner sync (rewritten)')))).toBe(204);
             expect((await rowOf(uid)).title).toBe('Partner sync (rewritten)');
         });
 
@@ -851,7 +818,7 @@ describe('CalDAV round-trip fidelity', () => {
         // whatever the stored resource carries.
         test('no outgoing iMIP message carries an X-EIGEN- line', async () => {
             const guest = newGuest();
-            const [created, mail] = await mailing(async (sent) => {
+            const [created, mail] = await mailing(async ({ to }) => {
                 const res = await call(alice, 'POST', webUrl(), {
                     title: 'Stamped locally',
                     startTime: '2026-05-20T09:00:00.000Z',
@@ -862,7 +829,7 @@ describe('CalDAV round-trip fidelity', () => {
                         attendees: [{ email: guest, status: 'pending', role: 'required' }],
                     },
                 });
-                return [await assertJson<CalendarEvent>(res), await untilMailed(sent, guest)];
+                return [await assertJson<CalendarEvent>(res), await untilMailed(to, guest)];
             });
             // The stored file does carry them — that is what makes the assertions below worth making.
             expect(await getIcs(created.uid)).toContain('X-EIGEN-');
@@ -978,7 +945,7 @@ describe('CalDAV round-trip fidelity', () => {
         ])('%s', (_what, dtstart, times, timezone) => {
             // An end without a zone is read in the zone of the start.
             const lines = [dtstart, 'DTEND:20260211T235000', 'SUMMARY:Floating'];
-            const [parsed] = parseIcs(vcal(vevent('g-float@eigen', lines))).events;
+            const [parsed] = parseIcs(vcal(veventOf('g-float@eigen', lines))).events;
             expect([parsed.startTime.toISOString(), parsed.endTime.toISOString()]).toEqual(times);
             expect(parsed.timezone).toBe(timezone);
         });
@@ -986,14 +953,14 @@ describe('CalDAV round-trip fidelity', () => {
         test('floating EXDATE and RECURRENCE-ID key consistently with floating expansion', () => {
             const { events } = parseIcs(
                 vcal(
-                    vevent('g-float-keys@eigen', [
+                    veventOf('g-float-keys@eigen', [
                         'DTSTART:20260211T230000',
                         'DTEND:20260211T235000',
                         'RRULE:FREQ=DAILY;COUNT=5',
                         'EXDATE:20260213T230000',
                         'SUMMARY:Floating series',
                     ]),
-                    vevent('g-float-keys@eigen', [
+                    veventOf('g-float-keys@eigen', [
                         'RECURRENCE-ID:20260212T230000',
                         'DTSTART:20260212T220000',
                         'DTEND:20260212T225000',

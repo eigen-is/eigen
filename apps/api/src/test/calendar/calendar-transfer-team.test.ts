@@ -3,10 +3,10 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { ICS_MIME } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { vcal } from '../ics-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, authedRequest, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, getTestContext } from '../setup';
 
 const vevent = (uid: string, summary: string) => [
     'BEGIN:VEVENT',
@@ -60,21 +60,8 @@ describe('Calendar transfer into a team calendar', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
-
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        const team = await assertJson<{ id: string }>(
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: `Transfer Team ${crypto.randomUUID()}`, organizationId: orgId }),
-            }),
-        );
-        owner = teamOwnerId(team.id);
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Transfer Team ${crypto.randomUUID()}`);
+        owner = teamOwnerId(teamId);
 
         await authedRequest(ctx.alice.user.sessionToken, `/team/${owner}/settings`, {
             method: 'PUT',
@@ -82,7 +69,7 @@ describe('Calendar transfer into a team calendar', () => {
             body: JSON.stringify({ calendar: { enabled: true } }),
         });
         for (const member of [ctx.alice.user, ctx.bob.user]) {
-            await addMember(ctx, team.id, member.id);
+            await addMember(ctx, teamId, member.id);
         }
 
         writable = await createCalendar('Team import target', 'write');

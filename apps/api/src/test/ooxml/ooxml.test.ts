@@ -2,14 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import type { XmlElement } from '../../lib/core/xml';
 import { xmlElements } from '../../lib/core/xml';
 import { A_NS, DSP_NS, emu, P_NS, parseOoxml, R_NS, W_NS, XDR_NS } from '../../lib/ooxml/ooxml';
+import { present } from '../wait-test-helpers';
 
 describe('Strict OOXML read as transitional', () => {
     const STRICT = 'http://purl.oclc.org/ooxml';
-    const read = (xml: string) => {
-        const root = parseOoxml(xml);
-        if (!root) throw new Error('no root');
-        return root;
-    };
+    const read = (xml: string) => present(parseOoxml(xml), 'the root');
     const namespaces = (root: XmlElement): string[] => [root.ns, ...xmlElements(root).flatMap(namespaces)];
 
     test('a Strict part reads in the transitional namespaces, its attributes too', () => {

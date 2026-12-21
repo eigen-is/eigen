@@ -24,6 +24,7 @@ import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../fixture
 import type { DocxParts } from '../../fixtures/golden-docx';
 import { importDocxBody, marksOfType, nodesOfType } from '../../fixtures/golden-docx';
 import { runSlow } from '../../test-env';
+import { present } from '../../wait-test-helpers';
 
 // Eigen → docx → Eigen loses nothing the schema holds, except exactly what the list below names.
 
@@ -44,19 +45,19 @@ function sourceNames(media: ImportedMedia[]): Map<string, string> {
     );
 }
 
-// The source as the import gives it back. (1) R5: no comment marks and no figure comment card. (2) The writer gives a
-// column or an image without a width the one it lays it out at, and an image without a height the one its ratio
-// draws, which the import keeps (Word's extent is what Word drew). (3) Media are named by order, matched here by bytes.
-// (4) R1: left is no alignment. (5) R2: black is no color. (6) Ruling: the writer percent-encodes a space in an href.
-// (7) OWNER: a run of empty paragraphs right before a page break goes. (8) A chart is a paragraph of its own in Word,
-// as a display equation is (11), and its series ids are compared by place (byPlace). (9) Small is written as its
-// look and comes back as that size. (10) OMML has no slot for the typed LaTeX. (11) In Word a display equation is a
-// paragraph of its own, and every piece but the last keeps the writer's no space after, so the pieces draw as one
-// paragraph. (12) A header cell beside a body cell is marked by the Table Header style on its plain paragraphs, so
-// one holding none, only quotes, code, headings, rules or done tasks, comes back a body cell in the header's grey.
-// (13) A paragraph's format is what it sets apart from the Normal, so a value equal to the Normal's comes back as none.
-// (14) The chart part holds the look it draws, so a chart's unset background, label colour and stroke come back flat.
-// (15) The import gives every note and text box a fresh story id.
+// The source as the import gives it back. (1) The import keeps no comment marks and no figure comment card. (2) The
+// writer gives a column or an image without a width the one it lays it out at, and an image without a height the one
+// its ratio draws, which the import keeps (Word's extent is what Word drew). (3) Media are named by order, matched here
+// by bytes. (4) Left, the default, comes back as no alignment. (5) Black, the default, comes back as no color. (6) The
+// writer percent-encodes a space in an href. (7) A run of empty paragraphs right before a page break goes. (8) A chart
+// is a paragraph of its own in Word, as a display equation is (11), and its series ids are compared by place (byPlace).
+// (9) Small is written as its look and comes back as that size. (10) OMML has no slot for the typed LaTeX. (11) In Word
+// a display equation is a paragraph of its own, and every piece but the last keeps the writer's no space after, so the
+// pieces draw as one paragraph. (12) A header cell beside a body cell is marked by the Table Header style on its plain
+// paragraphs, so one holding none, only quotes, code, headings, rules or done tasks, comes back a body cell in the
+// header's grey. (13) A paragraph's format is what it sets apart from the Normal, so a value equal to the Normal's
+// comes back as none. (14) The chart part holds the look it draws, so a chart's unset background, label colour and
+// stroke come back flat. (15) The import gives every note and text box a fresh story id.
 function expected(source: JSONContent, imported: JSONContent | undefined): JSONContent {
     const attrs = source.attrs && { ...source.attrs };
     if (attrs) {
@@ -434,7 +435,7 @@ describe('the Normal', () => {
     });
 });
 
-// T3-R4: the package's Word equations, through the server's parser, the import and the export, are the trees they were.
+// The package's Word equations, through the server's parser, the import and the export, are the trees they were.
 describe("the math package's corpus equations", () => {
     test('docx → Eigen → docx gives back each tree, display kept', async () => {
         const corpus: { omml: string; display: boolean }[] = JSON.parse(
@@ -455,8 +456,7 @@ describe("the math package's corpus equations", () => {
             { title: 'Equations', media: [], publicOrigin: ORIGIN, lost: () => {} },
         );
         const document = parseOoxml(openZip(new Uint8Array(docx)).read('word/document.xml') ?? '');
-        const body = document && xmlChild(document, W_NS, 'body');
-        if (!body) throw new Error('no w:body');
+        const body = present(document && xmlChild(document, W_NS, 'body'), 'the w:body');
         const written = xmlChildren(body, W_NS, 'p').flatMap((paragraph) =>
             xmlElements(paragraph)
                 .filter((math) => math.ns === M_NS)

@@ -32,7 +32,8 @@ import {
     getTestContext,
     hasSession,
     newDomain,
-    present,
+    removeMember,
+    removeTeam,
     signsIn,
 } from '../setup';
 import {
@@ -44,6 +45,7 @@ import {
     trustDevice,
     trustedDevices,
 } from '../two-factor-test-helpers';
+import { present } from '../wait-test-helpers';
 
 const DOVECOT = 'http://dovecot:8080';
 const KEY = 'test-doveadm-key';
@@ -106,14 +108,6 @@ async function appPasswordOf(person: TestUser): Promise<{ id: string; key: strin
     return auth.api.createApiKey({
         body: { name: 'phone' },
         headers: { cookie: `better-auth.session_token=${person.sessionToken}` },
-    });
-}
-
-function post(person: TestUser, path: string, body: object): Promise<Response> {
-    return authedRequest(person.sessionToken, path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
     });
 }
 
@@ -268,7 +262,7 @@ describe('ending access kicks IMAP after the change', () => {
         const appPassword = await appPasswordOf(erin);
         atKick = () => opensImap(erin.email, appPassword.key);
 
-        const res = await post(erin, '/auth/api-key/delete', { keyId: appPassword.id });
+        const res = await call(erin, 'POST', '/auth/api-key/delete', { keyId: appPassword.id });
         expect(res.status).toBe(200);
         expect(kicks.map((kick) => kick.seen)).toEqual([false]);
     });
@@ -278,10 +272,10 @@ describe('ending access kicks IMAP after the change', () => {
         const appPassword = await appPasswordOf(kim);
         atKick = () => opensImap(kim.email, appPassword.key);
 
-        const renamed = await post(kim, '/auth/api-key/update', { keyId: appPassword.id, name: 'tablet' });
+        const renamed = await call(kim, 'POST', '/auth/api-key/update', { keyId: appPassword.id, name: 'tablet' });
         expect(renamed.status).toBe(200);
         expect(kicks).toEqual([]);
-        const disabled = await post(kim, '/auth/api-key/update', { keyId: appPassword.id, enabled: false });
+        const disabled = await call(kim, 'POST', '/auth/api-key/update', { keyId: appPassword.id, enabled: false });
         expect(disabled.status).toBe(200);
         expect(kicks.map((kick) => kick.seen)).toEqual([false]);
     });
@@ -313,7 +307,7 @@ describe('ending access kicks IMAP after the change', () => {
         const browser = signedInBrowser(hugo);
         const secret = await setUpTotp(browser);
         const ivy = await member('kick-nothing-ivy');
-        const changed = await post(ivy, '/auth/change-password', {
+        const changed = await call(ivy, 'POST', '/auth/change-password', {
             currentPassword: PASSWORD,
             newPassword: 'a-new-password-1',
         });
@@ -326,14 +320,17 @@ describe('ending access kicks IMAP after the change', () => {
             method: 'DELETE',
         });
         expect(removed.status).toBe(200);
-        const wrongCurrent = await post(ivy, '/auth/change-password', {
+        const wrongCurrent = await call(ivy, 'POST', '/auth/change-password', {
             currentPassword: 'not-the-password',
             newPassword: 'a-new-password-1',
         });
         expect(wrongCurrent.status).toBe(400);
-        const unknownKey = await post(ivy, '/auth/api-key/delete', { keyId: crypto.randomUUID() });
+        const unknownKey = await call(ivy, 'POST', '/auth/api-key/delete', { keyId: crypto.randomUUID() });
         expect(unknownKey.status).toBe(404);
-        const unknownDisable = await post(ivy, '/auth/api-key/update', { keyId: crypto.randomUUID(), enabled: false });
+        const unknownDisable = await call(ivy, 'POST', '/auth/api-key/update', {
+            keyId: crypto.randomUUID(),
+            enabled: false,
+        });
         expect(unknownDisable.status).toBe(404);
         await appPasswordOf(ivy);
 
@@ -351,7 +348,6 @@ describe('ending access to a team mailbox kicks its address', () => {
 
     beforeEach(async () => {
         const { orgId } = getPublicConfig();
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
         teamId = await createTeam(ctx, orgId, 'Kicked Team');
         mailbox = address('kick-team');
         await setAddress({ address: mailbox, mailbox: true, internalOnly: false });
@@ -420,8 +416,7 @@ describe('ending access to a team mailbox kicks its address', () => {
     });
 
     test('removing a member, once the row is gone, and adding one kicks nothing', async () => {
-        const body = { teamId, userId: mia.id };
-        await assertJson(await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', body));
+        await removeMember(ctx, teamId, mia.id);
         expect(masks()).toEqual([mailbox]);
         expect(kicks[0]?.seen).toBe(false);
         kicks = [];
@@ -432,8 +427,7 @@ describe('ending access to a team mailbox kicks its address', () => {
     test('removing a member of a team on copies kicks nothing', async () => {
         await setAddress({ address: mailbox, mailbox: false, internalOnly: false });
         kicks = [];
-        const body = { teamId, userId: mia.id };
-        await assertJson(await call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', body));
+        await removeMember(ctx, teamId, mia.id);
         expect(kicks).toEqual([]);
     });
 
@@ -464,8 +458,7 @@ describe('ending access to a team mailbox kicks its address', () => {
         await getHome(teamOwnerId(teamId));
         const homePath = getTeamHomePath(teamId);
         atKick = async () => existsSync(homePath);
-        const body = { teamId, organizationId: getPublicConfig().orgId };
-        await assertJson(await call(ctx.alice.user, 'POST', '/auth/organization/remove-team', body));
+        await removeTeam(ctx, teamId);
         expect(masks()).toEqual([mailbox]);
         expect(kicks[0]?.seen).toBe(true);
         expect(existsSync(homePath)).toBe(false);

@@ -5,8 +5,8 @@ import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getUserById } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
-import { getTestContext } from '../setup';
-import { getDefaultMountId, runFolder, webdavRequest } from './setup';
+import { firstMountId, getTestContext } from '../setup';
+import { runFolder, webdavRequest } from './setup';
 
 describe('WebDAV PROPPATCH', () => {
     let ctx: TestContext;
@@ -16,7 +16,7 @@ describe('WebDAV PROPPATCH', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         ({ href: baseHref, path: runPath } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
     });
 

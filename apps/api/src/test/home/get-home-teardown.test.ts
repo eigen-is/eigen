@@ -11,7 +11,8 @@ import { Drive } from '../../lib/drive';
 import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
 import { atHome, evictHome, getHome, getUserHome } from '../../lib/home/get-home';
 import { rejectionOf } from '../rejection-test-helpers';
-import { eventually, freshUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // getHome must not open a replacement Home on the same database files while the outgoing home is
 // still closing them. It awaits close() before installing the replacement, and close() runs once, so
@@ -56,7 +57,7 @@ describe('getHome teardown race', () => {
         });
 
         // The gate, not these turns, keeps getHome parked: a getHome that did not wait for the close would answer in them.
-        await eventually(async () => closeCalled || undefined, 'getHome to call the close');
+        await eventually(async () => closeCalled, 'getHome to call the close');
         for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
         expect(closeResolved).toBe(false);
         // The fix: getHome must NOT have installed/returned a replacement while close() is pending.

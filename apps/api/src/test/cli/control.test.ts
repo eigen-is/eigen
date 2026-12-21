@@ -46,7 +46,6 @@ import type { ControlStatus } from '../../lib/config/server-status';
 import { getHome } from '../../lib/home/get-home';
 import * as homeJobs from '../../lib/home/home-jobs';
 import * as homeRelay from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
 import type { SetupLink } from '../../lib/setup/setup-token';
 import { getOrgOwner } from '../../lib/user';
 import { controlRouter, startControlSocket } from '../../routes/control';
@@ -61,21 +60,13 @@ import {
 import * as cli from '../cli-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { mailing } from '../mail-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
-import {
-    collectSSE,
-    createTestUser,
-    ensureServer,
-    eventually,
-    getTestContext,
-    hasSession,
-    present,
-    signsIn,
-    TEST_DATA_DIR,
-} from '../setup';
-import { runSlow } from '../test-env';
+import { collectSSE, createTestUser, ensureServer, freshAddress, getTestContext, hasSession, signsIn } from '../setup';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
 import { turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
+import { eventually, present } from '../wait-test-helpers';
 
 const FIXTURE_CERT = join(import.meta.dir, '../fixtures/control/expires-2036.crt');
 // Short: a Unix socket path is capped at 104 bytes on macOS.
@@ -83,9 +74,6 @@ const SOCKET = join(TEST_DATA_DIR, 'c.sock');
 const OLD_PASSWORD = 'old-password-1';
 // Nothing listens there; the secret is one no output may carry.
 const UNREACHABLE = { ...DUMMY_S3, secretAccessKey: 'backup-secret-never-shown' };
-
-// Each run its own address, so a rerun of the file finds no account left by the last.
-const uniqueEmail = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
 
 function post(path: string, body: unknown): Promise<Response> {
     return controlRouter.handle(
@@ -206,7 +194,7 @@ describe('GET /status', () => {
 
 describe('POST /reset-password', () => {
     test('sets the new password and signs every session and app password out', async () => {
-        const dave = await createTestUser(uniqueEmail('dave-reset'), OLD_PASSWORD, 'Dave Reset');
+        const dave = await createTestUser(freshAddress('dave-reset'), OLD_PASSWORD, 'Dave Reset');
         expect(await hasSession(dave.sessionToken)).toBe(true);
         const appPassword = await auth.api.createApiKey({
             body: { name: 'phone' },
@@ -219,15 +207,13 @@ describe('POST /reset-password', () => {
         expect(await res.json()).toEqual({ email: dave.email });
 
         expect(await hasSession(dave.sessionToken)).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(dave.email, appPassword.key, 'mail'))).message).toBe(
-            'Unauthorized',
-        );
+        expect(await statusOf(verifyProtocolAuth(dave.email, appPassword.key, 'mail'))).toBe(401);
         expect(await signsIn(dave.email, OLD_PASSWORD)).toBe(false);
         expect(await signsIn(dave.email, 'new-password-1')).toBe(true);
     });
 
     test('gives a user without a password one', async () => {
-        const erin = await createTestUser(uniqueEmail('erin-reset'), OLD_PASSWORD, 'Erin Reset');
+        const erin = await createTestUser(freshAddress('erin-reset'), OLD_PASSWORD, 'Erin Reset');
         getAuthDrizzleDb().delete(accountSchema).where(eq(accountSchema.userId, erin.id)).run();
         expect(await signsIn(erin.email, OLD_PASSWORD)).toBe(false);
 
@@ -243,7 +229,7 @@ describe('POST /reset-password', () => {
     });
 
     test('a guest has no password to reset', async () => {
-        const guest = await createTestUser(uniqueEmail('guest-reset'), OLD_PASSWORD, 'Guest Reset');
+        const guest = await createTestUser(freshAddress('guest-reset'), OLD_PASSWORD, 'Guest Reset');
         getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, guest.id)).run();
         const res = await post('/reset-password', { email: guest.email, password: 'new-password-1' });
         expect(res.status).toBe(400);
@@ -252,7 +238,7 @@ describe('POST /reset-password', () => {
     });
 
     test('a password under 8 characters is refused', async () => {
-        const fay = await createTestUser(uniqueEmail('fay-reset'), OLD_PASSWORD, 'Fay Reset');
+        const fay = await createTestUser(freshAddress('fay-reset'), OLD_PASSWORD, 'Fay Reset');
         const res = await post('/reset-password', { email: fay.email, password: 'short' });
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('8 characters');
@@ -263,7 +249,7 @@ describe('POST /reset-password', () => {
 describe('POST /reset-two-factor', () => {
     test("turns 2FA off, the owner's too, keeping the sessions", async () => {
         const owner = present(await getOrgOwner(), 'the org owner');
-        const lou = await createTestUser(uniqueEmail('lou-2fa'), OLD_PASSWORD, 'Lou Reset');
+        const lou = await createTestUser(freshAddress('lou-2fa'), OLD_PASSWORD, 'Lou Reset');
         for (const user of [owner, lou]) {
             turnOnTwoFactor(user.id);
             const res = await post('/reset-two-factor', { email: user.email.toUpperCase() });
@@ -275,19 +261,16 @@ describe('POST /reset-two-factor', () => {
     });
 
     test('the mail says it was removed from the command line', async () => {
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        try {
-            const max = await createTestUser(uniqueEmail('max-2fa'), OLD_PASSWORD, 'Max Reset');
+        await mailing(async ({ sent }) => {
+            const max = await createTestUser(freshAddress('max-2fa'), OLD_PASSWORD, 'Max Reset');
             turnOnTwoFactor(max.id);
             await post('/reset-two-factor', { email: max.email });
-            expect(sent.mock.calls[0]?.[0].text).toStartWith('Whoever runs this server, from its command line,');
-        } finally {
-            sent.mockRestore();
-        }
+            expect(sent()[0]?.text).toStartWith('Whoever runs this server, from its command line,');
+        });
     });
 
     test('an account with 2FA off is left as it was, and says so', async () => {
-        const ned = await createTestUser(uniqueEmail('ned-2fa'), OLD_PASSWORD, 'Ned Reset');
+        const ned = await createTestUser(freshAddress('ned-2fa'), OLD_PASSWORD, 'Ned Reset');
         const res = await post('/reset-two-factor', { email: ned.email });
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ email: ned.email, removed: false });
@@ -307,7 +290,7 @@ describe('the security log of ./eigen', () => {
     }
 
     test('reset-password writes user.password-reset by cli, without the password', async () => {
-        const gil = await createTestUser(uniqueEmail('gil-log'), OLD_PASSWORD, 'Gil Reset');
+        const gil = await createTestUser(freshAddress('gil-log'), OLD_PASSWORD, 'Gil Reset');
         const before = securityLogLines().length;
         expect((await post('/reset-password', { email: gil.email, password: 'new-password-9' })).status).toBe(200);
         expect(adminLines(before)).toEqual([
@@ -317,7 +300,7 @@ describe('the security log of ./eigen', () => {
     });
 
     test('reset-two-factor writes a line only when 2FA was on', async () => {
-        const ida = await createTestUser(uniqueEmail('ida-log'), OLD_PASSWORD, 'Ida Reset');
+        const ida = await createTestUser(freshAddress('ida-log'), OLD_PASSWORD, 'Ida Reset');
         turnOnTwoFactor(ida.id);
         const before = securityLogLines().length;
         expect(await (await post('/reset-two-factor', { email: ida.email })).json()).toEqual({
@@ -483,7 +466,7 @@ describe('eigen status', () => {
 
 describe('eigen reset-password', () => {
     test('reads the new password from a pipe', async () => {
-        const gus = await createTestUser(uniqueEmail('gus-reset'), OLD_PASSWORD, 'Gus Reset');
+        const gus = await createTestUser(freshAddress('gus-reset'), OLD_PASSWORD, 'Gus Reset');
         const { stdout, code } = await runCli(['reset-password', gus.email], 'piped-password-1\n');
         expect(code).toBe(0);
         expect(stdout).toContain(gus.email);
@@ -492,7 +475,7 @@ describe('eigen reset-password', () => {
     });
 
     test('--generate prints the password it set, once', async () => {
-        const hal = await createTestUser(uniqueEmail('hal-reset'), OLD_PASSWORD, 'Hal Reset');
+        const hal = await createTestUser(freshAddress('hal-reset'), OLD_PASSWORD, 'Hal Reset');
         const { stdout, code } = await runCli(['reset-password', hal.email, '--generate']);
         expect(code).toBe(0);
         expect(stdout).toStartWith('┌  Reset a password\n│  New password: ');
@@ -504,7 +487,7 @@ describe('eigen reset-password', () => {
     });
 
     test('asks twice on a terminal', async () => {
-        const ivy = await createTestUser(uniqueEmail('ivy-reset'), OLD_PASSWORD, 'Ivy Reset');
+        const ivy = await createTestUser(freshAddress('ivy-reset'), OLD_PASSWORD, 'Ivy Reset');
         const { output, code } = await runInTerminal(['reset-password', ivy.email], { NO_COLOR: undefined }, [
             { when: 'New password', keys: 'typed-password-1\r' },
             { when: 'Again', keys: 'typed-password-1\r' },
@@ -517,7 +500,7 @@ describe('eigen reset-password', () => {
     });
 
     test('with NO_COLOR on a terminal it takes the plain path, which will not echo a password', async () => {
-        const kim = await createTestUser(uniqueEmail('kim-reset'), OLD_PASSWORD, 'Kim Reset');
+        const kim = await createTestUser(freshAddress('kim-reset'), OLD_PASSWORD, 'Kim Reset');
         const { output, code } = await runInTerminal(['reset-password', kim.email], { NO_COLOR: '1' });
         expect(code).toBe(1);
         expect(output).toContain('A password typed here would show on screen.');
@@ -535,7 +518,7 @@ describe('eigen reset-password', () => {
     });
 
     test('a short piped password is refused before anything changes', async () => {
-        const jo = await createTestUser(uniqueEmail('jo-reset'), OLD_PASSWORD, 'Jo Reset');
+        const jo = await createTestUser(freshAddress('jo-reset'), OLD_PASSWORD, 'Jo Reset');
         const { stderr, code } = await runCli(['reset-password', jo.email], 'short\n');
         expect(code).toBe(1);
         expect(stderr).toContain('8 characters');
@@ -551,7 +534,7 @@ describe('eigen reset-password', () => {
 
 describe('eigen reset-2fa', () => {
     test('turns 2FA off and says the account signs in with its password alone', async () => {
-        const ola = await createTestUser(uniqueEmail('ola-2fa'), OLD_PASSWORD, 'Ola Reset');
+        const ola = await createTestUser(freshAddress('ola-2fa'), OLD_PASSWORD, 'Ola Reset');
         turnOnTwoFactor(ola.id);
         const { stdout, code } = await runCli(['reset-2fa', ola.email]);
         expect(code).toBe(0);
@@ -561,7 +544,7 @@ describe('eigen reset-2fa', () => {
     });
 
     test('an account with 2FA off says so', async () => {
-        const pia = await createTestUser(uniqueEmail('pia-2fa'), OLD_PASSWORD, 'Pia Reset');
+        const pia = await createTestUser(freshAddress('pia-2fa'), OLD_PASSWORD, 'Pia Reset');
         const { stdout, code } = await runCli(['reset-2fa', pia.email]);
         expect(code).toBe(0);
         expect(stdout).toContain(`2FA was already off for ${pia.email}.`);
@@ -977,7 +960,7 @@ describe('the server backup on the control socket', () => {
                 if (first) {
                     first = false;
                     const seen = polls;
-                    await eventually(async () => (polls > seen ? true : undefined), 'the CLI to poll the job');
+                    await eventually(async () => polls > seen, 'the CLI to poll the job');
                 }
                 return pull(...args);
             });

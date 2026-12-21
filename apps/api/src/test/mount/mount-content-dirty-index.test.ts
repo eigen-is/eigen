@@ -7,7 +7,8 @@ import { getHome } from '../../lib/home';
 import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
 import { earliestPendingReindexAt, getContentDirtyPaths } from '../../lib/mount/search-index';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
-import { createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { createTestUser, getTestContext } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 const INDEX = 'idx_paths_content_dirty';
 

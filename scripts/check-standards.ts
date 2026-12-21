@@ -189,7 +189,7 @@ function handDrawnMenuChecks({ path, code }: SourceFile): number {
 const API_TESTS = 'apps/api/src/test/';
 const WAITING_HARNESS = new Set([
     // eventually() polls for the state a test awaits.
-    'setup.ts',
+    'wait-test-helpers.ts',
     // A spawned API is polled until it listens or exits.
     'api-process-helpers.ts',
     // The teardown's own deadline names a stuck one, which bun reports as "(unnamed)".

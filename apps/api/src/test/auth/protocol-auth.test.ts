@@ -8,7 +8,16 @@ import { basicAuth, davAuth } from '../dav-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, authedRequest, createTestGuest, createTestUser, freshUser, getTestContext } from '../setup';
+import {
+    app,
+    assertJson,
+    authedRequest,
+    createTestGuest,
+    createTestUser,
+    freshIp,
+    freshUser,
+    getTestContext,
+} from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 import { PASSWORD, turnOnTwoFactor } from '../two-factor-test-helpers';
 
@@ -32,11 +41,6 @@ describe('Protocol Auth', () => {
             body: { name: 'phone' },
             headers: { cookie: `better-auth.session_token=${member.sessionToken}` },
         });
-    }
-
-    // The same holds for an IP's count, so a test that floods one makes its own.
-    function freshIp(): string {
-        return `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
     }
 
     describe('a sign-in with an app password', () => {

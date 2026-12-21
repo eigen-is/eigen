@@ -3,16 +3,16 @@ import type { DrivePath } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import { createGuestUser, requestOtp, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import * as getHomeModule from '../../lib/home/get-home';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import * as relay from '../../lib/home/home-relay';
-import * as mailer from '../../lib/mailer/mailer';
 import { reconcileShares } from '../../lib/share';
 import { addRegistryEntry } from '../../lib/share/registry';
 import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import * as userRows from '../../lib/user/user';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -23,14 +23,13 @@ import {
     createTeam,
     createTestUser,
     driveGet,
-    eventually,
     extractSessionToken,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     guestSessionToken,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 describe('share reconciliation', () => {
     let ctx: TestContext;
@@ -72,7 +71,7 @@ describe('share reconciliation', () => {
     }
 
     test('a member stores the strongest permission, their teams included', async () => {
-        const defaultTeamId = getServerConfig()?.defaultTeamId;
+        const defaultTeamId = getPublicConfig().defaultTeamId;
         if (!defaultTeamId) throw new Error('the test server has no default team');
         const created = await freshUser('Newcomer');
         const calendar = await aliceCalendar('Read by name, written by team', [
@@ -84,13 +83,7 @@ describe('share reconciliation', () => {
     });
 
     test('joining a team delivers its shares', async () => {
-        const orgId = getServerConfig()?.orgId;
-        if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Recon join ${crypto.randomUUID()}`);
         const calendar = await aliceCalendar('Shared with a team', [
             { targetId: teamOwnerId(teamId), permission: 'read' },
@@ -124,18 +117,18 @@ describe('share reconciliation', () => {
             },
         );
         expect(acl.status).toBe(200);
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const aliceCalendars = (await getHome(ctx.alice.user.id)).calendar;
         const calendarShares = spyOn(aliceCalendars, 'getSharedWith');
-        spies.push(sent, calendarShares);
+        spies.push(calendarShares);
 
-        await requestOtp(email, '192.0.2.71');
-        const otp = sent.mock.calls[0]?.[0].text.match(/\b(\d{6})\b/)?.[1];
+        const otp = await mailing(async ({ sent }) => {
+            await requestOtp(email, '192.0.2.71');
+            return sent()[0]?.text.match(/\b(\d{6})\b/)?.[1];
+        });
         if (!otp) throw new Error('no code in the mail');
         const signIn = await verifyOtpAndSignIn(email, otp, { ip: '192.0.2.71', browser: null });
         const sessionToken = extractSessionToken(signIn.headers);
-        const guest = await getUserByEmail(email);
-        if (!guest) throw new Error('guest missing');
+        const guest = present(await getUserByEmail(email), 'the guest');
 
         const shared = await assertJson<DrivePath[]>(
             await authedRequest(sessionToken, `/drive/${guest.id}/shared/with-me`),
@@ -197,13 +190,7 @@ describe('share reconciliation', () => {
     });
 
     test('a member who joins a team while its shared file is in the trash sees it after the restore', async () => {
-        const orgId = getServerConfig()?.orgId;
-        if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Recon trash ${crypto.randomUUID()}`);
         const alice = await getHome(ctx.alice.user.id);
         const { root } = await aliceFolderAndRoot();
@@ -271,13 +258,7 @@ describe('share reconciliation', () => {
     });
 
     test('a shared path arrives from the user who shared it, or from a team by its name', async () => {
-        const orgId = getServerConfig()?.orgId;
-        if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamName = `Recon actor ${crypto.randomUUID()}`;
         const teamId = await createTeam(ctx, orgId, teamName);
         await addMember(ctx, teamId, ctx.alice.user.id);
@@ -351,7 +332,7 @@ describe('share reconciliation', () => {
                 pulled = true;
             });
             // The delivery to the slow newcomer stays held until the pull is done, so a pull that waited for it fails.
-            await eventually(async () => pulled || undefined, 'the pull while the delivery is held');
+            await eventually(async () => pulled, 'the pull while the delivery is held');
             await pulling;
         } finally {
             gate.resolve();
@@ -366,15 +347,8 @@ describe('share reconciliation', () => {
         const stamp = Date.now();
         const owner = await createTestUser(`recon-owner-${stamp}@test.eigen.is`, 'testpassword123', 'Owner');
         const created = await createTestUser(`recon-new-${stamp}@test.eigen.is`, 'testpassword123', 'Newcomer');
-        const user = await getUserById(created.id);
-        if (!user) throw new Error('newcomer missing');
-        const orgId = getServerConfig()?.orgId;
-        if (!orgId) throw new Error('the test server has no org');
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const user = present(await getUserById(created.id), 'the newcomer');
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Recon slow ${stamp}`);
         await addRegistryEntry(owner.id, testRef(teamOwnerId(teamId)));
         await getHome(user.id);

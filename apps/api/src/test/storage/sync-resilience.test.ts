@@ -13,7 +13,6 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { ApiError, eventLoopTurn, ManagedDatabase } from '../../lib/core';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
@@ -30,24 +29,24 @@ import {
     createFaultMount,
     createGetLocalDatabase,
     createS3MountConfig,
+    docSchema,
     FaultStorage,
     openFaultMount,
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
+    readItems,
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
 } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sync-resilience-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'sync-resilience');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'sync-test-doc',
     currentVersion: 1,
@@ -66,11 +65,6 @@ const docConfigNoSnap: DatabaseConfig<typeof docSchema> = {
     synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
-
-// The rows of a document database, read inside one withDatabase call.
-async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
-    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
-}
 
 // Tracks mounts created via createS3Mount so afterEach can stop their self-scheduled retry timers.
 const createdMounts: Mount[] = [];
@@ -475,7 +469,7 @@ describe('write-behind upload pipeline', () => {
     });
 });
 
-describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery', () => {
+describe("the freshest bytes survive a copy, a data-dir move and a restart's temp sweep", () => {
     test('copying a doc container with a pending (un-acked) data.db upload copies the fresh staged bytes, not the stale storage object', async () => {
         const { mount, fault } = await createS3Mount('copy-pending');
         await mount.init();
@@ -908,8 +902,8 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
     });
 });
 
-describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-timer race, PUT timeout)', () => {
-    // Finding 1: closeAllDatabases must AWAIT the reindex drain before its close sweep. A late
+describe("a hung reindex or PUT never stalls a mount's close or its upload queue", () => {
+    // closeAllDatabases must await the reindex drain before its close sweep. A late
     // extract reads a doc DB with mount.withDatabase, which leaves it open for the idle close; if
     // teardown returns before that open, the DB lands in the cache after the sweep and leaks forever.
     test('closeAllDatabases awaits the reindex drain so a late extract-opened DB is not leaked', async () => {
@@ -960,7 +954,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
         expect(documentDbs.size).toBe(0);
     });
 
-    // Finding 3: a PUT that never resolves must hit the queue's client-side timeout and be treated as
+    // A PUT that never resolves must hit the queue's client-side timeout and be treated as
     // a failure (back off, release the semaphore, advance the loop), not hang the drain forever.
     test('a hung PUT times out and backs off instead of stalling the queue', async () => {
         const { mount, fault } = await createS3Mount(`put-timeout-${crypto.randomUUID()}`);

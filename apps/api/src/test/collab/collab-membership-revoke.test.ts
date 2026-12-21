@@ -11,35 +11,35 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import * as decoding from 'lib0/decoding';
-import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { member, session as sessionTable, teamMember, user as userTable } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { CollabDocument } from '../../lib/collab/collab-document';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { Drive } from '../../lib/drive';
 import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home/get-home';
-import { waitFor } from '../fault-storage-helpers';
+import { syncFrame, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
-    assertJson,
     authedRequest,
     createTeam,
     createTestGuest,
     createTestUser,
     driveGet,
     drivePost,
-    eventually,
     extractSessionToken,
     firstMountId,
     getTestContext,
     listenOnPort,
+    removeMember,
+    removeTeam,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // Read is checked when a collab socket opens and again on its 15 s keepalive, along with its session. So a socket that
 // lost read or whose session ended closes at the next tick, whichever way the row went. Needs a real listening server.
@@ -56,10 +56,7 @@ let intervals: Mock<typeof setInterval>;
 beforeAll(async () => {
     intervals = spyOn(globalThis, 'setInterval');
     ctx = await getTestContext();
-    const config = getServerConfig();
-    if (!config) throw new Error('the server has no org');
-    orgId = config.orgId;
-    await post('/auth/organization/set-active', { organizationId: orgId });
+    orgId = getPublicConfig().orgId;
     port = listenOnPort();
 });
 
@@ -77,15 +74,6 @@ afterAll(async () => {
 // Runs every keepalive once and waits for its checks.
 async function tick(): Promise<void> {
     await Promise.all(intervals.mock.calls.filter(([, ms]) => ms === 15_000).map(([keepalive]) => keepalive()));
-}
-
-// As alice, who owns the org.
-function post(path: string, body: Record<string, unknown>): Promise<Response> {
-    return authedRequest(ctx.alice.user.sessionToken, path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
 }
 
 function deleteUser(userId: string): Promise<Response> {
@@ -160,7 +148,7 @@ type Doc = Awaited<ReturnType<typeof newDoc>>;
 // Resolves once the server's sync step 1 arrived, so the socket is subscribed.
 async function openSocket(user: TestUser, ownerId: string, mountId: string, docId: string): Promise<Socket> {
     const socket = connect(user, ownerId, mountId, docId);
-    await waitFor(() => socket.syncFrames.includes(syncProtocol.messageYjsSyncStep1), 10_000);
+    await eventually(() => socket.syncFrames.includes(syncProtocol.messageYjsSyncStep1), 'the sync step 1', 10_000);
     return socket;
 }
 
@@ -170,7 +158,7 @@ async function expectStillReceiving(socket: Socket, ownerId: string, mountId: st
     const before = socket.frames();
     const document = await (await getHome(ownerId)).drive.getCollabDocument(mountId, docId);
     document.doc.getMap('probe').set('edit', crypto.randomUUID());
-    await waitFor(() => socket.frames() > before, 5_000);
+    await eventually(() => socket.frames() > before, 'the edit to reach the socket', 5_000);
 }
 
 describe('a membership that goes closes the sockets that lost read at the next tick', () => {
@@ -183,15 +171,13 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const staysSocket = await openSocket(stays, owner.id, mountId, docId);
         const directSocket = await openSocket(direct, owner.id, mountId, docId);
 
-        const first = await post('/auth/organization/remove-team-member', { teamId, userId: removed.id });
-        expect(first.status).toBe(200);
+        await removeMember(ctx, teamId, removed.id);
         await tick();
         expect(await removedSocket.closed).toEqual(REVOKED);
         await expectStillReceiving(staysSocket, owner.id, mountId, docId);
 
         // Still read through the entry that names them.
-        const second = await post('/auth/organization/remove-team-member', { teamId, userId: direct.id });
-        expect(second.status).toBe(200);
+        await removeMember(ctx, teamId, direct.id);
         await tick();
         await expectStillReceiving(directSocket, owner.id, mountId, docId);
         await expectStillReceiving(staysSocket, owner.id, mountId, docId);
@@ -211,7 +197,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, ownerId, mountId, doc.id);
         const staysSocket = await openSocket(stays, ownerId, mountId, doc.id);
 
-        await assertJson(await post('/auth/organization/remove-team-member', { teamId, userId: removed.id }));
+        await removeMember(ctx, teamId, removed.id);
         await tick();
 
         expect(await removedSocket.closed).toEqual(REVOKED);
@@ -243,9 +229,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const memberSocket = await openSocket(member, owner.id, mountId, docId);
         const directSocket = await openSocket(direct, owner.id, mountId, docId);
 
-        const res = await post('/auth/organization/remove-team', { teamId, organizationId: orgId });
-
-        expect(res.status).toBe(200);
+        await removeTeam(ctx, teamId);
         await tick();
         expect(await memberSocket.closed).toEqual(REVOKED);
         await expectStillReceiving(directSocket, owner.id, mountId, docId);
@@ -321,7 +305,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
         const removedSocket = await openSocket(removed, owner.id, mountId, doc.id);
         const ownerSocket = await openSocket(owner, owner.id, mountId, doc.id);
 
-        await assertJson(await post('/auth/organization/remove-team-member', { teamId, userId: removed.id }));
+        await removeMember(ctx, teamId, removed.id);
         await tick();
 
         expect(await removedSocket.closed).toEqual(REVOKED);
@@ -455,13 +439,10 @@ describe('a session that ends closes the sockets it opened at the next tick', ()
 
 describe('a share that goes', () => {
     // A frame that sets one key, as an editor would.
-    function editFrame(key: string): Uint8Array {
+    function editFrame(key: string): Uint8Array<ArrayBuffer> {
         const edit = new Y.Doc();
         edit.getMap('probe').set(key, 'typed');
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-        syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
-        return encoding.toUint8Array(encoder);
+        return syncUpdateMessage(edit);
     }
 
     // Nothing but the close tells the tab: the share may be back before the next tick, and a viewer keeps the socket.
@@ -477,8 +458,8 @@ describe('a share that goes', () => {
         const drive = (await getHome(owner.id)).drive;
         const document = await drive.getCollabDocument(mountId, docId);
         const probe = document.doc.getMap('probe');
-        shareeSocket.ws.send(new Uint8Array(editFrame('while shared')));
-        await waitFor(() => probe.has('while shared'), 5_000);
+        shareeSocket.ws.send(editFrame('while shared'));
+        await eventually(() => probe.has('while shared'), 'the edit while shared', 5_000);
 
         await drive.updateACLDelta(
             mountId,
@@ -487,11 +468,8 @@ describe('a share that goes', () => {
         );
         const handled = spyOn(document, 'handleMessage');
         try {
-            shareeSocket.ws.send(new Uint8Array(editFrame('refused')));
-            await eventually(
-                async () => (handled.mock.calls.length === 1 ? true : undefined),
-                'the edit to reach the document',
-            );
+            shareeSocket.ws.send(editFrame('refused'));
+            await eventually(async () => handled.mock.calls.length === 1, 'the edit to reach the document');
             await handled.mock.results[0]?.value;
         } finally {
             handled.mockRestore();
@@ -595,7 +573,7 @@ describe('an open that is still loading the document', () => {
             await new Promise((resolve) => {
                 socket.ws.onopen = resolve;
             });
-            await waitFor(() => inits.mock.calls.length === 1, 10_000);
+            await eventually(() => inits.mock.calls.length === 1, 'one document init', 10_000);
             socket.ws.send(new Uint8Array(frame));
             await revoke();
             loading.resolve();
@@ -608,10 +586,7 @@ describe('an open that is still loading the document', () => {
 
     // A client's own step 1, which asks for the whole document in reply.
     function syncStep1Frame(): Uint8Array {
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-        syncProtocol.writeSyncStep1(encoder, new Y.Doc());
-        return encoding.toUint8Array(encoder);
+        return syncFrame((encoder) => syncProtocol.writeSyncStep1(encoder, new Y.Doc()));
     }
 
     function contentFrames(socket: Socket): number[] {
@@ -624,8 +599,7 @@ describe('an open that is still loading the document', () => {
         const doc = await docSharedWith(ctx.alice.user, teamId);
 
         const socket = await revokeDuringLoad(removed, doc, syncStep1Frame(), async () => {
-            const res = await post('/auth/organization/remove-team-member', { teamId, userId: removed.id });
-            expect(res.status).toBe(200);
+            await removeMember(ctx, teamId, removed.id);
         });
 
         expect(contentFrames(socket)).toEqual([]);
@@ -649,15 +623,12 @@ describe('an open that is still loading the document', () => {
         const doc = await docNaming(owner, removed);
         const edit = new Y.Doc();
         edit.getMap('probe').set('edit', 'from the deleted user');
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-        syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
 
         // The frame waits for the open, which ends before the close reaches the client. So once the socket is closed,
         // the frame was dropped or has gone on to the write check.
         const writeChecks = spyOn(SharedDrive.prototype, 'canWrite');
         try {
-            await revokeDuringLoad(removed, doc, encoding.toUint8Array(encoder), async () => {
+            await revokeDuringLoad(removed, doc, syncUpdateMessage(edit), async () => {
                 const res = await deleteUser(removed.id);
                 expect(res.status).toBe(200);
             });
@@ -728,10 +699,7 @@ describe('a frame whose handling throws', () => {
         try {
             const edit = new Y.Doc();
             edit.getMap('probe').set('edit', 'dropped');
-            const encoder = encoding.createEncoder();
-            encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-            syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
-            socket.ws.send(encoding.toUint8Array(encoder));
+            socket.ws.send(syncUpdateMessage(edit));
 
             expect(await socket.closed).toEqual({
                 code: COLLAB_STORAGE_UNAVAILABLE_CLOSE,

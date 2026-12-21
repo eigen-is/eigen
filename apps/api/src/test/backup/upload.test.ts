@@ -27,11 +27,12 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
-import { CLEARED_S3, DUMMY_S3, waitFor } from '../fault-storage-helpers';
+import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { eventually, findOrFail, getTestContext, present } from '../setup';
+import { getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 import {
     alertTitlesTo,
     holdCaptures,
@@ -133,7 +134,7 @@ describe('Upload of server archives', () => {
         const failed = await rejectionOf(uploadServerArchive(archivePath, bucket, { keep: 1 }, UNABORTED));
         expect(failed.message).toContain('InternalError');
         // Bun sends the abort just after the write rejects.
-        await waitFor(() => fake.abortedUploads > 0, 10_000);
+        await eventually(() => fake.abortedUploads > 0, 'the abort of the failed upload', 10_000);
         expect(fake.openUploads.size).toBe(0);
         expect(await backing.exists(key)).toBe(false);
         expect(await backing.exists(own(old))).toBe(true);
@@ -152,15 +153,18 @@ describe('Upload of server archives', () => {
                 outcome = error;
             },
         );
-        await waitFor(() => fake.heldCount > 0, 10_000);
+        await eventually(() => fake.heldCount > 0, 'the part to be held', 10_000);
 
         abort.abort(new Error('Eigen is stopping'));
         // While the bucket still holds the part: the upload does not wait for it to settle.
-        expect(await eventually(async () => outcome, 'the upload to fail while its part is held')).toEqual(
-            new Error('Eigen is stopping'),
-        );
+        expect(
+            await eventually(
+                async () => (outcome === undefined ? undefined : { outcome }),
+                'the upload to fail while its part is held',
+            ),
+        ).toEqual({ outcome: new Error('Eigen is stopping') });
         fake.heal();
-        await waitFor(() => fake.abortedUploads > 0, 10_000);
+        await eventually(() => fake.abortedUploads > 0, 'the abort of the held upload', 10_000);
         expect(fake.openUploads.size).toBe(0);
     });
 
@@ -417,7 +421,7 @@ describe('Upload of server archives', () => {
                 expect(await running()).toEqual([{ kind: 'server-backup', archive }]);
                 captures.release();
                 const job = await waitForJob(started.id);
-                await waitFor(() => calls === 1, 10_000);
+                await eventually(() => calls === 1, 'the upload to start', 10_000);
                 expect(await running()).toEqual([{ kind: 'upload', archive }]);
                 gate.resolve();
                 expect((await uploadOf(job)).state).toBe('done');
@@ -523,7 +527,7 @@ describe('Upload of server archives', () => {
                 const archives = ctx.alice.api.admin['server-backup'].archives;
                 const a = await archives({ name: first }).upload.post();
                 expect(a.error).toBeNull();
-                await waitFor(() => order.length === 1, 10_000);
+                await eventually(() => order.length === 1, 'the first upload to start', 10_000);
 
                 // Its retention would drop the one being uploaded, which a newer good one pushes out.
                 writeArchive('scheduled', '2026-09-03T02:00:00.000Z', 'newer');
@@ -563,7 +567,7 @@ describe('Upload of server archives', () => {
             try {
                 const started = await startServerBackup({ level: 'full', reason: 'manual' });
                 const job = await waitForJob(started.id);
-                await waitFor(() => calls === 1, 10_000);
+                await eventually(() => calls === 1, 'the upload to start', 10_000);
                 const archivePath = join(getBackupsDir(), present(job.artifact, 'the archive name'));
                 expect((await readServerSidecar(archivePath))?.upload?.state).toBe('running');
 
@@ -647,12 +651,12 @@ describe('Upload of server archives', () => {
             const name = basename(archivePath);
             fake.faults.set(own(name), 'slow-put');
             const { data } = await ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
-            await waitFor(() => fake.openUploads.size > 0, 10_000);
+            await eventually(() => fake.openUploads.size > 0, 'the slow PUT to open', 10_000);
 
             await drainBackupJobs();
             expect(getBackupJob(present(data, 'the upload').jobId)?.state).toBe('failed');
             // Bun sends the abort just after the write rejects, while the shutdown closes the homes.
-            await waitFor(() => fake.abortedUploads > 0, 10_000);
+            await eventually(() => fake.abortedUploads > 0, 'the abort of the slow upload', 10_000);
             expect(fake.openUploads.size).toBe(0);
             expect(await backing.exists(own(name))).toBe(false);
             expect((await readServerSidecar(archivePath))?.upload).toMatchObject({

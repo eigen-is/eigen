@@ -34,14 +34,12 @@ import {
     drivePost,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
-    present,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 const LOCAL_MOUNT_ID = 'backup-local';
 const PROBE_TEXT = 'backup-probe';
@@ -564,7 +562,7 @@ describe('Backup snapshotHome under contention', () => {
         mountId = mounts[0].id;
     });
 
-    // The regression: falling back to a raw read of an open container's main file drops every commit
+    // Falling back to a raw read of an open container's main file drops every commit
     // still sitting in the WAL, and the journal-mode reset then makes that loss permanent.
     test('waits out a held container lock and keeps WAL-resident commits', async () => {
         const alice = owner;
@@ -603,7 +601,7 @@ describe('Backup snapshotHome under contention', () => {
         });
         try {
             await eventually(
-                async () => lockCalls.mock.calls.some(([pathId]) => pathId === doc.id) || undefined,
+                async () => lockCalls.mock.calls.some(([pathId]) => pathId === doc.id),
                 'the snapshot to wait on the held container lock',
             );
         } finally {

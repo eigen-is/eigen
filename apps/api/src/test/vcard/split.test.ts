@@ -1,11 +1,10 @@
-// splitVCards is the only multi-card entry point in the codebase: parseVCardLines rejects multi-card
-// payloads, so an import file is split here first and each card parsed on its own.
 import { describe, expect, test } from 'bun:test';
 import { splitVCards, VCardError } from '../../lib/vcard';
 
 const card = (fn: string, eol = '\r\n') =>
     ['BEGIN:VCARD', 'VERSION:3.0', `FN:${fn}`, `N:;${fn};;;`, 'END:VCARD'].join(eol);
 
+// parseVCardLines refuses a payload of several cards, so an import file is split here first.
 describe('splitVCards', () => {
     test('empty and whitespace-only input yields no cards', () => {
         expect(splitVCards('')).toEqual([]);

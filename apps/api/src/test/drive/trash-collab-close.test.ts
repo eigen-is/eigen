@@ -3,7 +3,7 @@ import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
-import { rejectionOf } from '../rejection-test-helpers';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -13,9 +13,9 @@ import {
     driveGet,
     drivePost,
     driveTrash,
-    eventually,
     getTestContext,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 const mountId = 'default';
 
@@ -97,8 +97,7 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
                 collab.doc.getMap('state').set('during', 'typed');
                 activeSpy.mockImplementationOnce(async (id) => {
                     await eventually(
-                        async () =>
-                            closeSpy.mock.calls.some(([, closedId]) => closedId === closedDoc.id) ? true : undefined,
+                        async () => closeSpy.mock.calls.some(([, closedId]) => closedId === closedDoc.id),
                         'the trash closing the document',
                     );
                     return getActivePath(id);
@@ -182,10 +181,10 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
             const { mount } = await home.drive.resolveFile(mountId, doc.id);
             const trashPath = mount.trashPath.bind(mount);
-            let innerTrash: unknown = null;
+            let innerTrash: number | undefined;
             const spy = spyOn(mount, 'trashPath')
                 .mockImplementationOnce(async (pathId) => {
-                    innerTrash = await rejectionOf(home.drive.deletePath(mountId, doc.id, home.user));
+                    innerTrash = await statusOf(home.drive.deletePath(mountId, doc.id, home.user));
                     collab.doc.getMap('state').set('during', 'typed');
                     return trashPath(pathId);
                 })
@@ -198,10 +197,9 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
                 spy.mockRestore();
             }
 
-            expect(innerTrash instanceof ApiError && innerTrash.status).toBe(503);
+            expect(innerTrash).toBe(503);
             expect(home.drive.hasCollabDocument(mountId, doc.id)).toBe(false);
-            const lateOpen = await rejectionOf(home.drive.getCollabDocument(mountId, doc.id));
-            expect(lateOpen instanceof ApiError && lateOpen.status).toBe(404);
+            expect(await statusOf(home.drive.getCollabDocument(mountId, doc.id))).toBe(404);
 
             await home.drive.restorePath(mountId, folder.id, home.user);
             const restored = await home.drive.getCollabDocument(mountId, doc.id);

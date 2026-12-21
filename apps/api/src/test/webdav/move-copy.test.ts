@@ -9,11 +9,12 @@ import {
     capUserDrive,
     drivePost,
     drivePut,
+    firstMountId,
     freshUser,
     getTestContext,
     setMaxUploadSizeMB,
 } from '../setup';
-import { getDefaultMountId, runFolder, webdavRequest } from './setup';
+import { runFolder, webdavRequest } from './setup';
 
 describe('WebDAV MOVE/COPY', () => {
     let ctx: TestContext;
@@ -26,11 +27,12 @@ describe('WebDAV MOVE/COPY', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        ({ href: baseHref, path: runPath } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
-        const folder = await (await getHome(ctx.alice.user.id)).drive.resolvePath(mountId, runPath);
-        if (!folder) throw new Error('expected the run folder');
-        runFolderId = folder.id;
+        mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        ({
+            href: baseHref,
+            path: runPath,
+            id: runFolderId,
+        } = await runFolder(ctx.alice.user.email, ctx.alice.user.id, mountId));
     });
 
     test('MOVE renames in place', async () => {
@@ -275,7 +277,7 @@ describe('WebDAV MOVE/COPY', () => {
         // default both, as the larger of the two applies.
         async function cappedDrive(capMB: number, files: Record<string, number>) {
             const user = await freshUser('D');
-            const driveId = await getDefaultMountId(user.sessionToken, user.id);
+            const driveId = await firstMountId(user.sessionToken, user.id);
             const restore = await capUserDrive(user.id, driveId, capMB);
             const href = `/webdav/${user.id}/${driveId}`;
             for (const [name, mb] of Object.entries(files)) {

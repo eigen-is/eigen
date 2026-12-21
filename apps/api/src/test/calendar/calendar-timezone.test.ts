@@ -2,10 +2,12 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
-import { storedEvents } from '../calendar-test-helpers';
+import { eventsUrl, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
+import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, call, eventually, findOrFail, getTestContext, present } from '../setup';
+import { assertJson, call, getTestContext } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 let alice: TestUser;
 let bob: TestUser;
@@ -16,8 +18,6 @@ beforeAll(async () => {
 });
 
 const HALF_HOUR = 1800_000;
-
-const eventsUrl = (who: TestUser, calendarId: string) => `/calendar/${who.id}/calendars/${calendarId}/events`;
 
 // A calendar of Alice's own for one test.
 async function newCalendar(): Promise<string> {
@@ -252,41 +252,8 @@ async function exceptionsOf(calendarId: string, uid: string) {
 // A RECURRENCE-ID or EXDATE is keyed by the wall-clock date of the series, not the UTC date of the instant: at 23:00 in
 // New York the two differ, and a wrong key cancels a neighbor and draws the changed occurrence twice.
 describe('The date an exception in a calendar file is keyed on', () => {
-    const VTIMEZONE_NY = [
-        'BEGIN:VTIMEZONE',
-        'TZID:America/New_York',
-        'BEGIN:DAYLIGHT',
-        'TZOFFSETFROM:-0500',
-        'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
-        'DTSTART:20070311T020000',
-        'TZNAME:EDT',
-        'TZOFFSETTO:-0400',
-        'END:DAYLIGHT',
-        'BEGIN:STANDARD',
-        'TZOFFSETFROM:-0400',
-        'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
-        'DTSTART:20071104T020000',
-        'TZNAME:EST',
-        'TZOFFSETTO:-0500',
-        'END:STANDARD',
-        'END:VTIMEZONE',
-    ];
-    const vevent = (uid: string, lines: string[]) => [
-        'BEGIN:VEVENT',
-        `UID:${uid}`,
-        ...lines,
-        'DTSTAMP:20260101T000000Z',
-        'END:VEVENT',
-    ];
-    const file = (...vevents: string[][]) =>
-        [
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'PRODID:-//Test//Test//EN',
-            ...VTIMEZONE_NY,
-            ...vevents.flat(),
-            'END:VCALENDAR',
-        ].join('\r\n');
+    const vevent = (uid: string, lines: string[]) => veventOf(uid, [...lines, 'DTSTAMP:20260101T000000Z']);
+    const file = (...vevents: string[][]) => vcal(VTIMEZONE_NEW_YORK, ...vevents);
     // 23:00 to 23:50 in New York on this day.
     const lateOn = (day: string) => [
         `DTSTART;TZID=America/New_York:${day}T230000`,

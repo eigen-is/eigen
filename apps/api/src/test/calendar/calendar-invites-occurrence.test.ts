@@ -7,8 +7,11 @@ import { parseIcs } from '../../lib/ical';
 import { utcStampString } from '../../lib/ical/ical-parse';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import type { CaughtMail } from '../mail-test-helpers';
+import { mailing } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const SERIES_START = '2027-02-02T09:00:00Z';
 const SERIES_END = '2027-02-02T10:00:00Z';
@@ -170,38 +173,22 @@ describe('Occurrence edits of an invited series', () => {
         return override;
     }
 
-    // Holds what Eigen mails; `to` waits for the mail to `address` whose subject starts with `subject`.
-    async function catchMail() {
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear();
-        return {
-            to: (address: string, subject: string) =>
-                eventually(
-                    async () =>
-                        spy.mock.calls
-                            .map((call) => call[0])
-                            .find((m) => m.subject.startsWith(subject) && m.to.some((t) => t.address === address)),
-                    `the ${subject} to reach ${address}`,
-                ),
-            sent: (address: string) =>
-                spy.mock.calls.map((call) => call[0]).filter((m) => m.to.some((t) => t.address === address)),
-            restore: () => spy.mockRestore(),
-        };
-    }
+    // The mail to `address` whose subject starts with `subject`, once it is caught.
+    const arrival = (mail: CaughtMail, address: string, subject: string) =>
+        eventually(
+            async () => mail.to(address).find((m) => m.subject.startsWith(subject)),
+            `the ${subject} to reach ${address}`,
+        );
 
     const unfolded = (mail: { icalEvent?: { content: string } }) => mail.icalEvent!.content.replace(/\r\n[ \t]/g, '');
 
     // The CANCEL that `act` mails to `address`.
     async function cancelMailTo(address: string, act: () => Promise<Response>) {
-        const mail = await catchMail();
-        try {
+        return mailing(async (mail) => {
             expect((await act()).status).toBe(200);
-            const cancel = await mail.to(address, 'Canceled');
+            const cancel = await arrival(mail, address, 'Canceled');
             return { text: cancel.text, ics: unfolded(cancel) };
-        } finally {
-            mail.restore();
-        }
+        });
     }
 
     // An outside guest's client answering by mail: the whole series, or the one date `date` names.
@@ -390,14 +377,11 @@ describe('Occurrence edits of an invited series', () => {
         await editOccurrence(series.id, date, { title: series.title, data: { attendees } });
         await untilBob(series.uid, (occ) => occ.length === 4);
 
-        const mail = await catchMail();
-        try {
+        await mailing(async (mail) => {
             expect((await putEvent(series.id, { title: 'Weekly Date Guests Renamed' })).status).toBe(200);
-            const update = await mail.to(CAROL, 'Updated invitation: Weekly Date Guests Renamed');
+            const update = await arrival(mail, CAROL, 'Updated invitation: Weekly Date Guests Renamed');
             expect(unfolded(update)).toContain(`RECURRENCE-ID;TZID=${TZ}:20270209T100000`);
-        } finally {
-            mail.restore();
-        }
+        });
     });
 
     test('deleting a cancelled series tells its guests nothing more', async () => {
@@ -413,24 +397,24 @@ describe('Occurrence edits of an invited series', () => {
 
         const relay = await import('../../lib/home/home-relay');
         const relayed = spyOn(relay, 'pushToHomes');
-        const mail = await catchMail();
         try {
-            relayed.mockClear();
-            const deleted = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${series.id}`,
-                { method: 'DELETE' },
-            );
-            expect(deleted.status).toBe(200);
+            await mailing(async (mail) => {
+                relayed.mockClear();
+                const deleted = await authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/calendar/${ctx.alice.user.id}/calendars/${aliceCalendarId}/events/${series.id}`,
+                    { method: 'DELETE' },
+                );
+                expect(deleted.status).toBe(200);
 
-            // Absence only counts behind what IS expected: a later invitation reaches both guests the path a CANCEL takes.
-            await createSeries('Weekly After The Delete', [...guests(), carol]);
-            await mail.to(CAROL, 'Invitation: Weekly After The Delete');
-            await eventually(async () => relayed.mock.calls.length > 0 || undefined, 'the invitation to reach Bob');
-            expect(mail.sent(CAROL)).toHaveLength(1);
-            expect(relayed.mock.calls.map(([, message]) => message.type)).toEqual(['calendar:request']);
+                // Absence only counts behind what IS expected: a later invitation reaches both guests the path a CANCEL takes.
+                await createSeries('Weekly After The Delete', [...guests(), carol]);
+                await arrival(mail, CAROL, 'Invitation: Weekly After The Delete');
+                await eventually(async () => relayed.mock.calls.length > 0, 'the invitation to reach Bob');
+                expect(mail.to(CAROL)).toHaveLength(1);
+                expect(relayed.mock.calls.map(([, message]) => message.type)).toEqual(['calendar:request']);
+            });
         } finally {
-            mail.restore();
             relayed.mockRestore();
         }
     });
@@ -503,15 +487,12 @@ describe('Occurrence edits of an invited series', () => {
             expect(sequenceIn(cancel.ics)).toBeGreaterThanOrEqual(held);
             await untilBob(series.uid, (occ) => occ.length === 3);
 
-            const mail = await catchMail();
-            try {
+            await mailing(async (mail) => {
                 const readded = { data: { attendees: [charlie, ...attendees] } };
                 expect((await putDate(series.id, date, readded)).status).toBe(200);
-                const request = unfolded(await mail.to(CAROL, 'Invitation'));
+                const request = unfolded(await arrival(mail, CAROL, 'Invitation'));
                 expect(sequenceIn(request)).toBeGreaterThan(sequenceIn(cancel.ics));
-            } finally {
-                mail.restore();
-            }
+            });
             const back = await untilBob(series.uid, (occ) => occ.length === 4);
             expect(back.map((e) => e.occurrenceDate)).toContain(date);
         });
@@ -519,8 +500,8 @@ describe('Occurrence edits of an invited series', () => {
 
     const highestIn = (ics: string) => Math.max(...[...ics.matchAll(/\r\nSEQUENCE:(\d+)/g)].map((m) => Number(m[1])));
     // Every mail's highest SEQUENCE, in the order `address` got them.
-    const sequencesTo = (mail: Awaited<ReturnType<typeof catchMail>>, address: string) =>
-        mail.sent(address).map((sent) => highestIn(unfolded(sent)));
+    const sequencesTo = (mail: CaughtMail, address: string) =>
+        mail.to(address).map((sent) => highestIn(unfolded(sent)));
 
     // RFC 5546 § 2.1.4: each scheduling change takes the file's highest SEQUENCE plus one, so whatever a guest holds for
     // a date, the series' number or the date's own, the next change outranks it.
@@ -528,9 +509,8 @@ describe('Occurrence edits of an invited series', () => {
         const CAROL = 'carol.high-water@example.org';
         const { series, target, attendees } = await seededWithExternal('Weekly High Water', CAROL);
         const held = findOrFail(await aliceOccurrences(series.uid), (e) => !e.parentEventId).sequence;
-        const mail = await catchMail();
         const sent: number[] = [];
-        try {
+        await mailing(async (mail) => {
             const at = (hours: number) => {
                 const start = new Date(Date.parse(`${target}T09:00:00Z`) + hours * HOUR);
                 return { startTime: start, endTime: new Date(start.getTime() + HOUR) };
@@ -547,13 +527,11 @@ describe('Occurrence edits of an invited series', () => {
             ).toBe(200);
             expect((await putDate(series.id, target, at(4))).status).toBe(200);
             await eventually(async () => {
-                const seen = mail.sent(CAROL);
+                const seen = mail.to(CAROL);
                 return seen.length === 5 ? seen : undefined;
             }, 'all five updates to reach Carol');
             sent.push(...sequencesTo(mail, CAROL));
-        } finally {
-            mail.restore();
-        }
+        });
         for (const [n, sequence] of sent.entries()) expect(sequence).toBeGreaterThan(n ? sent[n - 1] : held);
         const moved = new Date(Date.parse(`${target}T09:00:00Z`) + 4 * HOUR).getTime();
         await untilBob(series.uid, (occ) => occ.some((e) => new Date(e.startTime).getTime() === moved));
@@ -567,16 +545,13 @@ describe('Occurrence edits of an invited series', () => {
             await editOccurrence(series.id, '2027-02-16', { title: series.title, status: 'cancelled' });
             return new Response();
         });
-        const mail = await catchMail();
         let request = '';
-        try {
+        await mailing(async (mail) => {
             const later = new Date(Date.parse(SERIES_START) + HOUR / 2);
             const moved = { startTime: later, endTime: new Date(later.getTime() + HOUR), data: { attendees } };
             expect((await putEvent(series.id, moved)).status).toBe(200);
-            request = unfolded(await mail.to(CAROL, 'Updated invitation'));
-        } finally {
-            mail.restore();
-        }
+            request = unfolded(await arrival(mail, CAROL, 'Updated invitation'));
+        });
 
         const cancel = await cancelMailTo(CAROL, () => putDate(series.id, target, { status: 'cancelled' }));
         expect(sequenceIn(cancel.ics)).toBeGreaterThan(highestIn(request));
@@ -605,16 +580,13 @@ describe('Occurrence edits of an invited series', () => {
         const CAROL = 'carol.delete-revision@example.org';
         const { series, target, attendees } = await seededWithExternal('Weekly Delete Revision', CAROL);
         await moveOccurrence(series, target, 'Delete Revision Moved', { attendees });
-        const mail = await catchMail();
         let request = '';
-        try {
+        await mailing(async (mail) => {
             const start = new Date(Date.parse(`${target}T09:00:00Z`) + 2 * HOUR);
             const moved = { startTime: start, endTime: new Date(start.getTime() + HOUR) };
             expect((await putDate(series.id, target, moved)).status).toBe(200);
-            request = unfolded(await mail.to(CAROL, 'Updated invitation'));
-        } finally {
-            mail.restore();
-        }
+            request = unfolded(await arrival(mail, CAROL, 'Updated invitation'));
+        });
         const stampOf = (ics: string) => /\r\nDTSTAMP:(\S+)\r\n/.exec(ics)?.[1];
         setSystemTime(new Date(Date.now() + 5000));
         try {
@@ -630,22 +602,19 @@ describe('Occurrence edits of an invited series', () => {
         const CAROL = 'carol.own-sequence@example.org';
         const { series, target, attendees } = await seededWithExternal('Weekly Own Sequence', CAROL);
         await moveOccurrence(series, target, 'Own Sequence Moved', { attendees });
-        const mail = await catchMail();
         let seen = 0;
-        try {
+        await mailing(async (mail) => {
             for (const hours of [2, 3]) {
                 const start = new Date(Date.parse(`${target}T09:00:00Z`) + hours * HOUR);
                 const moved = { startTime: start, endTime: new Date(start.getTime() + HOUR) };
                 expect((await putDate(series.id, target, moved)).status).toBe(200);
             }
             const updates = await eventually(async () => {
-                const sent = mail.sent(CAROL);
+                const sent = mail.to(CAROL);
                 return sent.length === 2 ? sent : undefined;
             }, 'both updates to reach Carol');
             seen = Math.max(...updates.map((sent) => sequenceIn(unfolded(sent))));
-        } finally {
-            mail.restore();
-        }
+        });
 
         const cancel = await cancelMailTo(CAROL, () => putDate(series.id, target, { status: 'cancelled' }));
         expect(sequenceIn(cancel.ics)).toBeGreaterThanOrEqual(seen);
@@ -997,28 +966,28 @@ describe('Occurrence edits of an invited series', () => {
         const held = findOrFail(await aliceOccurrences(series.uid), (e) => !e.parentEventId).sequence;
         const relay = await import('../../lib/home/home-relay');
         const relayed = spyOn(relay, 'pushToHomes');
-        const mail = await catchMail();
         try {
-            relayed.mockClear();
-            const recoloured = { title: series.title, ...slotOf(date), data: { attendees, color: '#dc2626' } };
-            await editOccurrence(series.id, date, recoloured);
-            expect((await putEvent(series.id, { data: { color: '#16a34a' } })).status).toBe(200);
+            await mailing(async (mail) => {
+                relayed.mockClear();
+                const recoloured = { title: series.title, ...slotOf(date), data: { attendees, color: '#dc2626' } };
+                await editOccurrence(series.id, date, recoloured);
+                expect((await putEvent(series.id, { data: { color: '#16a34a' } })).status).toBe(200);
 
-            const mine = await aliceOccurrences(series.uid);
-            const recolouredDate = findOrFail(mine, (e) => e.occurrenceDate === date);
-            expect(recolouredDate.parentEventId).toBe(series.id);
-            expect(recolouredDate.data?.color).toBe('#dc2626');
-            expect(recolouredDate.sequence).toBe(held);
-            expect(findOrFail(mine, (e) => !e.parentEventId).sequence).toBe(held);
+                const mine = await aliceOccurrences(series.uid);
+                const recolouredDate = findOrFail(mine, (e) => e.occurrenceDate === date);
+                expect(recolouredDate.parentEventId).toBe(series.id);
+                expect(recolouredDate.data?.color).toBe('#dc2626');
+                expect(recolouredDate.sequence).toBe(held);
+                expect(findOrFail(mine, (e) => !e.parentEventId).sequence).toBe(held);
 
-            // Absence only counts behind what IS expected: a rename, made last, takes the path the recolours must not.
-            expect((await putEvent(series.id, { title: 'Weekly Recolour Renamed' })).status).toBe(200);
-            await mail.to(CAROL, 'Updated invitation: Weekly Recolour Renamed');
-            await untilBob(series.uid, (occ) => occ.some((e) => e.title === 'Weekly Recolour Renamed'));
-            expect(mail.sent(CAROL)).toHaveLength(1);
-            expect(relayed.mock.calls.filter(([, message]) => message.type === 'calendar:request')).toHaveLength(1);
+                // Absence only counts behind what IS expected: a rename, made last, takes the path the recolours must not.
+                expect((await putEvent(series.id, { title: 'Weekly Recolour Renamed' })).status).toBe(200);
+                await arrival(mail, CAROL, 'Updated invitation: Weekly Recolour Renamed');
+                await untilBob(series.uid, (occ) => occ.some((e) => e.title === 'Weekly Recolour Renamed'));
+                expect(mail.to(CAROL)).toHaveLength(1);
+                expect(relayed.mock.calls.filter(([, message]) => message.type === 'calendar:request')).toHaveLength(1);
+            });
         } finally {
-            mail.restore();
             relayed.mockRestore();
         }
     });
@@ -1037,14 +1006,15 @@ describe('Occurrence edits of an invited series', () => {
         await editOccurrence(series.id, deleted, { title: 'Weekly Occurrence External', status: 'cancelled' });
         await untilBob(series.uid, (occ) => occ.length === 3 && occ.some((e) => e.title === 'Moved For Carol'));
 
-        const mail = await catchMail();
         const attendees = [...guests(), { email: CAROL, name: 'Carol', status: 'pending', role: 'required' }];
-
-        expect((await putEvent(series.id, { data: { attendees } })).status).toBe(200);
-        const invite = await mail.to(CAROL, 'Invitation');
-        expect((await putEvent(series.id, { title: 'Weekly External Renamed', data: { attendees } })).status).toBe(200);
-        const update = await mail.to(CAROL, 'Updated invitation');
-        mail.restore();
+        const { invite, update } = await mailing(async (mail) => {
+            expect((await putEvent(series.id, { data: { attendees } })).status).toBe(200);
+            const invite = await arrival(mail, CAROL, 'Invitation');
+            expect((await putEvent(series.id, { title: 'Weekly External Renamed', data: { attendees } })).status).toBe(
+                200,
+            );
+            return { invite, update: await arrival(mail, CAROL, 'Updated invitation') };
+        });
 
         const compact = (key: string) => `${key.replaceAll('-', '')}T100000`;
         for (const sent of [invite, update]) {
@@ -1089,18 +1059,18 @@ describe('Occurrence edits of an invited series', () => {
         const before = await moveOccurrence(series, target, 'Follow Revision Moved', { attendees });
 
         const erin = { email: ERIN, name: 'Erin', status: 'pending', role: 'required' };
-        const mail = await catchMail();
         // A revision's stamps have one-second resolution.
         setSystemTime(new Date(Date.now() + 5000));
         try {
-            expect((await putEvent(series.id, { data: { attendees: [...attendees, erin] } })).status).toBe(200);
-            const vevents = unfolded(await mail.to(CAROL, 'Updated invitation')).split('BEGIN:VEVENT');
-            const date = findOrFail(vevents, (vevent) => vevent.includes('RECURRENCE-ID'));
-            expect(date).toContain(`:mailto:${ERIN}\r\n`);
-            expect(sequenceIn(date)).toBeGreaterThan(before.sequence);
-            expect(date).not.toContain(`DTSTAMP:${utcStampString(new Date(before.updatedAt))}`);
+            await mailing(async (mail) => {
+                expect((await putEvent(series.id, { data: { attendees: [...attendees, erin] } })).status).toBe(200);
+                const vevents = unfolded(await arrival(mail, CAROL, 'Updated invitation')).split('BEGIN:VEVENT');
+                const date = findOrFail(vevents, (vevent) => vevent.includes('RECURRENCE-ID'));
+                expect(date).toContain(`:mailto:${ERIN}\r\n`);
+                expect(sequenceIn(date)).toBeGreaterThan(before.sequence);
+                expect(date).not.toContain(`DTSTAMP:${utcStampString(new Date(before.updatedAt))}`);
+            });
         } finally {
-            mail.restore();
             setSystemTime();
         }
         const after = findOrFail(await aliceOccurrences(series.uid), (e) => e.occurrenceDate === target);
@@ -1124,18 +1094,18 @@ describe('Occurrence edits of an invited series', () => {
         await mailedReply(series, CAROL, 'DECLINED', declined);
 
         const erin = { email: ERIN, name: 'Erin', status: 'pending', role: 'required' };
-        const mail = await catchMail();
         // A revision's stamps have one-second resolution.
         setSystemTime(new Date(Date.now() + 5000));
         try {
-            expect((await putEvent(series.id, { data: { attendees: [...attendees, erin] } })).status).toBe(200);
-            const vevents = unfolded(await mail.to(ERIN, 'Invitation'))
-                .split('BEGIN:VEVENT')
-                .slice(1);
-            expect(vevents).toHaveLength(3);
-            for (const vevent of vevents) expect(vevent).toContain(`:mailto:${ERIN}\r\n`);
+            await mailing(async (mail) => {
+                expect((await putEvent(series.id, { data: { attendees: [...attendees, erin] } })).status).toBe(200);
+                const vevents = unfolded(await arrival(mail, ERIN, 'Invitation'))
+                    .split('BEGIN:VEVENT')
+                    .slice(1);
+                expect(vevents).toHaveLength(3);
+                for (const vevent of vevents) expect(vevent).toContain(`:mailto:${ERIN}\r\n`);
+            });
         } finally {
-            mail.restore();
             setSystemTime();
         }
 
@@ -1357,8 +1327,9 @@ describe('Occurrence edits of an invited series', () => {
         expect(await aliceVEvents(series.uid)).toHaveLength(1);
 
         await untilBob(following.uid, (occ) => occ.length === 3);
-        await eventually(async () =>
-            (await bobStored(series.uid)).master.rrule?.includes('UNTIL') ? true : undefined,
+        await eventually(
+            async () => (await bobStored(series.uid)).master.rrule?.includes('UNTIL'),
+            "Bob's series to end",
         );
         expect(await dates(bobOccurrences)).toEqual(all);
         expect((await bobStored(series.uid)).overrides).toEqual([]);

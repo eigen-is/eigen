@@ -1,6 +1,6 @@
 // The in-process API that API test files drive: the app booted once per file behind ensureServer(), the seeded
-// users of getTestContext(), and request helpers such as authedRequest and the drive calls. It also holds the waits
-// for work that lands after a call answers, such as eventually and collectSSE.
+// users of getTestContext(), and request helpers such as authedRequest and the drive calls. It also holds collectSSE,
+// the wait for the events a user's stream receives.
 
 // test-env sets EIGEN_DATA_ROOT before the app/auth imports below open their SQLite files. Keep it first.
 import './test-env';
@@ -25,7 +25,6 @@ import { getServerSettings, updateServerSettings } from '../lib/config/server-se
 import { getHome } from '../lib/home';
 import { drainHomeDeliveries } from '../lib/home/home-relay';
 import { createSetupToken } from '../lib/setup/setup-token';
-import { TEST_DATA_DIR } from './test-env';
 
 type App = typeof app;
 
@@ -172,11 +171,22 @@ export async function createTestUser(email: string, password: string, name: stri
     };
 }
 
+// An address on the test domain no other test or run has used. Its local part stays short enough for a team's
+// address, which may have 30 characters.
+export function freshAddress(local: string): string {
+    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
+}
+
+// A client address no other test has used, for a limit or a log line that goes by the address a request came from.
+export function freshIp(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(3));
+    return `10.${bytes[0]}.${bytes[1]}.${bytes[2]}`;
+}
+
 // A signed-in user with an address no other test or run has used, and the password every test user has.
 export async function freshUser(name: string): Promise<TestUser> {
     await ensureServer();
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    return createTestUser(`${slug}-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', name);
+    return createTestUser(freshAddress(name.toLowerCase().replace(/[^a-z0-9]+/g, '-')), 'testpassword123', name);
 }
 
 // A fresh user whose Home opened while the server's default mount storage was `storageType`.
@@ -274,13 +284,18 @@ export async function authedRequest(sessionToken: string, path: string, options?
     );
 }
 
-// A JSON request as `user`, for a test that drives routes by method and path.
-export function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
-    return authedRequest(user.sessionToken, path, {
+// A request with a JSON body, or none, on the session of `sessionToken`.
+export function sendJson(sessionToken: string, method: string, path: string, body?: object): Promise<Response> {
+    return authedRequest(sessionToken, path, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: body && JSON.stringify(body),
     });
+}
+
+// A JSON request as `user`, for a test that drives routes by method and path.
+export function call(user: TestUser, method: string, path: string, body?: object): Promise<Response> {
+    return sendJson(user.sessionToken, method, path, body);
 }
 
 // A mail domain no other test has used.
@@ -291,11 +306,7 @@ export function newDomain(): string {
 // The server-wide upload bound every 413 test drives. Server settings are global, so
 // a test that lowers it must restore 35 (the seeded default) in a finally block.
 export async function setMaxUploadSizeMB(sessionToken: string, mb: number): Promise<void> {
-    const res = await authedRequest(sessionToken, '/settings/server', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quotas: { maxUploadSizeMB: mb } }),
-    });
+    const res = await sendJson(sessionToken, 'PUT', '/settings/server', { quotas: { maxUploadSizeMB: mb } });
     expect(res.status).toBe(200);
 }
 
@@ -305,87 +316,6 @@ export async function assertJson<T>(res: Response, expectedStatus = 200): Promis
     const body = await res.text();
     expect(res.status, `${res.status} ${body}`).toBe(expectedStatus);
     return JSON.parse(body, reviveTimestamp);
-}
-
-// A value the test's own setup guarantees, such as a row it just wrote; throws naming `what` when it is missing.
-export function present<T>(value: T | null | undefined, what: string): T {
-    if (value === null || value === undefined) throw new Error(`Expected ${what}`);
-    return value;
-}
-
-export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): T {
-    const result = arr.find(pred);
-    if (result === undefined) throw new Error(msg ?? 'Item not found in array');
-    return result;
-}
-
-// A cross-home fan-out (an invitation, a share) lands a moment after the call that triggered it answers: the receiving
-// Home writes its own file. So does background work, such as a preview regeneration served stale. Poll for what it
-// promises rather than reading once or sleeping a guess; work that spawns a child (a document transform) gets a longer
-// budget, and `diagnostics`, such as the child's log, goes into the error. A read that costs a request of a child's
-// rate limit asks less often.
-export async function eventually<T>(
-    read: () => Promise<T | undefined>,
-    what = 'the expected state',
-    timeoutMs = 2_000,
-    diagnostics?: () => string,
-    intervalMs = 20,
-): Promise<T> {
-    // A timer, not a clock read: a test may hold Date still with setSystemTime while it waits.
-    let expired = false;
-    const deadline = setTimeout(() => {
-        expired = true;
-    }, timeoutMs);
-    try {
-        for (;;) {
-            const found = await read();
-            if (found !== undefined) return found;
-            if (expired) break;
-            await new Promise((resolve) => setTimeout(resolve, intervalMs));
-        }
-    } finally {
-        clearTimeout(deadline);
-    }
-    throw new Error(`Timed out after ${timeoutMs}ms waiting for ${what}${diagnostics ? `:\n${diagnostics()}` : ''}`);
-}
-
-// Counts event-loop turns with a setImmediate chain rather than time, so a slow disk or a busy machine changes nothing.
-export function countLoopTurns(): { read: () => number; stop: () => void } {
-    let turns = 0;
-    let running = true;
-    const turn = () => {
-        if (!running) return;
-        turns++;
-        setImmediate(turn);
-    };
-    setImmediate(turn);
-    return {
-        read: () => turns,
-        stop: () => {
-            running = false;
-        },
-    };
-}
-
-// The longest wait between two event-loop turns so far, the one still open included, from a setImmediate chain.
-export function longestLoopGap(): { read: () => number; stop: () => void } {
-    let longest = 0;
-    let lastTurnAt = performance.now();
-    let running = true;
-    const turn = () => {
-        if (!running) return;
-        const now = performance.now();
-        longest = Math.max(longest, now - lastTurnAt);
-        lastTurnAt = now;
-        setImmediate(turn);
-    };
-    setImmediate(turn);
-    return {
-        read: () => Math.max(longest, performance.now() - lastTurnAt),
-        stop: () => {
-            running = false;
-        },
-    };
 }
 
 export async function driveGet<T = DrivePath>(
@@ -448,12 +378,7 @@ export async function drivePost<T = DrivePath>(
     path: string,
     body: Record<string, unknown>,
 ): Promise<T> {
-    const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-    return assertJson(res);
+    return assertJson(await sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/${path}`, body));
 }
 
 export async function drivePut<T = { success: boolean }>(
@@ -463,25 +388,23 @@ export async function drivePut<T = { success: boolean }>(
     path: string,
     body: Record<string, unknown>,
 ): Promise<T> {
-    const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/${path}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-    return assertJson(res);
+    return assertJson(await sendJson(token, 'PUT', `/drive/${ownerId}/${mountId}/${path}`, body));
+}
+
+// A file of `user`'s own, downloaded as `format`, the way the File menu's Download asks for it.
+export function exportRequest(
+    user: TestUser,
+    mountId: string,
+    pathId: string,
+    format: string,
+    init?: RequestInit,
+): Promise<Response> {
+    return authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/file/${pathId}/export/${format}`, init);
 }
 
 // Drive's bulk routes, each a list of ids in one request.
-function sendPathIds(token: string, path: string, method: string, body: Record<string, unknown>): Promise<Response> {
-    return authedRequest(token, path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-}
-
 export function driveMove(token: string, ownerId: string, mountId: string, ids: string[], targetParentId: string) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/move`, 'PUT', { ids, targetParentId });
+    return sendJson(token, 'PUT', `/drive/${ownerId}/${mountId}/path/move`, { ids, targetParentId });
 }
 
 export function driveCopy(
@@ -491,19 +414,19 @@ export function driveCopy(
     ids: string[],
     target: { targetOwnerId: string; targetMountId: string; targetParentId: string },
 ) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/copy`, 'POST', { ids, ...target });
+    return sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/path/copy`, { ids, ...target });
 }
 
 export function driveTrash(token: string, ownerId: string, mountId: string, ids: string[]) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/path/delete`, 'POST', { ids });
+    return sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/path/delete`, { ids });
 }
 
 export function driveRestore(token: string, ownerId: string, mountId: string, ids: string[]) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/trash/restore`, 'POST', { ids });
+    return sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/trash/restore`, { ids });
 }
 
 export function driveDeleteForever(token: string, ownerId: string, mountId: string, ids: string[]) {
-    return sendPathIds(token, `/drive/${ownerId}/${mountId}/trash/delete`, 'POST', { ids });
+    return sendJson(token, 'POST', `/drive/${ownerId}/${mountId}/trash/delete`, { ids });
 }
 
 // The messages of the ids a bulk route refused, once it answered 200.
@@ -547,29 +470,46 @@ export async function driveUploadMultiple<T = DrivePath>(
 // Team admin actions run as alice.
 
 export async function createTeam(ctx: TestContext, orgId: string, name: string): Promise<string> {
-    const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, organizationId: orgId }),
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/create-team', {
+        name,
+        organizationId: orgId,
     });
     return (await assertJson<OrgTeam>(res)).id;
 }
 
-// Names the org, so it needs no active organization on alice's session.
+// Adding and removing a member, and removing a team, name the org, so none needs an active organization on alice's
+// session.
 export async function addMember(ctx: TestContext, teamId: string, userId: string): Promise<void> {
-    const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamId, userId, organizationId: getPublicConfig().orgId }),
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/add-team-member', {
+        teamId,
+        userId,
+        organizationId: getPublicConfig().orgId,
+    });
+    await assertJson(res);
+}
+
+export async function removeMember(ctx: TestContext, teamId: string, userId: string): Promise<void> {
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/remove-team-member', {
+        teamId,
+        userId,
+        organizationId: getPublicConfig().orgId,
+    });
+    await assertJson(res);
+}
+
+export async function removeTeam(ctx: TestContext, teamId: string): Promise<void> {
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', '/auth/organization/remove-team', {
+        teamId,
+        organizationId: getPublicConfig().orgId,
     });
     await assertJson(res);
 }
 
 export async function addTeamMount(ctx: TestContext, teamId: string, name: string): Promise<void> {
-    const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, storageType: 'local', maxSizeMB: 500 }),
+    const res = await sendJson(ctx.alice.user.sessionToken, 'POST', `/team/${teamOwnerId(teamId)}/mount`, {
+        name,
+        storageType: 'local',
+        maxSizeMB: 500,
     });
     await assertJson(res);
 }
@@ -601,20 +541,16 @@ export function chatPost<T = unknown>(
     path: string,
     body: Record<string, unknown>,
 ): Promise<T> {
-    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    }).then(assertJson<T>);
+    return sendJson(token, 'POST', `/chat/${ownerId}/${mountId}/${path}`, body).then(assertJson<T>);
 }
 
 export function chatGet<T = unknown>(token: string, ownerId: string, mountId: string, path: string): Promise<T> {
     return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then(assertJson<T>);
 }
 
-// Read-write although tests only read: a read-only open of a WAL database with no -shm beside it, as a closed home
-// leaves it, fails with SQLITE_CANTOPEN.
-export function openMountMetadata(metadataPath: string): Database {
+// A metadata.db file as it lies on disk, unmigrated. Read-write although tests only read: a read-only open of a WAL
+// database with no -shm beside it, as a closed home leaves it, fails with SQLITE_CANTOPEN.
+export function openMetadataFile(metadataPath: string): Database {
     return new Database(metadataPath, { readwrite: true, create: false });
 }
 
@@ -650,16 +586,12 @@ export async function putDraft(
     mail: Partial<EmailDraft>,
     options: DraftUpdateOptions = {},
 ): Promise<EmailDraft> {
-    const res = await authedRequest(sessionToken, `/mail/${ownerId}/message/draft`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            mail,
-            tempAttachmentIds: options.tempAttachmentIds,
-            keepAttachments: options.keepAttachments,
-        }),
+    const res = await sendJson(sessionToken, 'PUT', `/mail/${ownerId}/message/draft`, {
+        mail,
+        tempAttachmentIds: options.tempAttachmentIds,
+        keepAttachments: options.keepAttachments,
     });
     return assertJson(res);
 }
 
-export { app, TEST_DATA_DIR };
+export { app };

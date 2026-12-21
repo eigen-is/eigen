@@ -8,7 +8,7 @@ import { isReference } from '@workspace/lib/types/drive-access';
 import type { Notification } from '@workspace/lib/types/notification';
 import { referenceOf } from '@workspace/lib/types/owner';
 import { formatMention } from '@workspace/lib/validation';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { pushToHomes } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
@@ -25,11 +25,10 @@ import {
     createTestUser,
     driveGet,
     drivePost,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const PASSWORD = 'testpassword123';
 
@@ -125,7 +124,7 @@ async function createEvent(title: string, attendees: readonly string[]): Promise
 
 // Gus is the last guest on every event, so once his mail went out, the fan-out has decided for everyone before him.
 async function gusMailedAgain(since: number): Promise<void> {
-    await eventually(async () => mailsTo(gus.email, since) || undefined, 'the mail to Gus');
+    await eventually(async () => mailsTo(gus.email, since) > 0, 'the mail to Gus');
 }
 
 const createDoc = (fileName: string) =>
@@ -179,7 +178,7 @@ beforeAll(async () => {
         createTestUser(`life-bob-${slug}@test.eigen.is`, PASSWORD, 'Bob Lifecycle'),
         createTestUser(`life-anna-${slug}@test.eigen.is`, PASSWORD, 'Anna Jansen'),
         createTestGuest('Gus Lifecycle'),
-        createTeam(ctx, getServerConfig()?.orgId ?? '', `Lifecycle ${slug.slice(0, 8)}`),
+        createTeam(ctx, getPublicConfig().orgId, `Lifecycle ${slug.slice(0, 8)}`),
     ]);
     await Promise.all([addMember(ctx, teamId, bob.id), addMember(ctx, teamId, anna.id)]);
     mountId = await firstMountId(bob.sessionToken, bob.id);

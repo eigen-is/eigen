@@ -6,7 +6,7 @@ import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { ApiError } from '../../lib/core/errors';
 import { Drive } from '../../lib/drive/drive';
@@ -25,11 +25,10 @@ import {
     drivePost,
     drivePut,
     driveTrash,
-    findOrFail,
     firstMountId,
     getTestContext,
-    present,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let aliceMountId: string;
@@ -44,13 +43,7 @@ beforeAll(async () => {
     ctx = await getTestContext();
     aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     aliceRootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root')).id;
-    // Creating a team and adding a member both act on alice's active organization.
-    orgId = present(getServerConfig(), 'the server config').orgId;
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: orgId }),
-    });
+    orgId = getPublicConfig().orgId;
 });
 
 const startCapture = () => {

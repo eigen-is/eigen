@@ -30,17 +30,16 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     getTestContext,
-    present,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // A member with an id of the right shape, for the rows a mount writes on its own.
 const testActor = (name: string) => makeSyntheticUser(name.padEnd(32, '0'), name, `${name}@test`);
 const actorRef = (name: string) => testRef(name.padEnd(32, '0'));
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-file-history-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'file-history');
 const OWNER_ID = 'test-owner-id';
 const MOUNT_ID = 'test-mount';
 

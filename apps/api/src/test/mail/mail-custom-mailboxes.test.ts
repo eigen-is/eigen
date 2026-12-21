@@ -23,17 +23,8 @@ import {
     seedMaildirFolder,
     setMessageFlags,
 } from '../mail-test-helpers';
-import {
-    app,
-    assertJson,
-    authedRequest,
-    collectSSE,
-    createTestUser,
-    ensureServer,
-    eventually,
-    findOrFail,
-    freshUser,
-} from '../setup';
+import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, freshUser } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // createTestUser hits the auth DB directly, so the setup wizard must have run first.
 beforeAll(async () => {

@@ -21,17 +21,8 @@ import {
 // before './setup' sets EIGEN_DATA_ROOT. Dynamic-import it inside the test instead.
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    app,
-    assertJson,
-    authedRequest,
-    collectSSE,
-    eventually,
-    findOrFail,
-    getTestContext,
-    listenOnPort,
-    stopListening,
-} from '../setup';
+import { app, assertJson, authedRequest, collectSSE, getTestContext, listenOnPort, stopListening } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 describe('Mail', () => {
     let ctx: TestContext;
@@ -322,7 +313,7 @@ describe('Mail', () => {
         });
     });
 
-    describe('Regression: client-chosen draft and attachment ids', () => {
+    describe('client-chosen draft and attachment ids', () => {
         const putDraftRaw = (body: unknown) =>
             authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/draft`, {
                 method: 'PUT',
@@ -486,10 +477,8 @@ describe('Mail', () => {
         }
     });
 
-    // Regression (audit P2-9): messageGet must return null (→404) ONLY for a genuine
-    // cache-miss, and PROPAGATE real faults (unreadable/unparseable .eml, disk EIO) so
-    // Elysia logs + 500s. Previously a triple swallow (messageGet/readAndParse/parseEml
-    // → null) turned any fault on a visible message into a silent 404.
+    // messageGet answers null (a 404) only for a message it has no row for; a fault reading a visible one propagates,
+    // so the server logs it and answers 500 instead of a silent 404.
     describe('messageGet fault propagation', () => {
         test('unreadable .eml on a visible message returns 500, not a silent 404', async () => {
             // A draft gives us a summary row + a real .eml on disk (a message the user CAN see).
@@ -507,7 +496,7 @@ describe('Mail', () => {
             // Simulate the .eml being unreadable on disk (disk EIO / missing file) for the read
             // messageGet performs — a genuine fault, not a cache-miss.
             const spy = spyOn(MaildirStore.prototype, 'getMessageFile').mockReturnValue(
-                Bun.file('/nonexistent/eigen-p2-9-missing.eml'),
+                Bun.file('/nonexistent/missing.eml'),
             );
             try {
                 const res = await authedRequest(
@@ -649,7 +638,7 @@ describe('Mail', () => {
                 expect(signal?.aborted).toBe(false);
                 reader.abort();
                 expect((await rejectionOf(response)).name).toBe('AbortError');
-                await eventually(async () => signal?.aborted || undefined, 'the request to be aborted on the server');
+                await eventually(async () => signal?.aborted, 'the request to be aborted on the server');
             } finally {
                 run.mockRestore();
                 await stopListening();

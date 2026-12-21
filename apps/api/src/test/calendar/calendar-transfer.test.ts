@@ -1,17 +1,10 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { Calendar } from '../../lib/calendar/calendar';
-import {
-    CALENDAR_TEST_ROOT,
-    defaultCalendarId,
-    makeCalendar,
-    putResource,
-    storedEvents,
-} from '../calendar-test-helpers';
-import { waitFor } from '../fault-storage-helpers';
+import { defaultCalendarId, makeCalendar, putResource, storedEvents } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
+import { eventually } from '../wait-test-helpers';
 
 const series = (uid: string, summary: string): string[] => [
     'BEGIN:VEVENT',
@@ -46,10 +39,6 @@ function breakNthTransaction(calendar: Calendar, nth: number): () => void {
 }
 
 describe('calendar import', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('a write that fails mid-file keeps the series that landed, and a retry finishes the file', async () => {
         const harness = await makeCalendar();
         const calendar = harness.instance;
@@ -108,12 +97,12 @@ describe('calendar import', () => {
         const gate = Promise.withResolvers<void>();
         const held = calendar.writeLock.run(() => gate.promise);
         const imported = calendar.importEvents(calendarId, new TextEncoder().encode(FILE));
-        await waitFor(() => calendar.writeLock.waiting === 1);
+        await eventually(() => calendar.writeLock.waiting === 1, 'the import to queue on the write lock');
         const other = calendar.putResource(calendarId, 'other.ics', vcal(series('other@other', 'Other request')), {
             ifMatch: null,
             ifNoneMatch: '*',
         });
-        await waitFor(() => calendar.writeLock.waiting === 2);
+        await eventually(() => calendar.writeLock.waiting === 2, 'the other request to queue behind it');
         gate.resolve();
         await held;
 

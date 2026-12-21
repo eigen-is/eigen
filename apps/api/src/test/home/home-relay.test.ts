@@ -1,3 +1,7 @@
+// How one Home reaches others through the relay: a push such as a team's drive event or an access change, a question to
+// one home or many, a home that answers slowly, fails or asks again, and a shutdown that waits for the deliveries still
+// running. One team has a few more members than the relay opens at once, so a test can fill every slot.
+
 import { afterEach, beforeAll, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -33,11 +37,12 @@ import {
     drivePost,
     drivePut,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
+    removeTeam,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // The cap tests need a few more cold homes than the relay opens at once.
 const MEMBER_COUNT = HOME_OPENS_AT_ONCE + 3;
@@ -50,12 +55,6 @@ let members: TestUser[];
 beforeAll(async () => {
     ctx = await getTestContext();
     const orgId = getPublicConfig().orgId;
-    // The team routes act on the session's active organization.
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: orgId }),
-    });
     const teamId = await createTeam(ctx, orgId, 'Relay Team');
     teamOwner = teamOwnerId(teamId);
     await addMember(ctx, teamId, ctx.alice.user.id);
@@ -143,7 +142,7 @@ async function stillRunning(work: Promise<unknown>, started: () => boolean): Pro
             settled = true;
         },
     );
-    await eventually(async () => started() || undefined, 'the held delivery');
+    await eventually(async () => started(), 'the held delivery');
     for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
     return !settled;
 }
@@ -281,13 +280,13 @@ describe('A fan-out to many homes', () => {
         try {
             await aliceChangesAccess(file, { add: [{ id: members[0].email, read: true, write: false }] });
             await aliceChangesAccess(file, { remove: [members[0].id] });
-            await eventually(async () => held.peak() >= 1 || undefined, 'the first delivery held');
+            await eventually(async () => held.peak() >= 1, 'the first delivery held');
             for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(1);
 
             // To another member: a second delivery to the first would wait on that member's open, whatever its path.
             await aliceChangesAccess(other, { add: [{ id: members[1].email, read: true, write: false }] });
-            await eventually(async () => held.reached.has(members[1].id) || undefined, 'the other path delivered');
+            await eventually(async () => held.reached.has(members[1].id), 'the other path delivered');
             for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(2);
         } finally {
@@ -311,7 +310,7 @@ describe('A fan-out to many homes', () => {
                     notification: { type: 'admin-alert', title: 'Capped', tag },
                 });
             }
-            await eventually(async () => held.peak() >= HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() >= HOME_OPENS_AT_ONCE, 'every slot taken');
             for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(HOME_OPENS_AT_ONCE);
         } finally {
@@ -466,12 +465,7 @@ describe('A get from many homes', () => {
         const neverMade = teamOwnerId(crypto.randomUUID().replaceAll('-', ''));
         const deletedId = await createTeam(ctx, getPublicConfig().orgId, 'Deleted Relay Team');
         await getHomeModule.getHome(teamOwnerId(deletedId));
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: deletedId }),
-        });
-        expect(removed.status).toBe(200);
+        await removeTeam(ctx, deletedId);
         const gone = [neverMade, teamOwnerId(deletedId)];
         const errors = spyOn(console, 'error').mockImplementation(() => {});
 
@@ -588,7 +582,7 @@ describe('A get from many homes', () => {
         const waiting = Array.from({ length: HOME_OPENS_AT_ONCE }, () => watchesOf([hung]));
         let answers: Map<string, DrivePath[]>;
         try {
-            await eventually(async () => held.peak() > 0 || undefined, 'the open of the hung home');
+            await eventually(async () => held.peak() > 0, 'the open of the hung home');
             for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             answers = await watchesOf([healthy]);
         } finally {
@@ -625,7 +619,7 @@ describe('A get from many homes', () => {
         }
         let answers: Map<string, DrivePath[]>;
         try {
-            await eventually(async () => waitingOnClose >= HOME_OPENS_AT_ONCE || undefined, 'every push at its close');
+            await eventually(async () => waitingOnClose >= HOME_OPENS_AT_ONCE, 'every push at its close');
             answers = await watchesOf([closed]);
         } finally {
             release();
@@ -643,7 +637,7 @@ describe('A get from many homes', () => {
         const waiting = watchesOf(cold);
         let answers: Map<string, DrivePath[]>;
         try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE, 'every slot taken');
             answers = await watchesOf([ctx.alice.user]);
         } finally {
             held.release();
@@ -663,7 +657,7 @@ describe('A get from many homes', () => {
         const waiting = watchesOf(cold);
         let landed: boolean;
         try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE, 'every slot taken');
             landed = await answersFirst(
                 pushToHomes([loaded.id], {
                     type: 'notification',
@@ -688,7 +682,7 @@ describe('A get from many homes', () => {
         let relayed: Promise<unknown>;
         let routeFirst: boolean;
         try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE, 'every slot taken');
             relayed = getHomeModule.getHomeInTurn(queued.id);
             routeFirst = await answersFirst(getHomeModule.getHome(queued.id));
         } finally {
@@ -725,10 +719,7 @@ describe('An answer that is slow to come', () => {
         );
         let answers: Map<string, DrivePath[]>;
         try {
-            await eventually(
-                async () => asked.mock.calls.length === HOME_OPENS_AT_ONCE || undefined,
-                'every slow answer running',
-            );
+            await eventually(async () => asked.mock.calls.length === HOME_OPENS_AT_ONCE, 'every slow answer running');
             answers = await getFromHomes([closed.id], 'drive:watches', { user: quickAsker });
         } finally {
             release();
@@ -788,6 +779,23 @@ describe('A question about the calendars of a home', () => {
 describe('A graceful shutdown', () => {
     afterEach(() => {
         mock.restore();
+    });
+
+    // A drain that never yields to the event loop hangs the process its delivery runs in, so it runs in a child
+    // killed at a deadline.
+    test('lets a delivery that settles on a later turn finish', () => {
+        const script = `
+            const { drainHomeDeliveries, trackDelivery } = await import(process.env.RELAY);
+            trackDelivery(new Promise((resolve) => setTimeout(resolve, 0)));
+            await drainHomeDeliveries();
+            await Bun.write(Bun.stdout, 'drained');
+        `;
+        const child = Bun.spawnSync([process.execPath, '-e', script], {
+            env: { ...process.env, RELAY: Bun.resolveSync('../../lib/home/home-relay', import.meta.dir) },
+            timeout: 10_000,
+        });
+        expect(child.exitedDueToTimeout).toBe(false);
+        expect(child.stdout.toString()).toBe('drained');
     });
 
     test('waits for a push to one home still delivering', async () => {
@@ -869,7 +877,7 @@ describe('A graceful shutdown', () => {
             const firstPush = pushToHomes([first.id], alert('First'));
             const drain = drainHomeDeliveries();
             pushToHomes([late.id], alert('Late'));
-            await eventually(async () => reached.has(late.id) || undefined, 'the late delivery held');
+            await eventually(async () => reached.has(late.id), 'the late delivery held');
             gates.get(first.id)?.resolve();
             await firstPush;
             waited = await stillRunning(drain, () => true);
@@ -925,7 +933,7 @@ describe('A relay open that waits for a slot', () => {
         const building = Promise.allSettled(cold.map((owner) => getHomeModule.getHomeInTurn(owner.id)));
         let ended: Promise<number | undefined>;
         try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE, 'every slot taken');
             ended = getHomeModule.getHomeInTurn(queued.id).then(
                 () => undefined,
                 (err) => (err instanceof ApiError ? err.status : undefined),

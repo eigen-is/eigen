@@ -1,13 +1,17 @@
+// The DAV requests the CalDAV and CardDAV suites send through the real app, such as a calendar REPORT or a vCard
+// PUT. Each signs in by Basic auth with an app password of the test user's own, made once per file.
+
 import { auth } from '../lib/auth/auth';
 import { getUserByEmail } from '../lib/user';
-import { app, present } from './setup';
+import { app } from './setup';
+import { present } from './wait-test-helpers';
 
 export const basicAuth = (email: string, password: string): string => `Basic ${btoa(`${email}:${password}`)}`;
 
 const appPasswords = new Map<string, Promise<string>>();
 
 async function makeAppPassword(email: string): Promise<string> {
-    const { id } = present(await getUserByEmail(email), email);
+    const { id } = present(await getUserByEmail(email), `the user ${email}`);
     return (await auth.api.createApiKey({ body: { name: 'dav-test', userId: id } })).key;
 }
 
@@ -18,7 +22,6 @@ export async function davAuth(email: string): Promise<string> {
     return basicAuth(email, await made);
 }
 
-// One authenticated DAV request through the real app — the shape every suite's own put/get/report wrapper sits on.
 export async function davRequest(
     method: string,
     path: string,

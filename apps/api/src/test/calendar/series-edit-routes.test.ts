@@ -8,7 +8,8 @@ import { getHome } from '../../lib/home/get-home';
 import { sizeHome } from '../../lib/home/home-jobs';
 import { davRequest } from '../dav-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, call, createTeam, eventually, findOrFail, freshUser, getTestContext } from '../setup';
+import { addMember, assertJson, call, createTeam, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const MB = 1024 * 1024;
 
@@ -65,7 +66,7 @@ async function invited() {
     const guestUrl = `/calendar/${guest.id}/calendars/${await defaultCalendarOf(guest)}/events`;
     const attendees = [{ email: guest.email, status: 'pending', role: 'required' }];
     const series = await weekly(organizer, url, { data: { attendees } });
-    await eventually(async () => ((await shown(guest, guestUrl)).length === 4 ? true : undefined), "the member's copy");
+    await eventually(async () => (await shown(guest, guestUrl)).length === 4, "the member's copy");
     const read = async (user: TestUser, eventUrl: string) =>
         assertJson<CalendarEvent>(await call(user, 'GET', eventUrl));
     return { organizer, guest, url, guestUrl, series, read };
@@ -330,7 +331,7 @@ describe('"Does not repeat" on a whole series', () => {
         expect([saved.id, saved.uid, saved.rrule]).toEqual([series.id, series.uid, null]);
         const one = [`${occurrence} Weekly true`];
         expect(await shown(organizer, url)).toEqual(one);
-        await eventually(async () => ((await shown(guest, guestUrl)).length === 1 ? true : undefined), 'one date');
+        await eventually(async () => (await shown(guest, guestUrl)).length === 1, 'one date');
         expect(await shown(guest, guestUrl)).toEqual(one);
         const lines = await storedLines(organizer, series.uid);
         const repeats = /^(RRULE|RDATE|EXDATE|X-EIGEN-EXDATE|RECURRENCE-ID)[:;]/;
@@ -349,11 +350,11 @@ describe('"Does not repeat" on a whole series', () => {
         ];
         const edit = { scope: 'this', occurrence: '2027-01-25', data: { attendees } };
         expect((await call(organizer, 'PUT', `${url}/${series.id}`, edit)).status).toBe(200);
-        await eventually(async () => ((await shown(other, otherUrl)).length === 1 ? true : undefined), 'the date');
+        await eventually(async () => (await shown(other, otherUrl)).length === 1, 'the date');
         const body = { scope: 'all', occurrence: '2027-01-11', rrule: null };
         expect((await call(organizer, 'PUT', `${url}/${series.id}`, body)).status).toBe(200);
         expect(await shown(organizer, url)).toEqual(['2027-01-11 Weekly true']);
-        await eventually(async () => ((await dates(other, otherUrl)).length === 0 ? true : undefined), 'the cancel');
+        await eventually(async () => (await dates(other, otherUrl)).length === 0, 'the cancel');
     });
 
     test('a one-off event and an invitation stay as they were', async () => {

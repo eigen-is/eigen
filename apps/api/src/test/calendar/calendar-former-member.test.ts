@@ -6,18 +6,20 @@ import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { processInboundImip } from '../../lib/calendar/imip';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import { pushToHomes } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { getEntriesForTarget } from '../../lib/share';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { eventsUrl } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail, freshUser } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer, freshUser } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 const PASSWORD = 'testpassword123';
 
@@ -42,7 +44,6 @@ afterEach(() => {
     sent.mockRestore();
 });
 
-const eventsUrl = () => `/calendar/${olivia.id}/calendars/${calendarId}/events`;
 const guest = (email: string) => ({ email, status: 'pending', role: 'required' });
 const mailsTo = (address: string) =>
     sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address.toLowerCase() === address)).length;
@@ -50,13 +51,13 @@ const mailsTo = (address: string) =>
 // A guest outside the server, listed last: once its mail went out, the fan-out has decided for every guest before it.
 const control = () => `control-${crypto.randomUUID()}@other.org`;
 async function controlMailed(address: string): Promise<void> {
-    await eventually(async () => mailsTo(address) || undefined, 'the mail to the control guest');
+    await eventually(async () => mailsTo(address) > 0, 'the mail to the control guest');
 }
 
 // A fresh address the default team holds, in place of the one it had.
 function teamAddress(): string {
     const address = `former-team-${crypto.randomUUID()}@test.eigen.is`;
-    const teamId = getServerConfig()?.defaultTeamId ?? '';
+    const teamId = present(getPublicConfig().defaultTeamId, 'the default team');
     const db = getAuthDrizzleDb();
     db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
     db.insert(mailAddress).values({ address, teamId }).run();
@@ -64,7 +65,7 @@ function teamAddress(): string {
 }
 
 function postEvent(title: string, emails: readonly string[]): Promise<Response> {
-    return authedRequest(olivia.sessionToken, eventsUrl(), {
+    return authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -104,7 +105,7 @@ async function putPhoned(title: string, address: string, rrule?: string): Promis
 }
 
 async function saveEvent(event: CalendarEvent, body: object): Promise<Response> {
-    return authedRequest(olivia.sessionToken, `${eventsUrl()}/${event.id}`, {
+    return authedRequest(olivia.sessionToken, `${eventsUrl(olivia, calendarId)}/${event.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -205,7 +206,9 @@ describe('a guest whose account was deleted', () => {
         await deleteUserCompletely(bea.id);
         sent.mockClear();
 
-        const res = await authedRequest(olivia.sessionToken, `${eventsUrl()}/${watched.id}`, { method: 'DELETE' });
+        const res = await authedRequest(olivia.sessionToken, `${eventsUrl(olivia, calendarId)}/${watched.id}`, {
+            method: 'DELETE',
+        });
         expect(res.status).toBe(200);
         await controlMailed(watcher);
         expect(mailsTo(bea.email)).toBe(0);
@@ -240,7 +243,7 @@ describe('a deleted guest the organizer swaps for the new holder of her address 
     test('mails the new holder the notice of a new invitation, not of an update', async () => {
         await updateServerSettings({ notifications: { email: { userOnCalendarInvite: true } } });
         const { anna } = await swapAnna('Swapped Anna, mailed');
-        await eventually(async () => mailsTo(anna.email) || undefined, 'the notice mail to new Anna');
+        await eventually(async () => mailsTo(anna.email) > 0, 'the notice mail to new Anna');
         const subjects = sent.mock.calls.filter(([mail]) => mail.to.some((to) => to.address === anna.email));
         expect(subjects.map(([mail]) => mail.subject)).toEqual(['Invitation: Swapped Anna, mailed']);
     });
@@ -290,7 +293,7 @@ describe('an own-domain address', () => {
     test('that a phone adds refuses the split of its series, which keeps every date', async () => {
         const address = `former-split-${crypto.randomUUID()}@test.eigen.is`;
         const phoned = await putPhoned('Weekly with nobody', address, 'FREQ=WEEKLY;COUNT=4');
-        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -393,7 +396,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
 
     test('keeps her on the second half of a split, and the new holder gets nothing', async () => {
         const watcher = control();
-        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -445,7 +448,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
     test('refuses a former member a browser picks for an address that was never theirs', async () => {
         const leaver = await freshUser('Leo');
         await deleteUserCompletely(leaver.id);
-        const res = await authedRequest(olivia.sessionToken, eventsUrl(), {
+        const res = await authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

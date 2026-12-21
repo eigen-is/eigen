@@ -41,6 +41,7 @@ import { seriesIdsByPlace } from '../../scripts/office-audit';
 import type { ChartRow } from '../fixtures/chart-parts';
 import { axesOf, defaultsOf } from '../fixtures/chart-parts';
 import { refsAgainst } from '../fixtures/chart-workbook';
+import { present } from '../wait-test-helpers';
 
 // A ChartSpec written as a c:chartSpace and read back by Eigen's own reader: the same spec, its ranges by the names the
 // workbook writes and its numbers inline as literals.
@@ -64,9 +65,7 @@ const ref = (row: [number, number], column: [number, number], sheetId = 's1'): C
 });
 
 function parsed(spec: unknown): ChartSpec {
-    const read = parseChartSpec(JSON.stringify(spec));
-    if (!read) throw new Error('the spec does not parse');
-    return read;
+    return present(parseChartSpec(JSON.stringify(spec)), 'the parsed spec');
 }
 
 const styled = (color: string | null, more: Partial<ChartSeriesStyle> = {}): ChartSeriesStyle => ({
@@ -117,8 +116,7 @@ const stacked = (row: ChartRow, stacking: ChartStacking): Pick<ChartSpec, 'plots
 
 // A cell's text in the workbook a chart embeds.
 function cellText(spec: ChartSpec): (r: number, c: number) => string | undefined {
-    const sheet = embeddedChartBook(spec)?.sheets()[0];
-    if (!sheet) throw new Error('no sheet');
+    const sheet = present(embeddedChartBook(spec)?.sheets()[0], 'the sheet');
     return (r, c) => {
         const value = sheet.value(r, c);
         return value === null ? undefined : String(value);
@@ -126,9 +124,7 @@ function cellText(spec: ChartSpec): (r: number, c: number) => string | undefined
 }
 
 function root(xml: string): XmlElement {
-    const element = parseOoxml(xml);
-    if (!element) throw new Error('not XML');
-    return element;
+    return present(parseOoxml(xml), 'the root');
 }
 
 function read(xml: string, data: Parameters<typeof readChart>[1]['data']): ChartSpec {

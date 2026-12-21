@@ -8,9 +8,9 @@ import * as Y from 'yjs';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { docUpdates } from '../../lib/collab/schema';
 import { getHome } from '../../lib/home/get-home';
-import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { driveGet, drivePost, firstMountId, freshUser, getTestContext, listenOnPort, stopListening } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A varuint has more than one encoding: 0x82 0x00 reads as 2, an update, but its first byte is 130. A reader's sync
 // frame is judged by the type the server applies it as, so no spelling of a step 2 or an update gets a reader's edit
@@ -68,7 +68,11 @@ async function openSocket(user: TestUser, docId: string) {
         if (decoding.readVarUint(decoder) !== COLLAB_SYNC_MESSAGE) return;
         syncFrames.push({ type: decoding.readVarUint(decoder), payload: decoding.readVarUint8Array(decoder) });
     };
-    await waitFor(() => syncFrames.some((frame) => frame.type === syncProtocol.messageYjsSyncStep1), 10_000);
+    await eventually(
+        () => syncFrames.some((frame) => frame.type === syncProtocol.messageYjsSyncStep1),
+        'the sync step 1',
+        10_000,
+    );
     return { ws, syncFrames, mountId };
 }
 
@@ -94,8 +98,9 @@ function edit(value: string): Uint8Array {
 async function syncedDoc(socket: Socket, typeBytes = [0]): Promise<Y.Doc> {
     const before = socket.syncFrames.length;
     socket.ws.send(syncFrame(typeBytes, Y.encodeStateVector(new Y.Doc())));
-    await waitFor(
+    await eventually(
         () => socket.syncFrames.slice(before).some((frame) => frame.type === syncProtocol.messageYjsSyncStep2),
+        'the sync step 2 reply',
         5_000,
     );
     const reply = socket.syncFrames.slice(before).find((frame) => frame.type === syncProtocol.messageYjsSyncStep2);
@@ -165,8 +170,9 @@ describe('the handshake and a writer still work', () => {
         const readerSocket = await openSocket(reader, docId);
 
         writer.ws.send(syncFrame([type], edit('writer')));
-        await waitFor(
+        await eventually(
             () => readerSocket.syncFrames.some((frame) => frame.type === syncProtocol.messageYjsUpdate),
+            "the writer's update",
             5_000,
         );
         const fresh = await syncedDoc(await openSocket(ctx.alice.user, docId));

@@ -4,7 +4,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SSEvent, SSEventChat, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { broadcastToOwnerAndMembers, buildDriveEvent } from '../../lib/drive/sse-events';
 import { atHome, evictHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
@@ -15,8 +15,6 @@ import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
-    assertJson,
-    authedRequest,
     chatPost,
     collectSSE,
     createTeam,
@@ -27,11 +25,12 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
+    removeMember,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let teamId: string;
@@ -43,11 +42,8 @@ let sent: Mock<typeof homeRelay.broadcastToHomes>;
 
 // An event reaches the owner's home at once and the members' homes once their references resolve, each through one
 // broadcastToHomes call. Its second call means every reader the event is for has it, so a test may look for absences.
-function relayed(match: (event: SSEvent) => boolean, what: string): Promise<number> {
-    return eventually(async () => {
-        const calls = sent.mock.calls.filter(([, event]) => match(event)).length;
-        return calls >= 2 ? calls : undefined;
-    }, what);
+function relayed(match: (event: SSEvent) => boolean, what: string): Promise<true> {
+    return eventually(async () => sent.mock.calls.filter(([, event]) => match(event)).length >= 2, what);
 }
 
 function driveEvent(type: SSEventDrive['type'], pathId: string): (event: SSEvent) => event is SSEventDrive {
@@ -65,13 +61,7 @@ async function createFolder(token: string, ownerId: string, mountId: string, par
 beforeAll(async () => {
     sent = spyOn(homeRelay, 'broadcastToHomes');
     ctx = await getTestContext();
-    const orgId = getServerConfig()?.orgId;
-    if (!orgId) throw new Error('the server has no org');
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: orgId }),
-    });
+    const orgId = getPublicConfig().orgId;
     // Alice and Bob are members. Charlie never is, and the ex-member leaves before the tests run.
     teamId = await createTeam(ctx, orgId, 'SSE Fanout Team');
     teamOwner = teamOwnerId(teamId);
@@ -82,13 +72,7 @@ beforeAll(async () => {
     await addTeamMount(ctx, teamId, 'SSE Fanout Drive');
     teamMountId = await firstMountId(ctx.alice.user.sessionToken, teamOwner);
     teamRoot = await driveGet(ctx.alice.user.sessionToken, teamOwner, teamMountId, 'root');
-    await assertJson(
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, userId: exMember.id }),
-        }),
-    );
+    await removeMember(ctx, teamId, exMember.id);
 });
 
 afterAll(() => sent.mockRestore());

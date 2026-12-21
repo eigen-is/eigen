@@ -8,7 +8,8 @@ import {
     updateServerConfig,
 } from '../../lib/config/server-config';
 import { canonicalizeRecipients } from '../../lib/mail/recipients';
-import { ensureServer, newDomain, present } from '../setup';
+import { ensureServer, newDomain } from '../setup';
+import { present } from '../wait-test-helpers';
 
 // isInternalAddress reads the configured mail domain, written by the setup wizard.
 beforeAll(async () => {

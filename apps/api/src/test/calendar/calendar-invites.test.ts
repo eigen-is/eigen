@@ -3,7 +3,6 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { SSEventType } from '@workspace/lib/types/sse';
-import type { Calendar } from '../../lib/calendar/calendar';
 import { getMailDomain, getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
@@ -13,9 +12,10 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
 import { buildMailOptions } from '../../lib/mailer/mailer';
-import { receiveMailed, resourceTextOf } from '../calendar-test-helpers';
+import { ctagOf, eventsUrl, receiveMailed, resourceTextOf } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -25,11 +25,10 @@ import {
     collectSSE,
     createTeam,
     createTestUser,
-    eventually,
-    findOrFail,
+    freshAddress,
     getTestContext,
-    present,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let alice: TestUser;
@@ -42,7 +41,6 @@ const START = new Date('2026-06-01T10:00:00Z');
 const WEEK = 7 * 86400_000;
 const at = (offset: number) => new Date(START.getTime() + offset);
 
-const eventsUrl = (who: TestUser, calendarId: string) => `/calendar/${who.id}/calendars/${calendarId}/events`;
 const guest = (email: string) => ({ email, status: 'pending', role: 'required' });
 
 async function defaultCalendarOf(who: TestUser): Promise<string> {
@@ -55,20 +53,6 @@ beforeAll(async () => {
     [alice, bob, charlie] = [ctx.alice.user, ctx.bob.user, ctx.charlie.user];
     [aliceCalendarId, bobCalendarId] = [await defaultCalendarOf(alice), await defaultCalendarOf(bob)];
 });
-
-// Runs `run` with every mail caught instead of sent; `sent` reads what was caught so far.
-async function mailing<T>(run: (sent: () => OutboundMail[]) => Promise<T>): Promise<T> {
-    const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    mail.mockClear();
-    try {
-        return await run(() => mail.mock.calls.map(([sent]) => sent));
-    } finally {
-        mail.mockRestore();
-    }
-}
-
-const mailsTo = (sent: () => OutboundMail[], address: string) =>
-    sent().filter((mail) => mail.to.some((to) => to.address === address));
 
 // Bob's answer to the copy he holds.
 const answerAsBob = (copyId: string, body: object) =>
@@ -111,7 +95,7 @@ describe('An invitation between two Homes', () => {
         eventually(async () => (await occurrencesOf(who, uid)).find(is), `the event in the calendar of ${who.name}`);
     const untilGone = (who: TestUser, uid: string) =>
         eventually(
-            async () => (await occurrencesOf(who, uid)).length === 0 || undefined,
+            async () => (await occurrencesOf(who, uid)).length === 0,
             `the event to leave the calendar of ${who.name}`,
         );
 
@@ -133,9 +117,9 @@ describe('An invitation between two Homes', () => {
         });
 
         test('an attendee whose free-text address is no valid address still gets the mailed invitation', async () => {
-            await mailing(async (sent) => {
+            await mailing(async ({ to }) => {
                 await invite('Local Host Invite', ['bob@localhost']);
-                const mail = await eventually(async () => mailsTo(sent, 'bob@localhost')[0], 'the mailed invitation');
+                const mail = await eventually(async () => to('bob@localhost')[0], 'the mailed invitation');
                 expect(mail.icalEvent?.method).toBe('REQUEST');
             });
         });
@@ -269,7 +253,7 @@ describe('An invitation between two Homes', () => {
             });
 
             await eventually(
-                async () => sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENT_UPDATED) || undefined,
+                async () => sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENT_UPDATED),
                 "the sharee's tabs to hear about the cancelled occurrence",
             );
         } finally {
@@ -304,8 +288,6 @@ describe('An invitation between two Homes', () => {
             organizerUserId: testRef(organizerUserId),
             createByUserId: testRef(organizerUserId),
         });
-        const ctagOf = async (calendar: Calendar) =>
-            present(await calendar.getCalendarById(bobCalendarId), "Bob's calendar").ctag;
 
         // A deleted copy is no record of an answer, so the organizer's next save files it again, as a mailed one does.
         test("the organizer's next save files a deleted copy again, under a fresh name", async () => {
@@ -314,7 +296,7 @@ describe('An invitation between two Homes', () => {
             const { calendar } = await getHome(bob.id);
             const first = findOrFail(await calendar.listResources(bobCalendarId), (r) => r.uid === created.uid);
             // The client's sync token, captured after the first receive and before the delete and the re-receive.
-            const preCtag = await ctagOf(calendar);
+            const preCtag = ctagOf(calendar, bobCalendarId);
 
             await calendar.deleteEvent(bobCalendarId, firstId);
             await save(created, { title: 'Re-received Invite, renamed' });
@@ -336,7 +318,7 @@ describe('An invitation between two Homes', () => {
             const { calendar } = await getHome(bob.id);
             const uid = `collide-${crypto.randomUUID()}`;
             await calendar.receiveRequest([relayed(uid, 'Colliding Invite', alice.email)], linkOf(`org-a-${uid}`));
-            const preCtag = await ctagOf(calendar);
+            const preCtag = ctagOf(calendar, bobCalendarId);
 
             // The same uid under another organizer key; the calendar already holds that UID, so the invitation is
             // dropped instead of throwing on the unique index, and it leaves no phantom ctag bump for every client
@@ -345,7 +327,7 @@ describe('An invitation between two Homes', () => {
                 [relayed(uid, 'Colliding Invite', alice.email, 1)],
                 linkOf(`org-b-${uid}`, charlie.id),
             );
-            expect(await ctagOf(calendar)).toBe(preCtag);
+            expect(ctagOf(calendar, bobCalendarId)).toBe(preCtag);
             expect(await calendar.getEventsByUid(uid)).toHaveLength(1);
         });
 
@@ -428,10 +410,10 @@ describe('An invitation between two Homes', () => {
         // A guest answers the ORGANIZER, and only the owner's Home holds the event, so the owner is named whoever saved.
         test("an event a collaborator saves names the calendar's owner as its organizer", async () => {
             const outsider = `outside-${crypto.randomUUID()}@external.com`;
-            await mailing(async (sent) => {
+            await mailing(async ({ to }) => {
                 const created = await savedByBob('Saved By Bob', [charlie.email, outsider]);
                 const copy = await untilDrawn(charlie, created.uid);
-                const mail = await eventually(async () => mailsTo(sent, outsider)[0], 'the mailed invitation');
+                const mail = await eventually(async () => to(outsider)[0], 'the mailed invitation');
 
                 expect(copy.data?.organizer?.email).toBe(alice.email);
                 expect(mail.from?.address).toBe(alice.email);
@@ -539,7 +521,7 @@ describe('An invitation between two Homes', () => {
 
         test('raises no SEQUENCE and mails the other guests nothing', async () => {
             const carol = `carol-${crypto.randomUUID()}@example.org`;
-            await mailing(async (sent) => {
+            await mailing(async ({ to }) => {
                 const event = await invite('Fanout Meeting', [bob.email, carol]);
                 const { id: copyId } = await untilDrawn(bob, event.uid);
 
@@ -550,11 +532,8 @@ describe('An invitation between two Homes', () => {
                 // The fan-out is fire-and-forget, so absence only counts behind a mail that IS expected: the
                 // organizer's own edit, made second, mails Carol through the very path Bob's edit must not take.
                 await save(event, { location: 'Room A' });
-                await eventually(
-                    async () => mailsTo(sent, carol).length >= 2 || undefined,
-                    "the organizer's own update to reach Carol",
-                );
-                expect(mailsTo(sent, carol).map((mail) => [mail.subject, mail.from?.address])).toEqual([
+                await eventually(async () => to(carol).length >= 2, "the organizer's own update to reach Carol");
+                expect(to(carol).map((mail) => [mail.subject, mail.from?.address])).toEqual([
                     ['Invitation: Fanout Meeting', alice.email],
                     ['Updated invitation: Fanout Meeting', alice.email],
                 ]);
@@ -656,13 +635,13 @@ describe('Who hears an answer', () => {
 
     // How many mails `act` sends to `organizer`, counted once a control's decline has arrived behind it.
     const mailsAfter = (act: () => Promise<Response>, organizer: string): Promise<number> =>
-        mailing(async (sent) => {
+        mailing(async ({ to }) => {
             expect((await act()).status).toBe(200);
             // Deleted second, so its decline is composed behind whatever the first act owed.
             const control = await mailed('Control meeting', bob.email, CONTROL);
             expect((await removeEvent(control.id)).status).toBe(200);
-            await eventually(async () => mailsTo(sent, CONTROL).length || undefined, "the control delete's decline");
-            return mailsTo(sent, organizer).length;
+            await eventually(async () => to(CONTROL).length > 0, "the control delete's decline");
+            return to(organizer).length;
         });
 
     test('deleting an event the user is not an attendee of mails the organizer nothing', async () => {
@@ -714,7 +693,7 @@ describe('The invitation mail of one save', () => {
     }
 
     test('is built once, and each guest gets it under their own address', async () => {
-        await mailing((sent) =>
+        await mailing(({ sent }) =>
             building(async (build) => {
                 await newMeeting(aliceCalendarId, 'One body', GUESTS);
                 const mails = await eventually(async () => {
@@ -732,7 +711,7 @@ describe('The invitation mail of one save', () => {
     });
 
     test('a guest on this server gets a notice with no calendar file, and none is built for them', async () => {
-        await mailing((sent) =>
+        await mailing(({ sent }) =>
             building(async (build) => {
                 await newMeeting(aliceCalendarId, 'Local notice', [bob.email]);
                 const notice = await eventually(
@@ -751,7 +730,7 @@ describe('The invitation mail of one save', () => {
         const refusal = spyOn(calendar, 'receiveRequest').mockRejectedValue(new Error('This home refuses it'));
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         try {
-            await mailing(async (sent) => {
+            await mailing(async ({ sent }) => {
                 await newMeeting(aliceCalendarId, 'Refused request', [bob.email]);
                 const notice = await eventually(
                     async () => sent().find((m) => m.subject === 'Invitation: Refused request'),
@@ -790,17 +769,17 @@ describe('A save and the guests who hear it', () => {
             ...fields,
         });
         const untilMailed = (subject: string) =>
-            eventually(async () => sent().some((mail) => mail.subject === subject) || undefined, subject);
+            eventually(async () => sent().some((mail) => mail.subject === subject), subject);
         await untilMailed(`Invitation: ${title}`);
         const save = async (body: object) =>
             assertJson<CalendarEvent>(await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${event.id}`, body));
-        const ctag = async () => present(await calendar.getCollection(calendarId), title).ctag;
+        const ctag = () => ctagOf(calendar, calendarId);
         const subjects = () => sent().map((mail) => mail.subject);
         return { event, save, ctag, untilMailed, subjects };
     }
 
     test('one that changes nothing moves no ctag, announces nothing and mails no guest', async () => {
-        await mailing(async (sent) => {
+        await mailing(async ({ sent }) => {
             const { event, save, ctag, untilMailed, subjects } = await announced('Restated', sent, {
                 rrule: 'FREQ=WEEKLY',
                 ...DRESSED,
@@ -838,7 +817,7 @@ describe('A save and the guests who hear it', () => {
     });
 
     test('a color, a reminder or another spelling of the same instants mails nobody and moves no SEQUENCE', async () => {
-        await mailing(async (sent) => {
+        await mailing(async ({ sent }) => {
             const { event, save, untilMailed, subjects } = await announced('Mine alone', sent);
             const sse = await collectSSE(alice.id);
             try {
@@ -892,22 +871,20 @@ describe('A save and the guests who hear it', () => {
         const event = present((await calendar.getEventsByUid(uid))[0], 'the event stored bare');
         const save = (changes: object) =>
             call(alice, 'PUT', `${eventsUrl(alice, aliceCalendarId)}/${event.id}`, changes);
-        await mailing(async (sent) => {
+        await mailing(async ({ to }) => {
             const saved = await assertJson<CalendarEvent>(await save({ data: { ...event.data, ...data } }));
             expect(saved.data?.organizer?.email).toBe(alice.email);
             expect(saved.sequence).toBe(event.sequence);
 
             // Absence only counts behind what IS expected: a rename, made second, takes the path the first save must not.
             expect((await save({ title: 'Stored bare renamed' })).status).toBe(200);
-            await eventually(async () => mailsTo(sent, bare).length || undefined, 'the rename to reach the guest');
-            expect(mailsTo(sent, bare).map((mail) => mail.subject)).toEqual([
-                'Updated invitation: Stored bare renamed',
-            ]);
+            await eventually(async () => to(bare).length > 0, 'the rename to reach the guest');
+            expect(to(bare).map((mail) => mail.subject)).toEqual(['Updated invitation: Stored bare renamed']);
         });
     });
 
     test('a repeating event in another zone moves its later occurrences, so the guests hear it', async () => {
-        await mailing(async (sent) => {
+        await mailing(async ({ sent }) => {
             const { save, untilMailed } = await announced('Weekly zone', sent, { rrule: 'FREQ=WEEKLY' });
 
             const moved = await save({ timezone: 'America/New_York' });
@@ -962,7 +939,6 @@ describe('The organizer a team event names', () => {
         return { owner, name, events, setAddress, create, save, remove };
     }
 
-    const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
     const mailbox = (address: string): TeamAddress => ({ address, mailbox: true, internalOnly: false });
     const copies = (address: string): TeamAddress => ({ address, mailbox: false, internalOnly: false });
     const internalCopies = (address: string): TeamAddress => ({ address, mailbox: false, internalOnly: true });
@@ -984,7 +960,7 @@ describe('The organizer a team event names', () => {
     test("a member's save of another member's event keeps the stored ORGANIZER", async () => {
         const team = await teamCalendar();
         const GUEST = outsider();
-        await mailing(async (sent) => {
+        await mailing(async ({ sent }) => {
             const event = await team.create('Team review', [GUEST]);
             expect(event.data?.organizer?.email).toBe(alice.email);
 
@@ -999,10 +975,10 @@ describe('The organizer a team event names', () => {
     });
 
     test('a team with a mailbox organizes its new event, for outside guests and members alike', async () => {
-        const address = fresh('support');
+        const address = freshAddress('support');
         const team = await teamCalendar(mailbox(address));
         const GUEST = outsider();
-        await mailing(async (sent) => {
+        await mailing(async ({ sent }) => {
             const event = await team.create('Support review', [GUEST, bob.email]);
             expect(event.data?.organizer).toMatchObject({ email: address, name: team.name, ref: team.owner });
             const copy = await eventually(() => bobsCopy('Support review'), "Bob's copy");
@@ -1030,11 +1006,10 @@ describe('The organizer a team event names', () => {
     });
 
     test('a team that wrote from its alias still organizes its event as its main address', async () => {
-        const address = fresh('front');
-        const alias = fresh('events');
+        const address = freshAddress('front');
+        const alias = freshAddress('events');
         const team = await teamCalendar(mailbox(address));
         expect((await send(alice, `/team/${team.owner}/address`, { add: alias }, 'PUT')).status).toBe(200);
-        const mailer = await import('../../lib/mailer/mailer');
         const outbound = spyOn(mailer, 'trySendMail').mockResolvedValue({ sent: true, refused: [] });
         try {
             const to = { value: [{ address: outsider(), name: '' }], text: 'guest' };
@@ -1053,9 +1028,9 @@ describe('The organizer a team event names', () => {
     });
 
     test("a member who lists herself on the team's event is a guest like any other", async () => {
-        const team = await teamCalendar(mailbox(fresh('office')));
+        const team = await teamCalendar(mailbox(freshAddress('office')));
         const GUEST = outsider();
-        await mailing(async (sent) => {
+        await mailing(async ({ sent }) => {
             const event = await team.create('Office review', [GUEST, alice.email, bob.email]);
 
             const invitation = await mailTo(sent, GUEST, 'the invitation to reach the guest');
@@ -1142,7 +1117,7 @@ describe('The organizer a team event names', () => {
         const team = await teamCalendar();
         const persist = spyOn((await getHome(bob.id)).notifications, 'persist');
         try {
-            await mailing(async (sent) => {
+            await mailing(async ({ sent }) => {
                 const event = await team.create('Retro', [charlie.email]);
                 const listed = event.data?.attendees ?? [];
                 const joined = await team.save(bob, event, {
@@ -1161,18 +1136,18 @@ describe('The organizer a team event names', () => {
     });
 
     for (const [mode, address] of [
-        ['copies', copies(fresh('billing'))],
-        ['internal-only copies', internalCopies(fresh('billing'))],
+        ['copies', copies(freshAddress('billing'))],
+        ['internal-only copies', internalCopies(freshAddress('billing'))],
         ['no address', off],
     ] as const) {
         test(`with ${mode}, the member who first adds guests organizes, and stays so once the team has a mailbox`, async () => {
             const team = await teamCalendar(address);
             const GUEST = outsider();
-            await mailing(async (sent) => {
+            await mailing(async ({ sent }) => {
                 const event = await team.create('Billing review', [GUEST]);
                 expect(event.data?.organizer).toMatchObject({ email: alice.email, ref: alice.id });
 
-                const held = fresh('billing');
+                const held = freshAddress('billing');
                 await team.setAddress(mailbox(held));
                 const before = sent().length;
                 const renamed = await team.save(bob, event, { title: 'Billing review moved' });
@@ -1187,7 +1162,7 @@ describe('The organizer a team event names', () => {
 
     // A row outlives hosted mail being turned off, and no reply to its address would arrive then.
     test('with hosted mail off, the member who first adds guests organizes', async () => {
-        const team = await teamCalendar(mailbox(fresh('desk')));
+        const team = await teamCalendar(mailbox(freshAddress('desk')));
         process.env['MAIL_ENABLED'] = '0';
         await mailing(async () => {
             const event = await team.create('Desk review', [outsider()]);
@@ -1196,10 +1171,10 @@ describe('The organizer a team event names', () => {
     });
 
     test('after the address changes, the next message names the new one', async () => {
-        const team = await teamCalendar(mailbox(fresh('sales')));
+        const team = await teamCalendar(mailbox(freshAddress('sales')));
         const GUEST = outsider();
-        const renamed = fresh('deals');
-        await mailing(async (sent) => {
+        const renamed = freshAddress('deals');
+        await mailing(async ({ sent }) => {
             const event = await team.create('Sales review', [GUEST]);
             await mailTo(sent, GUEST, 'the invitation to reach the guest');
             await team.setAddress(mailbox(renamed));
@@ -1214,17 +1189,17 @@ describe('The organizer a team event names', () => {
     });
 
     for (const [change, address] of [
-        ['switched to copies', copies(fresh('contact'))],
+        ['switched to copies', copies(freshAddress('contact'))],
         ['turned off', off],
     ] as const) {
         test(`after the mailbox is ${change}, outside guests hear nothing more while members still do`, async () => {
-            const held = fresh('contact');
+            const held = freshAddress('contact');
             const team = await teamCalendar(mailbox(held));
             const GUEST = outsider();
             const title = `Contact review ${change}`;
             const warn = spyOn(console, 'warn');
             try {
-                await mailing(async (sent) => {
+                await mailing(async ({ sent }) => {
                     const event = await team.create(title, [GUEST, bob.email]);
                     await mailTo(sent, GUEST, 'the invitation to reach the guest');
                     await eventually(() => bobsCopy(title), "Bob's copy");
@@ -1266,13 +1241,13 @@ describe('The organizer a team event names', () => {
     }
 
     test('a mailbox turned on again mails the guests of the events the team organizes', async () => {
-        const team = await teamCalendar(mailbox(fresh('back')));
+        const team = await teamCalendar(mailbox(freshAddress('back')));
         const GUEST = outsider();
-        await mailing(async (sent) => {
+        await mailing(async ({ sent }) => {
             const event = await team.create('Back review', [GUEST]);
             await mailTo(sent, GUEST, 'the invitation to reach the guest');
             await team.setAddress(off);
-            const address = fresh('back');
+            const address = freshAddress('back');
             await team.setAddress(mailbox(address));
             const before = sent().length;
 
@@ -1285,9 +1260,9 @@ describe('The organizer a team event names', () => {
 
     const elsewhere = `sso-${crypto.randomUUID()}.com`;
     for (const [where, email, mailEnabled] of [
-        ['on the mail domain', fresh('person'), '1'],
+        ['on the mail domain', freshAddress('person'), '1'],
         ['on another domain', `person@${elsewhere}`, '1'],
-        ['without hosted mail', fresh('person'), '0'],
+        ['without hosted mail', freshAddress('person'), '0'],
     ]) {
         // Bob saves, so a Home that gave no address would name him instead.
         test(`a person ${where} organizes their calendar's event, whoever saves it`, async () => {
@@ -1299,7 +1274,7 @@ describe('The organizer a team event names', () => {
             const shares = [{ targetId: bob.id, permission: 'write' }];
             expect((await send(person, `${own}/${calendar.id}`, { shares }, 'PUT')).status).toBe(200);
             const GUEST = outsider();
-            await mailing(async (sent) => {
+            await mailing(async ({ sent }) => {
                 const event = await assertJson<CalendarEvent>(
                     await send(bob, `${own}/${calendar.id}/events`, {
                         title: 'Own review',

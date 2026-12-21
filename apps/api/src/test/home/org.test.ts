@@ -4,7 +4,8 @@ import { and, eq } from 'drizzle-orm';
 import { member, organization, team, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
-import { addMember, assertJson, authedRequest, createTeam, findOrFail, getTestContext, present } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, getTestContext, removeMember, removeTeam } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 // The org as the database holds it, since its get-full-organization route is closed.
 function getFullOrganization(orgId: string) {
@@ -66,13 +67,6 @@ describe('Organization Infrastructure', () => {
             const ctx = await getTestContext();
             const orgId = getPublicConfig().orgId;
 
-            // Set active org first
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
-
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -85,13 +79,7 @@ describe('Organization Infrastructure', () => {
             expect(team.name).toBe('Engineering');
 
             // cleanup
-            await assertJson(
-                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ teamId: team.id }),
-                }),
-            );
+            await removeTeam(ctx, team.id);
         });
     });
 
@@ -102,14 +90,6 @@ describe('Organization Infrastructure', () => {
         beforeAll(async () => {
             const ctx = await getTestContext();
             orgId = getPublicConfig().orgId;
-
-            await assertJson(
-                await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ organizationId: orgId }),
-                }),
-            );
             teamId = await createTeam(ctx, orgId, 'Edge Case Members');
         });
 
@@ -145,7 +125,7 @@ describe('Organization Infrastructure', () => {
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
+                body: JSON.stringify({ teamId, userId: ctx.bob.user.id, organizationId: orgId }),
             });
             expect(res.status).toBe(200);
             expect(membershipRows(teamId, ctx.bob.user.id)).toBe(1);
@@ -168,12 +148,7 @@ describe('Organization Infrastructure', () => {
 
             await addMember(ctx, teamId, ctx.bob.user.id);
 
-            const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: ctx.bob.user.id }),
-            });
-            expect(res.status).toBe(200);
+            await removeMember(ctx, teamId, ctx.bob.user.id);
             expect(membershipRows(teamId, ctx.bob.user.id)).toBe(0);
         });
 
@@ -183,7 +158,7 @@ describe('Organization Infrastructure', () => {
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId, userId: 'non-existent-user-id' }),
+                body: JSON.stringify({ teamId, userId: 'non-existent-user-id', organizationId: orgId }),
             });
             expect(res.status).toBe(400); // Invalid user returns 400
         });
@@ -194,7 +169,7 @@ describe('Organization Infrastructure', () => {
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: 'non-existent-team', userId: ctx.bob.user.id }),
+                body: JSON.stringify({ teamId: 'non-existent-team', userId: ctx.bob.user.id, organizationId: orgId }),
             });
             expect(res.status).toBe(400); // Invalid team returns 400
         });
@@ -208,12 +183,6 @@ describe('Organization Infrastructure', () => {
         beforeAll(async () => {
             const ctx = await getTestContext();
             orgId = getPublicConfig().orgId;
-
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
 
             team1Id = await createTeam(ctx, orgId, 'Membership Test Team 1');
             team2Id = await createTeam(ctx, orgId, 'Membership Test Team 2');
@@ -242,7 +211,7 @@ describe('Organization Infrastructure', () => {
             const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/add-team-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ teamId: team1Id, userId: ctx.bob.user.id }),
+                body: JSON.stringify({ teamId: team1Id, userId: ctx.bob.user.id, organizationId: orgId }),
             });
             expect(res.status).toBe(200);
             expect(membershipRows(team1Id, ctx.bob.user.id)).toBe(1);

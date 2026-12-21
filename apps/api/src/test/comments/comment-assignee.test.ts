@@ -1,3 +1,4 @@
+import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CommentEntry, DrivePath } from '@workspace/lib/types';
 import type { FileEvent } from '@workspace/lib/types/file-history';
@@ -6,7 +7,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { withCommentIndex } from '../../lib/chat/comment-index';
-import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
 import type { OutboundMail } from '../../lib/mailer/mailer';
@@ -25,12 +26,11 @@ import {
     driveGet,
     drivePost,
     drivePut,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 function patchAssignee(
     token: string,
@@ -345,10 +345,7 @@ describe('Comment assignee', () => {
             await home.drive.setCommentStatus(mountId, docId, chatName, 'resolved', home.user);
             await home.drive.setCommentStatus(mountId, docId, chatName, 'open', home.user);
             // A member hears last, once the readers are resolved, so the owner's count is final by then.
-            await eventually(
-                async () => (indexUpdates(memberHeard) === 2 ? true : undefined),
-                "the member's two comment index updates",
-            );
+            await eventually(async () => indexUpdates(memberHeard) === 2, "the member's two comment index updates");
         } finally {
             home.unsubscribeSSE(listener);
             memberHome.unsubscribeSSE(memberListener);
@@ -465,13 +462,8 @@ describe('Assignment email', () => {
     let otherGuest: TestUser;
     let teamOwner: string;
     let teamMountId: string;
-    let mail: ReturnType<typeof catchMail>;
-
-    function catchMail() {
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear();
-        return spy;
-    }
+    // assignMailsTo reads one spy the whole block shares, so the hooks set it up for each test rather than a mailing().
+    let mail: Mock<typeof mailer.sendMail>;
 
     function assignMailsTo(address: string): OutboundMail[] {
         return mail.mock.calls
@@ -567,13 +559,7 @@ describe('Assignment email', () => {
         guest = await createTestGuest('Assign Guest');
         otherGuest = await createTestGuest('Other Guest');
 
-        const orgId = getServerConfig()?.orgId ?? '';
-        // The team routes act on the session's active organization.
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, 'Assign Mail Team');
         teamOwner = teamOwnerId(teamId);
         for (const member of [ctx.alice.user, ctx.bob.user, ctx.charlie.user]) {
@@ -585,7 +571,7 @@ describe('Assignment email', () => {
 
     beforeEach(async () => {
         await setFlags({ guestOnAssign: true, userOnAssign: false });
-        mail = catchMail();
+        mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
     });
 
     afterEach(async () => {

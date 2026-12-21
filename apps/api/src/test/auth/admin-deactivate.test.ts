@@ -1,12 +1,12 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { eq } from 'drizzle-orm';
 import { apikey, session } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { requestOtp, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import * as mailer from '../../lib/mailer/mailer';
 import { getUserById } from '../../lib/user';
+import { mailing } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
@@ -51,14 +51,11 @@ function signInByPassword(email: string): Promise<Response> {
 
 // The code the guest's mail would carry, from a request as the guest page sends it.
 async function guestCode(email: string, ip: string): Promise<string> {
-    const send = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    try {
+    return mailing(async ({ sent }) => {
         await requestOtp(email, ip);
-        const text = send.mock.calls.at(-1)?.[0].text ?? '';
+        const text = sent().at(-1)?.text ?? '';
         return /\b(\d{6})\b/.exec(text)?.[1] ?? '';
-    } finally {
-        send.mockRestore();
-    }
+    });
 }
 
 describe('a deactivated account', () => {

@@ -13,9 +13,9 @@ import {
 import { app } from '../../app';
 import { APP_PASSWORD_FRESH_MS, auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
-import { rejectionOf } from '../rejection-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -28,7 +28,6 @@ import {
     freshUser,
     getTestContext,
     hasSession,
-    present,
     signsIn,
 } from '../setup';
 import {
@@ -48,6 +47,7 @@ import {
     startSignIn,
 } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 describe('signing in through a login system', () => {
     let ctx: TestContext;
@@ -108,7 +108,7 @@ describe('signing in through a login system', () => {
         expect(created?.name).toBe('Jan Stub');
         // An account SSO made signs in by its login, so it needs no mark and gets none.
         expect(created?.emailVerified).toBe(false);
-        const defaultTeamId = getServerConfig()?.defaultTeamId ?? '';
+        const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team');
         const joined = getAuthDrizzleDb()
             .select()
             .from(teamMember)
@@ -355,9 +355,7 @@ describe('signing in through a login system', () => {
         expect(await hasSession(token)).toBe(false);
         expect(loginsOf(leaId).filter((login) => login.providerId === providerId)).toHaveLength(0);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).message).toContain(
-            'Unauthorized',
-        );
+        expect(await statusOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).toBe(401);
         expect(await signsIn(email, 'new-password-1')).toBe(true);
         // Marked, the account would link again, so it is the admin guard that refuses it.
         mark(leaId);
@@ -381,9 +379,7 @@ describe('signing in through a login system', () => {
         });
         expect(reset.status).toBe(200);
         expect(await hasSession(token)).toBe(false);
-        expect((await rejectionOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).message).toContain(
-            'Unauthorized',
-        );
+        expect(await statusOf(verifyProtocolAuth(email, appPassword.key, 'mail'))).toBe(401);
         expect(loginsOf(ivoId).map((login) => login.providerId)).toEqual(['credential']);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
         expect(refusal(await signInAs(providerId, { sub, email, name: 'Ivo' }))).toBe('account not linked');
@@ -518,7 +514,7 @@ describe('signing in through a login system', () => {
         await register(mailProviderId, getMailDomain());
         await prove(mailProviderId, getMailDomain());
         try {
-            const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'SSO Sales');
+            const teamId = await createTeam(ctx, getPublicConfig().orgId, 'SSO Sales');
             const email = `sales-${crypto.randomUUID()}@${getMailDomain()}`;
             getAuthDrizzleDb().insert(mailAddress).values({ address: email, teamId }).run();
             const res = await signInAs(mailProviderId, { sub: crypto.randomUUID(), email, name: 'Sales Person' });

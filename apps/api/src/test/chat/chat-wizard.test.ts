@@ -1,10 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
+import { mailing } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -19,12 +20,11 @@ import {
     drivePost,
     driveTrash,
     driveUpload,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
-    present,
 } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 async function createChat(
     token: string,
@@ -81,12 +81,7 @@ describe('Chat wizard — chats folder', () => {
     });
 
     test('does not seed a chats folder in a team drive root', async () => {
-        const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
 
         const teamId = await createTeam(ctx, orgId, `Chat Wizard Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
@@ -151,12 +146,7 @@ describe('Chat wizard — by-members matching', () => {
         rootId = root.id;
 
         // A real team so the team-ACL exclusion test uses a valid team entry.
-        const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `By-Members Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         teamAclId = teamOwnerId(teamId);
@@ -398,20 +388,16 @@ describe('Chat wizard — create with members', () => {
     test('notifies added members in-app but suppresses the share email', async () => {
         // Turn userOnAclAdd on so a plain share WOULD email bob — the wizard must still not.
         await setUserAclEmail(true);
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
-
         const fileName = `Suppressed email chat ${crypto.randomUUID()}`;
-        const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName,
-            members: [bobEmail],
+        const chat = await mailing(async ({ to }) => {
+            const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
+                fileName,
+                members: [bobEmail],
+            });
+            const room = await assertJson<DrivePath>(res);
+            expect(to(bobEmail).length).toBe(0);
+            return room;
         });
-        const chat = await assertJson<DrivePath>(res);
-
-        const emailed = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === bobEmail));
-        expect(emailed.length).toBe(0);
-        spy.mockRestore();
 
         // The in-app notification still lands (authedRequest drains the fan-out before listing).
         const list = await assertJson<Notification[]>(
@@ -428,22 +414,17 @@ describe('Chat wizard — create with members', () => {
         await setGuestAclEmail(true);
         const outsiderEmail = `outsider-${crypto.randomUUID()}@example.org`;
 
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
-
-        const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
-            fileName: `Outsider invite chat ${crypto.randomUUID()}`,
-            members: [bobEmail, outsiderEmail],
-            dedupeName: true,
+        const chat = await mailing(async ({ to }) => {
+            const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
+                fileName: `Outsider invite chat ${crypto.randomUUID()}`,
+                members: [bobEmail, outsiderEmail],
+                dedupeName: true,
+            });
+            const room = await assertJson<DrivePath>(res);
+            expect(to(outsiderEmail).length).toBe(1);
+            expect(to(bobEmail).length).toBe(0);
+            return room;
         });
-        const chat = await assertJson<DrivePath>(res);
-
-        const toOutsider = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === outsiderEmail));
-        const toBob = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === bobEmail));
-        expect(toOutsider.length).toBe(1);
-        expect(toBob.length).toBe(0);
-        spy.mockRestore();
 
         // Bob (registered) still gets the in-app notification; the outsider has no home to notify.
         const list = await assertJson<Notification[]>(
@@ -542,7 +523,7 @@ describe('Chat wizard — create with members', () => {
         // A team passes the share route, but a person chat takes people only.
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
             fileName: `Team member ${crypto.randomUUID()}`,
-            members: [teamOwnerId(getServerConfig()?.defaultTeamId ?? '')],
+            members: [teamOwnerId(getPublicConfig().defaultTeamId ?? '')],
         });
         expect(res.status).toBe(400);
 
@@ -565,24 +546,19 @@ describe('Chat wizard — create with members', () => {
 
     test('a plain PUT acl share still emails when userOnAclAdd is on (suppression is opt-in)', async () => {
         await setUserAclEmail(true);
-        const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-        spy.mockClear(); // spyOn returns a shared mock; reset call history per test
-
-        const chatId = await createChat(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            chatsFolderId,
-            `Plain share chat ${crypto.randomUUID()}`,
-        );
-        await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, chatId, {
-            add: [{ id: bobEmail, read: true, write: true }],
+        await mailing(async ({ to }) => {
+            const chatId = await createChat(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                chatsFolderId,
+                `Plain share chat ${crypto.randomUUID()}`,
+            );
+            await updateAcl(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, chatId, {
+                add: [{ id: bobEmail, read: true, write: true }],
+            });
+            expect(to(bobEmail).length).toBe(1);
         });
-
-        const emailed = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === bobEmail));
-        expect(emailed.length).toBe(1);
-        spy.mockRestore();
     });
 });
 
@@ -604,12 +580,7 @@ describe('Chat wizard — team create', () => {
 
     // A team of its own with Alice as a member and a drive.
     async function newTeamDrive(): Promise<{ teamOwner: string; teamMountId: string; teamRootId: string }> {
-        const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Team Create Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Drive');

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getOrgRole } from '../../lib/user';
 import { authedRequest, freshUser, getTestContext } from '../setup';
 
@@ -9,7 +9,7 @@ describe("better-auth's ways out of the org", () => {
         return authedRequest(sessionToken, `/auth/organization/${path}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: getServerConfig()?.orgId }),
+            body: JSON.stringify({ organizationId: getPublicConfig().orgId }),
         });
     }
 

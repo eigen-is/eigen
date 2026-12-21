@@ -10,7 +10,7 @@ import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import * as jobs from '../../lib/backup/jobs';
 import { collectHomeObjects, deleteBucketObjects } from '../../lib/backup/safety-copy';
 import { getAvatarsDir } from '../../lib/config/paths';
-import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
@@ -26,14 +26,13 @@ import {
     createTeam,
     createTestUserOnStorage,
     driveUpload,
-    eventually,
-    findOrFail,
     freshUser,
     getTestContext,
-    openMountMetadata,
-    TEST_DATA_DIR,
+    openMetadataFile,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // list-members answers a page of 100, and one sequential run of the suite holds more users than that.
 const EVERY_MEMBER = 100_000;
@@ -122,7 +121,6 @@ describe('Delete user', () => {
 
     test('active organization survives user deletion', async () => {
         const orgId = getPublicConfig().orgId;
-        expect(orgId).toBe(getServerConfig()?.orgId ?? '');
         const aliceHeaders = new Headers({ cookie: `better-auth.session_token=${ctx.alice.user.sessionToken}` });
 
         // Set active org on admin session (like the frontend does)
@@ -327,7 +325,7 @@ describe("Delete user: the home's bucket objects", () => {
     }
 
     function fileKeysOf(metadataPath: string): string[] {
-        const db = openMountMetadata(metadataPath);
+        const db = openMetadataFile(metadataPath);
         try {
             return db
                 .query<{ file: string }, []>("SELECT file FROM paths WHERE type = 'file'")
@@ -341,7 +339,7 @@ describe("Delete user: the home's bucket objects", () => {
     // A copy of the folder `source` whose file rows all name `key`, an object only this copy points at.
     async function copyNaming(source: string, target: string, metadataPath: string, key: string): Promise<void> {
         cpSync(source, target, { recursive: true });
-        const db = openMountMetadata(metadataPath);
+        const db = openMetadataFile(metadataPath);
         try {
             db.run("UPDATE paths SET file = ? WHERE type = 'file'", [key]);
         } finally {
@@ -424,7 +422,7 @@ describe("Delete user: the home's bucket objects", () => {
             expect(res.status).toBe(200);
             expect(existsSync(homeDirOf(user.id))).toBe(false);
             await deleted([deletable]);
-            const line = await eventually(
+            const { line } = await eventually(
                 async () => failedObjectsLine(warn.mock.calls, user.id),
                 'the failed-objects log',
             );
@@ -447,7 +445,7 @@ describe("Delete user: the home's bucket objects", () => {
                 method: 'DELETE',
             });
             expect(res.status).toBe(200);
-            const line = await eventually(
+            const { line } = await eventually(
                 async () => failedObjectsLine(warn.mock.calls, user.id),
                 'the failed-objects log',
             );
@@ -460,9 +458,10 @@ describe("Delete user: the home's bucket objects", () => {
         }
     });
 
-    function failedObjectsLine(calls: unknown[][], userId: string): string | undefined {
-        return calls
+    function failedObjectsLine(calls: unknown[][], userId: string): { line: string } | undefined {
+        const line = calls
             .map((args) => String(args[0]))
             .find((message) => message.includes(`of ${userId} could not be deleted`));
+        return line === undefined ? undefined : { line };
     }
 });

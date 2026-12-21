@@ -1,12 +1,9 @@
-// The away reply goes to each sender once, from the person who is away, and to no list, program, bounce or spam. Every
-// test delivers mail through Postfix's route. The reply goes out after the route answered, so a test that expects none
-// delivers a mail that does get one behind it, and waits for that.
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { AwayReply, TeamAddress } from '@workspace/lib/types/settings';
-import { getMailDomain, getServerConfig } from '../../lib/config/server-config';
+import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getUserHome } from '../../lib/home';
 import { AWAY_TOLD_MAX } from '../../lib/mail/away-reply';
@@ -32,6 +29,8 @@ beforeAll(async () => {
     await ensureServer();
 });
 
+// The reply goes out after the route answered, so a test that expects none delivers a mail that does get one
+// behind it, and waits for that.
 describe('an away reply on delivery', () => {
     const HTML = '<p>I am <b>away</b> until Monday.</p>';
     let ctx: TestContext;
@@ -276,8 +275,7 @@ describe('an away reply on delivery', () => {
     });
 
     test("sends none for mail to a team's mailbox, though a member is away", async () => {
-        const orgId = getServerConfig()?.orgId ?? '';
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Away ${crypto.randomUUID().slice(0, 8)}`);
         await addMember(ctx, teamId, away.id);
         const address = `away-team-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;

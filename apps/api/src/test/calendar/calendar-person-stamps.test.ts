@@ -6,10 +6,12 @@ import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
+import { eventsUrl } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { lyingReferences } from '../lying-references';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, ensureServer, eventually, findOrFail } from '../setup';
+import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const slug = crypto.randomUUID().slice(0, 8);
 const unfold = (ics: string) => ics.replace(/\r\n[ \t]/g, '');
@@ -28,10 +30,8 @@ beforeAll(async () => {
     calendarId = findOrFail(calendars, (c) => c.isDefault).id;
 });
 
-const eventsUrl = () => `/calendar/${olivia.id}/calendars/${calendarId}/events`;
-
 const createEvent = (title: string, data: object) =>
-    authedRequest(olivia.sessionToken, eventsUrl(), {
+    authedRequest(olivia.sessionToken, eventsUrl(olivia, calendarId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

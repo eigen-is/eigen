@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
+import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
@@ -9,19 +9,19 @@ import * as Y from 'yjs';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { docUpdates } from '../../lib/collab/schema';
 import { getHome } from '../../lib/home/get-home';
-import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
+import { makeSpyConn, syncFrame, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
     driveGet,
     drivePost,
-    eventually,
     firstMountId,
     getTestContext,
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 function awarenessMessage(awareness: awarenessProtocol.Awareness, clientId: number): Uint8Array {
     const encoder = encoding.createEncoder();
@@ -95,10 +95,8 @@ describe('Collab', () => {
                 const remoteAwareness = new awarenessProtocol.Awareness(remoteDoc);
                 remoteAwareness.setLocalState({ user: { name: 'write-check', userId: home.user.id } });
                 await collab.handleMessage(conn, awarenessMessage(remoteAwareness, remoteDoc.clientID), writer);
-                const step1 = encoding.createEncoder();
-                encoding.writeVarUint(step1, COLLAB_SYNC_MESSAGE);
-                syncProtocol.writeSyncStep1(step1, remoteDoc);
-                await collab.handleMessage(conn, encoding.toUint8Array(step1), writer);
+                const step1 = syncFrame((encoder) => syncProtocol.writeSyncStep1(encoder, remoteDoc));
+                await collab.handleMessage(conn, step1, writer);
                 remoteAwareness.destroy();
                 expect(asked).toBe(0);
 
@@ -196,7 +194,7 @@ describe('Collab', () => {
             });
             try {
                 const opening = home.drive.getCollabDocument(aliceMountId, created.id);
-                await eventually(async () => (holds === 1 ? true : undefined), 'the first open to wait on data.db');
+                await eventually(async () => holds === 1, 'the first open to wait on data.db');
                 const closing = home.drive.closeCollabDocument(aliceMountId, created.id);
                 const reopened = await home.drive.getCollabDocument(aliceMountId, created.id);
                 firstHold.resolve();
@@ -296,8 +294,7 @@ describe('Collab', () => {
             try {
                 const remoteDoc = new Y.Doc();
                 const remoteAwareness = new awarenessProtocol.Awareness(remoteDoc);
-                // Identity must carry the session user's id — the server drops awareness states that
-                // spoof another user (audit finding #12).
+                // The server drops an awareness state that names another user.
                 remoteAwareness.setLocalState({ user: { name: 'fanout-probe', userId: home.user.id } });
 
                 const originBase = originConn.sent.length;

@@ -3,7 +3,8 @@ import type { CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import * as userModule from '../../lib/user/user';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const GUEST_COUNT = 5;
 
@@ -18,11 +19,7 @@ describe('An invitation to many members', () => {
             await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ctx.alice.user.id}/calendars`),
         );
         calendarId = findOrFail(calendars, (c) => c.isDefault).id;
-        guests = await Promise.all(
-            Array.from({ length: GUEST_COUNT }, (_, i) =>
-                createTestUser(`fan-out-${i}-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', `Guest ${i}`),
-            ),
-        );
+        guests = await Promise.all(Array.from({ length: GUEST_COUNT }, (_, i) => freshUser(`Guest ${i}`)));
     });
 
     // The reads of the users database the create and its fan-out make, counted once every guest has the copy.

@@ -4,13 +4,15 @@ import { join } from 'node:path';
 import type { Mount } from '../../lib/mount/mount';
 import type { UploadQueue } from '../../lib/mount/upload-queue';
 import type { FaultStorage } from '../fault-storage-helpers';
-import { createFaultMount, passPutDeadline, pendingUploadCount, waitFor } from '../fault-storage-helpers';
+import { createFaultMount, passPutDeadline, pendingUploadCount } from '../fault-storage-helpers';
 import { overwriteFile, seedFile } from '../mount-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
 // An overwrite of a file whose upload is still queued, as every file of a restore onto an s3 mount is until the
 // queue drains. The older pending bytes must never land over the overwrite, nor be read in its place.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-overwrite-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'upload-queue-overwrite');
 const OWNER_ID = 'test-owner-id';
 const RESTORED = Buffer.from('restored-bytes');
 const OVERWRITE = Buffer.from('the-user-overwrite');
@@ -85,7 +87,7 @@ describe('an overwrite of a key with a pending upload', () => {
         const { fileId, key } = await seedReport(mount);
         fault.parkWrites = true;
         stageRestored(queue, key);
-        await waitFor(() => fault.parkedCount === 1);
+        await eventually(() => fault.parkedCount === 1, 'the restored PUT to park');
         fault.parkWrites = false;
 
         await overwriteFile(mount, fileId, OVERWRITE);
@@ -113,7 +115,10 @@ describe('an overwrite of a key with a pending upload', () => {
         await overwriteFile(mount, fileId, OVERWRITE);
         await queue.drain({ flushNow: true });
         await fault.releaseOldestParked();
-        await waitFor(async () => (await mount.storage.read(key).text()) === OVERWRITE.toString());
+        await eventually(
+            async () => (await mount.storage.read(key).text()) === OVERWRITE.toString(),
+            'the overwrite to land',
+        );
         await queue.drain({ flushNow: true });
         await expectOverwriteStored(mount, fileId, key);
     });

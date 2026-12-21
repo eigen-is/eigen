@@ -1,5 +1,4 @@
-import type { Mock } from 'bun:test';
-import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { accessRequestTag } from '@workspace/lib/notification/tags';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
@@ -15,7 +14,7 @@ import { propagateSharedPathChange } from '../../lib/drive/acl-propagation';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import { grantAccessForReferences } from '../../lib/mail/access-grants';
-import * as mailer from '../../lib/mailer/mailer';
+import type { OutboundMail } from '../../lib/mailer/mailer';
 import type { Mount } from '../../lib/mount';
 import { reconcileShares } from '../../lib/share';
 import { getEigenDb } from '../../lib/share/db';
@@ -24,6 +23,7 @@ import { shareRegistry } from '../../lib/share/schema';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getUserById } from '../../lib/user/user';
 import { lyingReferences } from '../lying-references';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -35,11 +35,10 @@ import {
     driveGet,
     drivePost,
     driveTrash,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let mountId: string;
@@ -53,18 +52,11 @@ beforeAll(async () => {
     rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root')).id;
 });
 
-let mailSpy: Mock<typeof mailer.sendMail> | undefined;
 afterEach(async () => {
-    mailSpy?.mockRestore();
-    mailSpy = undefined;
     await updateServerSettings({ notifications: { email: { userOnAclAdd: false, guestOnAclAdd: true } } });
 });
 
-function catchMail(): { to: () => string[] } {
-    mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-    mailSpy.mockClear();
-    return { to: () => (mailSpy?.mock.calls ?? []).flatMap((call) => call[0].to.map((t) => t.address)) };
-}
+const recipientsOf = (sent: OutboundMail[]) => sent.flatMap((mail) => mail.to.map((to) => to.address));
 
 async function createDoc(): Promise<DrivePath> {
     return drivePost<DrivePath>(
@@ -300,18 +292,19 @@ describe('Old Anna, new Anna', () => {
 
         const anna = await newAnna();
         expect(anna.id).not.toBe(oldAnna.id);
-        const mail = catchMail();
-        // A later change of the share is pushed to everyone the list names again, and mails whoever it adds.
-        await assertJson(await putAcl(doc.id, { add: [{ id: ctx.charlie.user.id, read: true, write: false }] }));
-        await drainHomeDeliveries();
+        await mailing(async ({ sent }) => {
+            // A later change of the share is pushed to everyone the list names again, and mails whoever it adds.
+            await assertJson(await putAcl(doc.id, { add: [{ id: ctx.charlie.user.id, read: true, write: false }] }));
+            await drainHomeDeliveries();
 
-        expect(await canRead(anna, doc.id)).toBe(false);
-        expect(await sharedWithMe(anna)).not.toContain(doc.id);
-        expect(mail.to()).toEqual([ctx.charlie.user.email]);
-        const home = await getHome(ctx.alice.user.id);
-        const annaRow = await getUserById(anna.id);
-        if (!annaRow) throw new Error('new Anna has no row');
-        expect((await home.drive.getAllSharedWith(annaRow)).map((path) => path.id)).not.toContain(doc.id);
+            expect(await canRead(anna, doc.id)).toBe(false);
+            expect(await sharedWithMe(anna)).not.toContain(doc.id);
+            expect(recipientsOf(sent())).toEqual([ctx.charlie.user.email]);
+            const home = await getHome(ctx.alice.user.id);
+            const annaRow = await getUserById(anna.id);
+            if (!annaRow) throw new Error('new Anna has no row');
+            expect((await home.drive.getAllSharedWith(annaRow)).map((path) => path.id)).not.toContain(doc.id);
+        });
     });
 
     test("removing old Anna by her stored id leaves new Anna's entry, and her old address removes nothing", async () => {
@@ -367,13 +360,14 @@ describe('Old Anna, new Anna', () => {
         const entry = { id: testRef(anna.email), read: true, write: false };
         const path = await (await aliceMount()).updatePath(doc.id, { acl: [entry] });
 
-        const mail = catchMail();
-        await propagateSharedPathChange(path, null, [entry], await getUserById(ctx.alice.user.id));
-        await drainHomeDeliveries();
+        await mailing(async ({ sent }) => {
+            await propagateSharedPathChange(path, null, [entry], await getUserById(ctx.alice.user.id));
+            await drainHomeDeliveries();
 
-        expect(mail.to()).toEqual([]);
-        expect(await canRead(anna, doc.id)).toBe(false);
-        expect(await sharedWithMe(anna)).not.toContain(doc.id);
+            expect(recipientsOf(sent())).toEqual([]);
+            expect(await canRead(anna, doc.id)).toBe(false);
+            expect(await sharedWithMe(anna)).not.toContain(doc.id);
+        });
     });
 });
 
@@ -400,18 +394,19 @@ describe('Email collaborators', () => {
             ],
         });
 
-        const mail = catchMail();
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/path/${doc.id}/email-collaborators`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: 'have a look', sendCopyToSelf: false }),
-            },
-        );
-        expect(await assertJson(res)).toEqual({ failedRecipients: [] });
-        expect(mail.to().sort()).toEqual([ctx.bob.user.email, 'jan@other.example']);
+        await mailing(async ({ sent }) => {
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${mountId}/path/${doc.id}/email-collaborators`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: 'have a look', sendCopyToSelf: false }),
+                },
+            );
+            expect(await assertJson(res)).toEqual({ failedRecipients: [] });
+            expect(recipientsOf(sent()).sort()).toEqual([ctx.bob.user.email, 'jan@other.example']);
+        });
     });
 });
 

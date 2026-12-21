@@ -6,7 +6,8 @@ import * as snapshotModule from '../../lib/backup/snapshot-home';
 import { atHome, evictHome, getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { snapshotHomeHeld } from '../../lib/home/home-jobs';
-import { eventually, freshUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 const snapshotHome = snapshotModule.snapshotHome;
 const USER_IDLE_MS = 5 * 60_000;

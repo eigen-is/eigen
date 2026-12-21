@@ -9,7 +9,8 @@ import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { eventually, findOrFail, freshUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
 const HOUR = 3600_000;
@@ -547,7 +548,7 @@ describe("A guest's copy of a moved series holds the organizer's dates", () => {
         let read = 0;
         // Each REQUEST mailed since the last call, as the guest's Home receives it.
         const requests = async (count: number) => {
-            await eventually(async () => sent.mock.calls.length >= read + count || undefined, 'the mails to go out');
+            await eventually(async () => sent.mock.calls.length >= read + count, 'the mails to go out');
             const mails = sent.mock.calls.slice(read).map(([mail]) => String(mail.icalEvent?.content ?? ''));
             read = sent.mock.calls.length;
             return mails.map((text) => parseIcs(text.replaceAll(OUTSIDE, guest.user.email)).events);
@@ -787,7 +788,7 @@ describe('A longer series resets a date the guest set apart alone', () => {
         await remind(bob, copy);
         await moveSeries(alice, master, { endTime: new Date(master.endTime.getTime() + HOUR) });
         await eventually(
-            async () => JSON.stringify(await spans(bob, master.uid)) === JSON.stringify(LONGER) || undefined,
+            async () => JSON.stringify(await spans(bob, master.uid)) === JSON.stringify(LONGER),
             "the longer series to reach Bob's copy",
         );
     });
@@ -913,8 +914,7 @@ describe("A relayed guest's copy of a moved series", () => {
         const answered = (events: CalendarEvent[], date: string) =>
             events.find((e) => e.recurrenceDate === date)?.data?.attendees?.find((a) => a.ref === bob.user.id)?.status;
         await eventually(
-            async () =>
-                answered(await alice.calendar.getEventsByUid(master.uid), '2027-01-18') === 'accepted' || undefined,
+            async () => answered(await alice.calendar.getEventsByUid(master.uid), '2027-01-18') === 'accepted',
             "Bob's answer for one date to reach Alice",
         );
 
@@ -922,8 +922,7 @@ describe("A relayed guest's copy of a moved series", () => {
         const expected = TWO_DAYS_LATER.map((date) => date.replace('Weekly', 'Relayed'));
         expect(await shown(alice.calendar, alice.calendarId)).toEqual(expected);
         await eventually(
-            async () =>
-                JSON.stringify(await shown(bob.calendar, bob.calendarId)) === JSON.stringify(expected) || undefined,
+            async () => JSON.stringify(await shown(bob.calendar, bob.calendarId)) === JSON.stringify(expected),
             "the moved series to reach Bob's copy",
         );
         const held = await bob.calendar.getEventsByUid(master.uid);

@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MountConfig } from '@workspace/lib/types';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
@@ -12,19 +11,19 @@ import {
     countRowsInFile,
     createFaultMount,
     createGetLocalDatabase,
+    docSchema,
     pendingUploadCount,
+    readItems,
 } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A cached document DB must sync to its current storage key after a move, rename, trash or delete. On the
 // `local` backend a key is the hierarchical path, so it changes; s3 and local-key keys are id-stable.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-mutation-sync-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'mount-mutation-sync');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 // No snapshot config: a close-time version enqueue would be noise for these move/rename/trash tests.
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'mutation-sync-doc',
@@ -33,11 +32,6 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
-
-// The rows of a document database, read inside one withDatabase call.
-async function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
-    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
-}
 
 const createdMounts: Mount[] = [];
 

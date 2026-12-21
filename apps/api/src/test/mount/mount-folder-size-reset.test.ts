@@ -7,7 +7,7 @@ import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { readRows, schemaVersionAt } from '../db-test-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 const DIR = join(TEST_DATA_DIR, 'mount-folder-size-reset');
 mkdirSync(DIR, { recursive: true });

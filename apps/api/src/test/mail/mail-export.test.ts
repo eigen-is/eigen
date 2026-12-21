@@ -3,7 +3,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, utim
 import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { LocalFilesystem } from '../../lib/core';
 import { openZip } from '../../lib/core/zip';
 import type { Home } from '../../lib/home';
@@ -21,11 +21,12 @@ import {
     authedRequest,
     call,
     createTeam,
-    createTestUser,
-    eventually,
+    freshAddress,
+    freshUser,
     getTestContext,
-    present,
+    removeMember,
 } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 const STANDARD_DIRS = ['', '.Sent', '.Drafts', '.Trash', '.Junk', '.Archive'];
 
@@ -117,11 +118,9 @@ beforeAll(async () => {
 
 afterEach(() => mock.restore());
 
-const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-
 // A person whose mailbox is open, so its Maildir and standard folders are on disk, and nothing watches them.
 async function mailUser(name: string): Promise<TestUser> {
-    const user = await createTestUser(fresh(name.toLowerCase()), 'testpassword123', name);
+    const user = await freshUser(name);
     await getHome(user.id);
     return user;
 }
@@ -173,11 +172,10 @@ async function setAddress(teamId: string, address: string, mailbox: boolean): Pr
 
 // A team with a mailbox of its own and `member` in it.
 async function teamMailbox(member: TestUser): Promise<{ teamId: string; ownerId: string; address: string }> {
-    const orgId = getServerConfig()?.orgId ?? '';
-    await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
+    const orgId = getPublicConfig().orgId;
     const teamId = await createTeam(ctx, orgId, `Export ${crypto.randomUUID().slice(0, 8)}`);
     await addMember(ctx, teamId, member.id);
-    const address = fresh('export');
+    const address = freshAddress('export');
     await setAddress(teamId, address, true);
     return { teamId, ownerId: teamOwnerId(teamId), address };
 }
@@ -491,8 +489,7 @@ describe('a download and its access', () => {
         const { teamId, ownerId, address } = await teamMailbox(member);
         const ids = [];
         for (const body of BODIES) ids.push(await deliver(address, makeEml('Team', { body })));
-        const remove = () =>
-            call(ctx.alice.user, 'POST', '/auth/organization/remove-team-member', { teamId, userId: member.id });
+        const remove = () => removeMember(ctx, teamId, member.id);
         const seen = onFirstMessage(ids, remove);
         const { sent, error } = await readUntilFailed(await download(member, ownerId));
         expect(error).toMatchObject({ status: 403, message: 'Not a member of this team' });

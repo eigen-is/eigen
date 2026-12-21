@@ -2,13 +2,12 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type * as Y from 'yjs';
 import { EXPORT_CSP } from '../../lib/export/sanitize';
-import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home/get-home';
 import { buildGoldenOps, buildGoldenSheets, GOLDEN_ROW1_TOTAL, seedSheetsDoc } from '../fixtures/heavy-sheets';
 import { cellAt, formulaAt, importedSheets } from '../fixtures/imported-sheets';
-import { weasyPrintPython } from '../pdf-test-helpers';
+import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, driveGet, drivePost, getTestContext } from '../setup';
+import { driveGet, drivePost, exportRequest, getTestContext } from '../setup';
 
 // Response contract of GET /drive/:ownerId/:mountId/file/:pathId/export/:format for
 // eigensheets: content types, filenames, Content-Disposition, and error statuses.
@@ -34,13 +33,6 @@ beforeAll(async () => {
     seedSheetsDoc(collab.doc, buildGoldenSheets(), buildGoldenOps());
 });
 
-function exportRequest(format: string, path = sheetsPath) {
-    return authedRequest(
-        ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${path.id}/export/${format}`,
-    );
-}
-
 async function sheetsFile(fileName: string, seed: (doc: Y.Doc) => void): Promise<DrivePath> {
     const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
     const path = await drivePost<DrivePath>(
@@ -57,7 +49,7 @@ async function sheetsFile(fileName: string, seed: (doc: Y.Doc) => void): Promise
 
 describe('Sheets export route — response contract', () => {
     test('html export serves a standalone document as an attachment', async () => {
-        const res = await exportRequest('html');
+        const res = await exportRequest(ctx.alice.user, mountId, sheetsPath.id, 'html');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Export Contract.html"');
@@ -76,7 +68,7 @@ describe('Sheets export route — response contract', () => {
     });
 
     test('xlsx export serves a workbook with the spreadsheet content type', async () => {
-        const res = await exportRequest('xlsx');
+        const res = await exportRequest(ctx.alice.user, mountId, sheetsPath.id, 'xlsx');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe(
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -95,7 +87,7 @@ describe('Sheets export route — response contract', () => {
     });
 
     test('an unsupported format is rejected with 400', async () => {
-        const res = await exportRequest('docx');
+        const res = await exportRequest(ctx.alice.user, mountId, sheetsPath.id, 'docx');
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
     });
@@ -110,14 +102,14 @@ describe('Sheets export route — a workbook the book cannot open', () => {
         const old = await sheetsFile(`Old Snapshot ${format}`, (doc) =>
             doc.getMap('state').set('snapshot', '{"version":2,"computed":true,"sheets":[]}'),
         );
-        const res = await exportRequest(format, old);
+        const res = await exportRequest(ctx.alice.user, mountId, old.id, format);
         expect(res.status).toBe(409);
         expect(await res.text()).toBe(REFUSAL);
     });
 
     test('refuses a snapshot that is no workbook as it refuses an old one', async () => {
         const corrupt = await sheetsFile('Corrupt', (doc) => doc.getMap('state').set('snapshot', '{"f":"no format"}'));
-        const res = await exportRequest('html', corrupt);
+        const res = await exportRequest(ctx.alice.user, mountId, corrupt.id, 'html');
         expect(res.status).toBe(409);
         expect(await res.text()).toBe(REFUSAL);
     });
@@ -126,13 +118,12 @@ describe('Sheets export route — a workbook the book cannot open', () => {
 const suite = weasyPrintPython ? describe : describe.skip;
 
 suite('Sheets export route — PDF (WeasyPrint end-to-end)', () => {
-    // The first render looks for WeasyPrint, which imports it once more.
     beforeAll(async () => {
-        await htmlToPdf('<p>x</p>');
+        await warmWeasyPrint();
     });
 
     test('pdf export serves a rendered PDF as an attachment', async () => {
-        const res = await exportRequest('pdf');
+        const res = await exportRequest(ctx.alice.user, mountId, sheetsPath.id, 'pdf');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('application/pdf');
         expect(res.headers.get('content-disposition')).toBe('attachment; filename="Export Contract.pdf"');

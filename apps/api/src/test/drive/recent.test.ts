@@ -29,14 +29,14 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     freshUser,
     getTestContext,
     listenOnPort,
+    removeMember,
     stopListening,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 // Opens are recorded after the response, so a test that expects no row first waits for a later open's row.
 
@@ -47,11 +47,6 @@ let socketBase: string;
 beforeAll(async () => {
     ctx = await getTestContext();
     orgId = getPublicConfig().orgId;
-    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: orgId }),
-    });
     socketBase = `ws://localhost:${listenOnPort()}/ws/collab`;
 });
 
@@ -151,7 +146,7 @@ async function storedIds(user: TestUser): Promise<string[]> {
 }
 
 function waitForRow(user: TestUser, path: DrivePath): Promise<true> {
-    return eventually(async () => ((await storedIds(user)).includes(path.id) ? true : undefined), 'the row');
+    return eventually(async () => (await storedIds(user)).includes(path.id), 'the row');
 }
 
 // Every open before this one has been written once this open's own row is there.
@@ -339,7 +334,7 @@ describe('Recent records an open', () => {
         });
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         await openInEditor(viewer, file);
-        await eventually(async () => (errors.mock.calls.length > 0 ? true : undefined), 'the logged failure');
+        await eventually(async () => errors.mock.calls.length > 0, 'the logged failure');
         expect(errors).toHaveBeenCalledWith(expect.stringContaining('recent:'), expect.anything());
         expect(await storedIds(viewer)).not.toContain(file.id);
     });
@@ -383,7 +378,7 @@ describe('Recent records an open', () => {
         });
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         await openInEditor(viewer, file);
-        await eventually(async () => (errors.mock.calls.length > 0 ? true : undefined), 'the logged failure');
+        await eventually(async () => errors.mock.calls.length > 0, 'the logged failure');
         expect(errors).toHaveBeenCalledWith(
             expect.stringContaining(`drive:recent-open to ${viewer.id}`),
             expect.anything(),
@@ -597,12 +592,7 @@ describe('Recent lists', () => {
         await waitForRow(viewer, teamFile);
         expect(await listedIds(viewer)).toContain(teamFile.id);
 
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: parseOwnerId(team).id, userId: viewer.id }),
-        });
-        expect(res.status).toBe(200);
+        await removeMember(ctx, parseOwnerId(team).id, viewer.id);
         expect(await listedIds(viewer)).not.toContain(teamFile.id);
     });
 

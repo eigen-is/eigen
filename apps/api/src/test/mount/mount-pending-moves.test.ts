@@ -6,7 +6,8 @@ import { pendingMoves } from '../../lib/mount/schema';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, withFailingWrite } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { present, TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { present } from '../wait-test-helpers';
 
 const DIR = join(TEST_DATA_DIR, 'mount-pending-moves');
 const CONFIG = createTestMountConfig('moves', 'local');

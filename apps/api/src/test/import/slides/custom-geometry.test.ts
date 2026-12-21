@@ -13,17 +13,19 @@ import { affords, withWorkBudget } from '../../../lib/import/slides/lookup';
 import { presetGeometry } from '../../../lib/import/slides/preset-geometry';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
 import { NS } from '../../fixtures/pptx';
+import { present } from '../../wait-test-helpers';
 
 // A shape's a:custGeom → the path a canvas path element stores, normalized to the shape's box.
 
 const DEGREE = 60_000;
 
 const custGeom = (paths: string, guides = ''): XmlElement => {
-    const element = parseOoxml(
-        `<a:custGeom ${NS}><a:avLst/><a:gdLst>${guides}</a:gdLst><a:rect l="0" t="0" r="r" b="b"/><a:pathLst>${paths}</a:pathLst></a:custGeom>`,
+    return present(
+        parseOoxml(
+            `<a:custGeom ${NS}><a:avLst/><a:gdLst>${guides}</a:gdLst><a:rect l="0" t="0" r="r" b="b"/><a:pathLst>${paths}</a:pathLst></a:custGeom>`,
+        ),
+        'the custom geometry',
     );
-    if (!element) throw new Error('not XML');
-    return element;
 };
 const pt = (x: number | string, y: number | string) => `<a:pt x="${x}" y="${y}"/>`;
 const moveTo = (x: number | string, y: number | string) => `<a:moveTo>${pt(x, y)}</a:moveTo>`;

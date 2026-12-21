@@ -5,7 +5,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import * as mailer from '../../lib/mailer/mailer';
 import { mailboxRows } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
@@ -15,12 +15,13 @@ import {
     call,
     createTeam,
     createTestUser,
-    findOrFail,
+    freshAddress,
+    freshUser,
     getTestContext,
     putDraft,
 } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
-const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
 const CUSTOMER = { value: [{ address: 'customer@external.com', name: '' }], text: 'customer@external.com' };
 const fromOf = (address: string): AddressObject => ({ value: [{ address, name: '' }], text: address });
 
@@ -63,11 +64,10 @@ describe('The From of a draft and a send', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
-        await call(ctx.alice.user, 'POST', '/auth/organization/set-active', { organizationId: orgId });
-        member = await createTestUser(fresh('member'), 'testpassword123', 'Member');
-        support = fresh('support');
-        press = fresh('press');
+        orgId = getPublicConfig().orgId;
+        member = await freshUser('Member');
+        support = freshAddress('support');
+        press = freshAddress('press');
         desk = teamOwnerId(await teamMailbox(support, press));
     });
 
@@ -89,10 +89,10 @@ describe('The From of a draft and a send', () => {
 
     test('a draft keeps a From its mailbox does not hold, and its send is refused', async () => {
         captureSends();
-        const otherAlias = fresh('contact');
-        await teamMailbox(fresh('other'), otherAlias);
-        const copies = fresh('copies');
-        const copiesAlias = fresh('jobs');
+        const otherAlias = freshAddress('contact');
+        await teamMailbox(freshAddress('other'), otherAlias);
+        const copies = freshAddress('copies');
+        const copiesAlias = freshAddress('jobs');
         const copiesTeam = await createTeam(ctx, orgId, `Copies ${crypto.randomUUID().slice(0, 8)}`);
         await addMember(ctx, copiesTeam, member.id);
         const body: TeamAddress = { address: copies, mailbox: false, internalOnly: false };
@@ -123,8 +123,8 @@ describe('The From of a draft and a send', () => {
     // An account beside a team's main address, as a race or a restore can leave, gets no say over the team's aliases.
     test("a person whose address is a team's main address can't write from the team's alias", async () => {
         captureSends();
-        const shared = fresh('shared');
-        const alias = fresh('jobs');
+        const shared = freshAddress('shared');
+        const alias = freshAddress('jobs');
         const person = await createTestUser(shared, 'testpassword123', 'Person');
         const teamId = await createTeam(ctx, orgId, `Shared ${crypto.randomUUID().slice(0, 8)}`);
         const db = getAuthDrizzleDb();
@@ -142,9 +142,9 @@ describe('The From of a draft and a send', () => {
     // An account beside a team's alias, as a race or a restore can leave, gets the alias's mail.
     test("a team mailbox can't send from an alias an account holds", async () => {
         captureSends();
-        const taken = fresh('taken');
+        const taken = freshAddress('taken');
         await createTestUser(taken, 'testpassword123', 'Taken');
-        const teamId = await teamMailbox(fresh('desk'));
+        const teamId = await teamMailbox(freshAddress('desk'));
         getAuthDrizzleDb().insert(mailAddress).values({ address: taken, teamId, alias: true }).run();
 
         const res = await call(member, 'POST', `/mail/${teamOwnerId(teamId)}/message/send`, {
@@ -170,8 +170,8 @@ describe('The From of a draft and a send', () => {
 
     test('a send from an alias removed since the draft was saved is refused, and the draft stays', async () => {
         captureSends();
-        const gone = fresh('gone');
-        const teamId = await teamMailbox(fresh('helpdesk'), gone);
+        const gone = freshAddress('gone');
+        const teamId = await teamMailbox(freshAddress('helpdesk'), gone);
         const ownerId = teamOwnerId(teamId);
         const draft = await putDraft(member.sessionToken, ownerId, {
             subject: 'Late',

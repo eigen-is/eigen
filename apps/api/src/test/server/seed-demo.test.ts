@@ -1,7 +1,3 @@
-// The contract test for the demo-world seeder. The seeder holds module-level singletons, such as the Elysia app and
-// the auth DB, so it cannot run inside the test process. The test spawns it against a throwaway data root and reads
-// the files it leaves behind with bun:sqlite.
-
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -156,7 +152,8 @@ type MessageRow = {
 
 const unixSeconds = (time: Date) => Math.floor(time.getTime() / 1000);
 
-// Seeding the whole world takes ~30 s, so the file runs on CI and locally only on request.
+// The seeder holds module-level singletons, such as the app and the auth database, so it runs in a child process
+// against a throwaway data root. Seeding the whole world takes ~30 s, so the file runs on CI and on request.
 describe.skipIf(!runSlow)('seed-demo', () => {
     test('produces a coherent Tuimel Festival world', async () => {
         const root = mkdtempSync(join(tmpdir(), 'eigen-demo-seed-'));

@@ -15,10 +15,10 @@ import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { MAX_SYNC_STEP_1_BYTES } from '../../lib/collab/collab-document';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
-import { waitFor } from '../fault-storage-helpers';
+import { syncFrame } from '../collab-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -34,6 +34,7 @@ import {
     listenOnPort,
     stopListening,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // Who gets the collab socket: someone signed in who reads the document by name or may write it. A request with no
 // login and a signed-in reader through a link or "Anyone signed in" get the document's info and no socket. Needs a real
@@ -113,14 +114,7 @@ async function newDocWith(body: Parameters<typeof putACL>[1]): Promise<DrivePath
 
 // A team with bob in it, for a document shared with a team.
 async function newTeamWithBob(): Promise<NonNullable<DriveACLDelta['add']>[number]> {
-    const config = getServerConfig();
-    if (!config) throw new Error('the server has no org');
-    await authedRequest(alice.sessionToken, '/auth/organization/set-active', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: config.orgId }),
-    });
-    const teamId = await createTeam(ctx, config.orgId, `Live ${crypto.randomUUID()}`);
+    const teamId = await createTeam(ctx, getPublicConfig().orgId, `Live ${crypto.randomUUID()}`);
     await addMember(ctx, teamId, bob.id);
     return { id: teamOwnerId(teamId), read: true, write: false };
 }
@@ -162,13 +156,6 @@ async function newPublicDoc(): Promise<DrivePath> {
 // A copy on a plain ArrayBuffer, which is what WebSocket.send takes.
 function frameOf(encoder: encoding.Encoder): Uint8Array<ArrayBuffer> {
     return new Uint8Array(encoding.toUint8Array(encoder));
-}
-
-function syncFrame(write: (encoder: encoding.Encoder) => void): Uint8Array<ArrayBuffer> {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    write(encoder);
-    return frameOf(encoder);
 }
 
 // What a client that holds nothing sends, so the answer is the whole document.
@@ -253,7 +240,7 @@ type Client = ReturnType<typeof connect>;
 // own step 2.
 async function open(user: TestUser, pathId: string): Promise<Client> {
     const client = connect(user, pathId);
-    await waitFor(() => client.count(STEP_2) > 0 && client.count(STEP_1) > 0, 10_000);
+    await eventually(() => client.count(STEP_2) > 0 && client.count(STEP_1) > 0, 'both sync steps', 10_000);
     return client;
 }
 
@@ -262,7 +249,7 @@ async function open(user: TestUser, pathId: string): Promise<Client> {
 async function roundTrip(client: Client): Promise<void> {
     const before = client.count(STEP_2);
     client.ws.send(syncFrame((encoder) => syncProtocol.writeSyncStep1(encoder, client.doc)));
-    await waitFor(() => client.count(STEP_2) > before, 5_000);
+    await eventually(() => client.count(STEP_2) > before, 'the sync step 2 reply', 5_000);
 }
 
 // A refused upgrade never opens the socket, so the route's open never runs.
@@ -379,7 +366,7 @@ describe('who is live: signed in, and reading by name or allowed to write', () =
             const reader = await open(user, doc.id);
             expect(reader.text()).toBe('hello');
             write(member, ' world');
-            await waitFor(() => reader.text() === 'hello world', 5_000);
+            await eventually(() => reader.text() === 'hello world', "the member's edit", 5_000);
 
             write(reader, '!');
             await roundTrip(reader);
@@ -394,7 +381,7 @@ describe('who is live: signed in, and reading by name or allowed to write', () =
         const reader = await open(charlie, doc.id);
         const before = reader.count(STEP_2);
         for (let i = 0; i < 10; i++) reader.ws.send(emptyStep1());
-        await waitFor(() => reader.count(STEP_2) === before + 10, 5_000);
+        await eventually(() => reader.count(STEP_2) === before + 10, 'ten sync step 2 replies', 5_000);
         expect(reader.ws.readyState).toBe(WebSocket.OPEN);
     });
 
@@ -411,9 +398,17 @@ describe('who is live: signed in, and reading by name or allowed to write', () =
 
         const reader = await open(guest, named.id);
         expect(reader.text()).toBe('hello');
-        await waitFor(() => reader.awareness.some((entry) => entry.clientId === 501), 5_000);
+        await eventually(
+            () => reader.awareness.some((entry) => entry.clientId === 501),
+            "the member's presence",
+            5_000,
+        );
         reader.ws.send(awarenessFrame(502, 1, presence(guest)));
-        await waitFor(() => member.awareness.some((entry) => entry.clientId === 502), 5_000);
+        await eventually(
+            () => member.awareness.some((entry) => entry.clientId === 502),
+            "the reader's presence",
+            5_000,
+        );
         write(reader, 'by the guest');
         await roundTrip(reader);
         expect(await storedText(named.id)).toBe('hello');

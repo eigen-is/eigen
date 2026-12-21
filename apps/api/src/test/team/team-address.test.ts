@@ -5,16 +5,15 @@ import type { TeamAddress, TeamMail, TeamSettingsRead } from '@workspace/lib/typ
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { getTeamHome } from '../../lib/home';
 import { setTeamAddress } from '../../lib/team/set-team-address';
 import { getTeamAddress, getTeamAliases } from '../../lib/team/team-address';
 import { addressOwner } from '../../lib/user/address-owner';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, getTestContext } from '../setup';
-
-const fresh = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
+import { addMember, assertJson, authedRequest, createTeam, freshAddress, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 // An org admin gives a team one address on the mail domain, open to anyone unless it is internal only.
 describe("A team's mail address", () => {
@@ -24,13 +23,7 @@ describe("A team's mail address", () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
-        const active = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
-        expect(active.status).toBe(200);
+        orgId = getPublicConfig().orgId;
     });
 
     // A new address keeps the old one as an alias, so each test starts from a team of its own.
@@ -51,7 +44,7 @@ describe("A team's mail address", () => {
         getAuthDrizzleDb().select().from(mailAddress).where(eq(mailAddress.teamId, id)).all();
 
     test("an admin sets and clears a team's address", async () => {
-        const address = fresh('sales');
+        const address = freshAddress('sales');
         expect(
             await assertJson<TeamMail>(await putAddress(teamId, { address, mailbox: false, internalOnly: false })),
         ).toEqual({
@@ -82,7 +75,7 @@ describe("A team's mail address", () => {
     });
 
     test('an address is open until the admin makes it internal only', async () => {
-        const address = fresh('desk');
+        const address = freshAddress('desk');
         await assertJson<TeamMail>(await putAddress(teamId, { address, mailbox: false, internalOnly: false }));
         expect(await addressOwner(address)).toEqual({
             kind: 'team',
@@ -104,7 +97,7 @@ describe("A team's mail address", () => {
     });
 
     test('an admin gives the team a mailbox, and back to copies, at the same address', async () => {
-        const address = fresh('mailbox');
+        const address = freshAddress('mailbox');
         const set = async (mailbox: boolean) => {
             const wanted = { address, mailbox, internalOnly: false };
             expect(await assertJson<TeamMail>(await putAddress(teamId, wanted))).toEqual({ ...wanted, aliases: [] });
@@ -125,7 +118,7 @@ describe("A team's mail address", () => {
     // Through the function and not the route, so the next caller of it gets the same.
     test("turning the mailbox on or off closes the team's open Home, which then opens with or without it", async () => {
         const ownerId = teamOwnerId(teamId);
-        const address = fresh('reopen');
+        const address = freshAddress('reopen');
         await setTeamAddress(teamId, { address, mailbox: false, internalOnly: false });
         for (const mailbox of [true, false]) {
             const before = await getTeamHome(ownerId);
@@ -137,7 +130,7 @@ describe("A team's mail address", () => {
     });
 
     test('a team mailbox is refused as internal only, and the address stays as it was', async () => {
-        const saved = { address: fresh('inside'), mailbox: false, internalOnly: true };
+        const saved = { address: freshAddress('inside'), mailbox: false, internalOnly: true };
         await assertJson<TeamMail>(await putAddress(teamId, saved));
         const res = await putAddress(teamId, { ...saved, mailbox: true });
         expect(res.status).toBe(400);
@@ -146,7 +139,7 @@ describe("A team's mail address", () => {
     });
 
     test('an address is stored in one spelling, in lower case and without a dot at the end', async () => {
-        const address = fresh('mixed');
+        const address = freshAddress('mixed');
         const saved = await assertJson<TeamMail>(
             await putAddress(teamId, { address: ` ${address.toUpperCase()}. `, mailbox: false, internalOnly: false }),
         );
@@ -155,7 +148,7 @@ describe("A team's mail address", () => {
     });
 
     test('saving the same address again changes only whether it is internal only', async () => {
-        const address = fresh('again');
+        const address = freshAddress('again');
         await assertJson<TeamMail>(await putAddress(teamId, { address, mailbox: false, internalOnly: false }));
         await assertJson<TeamMail>(await putAddress(teamId, { address, mailbox: false, internalOnly: true }));
         expect(rowsOf(teamId)).toEqual([
@@ -165,7 +158,7 @@ describe("A team's mail address", () => {
 
     test('a new address keeps the old one as an alias, which no other team can take', async () => {
         const other = await createTeam(ctx, orgId, `Address Taker ${crypto.randomUUID()}`);
-        const [old, next] = [fresh('old'), fresh('new')];
+        const [old, next] = [freshAddress('old'), freshAddress('new')];
         await assertJson<TeamMail>(await putAddress(teamId, { address: old, mailbox: true, internalOnly: false }));
         expect(
             await assertJson<TeamMail>(await putAddress(teamId, { address: next, mailbox: true, internalOnly: false })),
@@ -192,7 +185,7 @@ describe("A team's mail address", () => {
 
     test("a person's address, another team's, a role address and a reserved name are refused", async () => {
         const other = await createTeam(ctx, orgId, `Address Holder ${crypto.randomUUID()}`);
-        const held = fresh('held');
+        const held = freshAddress('held');
         await assertJson<TeamMail>(await putAddress(other, { address: held, mailbox: false, internalOnly: false }));
         const refused = async (address: string, status: number, message: string) => {
             const res = await putAddress(teamId, { address, mailbox: false, internalOnly: false });
@@ -223,8 +216,8 @@ describe("A team's mail address", () => {
     });
 
     test('the default team takes an open address like any other team', async () => {
-        const defaultTeamId = getServerConfig()?.defaultTeamId ?? '';
-        const address = fresh('everyone');
+        const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team');
+        const address = freshAddress('everyone');
         await assertJson<TeamMail>(await putAddress(defaultTeamId, { address, mailbox: false, internalOnly: false }));
         expect(await addressOwner(address)).toEqual({
             kind: 'team',
@@ -240,7 +233,7 @@ describe("A team's mail address", () => {
     });
 
     test('a member who is not an org admin cannot set it', async () => {
-        const address = fresh('bob');
+        const address = freshAddress('bob');
         const res = await putAddress(
             teamId,
             { address, mailbox: false, internalOnly: false },
@@ -256,7 +249,7 @@ describe("A team's mail address", () => {
 
         test('setting it answers 403', async () => {
             process.env['MAIL_ENABLED'] = '0';
-            const address = fresh('off');
+            const address = freshAddress('off');
             const res = await putAddress(teamId, { address, mailbox: false, internalOnly: false });
             expect(res.status).toBe(403);
             expect(await res.text()).toContain('Mail is turned off on this server');
@@ -267,7 +260,7 @@ describe("A team's mail address", () => {
             process.env['MAIL_ENABLED'] = '0';
             const res = await putAddress(
                 teamId,
-                { address: fresh('off'), mailbox: false, internalOnly: false },
+                { address: freshAddress('off'), mailbox: false, internalOnly: false },
                 ctx.bob.user.sessionToken,
             );
             expect(res.status).toBe(403);
@@ -276,7 +269,7 @@ describe("A team's mail address", () => {
 
         // Else the address would block an account of that name for good.
         test('clearing it still works', async () => {
-            const address = fresh('left');
+            const address = freshAddress('left');
             await assertJson<TeamMail>(await putAddress(teamId, { address, mailbox: false, internalOnly: false }));
             process.env['MAIL_ENABLED'] = '0';
             expect(
@@ -291,7 +284,8 @@ describe("A team's mail address", () => {
     test('an unknown team answers 404, and a bare team id 400', async () => {
         const unknown = crypto.randomUUID().replaceAll('-', '');
         expect(
-            (await putAddress(unknown, { address: fresh('nobody'), mailbox: false, internalOnly: false })).status,
+            (await putAddress(unknown, { address: freshAddress('nobody'), mailbox: false, internalOnly: false }))
+                .status,
         ).toBe(404);
         const bare = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamId}/address`, {
             method: 'PUT',
@@ -310,12 +304,7 @@ describe("A team's aliases", () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getServerConfig()?.orgId ?? '';
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        orgId = getPublicConfig().orgId;
     });
 
     function put(
@@ -332,7 +321,7 @@ describe("A team's aliases", () => {
 
     async function makeTeam(mailbox = false): Promise<{ id: string; main: string }> {
         const id = await createTeam(ctx, orgId, `Extras ${crypto.randomUUID().slice(0, 8)}`);
-        const main = fresh('desk');
+        const main = freshAddress('desk');
         await assertJson<TeamMail>(await put(id, { address: main, mailbox, internalOnly: false }));
         return { id, main };
     }
@@ -344,7 +333,7 @@ describe("A team's aliases", () => {
 
     // As a full list would be after that many adds.
     function fill(teamId: string, count: number): string[] {
-        const extras = Array.from({ length: count }, (_, i) => fresh(`cap${i}`));
+        const extras = Array.from({ length: count }, (_, i) => freshAddress(`cap${i}`));
         getAuthDrizzleDb()
             .insert(mailAddress)
             .values(extras.map((address) => ({ address, teamId, alias: true })))
@@ -354,7 +343,7 @@ describe("A team's aliases", () => {
 
     test('are added and removed one at a time, and the answer and the settings list them sorted', async () => {
         const { id, main } = await makeTeam();
-        const [press, contact] = [fresh('press'), fresh('contact')];
+        const [press, contact] = [freshAddress('press'), freshAddress('contact')];
         await assertJson<TeamMail>(await put(id, { add: press }));
         expect(await assertJson<TeamMail>(await put(id, { add: ` ${contact.toUpperCase()}. ` }))).toEqual({
             address: main,
@@ -383,9 +372,9 @@ describe("A team's aliases", () => {
     test("a remove of the main address, another team's or one nobody has changes nothing", async () => {
         const { id, main } = await makeTeam();
         const other = await makeTeam();
-        const theirs = fresh('theirs');
+        const theirs = freshAddress('theirs');
         await assertJson<TeamMail>(await put(other.id, { add: theirs }));
-        for (const address of [main, theirs, fresh('never')]) {
+        for (const address of [main, theirs, freshAddress('never')]) {
             expect(await assertJson<TeamMail>(await put(id, { remove: address }))).toMatchObject({ address: main });
         }
         expect(getTeamAliases(other.id)).toEqual([theirs]);
@@ -416,7 +405,7 @@ describe("A team's aliases", () => {
     test("a person's address and another team's main one or alias are refused as in use", async () => {
         const { id } = await makeTeam();
         const other = await makeTeam();
-        const theirs = fresh('theirs');
+        const theirs = freshAddress('theirs');
         await assertJson<TeamMail>(await put(other.id, { add: theirs }));
         for (const taken of [other.main, theirs, ctx.bob.user.email]) {
             await refused(await put(id, { add: taken }), 409, 'This address is already in use');
@@ -426,26 +415,26 @@ describe("A team's aliases", () => {
 
     test('a team without a main address gets no alias', async () => {
         const id = await createTeam(ctx, orgId, `No Address ${crypto.randomUUID()}`);
-        await refused(await put(id, { add: fresh('lost') }), 400, 'Give the team an address first');
+        await refused(await put(id, { add: freshAddress('lost') }), 400, 'Give the team an address first');
         expect(getTeamAliases(id)).toEqual([]);
     });
 
     test(`number ${TEAM_ALIASES_MAX} is taken and one more is refused, though a rename keeps the old address past it`, async () => {
         const { id, main } = await makeTeam();
-        const last = fresh('last');
+        const last = freshAddress('last');
         const extras = [...fill(id, TEAM_ALIASES_MAX - 1), last];
         expect((await assertJson<TeamMail>(await put(id, { add: last }))).aliases).toEqual([...extras].sort());
         const over = `A team can have up to ${TEAM_ALIASES_MAX} email aliases`;
-        await refused(await put(id, { add: fresh('over') }), 400, over);
+        await refused(await put(id, { add: freshAddress('over') }), 400, over);
         expect(getTeamAliases(id)).toEqual([...extras].sort());
-        const renamed = { address: fresh('renamed'), mailbox: false, internalOnly: false };
+        const renamed = { address: freshAddress('renamed'), mailbox: false, internalOnly: false };
         expect((await assertJson<TeamMail>(await put(id, renamed))).aliases).toEqual([...extras, main].sort());
-        await refused(await put(id, { add: fresh('over') }), 400, over);
+        await refused(await put(id, { add: freshAddress('over') }), 400, over);
     });
 
     test('switching between a mailbox and copies, or internal only, keeps them', async () => {
         const { id, main } = await makeTeam();
-        const extra = fresh('stays');
+        const extra = freshAddress('stays');
         await assertJson<TeamMail>(await put(id, { add: extra }));
         for (const wanted of [
             { address: main, mailbox: true, internalOnly: false },
@@ -457,7 +446,7 @@ describe("A team's aliases", () => {
 
     test('an alias made the main one swaps with it', async () => {
         const { id, main } = await makeTeam(true);
-        const extra = fresh('next');
+        const extra = freshAddress('next');
         await assertJson<TeamMail>(await put(id, { add: extra }));
         const wanted = { address: extra, mailbox: true, internalOnly: false };
         expect(await assertJson<TeamMail>(await put(id, wanted))).toEqual({ ...wanted, aliases: [main] });
@@ -472,7 +461,7 @@ describe("A team's aliases", () => {
     test("a rename to another team's alias is refused, and the team keeps its own address", async () => {
         const { id, main } = await makeTeam(true);
         const other = await makeTeam();
-        const theirs = fresh('theirs');
+        const theirs = freshAddress('theirs');
         await assertJson<TeamMail>(await put(other.id, { add: theirs }));
         await refused(
             await put(id, { address: theirs, mailbox: true, internalOnly: false }),
@@ -486,7 +475,7 @@ describe("A team's aliases", () => {
 
     test("turning the team's mail off frees them all", async () => {
         const { id } = await makeTeam(true);
-        const extras = [fresh('one'), fresh('two')];
+        const extras = [freshAddress('one'), freshAddress('two')];
         for (const extra of extras) await assertJson<TeamMail>(await put(id, { add: extra }));
         expect(
             await assertJson<TeamMail>(await put(id, { address: null, mailbox: false, internalOnly: false })),
@@ -497,9 +486,9 @@ describe("A team's aliases", () => {
     test('a member who is not an org admin can add or remove none', async () => {
         const { id } = await makeTeam();
         await addMember(ctx, id, ctx.bob.user.id);
-        const extra = fresh('kept');
+        const extra = freshAddress('kept');
         await assertJson<TeamMail>(await put(id, { add: extra }));
-        for (const body of [{ add: fresh('bob') }, { remove: extra }]) {
+        for (const body of [{ add: freshAddress('bob') }, { remove: extra }]) {
             await refused(await put(id, body, ctx.bob.user.sessionToken), 403, 'Admin or owner role required');
         }
         expect(getTeamAliases(id)).toEqual([extra]);
@@ -510,10 +499,10 @@ describe("A team's aliases", () => {
 
         test('an add is refused, and a remove still frees the address', async () => {
             const { id } = await makeTeam();
-            const extra = fresh('left');
+            const extra = freshAddress('left');
             await assertJson<TeamMail>(await put(id, { add: extra }));
             process.env['MAIL_ENABLED'] = '0';
-            await refused(await put(id, { add: fresh('off') }), 403, 'Mail is turned off on this server');
+            await refused(await put(id, { add: freshAddress('off') }), 403, 'Mail is turned off on this server');
             expect((await assertJson<TeamMail>(await put(id, { remove: extra }))).aliases).toEqual([]);
         });
     });

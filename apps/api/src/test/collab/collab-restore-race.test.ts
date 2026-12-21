@@ -1,5 +1,3 @@
-// restoreContainer rewrites a chat's data.db in place under the container lock, while posts keep opening the
-// room. Posts racing a restore must leave one data.db and a coherent message set.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -21,6 +19,7 @@ import {
 
 type DriveT = Awaited<ReturnType<typeof getHome>>['drive'];
 
+// restoreContainer rewrites a chat's data.db in place under the container lock, while posts keep opening the room.
 describe('chat restore racing message posts', () => {
     let ctx: TestContext;
     let drive: DriveT;

@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
 import { UPLOAD_PUT_TIMEOUT_MS } from '../../lib/storage';
@@ -10,18 +9,17 @@ import {
     createFaultMount,
     createGetLocalDatabase,
     createS3MountConfig,
+    docSchema,
     openFaultMount,
     pendingUploadCount,
     provisionDoc,
-    waitFor,
 } from '../fault-storage-helpers';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-two-queues-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'upload-queue-two-queues');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-two-queues-doc',
     currentVersion: 1,
@@ -70,7 +68,7 @@ describe('two upload queues over one mount', () => {
         const secondPut = await first.fault.waitForParked((write) => write.key === key && write !== firstPut);
 
         await firstPut.land();
-        await waitFor(() => pendingUploadCount(first.mount) === 0);
+        await eventually(() => pendingUploadCount(first.mount) === 0, 'the first queue to empty');
         await secondPut.land();
         // A drain returns the queue's running loop, which ends after the PUT's bookkeeping.
         await second.uploadQueue?.drain();

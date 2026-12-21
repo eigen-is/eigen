@@ -40,7 +40,7 @@ import { restoreHome, restoreSafetyCopy } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import * as verifyModule from '../../lib/backup/verify';
 import { getAvatarsDir, getDataRoot, PATHS } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { avatarNameOf } from '../../lib/contacts/card-store';
 import { ApiError } from '../../lib/core';
 import type { Home } from '../../lib/home';
@@ -66,14 +66,13 @@ import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { createHomeFaultMount, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { refusal, rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     addTeamMount,
     assertJson,
     authedRequest,
-    countLoopTurns,
     createTeam,
     createTestUser,
     driveGetList,
@@ -84,13 +83,13 @@ import {
     firstMountId,
     getTestContext,
     listenOnPort,
-    openMountMetadata,
-    present,
+    openMetadataFile,
     stopListening,
-    TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 import { ageMountToV9, ageMountToV11, ageNotificationsToV2 } from '../update-pass-test-helpers';
+import { countLoopTurns, present } from '../wait-test-helpers';
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
 
 const PASSWORD = 'testpassword123';
@@ -153,8 +152,10 @@ function rootNames(token: string, ownerId: string, mountId: string, rootId: stri
 // Re-state one manifest entry for the bytes now on disk, so a deliberate change is judged by the
 // step under test instead of by verify's hashes.
 async function restateEntry(manifest: BackupManifest, folder: string, relPath: string): Promise<void> {
-    const entry = manifest.entries.find((e) => e.path === relPath);
-    if (!entry) throw new Error(`${relPath} is not in the manifest`);
+    const entry = present(
+        manifest.entries.find((e) => e.path === relPath),
+        `${relPath} in the manifest`,
+    );
     const hasher = new Bun.CryptoHasher('sha256');
     hasher.update(new Uint8Array(await Bun.file(join(folder, relPath)).arrayBuffer()));
     entry.bytes = Bun.file(join(folder, relPath)).size;
@@ -176,8 +177,10 @@ async function stampSchemaVersion(manifest: BackupManifest, folder: string, relP
 // One open tab's event stream. `announced` reads on to the next data epochs it announces: the one it opens with, then
 // one per keepalive, which the fake timers of the tests below bring forward.
 async function openEventStream(userId: string) {
-    const session = getAuthDrizzleDb().select().from(sessionScheme).where(eq(sessionScheme.userId, userId)).get();
-    if (!session) throw new Error(`${userId} has no session`);
+    const session = present(
+        getAuthDrizzleDb().select().from(sessionScheme).where(eq(sessionScheme.userId, userId)).get(),
+        `a session of ${userId}`,
+    );
     const reader = createSSEStream(await getHome(userId), session.id).getReader();
     return {
         announced: async (): Promise<Record<string, string>> => {
@@ -227,7 +230,7 @@ async function expectNotTaken(userId: string, before: Awaited<ReturnType<typeof 
 
 // Where a flat-key mount stores one row's object: `paths.file` (Mount.getStorageKey).
 function storageKeyIn(ownerId: string, mountId: string, pathId: string): string {
-    const db = openMountMetadata(join(TEST_DATA_DIR, 'home', ownerId, 'mounts', mountId, 'metadata.db'));
+    const db = openMetadataFile(join(TEST_DATA_DIR, 'home', ownerId, 'mounts', mountId, 'metadata.db'));
     try {
         const row = db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId);
         return present(row, `the paths row of ${pathId}`).file;
@@ -884,10 +887,10 @@ describe('Backup restoreHome', () => {
             rename(from, to);
         });
         try {
-            const failed = await rejectionOf(restoreHome(artifact, target.id, jobId));
+            const failed = await refusal(restoreHome(artifact, target.id, jobId));
             // A failure that is not an ApiError is the server's own.
-            expect(failed instanceof ApiError && failed.status).toBe(500);
-            expect(failed instanceof Error && failed.message).toContain('failed by the test');
+            expect(failed.status).toBe(500);
+            expect(failed.message).toContain('failed by the test');
         } finally {
             epochSpy.mockRestore();
             renameSpy.mockRestore();
@@ -918,13 +921,11 @@ describe('Backup restoreHome', () => {
             rename(from, to);
         });
         try {
-            const failed = await rejectionOf(
-                restoreHome(artifact, target.id, `restore-left-aside-${crypto.randomUUID()}`),
-            );
+            const failed = await refusal(restoreHome(artifact, target.id, `restore-left-aside-${crypto.randomUUID()}`));
             // The admin sees only the job's error, so it says why the home answers 503 and what puts it back. The
             // first failure's status stays, so a refusal is not reported as the server's fault.
-            expect(failed instanceof ApiError && failed.status).toBe(409);
-            expect(failed instanceof Error && failed.message).toBe(
+            expect(failed.status).toBe(409);
+            expect(failed.message).toBe(
                 'failed by the test, and the home could not be put back. The account is shut until Eigen restarts, which puts it back: run ./eigen stop, then ./eigen restart',
             );
         } finally {
@@ -1004,8 +1005,10 @@ describe('Backup restore refuses an archive this server cannot open', () => {
             200,
         );
         const artifact = await backup(user.id, new Date(Date.now() + 30_000), async (manifest, folder) => {
-            const entry = manifest.entries.find((e) => e.path.includes('Newer Doc') && e.path.endsWith('/data.db'));
-            if (!entry) throw new Error('the archive carries no data.db for Newer Doc');
+            const entry = present(
+                manifest.entries.find((e) => e.path.includes('Newer Doc') && e.path.endsWith('/data.db')),
+                'the data.db of Newer Doc in the archive',
+            );
             await stampSchemaVersion(manifest, folder, entry.path, 999);
         });
         const before = await untakenState(user.id);
@@ -1344,12 +1347,7 @@ describe('Backup restore of a team home', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Restore Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Restore Files');
@@ -1404,7 +1402,7 @@ describe('Backup restore of a team home', () => {
 
     // The folder inside says this team and the manifest says another: one team's archive renamed for this one.
     test("another team's archive under this team's name is refused before the home is taken", async () => {
-        const orgId = present(getServerConfig(), 'the server config').orgId;
+        const orgId = getPublicConfig().orgId;
         const otherId = teamOwnerId(await createTeam(ctx, orgId, `Restore Other Team ${crypto.randomUUID()}`));
         const staging = mkdtempSync(join(TEST_DATA_DIR, 'restore-other-team-'));
         await snapshotHome(await getHome(otherId), staging);
@@ -1874,7 +1872,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
 
     // Trashed long ago, past any retention, so the purge at the restored home's first load would delete it.
     function trashLongAgo(homeDir: string): void {
-        const db = openMountMetadata(join(homeDir, 'mounts', mountId, 'metadata.db'));
+        const db = openMetadataFile(join(homeDir, 'mounts', mountId, 'metadata.db'));
         try {
             db.run('UPDATE paths SET trashedAt = 1000 WHERE id = ?', [trashedId]);
         } finally {
@@ -1883,7 +1881,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
     }
 
     function trashedAtIn(homeDir: string): number | null {
-        const db = openMountMetadata(join(homeDir, 'mounts', mountId, 'metadata.db'));
+        const db = openMetadataFile(join(homeDir, 'mounts', mountId, 'metadata.db'));
         try {
             const row = db
                 .query<{ trashedAt: number | null }, [string]>('SELECT trashedAt FROM paths WHERE id = ?')
@@ -2006,8 +2004,8 @@ describe('Backup restore of one home judges, then takes the home', () => {
         const jobId = `restore-room-${crypto.randomUUID()}`;
         const homeDir = join(getDataRoot(), 'home', user.id);
         try {
-            const refused = await rejectionOf(restoreHome(artifact, user.id, jobId));
-            expect(refused instanceof ApiError && refused.status).toBe(507);
+            const refused = await refusal(restoreHome(artifact, user.id, jobId));
+            expect(refused.status).toBe(507);
             expect(refused.message).toContain('has no room by the test');
         } finally {
             roomSpy.mockRestore();
@@ -2029,7 +2027,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
         await extractArtifact(join(getBackupsDir(), artifact), unpackDir);
         const { folder, manifest } = archiveModule.readUnpackedHome(unpackDir, user.id, artifact);
         const mountDir = join(folder, 'home', 'mounts', mountId);
-        const db = openMountMetadata(join(mountDir, 'metadata.db'));
+        const db = openMetadataFile(join(mountDir, 'metadata.db'));
         const count = 1200;
         try {
             db.run(`CREATE TEMP TABLE copied AS SELECT * FROM paths WHERE name = 'kept.txt'`);
@@ -2055,8 +2053,10 @@ describe('Backup restore of one home judges, then takes the home', () => {
             rename(from, to);
         });
         try {
-            const summary = manifest.mounts.find((mount) => mount.id === mountId);
-            if (!summary) throw new Error(`${mountId} is not in the manifest`);
+            const summary = present(
+                manifest.mounts.find((mount) => mount.id === mountId),
+                `${mountId} in the manifest`,
+            );
             await materializeModule.materializeMount(join(folder, 'home'), summary, 'batches');
         } finally {
             spy.mockRestore();
@@ -2076,7 +2076,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
         const artifact = await backup(user.id, new Date(Date.now() + 100_000));
         await restoreHome(artifact, user.id, `restore-copy-newer-${crypto.randomUUID()}`);
         const [copy] = safetyCopies(user.id, PRE_RESTORE_SUFFIX);
-        const db = openMountMetadata(join(TEST_DATA_DIR, 'home', copy, 'mounts', mountId, 'metadata.db'));
+        const db = openMetadataFile(join(TEST_DATA_DIR, 'home', copy, 'mounts', mountId, 'metadata.db'));
         try {
             db.run('UPDATE __schema_version SET version = 999 WHERE id = 1');
         } finally {

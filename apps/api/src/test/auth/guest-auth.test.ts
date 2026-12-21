@@ -13,22 +13,15 @@ import { updateServerSettings } from '../../lib/config/server-settings';
 import { getSharedDatabase } from '../../lib/drive/shared';
 import { sharedPaths } from '../../lib/drive/shared-schema';
 import { evictHome, getHome } from '../../lib/home/get-home';
-import * as mailer from '../../lib/mailer/mailer';
 import { addRegistryEntry, getEntriesForTarget, reconcileShares } from '../../lib/share';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
+import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    createTestGuest,
-    extractSessionToken,
-    getTestContext,
-    hasSession,
-    present,
-} from '../setup';
+import { assertJson, authedRequest, createTestGuest, extractSessionToken, getTestContext, hasSession } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
+import { present } from '../wait-test-helpers';
 
 describe('Guest Auth', () => {
     let ctx: TestContext;
@@ -327,23 +320,20 @@ describe('Guest Auth', () => {
         });
 
         async function requestOtpAndCapture(email: string, sentTo = email): Promise<string> {
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-            spy.mockClear();
-            const res = await ctx.app.handle(
-                new Request('http://localhost/guest-auth/request-otp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email }),
-                }),
-            );
-            expect(res.status).toBe(200);
-            const otpCall = spy.mock.calls.find((c) => c[0].to.some((t) => t.address === sentTo));
-            if (!otpCall) throw new Error('OTP email not sent');
-            const text = otpCall[0].text;
-            const match = text.match(/\b(\d{6})\b/);
-            if (!match) throw new Error(`OTP not found in email body: ${text}`);
-            spy.mockRestore();
-            return match[1];
+            return mailing(async ({ to }) => {
+                const res = await ctx.app.handle(
+                    new Request('http://localhost/guest-auth/request-otp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email }),
+                    }),
+                );
+                expect(res.status).toBe(200);
+                const text = present(to(sentTo)[0], 'the code mail').text;
+                const match = text.match(/\b(\d{6})\b/);
+                if (!match) throw new Error(`OTP not found in email body: ${text}`);
+                return match[1];
+            });
         }
 
         async function verifyOtp(email: string, otp: string): Promise<Response> {

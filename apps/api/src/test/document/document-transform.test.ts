@@ -99,12 +99,11 @@ import {
     driveGetList,
     drivePost,
     driveUpload,
-    eventually,
     getTestContext,
     NO_MEDIA,
-    present,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 // End-to-end validation of the off-thread eigensheets preview and exports: Worker
 // output must equal the same pipeline executed on the main thread, corruption and
@@ -180,8 +179,10 @@ async function corruptNewestUpdate(mount: Mount, drivePath: DrivePath): Promise<
     const setNewestUpdate = async (updateData: Buffer): Promise<Buffer> => {
         const dataDb = present(await mount.getChildByName(drivePath.id, 'data.db'), 'data.db');
         return mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async (managedDb) => {
-            const last = managedDb.db.select().from(collabSchema.docUpdates).all().at(-1);
-            if (!last) throw new Error(`${drivePath.name}: no update to corrupt`);
+            const last = present(
+                managedDb.db.select().from(collabSchema.docUpdates).all().at(-1),
+                `an update of ${drivePath.name} to corrupt`,
+            );
             managedDb.db
                 .update(collabSchema.docUpdates)
                 .set({ updateData })
@@ -226,8 +227,7 @@ describe('document transform (eigensheets preview)', () => {
         await home.drive.touchUpdatedAt(mountId, pathId, new Date(before + 1000));
     }
 
-    // A background job reads the document's source off the response path, so it gets a longer budget than eventually's
-    // default. No wait here covers a transform's child, which takes as long as the machine is busy.
+    // A background read of the document's source, off the response path: longer than eventually's default.
     const TRANSFORM_SETTLE_MS = 4_000;
 
     function backgroundPreviewRun(runSpy: ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>) {
@@ -1119,8 +1119,7 @@ describe('document transform (eigendoc)', () => {
             files.map(([name]) => name),
         );
         try {
-            const mediaFolder = await doc.mount.getChildByName(doc.path.id, 'media');
-            if (!mediaFolder) throw new Error('no media folder');
+            const mediaFolder = present(await doc.mount.getChildByName(doc.path.id, 'media'), 'the media folder');
             const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>');
             for (const [name, mime, size] of files) {
                 const bytes = mime === 'image/svg+xml' ? svg : TEST_PNG_BYTES;

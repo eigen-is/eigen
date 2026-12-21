@@ -7,6 +7,7 @@ import { getHome } from '../../lib/home';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let mountId: string;
@@ -31,8 +32,7 @@ test('the search text of a chat keeps every message of a second that spans a pag
     );
     const home = await getHome(ctx.alice.user.id);
     const { mount, path } = await home.drive.resolveFile(mountId, chat.id);
-    const dataDb = await mount.getChildByName(path.id, 'data.db');
-    if (!dataDb) throw new Error('chat has no data.db');
+    const dataDb = present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db");
     const createdAt = new Date('2026-10-05T12:00:00Z');
     const rows = Array.from({ length: 600 }, (_, i) => ({
         id: crypto.randomUUID(),

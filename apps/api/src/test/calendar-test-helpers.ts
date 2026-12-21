@@ -13,10 +13,10 @@ import type { ParsedEvent } from '../lib/ical/ical-parse';
 import type { TestHome } from './home-test-helpers';
 import { openTestHome } from './home-test-helpers';
 import { testRef } from './reference-test-helpers';
-import { ensureServer, present } from './setup';
-
-// One scratch root per test file.
-export const CALENDAR_TEST_ROOT = join(import.meta.dir, `../../../../data-test/test-calendar-${crypto.randomUUID()}`);
+import type { TestUser } from './setup';
+import { ensureServer } from './setup';
+import { TEST_DATA_DIR } from './test-env';
+import { present } from './wait-test-helpers';
 
 // `reopen()` on what it returns simulates a restart.
 export async function makeCalendar(): Promise<TestHome<Calendar>> {
@@ -28,7 +28,7 @@ export async function makeCalendar(): Promise<TestHome<Calendar>> {
         .insert(userSchema)
         .values({ ...owner, emailVerified: true, createdAt: now, updatedAt: now })
         .run();
-    return openTestHome((home) => new Calendar(home), join(CALENDAR_TEST_ROOT, `home-${id}`), owner);
+    return openTestHome((home) => new Calendar(home), join(TEST_DATA_DIR, 'calendar', `home-${id}`), owner);
 }
 
 // The stored bytes of a resource, which are the truth every calendar assertion reads.
@@ -57,6 +57,10 @@ export const vevent = (uid: string, summary: string, extra: string[] = []): stri
     'END:VEVENT',
 ];
 
+// The route a calendar's events are listed, created and changed under.
+export const eventsUrl = (user: TestUser, calendarId: string): string =>
+    `/calendar/${user.id}/calendars/${calendarId}/events`;
+
 // A DAV PUT carrying no precondition — the shortest way to store a resource.
 export const putResource = (calendar: Calendar, calendarId: string, uri: string, body: string) =>
     calendar.putResource(calendarId, uri, body, { ifMatch: null, ifNoneMatch: null });
@@ -74,6 +78,10 @@ export const resourceRowOf = (calendar: Calendar, calendarId: string, uri: strin
             .get(),
         `the row of ${calendarId}/${uri}`,
     );
+
+// The calendar's ctag, the counter a client's sync compares, read from its row.
+export const ctagOf = (calendar: Calendar, calendarId: string): number =>
+    present(calendar.calendarRow(calendarId), `the calendar ${calendarId}`).ctag;
 
 // The bytes the rows really hold, which the running counter must agree with.
 export const storedBytes = (calendar: Calendar): number =>

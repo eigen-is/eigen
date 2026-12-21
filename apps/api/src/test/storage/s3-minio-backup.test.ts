@@ -19,10 +19,10 @@ import {
     driveUpload,
     extractSessionToken,
     getTestContext,
-    openMountMetadata,
-    TEST_DATA_DIR,
+    openMetadataFile,
     TEST_PNG_BYTES,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // The backup round trip against a real bucket, the one thing FaultStorage cannot answer: that the
 // archive carries an s3 mount's objects by path, that a fresh extract verifies, and that a restore
@@ -60,7 +60,7 @@ const PASSWORD = 'testpassword123';
 const TEXT_BYTES = new TextEncoder().encode('a plain file that has to come back out of the bucket');
 
 function keyOf(metadataPath: string, pathId: string): string {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         return db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId)!.file;
     } finally {
@@ -69,7 +69,7 @@ function keyOf(metadataPath: string, pathId: string): string {
 }
 
 function pendingKeys(metadataPath: string): string[] {
-    const db = openMountMetadata(metadataPath);
+    const db = openMetadataFile(metadataPath);
     try {
         return db
             .query<{ storageKey: string }, []>('SELECT storageKey FROM pending_uploads')

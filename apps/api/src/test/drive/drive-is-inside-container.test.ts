@@ -6,8 +6,9 @@ import { DRIVE_TYPE_FOLDER, isContainerType } from '@workspace/lib/types';
 import { Mount } from '../../lib/mount/mount';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-iic-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'iic');
 const OWNER_ID = 'test-owner-iic';
 
 beforeAll(() => {

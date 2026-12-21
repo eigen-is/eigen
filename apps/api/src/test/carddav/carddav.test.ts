@@ -6,7 +6,8 @@ import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home';
 import { davRequest } from '../dav-test-helpers';
 import type { TestContext } from '../setup';
-import { app, getTestContext, present } from '../setup';
+import { app, getTestContext } from '../setup';
+import { present } from '../wait-test-helpers';
 
 describe('CardDAV', () => {
     let ctx: TestContext;

@@ -1,5 +1,3 @@
-// The parsed-card -> Contact projection the Drive vCard preview serves a file through.
-// The parser itself is covered in vcard.test.ts; this pins what the projection does with its output.
 import { describe, expect, test } from 'bun:test';
 import { parseVCard } from '../../lib/vcard';
 import { parsedCardToContact } from '../../lib/vcard/to-contact';

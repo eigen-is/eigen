@@ -4,7 +4,8 @@ import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 // Seed a dedicated custom mailbox (unique name, isolated from every other test file) with a
 // known set of messages: 201 total (> the default page size of 200), three of which share a

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { SHARE_MESSAGE_MAX_LENGTH } from '@workspace/lib/constants/mail';
-import type { DrivePath, MountInfo, OrgTeam } from '@workspace/lib/types';
+import type { DrivePath, MountInfo } from '@workspace/lib/types';
 import {
     DRIVE_TYPE_DOC,
     DRIVE_TYPE_SHEETS,
@@ -12,11 +12,12 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult } from '@workspace/lib/types/drive';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import { comments } from '../../lib/chat/comment-schema';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { arePublicLinksEnabled, updateServerSettings } from '../../lib/config/server-settings';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { getUserById } from '../../lib/user';
+import { mailing } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -25,6 +26,7 @@ import {
     assertJson,
     authedRequest,
     bulkFailures,
+    createTeam,
     createTestGuest,
     driveCopy,
     driveDeleteForever,
@@ -37,13 +39,11 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
-    present,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 import { webdavRequest } from '../webdav/setup';
 
 const BOB_EMAIL = 'bob@test.eigen.is';
@@ -277,7 +277,7 @@ describe('Drive', () => {
 
             expect(data.name).toBe('test-image.png');
             // An upload gets its thumbnail in the background.
-            const thumbnail = await eventually(
+            const { thumbnail } = await eventually(
                 async () => {
                     const path = await driveGet(
                         ctx.alice.user.sessionToken,
@@ -285,7 +285,7 @@ describe('Drive', () => {
                         aliceMountId,
                         `path/${data.id}`,
                     );
-                    return path.thumbnail ?? undefined;
+                    return path.thumbnail === null ? undefined : path;
                 },
                 'the thumbnail of the uploaded image',
                 4_000,
@@ -2816,7 +2816,7 @@ describe('Drive', () => {
             await rename(file.id, 'photo.png');
             expect((await read(file.id)).mimeType).toBe('image/png');
             expect(await imageIds()).toContain(file.id);
-            await eventually(async () => (await read(file.id)).thumbnail ?? undefined, 'the thumbnail');
+            await eventually(async () => (await read(file.id)).thumbnail !== null, 'the thumbnail');
         });
 
         test('a WebDAV MOVE that renames takes the type too', async () => {
@@ -2864,29 +2864,16 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: SharedDrive.createSlides/createSheets on team drive', () => {
+    describe('SharedDrive.createSlides/createSheets on team drive', () => {
         let teamId: string;
         let teamOwner: string;
         let teamMountId: string;
         let teamRootId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
+            const orgId = getPublicConfig().orgId;
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
-
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Slides Sheets Team', organizationId: orgId }),
-            });
-            const team = (await teamRes.json()) as OrgTeam;
-            teamId = team.id;
+            teamId = await createTeam(ctx, orgId, 'Slides Sheets Team');
             teamOwner = teamOwnerId(teamId);
 
             await addMember(ctx, teamId, ctx.alice.user.id);
@@ -2938,7 +2925,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: Self-downgrade ACL preserves sharing', () => {
+    describe('Self-downgrade ACL preserves sharing', () => {
         // A fresh board at one step of the story: unshared, shared with Bob to write, or stepped down to read by Bob.
         async function stickiesAt(step: 'unshared' | 'shared' | 'downgraded'): Promise<string> {
             const data = await drivePost(
@@ -3044,7 +3031,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: Recursive folder ACL deletion cleans shared.db', () => {
+    describe('Recursive folder ACL deletion cleans shared.db', () => {
         // A fresh parent with a folder in it.
         async function parentAndChild() {
             const parentId = await ownFolder();
@@ -3320,24 +3307,12 @@ describe('Drive', () => {
         let teamMountId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
+            const orgId = getPublicConfig().orgId;
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
+            const teamId = await createTeam(ctx, orgId, 'Mount Mime Team');
+            teamOwner = teamOwnerId(teamId);
 
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Mount Mime Team', organizationId: orgId }),
-            });
-            const team = (await teamRes.json()) as OrgTeam;
-            teamOwner = teamOwnerId(team.id);
-
-            await addMember(ctx, team.id, ctx.alice.user.id);
+            await addMember(ctx, teamId, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -3372,8 +3347,7 @@ describe('Drive', () => {
         });
 
         test('non-member gets 403 on team mount list', async () => {
-            // Regression for the previously-unguarded SharedDrive.listMounts(): a non-member must
-            // not be able to enumerate a team's mounts (ids, names, storage types, byte counts).
+            // A non-member must not enumerate a team's mounts: their ids, names, storage types and sizes.
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${teamOwner}/mounts`);
             expect(res.status).toBe(403);
         });
@@ -3389,107 +3363,102 @@ describe('Drive', () => {
 
     describe('emailCollaborators', () => {
         test('sends HTML mail with body and link, and names who it did not reach', async () => {
-            const mailer = await import('../../lib/mailer/mailer');
-            // The mail server takes the mail to Bob and refuses the copy to Alice herself.
-            const spy = spyOn(mailer, 'sendMail').mockImplementation(async ({ to }) =>
-                to.every(({ address }) => address !== ctx.alice.user.email),
-            );
-            spy.mockClear(); // spyOn returns a shared mock; reset call history per test
+            await mailing(async ({ spy, to: mailsTo }) => {
+                // The mail server takes the mail to Bob and refuses the copy to Alice herself.
+                spy.mockImplementation(async ({ to }) => to.every(({ address }) => address !== ctx.alice.user.email));
 
-            const doc = await drivePost(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${runFolderId}/create/doc`,
-                { fileName: 'collab-mail-test' },
-            );
+                const doc = await drivePost(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    aliceMountId,
+                    `folder/${runFolderId}/create/doc`,
+                    { fileName: 'collab-mail-test' },
+                );
 
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
-                add: [{ id: ctx.bob.user.email, read: true, write: false }],
-                visibility: 'private',
+                await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
+                    add: [{ id: ctx.bob.user.email, read: true, write: false }],
+                    visibility: 'private',
+                });
+
+                const res = await authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            subject: 'Custom subject',
+                            // As long as the form lets a message be, in paragraphs of ten characters.
+                            message: `<p>Take a look</p>${'<p>0123456789</p>'.repeat(SHARE_MESSAGE_MAX_LENGTH / 10 - 2)}`,
+                            sendCopyToSelf: true,
+                        }),
+                    },
+                );
+                expect(await assertJson(res)).toEqual({ failedRecipients: [ctx.alice.user.email] });
+
+                const calls = mailsTo(ctx.bob.user.email);
+                expect(calls.length).toBe(1);
+                const mail = calls[0];
+                expect(mail.subject).toBe('Custom subject');
+                expect(mail.html).toContain('Take a look');
+                expect(mail.html).toContain('Open collab-mail-test');
+                expect(mail.text).toContain('Take a look');
+                // Plain-text fallback carries the path-derived URL.
+                expect(mail.text).toMatch(/\/doc\//);
             });
-
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        subject: 'Custom subject',
-                        // As long as the form lets a message be, in paragraphs of ten characters.
-                        message: `<p>Take a look</p>${'<p>0123456789</p>'.repeat(SHARE_MESSAGE_MAX_LENGTH / 10 - 2)}`,
-                        sendCopyToSelf: true,
-                    }),
-                },
-            );
-            expect(await assertJson(res)).toEqual({ failedRecipients: [ctx.alice.user.email] });
-
-            const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
-            expect(calls.length).toBe(1);
-            const mail = calls[0][0];
-            expect(mail.subject).toBe('Custom subject');
-            expect(mail.html).toContain('Take a look');
-            expect(mail.html).toContain('Open collab-mail-test');
-            expect(mail.text).toContain('Take a look');
-            // Plain-text fallback carries the path-derived URL.
-            expect(mail.text).toMatch(/\/doc\//);
-            spy.mockRestore();
         });
 
         test('fails when the mail reached nobody, so the form keeps the message', async () => {
-            const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(false);
-            const doc = await drivePost(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${runFolderId}/create/doc`,
-                { fileName: 'refused-mail-test' },
-            );
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: 'hello', sendCopyToSelf: true }),
-                },
-            );
-            expect(res.status).toBe(500);
-            expect(await res.text()).toContain(`Delivery to ${ctx.alice.user.email} failed`);
-            spy.mockRestore();
+            await mailing(async ({ spy }) => {
+                spy.mockResolvedValue(false);
+                const doc = await drivePost(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    aliceMountId,
+                    `folder/${runFolderId}/create/doc`,
+                    { fileName: 'refused-mail-test' },
+                );
+                const res = await authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ message: 'hello', sendCopyToSelf: true }),
+                    },
+                );
+                expect(res.status).toBe(500);
+                expect(await res.text()).toContain(`Delivery to ${ctx.alice.user.email} failed`);
+            });
         });
 
         // A guest may not mail people through the server, as a guest may not share.
         test('refuses a guest editor', async () => {
-            const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
-            spy.mockClear();
-            const guest = await createTestGuest('Mail Guest');
-            const doc = await drivePost(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${runFolderId}/create/doc`,
-                { fileName: 'guest-mail-test' },
-            );
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
-                add: [{ id: guest.email, read: true, write: true }],
-            });
+            await mailing(async ({ sent }) => {
+                const guest = await createTestGuest('Mail Guest');
+                const doc = await drivePost(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    aliceMountId,
+                    `folder/${runFolderId}/create/doc`,
+                    { fileName: 'guest-mail-test' },
+                );
+                await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {
+                    add: [{ id: guest.email, read: true, write: true }],
+                });
 
-            const res = await authedRequest(
-                guest.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: 'hello from a guest', sendCopyToSelf: true }),
-                },
-            );
-            expect(res.status).toBe(403);
-            expect(spy.mock.calls.some((c) => c[0].text?.includes('hello from a guest'))).toBe(false);
-            spy.mockRestore();
+                const res = await authedRequest(
+                    guest.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ message: 'hello from a guest', sendCopyToSelf: true }),
+                    },
+                );
+                expect(res.status).toBe(403);
+                expect(sent().some((mail) => mail.text?.includes('hello from a guest'))).toBe(false);
+            });
         });
     });
 
@@ -3499,24 +3468,12 @@ describe('Drive', () => {
         let teamRootId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
+            const orgId = getPublicConfig().orgId;
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
+            const teamId = await createTeam(ctx, orgId, 'Copy Bridge Team');
+            teamOwner = teamOwnerId(teamId);
 
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Copy Bridge Team', organizationId: orgId }),
-            });
-            const team = (await teamRes.json()) as OrgTeam;
-            teamOwner = teamOwnerId(team.id);
-
-            await addMember(ctx, team.id, ctx.alice.user.id);
+            await addMember(ctx, teamId, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -3605,24 +3562,12 @@ describe('Drive', () => {
         let teamRootId: string;
 
         beforeAll(async () => {
-            const config = getServerConfig();
-            const orgId = config!.orgId;
+            const orgId = getPublicConfig().orgId;
 
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
+            const teamId = await createTeam(ctx, orgId, 'Path Copy Route Team');
+            teamOwner = teamOwnerId(teamId);
 
-            const teamRes = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Path Copy Route Team', organizationId: orgId }),
-            });
-            const team = (await teamRes.json()) as OrgTeam;
-            teamOwner = teamOwnerId(team.id);
-
-            await addMember(ctx, team.id, ctx.alice.user.id);
+            await addMember(ctx, teamId, ctx.alice.user.id);
 
             await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwner}/mount`, {
                 method: 'POST',
@@ -3711,7 +3656,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: rename propagates to shared-with-me (audit 16)', () => {
+    describe('rename propagates to shared-with-me', () => {
         test("recipient's shared-with-me reflects the new name after a rename, without a further ACL change", async () => {
             const folder = await drivePost(
                 ctx.alice.user.sessionToken,
@@ -3770,7 +3715,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: create into a trashed parent is rejected (audit 24)', () => {
+    describe('create into a trashed parent is rejected', () => {
         test('creating a doc inside a trashed folder returns 404 and leaks no live doc', async () => {
             const folder = await drivePost(
                 ctx.alice.user.sessionToken,
@@ -3805,7 +3750,7 @@ describe('Drive', () => {
         });
     });
 
-    describe('Regression: SharedDrive.withDatabase enforces read permission (audit 17)', () => {
+    describe('SharedDrive.withDatabase enforces read permission', () => {
         test('a non-owner without read is rejected opening a container managed DB; a shared reader succeeds', async () => {
             // A doc container provisions data.db + comments.db synchronously on create.
             const doc = await drivePost(

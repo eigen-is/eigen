@@ -1,5 +1,4 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { EIGEN_ACCENT_COLORS } from '@workspace/lib/constants/colors';
 import type { CreateContactInput } from '@workspace/lib/types/contact';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -8,12 +7,8 @@ import { CARD_MAX_BYTES, normalizeLabelName } from '../../lib/contacts/card-stor
 import * as contactsSchema from '../../lib/contacts/schema';
 import { computeResourceEtag } from '../../lib/core';
 import { createVCard, parseVCard } from '../../lib/vcard';
-import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
+import { cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-
-beforeAll(() => {
-    rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
-});
 
 describe('normalizeLabelName', () => {
     test('trims, lowercases and NFC-normalizes', () => {

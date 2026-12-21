@@ -1,13 +1,7 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
-import { CALENDAR_TEST_ROOT, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
-import { present } from '../setup';
+import { describe, expect, test } from 'bun:test';
+import { ctagOf, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 
 describe('calendar restart', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('a calendar and its event come back over the same database, ctag included', async () => {
         const harness = await makeCalendar();
         const cal = await harness.instance.createCalendar({ name: 'Work', color: '#2563eb' });
@@ -17,7 +11,7 @@ describe('calendar restart', () => {
             endTime: new Date('2026-03-02T09:15:00Z'),
             allDay: false,
         });
-        const ctag = present(await harness.instance.getCalendarById(cal.id), 'the calendar').ctag;
+        const ctag = ctagOf(harness.instance, cal.id);
         const uri = storedEvents(harness.instance, cal.id)[0].uri;
         const stored = await resourceTextOf(harness.instance, cal.id, uri);
 

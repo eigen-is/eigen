@@ -2,8 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { ApiProcess } from '../api-process-helpers';
 import { ADMIN_EMAIL, completeSetup, killSpawnedApis, PASSWORD, startApi } from '../api-process-helpers';
-import { TEST_DATA_DIR } from '../setup';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
 
 // The API reads its address as it starts, and the tests' own runs on http, so this one is spawned with an https one.
 const RUN_DIR = join(TEST_DATA_DIR, 'host-cookie');

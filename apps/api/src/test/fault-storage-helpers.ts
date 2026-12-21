@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
 import type { BunFile } from 'bun';
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { PATHS } from '../lib/config/paths';
 import type { DatabaseConfig, SchemaType } from '../lib/core';
 import { eventLoopTurn, ManagedDatabase, storageUnavailable } from '../lib/core';
@@ -331,6 +332,16 @@ export function pendingUploadCount(mount: Mount): number {
     return mount.db.select().from(pendingUploads).all().length;
 }
 
+// The one-table document database the storage suites write rows into, each under a config of its own.
+export const docSchema = {
+    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
+};
+
+// The rows of a document database, read inside one withDatabase call.
+export function readItems(mount: Mount, config: DatabaseConfig<typeof docSchema>, dataDbId: string) {
+    return mount.withDatabase(config, dataDbId, async (managed) => managed.db.select().from(docSchema.items).all());
+}
+
 export async function provisionDoc(mount: Mount): Promise<{ containerId: string; dataDbId: string }> {
     const rootId = (await mount.getRootFolder()).id;
     const containerId = await mount.createFolder(rootId, `doc-${Math.random().toString(36).slice(2)}`, 'doc');
@@ -355,15 +366,6 @@ export async function countRowsInFile(file: StorageFile | null, tmpDir: string):
 // bytes; getStorageKey handles both the flat-key (s3) and hierarchical (local) layouts.
 export async function countBackingRows(mount: Mount, id: string, tmpDir: string): Promise<number | null> {
     return countRowsInFile(mount.storage.read(await mount.getStorageKey(id)), tmpDir);
-}
-
-export async function waitFor(cond: () => boolean | Promise<boolean>, timeoutMs = 2_000): Promise<void> {
-    // A timer, not a clock read, as in waitForParked.
-    const deadline = AbortSignal.timeout(timeoutMs);
-    while (!(await cond())) {
-        if (deadline.aborted) throw new Error(`The condition did not hold within ${timeoutMs}ms`);
-        await Bun.sleep(5);
-    }
 }
 
 // Past this, a call on storage that stopped answering counts as wedged.

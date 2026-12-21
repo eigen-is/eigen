@@ -28,6 +28,7 @@ import {
     listVersions,
     restoreVersion,
 } from '../setup';
+import { present } from '../wait-test-helpers';
 
 const INSERT: DocumentImportOptions = { mode: 'insert' };
 
@@ -142,8 +143,7 @@ async function readDeck(pathId: string): Promise<VectorScene> {
 async function mediaNames(pathId: string): Promise<string[]> {
     const home = await getHome(ctx.alice.user.id);
     const { mount } = await home.drive.resolveFile(mountId, pathId);
-    const media = await mount.getChildByName(pathId, 'media');
-    if (!media) throw new Error('media folder missing');
+    const media = present(await mount.getChildByName(pathId, 'media'), 'the media folder');
     return (await mount.listFolder(media.id)).map((child) => child.name);
 }
 
@@ -245,8 +245,7 @@ describe('Convert to Slides', () => {
     test('a picture that fails to save trashes the new deck and answers the failure', async () => {
         const parent = await folder('convert-media-fails');
         const uploaded = await upload(PPTX, 'pictures.pptx', parent.id);
-        const alice = await getUserById(ctx.alice.user.id);
-        if (!alice) throw new Error('alice missing');
+        const alice = present(await getUserById(ctx.alice.user.id), 'alice');
         const drive = await getSharedDrive(ctx.alice.user.id, alice);
         const { mount, path } = await drive.resolveFile(mountId, uploaded.id);
         const failure = new ApiError(409, 'media/taken.png is not a file');
@@ -264,8 +263,7 @@ describe('Convert to Slides', () => {
     test("a source larger than its row's size claim is read no further than the upload limit and refused", async () => {
         const parent = await folder('convert-understated');
         const uploaded = await upload(PPTX, 'understated.pptx', parent.id);
-        const alice = await getUserById(ctx.alice.user.id);
-        if (!alice) throw new Error('alice missing');
+        const alice = present(await getUserById(ctx.alice.user.id), 'alice');
         const drive = await getSharedDrive(ctx.alice.user.id, alice);
         const { mount, path } = await drive.resolveFile(mountId, uploaded.id);
         // The stored object grew past the upload limit out of band; the row still claims its upload's size.
@@ -291,8 +289,7 @@ describe('Convert to Slides', () => {
     test('a source past the byte cap under a smaller size claim is refused before the transform', async () => {
         const parent = await folder('convert-past-cap');
         const uploaded = await upload(PPTX, 'past-cap.pptx', parent.id);
-        const alice = await getUserById(ctx.alice.user.id);
-        if (!alice) throw new Error('alice missing');
+        const alice = present(await getUserById(ctx.alice.user.id), 'alice');
         const drive = await getSharedDrive(ctx.alice.user.id, alice);
         const { mount, path } = await drive.resolveFile(mountId, uploaded.id);
         const readSpy = spyOn(mount, 'readBytes').mockImplementation(
@@ -470,8 +467,7 @@ describe('Import… into a deck', () => {
 
     test('a deck closed while the file is transformed still gets its slides, saved', async () => {
         const deck = await seededDeck('import-closed-meanwhile');
-        const alice = await getUserById(ctx.alice.user.id);
-        if (!alice) throw new Error('alice missing');
+        const alice = present(await getUserById(ctx.alice.user.id), 'alice');
         const drive = await getSharedDrive(ctx.alice.user.id, alice);
         const { path } = await drive.resolveFile(mountId, deck.id);
         const home = await getHome(ctx.alice.user.id);
@@ -499,8 +495,7 @@ describe('Import… into a deck', () => {
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${deck.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
         });
-        const bob = await getUserById(ctx.bob.user.id);
-        if (!bob) throw new Error('bob missing');
+        const bob = present(await getUserById(ctx.bob.user.id), 'bob');
         const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, deck.id);
 
@@ -531,8 +526,7 @@ describe('Import… into a deck', () => {
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${deck.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: true }],
         });
-        const bob = await getUserById(ctx.bob.user.id);
-        if (!bob) throw new Error('bob missing');
+        const bob = present(await getUserById(ctx.bob.user.id), 'bob');
         const bobDrive = await getSharedDrive(ctx.alice.user.id, bob);
         const { path } = await bobDrive.resolveFile(mountId, deck.id);
 

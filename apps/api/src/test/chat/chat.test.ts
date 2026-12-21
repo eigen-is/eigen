@@ -29,11 +29,11 @@ import {
     drivePut,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // The chat notifications are delivered after the post answers, so wait until the list has what the test needs.
 async function notificationsWhen(
@@ -297,8 +297,7 @@ describe('Chat', () => {
         for (const content of sent) await chatPost(token, ownerId, aliceMountId, `${chatId}/messages`, { content });
         // Pinned, so the posts share one second however slowly they land.
         const { mount, path } = await (await getHome(ownerId)).drive.resolveFile(aliceMountId, chatId);
-        const dataDb = await mount.getChildByName(path.id, 'data.db');
-        if (!dataDb) throw new Error('chat has no data.db');
+        const dataDb = present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db");
         await mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async (managedDb) => {
             managedDb.db
                 .update(messages)
@@ -336,8 +335,7 @@ describe('Chat', () => {
             ];
             // One second for all, so the order past the anchor rests on the rowid tiebreak.
             const { mount, path } = await (await getHome(ownerId)).drive.resolveFile(aliceMountId, chatId);
-            const dataDb = await mount.getChildByName(path.id, 'data.db');
-            if (!dataDb) throw new Error('chat has no data.db');
+            const dataDb = present(await mount.getChildByName(path.id, 'data.db'), "the chat's data.db");
             await mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async (managedDb) => {
                 managedDb.db
                     .update(messages)
@@ -1025,7 +1023,7 @@ const V1_SQL = `
             `;
 
 describe('Chat room-db schema migrations', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-chat-mig-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'chat-mig');
     let counter = 0;
     const nextDbPath = () => join(TEST_DIR, `chatroom-${counter++}.db`);
 

@@ -6,11 +6,13 @@ import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import { ApiError } from '../../lib/core';
 import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home/get-home';
-import { putResource, receiveMailed, resourceTextOf, storedEvents } from '../calendar-test-helpers';
+import { ctagOf, putResource, receiveMailed, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
+import { vcal, veventOf } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, call, findOrFail, freshUser, getTestContext, present } from '../setup';
+import { app, assertJson, call, freshUser, getTestContext } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 describe('CalDAV', () => {
     let alice: TestUser;
@@ -102,19 +104,10 @@ describe('CalDAV', () => {
     const tokenIn = (xml: string) => present(xml.match(/<D:sync-token>([^<]+)<\/D:sync-token>/)?.[1], 'a sync token');
     const syncToken = async () => tokenIn(await multistatus(await syncReport()));
 
-    const vcalendar = (...lines: string[]) =>
-        ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Test//Test//EN', ...lines, 'END:VCALENDAR'].join('\r\n');
-    const vevent = (uid: string, summary: string, lines: string[]) => [
-        'BEGIN:VEVENT',
-        `UID:${uid}`,
-        `SUMMARY:${summary}`,
-        ...lines,
-        'END:VEVENT',
-    ];
+    const vevent = (uid: string, summary: string, lines: string[]) => veventOf(uid, [`SUMMARY:${summary}`, ...lines]);
     const HOUR = ['DTSTART:20261201T090000Z', 'DTEND:20261201T100000Z'];
     // One event of an hour on 1 December 2026.
-    const ics = (uid: string, summary: string, extra: string[] = []) =>
-        vcalendar(...vevent(uid, summary, [...HOUR, ...extra]));
+    const ics = (uid: string, summary: string, extra: string[] = []) => vcal(vevent(uid, summary, [...HOUR, ...extra]));
 
     // Stores one event under a name of its own.
     async function stored(summary: string, extra: string[] = []) {
@@ -343,10 +336,10 @@ describe('CalDAV', () => {
             expect(await getIcs(uri)).toContain('SEQUENCE:7\r\n');
         });
 
-        test('PUT all-day event stores correct UTC midnight times', async () => {
+        test('an all-day event PUT runs from midnight UTC to the next midnight UTC', async () => {
             const uid = crypto.randomUUID();
             const day = ['DTSTART;VALUE=DATE:20260415', 'DTEND;VALUE=DATE:20260416'];
-            expect((await putIcs(`${uid}.ics`, vcalendar(...vevent(uid, 'All Day', day)))).status).toBe(201);
+            expect((await putIcs(`${uid}.ics`, vcal(vevent(uid, 'All Day', day)))).status).toBe(201);
 
             const [from, to] = [Date.parse('2026-04-01') / 1000, Date.parse('2026-05-01') / 1000];
             const res = await call(alice, 'GET', `/calendar/${userId}/event-range/${from}/${to}`);
@@ -372,7 +365,7 @@ describe('CalDAV', () => {
                 'STATUS:CANCELLED',
             ]);
             const series = vevent(uid, 'Daily Standup', [...HOUR, 'RRULE:FREQ=DAILY;COUNT=5']);
-            expect((await putIcs(uri, vcalendar(...series, ...cancelled))).status).toBe(204);
+            expect((await putIcs(uri, vcal(series, cancelled))).status).toBe(204);
 
             const body = await getIcs(uri);
             expect(body).toContain('RRULE:FREQ=DAILY');
@@ -404,9 +397,9 @@ describe('CalDAV', () => {
         // resource is one series a client just wrote, so a VEVENT of it the parser refuses breaks the resource.
         test('a PUT holding a VEVENT the parser cannot read is refused with its precondition', async () => {
             const uid = crypto.randomUUID();
-            const body = vcalendar(
-                ...vevent(uid, 'Readable', HOUR),
-                ...vevent(uid, 'No start at all', ['RECURRENCE-ID:20261208T090000Z']),
+            const body = vcal(
+                vevent(uid, 'Readable', HOUR),
+                vevent(uid, 'No start at all', ['RECURRENCE-ID:20261208T090000Z']),
             );
             const res = await putIcs(`${uid}.ics`, body);
             expect(res.status).toBe(403);
@@ -654,13 +647,13 @@ describe('CalDAV', () => {
         // its series is still found.
         test('REPORT calendar-query time-range follows an occurrence moved past the end of its series', async () => {
             const uid = crypto.randomUUID();
-            const body = vcalendar(
-                ...vevent(uid, 'Relocating Series', [
+            const body = vcal(
+                vevent(uid, 'Relocating Series', [
                     'DTSTART:20260601T090000Z',
                     'DTEND:20260601T100000Z',
                     'RRULE:FREQ=WEEKLY;COUNT=4',
                 ]),
-                ...vevent(uid, 'Relocated Occurrence', [
+                vevent(uid, 'Relocated Occurrence', [
                     'RECURRENCE-ID:20260608T090000Z',
                     'DTSTART:20260710T090000Z',
                     'DTEND:20260710T100000Z',
@@ -1285,30 +1278,26 @@ describe('CalDAV', () => {
         test('an identical re-PUT changes nothing: no ctag bump, no sync row, an ETag back', async () => {
             const { uri } = await stored('Unchanged');
             const { calendar } = await getHome(userId);
-            const ctag = async () => present(await calendar.getCollection(defaultCalendarId), 'the collection').ctag;
-            const before = await ctag();
+            const before = ctagOf(calendar, defaultCalendarId);
             const etag = await etagOf(uri);
 
             // The bytes the client just read back are the bytes it re-sends.
             const res = await putIcs(uri, await getIcs(uri));
             expect(res.status).toBe(204);
             expect(res.headers.get('ETag')).toBe(etag);
-            expect(await ctag()).toBe(before);
+            expect(ctagOf(calendar, defaultCalendarId)).toBe(before);
             expect(await calendar.getChangedResourcesSince(defaultCalendarId, before)).toEqual([]);
         });
 
         test('a body that breaks a CalDAV precondition says which one', async () => {
             const [uid, other] = [crypto.randomUUID(), crypto.randomUUID()];
             for (const [body, precondition] of [
-                [vcalendar('BEGIN:VTODO', `UID:${uid}`, 'END:VTODO'), 'supported-calendar-component'],
+                [vcal(['BEGIN:VTODO', `UID:${uid}`, 'END:VTODO']), 'supported-calendar-component'],
                 ['this is not iCalendar at all', 'valid-calendar-data'],
                 // Two UIDs, and then two masters of one UID.
+                [vcal(vevent(uid, 'One', HOUR), vevent(other, 'Two', HOUR)), 'valid-calendar-object-resource'],
                 [
-                    vcalendar(...vevent(uid, 'One', HOUR), ...vevent(other, 'Two', HOUR)),
-                    'valid-calendar-object-resource',
-                ],
-                [
-                    vcalendar(...vevent(uid, 'First master', HOUR), ...vevent(uid, 'Second master', HOUR)),
+                    vcal(vevent(uid, 'First master', HOUR), vevent(uid, 'Second master', HOUR)),
                     'valid-calendar-object-resource',
                 ],
             ]) {

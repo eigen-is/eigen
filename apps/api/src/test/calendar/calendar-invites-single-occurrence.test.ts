@@ -1,16 +1,16 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { makeSyntheticUser } from '../../lib/user';
-import { CALENDAR_TEST_ROOT, makeCalendar, receiveMailed, storedEvents } from '../calendar-test-helpers';
+import { ctagOf, makeCalendar, receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, getTestContext } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const SERIES_START = '2028-03-06T09:00:00Z';
 const SERIES_END = '2028-03-06T10:00:00Z';
@@ -23,7 +23,6 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
     let bobCalendarId: string;
 
     beforeAll(async () => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
         ctx = await getTestContext();
         aliceCalendarId = findOrFail(
             await assertJson<CalendarItem[]>(
@@ -769,11 +768,11 @@ describe('An invitation to several single dates of one series', () => {
 
     test('a date delivered again moves no ctag', async () => {
         const { calendar, id, guest } = await invitedToTwoDates();
-        const ctag = (await calendar.getCollection(id))?.ctag;
+        const ctag = ctagOf(calendar, id);
 
         await calendar.receiveRequest(parseIcs(vcal(date(guest, '0320', 'Second date'))).events, LINK);
 
-        expect((await calendar.getCollection(id))?.ctag).toBe(ctag);
+        expect(ctagOf(calendar, id)).toBe(ctag);
     });
 
     // A CalDAV client reads the copy, sets a reminder on the second date and puts the file back.

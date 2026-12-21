@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { openLocalDatabase } from '../../lib/core/managed-database';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 const DIR = join(TEST_DATA_DIR, 'doc-format-migration');
 mkdirSync(DIR, { recursive: true });

@@ -17,16 +17,18 @@ import { modelAfter, modelOf } from '../../../../../packages/sheet/src/test/engi
 import { compactBook, readBook, replaceBook } from '../../lib/document/sheets';
 import { TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
 import { runSlow } from '../test-env';
+import { present } from '../wait-test-helpers';
 
-// All 300 seeds take about 13 s, so they run in blocks of 60: a run by hand takes the first block, CI and
-// EIGEN_SLOW_TESTS every block. The gate runs it with FOLD_LAW_SEEDS=2000.
+// Each seed folds its log at every length and reloads the rest, two engine loads per entry, about 30 ms a seed. So
+// the seeds run in blocks of 10 that fit the 5 s default on a loaded machine: a run by hand takes seeds 1 to 60, CI
+// and EIGEN_SLOW_TESTS all 300. The gate runs it with FOLD_LAW_SEEDS=2000.
 const ALL_SEEDS = Number(process.env['FOLD_LAW_SEEDS'] ?? 300);
-const SEEDS = 60;
-const SEED_BLOCKS = Array.from({ length: Math.ceil(ALL_SEEDS / SEEDS) }, (_, i): [number, number] => [
-    i * SEEDS + 1,
-    Math.min((i + 1) * SEEDS, ALL_SEEDS),
-]);
 const everyBlock = runSlow || Boolean(process.env['FOLD_LAW_SEEDS']);
+const seedBlocks = (size: number, upTo: number): [number, number][] =>
+    Array.from({ length: Math.ceil(upTo / size) }, (_, i) => [i * size + 1, Math.min((i + 1) * size, upTo)]);
+const FOLD_BLOCKS = seedBlocks(10, everyBlock ? ALL_SEEDS : 60);
+// The draws are counted over 60 seeds, as a block of 10 may by chance draw few of a kind.
+const DRAW_BLOCKS = seedBlocks(60, everyBlock ? ALL_SEEDS : 60);
 
 // The time a fold's job is killed at, as the runner gives it to the child.
 const jobDeadline = () => Date.now() + TRANSFORM_LIMITS.compact.deadlineMs;
@@ -96,9 +98,11 @@ function docOf(snapshot: string | undefined, entries: readonly unknown[]): Y.Doc
 
 // The first sheet's stored cells as [row, column, value].
 function cells(text: string): [number, number, unknown][] {
-    const book = decodeBook(text);
-    if (!book) throw new Error('no book');
-    return listedBook(book).sheets[0].cells.map(([row, column, cell]) => [row, column, cell.v]);
+    return listedBook(present(decodeBook(text), 'the book')).sheets[0].cells.map(([row, column, cell]) => [
+        row,
+        column,
+        cell.v,
+    ]);
 }
 
 // Until the returned restore, the clock stands still and jumps `by` at its `at`-th reading. A fold reads it once at
@@ -152,6 +156,13 @@ function randomLog(random: Random, content: Book): { entries: unknown[]; refused
         }
     }
     return { entries, refused, landed };
+}
+
+// A seed's book as its snapshot and a random log over it, with the draw left for the folds in steps.
+function seeded(seed: number) {
+    const random = randomOf(seed);
+    const content = randomBookContent(random);
+    return { random, snapshot: encodeBook(content), ...randomLog(random, content) };
 }
 
 describe('readBook', () => {
@@ -346,42 +357,42 @@ describe('compactBook', () => {
 });
 
 describe('the fold law', () => {
-    test.each(everyBlock ? SEED_BLOCKS : SEED_BLOCKS.slice(0, 1))(
-        'seeds %i to %i fold as the whole log',
-        (first, last) => {
-            const drew = { refused: 0, forged: 0, landed: 0, folds: 0 };
-            for (let seed = first; seed <= last; seed += 1) {
-                const random = randomOf(seed);
-                const content = randomBookContent(random);
-                const snapshot = encodeBook(content);
-                const { entries, refused, landed } = randomLog(random, content);
-                drew.refused += refused;
-                drew.landed += landed;
-                drew.forged += entries.filter((item) => readEntry(item) === null).length;
-
-                const whole = bytes(loaded(snapshot, entries));
-                for (let k = 1; k <= entries.length; k += 1) {
-                    const fold = folded(snapshot, entries.slice(0, k));
-                    expect(fold.folded, `seed ${seed}`).toBe(k);
-                    expect(bytes(loaded(fold.snapshot, entries.slice(k))), `seed ${seed} folded at ${k}`).toBe(whole);
-                    drew.folds += 1;
-                }
-                // Fold upon fold, as close after close: each folds what the one before left.
-                let stored = snapshot;
-                for (let from = 0; from < entries.length; ) {
-                    const step = 1 + below(random, 3);
-                    stored = folded(stored, entries.slice(from, from + step)).snapshot;
-                    from += step;
-                }
-                expect(bytes(loaded(stored, [])), `seed ${seed} folded in steps`).toBe(whole);
+    test.each(FOLD_BLOCKS)('seeds %i to %i fold as the whole log', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
+            const { random, snapshot, entries } = seeded(seed);
+            const whole = bytes(loaded(snapshot, entries));
+            for (let k = 1; k <= entries.length; k += 1) {
+                const fold = folded(snapshot, entries.slice(0, k));
+                expect(fold.folded, `seed ${seed}`).toBe(k);
+                expect(bytes(loaded(fold.snapshot, entries.slice(k))), `seed ${seed} folded at ${k}`).toBe(whole);
             }
-            const seeds = last - first + 1;
-            expect(drew.refused).toBeGreaterThan(seeds / 10);
-            expect(drew.forged).toBeGreaterThan(seeds / 2);
-            expect(drew.landed).toBeGreaterThan(seeds * 3);
-            expect(drew.folds).toBeGreaterThan(seeds * 6);
-        },
-    );
+            // Fold upon fold, as close after close: each folds what the one before left.
+            let stored = snapshot;
+            for (let from = 0; from < entries.length; ) {
+                const step = 1 + below(random, 3);
+                stored = folded(stored, entries.slice(from, from + step)).snapshot;
+                from += step;
+            }
+            expect(bytes(loaded(stored, [])), `seed ${seed} folded in steps`).toBe(whole);
+        }
+    });
+
+    // So the law above is never vacuous: its seeds draw refused, forged and landed batches, and logs long enough.
+    test.each(DRAW_BLOCKS)('seeds %i to %i draw every kind of entry', (first, last) => {
+        const drew = { refused: 0, forged: 0, landed: 0, folds: 0 };
+        for (let seed = first; seed <= last; seed += 1) {
+            const { entries, refused, landed } = seeded(seed);
+            drew.refused += refused;
+            drew.landed += landed;
+            drew.forged += entries.filter((item) => readEntry(item) === null).length;
+            drew.folds += entries.length;
+        }
+        const seeds = last - first + 1;
+        expect(drew.refused).toBeGreaterThan(seeds / 10);
+        expect(drew.forged).toBeGreaterThan(seeds / 2);
+        expect(drew.landed).toBeGreaterThan(seeds * 3);
+        expect(drew.folds).toBeGreaterThan(seeds * 6);
+    });
 
     test('a fold of a state no book loads from writes nothing, whatever the log', () => {
         for (let seed = 1; seed <= 40; seed += 1) {
@@ -499,9 +510,7 @@ describe('a fold racing a peer', () => {
 
 describe('replaceBook', () => {
     const g = (text: string | undefined, generation: number) => {
-        const book = decodeBook(text ?? '');
-        if (!book) throw new Error('no book');
-        return encodeBook({ ...book, g: generation });
+        return encodeBook({ ...present(decodeBook(text ?? ''), 'the book'), g: generation });
     };
     const replaced = (...args: Parameters<typeof replaceBook>) => {
         const book = replaceBook(...args);

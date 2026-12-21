@@ -14,6 +14,7 @@ import {
     xmlText,
 } from '../../lib/core';
 import { cpuClock } from '../cpu-time';
+import { present } from '../wait-test-helpers';
 
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 const XMLNS_NS = 'http://www.w3.org/2000/xmlns/';
@@ -34,9 +35,7 @@ const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 const withUtf8Bom = (text: string): Uint8Array => new Uint8Array([0xef, 0xbb, 0xbf, ...utf8(text)]);
 
 function parsed(input: string | Uint8Array): XmlElement {
-    const root = parseXml(input);
-    if (!root) throw new Error('expected a root element');
-    return root;
+    return present(parseXml(input), 'a root element');
 }
 
 function expectXmlError(input: string | Uint8Array): XmlError {
@@ -441,9 +440,7 @@ describe('serializeXmlChildren', () => {
         const root = parsed(
             `<D:lockinfo xmlns:D="DAV:" xmlns:Z="urn:z"><D:lockscope><D:exclusive/></D:lockscope><D:owner>${owner}</D:owner></D:lockinfo>`,
         );
-        const element = xmlChild(root, 'DAV:', 'owner');
-        if (!element) throw new Error('no owner');
-        return element;
+        return present(xmlChild(root, 'DAV:', 'owner'), 'the owner');
     };
 
     // The fragment stands alone in storage and inside our own envelope, whose bindings must not leak into it.

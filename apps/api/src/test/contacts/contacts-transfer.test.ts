@@ -1,5 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, test } from 'bun:test';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
@@ -7,10 +6,10 @@ import * as contactsSchema from '../../lib/contacts/schema';
 import { VCARD_IMPORT_MAX_CARDS } from '../../lib/core/transfer';
 import { getHome } from '../../lib/home';
 import { parseVCard, splitVCards } from '../../lib/vcard';
-import { CONTACTS_TEST_ROOT, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
-import { waitFor } from '../fault-storage-helpers';
+import { makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { freshUser, getTestContext, present } from '../setup';
+import { freshUser, getTestContext } from '../setup';
+import { eventually, present } from '../wait-test-helpers';
 
 // The fixtures are built as text, LF-terminated, the way every desktop client writes an export — the
 // importer's own transcode/normalization is what the tests are pinning. The domain takes the file's
@@ -44,10 +43,6 @@ const card40 = (fn: string, email: string, uid: string) =>
     ].join('\n')}\n`;
 
 describe('Contacts export', () => {
-    beforeAll(() => {
-        rmSync(CONTACTS_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('export of two ids returns two cards in id order, FN and PHOTO preserved', async () => {
         const { instance: contacts } = await makeContacts();
         const staged = await stageAvatar(contacts);
@@ -316,13 +311,13 @@ describe('Contacts import', () => {
         const gate = Promise.withResolvers<void>();
         const held = contacts.writeLock.run(() => gate.promise);
         const imported = contacts.importCards(fileBytes(text));
-        await waitFor(() => contacts.writeLock.waiting === 1);
+        await eventually(() => contacts.writeLock.waiting === 1, 'the import to queue on the write lock');
         const other = contacts.putCard(
             `${crypto.randomUUID()}.vcf`,
             card30('Other Request', 'other@example.com', crypto.randomUUID()),
             { ifMatch: null, ifNoneMatch: '*' },
         );
-        await waitFor(() => contacts.writeLock.waiting === 2);
+        await eventually(() => contacts.writeLock.waiting === 2, 'the other request to queue behind it');
         gate.resolve();
         await held;
 

@@ -3,16 +3,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    driveGet,
-    drivePost,
-    drivePut,
-    findOrFail,
-    firstMountId,
-    getTestContext,
-} from '../setup';
+import { assertJson, authedRequest, driveGet, drivePost, drivePut, firstMountId, getTestContext } from '../setup';
+import { findOrFail } from '../wait-test-helpers';
 
 const BOB_EMAIL = 'bob@test.eigen.is';
 const CHARLIE_EMAIL = 'charlie@test.eigen.is';

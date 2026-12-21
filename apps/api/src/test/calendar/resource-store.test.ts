@@ -1,7 +1,6 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { describe, expect, spyOn, test } from 'bun:test';
 import {
-    CALENDAR_TEST_ROOT,
+    ctagOf,
     defaultCalendarId,
     makeCalendar,
     putResource,
@@ -13,13 +12,9 @@ import {
 import { breakTransaction } from '../db-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { present } from '../setup';
+import { present } from '../wait-test-helpers';
 
 describe('calendar blob store', () => {
-    beforeAll(() => {
-        rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
-    });
-
     test('a stored resource is the row’s bytes, and the index projects them', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);
@@ -50,7 +45,7 @@ describe('a write that does not commit', () => {
         await putResource(calendar, calendarId, 'kept.ics', vcal(vevent('kept@eigen', 'Before')));
         const before = resourceRowOf(calendar, calendarId, 'kept.ics');
         const bytesBefore = await calendar.size();
-        const ctagBefore = present(await calendar.getCollection(calendarId), 'the collection').ctag;
+        const ctagBefore = ctagOf(calendar, calendarId);
 
         const restore = breakTransaction(calendar);
         try {
@@ -66,7 +61,7 @@ describe('a write that does not commit', () => {
         expect(await resourceTextOf(calendar, calendarId, 'kept.ics')).toContain('SUMMARY:Before');
         expect(present(await calendar.getResource(calendarId, 'kept.ics'), 'the resource').etag).toBe(before.etag);
         expect(resourceRowOf(calendar, calendarId, 'kept.ics')).toEqual(before);
-        expect(present(await calendar.getCollection(calendarId), 'the collection').ctag).toBe(ctagBefore);
+        expect(ctagOf(calendar, calendarId)).toBe(ctagBefore);
         // The delta is applied only once the transaction returns, so a rollback leaves no drift.
         expect(await calendar.size()).toBe(bytesBefore);
     });
@@ -100,7 +95,7 @@ describe('a write that does not commit', () => {
         const calendarId = await defaultCalendarId(harness);
         await putResource(calendar, calendarId, 'doomed.ics', vcal(vevent('doomed@eigen', 'Doomed')));
         const before = resourceRowOf(calendar, calendarId, 'doomed.ics');
-        const ctagBefore = present(await calendar.getCollection(calendarId), 'the collection').ctag;
+        const ctagBefore = ctagOf(calendar, calendarId);
         const bytesBefore = await calendar.size();
 
         const restore = breakTransaction(calendar);
@@ -113,7 +108,7 @@ describe('a write that does not commit', () => {
         }
 
         expect(resourceRowOf(calendar, calendarId, 'doomed.ics')).toEqual(before);
-        expect(present(await calendar.getCollection(calendarId), 'the collection').ctag).toBe(ctagBefore);
+        expect(ctagOf(calendar, calendarId)).toBe(ctagBefore);
         expect(await calendar.getDeletedResourcesSince(calendarId, 0)).toEqual([]);
         expect(await calendar.size()).toBe(bytesBefore);
     });
@@ -146,11 +141,11 @@ describe('deleting', () => {
         const stored = storedEvents(calendar, calendarId)[0];
 
         await calendar.deleteEvent(calendarId, stored.id);
-        const ctagAfterDelete = present(await calendar.getCollection(calendarId), 'the collection').ctag;
+        const ctagAfterDelete = ctagOf(calendar, calendarId);
 
         await calendar.deleteEvent(calendarId, stored.id);
 
-        expect(present(await calendar.getCollection(calendarId), 'the collection').ctag).toBe(ctagAfterDelete);
+        expect(ctagOf(calendar, calendarId)).toBe(ctagAfterDelete);
         expect(await calendar.deleteResource(calendarId, 'erased.ics', { ifMatch: null })).toEqual({
             ok: false,
             error: 'not-found',

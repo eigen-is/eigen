@@ -6,17 +6,8 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { getHome } from '../../lib/home';
 import { getUserById, updateUser } from '../../lib/user';
 import type { TestContext } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    call,
-    createTestGuest,
-    findOrFail,
-    freshUser,
-    getTestContext,
-    present,
-    TEST_PNG_BYTES,
-} from '../setup';
+import { assertJson, authedRequest, call, createTestGuest, freshUser, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { findOrFail, present } from '../wait-test-helpers';
 
 // A card reads back through the list, the one read of a card the web app makes.
 async function readContact(token: string, ownerId: string, id: string): Promise<Contact> {

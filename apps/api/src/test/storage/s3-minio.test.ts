@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { S3_LIFECYCLE_RULE_ID } from '@workspace/lib/constants/s3';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { pendingUploads } from '../../lib/mount/schema';
@@ -18,14 +17,12 @@ import {
     signedS3Request,
 } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
-import { createGetLocalDatabase, pendingUploadCount } from '../fault-storage-helpers';
+import { createGetLocalDatabase, docSchema, pendingUploadCount } from '../fault-storage-helpers';
 import { overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
+import { TEST_DATA_DIR } from '../test-env';
 
-// Live-S3 suite (audit test-gap 1): pins the network-touching S3Storage surface and the S3-mount
-// trash lifecycle against a real S3 — the scripts/s3-local MinIO harness. Opt-in: set
-// S3_TEST_ENDPOINT (e.g. http://localhost:9000); unset or unreachable, every test skips.
-// The `..`/empty-segment key guards are pinned network-free in storage.test.ts — not repeated here.
+// A real S3, such as the scripts/s3-local MinIO harness; with none set or reachable, every test skips.
 const endpoint = process.env['S3_TEST_ENDPOINT'];
 
 const s3Config: S3Config = {
@@ -52,12 +49,9 @@ if (!endpoint) {
     }
 }
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-s3-minio-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 's3-minio');
 const OWNER_ID = 'test-owner-id';
 
-const docSchema = {
-    items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
-};
 const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 's3-minio-test-doc',
     currentVersion: 1,
@@ -138,7 +132,7 @@ describe.skipIf(!live)('S3Storage (MinIO)', () => {
         expect(await missingBucket.deleteMany(['batch/x'])).toEqual([]);
     });
 
-    // Pins the audit item-7 fix: size() goes through stat() — S3File.size is a synchronous NaN.
+    // S3File.size is a synchronous NaN, so size() goes through stat().
     test('size returns the byte length', async () => {
         createdKeys.push('direct/sized.txt');
         await storage.write('direct/sized.txt', Buffer.from('12345'));
@@ -337,10 +331,7 @@ describe('hardenS3Bucket reason mapping', () => {
 // S3 namespace, others in none or their own (GCS), and Go's encoder (MinIO) writes an apostrophe as `&#39;`.
 const S3_XMLNS = 'http://s3.amazonaws.com/doc/2006-03-01/';
 const GCS_XMLNS = 'http://doc.s3.amazonaws.com/2006-03-01';
-const BUCKET_CONFIG_DIR = join(
-    import.meta.dir,
-    `../../../../../data-test/test-s3-bucket-config-${crypto.randomUUID()}`,
-);
+const BUCKET_CONFIG_DIR = join(TEST_DATA_DIR, 's3-bucket-config');
 
 function ourRule(prefix: string, days = 30): string {
     return (

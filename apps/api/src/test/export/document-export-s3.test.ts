@@ -3,18 +3,18 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { openZip } from '../../lib/core/zip';
-import { htmlToPdf } from '../../lib/export/weasyprint';
 import { getHome } from '../../lib/home';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
 import { buildGoldenDocJson, GOLDEN_MEDIA_NAME, seedDocumentMedia, seedEigendoc } from '../fixtures/golden-documents';
-import { weasyPrintPython } from '../pdf-test-helpers';
+import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { exportRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // A doc export whose embedded image comes over Bun's real S3 client from a fake S3.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-export-s3-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'document-export-s3');
 const MOUNT_ID = 'export-s3';
 
 let ctx: TestContext;
@@ -50,18 +50,11 @@ afterAll(async () => {
     rmSync(TEST_DIR, { recursive: true, force: true });
 });
 
-function exportRequest(format: string): Promise<Response> {
-    return authedRequest(
-        ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${MOUNT_ID}/file/${docPath.id}/export/${format}`,
-    );
-}
-
 describe('Eigendoc export from an S3 mount', () => {
     test('a docx export whose image HEAD answers 503 SlowDown once still embeds the image', async () => {
         const before = s3.fake.heads.get(mediaKey) ?? 0;
         s3.fake.slowDowns.set(mediaKey, 1);
-        const res = await exportRequest('docx');
+        const res = await exportRequest(ctx.alice.user, MOUNT_ID, docPath.id, 'docx');
         expect(res.status).toBe(200);
         const zip = openZip(new Uint8Array(await res.arrayBuffer()));
         expect(zip.names()).toContain('word/media/image1.jpeg');
@@ -70,7 +63,7 @@ describe('Eigendoc export from an S3 mount', () => {
 
     test('an html export inlines the image its screen preview reads from the bucket', async () => {
         const before = s3.fake.gets.get(mediaKey) ?? 0;
-        const res = await exportRequest('html');
+        const res = await exportRequest(ctx.alice.user, MOUNT_ID, docPath.id, 'html');
         expect(res.status).toBe(200);
         expect(await res.text()).toContain('src="data:image/');
         expect(s3.fake.gets.get(mediaKey) ?? 0).toBeGreaterThan(before);
@@ -80,14 +73,13 @@ describe('Eigendoc export from an S3 mount', () => {
 const pdfSuite = weasyPrintPython ? describe : describe.skip;
 
 pdfSuite('Eigendoc PDF export from an S3 mount', () => {
-    // The first render looks for WeasyPrint, which imports it once more.
     beforeAll(async () => {
-        await htmlToPdf('<p>x</p>');
+        await warmWeasyPrint();
     });
 
     test('a pdf export draws the image from the bucket', async () => {
         const before = s3.fake.gets.get(mediaKey) ?? 0;
-        const res = await exportRequest('pdf');
+        const res = await exportRequest(ctx.alice.user, MOUNT_ID, docPath.id, 'pdf');
         expect(res.status).toBe(200);
         const pdf = Buffer.from(await res.arrayBuffer());
         expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');

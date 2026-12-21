@@ -9,6 +9,7 @@ import {
     readBlobTableSize,
     sanitizeResourceUri,
 } from '../../lib/core/blob-store';
+import { TEST_DATA_DIR } from '../test-env';
 
 const SUFFIX = '.vcf';
 
@@ -78,7 +79,7 @@ describe('newSyncGen', () => {
 });
 
 describe('readBlobTableSize', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-blob-size-${crypto.randomUUID()}`);
+    const TEST_DIR = join(TEST_DATA_DIR, 'blob-size');
     let counter = 0;
 
     // A database holding one two-byte blob.

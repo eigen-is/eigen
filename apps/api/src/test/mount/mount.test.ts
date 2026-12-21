@@ -38,13 +38,14 @@ import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { SNAPSHOT_NAME_FORMAT } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
-import { createGetLocalDatabase, FaultStorage, openMountMetadata, waitFor } from '../fault-storage-helpers';
+import { createGetLocalDatabase, docSchema, FaultStorage, openMountMetadata } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR, withFailingWrite } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
-import { present } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually, present } from '../wait-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-${crypto.randomUUID()}`);
+const TEST_DIR = join(TEST_DATA_DIR, 'mount');
 const OWNER_ID = 'test-owner-id';
 
 function sha256(content: string): string {
@@ -2654,8 +2655,7 @@ describe('Folder sizes', () => {
                 createGetLocalDatabase(TEST_DIR),
             );
             await m.init();
-            const root = await m.getRootFolder();
-            if (!root) throw new Error('no root');
+            const root = present(await m.getRootFolder(), 'the root');
 
             let seed = 20261208;
             const random = (): number => {
@@ -3043,7 +3043,6 @@ describe('trash/restore content reindex', () => {
     // A container trashed while contentDirty=1 is skipped by the drain (trashedAt filter), so restore
     // must re-kick the reindexer — otherwise its body search stays stale until the next unrelated write.
     test('restoring a trashed dirty container re-kicks the reindexer', async () => {
-        const docSchema = { items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }) };
         const docConfig: DatabaseConfig<typeof docSchema> = {
             name: 'restore-reindex-test',
             currentVersion: 1,
@@ -3086,7 +3085,7 @@ describe('trash/restore content reindex', () => {
         };
         await mount.restorePath(containerId);
         // Without the kick nothing drives the queue again, and the extract never runs.
-        const ran = await waitFor(() => kicked).then(
+        const ran = await eventually(() => kicked, 'the reindex kick').then(
             () => true,
             () => false,
         );

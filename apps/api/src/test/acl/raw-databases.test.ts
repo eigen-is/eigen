@@ -25,14 +25,13 @@ import {
     drivePut,
     driveTrash,
     driveUpload,
-    eventually,
-    findOrFail,
     firstMountId,
     getTestContext,
     listenOnPort,
     stopListening,
     TEST_PNG_BYTES,
 } from '../setup';
+import { eventually, findOrFail } from '../wait-test-helpers';
 import { webdavRequest } from '../webdav/setup';
 
 // A container's raw databases, such as a document's data.db with every edit and deleted text in it, are read only by
@@ -107,7 +106,7 @@ async function aliceEdits(docId: string, change: (doc: Y.Doc) => void): Promise<
     });
     change(doc);
     const held = () => server.getText('probe').toString() === doc.getText('probe').toString();
-    await eventually(async () => (held() ? true : undefined), "the server's document to hold Alice's edit");
+    await eventually(async () => held(), "the server's document to hold Alice's edit");
 }
 
 beforeAll(async () => {

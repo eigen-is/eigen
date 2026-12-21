@@ -21,11 +21,10 @@ import {
 import type { SheetSpec } from '../../../fixtures/sheets-book';
 import { bookOf } from '../../../fixtures/sheets-book';
 import { exportXlsx } from '../../../fixtures/xlsx';
+import { present } from '../../../wait-test-helpers';
 
 function entry(bytes: Uint8Array, path: string): string {
-    const data = openZip(bytes).read(path);
-    if (!data) throw new Error(`${path} missing`);
-    return new TextDecoder().decode(data);
+    return new TextDecoder().decode(present(openZip(bytes).read(path), path));
 }
 
 // The sheets a file's import makes, every formula computed.

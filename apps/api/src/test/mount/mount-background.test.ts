@@ -11,11 +11,12 @@ import { settlesWithin } from '../../utils/timing';
 import { createGetLocalDatabase, SETTLE_BOUND_MS } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { getTestContext, TEST_PNG_BYTES } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // What a mount runs in the background, such as a thumbnail or the purge of expired trash, ends before
 // its databases close. Nothing of it is left to run against a closed metadata.db.
 describe('the background jobs of a mount', () => {
-    const MOUNT_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-background-${crypto.randomUUID()}`);
+    const MOUNT_DIR = join(TEST_DATA_DIR, 'mount-background');
     const homeDirs: string[] = [];
 
     beforeAll(async () => {

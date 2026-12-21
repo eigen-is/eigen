@@ -18,11 +18,12 @@ import {
     driveGet,
     drivePut,
     driveUpload,
-    eventually,
     firstMountId,
     freshUser,
     getTestContext,
+    removeTeam,
 } from '../setup';
+import { eventually } from '../wait-test-helpers';
 
 // A distinctive type, so the type listing holds only this file's shares. The route swaps the first hyphen only.
 const MIME = 'application/x-eigen-deleted-owner';
@@ -35,11 +36,6 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getPublicConfig().orgId;
-        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
     });
 
     afterEach(() => mock.restore());
@@ -61,14 +57,6 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         return { teamId, ownerId: teamOwnerId(teamId) };
     }
 
-    function deleteTeam(teamId: string): Promise<Response> {
-        return authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId, organizationId: orgId }),
-        });
-    }
-
     // Answers once the recipient's home has the row, which a fan-out delivers a moment after the save.
     async function share(token: string, ownerId: string, recipient: TestUser): Promise<DrivePath> {
         const mountId = await firstMountId(token, ownerId);
@@ -78,7 +66,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         await drivePut(token, ownerId, mountId, `path/${path.id}/acl`, {
             add: [{ id: recipient.email, read: true, write: false }],
         });
-        await eventually(async () => ((await sharedRows(recipient, ownerId)).length > 0 ? true : undefined), 'the row');
+        await eventually(async () => (await sharedRows(recipient, ownerId)).length > 0, 'the row');
         return path;
     }
 
@@ -126,7 +114,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         expect(await sharedIds(bob.user)).toContain(path.id);
         const bellBefore = await bell(bob.user);
 
-        expect((await deleteTeam(teamId)).status).toBe(200);
+        await removeTeam(ctx, teamId);
 
         expect(await sharedIds(bob.user)).not.toContain(path.id);
         expect(await bell(bob.user)).toEqual(bellBefore);
@@ -141,7 +129,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         expect(await mimeIds(charlie.user)).toEqual(expect.arrayContaining([ofUser.id, ofTeam.id]));
 
         expect((await deleteUser(owner)).status).toBe(200);
-        expect((await deleteTeam(teamId)).status).toBe(200);
+        await removeTeam(ctx, teamId);
 
         const listed = await mimeIds(charlie.user);
         expect(listed).not.toContain(ofUser.id);
@@ -164,7 +152,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         ];
 
         expect((await deleteUser(doomed)).status).toBe(200);
-        expect((await deleteTeam(doomedTeam.teamId)).status).toBe(200);
+        await removeTeam(ctx, doomedTeam.teamId);
 
         const listed = await sharedIds(bob.user);
         expect(listed).toEqual(expect.arrayContaining(kept.map((path) => path.id)));

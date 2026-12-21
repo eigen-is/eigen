@@ -17,7 +17,8 @@ import { archiveEnd, DIRECTORY_TYPEFLAG, FILE_TYPEFLAG, headerChunks, padding } 
 import { clearHomeRestoring, openHome } from '../../lib/home/get-home';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
-import { ensureServer, TEST_DATA_DIR } from '../setup';
+import { ensureServer } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 
 // What the server does before it serves its first request: clear the staging folder a killed job
 // left behind, and put back the home folder of a restore that died between the move-aside and the

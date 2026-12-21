@@ -1,10 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
-import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { getHome } from '../../lib/home/get-home';
-import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
+import { makeSpyConn, syncFrame, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
 
@@ -18,10 +16,7 @@ function updateFrame(text: string): Uint8Array {
 
 // What a fresh y-websocket client sends: sync step 1 with an empty state vector.
 function syncStep1Frame(): Uint8Array {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeSyncStep1(encoder, new Y.Doc());
-    return encoding.toUint8Array(encoder);
+    return syncFrame((encoder) => syncProtocol.writeSyncStep1(encoder, new Y.Doc()));
 }
 
 describe('Collab frame compression', () => {

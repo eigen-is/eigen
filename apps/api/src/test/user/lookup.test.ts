@@ -2,10 +2,18 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTeam, createTestGuest, freshUser, getTestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    createTeam,
+    createTestGuest,
+    freshUser,
+    getTestContext,
+    removeTeam,
+} from '../setup';
 
 function lookUp(sessionToken: string, ids: string[]): Promise<Response> {
     return authedRequest(sessionToken, '/users/lookup', {
@@ -33,16 +41,11 @@ describe('POST /users/lookup', () => {
         guest = await createTestGuest('Lookup Guest');
         leaver = await freshUser('Anna Jansen');
         await deleteUserCompletely(leaver.id);
-        const orgId = getServerConfig()?.orgId ?? '';
+        const orgId = getPublicConfig().orgId;
         teamRef = teamOwnerId(await createTeam(ctx, orgId, teamName));
         const goneTeamId = await createTeam(ctx, orgId, `Gone Team ${crypto.randomUUID()}`);
         goneTeamRef = teamOwnerId(goneTeamId);
-        const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ teamId: goneTeamId, organizationId: orgId }),
-        });
-        expect(removed.status).toBe(200);
+        await removeTeam(ctx, goneTeamId);
     });
 
     test('a visitor without a session is refused', async () => {
@@ -107,7 +110,7 @@ describe('POST /users/lookup', () => {
     });
 
     test("a deleted team's ref and the org's ref are nobody", async () => {
-        const orgRef = orgOwnerId(getServerConfig()?.orgId ?? '');
+        const orgRef = orgOwnerId(getPublicConfig().orgId);
         expect(await answers(ctx.bob.user.sessionToken, [goneTeamRef, orgRef])).toEqual({
             [goneTeamRef]: { kind: 'nobody' },
             [orgRef]: { kind: 'nobody' },
