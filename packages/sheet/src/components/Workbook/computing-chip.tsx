@@ -3,13 +3,13 @@
 // in the page, so a screen reader announces the text as it appears.
 
 import { EigenLoader } from '@workspace/ui/components/braket';
-import { useContext, useEffect, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useEffect, useState } from 'react';
+import { useWorkbook } from '../../context';
 
 const SHOW_AFTER_MS = 1000;
 
 export function ComputingChip() {
-    const { computing } = useContext(WorkbookContext).context;
+    const computing = useWorkbook((c) => c.computing);
     const [shown, setShown] = useState(false);
     useEffect(() => {
         if (!computing) return;

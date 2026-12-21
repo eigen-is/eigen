@@ -4,8 +4,8 @@
 
 import { useScrollToIndex } from '@workspace/ui/hooks/use-scroll-to-index';
 import { cn } from '@workspace/ui/lib/utils';
-import { useContext, useEffect, useMemo, useRef } from 'react';
-import { WorkbookContext } from '../../../context';
+import { useEffect, useMemo, useRef } from 'react';
+import { useWorkbook } from '../../../context';
 import { FormulaPopup } from '../FormulaPopup';
 
 type FormulaSearchProps = {
@@ -17,11 +17,10 @@ type FormulaSearchProps = {
 };
 
 export function FormulaSearch({ anchorRef, open, selectedIndex, onSelect, onItemsChange }: FormulaSearchProps) {
-    const { context } = useContext(WorkbookContext);
     const listRef = useRef<HTMLUListElement>(null);
     useScrollToIndex(listRef, selectedIndex);
 
-    const items = context.functionCandidates;
+    const items = useWorkbook((c) => c.functionCandidates);
     const names = useMemo(() => items.map((i) => i.n), [items]);
 
     useEffect(() => {

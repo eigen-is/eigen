@@ -11,7 +11,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Copy, Pencil, Unlink } from 'lucide-react';
 import type React from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import type { LinkCardProps } from '../../state';
 import { getCellHyperlink, goToLink } from '../../state';
@@ -34,12 +34,16 @@ const STOP_GRID_EVENTS = {
 };
 
 export function LinkEditCard(link: LinkCardProps) {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
     const { r, c, originType: linkType, originAddress: linkAddress, isEditing, position } = link;
+    const pickingRange = useWorkbook((ctx) => ctx.pickingRange);
+    const scrolling = useWorkbook((ctx) => ctx.scrolling);
+    const linked = useWorkbook((ctx) => getCellHyperlink(ctx, r, c) != null);
+    const allowEdit = useWorkbook((ctx) => ctx.allowEdit);
 
     // The card keeps the events of a drag from reaching the document, so it stays away during one.
-    const hidden = isEditing || context.pickingRange || context.scrolling || getCellHyperlink(context, r, c) == null;
+    const hidden = isEditing || pickingRange || scrolling || !linked;
 
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const cardRef = useRef<HTMLDivElement>(null);
@@ -102,7 +106,7 @@ export function LinkEditCard(link: LinkCardProps) {
                 >
                     {linkType === 'webpage' ? 'Open link' : `Go to ${linkAddress}`}
                 </button>
-                {context.allowEdit && (
+                {allowEdit && (
                     <>
                         <div className="w-px h-4 mx-1.5 bg-border shrink-0" />
                         {linkType === 'webpage' &&

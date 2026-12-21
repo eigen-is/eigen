@@ -9,7 +9,7 @@ import { ObjectContextMenu, useContextMenu } from '@workspace/ui/components/cont
 import { useZOrderHotkeys } from '@workspace/ui/components/properties-panel';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useContext, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { copyActiveObject, selectFloatingObject, sheetChartClipboardItem } from '../../state';
 import { deleteFloatingObject, duplicateFloatingObject, reorderFloatingObject } from '../../state/writers/objects';
 import { ChartContent } from './ChartContent';
@@ -17,11 +17,14 @@ import { FloatingObjectFrame } from './FloatingObjectFrame';
 import { ImageContent } from './ImageContent';
 
 export function FloatingObjects() {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { getContext, setContext } = useContext(WorkbookContext);
     const { resolveMediaPath } = useMediaResolver();
-    const sheet = context.book.sheet(context.currentSheetId);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const sheet = book.sheet(currentSheetId);
     const items = sheet ? floatingOf(sheet.records('image'), sheet.records('chart')) : [];
-    const { activeObject } = context;
+    const activeObject = useWorkbook((c) => c.activeObject);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
     const [ringLayer, setRingLayer] = useState<HTMLDivElement | null>(null);
 
     // The menu acts on the object it opened on, which it selects, so Cut and Copy reach the Workbook's listener.
@@ -33,13 +36,14 @@ export function FloatingObjects() {
         contextMenu.openAt(item, x, y);
     });
 
-    useZOrderHotkeys(context.allowEdit && activeObject != null, (op) => {
-        if (activeObject) setContext((ctx, apply) => reorderFloatingObject(ctx, apply, activeObject, op));
+    useZOrderHotkeys(allowEdit && activeObject != null, (op) => {
+        const active = getContext().activeObject;
+        if (active) setContext((ctx, apply) => reorderFloatingObject(ctx, apply, active, op));
     });
 
     const menuItem = contextMenu.item;
     // A chart that draws #REF! or too much data has no item, and no Download image.
-    const menuChart = menuItem?.kind === 'chart' ? sheetChartClipboardItem(context, menuItem.object) : null;
+    const menuChart = menuItem?.kind === 'chart' ? sheetChartClipboardItem({ book }, menuItem.object) : null;
 
     return (
         <div id="sheet-floating-objects">
@@ -67,7 +71,7 @@ export function FloatingObjects() {
             <div ref={setRingLayer} />
             <ObjectContextMenu
                 contextMenu={contextMenu}
-                canEdit={context.allowEdit}
+                canEdit={allowEdit}
                 imagePath={menuItem?.kind === 'image' ? resolveMediaPath(menuItem.object.mediaName) : undefined}
                 onDownloadImage={menuChart ? () => downloadChartImage(menuChart) : undefined}
                 onArrange={(op) =>
