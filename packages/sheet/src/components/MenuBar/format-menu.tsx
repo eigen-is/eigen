@@ -1,6 +1,7 @@
 // The menu bar's Format menu, such as number formats, text styles, alignment, borders and merging. Its items write
 // through the same writers as the format toolbar, and Conditional formatting asks the host to open its rules panel. A
-// command row leads with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has none.
+// command row leads with its icon, as in Docs' Format menu, and a choice such as a font size or a number format has
+// none.
 
 import { EIGEN_FONT_NAMES, getFontFamily } from '@workspace/lib/constants/fonts';
 import { hotkeyLabel } from '@workspace/lib/hotkey-label';

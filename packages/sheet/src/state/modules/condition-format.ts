@@ -1,8 +1,8 @@
 // Conditional formats in the editor: the styles the rules give the cells of a rectangle, which a paint asks for over
 // what it paints, and the counts behind them, kept until a cell they read changes. A formula rule is computed in the
-// book's worker, so a paint styles by the answers held so far. The canvas also passes the rule an editor still holds, so
-// the grid shows it before it is stored. The evaluation of the other rules lives in the engine, which the server export
-// shares.
+// book's worker, so a paint styles by the answers held so far. The canvas also passes the rule an editor still holds,
+// so the grid shows it before it is stored. The evaluation of the other rules lives in the engine, which the server
+// export shares.
 
 import { compareRules } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';

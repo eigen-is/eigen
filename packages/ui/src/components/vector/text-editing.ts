@@ -1,7 +1,7 @@
 // The arrow label's editing session: where the label editor opens and what it starts with. The canvas starts one when
-// an arrow is opened, such as by a double-click, draws it with TextOverlay and commits it in commitEditing. It edits the
-// label of an arrow that already exists, so the commit writes its text only and never deletes the arrow. Rich text has
-// an editor of its own, inside the element's layer.
+// an arrow is opened, such as by a double-click, draws it with TextOverlay and commits it in commitEditing. It edits
+// the label of an arrow that already exists, so the commit writes its text only and never deletes the arrow. Rich text
+// has an editor of its own, inside the element's layer.
 
 import type { Point, VectorArrowElement } from '@workspace/lib/vector';
 import { arrowLabelBox, arrowLabelCenter, linearLocalToScene } from '@workspace/lib/vector';

@@ -1,5 +1,5 @@
-// A writer always has the Insert and Format menus; the icon row beside them folds from its right end as the window narrows.
-// Tools reaches everyone, viewers included.
+// A writer always has the Insert and Format menus; the icon row beside them folds from its right end as the window
+// narrows. Tools reaches everyone, viewers included.
 
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';

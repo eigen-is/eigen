@@ -1,7 +1,7 @@
 // The docs editor's toolbar: the menus on the left, the formatting icon row in the middle and the share cluster on the
 // right. It acts on the editor the caret is in, the body's, a band's or the open story's, and owns the dialogs its
-// menus open, such as Word count. The editor hands it what it shares with the page, such as the panels' and the outline's
-// toggles, and the dialogs another menu opens too, such as Page setup and a link's.
+// menus open, such as Word count. The editor hands it what it shares with the page, such as the panels' and the
+// outline's toggles, and the dialogs another menu opens too, such as Page setup and a link's.
 
 import { useHotkey } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/react';

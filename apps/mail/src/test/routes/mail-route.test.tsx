@@ -5,16 +5,16 @@
 // and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves the
 // open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in Spam,
 // Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam
-// offers Not spam too, and a search keeps its rows while it refetches and says when it fails. Sent and Drafts offer neither. With the keyboard
-// shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open and the
-// cursor stays put. `#` in Trash asks first. Mod+Z undoes the last move from the list, and not from the search field. A line says while the away
-// reply is on, in the user's own mailbox only. Until the config says the user has a mailbox here, the app asks for no
-// mailbox, list or message. The open message's row shows what the list holds, so one marked unread shows unread and
-// Shift+I marks it read. `g` and `*` each start a two-key shortcut, whose second key does nothing else, and a search
-// field keeps both. A message that doesn't open says why. A tab on a folder that a newly arrived folder list no longer
-// has goes to the Inbox, keeping its search, unless this tab renamed it, when it follows the folder. A tab that deletes
-// the folder on screen goes to the Inbox at once. New folder in Move to folder makes the folder and moves the selection
-// into it, and Move to folder offers no folder whose delete runs.
+// offers Not spam too, and a search keeps its rows while it refetches and says when it fails. Sent and Drafts offer
+// neither. With the keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open
+// message stays open and the cursor stays put. `#` in Trash asks first. Mod+Z undoes the last move from the list, and
+// not from the search field. A line says while the away reply is on, in the user's own mailbox only. Until the config
+// says the user has a mailbox here, the app asks for no mailbox, list or message. The open message's row shows what the
+// list holds, so one marked unread shows unread and Shift+I marks it read. `g` and `*` each start a two-key shortcut,
+// whose second key does nothing else, and a search field keeps both. A message that doesn't open says why. A tab on a
+// folder that a newly arrived folder list no longer has goes to the Inbox, keeping its search, unless this tab renamed
+// it, when it follows the folder. A tab that deletes the folder on screen goes to the Inbox at once. New folder in Move
+// to folder makes the folder and moves the selection into it, and Move to folder offers no folder whose delete runs.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { waitUntil } from '@workspace/lib/test/wait-until';

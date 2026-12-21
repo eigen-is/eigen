@@ -1,7 +1,8 @@
 // The light editor's toolbar, inside a form such as the card form or Email collaborators. A button shows what the
-// selection has, and works by mouse and by keyboard. Enter in the link field sets the link and leaves the form alone. Escape closes the field, drops what was typed in it and gives the
-// focus back to the editor, and inside a dialog closes only the field: Radix hears Escape on the document before the
-// field does. Opening the field places the toolbar again, and the focus does not scroll the dialog.
+// selection has, and works by mouse and by keyboard. Enter in the link field sets the link and leaves the form alone.
+// Escape closes the field, drops what was typed in it and gives the focus back to the editor, and inside a dialog
+// closes only the field: Radix hears Escape on the document before the field does. Opening the field places the toolbar
+// again, and the focus does not scroll the dialog.
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Editor } from '@tiptap/react';
 import { type } from '../../form-contract';
