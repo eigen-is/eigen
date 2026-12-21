@@ -81,10 +81,13 @@ function extremes(numbers: readonly number[]): { min: number; max: number } | nu
     return { min, max };
 }
 
-// A stop's red, green and blue, read from a hex or an rgb(). Its alpha is dropped. A stored stop may be any text that
-// starts with '#', so a stop that is no hex color reads as black.
+// A stop's red, green and blue, read from a hex or an rgb(), its alpha dropped.
 function parseColorChannels(color: string): [number, number, number] {
-    const { red, green, blue } = hexChannels(parseRgb(color)?.hex ?? color, [3, 6, 8]) ?? { red: 0, green: 0, blue: 0 };
+    const { red, green, blue } = hexChannels(parseRgb(color)?.hex ?? color, [3, 4, 6, 8]) ?? {
+        red: 0,
+        green: 0,
+        blue: 0,
+    };
     return [red, green, blue];
 }
 

@@ -341,6 +341,17 @@ describe('engine/conditional-format edges — scales, bars and blanks', () => {
         expect(styles['1_0']?.bg).toBe('#ffff00');
     });
 
+    test('a stop written as #rgba blends as its color', () => {
+        const stops: ScaleStop[] = [
+            { color: '#f00f', at: 'min' },
+            { color: '#00ff', at: 'max' },
+        ];
+        const styles = evaluateConditionalFormat(
+            sheetOf([[0], [1], [2]], [{ type: 'colorGradation', ranges: [[0, 0, 2, 0]], stops }]),
+        );
+        expect(styles['1_0']?.bg).toBe('rgb(128, 0, 128)');
+    });
+
     test('an even count puts the middle stop between the two middle numbers', () => {
         // The 50th percentile of 0, 2, 4 and 10 is 3, so 4 lies a seventh of the way from yellow to red.
         const styles = evaluateConditionalFormat(
