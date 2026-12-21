@@ -1,5 +1,6 @@
 // A part of the grid reads one field of the workbook through useWorkbook: it renders again when a step replaces that
-// field, and not when a step replaces another.
+// field, and not when a step replaces another. The readers sit under a provider whose value never changes, so only
+// their own reads of the store render them.
 
 import { beforeEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -8,9 +9,9 @@ installHappyDom();
 
 const { act, createElement, Fragment } = await import('react');
 const { renderInDocument } = await import('@workspace/ui/test/render-in-document');
-const { useWorkbook } = await import('../../context');
+const { useWorkbook, WorkbookContext } = await import('../../context');
 const { defaultContext } = await import('../../state');
-const { WorkbookStore, workbookRefs, workbookStore } = await import('../components/workbook-store');
+const { workbookRefs, workbookStore } = await import('../components/workbook-store');
 
 // How often each reader rendered since the test began.
 const renders = { selections: 0, allowEdit: 0 };
@@ -32,10 +33,23 @@ function AllowEditReader() {
 
 async function mount() {
     const store = workbookStore(defaultContext(workbookRefs()));
+    const { subscribe, getContext, setContext } = store;
+    const context = getContext();
+    const value = {
+        context,
+        subscribe,
+        getContext,
+        setContext,
+        aspectLocked: false,
+        refs: context.getRefs(),
+        handleUndo: () => {},
+        handleRedo: () => {},
+        pasteClipboard: () => {},
+    };
     const { container } = await renderInDocument(
         createElement(
-            WorkbookStore,
-            { store },
+            WorkbookContext.Provider,
+            { value },
             createElement(Fragment, null, createElement(SelectionsReader), createElement(AllowEditReader)),
         ),
     );
@@ -59,8 +73,7 @@ test('a reader renders the field a step replaced', async () => {
     expect(text('edit')).toBe('false');
 });
 
-// Fails while the provider still hands out the whole context, which renders every reader on every step.
-test.failing('a step that replaces another field leaves the reader unrendered', async () => {
+test('a step that replaces another field leaves the reader unrendered', async () => {
     const { store } = await mount();
     const before = renders.selections;
     await act(async () =>
