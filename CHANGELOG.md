@@ -16,6 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
 - **Server metrics for Prometheus** — put `EIGEN_METRICS_TOKEN` in `.env.production`, and a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`
+- **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and authentik creates accounts for new people on your SSO domain and deactivates the ones you disable or remove there. Reactivating stays in Admin
 
 ### Changed
 

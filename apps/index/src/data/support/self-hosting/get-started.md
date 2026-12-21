@@ -7,7 +7,7 @@ tags: [self-hosting, install, server, getting-started]
 related: [self-hosting/requirements, self-hosting/install, self-hosting/update, self-hosting/back-up-and-restore]
 crossSections: [admin]
 order: 10
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 You can run Eigen on a server of your own, with your own domain. Everything runs in Docker, and one command, `./eigen`, installs it, updates it, and backs it up. This page shows the way through the articles in this section.
@@ -32,5 +32,6 @@ Eigen is not 1.0 yet. Your data stays readable across releases, but the `./eigen
 - [Move Eigen to another server](/support/self-hosting/move-to-another-server) with a backup.
 - [Commands, logs, and files](/support/self-hosting/commands-and-files) lists what `./eigen` does and where everything lives.
 - [Watch your server with Prometheus](/support/self-hosting/monitor-with-prometheus), so you hear when a backup fails or the disk fills up.
+- [Add and remove people from your login system](/support/self-hosting/add-and-remove-people-with-scim), so someone who leaves is locked out of Eigen too.
 - [Reset a password from the server](/support/self-hosting/reset-a-password) when nobody can sign in to Admin.
 - [Fix common server problems](/support/self-hosting/troubleshooting) when something does not start or mail does not arrive.
