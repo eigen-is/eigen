@@ -19,7 +19,7 @@ Make your own folders to file mail by client, project, or anything else you like
 
 To make a folder and file messages in it at once, right-click the messages, point at **Move to folder**, and choose **New folder**. When you click **Create**, the messages move into the new folder.
 
-A name can't hold a dot or a slash, and it can't be the name of a standard mailbox, such as Inbox, or of a folder you already have. Mail tells you under the name when it can't use it.
+Mail refuses a name that is empty, holds a dot or a slash or a control character, or starts with `~`. It also refuses the name of a standard mailbox, such as Inbox, and the name of a folder you already have, in any capitals. A name can have at most 66 characters. Mail tells you under the name when it can't use it.
 
 ## Rename a folder
 

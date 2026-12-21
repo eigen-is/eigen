@@ -7,7 +7,7 @@ tags: [mail, imap, smtp, thunderbird, apple mail, app passwords, integrations]
 related: [connect/app-passwords, connect/overview, mail/team-mailbox]
 crossSections: [mail]
 order: 30
-updated: 2026-12-18
+updated: 2026-12-21
 ---
 
 Read and send your Eigen email in Thunderbird, Apple Mail, or any other IMAP and SMTP mail app, next to the browser or instead of it.
@@ -38,7 +38,7 @@ The same page shows your username under **Sign-in** and the servers under **Mail
 4. For incoming mail, set the protocol to **IMAP**, enter the server from the Integrations page, set the port to `993`, and set security to **SSL/TLS**.
 5. For outgoing mail, enter the same server, set the port to `465`, and set security to **SSL/TLS**.
 6. Set the authentication method to **Normal password** for both.
-7. Click **Done**. Thunderbird checks the settings and downloads your folders.
+7. Click **Done**. Thunderbird checks the settings and downloads your folders. A folder you make in Eigen shows up in your mail app too, as [Make, rename, and delete folders](/support/mail/make-rename-and-delete-folders) explains.
 
 ## Set up in Apple Mail
 

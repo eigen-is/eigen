@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, archive, delete, spam]
 related: [mail/move-email-between-folders, mail/work-with-several-emails, mail/get-started]
 order: 40
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 When you're done with a message, archive it to keep it, delete it, or report it as spam. Open the message and use the buttons in the toolbar above it, or right-click it in the list and pick the action from the menu.
@@ -18,7 +18,7 @@ Archiving moves a message out of your Inbox and into **Archive**, where it stays
 1. Open the message, or right-click it in the list.
 2. Click **Archive**.
 
-To bring it back, open **Archive** in the sidebar and [move the message](/support/mail/move-email-between-folders) to another mailbox.
+To bring it back, open **Archive** in the sidebar and [move the message](/support/mail/move-email-between-folders) to another mailbox, or to a [folder of your own](/support/mail/make-rename-and-delete-folders).
 
 ## Report spam
 

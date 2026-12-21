@@ -39,7 +39,7 @@ data/home/{userId}/
 ├── mounts/
 │   ├── shared.db           paths others shared into this home (ACL.md), and Recent files
 │   └── {mountId}/          metadata.db, data/, thumbs/, tmp/, staging/ (s3 only)
-├── eigen.mail/             mail.db, Maildir/
+├── eigen.mail/             mail.db, Maildir/, draft-attachments/, deleted-folders/
 ├── eigen.contacts/         contacts.db, avatars/
 ├── eigen.calendar/         calendar.db
 └── eigen.notifications/    notifications.db
