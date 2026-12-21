@@ -77,7 +77,6 @@ export function WorkbookStore({
             subscribe,
             getContext,
             setContext,
-            aspectLocked: false,
             refs: getContext().getRefs(),
             handleUndo: () => {},
             handleRedo: () => {},

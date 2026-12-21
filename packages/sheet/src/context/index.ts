@@ -31,7 +31,6 @@ const WorkbookContext = React.createContext<{
     subscribe: (listener: () => void) => () => void;
     getContext: () => Context;
     setContext: (recipe: Recipe) => void;
-    aspectLocked: boolean;
     refs: RefValues;
     handleUndo: () => void;
     handleRedo: () => void;
@@ -40,7 +39,6 @@ const WorkbookContext = React.createContext<{
     subscribe: () => () => {},
     getContext: () => defaultWorkbook,
     setContext: () => {},
-    aspectLocked: false,
     handleUndo: () => {},
     handleRedo: () => {},
     pasteClipboard: () => {},

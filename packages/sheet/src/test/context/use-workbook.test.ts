@@ -38,7 +38,6 @@ async function mount() {
         subscribe,
         getContext,
         setContext,
-        aspectLocked: false,
         refs: getContext().getRefs(),
         handleUndo: () => {},
         handleRedo: () => {},

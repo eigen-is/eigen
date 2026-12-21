@@ -164,6 +164,8 @@ export type Context = {
     // The formula editor's reference picker.
     picker: RangePicker;
     commentCards?: Record<string, CommentCard>;
+    // The host's Keep aspect ratio, which the selected object's corner grips follow.
+    aspectLocked: boolean;
 
     sheetFocused: boolean;
 
@@ -229,6 +231,7 @@ export function defaultContext(refs: RefValues): Context {
 
         showGridLines: true,
         allowEdit: true,
+        aspectLocked: false,
 
         sheetFocused: true,
 

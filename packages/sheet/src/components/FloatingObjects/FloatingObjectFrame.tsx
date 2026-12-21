@@ -38,8 +38,9 @@ export function FloatingObjectFrame({
     onContextMenu,
     children,
 }: FloatingObjectFrameProps) {
-    const { getContext, setContext, aspectLocked } = useContext(WorkbookContext);
+    const { getContext, setContext } = useContext(WorkbookContext);
     const allowEdit = useWorkbook((c) => c.allowEdit);
+    const aspectLocked = useWorkbook((c) => c.aspectLocked);
     const { kind, id, object } = item;
     const ref = { kind, id };
     const stored = sheetFloatingBox(object);

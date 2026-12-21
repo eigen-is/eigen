@@ -18,6 +18,7 @@ type Props = {
     onChange?: (book: Book, currentSheetId: string) => void;
     allowEdit: boolean;
     commentCards: Settings['commentCards'];
+    aspectLocked: boolean;
 };
 
 // The image or chart the person selected on the current sheet, for the app's panels and the copy. A record keeps its
@@ -34,7 +35,7 @@ export function activeFloating(ctx: Pick<Context, 'activeObject' | 'book' | 'cur
     };
 }
 
-export function HostReports({ onChange, allowEdit, commentCards }: Props) {
+export function HostReports({ onChange, allowEdit, commentCards, aspectLocked }: Props) {
     const { setContext, refs } = useContext(WorkbookContext);
     const { hooks: hooksRef } = refs;
     const book = useWorkbook((c) => c.book);
@@ -45,18 +46,19 @@ export function HostReports({ onChange, allowEdit, commentCards }: Props) {
     const imageRecord = useWorkbook((c) => activeFloating(c).image);
     const chartRecord = useWorkbook((c) => activeFloating(c).chart);
 
-    // A changed right or card color takes a new context, so the grid's controls and the corner mark follow. A right
-    // taken mid-edit closes the edit, which could never be written.
+    // A changed right, card color or aspect lock takes a new context, so the grid's controls, the corner mark and the
+    // grips follow. A right taken mid-edit closes the edit, which could never be written.
     const editable = useWorkbook((c) => mayEdit(c, allowEdit));
     useEffect(() => {
         setContext((ctx) => {
             ctx.commentCards = commentCards;
+            ctx.aspectLocked = aspectLocked;
             if (ctx.allowEdit === editable) return;
             ctx.allowEdit = editable;
             if (!editable) cancelNormalSelected(ctx);
             createFilterOptions(ctx);
         });
-    }, [editable, commentCards, setContext]);
+    }, [editable, commentCards, aspectLocked, setContext]);
 
     useEffect(() => {
         if (selections != null) hooksRef.current.afterSelectionChange?.(currentSheetId, selections[0]);

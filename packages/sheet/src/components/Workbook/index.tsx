@@ -152,7 +152,9 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         // The document loads in the worker the grid's mount starts, and loads again in the new Session, and new
         // worker, that a Session hands over in its place.
-        const [session, setSession] = useState(() => Session.load({ ...defaultContext(refs), commentCards }, stored));
+        const [session, setSession] = useState(() =>
+            Session.load({ ...defaultContext(refs), commentCards, aspectLocked }, stored),
+        );
         useEffect(() => session.run(setSession), [session]);
         // `getContext` holds every change so far: a change lands there at its call and a reader renders it a moment
         // later, so a read outside render sees a change made just before.
@@ -237,13 +239,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 subscribe,
                 getContext,
                 setContext,
-                aspectLocked,
                 handleUndo,
                 handleRedo,
                 pasteClipboard,
                 refs,
             }),
-            [subscribe, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
+            [subscribe, getContext, handleUndo, handleRedo, pasteClipboard, refs, setContext],
         );
 
         const onKeyDown = useCallback(
@@ -456,7 +457,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         <FilterMenu />
                     </div>
                 </ModalProvider>
-                <HostReports onChange={onChange} allowEdit={allowEdit} commentCards={commentCards} />
+                <HostReports
+                    onChange={onChange}
+                    allowEdit={allowEdit}
+                    commentCards={commentCards}
+                    aspectLocked={aspectLocked}
+                />
             </WorkbookContext.Provider>
         );
     },
