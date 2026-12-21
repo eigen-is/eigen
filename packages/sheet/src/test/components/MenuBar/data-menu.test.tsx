@@ -11,7 +11,7 @@ import { stored } from '../../document';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } = await import(
     '@workspace/ui/components/dropdown-menu'
@@ -20,6 +20,7 @@ const { DataMenu } = await import('../../../components/MenuBar/data-menu');
 const { Workbook } = await import('../../../components/Workbook');
 type Hooks = import('../../../state').Hooks;
 type Selection = import('../../../state').Selection;
+type ReactElement = import('react').ReactElement;
 
 const cell = (v: string) => ({ v, m: v });
 
@@ -98,10 +99,19 @@ test('Create filter makes a filter over the table around the cell', async () => 
     ]);
 });
 
-async function openData(hooks: Hooks) {
-    const { container } = await renderInDocument(
-        createElement(Workbook, { ...stored({ id: 's1', name: 'One' }), hooks }),
-    );
+// A host that gives the workbook new hooks when the test says.
+let giveHooks: (hooks: Hooks) => void = () => {};
+function Host({ first }: { first: Hooks }) {
+    const [hooks, setHooks] = useState(first);
+    giveHooks = setHooks;
+    return createElement(Workbook, { ...stored({ id: 's1', name: 'One' }), hooks });
+}
+
+async function openData(
+    hooks: Hooks,
+    host: ReactElement = createElement(Workbook, { ...stored({ id: 's1', name: 'One' }), hooks }),
+) {
+    const { container } = await renderInDocument(host);
     const data = [...container.querySelectorAll('button[aria-haspopup="menu"]')].find(
         (button) => button.textContent === 'Data',
     );
@@ -116,6 +126,16 @@ test('Data validation opens the rules of that kind in the host’s panel, and no
     await clickRow('Data validation');
     expect(onOpenRules.mock.calls).toEqual([['validation']]);
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+});
+
+test('Data validation asks the panel the host gives at the click, though it gave another as the menu opened', async () => {
+    const opened = mock();
+    const now = mock();
+    await openData({}, createElement(Host, { first: { onOpenRules: opened } }));
+    await act(async () => giveHooks({ onOpenRules: now }));
+    await clickRow('Data validation');
+    expect(opened).not.toHaveBeenCalled();
+    expect(now.mock.calls).toEqual([['validation']]);
 });
 
 test('a host with no rules panel gets no Data validation row', async () => {

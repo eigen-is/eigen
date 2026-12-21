@@ -42,7 +42,7 @@ const AUTO_SUM_FUNCTIONS = [
 
 export function InsertMenu() {
     const { setContext, refs } = useContext(WorkbookContext);
-    const { onInsertImage, onAddComment, commentLifecycle, getCommentInfo } = refs.hooks.current;
+    const { hooks } = refs;
     const { showDialog } = useDialog();
 
     const row = useWorkbook((c) => activeCell(c.selections)?.row);
@@ -96,8 +96,8 @@ export function InsertMenu() {
                 <ChartColumn className="h-4 w-4" /> Chart
             </DropdownMenuItem>
 
-            {onInsertImage && (
-                <DropdownMenuItem onClick={onInsertImage}>
+            {hooks.current.onInsertImage && (
+                <DropdownMenuItem onClick={() => hooks.current.onInsertImage?.()}>
                     <ImagePlus className="h-4 w-4" /> Image
                 </DropdownMenuItem>
             )}
@@ -135,18 +135,19 @@ export function InsertMenu() {
             <DropdownMenuSeparator />
 
             {commented
-                ? commentLifecycle && (
+                ? hooks.current.commentLifecycle && (
                       <DropdownMenuItem
                           onClick={() => {
+                              const { getCommentInfo, commentLifecycle } = hooks.current;
                               const card = getCommentInfo?.(commentRow, commentColumn)?.card;
-                              if (card) commentLifecycle.setOpenCardId(card.id);
+                              if (card) commentLifecycle?.setOpenCardId(card.id);
                           }}
                       >
                           <MessageSquare className="h-4 w-4" /> View comment
                       </DropdownMenuItem>
                   )
-                : onAddComment && (
-                      <DropdownMenuItem onClick={() => onAddComment(commentRow, commentColumn)}>
+                : hooks.current.onAddComment && (
+                      <DropdownMenuItem onClick={() => hooks.current.onAddComment?.(commentRow, commentColumn)}>
                           <MessageSquarePlus className="h-4 w-4" /> Comment
                       </DropdownMenuItem>
                   )}
