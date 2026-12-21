@@ -1,7 +1,8 @@
-// The Workbook: the sheet editor's root component and the context every part of the grid reads. It runs the Session
-// a host's document loads into and renders the Context the Session commits; an edit runs as a recipe through
-// setContext, and undo and redo are a press the Session takes. A document that could not be loaded shows blank and
-// read-only under a banner. It also owns the clipboard listeners, the imperative API and the menu bar over the grid.
+// The Workbook: the sheet editor's root component. It runs the Session a host's document loads into and provides
+// the grid's parts the way to read and write it; each part subscribes to the fields it shows, so the Workbook renders
+// only for a refusal. An edit runs as a recipe through setContext, and undo and redo are a press the Session takes. A
+// document that could not be loaded shows blank and read-only under a banner. It also owns the clipboard listeners,
+// the imperative API and the menu bar over the grid.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { formatForDisplay, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
@@ -161,10 +162,9 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         // worker, that a Session hands over in its place.
         const [session, setSession] = useState(() => Session.load({ ...defaultContext(refs), commentCards }, stored));
         useEffect(() => session.run(setSession), [session]);
-        // The workbook as it was last rendered. `getContext` holds every change so far: a change lands there at its
-        // call and React renders it a moment later, so a read outside render sees a change made just before.
+        // `getContext` holds every change so far: a change lands there at its call and a reader renders it a moment
+        // later, so a read outside render sees a change made just before.
         const { subscribe } = session;
-        const context = useSyncExternalStore(subscribe, session.context);
         const refusal = useSyncExternalStore(subscribe, () => session.context().refusal);
         const getContext = session.context;
 
@@ -242,7 +242,6 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         const providerValue = useMemo(
             () => ({
-                context,
                 subscribe,
                 getContext,
                 setContext,
@@ -252,7 +251,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 pasteClipboard,
                 refs,
             }),
-            [context, subscribe, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
+            [subscribe, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
         );
 
         const onKeyDown = useCallback(

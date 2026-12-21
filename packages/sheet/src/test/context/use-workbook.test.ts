@@ -34,14 +34,12 @@ function AllowEditReader() {
 async function mount() {
     const store = workbookStore(defaultContext(workbookRefs()));
     const { subscribe, getContext, setContext } = store;
-    const context = getContext();
     const value = {
-        context,
         subscribe,
         getContext,
         setContext,
         aspectLocked: false,
-        refs: context.getRefs(),
+        refs: getContext().getRefs(),
         handleUndo: () => {},
         handleRedo: () => {},
         pasteClipboard: () => {},

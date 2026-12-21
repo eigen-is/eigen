@@ -1,8 +1,7 @@
-// The React context the Workbook provides to every part of the grid: the workbook it renders, the way to write it, the
-// DOM refs and the host's hooks, undo and redo, and the paste a menu row runs. A part renders a field through
-// useWorkbook, so a step that replaced another field leaves it alone. A handler reads `getContext()`, which holds every
-// write so far, never a value an earlier render read. A host render changes none of this, so the parts behind a memo
-// stay as they are.
+// The React context the Workbook provides to every part of the grid: what never changes in a Session, such as the
+// way to read and write the workbook, the DOM refs and the host's hooks, undo and redo, and the paste a menu row runs.
+// A part renders a field through useWorkbook, so a step that replaced another field leaves it alone. A handler reads
+// `getContext()`, which holds every write so far, never a value an earlier render read.
 
 import React, { useContext, useSyncExternalStore } from 'react';
 import type { Context, GlobalCache, RefValues } from '../state';
@@ -29,7 +28,6 @@ const defaultRefs: RefValues = {
 const defaultWorkbook = defaultContext(defaultRefs);
 
 const WorkbookContext = React.createContext<{
-    context: Context;
     subscribe: (listener: () => void) => () => void;
     getContext: () => Context;
     setContext: (recipe: Recipe) => void;
@@ -39,7 +37,6 @@ const WorkbookContext = React.createContext<{
     handleRedo: () => void;
     pasteClipboard: (clipboardData: DataTransfer) => void;
 }>({
-    context: defaultWorkbook,
     subscribe: () => () => {},
     getContext: () => defaultWorkbook,
     setContext: () => {},
