@@ -45,13 +45,14 @@ import {
 } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
 import { useNow } from '@workspace/ui/hooks/use-now';
-import { ClipboardCopy, ClockAlert, Link, Mail, Pencil, Timer, Trash2, Users } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
+import { ClipboardCopy, Link, Mail, Pencil, Timer, Trash2, Users } from 'lucide-react';
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { AccessEnds, formatLastDay, GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
+import { AccessEnds, GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
 
 const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
     value,
@@ -195,6 +196,13 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         setHasChanges(true);
     };
 
+    // The bin or the calendar that had the focus is gone once the date is, so General access takes it.
+    const generalAccessTrigger = useRef<HTMLButtonElement>(null);
+    const handleEndRemove = () => {
+        flushSync(() => handleEndChange(null));
+        generalAccessTrigger.current?.focus();
+    };
+
     // Another access starts without a date, and Add end date leaves the access as it is.
     const handleGeneralAccessChange = (value: string) => {
         if (value === 'end-date') {
@@ -244,8 +252,10 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 add,
                 remove,
                 visibility: visibilityOverride,
-                // The server stores an access with the date sent beside it, so the role picker's switch sends the date.
-                visibilityExpiresAt: visibilityOverride || endOverride !== undefined ? end : undefined,
+                // The server stores a picked access with the date sent beside it, and refuses a date on Restricted, such
+                // as one another sharer set while this dialog was open.
+                visibilityExpiresAt:
+                    visibility !== 'private' && (visibilityOverride || endOverride !== undefined) ? end : undefined,
                 sharingRestricted: sharingRestrictedOverride,
             });
         } catch (error) {
@@ -394,6 +404,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             onValueChange={handleGeneralAccessChange}
                         >
                             <SelectTrigger
+                                ref={generalAccessTrigger}
                                 aria-label="General access"
                                 className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
                             >
@@ -420,17 +431,13 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                     description={visibility === 'link' ? linkNote : undefined}
                     note={
                         visibility !== 'private' && end ? (
-                            <EndDateEdit end={end} now={now} onChange={handleEndChange} />
+                            <EndDateEdit end={end} now={now} onChange={handleEndChange} onRemove={handleEndRemove} />
                         ) : (
                             // An access read as Restricted once its date passed says so until another is picked.
                             !visibilityOverride &&
                             path.endedVisibility &&
                             path.visibilityExpiresAt && (
-                                <p className="mt-1 flex items-center gap-1.5 text-xs text-warning">
-                                    <ClockAlert className="size-3.5 shrink-0" />
-                                    {GENERAL_ACCESS[path.endedVisibility].label} ended on{' '}
-                                    {formatLastDay(path.visibilityExpiresAt)}
-                                </p>
+                                <AccessEnds end={path.visibilityExpiresAt} ended={path.endedVisibility} />
                             )
                         )
                     }
@@ -464,11 +471,11 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     );
 }
 
-type EndDateEditProps = { end: Date; now: Date; onChange: (end: Date | null) => void };
+type EndDateEditProps = { end: Date; now: Date; onChange: (end: Date) => void; onRemove: () => void };
 
 // The day the access ends, with a pencil that opens a calendar from tomorrow on and a bin that removes the date. A
 // picked day is the last one, so the access ends at the midnight after it.
-function EndDateEdit({ end, now, onChange }: EndDateEditProps) {
+function EndDateEdit({ end, now, onChange, onRemove }: EndDateEditProps) {
     const [open, setOpen] = useState(false);
     const lastDay = addDays(end, -1);
     return (
@@ -476,9 +483,20 @@ function EndDateEdit({ end, now, onChange }: EndDateEditProps) {
             {/* Modal, so the keyboard stays in the calendar and not in the dialog under it. */}
             <Popover open={open} onOpenChange={setOpen} modal>
                 <PopoverTrigger asChild>
-                    <TooltipButton icon={Pencil} tooltipText="Change end date" className="h-6 w-6" />
+                    <TooltipButton icon={Pencil} tooltipText="Change end date" className="h-7 w-7" />
                 </PopoverTrigger>
-                <PopoverContent className="w-auto p-3" align="start">
+                <PopoverContent
+                    aria-label="End date"
+                    className="w-auto p-3"
+                    align="start"
+                    // The picked day takes the focus, which Radix gives to the first button, the previous month. The
+                    // calendar's own autoFocus is too early: the dialog's focus trap takes it back.
+                    onOpenAutoFocus={(event) => {
+                        event.preventDefault();
+                        if (!(event.currentTarget instanceof HTMLElement)) return;
+                        event.currentTarget.querySelector<HTMLElement>('[aria-selected="true"] button')?.focus();
+                    }}
+                >
                     <DateCalendar
                         mode="single"
                         required
@@ -489,14 +507,7 @@ function EndDateEdit({ end, now, onChange }: EndDateEditProps) {
                         onSelect={(day) => onChange(addDays(day, 1))}
                     />
                     <div className="mt-2 flex items-center justify-between">
-                        <Button
-                            variant="link"
-                            className="h-auto p-0 text-destructive"
-                            onClick={() => {
-                                setOpen(false);
-                                onChange(null);
-                            }}
-                        >
+                        <Button variant="outline" size="sm" onClick={onRemove}>
                             Remove end date
                         </Button>
                         <Button size="sm" onClick={() => setOpen(false)}>
@@ -505,12 +516,7 @@ function EndDateEdit({ end, now, onChange }: EndDateEditProps) {
                     </div>
                 </PopoverContent>
             </Popover>
-            <TooltipButton
-                icon={Trash2}
-                tooltipText="Remove end date"
-                className="h-6 w-6"
-                onClick={() => onChange(null)}
-            />
+            <TooltipButton icon={Trash2} tooltipText="Remove end date" className="h-7 w-7" onClick={onRemove} />
         </AccessEnds>
     );
 }
