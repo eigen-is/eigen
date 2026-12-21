@@ -4,7 +4,6 @@
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
-import type { Context } from './context';
 import { conditionalStyles } from './modules/condition-format';
 import { clearMeasureTextCache, defaultFont } from './modules/fonts';
 import { drawCellBorders } from './render/borders';
@@ -15,7 +14,7 @@ import { drawColumnHeader, drawRowHeader } from './render/headers';
 import { inViewLookup } from './render/in-view';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS } from './render/overflow';
 import { collectVisibleCells, renderCells, renderMergedCells } from './render/phases';
-import type { RenderPass } from './render/types';
+import type { Painted, RenderPass } from './render/types';
 
 // The measured-text cache survives the multi-pass draw bursts; 100ms without a
 // drawMain call invalidates it.
@@ -24,9 +23,9 @@ let renderCacheClearTimeout: ReturnType<typeof setTimeout> | undefined;
 export class Canvas {
     private canvasElement: HTMLCanvasElement;
 
-    private sheetCtx: Context;
+    private sheetCtx: Painted;
 
-    public constructor(canvasElement: HTMLCanvasElement, ctx: Context) {
+    public constructor(canvasElement: HTMLCanvasElement, ctx: Painted) {
         this.canvasElement = canvasElement;
         this.sheetCtx = ctx;
     }

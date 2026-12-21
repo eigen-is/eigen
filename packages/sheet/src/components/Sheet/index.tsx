@@ -1,6 +1,7 @@
 // The open sheet's grid: the canvas the cells are painted on and the overlay above it. It sizes the canvas to its
-// placeholder and repaints at most once a frame. An edit draws the frame whole; a scroll alone moves the frame drawn
-// before and paints what came into view.
+// placeholder and repaints at most once a frame. It listens to the Session itself, outside React's render, and a
+// version paints only when a field the painter reads changed: an edit draws the frame whole, while a selection
+// paints nothing. A scroll alone moves the frame drawn before and paints what came into view.
 
 import type React from 'react';
 import { memo, useCallback, useContext, useEffect, useRef } from 'react';
@@ -9,6 +10,7 @@ import type { Context } from '../../state';
 import { freezeOf, updateContextWithCanvas, watchFontFaces } from '../../state';
 import type { ScrollPos } from '../../state/render/frame';
 import { drawFrame, scrollFrame } from '../../state/render/frame';
+import { PAINTED_KEYS } from '../../state/render/types';
 import { SheetOverlay } from '../SheetOverlay';
 
 // What the canvas shows. When only the scroll changed since, scrollFrame moves it instead of drawing it again.
@@ -16,12 +18,14 @@ type DrawnFrame = { ctx: Context; scroll: ScrollPos };
 
 const MemoizedSheetOverlay = memo(SheetOverlay);
 
+// Whether `ctx` paints another picture than `drawn`: only when a field the painter reads was replaced.
+function paintedChanged(drawn: Context, ctx: Context) {
+    return PAINTED_KEYS.some((key) => drawn[key] !== ctx[key]);
+}
+
 export const Sheet: React.FC = () => {
     const placeholderRef = useRef<HTMLDivElement>(null);
-    const { context, setContext, refs } = useContext(WorkbookContext);
-
-    const contextRef = useRef(context);
-    contextRef.current = context;
+    const { subscribe, getContext, setContext, refs } = useContext(WorkbookContext);
 
     const rafIdRef = useRef(0);
     // Sizing the canvas clears its bitmap, even to the same size, so whatever sizes it forgets the frame.
@@ -66,7 +70,7 @@ export const Sheet: React.FC = () => {
     const scheduleRedraw = useCallback(() => {
         const draw = () => {
             if (!visibleRef.current) return;
-            const ctx = contextRef.current;
+            const ctx = getContext();
             const canvas = refs.canvas.current;
             if (!canvas) return;
             const freeze = freezeOf(ctx);
@@ -75,14 +79,14 @@ export const Sheet: React.FC = () => {
                 scrollTop: refs.globalCache.scrollTop,
             };
             const drawn = drawnRef.current;
-            if (drawn?.ctx !== ctx || !scrollFrame(canvas, ctx, freeze, drawn.scroll, scroll)) {
+            if (!drawn || paintedChanged(drawn.ctx, ctx) || !scrollFrame(canvas, ctx, freeze, drawn.scroll, scroll)) {
                 drawFrame(canvas, ctx, scroll, freeze);
             }
             drawnRef.current = { ctx, scroll };
         };
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = requestAnimationFrame(draw);
-    }, [refs.canvas, refs.globalCache]);
+    }, [getContext, refs.canvas, refs.globalCache]);
 
     // A loaded font changes the text's widths and a canvas whose bitmap the browser dropped comes back blank, so
     // each redraws whole, though neither changes the context.
@@ -100,10 +104,15 @@ export const Sheet: React.FC = () => {
         };
     }, [refs.canvas, scheduleRedraw]);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: full `context` is the trigger — any change should redraw the canvas
+    // A version from before the subscription, such as the first sizing or a new Session's, paints too.
     useEffect(() => {
-        scheduleRedraw();
-    }, [context, scheduleRedraw]);
+        const onVersion = () => {
+            const drawn = drawnRef.current;
+            if (!drawn || paintedChanged(drawn.ctx, getContext())) scheduleRedraw();
+        };
+        onVersion();
+        return subscribe(onVersion);
+    }, [subscribe, getContext, scheduleRedraw]);
 
     useEffect(() => {
         const { scrollListeners } = refs.globalCache;

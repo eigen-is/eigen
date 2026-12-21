@@ -1,14 +1,15 @@
 // The row and column header strips of the sheet canvas: each header's background, its number or letter and its
-// separator lines, doubled beside a hidden row or column, a row the filter leaves out included. The frame paints them over every pane after the cells.
+// separator lines, doubled beside a hidden row or column, a row the filter leaves out included. The frame paints them
+// over every pane after the cells.
 
 import { columnIndexToLabel, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import type { Context } from '../context';
 import { defaultFont, getMeasureText } from '../modules/fonts';
 import { canvasColors } from './colors';
 import { colEndX, colStartX, HALF_PIXEL, headerVisibleRange, rowEndY, rowStartY } from './geometry';
+import type { Painted } from './types';
 
 export function drawRowHeader(
-    sheetCtx: Context,
+    sheetCtx: Painted,
     renderCtx: CanvasRenderingContext2D,
     scrollHeight: number,
     drawHeight: number,
@@ -100,7 +101,7 @@ export function drawRowHeader(
 }
 
 export function drawColumnHeader(
-    sheetCtx: Context,
+    sheetCtx: Painted,
     renderCtx: CanvasRenderingContext2D,
     scrollWidth: number,
     drawWidth: number,
