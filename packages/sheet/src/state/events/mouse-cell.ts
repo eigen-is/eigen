@@ -4,6 +4,7 @@
 // and a right click or a long press selects the cell for the context menu. The sheet overlay calls these from its DOM
 // handlers.
 
+import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import type { Context } from '../context';
 import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation } from '../modules';
 import { mergeBorder, mergeMoveMain } from '../modules/cell';
@@ -26,6 +27,12 @@ import { commitEdit } from '../writers/typing';
 export function cellGlyphAtPointer(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement): CellGlyph | undefined {
     const { x, y, inside } = sheetPoint(ctx, e, cellArea);
     return inside ? cellGlyphAt(ctx, x, y) : undefined;
+}
+
+// Marks whether a press on the grid closes an open app-bar menu. Radix closes the menu on the pointerdown, so this runs
+// in its capture, before the mousedown that swallowMenuPress reads it in.
+export function notePress(globalCache: GlobalCache): void {
+    globalCache.pressClosedMenu = pressClosesMenu();
 }
 
 // Swallows the press on the grid that only closes a menu while a formula waits for a reference, and says whether it

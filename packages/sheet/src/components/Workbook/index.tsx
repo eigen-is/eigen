@@ -16,7 +16,6 @@ import {
 } from '@workspace/lib/clipboard';
 import { useMediaResolver } from '@workspace/lib/drive';
 import { cellFontSize } from '@workspace/lib/sheets';
-import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type {
     EigenClipboardChartItem,
@@ -39,7 +38,7 @@ import React, {
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
-import type { Context, GlobalCache, Hooks, RefValues, Settings } from '../../state';
+import type { Context, Hooks, RefValues, Settings } from '../../state';
 import {
     COPY_ACTION_TABLE_MARKER,
     defaultContext,
@@ -47,7 +46,7 @@ import {
     SHEET_HOTKEYS,
     sheetChartClipboardItem,
 } from '../../state';
-import { consumePendingCopy } from '../../state/modules/clipboard';
+import { consumePendingCopy, copyChart } from '../../state/modules/clipboard';
 import type { Recipe } from '../../state/session';
 import { Session } from '../../state/session';
 import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
@@ -105,13 +104,6 @@ function buildCellRangeClipboardItem(ctx: Context, text: string): EigenClipboard
         },
         typography: { fontSize: cellFontSize(ctx.book.sheet(ctx.currentSheetId)?.look(r1, c1).fs) },
     });
-}
-
-// A copy of the selected chart: the clipboard gets its ranges read into inline data, and the workbook keeps the chart,
-// so a paste here keeps the ranges. Outside the component, which may not change the refs its state holds.
-function copyChart(e: ClipboardEvent, cache: GlobalCache, item: EigenClipboardChartItem, chart: Readonly<ChartRecord>) {
-    writeEigenClipboard(e, { version: 1, items: [item] });
-    cache.copiedChart = { inline: item.parts, chart };
 }
 
 // A cut of the selected image or chart, once the copy listener has written it to the clipboard.
