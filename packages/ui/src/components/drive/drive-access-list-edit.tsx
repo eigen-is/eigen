@@ -8,6 +8,7 @@ import { getDriveShareUrl } from '@workspace/lib/api';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { addDays } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
+import { formatDate } from '@workspace/lib/date';
 import {
     isRefusedPerson,
     useDriveAccess,
@@ -33,6 +34,7 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { FooterTool, FormDialogForm } from '@workspace/ui/components/form-dialog';
+import { Label } from '@workspace/ui/components/label';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import {
@@ -45,9 +47,8 @@ import {
 } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
 import { useNow } from '@workspace/ui/hooks/use-now';
-import { ClipboardCopy, Link, Mail, Pencil, Timer, Trash2, Users } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { ClipboardCopy, Link, Mail, Users } from 'lucide-react';
+import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
@@ -194,13 +195,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const handleEndChange = (newEnd: Date | null) => {
         setEndOverride(newEnd);
         setHasChanges(true);
-    };
-
-    // The bin or the calendar that had the focus is gone once the date is, so Add end date, in its place, takes it.
-    const addEndDate = useRef<HTMLButtonElement>(null);
-    const handleEndRemove = () => {
-        flushSync(() => handleEndChange(null));
-        addEndDate.current?.focus();
     };
 
     // Another access starts without a date.
@@ -402,20 +396,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                     }
                     description={visibility === 'link' ? linkNote : undefined}
                     note={
-                        visibility !== 'private' && end ? (
-                            <EndDateEdit end={end} now={now} onChange={handleEndChange} onRemove={handleEndRemove} />
-                        ) : visibility !== 'private' ? (
-                            <Button
-                                ref={addEndDate}
-                                variant="outline"
-                                size="sm"
-                                className="mt-1 h-7"
-                                // The last day is 30 days from today, so the access ends at the midnight after it.
-                                onClick={() => handleEndChange(addDays(now, 31))}
-                            >
-                                <Timer />
-                                Add end date
-                            </Button>
+                        visibility !== 'private' ? (
+                            <EndDatePicker end={end} now={now} onChange={handleEndChange} />
                         ) : (
                             // An access read as Restricted once its date passed says so until another is picked.
                             !visibilityOverride &&
@@ -455,52 +437,77 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     );
 }
 
-type EndDateEditProps = { end: Date; now: Date; onChange: (end: Date) => void; onRemove: () => void };
+type EndDatePickerProps = { end?: Date | null; now: Date; onChange: (end: Date | null) => void };
 
-// The day the access ends, with a pencil that opens a calendar from tomorrow on and a bin that removes the date. A
-// picked day is the last one, so the access ends at the midnight after it.
-function EndDateEdit({ end, now, onChange, onRemove }: EndDateEditProps) {
+// The day the access ends, on a trigger drawn as a quiet field, that opens a calendar from tomorrow on. A picked day is
+// the last one, so the access ends at the midnight after it.
+function EndDatePicker({ end, now, onChange }: EndDatePickerProps) {
     const [open, setOpen] = useState(false);
-    const lastDay = addDays(end, -1);
+    const labelId = useId();
+    const triggerId = useId();
+    const lastDay = end ? addDays(end, -1) : undefined;
     return (
-        <AccessEnds end={end}>
+        <div className="mt-1.5 flex items-center gap-2">
+            <Label id={labelId} htmlFor={triggerId}>
+                Ends
+            </Label>
             {/* Modal, so the keyboard stays in the calendar and not in the dialog under it. */}
             <Popover open={open} onOpenChange={setOpen} modal>
                 <PopoverTrigger asChild>
-                    <TooltipButton icon={Pencil} tooltipText="Change end date" className="h-7 w-7" />
+                    <button
+                        id={triggerId}
+                        type="button"
+                        aria-labelledby={`${labelId} ${triggerId}`}
+                        className="flex w-fit items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm hover:bg-muted"
+                    >
+                        {lastDay ? formatDate(lastDay) : <span className="text-muted-foreground">No end date</span>}
+                    </button>
                 </PopoverTrigger>
                 <PopoverContent
                     aria-label="End date"
                     className="w-auto p-3"
                     align="start"
-                    // The picked day takes the focus, which Radix gives to the first button, the previous month. The
-                    // calendar's own autoFocus is too early: the dialog's focus trap takes it back.
+                    // The picked day, else the first that can be picked, takes the focus, which Radix gives to the first
+                    // button, the previous month. The calendar's own autoFocus is too early: the dialog's focus trap
+                    // takes it back.
                     onOpenAutoFocus={(event) => {
                         event.preventDefault();
                         if (!(event.currentTarget instanceof HTMLElement)) return;
-                        event.currentTarget.querySelector<HTMLElement>('[aria-selected="true"] button')?.focus();
+                        const days = event.currentTarget;
+                        (
+                            days.querySelector<HTMLElement>('[aria-selected="true"] button') ??
+                            days.querySelector<HTMLElement>('[data-day] button:not(:disabled)')
+                        )?.focus();
                     }}
                 >
                     <DateCalendar
                         mode="single"
                         required
                         selected={lastDay}
-                        defaultMonth={lastDay}
+                        defaultMonth={lastDay ?? now}
                         today={now}
                         disabled={{ before: addDays(now, 1) }}
                         onSelect={(day) => onChange(addDays(day, 1))}
                     />
                     <div className="mt-2 flex items-center justify-between">
-                        <Button variant="outline" size="sm" onClick={onRemove}>
-                            Remove end date
-                        </Button>
-                        <Button size="sm" onClick={() => setOpen(false)}>
+                        {end && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    onChange(null);
+                                    setOpen(false);
+                                }}
+                            >
+                                Remove end date
+                            </Button>
+                        )}
+                        <Button size="sm" className="ml-auto" onClick={() => setOpen(false)}>
                             Done
                         </Button>
                     </div>
                 </PopoverContent>
             </Popover>
-            <TooltipButton icon={Trash2} tooltipText="Remove end date" className="h-7 w-7" onClick={onRemove} />
-        </AccessEnds>
+        </div>
     );
 }

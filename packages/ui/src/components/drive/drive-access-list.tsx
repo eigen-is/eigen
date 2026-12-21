@@ -12,7 +12,7 @@ import { referenceKind } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
-import { ClockAlert, Globe, Lock, Timer, Unlock, UserRoundPlus } from 'lucide-react';
+import { ClockAlert, Globe, Lock, Unlock, UserRoundPlus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TooltipButton } from '../layout/toolbar';
 import { CollapsibleUserList } from '../user/collapsible-user-list';
@@ -78,9 +78,7 @@ export function DriveAccessList({ path, className, onShareClick, scrollable }: D
                     visibility={visibility}
                     note={
                         visibility !== 'private' &&
-                        path.visibilityExpiresAt && (
-                            <AccessEnds end={path.visibilityExpiresAt} className="text-muted-foreground" />
-                        )
+                        path.visibilityExpiresAt && <AccessEnds end={path.visibilityExpiresAt} />
                     }
                 >
                     {visibility !== 'private' && (
@@ -128,19 +126,23 @@ type AccessEndsProps = {
     end: Date;
     // The access that ended on that day, which then reads as a warning.
     ended?: DriveVisibility;
-    className?: string;
-    children?: ReactNode;
 };
 
-// "Ends 20 Jan 2027", or that an access ended, with the last day it was open: it ends at the midnight that starts the
-// next. In the Share dialog's form the buttons that change it follow.
-export function AccessEnds({ end, ended, className, children }: AccessEndsProps) {
-    const Icon = ended ? ClockAlert : Timer;
+// The last day an access is open, as it ends at the midnight that starts the next: "Ends 20 Jan 2027", in the row
+// the Share dialog's form edits it in, or a warning that the access ended.
+export function AccessEnds({ end, ended }: AccessEndsProps) {
+    const lastDay = formatDate(addDays(end, -1));
+    if (ended) {
+        return (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-warning">
+                <ClockAlert className="size-3.5 shrink-0" />
+                {GENERAL_ACCESS[ended].label} ended on {lastDay}
+            </p>
+        );
+    }
     return (
-        <p className={cn('mt-1 flex items-center gap-1.5 text-xs', ended && 'text-warning', className)}>
-            <Icon className="size-3.5 shrink-0" />
-            {ended ? `${GENERAL_ACCESS[ended].label} ended on` : 'Ends'} {formatDate(addDays(end, -1))}
-            {children}
+        <p className="mt-1.5 flex items-center gap-2 text-sm">
+            <span className="font-medium">Ends</span> <span className="text-muted-foreground">{lastDay}</span>
         </p>
     );
 }
