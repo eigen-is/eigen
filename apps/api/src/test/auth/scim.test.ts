@@ -520,6 +520,26 @@ describe('SCIM', () => {
         });
     });
 
+    describe('a deactivation that stopped halfway', () => {
+        test('is finished by the retry: the session that was left ends, and the first date stays', async () => {
+            const off = { Operations: [{ op: 'replace', path: 'active', value: false }] };
+            for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
+                const ada = await member('ada');
+                const at = new Date('2026-03-01T09:00:00Z');
+                setDeactivatedAt(ada.id, at);
+                const headers = new Headers({ cookie: `better-auth.session_token=${ada.sessionToken}` });
+                expect((await auth.api.getSession({ headers }))?.user.id).toBe(ada.id);
+
+                const path = method === 'POST' ? '/Users' : `/Users/${ada.id}`;
+                const body = method === 'PATCH' ? off : person(ada.email, { active: false });
+                const res = await scim(method, path, method === 'DELETE' ? undefined : body);
+                expect({ method, status: res.status }).toEqual({ method, status: method === 'DELETE' ? 204 : 200 });
+                expect({ method, session: await auth.api.getSession({ headers }) }).toEqual({ method, session: null });
+                expect((await getUserById(ada.id))?.deactivatedAt).toEqual(at);
+            }
+        });
+    });
+
     describe('who GET, PUT, PATCH and DELETE by id reach', () => {
         test('a member whose domain is no longer proven is a 403 to GET, PUT, PATCH and DELETE, so the login system keeps trying, and stays active', async () => {
             const lapsed = newDomain();

@@ -53,7 +53,7 @@ export async function createScimUser(body: ScimBody): Promise<{ created: boolean
         if ((await getOrgRole(existing.id)) !== 'member') {
             throw new ApiError(403, 'The address belongs to the owner, an admin or a guest');
         }
-        if (!active && !existing.deactivatedAt) await deactivateUser(existing, 'scim');
+        if (!active) await deactivateUser(existing, 'scim');
         return { created: false, user: { ...body, id: existing.id, active: active && !existing.deactivatedAt } };
     }
     if (!active) throw new ApiError(400, 'An inactive person gets no account');
@@ -81,7 +81,7 @@ export async function getScimUser(id: string): Promise<ScimUser> {
 export async function replaceScimUser(id: string, body: ScimBody): Promise<ScimUser> {
     const user = await scimMember(id);
     const active = activeOf(body);
-    if (!active && !user.deactivatedAt) await deactivateUser(user, 'scim');
+    if (!active) await deactivateUser(user, 'scim');
     return { ...body, id: user.id, active: active && !user.deactivatedAt };
 }
 
@@ -89,14 +89,13 @@ export async function replaceScimUser(id: string, body: ScimBody): Promise<ScimU
 // deactivates, and every other attribute is ignored, as in a PUT.
 export async function patchScimUser(id: string, body: ScimBody): Promise<ScimUser> {
     const user = await scimMember(id);
-    if (patchedActives(body).includes(false) && !user.deactivatedAt) await deactivateUser(user, 'scim');
+    if (patchedActives(body).includes(false)) await deactivateUser(user, 'scim');
     return getScimUser(id);
 }
 
 // A DELETE deactivates, so a mistake in the login system loses no mail or files.
 export async function deleteScimUser(id: string): Promise<void> {
-    const user = await scimMember(id);
-    if (!user.deactivatedAt) await deactivateUser(user, 'scim');
+    await deactivateUser(await scimMember(id), 'scim');
 }
 
 // A member SSO no longer takes is a 403, not a 404, which the login system would take as gone and forget them by.
