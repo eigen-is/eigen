@@ -1,7 +1,8 @@
 // shadcn's Calendar: react-day-picker's month grid in the house style, its month on the left and the arrows that
-// step it on the right, as Google draws one. Weeks start on Calendar's week start, weekdays read as one letter, and
-// today is a circle in the app's color. It is as wide as its days by default, and a caller that gives it a width,
-// such as `w-full`, spreads the seven columns over it. A caller, such as Calendar's mini month, adds what it marks.
+// step it on the right, as Google draws one. Weeks start on Calendar's week start, weekdays read as one letter, today
+// is a circle in the app's color, a picked day a filled one, and a day that can't be picked fades. It is as wide as
+// its days by default, and a caller that gives it a width, such as `w-full`, spreads the seven columns over it. A
+// caller, such as Calendar's mini month, adds what it marks.
 
 import { WEEK_STARTS_ON } from '@workspace/lib/calendar';
 import { dateFormatter, formatDayMonth } from '@workspace/lib/date';
@@ -56,6 +57,10 @@ export function DateCalendar({ className, classNames, ...props }: React.Componen
                 today: cn(
                     '[&>button]:bg-(--app-current-color) [&>button]:text-background [&>button]:hover:bg-(--app-current-color)',
                     defaultClassNames.today,
+                ),
+                selected: cn(
+                    '[&>button]:bg-primary [&>button]:text-primary-foreground [&>button]:hover:bg-primary/90 [&>button]:hover:text-primary-foreground',
+                    defaultClassNames.selected,
                 ),
                 outside: cn('text-muted-foreground', defaultClassNames.outside),
                 ...classNames,
