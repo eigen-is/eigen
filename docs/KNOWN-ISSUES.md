@@ -26,7 +26,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 ## Single sign-on
 
 - **A person disabled at authentik soon after an admin reactivated them can stay active** (S): For a deactivated account a POST or PUT answers `active: false` to a sent `true` (`replaceScimUser` and `createScimUser` in `apps/api/src/lib/user/scim.ts`), and authentik sends nothing while its next change equals the last answer. So a disable that comes after Reactivate and before authentik's next PUT for them, at most four hours later, never reaches Eigen. Answering with the `active` that was sent closes it. Read in authentik's source, not run.
-- **Deleting someone at authentik who became an Eigen admin gives no warning** (XS): SCIM answers 404 for an admin, which authentik takes as gone (`scimMember` in `apps/api/src/lib/user/scim.ts`), so the account stays active unseen. A 403, as for a domain no longer proven, would show in its log.
+- **Deleting someone at authentik who became an Eigen admin gives no warning** (S): SCIM answers 404 for an admin, which authentik takes as gone (`scimMember` in `apps/api/src/lib/user/scim.ts`), so the account stays active unseen. A 403 would show in its log, but it also stops authentik's clean-up of the people after them, so it is no fix on its own.
 - **An address changed at the login system before the first SSO sign-in makes a second account** (S): SCIM keeps its id on the first account, since a PUT never changes the address, and the sign-in makes a new one at the new address. Disabling the person then deactivates the unused one. Not run.
 
 ## Comments, chat and notifications
