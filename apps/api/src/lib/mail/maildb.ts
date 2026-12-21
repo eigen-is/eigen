@@ -1,4 +1,5 @@
-// The mail index of a user's Home: one SQLite database with a row for each message, and full-text search over it.
+// The mail index of a user's or a team's Home: one SQLite database with a row for each message, and full-text search
+// over it.
 // The message itself stays in the maildir. The index keeps what lists and search need, such as the sender, the
 // subject, the flags and the text. The Maildir store uses it for everything it reads and writes there.
 
@@ -278,43 +279,30 @@ export class MailDB {
     public searchMail(opts: MailSearchOptions): EmailSummary[] {
         const match = sanitizeFtsQuery(opts.q);
 
-        // A structured filter narrows to candidate ids first and FTS ranks within them, for exact recall at any
-        // selectivity.
-        let candidateIds: string[] | undefined;
-        if (opts.from || opts.to) {
-            const conditions = [];
-            if (opts.from) {
-                const needle = `%${opts.from.toLowerCase()}%`;
-                conditions.push(
-                    sql`(lower(${schema.emails.fromShort}) LIKE ${needle} OR lower(${schema.emails.fromAddress}) LIKE ${needle})`,
-                );
-            }
-            if (opts.to) {
-                const needle = `%${opts.to.toLowerCase()}%`;
-                conditions.push(sql`lower(${schema.emails.recipientsAll}) LIKE ${needle}`);
-            }
-            const rows = this.db
-                .select({ id: schema.emails.id })
-                .from(schema.emails)
-                .where(and(...conditions))
-                .all();
-            candidateIds = rows.map((r) => r.id);
-            if (candidateIds.length === 0) return [];
+        const conditions: SQL[] = [];
+        if (opts.from) {
+            const needle = `%${opts.from.toLowerCase()}%`;
+            conditions.push(
+                sql`(lower(${schema.emails.fromShort}) LIKE ${needle} OR lower(${schema.emails.fromAddress}) LIKE ${needle})`,
+            );
         }
-
-        const inMailboxes =
+        if (opts.to) {
+            const needle = `%${opts.to.toLowerCase()}%`;
+            conditions.push(sql`lower(${schema.emails.recipientsAll}) LIKE ${needle}`);
+        }
+        if (!match && conditions.length === 0) return [];
+        conditions.push(
             opts.mailboxes && opts.mailboxes.length > 0
                 ? inArray(schema.emails.mailbox, opts.mailboxes)
-                : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES);
-        const inCandidates = candidateIds && inArray(schema.emails.id, candidateIds);
+                : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES),
+        );
 
         // from: or to: with no text term has no FTS query to score against, so recency ranks.
         if (!match) {
-            if (!inCandidates) return [];
             return this.db
                 .select(SUMMARY)
                 .from(schema.emails)
-                .where(and(inCandidates, inMailboxes))
+                .where(and(...conditions))
                 .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
                 .limit(opts.limit)
                 .all();
@@ -325,7 +313,7 @@ export class MailDB {
             SELECT emails.id AS id
             FROM emails_fts
             JOIN emails ON emails.rowid = emails_fts.rowid
-            WHERE emails_fts MATCH ${match} AND ${and(inMailboxes, inCandidates)}
+            WHERE emails_fts MATCH ${match} AND ${and(...conditions)}
             ORDER BY bm25(emails_fts), emails.receivedAt DESC, emails.id DESC
             LIMIT ${opts.limit}
         `);
