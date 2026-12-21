@@ -8,15 +8,16 @@ import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-route
 import { AppError, isRefusal } from '@workspace/lib/api-error';
 import { useAuth } from '@workspace/lib/auth';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
-import {
-    canonicalMailbox,
-    isInFolder,
-    MAILBOX_INBOX,
-    MAILBOX_JUNK,
-    mailboxRouteSegment,
-} from '@workspace/lib/constants/mailboxes';
+import { canonicalMailbox, MAILBOX_INBOX, MAILBOX_JUNK, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
-import { useEmail, useEmails, useMailAccount, useMailboxes, useMailboxesBeingDeleted } from '@workspace/lib/mail';
+import {
+    isMailboxBeingDeleted,
+    useEmail,
+    useEmails,
+    useMailAccount,
+    useMailboxes,
+    useMailboxesBeingDeleted,
+} from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -120,7 +121,7 @@ function MailRoute() {
     const beingDeleted = useMailboxesBeingDeleted();
     // Move to folder offers no folder whose delete runs, as the sidebar shows none.
     const mailboxes = useMemo(
-        () => (loadedMailboxes ?? []).filter((box) => ![...beingDeleted].some((gone) => isInFolder(box.path, gone))),
+        () => (loadedMailboxes ?? []).filter((box) => !isMailboxBeingDeleted(box.path, beingDeleted)),
         [loadedMailboxes, beingDeleted],
     );
     // The messages New folder in Move to folder moves into the folder it makes.
