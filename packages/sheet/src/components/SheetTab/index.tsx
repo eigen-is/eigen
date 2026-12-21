@@ -1,5 +1,6 @@
 // The sheet tab strip below the grid: the add-sheet button, the list of all sheets, the tabs themselves, the scroll
-// buttons that bring a tab into view and the selection's count and sum.
+// buttons that bring a tab into view and the selection's count and sum. The strip reads the book, so a moved selection
+// renders only the count and sum.
 
 import {
     ChoiceMenuItems,
@@ -9,11 +10,12 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
-import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
-import { calcSelectionInfo, cancelNormalSelected, changeSheet, deselectFloatingObject } from '../../state';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { useWorkbook, WorkbookContext } from '../../context';
+import { cancelNormalSelected, changeSheet, deselectFloatingObject } from '../../state';
 import { addSheet } from '../../state/writers/layout';
 import { SheetItem } from './SheetItem';
+import { SelectionStats } from './selection-stats';
 
 const SCROLL_DELTA = 150;
 
@@ -21,13 +23,13 @@ const iconButtonClass =
     'inline-flex w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground';
 
 export function SheetTab() {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
     const tabContainerRef = useRef<HTMLDivElement>(null);
     const [overflows, setOverflows] = useState(false);
     const [atStart, setAtStart] = useState(true);
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the sum reads the selection's cells, which only these two change
-    const selectionInfo = useMemo(() => calcSelectionInfo(context), [context.selections, context.book]);
 
     const scrollBy = (amount: number) => {
         const container = tabContainerRef.current;
@@ -50,19 +52,11 @@ export function SheetTab() {
         observer.observe(container);
         for (const tab of container.children) observer.observe(tab);
         return () => observer.disconnect();
-    }, [context.book]);
-
-    const stats = [
-        selectionInfo.count ? `Count: ${selectionInfo.count}` : null,
-        selectionInfo.numberC && selectionInfo.sum ? `Sum: ${selectionInfo.sum}` : null,
-        selectionInfo.numberC && selectionInfo.average ? `Average: ${selectionInfo.average}` : null,
-        selectionInfo.numberC && selectionInfo.max ? `Max: ${selectionInfo.max}` : null,
-        selectionInfo.numberC && selectionInfo.min ? `Min: ${selectionInfo.min}` : null,
-    ].filter((s): s is string => s !== null);
+    }, [book]);
 
     return (
         <div className="app-statusbar select-none items-stretch gap-1" onContextMenu={(e) => e.preventDefault()}>
-            {context.allowEdit && (
+            {allowEdit && (
                 <button
                     type="button"
                     className={iconButtonClass}
@@ -81,8 +75,8 @@ export function SheetTab() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="start" collisionPadding={8}>
                     <ChoiceMenuItems
-                        value={context.currentSheetId}
-                        options={context.book
+                        value={currentSheetId}
+                        options={book
                             .sheets()
                             .filter(({ fields }) => fields.hide !== 1)
                             .map(({ id, fields }) => ({
@@ -117,7 +111,7 @@ export function SheetTab() {
                         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 bg-gradient-to-r from-muted to-transparent" />
                     )}
                     <div ref={tabContainerRef} className="flex min-w-0 flex-1 overflow-hidden">
-                        {context.book.sheets().map((sheet) => (
+                        {book.sheets().map((sheet) => (
                             <SheetItem key={sheet.id} sheet={sheet} />
                         ))}
                     </div>
@@ -147,20 +141,7 @@ export function SheetTab() {
                 )}
             </div>
 
-            {stats.length > 0 && (
-                <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap pl-2">
-                    {stats.map((s, i) => (
-                        <Fragment key={s}>
-                            {i > 0 && (
-                                <span aria-hidden="true" className="text-muted-foreground/40">
-                                    ·
-                                </span>
-                            )}
-                            <span>{s}</span>
-                        </Fragment>
-                    ))}
-                </div>
-            )}
+            <SelectionStats />
         </div>
     );
 }
