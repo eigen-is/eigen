@@ -8,7 +8,7 @@ import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { clientOf } from '../lib/auth/access';
 import { provenSsoDomains } from '../lib/auth/sso';
-import { isDemo, isMailAppEnabled } from '../lib/config/env';
+import { isCallsEnabled, isDemo, isMailAppEnabled } from '../lib/config/env';
 import { getPublicConfig, isSetupRequired } from '../lib/config/server-config';
 import { arePublicLinksEnabled, getServerSettings } from '../lib/config/server-settings';
 import { setCacheHeaders } from '../lib/core/http';
@@ -105,6 +105,7 @@ export const publicRouter = new Elysia({ name: 'public' })
             demoMode: isDemo(),
             mailEnabled: isMailAppEnabled(),
             publicLinks: arePublicLinksEnabled(),
+            callsEnabled: isCallsEnabled(),
             // The providers' table is made with the first account, at setup.
             ssoDomains: isSetupRequired() ? [] : provenSsoDomains(),
         };

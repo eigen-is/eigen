@@ -60,6 +60,7 @@ export type PublicConfig = {
     demoMode: boolean;
     mailEnabled: boolean;
     publicLinks: boolean;
+    callsEnabled: boolean;
     // The domains whose people may sign in through a login system, once the domain is proven, sorted.
     ssoDomains: string[];
 };

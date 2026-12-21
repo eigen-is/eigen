@@ -60,6 +60,7 @@ export const spaceApi = api.space;
 export const teamApi = api.team;
 export const usersApi = api.users;
 export const notificationApi = api.notifications;
+export const callsApi = api.calls;
 export const searchApi = api.search;
 export const settingsApi = api.settings;
 export const setupApi = api.setup;
@@ -90,6 +91,7 @@ const SLIDES_APP_URL = import.meta.env.VITE_APP_SLIDES_URL ?? '';
 const SHEETS_APP_URL = import.meta.env.VITE_APP_SHEETS_URL ?? '';
 const VECTOR_APP_URL = import.meta.env.VITE_APP_VECTOR_URL ?? '';
 const CALENDAR_APP_URL = import.meta.env.VITE_APP_CALENDAR_URL ?? '';
+const MEET_APP_URL = import.meta.env.VITE_APP_MEET_URL ?? '';
 const ADMIN_APP_URL = import.meta.env.VITE_APP_ADMIN_URL ?? '';
 // Only set in dev, where each app runs on its own port. In production the index app is
 // served same-origin at root, so an unset value falls back to a relative `/support` link.
@@ -114,6 +116,7 @@ export const getSlidesAppUrl = (path?: string) => joinAppUrl(SLIDES_APP_URL, pat
 export const getSheetsAppUrl = (path?: string) => joinAppUrl(SHEETS_APP_URL, path);
 export const getVectorAppUrl = (path?: string) => joinAppUrl(VECTOR_APP_URL, path);
 export const getCalendarAppUrl = (path?: string) => joinAppUrl(CALENDAR_APP_URL, path);
+export const getMeetAppUrl = (path?: string) => joinAppUrl(MEET_APP_URL, path);
 export const getAdminAppUrl = (path?: string) => joinAppUrl(ADMIN_APP_URL, path);
 export const getIndexAppUrl = (path?: string) => joinAppUrl(INDEX_APP_URL, path);
 
@@ -184,6 +187,7 @@ export function safeRedirect(target: string): string {
             SHEETS_APP_URL,
             VECTOR_APP_URL,
             CALENDAR_APP_URL,
+            MEET_APP_URL,
             ADMIN_APP_URL,
             INDEX_APP_URL,
         ].map((url) => new URL(url || '/', here).origin),

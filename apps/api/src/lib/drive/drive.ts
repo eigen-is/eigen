@@ -65,8 +65,9 @@ import { deleteVersions } from '../versioning/delete';
 import { listVersions } from '../versioning/list';
 import { restoreContainer } from '../versioning/restore';
 import { saveVersion } from '../versioning/save';
-import type { ReaderAccess } from './acl';
+import type { CallAccess, ReaderAccess } from './acl';
 import {
+    callAccess,
     callerOf,
     canReadFromAncestors,
     canWriteFromAncestors,
@@ -948,6 +949,14 @@ export class Drive {
             getMemberships(user.id),
         ]);
         return readerAccess(chain, callerOf(user, memberships), this.publicLinks);
+    }
+
+    public async callAccess(mountId: string, pathId: string, user: User): Promise<CallAccess | null> {
+        const [chain, memberships] = await Promise.all([
+            this.getMount(mountId).getBreadcrumb(pathId),
+            getMemberships(user.id),
+        ]);
+        return callAccess(chain, callerOf(user, memberships), this.publicLinks);
     }
 
     // Merged onto the ACL as it is now, one change per path at a time, or the later write would drop the other's

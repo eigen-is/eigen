@@ -4,6 +4,7 @@
 
 import type { UserSettings } from '@workspace/lib/types/settings';
 import { Calendar } from '../calendar/calendar';
+import { Calls } from '../call/calls';
 import { getUserHomePath } from '../config/paths';
 import { Contacts } from '../contacts/contacts';
 import { Drive } from '../drive';
@@ -23,6 +24,7 @@ export class UserHome extends Home {
         this._mail = new Mail(this, new MaildirStore(this));
         this._drive = new Drive(this);
         this._calendar = new Calendar(this);
+        this._calls = new Calls(this);
         this._notifications = new NotificationCenter(this);
     }
 

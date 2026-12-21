@@ -14,6 +14,8 @@ import { settlesWithin } from '../../utils/timing';
 import type { CalendarQueries } from '../calendar/home-calls';
 import { answerCalendar } from '../calendar/home-calls';
 import type { InvitationRequest } from '../calendar/types';
+import type { CallQueries } from '../call/home-calls';
+import { answerCall } from '../call/home-calls';
 import { ApiError } from '../core';
 import type { DriveQueries } from '../drive/home-calls';
 import { answerDrive } from '../drive/home-calls';
@@ -166,9 +168,9 @@ export type Answerers<Q extends { [K in keyof Q]: { ask: unknown; answer: unknow
     [K in keyof Q]: (home: Home, ask: Q[K]['ask']) => Promise<Q[K]['answer']>;
 };
 
-type HomeQueries = DriveQueries & CalendarQueries & TeamQueries;
+type HomeQueries = DriveQueries & CalendarQueries & CallQueries & TeamQueries;
 
-const answerers: Answerers<HomeQueries> = { ...answerDrive, ...answerCalendar, ...answerTeam };
+const answerers: Answerers<HomeQueries> = { ...answerDrive, ...answerCalendar, ...answerCall, ...answerTeam };
 
 // Covers the wait for a closing home, for a build slot and the build itself.
 export const HOME_OPEN_DEADLINE_MS = 4000;

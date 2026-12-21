@@ -18,6 +18,7 @@ import { webdavRouter } from './lib/webdav/webdav-router';
 import { betterAuth } from './routes/auth';
 import { backupRouter } from './routes/backup';
 import { calendarRouter } from './routes/calendar';
+import { callsRouter } from './routes/calls';
 import { chatRouter } from './routes/chat';
 import { collabRouter } from './routes/collab';
 import { contactsRouter } from './routes/contacts';
@@ -174,6 +175,7 @@ export const app = new Elysia({
     .use(homeRouter)
     .use(collabRouter)
     .use(chatRouter)
+    .use(callsRouter)
     .use(editorRouter)
     .use(notificationRouter)
     .use(searchRouter)

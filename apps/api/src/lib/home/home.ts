@@ -11,6 +11,7 @@ import type { TeamQuotaOverrides, UserSettings } from '@workspace/lib/types/sett
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { time } from '../../utils/timing';
 import type { Calendar } from '../calendar/calendar';
+import type { Calls } from '../call/calls';
 import { PATHS } from '../config/paths';
 import type { Contacts } from '../contacts/contacts';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
@@ -34,6 +35,7 @@ export abstract class Home {
     protected _contacts?: Contacts;
     protected _mail?: Mail;
     protected _calendar?: Calendar;
+    protected _calls?: Calls;
     protected _notifications?: NotificationCenter;
 
     protected idleMs = 1000 * 60 * 5;
@@ -85,6 +87,11 @@ export abstract class Home {
     public get calendar(): Calendar {
         if (!this._calendar) throw new ApiError(404, 'Calendar not available');
         return this._calendar;
+    }
+
+    public get calls(): Calls {
+        if (!this._calls) throw new ApiError(404, 'Meetings not available');
+        return this._calls;
     }
 
     public get notifications(): NotificationCenter {

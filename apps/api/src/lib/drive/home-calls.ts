@@ -3,8 +3,10 @@
 // which `bun run check` gates.
 
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
+import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { Answerers } from '../home/home-relay';
 import type { Memberships, User } from '../user';
+import type { CallAccess } from './acl';
 
 export type DriveQueries = {
     'drive:watches': { ask: { user: User }; answer: DrivePath[] };
@@ -20,6 +22,8 @@ export type DriveQueries = {
     'drive:shared-with': { ask: { user: User }; answer: DrivePath[] };
     'drive:mime-contents': { ask: { mimeType: string }; answer: DrivePath[] };
     'drive:search': { ask: { q: string; limit: number }; answer: DrivePath[] };
+    'drive:call-access': { ask: { user: User; mountId: string; pathId: string }; answer: CallAccess | null };
+    'drive:members': { ask: { mountId: string; pathId: string }; answer: EffectiveMember[] };
 };
 
 // The kinds that list a whole drive check no user, since a member may read all of a team's drive and their callers
@@ -36,4 +40,6 @@ export const answerDrive: Answerers<DriveQueries> = {
     'drive:shared-with': (home, ask) => home.drive.getAllSharedWith(ask.user),
     'drive:mime-contents': (home, ask) => home.drive.getMimeTypeContents(ask.mimeType),
     'drive:search': async (home, ask) => home.drive.search(ask),
+    'drive:call-access': (home, ask) => home.drive.callAccess(ask.mountId, ask.pathId, ask.user),
+    'drive:members': (home, ask) => home.drive.getEffectiveMembers(ask.mountId, ask.pathId),
 };

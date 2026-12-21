@@ -10,6 +10,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { MountSettings, TeamQuotaOverrides, TeamSettings } from '@workspace/lib/types/settings';
 import { Calendar } from '../calendar/calendar';
+import { Calls } from '../call/calls';
 import { getTeamHomePath } from '../config/paths';
 import { ApiError } from '../core';
 import { Drive } from '../drive';
@@ -46,6 +47,7 @@ export class TeamHome extends Home {
         this._mail = new Mail(this, new MaildirStore(this));
         this._drive = new Drive(this);
         this._calendar = new Calendar(this);
+        this._calls = new Calls(this);
     }
 
     public override get calendar(): Calendar {

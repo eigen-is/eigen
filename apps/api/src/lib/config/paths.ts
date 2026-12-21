@@ -14,6 +14,7 @@ const DRIVE_ROOT = 'mounts';
 const MAIL_ROOT = 'eigen.mail';
 const CONTACTS_ROOT = 'eigen.contacts';
 const CALENDAR_ROOT = 'eigen.calendar';
+const CALLS_ROOT = 'eigen.calls';
 
 export const PATHS = {
     // At the root of every home folder, and so of every archive and safety copy of one.
@@ -46,6 +47,9 @@ export const PATHS = {
     CALENDAR: {
         ROOT: CALENDAR_ROOT,
         DB: `${CALENDAR_ROOT}/calendar.db`,
+    },
+    CALLS: {
+        DB: `${CALLS_ROOT}/calls.db`,
     },
     NOTIFICATIONS: {
         DB: 'eigen.notifications/notifications.db',
