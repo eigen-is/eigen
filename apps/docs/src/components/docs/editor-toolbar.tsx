@@ -37,6 +37,7 @@ import { ColorPickerButton, FontSizeStepper } from '@workspace/ui/components/med
 import { FontPicker } from '@workspace/ui/components/media/font-picker';
 import { focusLeftToEditor, Menubar } from '@workspace/ui/components/menubar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
+import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { printDocument } from '@workspace/ui/lib/print-element';
 import {
     Baseline,
@@ -174,8 +175,9 @@ export const EditorToolbar = ({
     const isMobile = useIsMobile();
 
     const openWordCount = () => setWordCountOpen(true);
+    const dialogOpen = useDialogOpen();
     // Document-level: a viewer's editor is not editable, so an editor keymap would never see the key.
-    useHotkey(WORD_COUNT_HOTKEY, openWordCount);
+    useHotkey(WORD_COUNT_HOTKEY, openWordCount, { enabled: !dialogOpen });
 
     const { printPdf } = usePrintPdf(printDocument);
     const print = () => printPdf(path.ownerId, path.mountId, path.id, !offline && !unsyncedEdits);

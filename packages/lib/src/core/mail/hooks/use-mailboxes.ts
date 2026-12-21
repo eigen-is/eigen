@@ -13,7 +13,7 @@ import {
     useQueryClient,
 } from '@tanstack/react-query';
 import { mailApi } from '@workspace/lib/api';
-import { isStandardMailbox, MAILBOX_INBOX, mailboxUrlSegment } from '@workspace/lib/constants/mailboxes';
+import { isInFolder, isStandardMailbox, MAILBOX_INBOX, mailboxUrlSegment } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { useMemo } from 'react';
@@ -109,6 +109,11 @@ export function useMailboxesBeingDeleted(): ReadonlySet<string> {
         filters: { mutationKey: mailboxKeys.deletes(ownerId), status: 'pending' },
     });
     return useMemo(() => new Set(deletes.flatMap((state) => state.variables?.mailbox ?? [])), [deletes]);
+}
+
+// A folder's delete takes its subfolders along.
+export function isMailboxBeingDeleted(mailbox: string, beingDeleted: ReadonlySet<string>): boolean {
+    return [...beingDeleted].some((folder) => isInFolder(mailbox, folder));
 }
 
 // A taken name (409) or one the server refuses (400) is about the name, so the form shows it under the field.

@@ -140,14 +140,9 @@ function findMatches(view: EditorView, regex: RegExp): DocSearchMatch[] {
 
 // An empty match, such as one of `a*`, is skipped, as nothing would paint it.
 function findRanges(view: EditorView, regex: RegExp): MatchRange[] {
-    const text = view.state.doc.toString();
-    const ranges: MatchRange[] = [];
-    regex.lastIndex = 0;
-    for (let m = regex.exec(text); m !== null; m = regex.exec(text)) {
-        if (m[0] === '') regex.lastIndex += 1;
-        else ranges.push({ from: m.index, to: m.index + m[0].length });
-    }
-    return ranges;
+    return [...view.state.doc.toString().matchAll(regex)]
+        .filter((m) => m[0] !== '')
+        .map((m) => ({ from: m.index, to: m.index + m[0].length }));
 }
 
 function replacing(view: EditorView, range: MatchRange, replacement: string, preserveCase: boolean | undefined) {

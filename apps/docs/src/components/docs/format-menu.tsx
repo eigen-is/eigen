@@ -143,7 +143,8 @@ type FormatMenuProps = {
     clearFormatting: () => void;
     onRestartNumbering: () => void;
     onCustomSpacing: () => void;
-    // None while a band is edited: the body's undo holds the Normal, so a band's ⌘Z could not take it back.
+    // Only while the body is edited: its undo holds the Normal text style, so ⌘Z in a band, a note or a text box could
+    // not take the change back.
     onUpdateNormalStyle?: () => void;
     onIndentationOptions: () => void;
     onPageSetup: () => void;

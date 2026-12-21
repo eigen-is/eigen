@@ -1,7 +1,7 @@
-// Space's nav: the account's own pages first, such as Personal info and Preferences, then security, once the account's
-// logins say whether it has a password, since its password pages show only for one that has, and Signed-in browsers
-// not on a demo server, which refuses it. Then Mail's settings for a user with a mailbox here, their own or a team's,
-// Admin for an admin, and the storage meter.
+// Space's nav. The account's own pages come first, such as Personal info and Preferences, then Security. That section
+// waits until the account's logins say whether it has a password, as only an account with one gets the password pages,
+// and it leaves out Signed-in browsers on a demo server, which refuses it. Mail's settings follow for a user with a
+// mailbox here, their own or a team's, then Admin for an admin, and the storage meter.
 
 import { useIsAdmin } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';

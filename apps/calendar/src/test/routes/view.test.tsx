@@ -1,7 +1,7 @@
 // The month view draws the visible calendars' events and the shared ones, as many to a day as its row fits with a count
 // of the rest. A deep link opens its event, a free/busy block opens nothing, deleting one occurrence of a series
 // cancels that day alone, and a click on a day creates an event there. The previous and next buttons are named for the
-// view, and a calendar's options button in the sidebar shows on hover only. The URL names the view and its day: a
+// view, and a calendar's options button in the sidebar shows on hover only, beside a checkbox with the calendar's name. The URL names the view and its day: a
 // computer picks the view in the toolbar and a phone in the sidebar, both keeping the day, an unknown view or day is
 // not found, and the start page opens the view last picked on that kind of device. The schedule lists only the days
 // with events, opens an event's detail on a click, and says when the days are empty. The time grid draws a column per
@@ -434,6 +434,20 @@ async function onPhone(run: () => Promise<void>) {
         happyDOM.setViewport({ width: 1440, height: 900 });
     }
 }
+
+test("a calendar's box in the sidebar is a checkbox named for its calendar, checked while its events show", async () => {
+    await open('/view/month/2026-10-14');
+    const boxes = [...document.querySelectorAll('[role="checkbox"]')].map((box) => [
+        box.getAttribute('aria-label'),
+        box.getAttribute('aria-checked'),
+    ]);
+    expect(boxes).toEqual([
+        ['Personal', 'true'],
+        ['Work', 'true'],
+        ['Hidden', 'false'],
+        ['Team', 'true'],
+    ]);
+});
 
 test("on a computer the toolbar's select switches the view and keeps the day, and the sidebar has no view links", async () => {
     const { container, path } = await open('/view/month/2026-11-04');

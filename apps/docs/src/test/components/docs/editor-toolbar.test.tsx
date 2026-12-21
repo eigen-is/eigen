@@ -1491,11 +1491,9 @@ test.each([true, false])("on a phone the kebab's Show outline opens the outline 
     expect(onToggleOutline).toHaveBeenCalledTimes(1);
 });
 
-test('Mod+Shift+C opens the word count, for a viewer too', async () => {
-    editor.commands.setContent(FOUR_WORDS);
-    await render(1920, false);
+const pressWordCount = () => {
     const isMac = /mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
-    await act(async () => {
+    return act(async () => {
         document.body.dispatchEvent(
             new KeyboardEvent('keydown', {
                 bubbles: true,
@@ -1507,7 +1505,25 @@ test('Mod+Shift+C opens the word count, for a viewer too', async () => {
             }),
         );
     });
+};
+
+test('Mod+Shift+C opens the word count, for a viewer too', async () => {
+    editor.commands.setContent(FOUR_WORDS);
+    await render(1920, false);
+    await pressWordCount();
     expect(wordCountRows()[0]).toEqual(['Words', '4']);
+});
+
+test('Mod+Shift+C opens no word count over an open dialog', async () => {
+    await render(1920, true);
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    await act(async () => document.body.append(dialog));
+    await pressWordCount();
+    expect(wordCountRows()).toEqual([]);
+    await act(async () => dialog.remove());
+    await pressWordCount();
+    expect(wordCountRows()[0]?.[0]).toBe('Words');
 });
 
 // Google Docs' Edit menu: Cut, Copy and Paste, then Select all and Delete, each group set apart.

@@ -45,10 +45,6 @@ export function useProseMirrorSearchController(editor: Editor, canWrite: boolean
 
         return {
             search(query, opts) {
-                if (query === '') {
-                    queryRef.current = null;
-                    return [];
-                }
                 const sq = buildDocSearchQuery(query, opts);
                 if (!sq.valid) {
                     queryRef.current = null;
@@ -93,7 +89,6 @@ export function useProseMirrorSearchController(editor: Editor, canWrite: boolean
             canReplace: canWrite,
 
             replace(id, query, replacement, opts, preserveCase) {
-                if (query === '') return [];
                 const sq = buildDocSearchQuery(query, opts);
                 if (!sq.valid) return [];
                 queryRef.current = sq;
@@ -112,7 +107,6 @@ export function useProseMirrorSearchController(editor: Editor, canWrite: boolean
 
             // One transaction, so one undo step, written from the end so an edit never moves a range still to come.
             replaceAll(query, replacement, opts, preserveCase) {
-                if (query === '') return { replaced: 0, matches: [] };
                 const sq = buildDocSearchQuery(query, opts);
                 queryRef.current = sq.valid ? sq : null;
                 const { view } = editor;
