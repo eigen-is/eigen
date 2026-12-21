@@ -1,11 +1,13 @@
 // The dialog that makes a mail folder or edits one: its own name, and deleting it after a confirmation that says its
-// mail goes to Trash. The sidebar opens it from the Folders section, and Move to folder opens it to make the folder
-// the selection moves into. A name the server refuses, such as one that exists, shows under the field. A tab on the
-// renamed folder, or on one inside it, follows it to its new name.
+// mail goes to Trash. Places such as the sidebar's Folders section and Move to folder's New folder open it. A name the
+// server refuses, such as one that exists, shows under the field. A tab on the folder, or on one inside it, follows a
+// rename to the new name and goes to the Inbox on a delete.
 
 import { useNavigate, useParams } from '@tanstack/react-router';
 import {
     canonicalMailbox,
+    isInFolder,
+    MAILBOX_INBOX,
     MAILBOX_NAME_MAX_LENGTH,
     mailboxDisplayName,
     mailboxHasChildren,
@@ -38,11 +40,31 @@ type FolderDialogProps = {
 export function FolderDialog({ open, onOpenChange, folder, onCreated }: FolderDialogProps) {
     const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
     const deleteMailbox = useDeleteMailbox();
+    const { ownerId } = useMailAccount();
+    const { mailbox: shown } = useParams({ strict: false });
+    const navigate = useNavigate();
+    // The mailbox on screen as a dot path, and whether it is the edited folder or one inside it.
+    const on = shown === undefined ? '' : canonicalMailbox(shown);
+    const showsFolder = !!folder && isInFolder(on, folder.path);
+    const show = (mailbox: string) =>
+        navigate({
+            to: '/$ownerId/$mailbox',
+            params: { ownerId, mailbox: mailboxRouteSegment(mailbox) },
+            search: true,
+            replace: true,
+        });
 
     return (
         <>
             <FormDialog open={open} onOpenChange={onOpenChange} title={folder ? 'Edit folder' : 'New folder'}>
-                <FolderForm folder={folder} onCreated={onCreated} onDelete={() => setShowDeleteConfirmation(true)} />
+                <FolderForm
+                    folder={folder}
+                    onCreated={onCreated}
+                    onRenamed={async (renamed) => {
+                        if (folder && showsFolder) await show(renamed.path + on.slice(folder.path.length));
+                    }}
+                    onDelete={() => setShowDeleteConfirmation(true)}
+                />
             </FormDialog>
 
             {/* Stacked on the open form, so a canceled delete leaves its edits in place. */}
@@ -63,6 +85,7 @@ export function FolderDialog({ open, onOpenChange, folder, onCreated }: FolderDi
                     // A large folder takes minutes, so the dialog doesn't wait: the sidebar hides the folder meanwhile.
                     onConfirm={() => {
                         onOpenChange(false);
+                        if (showsFolder) show(MAILBOX_INBOX);
                         deleteMailbox.mutate({ mailbox: folder.path });
                     }}
                     confirmText="Delete"
@@ -76,10 +99,12 @@ export function FolderDialog({ open, onOpenChange, folder, onCreated }: FolderDi
 function FolderForm({
     folder,
     onCreated,
+    onRenamed,
     onDelete,
 }: {
     folder: MaildirMailbox | null;
     onCreated?: (folder: MaildirMailbox) => void;
+    onRenamed: (renamed: MaildirMailbox) => Promise<void>;
     onDelete: () => void;
 }) {
     // Only the folder's own name is edited; a rename keeps its parent.
@@ -89,9 +114,6 @@ function FolderForm({
     const [name, setName] = useState(initial);
     const create = useCreateMailbox();
     const rename = useRenameMailbox();
-    const { ownerId } = useMailAccount();
-    const { mailbox: shown } = useParams({ strict: false });
-    const navigate = useNavigate();
     const save = folder ? rename : create;
     const typed = name.trim().normalize('NFC');
     const problem = mailboxNameProblem(typed);
@@ -103,19 +125,8 @@ function FolderForm({
             onSubmit={async () => {
                 if (problem) return false;
                 try {
-                    if (folder) {
-                        const renamed = await rename.mutateAsync({ mailbox: folder.path, name: typed });
-                        const on = shown === undefined ? '' : canonicalMailbox(shown);
-                        if (on === folder.path || on.startsWith(`${folder.path}.`)) {
-                            const mailbox = mailboxRouteSegment(renamed.path + on.slice(folder.path.length));
-                            await navigate({
-                                to: '/$ownerId/$mailbox',
-                                params: { ownerId, mailbox },
-                                search: true,
-                                replace: true,
-                            });
-                        }
-                    } else onCreated?.(await create.mutateAsync({ name: typed }));
+                    if (folder) await onRenamed(await rename.mutateAsync({ mailbox: folder.path, name: typed }));
+                    else onCreated?.(await create.mutateAsync({ name: typed }));
                 } catch (error) {
                     // The hook left a refused name to the field, which shows the mutation's error.
                     if (isMailboxNameRefusal(error)) return false;

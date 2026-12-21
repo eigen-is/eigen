@@ -4,6 +4,7 @@
 // account it also warns when their storage is nearly full.
 
 import {
+    isInFolder,
     mailboxDisplayName,
     mailboxRouteSegment,
     SIDEBAR_MAILBOXES,
@@ -45,7 +46,7 @@ const defaultMailboxes: SidebarMailbox[] = SIDEBAR_MAILBOXES.map((box) => ({
 export function EmailSidebar({ condensed }: { condensed: boolean }) {
     const { ownerId } = useMailAccount();
     // The last list the server sent, which a failed refetch keeps; missing until a first load succeeds.
-    const { data: mailboxes, isLoading } = useMailboxes();
+    const { data: mailboxes, isLoading, error } = useMailboxes();
     const moveEmails = useMoveEmails();
     const moveTo = (ids: string[], mailbox: string) => moveEmails.mutate({ ids, mailbox });
     const beingDeleted = useMailboxesBeingDeleted();
@@ -74,8 +75,7 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
     // before it goes, so it is hidden meanwhile, its subfolders with it.
     const customMailboxList = useMemo(() => {
         if (!mailboxes) return [];
-        const deleted = (path: string) =>
-            [...beingDeleted].some((gone) => path === gone || path.startsWith(`${gone}.`));
+        const deleted = (path: string) => [...beingDeleted].some((gone) => isInFolder(path, gone));
         return mailboxes
             .filter((mailbox) => !specialMailboxFromFlags(mailbox.flags) && !deleted(mailbox.path))
             .map((mailbox) => ({
@@ -103,6 +103,8 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
             <SidebarSection
                 condensed={condensed}
                 title="Folders"
+                loading={isLoading}
+                error={mailboxes || !error ? undefined : 'An error occurred while loading folders.'}
                 action={
                     <TooltipButton
                         icon={Plus}
@@ -118,12 +120,7 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                         onEdit={() => folderDialog.openDialog(mailbox)}
                         condensed={condensed}
                     >
-                        <MailboxRow
-                            item={item}
-                            condensed={condensed}
-                            onMoveToFolder={moveTo}
-                            className={condensed ? undefined : 'pr-8 group-hover:bg-muted group-hover:text-foreground'}
-                        />
+                        <MailboxRow item={item} condensed={condensed} onMoveToFolder={moveTo} />
                     </EditableSidebarItem>
                 ))}
             </SidebarSection>
@@ -148,12 +145,10 @@ function MailboxRow({
     item,
     condensed,
     onMoveToFolder,
-    className,
 }: {
     item: SidebarMailbox;
     condensed: boolean;
     onMoveToFolder: (emailIds: string[], mailbox: string) => void;
-    className?: string;
 }) {
     const { ownerId } = useMailAccount();
 
@@ -164,7 +159,6 @@ function MailboxRow({
             to="/$ownerId/$mailbox"
             params={{ ownerId, mailbox: mailboxRouteSegment(item.path) }}
             condensed={condensed}
-            className={className}
             acceptTypes={['email']}
             onDrop={(data) => onMoveToFolder(data.ids, item.path)}
         />

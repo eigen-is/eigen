@@ -1,7 +1,7 @@
 // The sidebar's unread counts come from the last mailbox list the server sent, so a refetch that fails, such as on a
 // burst of 429s, keeps them, and only a list that never arrived shows the mailboxes without counts. The Folders section
-// always shows, with a + to make one; a custom folder has a pencil to edit it and takes dropped mail, and a folder
-// whose delete runs is hidden.
+// always shows, with a + to make one, and says so when the list failed to arrive; a custom folder has a pencil to edit
+// it and takes dropped mail, and a folder whose delete runs is hidden.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -35,12 +35,13 @@ mock.module('../../../components/mail/email-compose-button', () => ({ EmailCompo
 const ACCOUNT = { ownerId: 'u1', name: 'Jan', address: 'jan@example.com', aliases: [] };
 // The last mailbox list the server sent, if any.
 let mailboxes: MaildirMailbox[] | undefined;
+let listError: Error | null = null;
 let beingDeleted: ReadonlySet<string> = new Set();
 const moves: { ids: string[]; mailbox: string }[] = [];
 const idle = { mutate: () => {}, mutateAsync: async () => {}, error: null, reset: () => {} };
 mock.module('@workspace/lib/mail', () => ({
     ...realMail,
-    useMailboxes: () => ({ data: mailboxes, isLoading: false }),
+    useMailboxes: () => ({ data: mailboxes, isLoading: false, error: listError }),
     useMailboxesBeingDeleted: () => beingDeleted,
     useCreateMailbox: () => idle,
     useRenameMailbox: () => idle,
@@ -64,6 +65,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     beingDeleted = new Set();
+    listError = null;
     moves.length = 0;
 });
 
@@ -91,6 +93,15 @@ test('a refetch that fails keeps the counts of the last list', async () => {
 
 test('a list that never arrived shows the mailboxes without counts', async () => {
     expect(await labels(undefined)).toContain('Inbox');
+});
+
+test('a list that failed to arrive says so under Folders, and a failed refetch keeps the folders', async () => {
+    listError = new Error('Too many requests');
+    await labels(undefined);
+    expect(document.body.textContent).toContain('An error occurred while loading folders.');
+    await unmount();
+    expect(await labels(MAILBOXES)).toContain('Projects (1)');
+    expect(document.body.textContent).not.toContain('An error occurred while loading folders.');
 });
 
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);

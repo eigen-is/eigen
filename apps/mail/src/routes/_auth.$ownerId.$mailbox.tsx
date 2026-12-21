@@ -10,13 +10,14 @@ import { useAuth } from '@workspace/lib/auth';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import {
     canonicalMailbox,
+    isInFolder,
     MAILBOX_INBOX,
     MAILBOX_JUNK,
     MAILBOX_TRASH,
     mailboxRouteSegment,
 } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
-import { useEmail, useEmails, useMailAccount, useMailboxes } from '@workspace/lib/mail';
+import { useEmail, useEmails, useMailAccount, useMailboxes, useMailboxesBeingDeleted } from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -117,18 +118,24 @@ function MailRoute() {
         error: emailsError,
     } = useEmails(mailbox);
     const { data: loadedMailboxes } = useMailboxes();
-    const mailboxes = loadedMailboxes ?? [];
+    const beingDeleted = useMailboxesBeingDeleted();
+    // Move to folder offers no folder whose delete runs, as the sidebar shows none.
+    const mailboxes = useMemo(
+        () => (loadedMailboxes ?? []).filter((box) => ![...beingDeleted].some((gone) => isInFolder(box.path, gone))),
+        [loadedMailboxes, beingDeleted],
+    );
     // The messages New folder in Move to folder moves into the folder it makes.
     const newFolderDialog = useDialogValue<string[]>();
     const newFolderIds = newFolderDialog.value;
 
     // Only an arriving list decides, never a new URL: a rename in this tab moves the URL before the list that names the
-    // new folder comes.
+    // new folder comes. The search stays, so an open message or composer stays open.
     const leaveIfGone = useEffectEvent((list: readonly MaildirMailbox[]) => {
         if (list.some((box) => box.path === canonicalMailbox(mailbox))) return;
         navigate({
             to: Route.fullPath,
             params: { ownerId, mailbox: mailboxRouteSegment(MAILBOX_INBOX) },
+            search: true,
             replace: true,
         });
     });

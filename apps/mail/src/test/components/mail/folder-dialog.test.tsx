@@ -3,6 +3,8 @@
 // asks first, saying where the mail goes, then closes the dialog at once while the delete runs.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
+import { MAILBOX_NAME_MAX_LENGTH } from '@workspace/lib/constants/mailboxes';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -92,7 +94,7 @@ const nameField = () => {
     if (!(input instanceof HTMLInputElement)) throw new Error('the dialog has no name field');
     return input;
 };
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+const closed = () => waitUntil(() => onOpenChange.mock.calls.length > 0, 'the dialog to close');
 
 test('New folder keeps the dialog contract', async () => {
     await expectFormContract({
@@ -123,10 +125,10 @@ test('Edit folder keeps the dialog contract', async () => {
 test('Create hands on the trimmed name and the folder it made', async () => {
     await open(null);
     expect(button(dialogTitled('New folder'), 'Delete folder')).toBeUndefined();
-    expect(nameField().maxLength).toBe(66);
+    expect(nameField().maxLength).toBe(MAILBOX_NAME_MAX_LENGTH);
     await type('Folder name', ' Projects ');
     await click(button(dialogTitled('New folder'), 'Create'));
-    await settle();
+    await closed();
     expect(create.mock.calls).toEqual([[{ name: 'Projects' }]]);
     expect(onCreated.mock.calls).toEqual([[folder('Projects')]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
@@ -137,7 +139,7 @@ test("Edit shows the folder's own name, decoded, and renames it under its parent
     expect(nameField().value).toBe('Ärger');
     await type('Folder name', 'Clients');
     await click(button(dialogTitled('Edit folder'), 'Save'));
-    await settle();
+    await closed();
     expect(rename.mock.calls).toEqual([[{ mailbox: 'Projects.&AMQ-rger', name: 'Clients' }]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -158,7 +160,7 @@ test('a name the server refuses shows under the field until the next letter type
     await open(null);
     await type('Folder name', 'Projects');
     await click(button(dialogTitled('New folder'), 'Create'));
-    await settle();
+    await waitUntil(() => nameField().getAttribute('aria-invalid') === 'true', 'the refusal to show');
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(dialogTitled('New folder')?.textContent).toContain(message);
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
@@ -182,7 +184,6 @@ test.each([
     expect(confirm?.querySelector('strong')?.textContent).toBe('Projects');
 
     await click(button(confirm, 'Delete'));
-    await settle();
     expect(remove.mock.calls).toEqual([[{ mailbox: 'Projects' }]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
