@@ -234,6 +234,27 @@ describe('SCIM', () => {
             expect((await getUserByEmail(bo))?.name).toBe(bo.split('@')[0]);
         });
 
+        test('takes the email marked primary, and the first when none is marked', async () => {
+            const work = freshAddress('pia');
+            const other = freshAddress('other');
+            const marked = person(other, {
+                emails: [
+                    { value: other, primary: false },
+                    { value: work, primary: true },
+                ],
+            });
+            await scimJson(await scim('POST', '/Users', marked), 201);
+            expect(await getUserByEmail(work)).not.toBeNull();
+            expect(await getUserByEmail(other)).toBeNull();
+
+            const first = freshAddress('rui');
+            const second = freshAddress('second');
+            const unmarked = person(first, { emails: [{ value: first }, { value: second }] });
+            await scimJson(await scim('POST', '/Users', unmarked), 201);
+            expect(await getUserByEmail(first)).not.toBeNull();
+            expect(await getUserByEmail(second)).toBeNull();
+        });
+
         test('for a member who has the address answers with their id and changes nothing, the name included', async () => {
             const kai = await member('kai');
             const before = securityLogLines().length;
