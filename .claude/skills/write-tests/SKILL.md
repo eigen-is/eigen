@@ -43,3 +43,4 @@ They are in [TESTING.md](../../../docs/TESTING.md). Read [the seven-point checkl
 - **"Nothing happened" needs a fence.** Right after the call nothing has happened yet, so the test always passes. Do a second action that leaves a trace, wait for that trace, then assert the first left none.
 - **A refusal is its exact status, plus proof that nothing changed.** An empty list can be a 403 that a helper hid.
 - **A rewritten or deleted test leaves no hole.** Break the code once and see the new version, or the duplicate that stays, go red.
+- **A failing compare of happy-dom elements hangs.** `expect(elements).toEqual([])` that fails makes bun spin forever instead of failing, so the run ends at its timeout with no message. Compare `.length`, or map the elements to what the test reads first.
