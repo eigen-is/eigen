@@ -2,7 +2,7 @@
 // order. drawFrame paints a frame whole, as after an edit or a resize. After a scroll alone, scrollFrame moves the
 // pixels of each pane that scrolled and repaints what came into view, plus a thin band at the pane's ends. Every
 // painter places the sheet by a plain offset, and each pane of cells is clipped to its own rect, so both give the same
-// picture.
+// picture but for a level or two of shading where two strokes meet.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { Canvas } from '../canvas';

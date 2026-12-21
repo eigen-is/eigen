@@ -29,8 +29,7 @@ export function cellGlyphAtPointer(ctx: Context, e: MouseEvent, cellArea: HTMLDi
     return inside ? cellGlyphAt(ctx, x, y) : undefined;
 }
 
-// Marks whether a press on the grid closes an open app-bar menu. Radix closes the menu on the pointerdown, so this runs
-// in its capture, before the mousedown that swallowMenuPress reads it in.
+// Radix closes an open app-bar menu on the pointerdown, so the press notes it here, before the mousedown reads it.
 export function notePress(globalCache: GlobalCache): void {
     globalCache.pressClosedMenu = pressClosesMenu();
 }
