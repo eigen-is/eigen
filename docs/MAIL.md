@@ -97,13 +97,15 @@ A delete moves the mail of the folder and of each of its subfolders to Trash, an
 3. What arrived during the drain is drained from there into Trash, and the directory is removed whole, Dovecot's files and `tmp/` with it. From step 2 on the delete is done, since the folder is gone for every mail app: a holding directory that fails to clear is logged and left to step 4, and the delete still answers success.
 4. A holding directory a crash or a failure left is drained the next time the Home opens (`drainHeldFolders`, in `Mail`'s upkeep), each on its own, so one that keeps failing never blocks the others.
 
-A file whose id Trash, in `new/` as well as `cur/`, or another folder already has gets a fresh id and is indexed by Trash's next sync, so it never replaces a file Trash had when the drain began nor takes another message's row. A file with the same id that lands in Trash during the drain is not checked again; Dovecot and Eigen give every message a unique id, so only a copy of the same file in two folders could meet it. A Trash a mail app deleted is made again first. A large folder takes minutes, so the route lifts the idle timeout and holds the Home (`withHomeHeld`), as the import does, and each chunk stops if the Home is closing.
+A file whose id Trash has, in `new/` as well as `cur/`, or whose id another folder's row has, gets a fresh id and is indexed by Trash's next sync, so it never replaces a file Trash had when the drain began nor takes another message's row. A file with the same id that lands in Trash during the drain is not checked again; Dovecot and Eigen give every message a unique id, so only a copy of the same file in two folders could meet it. A Trash a mail app deleted is made again first. A large folder takes minutes, so the route lifts the idle timeout and holds the Home (`withHomeHeld`), as the import does, and each chunk stops if the Home is closing.
 
 The confirm closes at once, and the sidebar hides the folder and its subfolders while the delete runs (`useMailboxesBeingDeleted`), since it empties before it goes. A delete that fails before step 2 shows a toast and the folder comes back, holding the mail not yet moved; every tab is still told, since some of its mail may be in Trash.
 
 Accepted: a delete racing another tab's rename of the same folder answers 200 while the folder survives under its new name. The mail the drain had moved is in Trash and the renamed folder keeps the rest, and the two edits of `subscriptions` land in either order, so the renamed folder may end up unsubscribed. Nothing is lost on disk, and a second delete takes the rest. Reopen if people report a folder that came back.
 
 Accepted: a backup or a download of the mailbox taken while a delete runs can miss a message moved during its walk, such as one waiting in a holding directory, which neither lists. It is on disk and in Trash once the delete is done. Reopen if a restore misses mail.
+
+Accepted: a held folder whose drain keeps failing stays in `deleted-folders/`, out of every mail app, download and backup, until a drain succeeds at a later Home open, and never while the account has no mailbox (a team switched to copies, mail turned off). Nothing is deleted. Reopen if a leftover is ever reported.
 
 ## A mailbox downloads as a zip of its files
 
