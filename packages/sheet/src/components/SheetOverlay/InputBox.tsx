@@ -7,7 +7,7 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
     cancelNormalSelected,
@@ -38,33 +38,43 @@ const FORMAT_SHORTCUTS = [
 ] as const;
 
 export const InputBox: React.FC = () => {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const { fxInput: fxInputRef, cellInput: cellInputRef } = refs;
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const selections = useWorkbook((c) => c.selections);
+    const editingCellPosition = useWorkbook((c) => c.editingCellPosition);
+    const rules = useWorkbook((c) => c.rules);
+    const answered = useWorkbook((c) => c.answered);
+    const pickingRange = useWorkbook((c) => c.pickingRange);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
+    const editingLook = useWorkbook(editedCellLook);
     const inputRef = useRef<HTMLDivElement>(null);
     const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
     // The editor opens on the last selected range, so its box and style follow that one.
-    const selection = context.selections?.at(-1);
+    const selection = selections?.at(-1);
     const focusRow = selection?.row_focus;
     const focusColumn = selection?.column_focus;
     const preText = useRef('');
-    const editing = context.editingCellPosition.length > 0;
+    const editing = editingCellPosition.length > 0;
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: cell-style memo keyed on the book and the open cell; reads helpers off `context` directly
+    // biome-ignore lint/correctness/useExhaustiveDependencies: `rules` is written in place, and `answered` stamps each answer that lands in it
     const inputBoxStyle = useMemo(() => {
         if (focusRow != null && focusColumn != null && editing) {
-            return getStyleByCell(context, focusRow, focusColumn);
+            return getStyleByCell({ book, currentSheetId, rules }, focusRow, focusColumn);
         }
         return {};
-    }, [context.book, context.currentSheetId, context.editingCellPosition, selection]);
+    }, [book, currentSheetId, rules, answered, editing, focusRow, focusColumn]);
 
     // Here and not in cancelNormalSelected, because a peer's batch that fails rolls its close back, and the typed text
     // must survive that. A layout effect, so it can't run after the write of the next opener.
     useLayoutEffect(() => {
         const input = inputRef.current;
-        if (context.editingCellPosition.length === 0 && input) {
+        if (editingCellPosition.length === 0 && input) {
             input.innerHTML = '';
             forgetEditorSelection(input);
         }
-    }, [context.editingCellPosition]);
+    }, [editingCellPosition]);
 
     // The selection is kept for a toolbar control that takes the focus, such as the size box.
     useEffect(() => {
@@ -77,7 +87,6 @@ export const InputBox: React.FC = () => {
 
     // Text typed where a format left a pending style, or over a styled selection, is inserted in its style,
     // so the browser's own insert is replaced by one that goes through the same input event.
-    const editingLook = editedCellLook(context);
     useEffect(() => {
         const input = inputRef.current;
         if (!input) return;
@@ -92,11 +101,13 @@ export const InputBox: React.FC = () => {
 
     const [inputFocused, setInputFocused] = useState(false);
     const formulaAutocomplete = useFormulaAutocomplete({ targetRef: inputRef, enabled: inputFocused });
+    const { handleKeyDown: autocompleteKeyDown } = formulaAutocomplete;
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLDivElement>) => {
             const input = inputRef.current;
             if (!input) return;
+            const editing = getContext().editingCellPosition.length > 0;
             lastKeyDownEventRef.current = new KeyboardEvent(e.type, e.nativeEvent);
             preText.current = input.innerText;
             if (imeOwnsKey(e.nativeEvent, editing)) return;
@@ -118,7 +129,7 @@ export const InputBox: React.FC = () => {
                 return;
             }
 
-            if (formulaAutocomplete.handleKeyDown(e)) return;
+            if (autocompleteKeyDown(e)) return;
 
             if (e.key === 'Escape' && editing) {
                 setContext((draftCtx) => {
@@ -129,17 +140,17 @@ export const InputBox: React.FC = () => {
             } else if (e.key === 'F4' && editing) {
                 // The browser's default stays suppressed even when the caret isn't on a reference.
                 e.preventDefault();
-                cycleReferenceInEditor(input, refs.fxInput.current, setContext);
+                cycleReferenceInEditor(input, fxInputRef.current, setContext);
             } else if (editing && (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
                 e.preventDefault();
             }
         },
-        [editing, formulaAutocomplete.handleKeyDown, refs.fxInput, setContext],
+        [getContext, autocompleteKeyDown, fxInputRef, setContext],
     );
 
     const onChange = useCallback(
         (isBlur: boolean) => {
-            if (inputRef.current) loadCellFont(editingLook, inputRef.current.innerText);
+            if (inputRef.current) loadCellFont(editedCellLook(getContext()), inputRef.current.innerText);
             const e = lastKeyDownEventRef.current;
             if (!e?.keyCode || !typesIntoEditor(e)) return;
 
@@ -152,12 +163,12 @@ export const InputBox: React.FC = () => {
                     isBlur
                 )
                     return;
-                const input = refs.cellInput.current;
+                const input = cellInputRef.current;
                 if (!input) return;
-                handleFormulaInput(draftCtx, refs.fxInput.current, input, e.keyCode, preText.current);
+                handleFormulaInput(draftCtx, fxInputRef.current, input, e.keyCode, preText.current);
             });
         },
-        [editingLook, refs.cellInput, refs.fxInput, setContext],
+        [getContext, cellInputRef, fxInputRef, setContext],
     );
 
     // A paste into the open editor is its plain text, as in Google Sheets: it types as typed text would,
@@ -166,19 +177,21 @@ export const InputBox: React.FC = () => {
         (e: React.ClipboardEvent<HTMLDivElement>) => {
             e.preventDefault();
             const input = inputRef.current;
-            if (!editing || !input) return;
+            const ctx = getContext();
+            if (ctx.editingCellPosition.length === 0 || !input) return;
             const text = e.clipboardData.getData('text/plain');
-            if (typeStyledText(input, editingLook, text)) input.dispatchEvent(new Event('input', { bubbles: true }));
+            if (typeStyledText(input, editedCellLook(ctx), text))
+                input.dispatchEvent(new Event('input', { bubbles: true }));
             else document.execCommand('insertText', false, text);
         },
-        [editing, editingLook],
+        [getContext],
     );
 
     return (
         <div
             className="sheet-input-box"
             style={
-                selection && !context.pickingRange
+                selection && !pickingRange
                     ? {
                           left: selection.left,
                           top: selection.top,
@@ -209,7 +222,7 @@ export const InputBox: React.FC = () => {
                 <ContentEditable
                     innerRef={(e) => {
                         inputRef.current = e;
-                        refs.cellInput.current = e;
+                        cellInputRef.current = e;
                     }}
                     className="sheet-cell-input"
                     id="sheet-rich-text-editor"
@@ -218,7 +231,7 @@ export const InputBox: React.FC = () => {
                     onPaste={onPaste}
                     onFocus={() => setInputFocused(true)}
                     onBlur={() => setInputFocused(false)}
-                    allowEdit={context.allowEdit && !isSelectionOnHiddenRowCol(context)}
+                    allowEdit={allowEdit && !isSelectionOnHiddenRowCol({ book, currentSheetId, selections })}
                 />
             </div>
             <FormulaSearch
