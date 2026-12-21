@@ -21,6 +21,7 @@ export const paths = sqliteTable('paths', {
     thumbnail: text('thumbnail'),
     acl: text('acl', { mode: 'json' }).$type<DriveACL[] | null>(),
     visibility: text('visibility').notNull().$type<DriveVisibility>().default('private'),
+    visibilityExpiresAt: integer('visibilityExpiresAt', { mode: 'timestamp' }),
     sharingRestricted: integer('sharingRestricted', { mode: 'boolean' }).notNull().default(false),
     details: text('details', { mode: 'json' }).$type<DrivePathDetails>(),
     hash: text('hash'),

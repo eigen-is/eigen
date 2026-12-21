@@ -6,7 +6,7 @@ category: Sharing
 tags: [vector, sharing, permissions, comments, collaboration]
 related: [vector/get-started, drive/share-a-file]
 order: 70
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 Drawings are private to you until you share them. Share with people, with a team, or with anyone who has the link, and choose whether they can view or edit. If you can edit a drawing, you can also comment on a single object or on the drawing as a whole.
@@ -28,6 +28,8 @@ Under **General access**, a drawing starts as **Restricted**: only the people yo
 
 - **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
 - **Anyone with the link**: anyone who has the link can view it, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
+
+To have the link stop working on a day you choose, see [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).
 
 Click **Copy link** in the **People with access** header, then **Save**, and send the link to whoever you like.
 

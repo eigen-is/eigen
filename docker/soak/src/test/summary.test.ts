@@ -282,3 +282,31 @@ test('the summary names the seed the run logged, near the top', () => {
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('a backup and restore round trip that failed fails the run by its error; one that passed adds nothing', () => {
+    const logs = clean();
+    logs.restore = { archive: 'server-manual-full-20261221-110000.tar', bytes: 2 ** 30, backupS: 90, restoreS: 200 };
+    expect(verdict(logs).reasons).toEqual([]);
+    logs.restore = { ...logs.restore, restoreS: 30, error: './eigen restore exited 1', output: ['■  Swap refused'] };
+    expect(verdict(logs).reasons).toEqual(['backup and restore: ./eigen restore exited 1']);
+});
+
+test('the summary prints the round trip, and opens with FAIL when it failed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'soak-summary-'));
+    try {
+        const roundTrip = { archive: 'server-manual-full-20261221-110000.tar', bytes: 3 * 2 ** 30, backupS: 95 };
+        writeFileSync(join(dir, 'restore.json'), JSON.stringify({ ...roundTrip, restoreS: 210 }));
+        report(dir);
+        expect(readFileSync(join(dir, 'summary.txt'), 'utf8')).toContain(
+            'BACKUP AND RESTORE\n  server-manual-full-20261221-110000.tar, 3072 MB: backup 95 s, restore 210 s\n',
+        );
+        const failed = { ...roundTrip, restoreS: 30, error: './eigen restore exited 1', output: ['■  Swap refused'] };
+        writeFileSync(join(dir, 'restore.json'), JSON.stringify(failed));
+        report(dir);
+        const text = readFileSync(join(dir, 'summary.txt'), 'utf8');
+        expect(text.split('\n')[0]).toContain('backup and restore: ./eigen restore exited 1');
+        expect(text).toContain('  failed: ./eigen restore exited 1\n    ■  Swap refused\n');
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});

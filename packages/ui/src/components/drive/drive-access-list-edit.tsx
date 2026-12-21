@@ -1,11 +1,12 @@
 // The editable half of the Share dialog: add people or a team, change or remove each one's access, set the link's
-// general access and, for the owner, whether editors may share. It mounts with the dialog, so each opening starts from
-// the item as it is. Save sends only what changed, by the reference stored, so an old dialog can't undo what another
-// sharer added since. A person the server refuses shows under the people field. Anyone with the link is offered where
-// the server takes it, and always on an item that has it, so it can be closed.
+// general access and the day it ends and, for the owner, whether editors may share. It mounts with the dialog, so each
+// opening starts from the item as it is. Save sends only what changed, by the reference stored, so an old dialog can't
+// undo what another sharer added since. A person the server refuses shows under the people field. Anyone with the link
+// is offered where the server takes it, and always on an item that has it, so it can be closed.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
+import { addDays } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import {
     isRefusedPerson,
@@ -22,7 +23,9 @@ import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspac
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind, teamOwnerId } from '@workspace/lib/types/owner';
 import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
+import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
+import { DateCalendar } from '@workspace/ui/components/date-calendar';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -31,6 +34,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { FooterTool, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { OptionSelect } from '@workspace/ui/components/option-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import {
     Select,
     SelectContent,
@@ -40,13 +44,15 @@ import {
     SelectValue,
 } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
-import { ClipboardCopy, Link, Mail, Users } from 'lucide-react';
+import { useNow } from '@workspace/ui/hooks/use-now';
+import { cn } from '@workspace/ui/lib/utils';
+import { ClipboardCopy, Link, Mail, Pencil, Users } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
+import { AccessExpiry, GENERAL_ACCESS, GeneralAccess, lastDayBefore } from './drive-access-list';
 
 const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
     value,
@@ -78,6 +84,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const visibility = visibilityOverride ?? path.visibility;
     const [sharingRestrictedOverride, setSharingRestrictedOverride] = useState<boolean | undefined>();
     const sharingRestricted = sharingRestrictedOverride ?? path.sharingRestricted;
+    // The same for the moment the access ends; null removes it.
+    const [endOverride, setEndOverride] = useState<Date | null>();
+    const end = endOverride === undefined ? path.visibilityExpiresAt : endOverride;
 
     const { data: myTeams } = useMyTeams();
 
@@ -181,6 +190,19 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         setHasChanges(true);
     };
 
+    // A date travels with the access the person sees, even if another sharer changes it before Save.
+    const handleEndChange = (newEnd: Date | null) => {
+        setVisibilityOverride(visibility);
+        setEndOverride(newEnd);
+        setHasChanges(true);
+    };
+
+    // Another access starts without a date.
+    const handleGeneralAccessChange = (value: DriveVisibility) => {
+        handleVisibilityChange(value);
+        setEndOverride(null);
+    };
+
     const handleSharingRestrictedChange = (checked: boolean | 'indeterminate') => {
         setSharingRestrictedOverride(!checked);
         setHasChanges(true);
@@ -194,6 +216,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const added = typed.added && rowId(typed.added);
         if (!hasChanges && !added) return;
         const list = added ? withPerson(added) : directList;
+        const accessChanged = visibilityOverride !== undefined || endOverride !== undefined;
         const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id, item]));
         const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
@@ -216,7 +239,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 path,
                 add,
                 remove,
-                visibility: visibilityOverride,
+                // The server takes a date only with its access, so a changed date sends the access shown too.
+                ...(accessChanged && { visibility, visibilityExpiresAt: end }),
                 sharingRestricted: sharingRestrictedOverride,
             });
         } catch (error) {
@@ -363,12 +387,21 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             aria-label="General access"
                             // A signed-in link that lets people edit is the same choice; the picker on the right says.
                             value={visibility === 'public-write' ? 'public-read' : visibility}
-                            onChange={handleVisibilityChange}
+                            onChange={handleGeneralAccessChange}
                             options={choices}
-                            className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
+                            className="-ml-2 h-7 max-w-full border-transparent px-2 font-medium shadow-none hover:bg-accent"
                         />
                     }
                     description={visibility === 'link' ? linkNote : undefined}
+                    note={
+                        visibility !== 'private' ? (
+                            <ExpiryPicker end={end} onChange={handleEndChange} />
+                        ) : (
+                            // The server keeps no date on Restricted, so one there is an access that expired.
+                            !visibilityOverride &&
+                            path.visibilityExpiresAt && <AccessExpiry end={path.visibilityExpiresAt} expired />
+                        )
+                    }
                 >
                     {(visibility === 'public-read' || visibility === 'public-write') && (
                         <OptionSelect
@@ -396,5 +429,72 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 )}
             </div>
         </FormDialogForm>
+    );
+}
+
+type ExpiryPickerProps = { end: Date | null; onChange: (end: Date | null) => void };
+
+// The day the access expires, as words on the access's short line that open a calendar from tomorrow on. A picked day
+// is the last one, so the access ends at the midnight after it.
+function ExpiryPicker({ end, onChange }: ExpiryPickerProps) {
+    const [open, setOpen] = useState(false);
+    const now = useNow();
+    const lastDay = end ? lastDayBefore(end) : undefined;
+    return (
+        // Modal, so the keyboard stays in the calendar and not in the dialog under it.
+        <Popover open={open} onOpenChange={setOpen} modal>
+            <PopoverTrigger asChild>
+                <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                    {end ? <AccessExpiry end={end} /> : 'Add expiry'}
+                    <Pencil className={cn('size-3', end && 'text-foreground')} />
+                </button>
+            </PopoverTrigger>
+            <PopoverContent
+                aria-label="Expiry"
+                className="w-auto p-3"
+                align="start"
+                // Radix would focus the previous-month arrow, and the calendar's own autoFocus loses to the dialog's
+                // focus trap, so the picked day, else the first that can be picked, is focused here.
+                onOpenAutoFocus={(event) => {
+                    event.preventDefault();
+                    if (!(event.currentTarget instanceof HTMLElement)) return;
+                    const days = event.currentTarget;
+                    (
+                        days.querySelector<HTMLElement>('[aria-selected="true"] button:not(:disabled)') ??
+                        days.querySelector<HTMLElement>('[data-day] button:not(:disabled)')
+                    )?.focus();
+                }}
+            >
+                <DateCalendar
+                    mode="single"
+                    required
+                    selected={lastDay}
+                    defaultMonth={lastDay ?? now}
+                    today={now}
+                    disabled={{ before: addDays(now, 1) }}
+                    onSelect={(day) => onChange(addDays(day, 1))}
+                />
+                <div className="mt-2 flex items-center justify-between">
+                    {end && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                onChange(null);
+                                setOpen(false);
+                            }}
+                        >
+                            Remove expiry
+                        </Button>
+                    )}
+                    <Button size="sm" className="ml-auto" onClick={() => setOpen(false)}>
+                        Done
+                    </Button>
+                </div>
+            </PopoverContent>
+        </Popover>
     );
 }

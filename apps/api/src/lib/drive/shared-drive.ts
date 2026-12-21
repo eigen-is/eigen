@@ -8,7 +8,6 @@ import type { DriveCopyResult, DrivePath, DrivePathDetails, EigenDocType } from 
 import type {
     DriveACLDelta,
     DriveAccessCheckResult,
-    DriveVisibility,
     EffectiveMember,
     InviteResult,
 } from '@workspace/lib/types/drive-access';
@@ -390,7 +389,7 @@ export class SharedDrive {
             own &&
             !this.isEffectiveOwner(path.ownerId, await getMemberships(this.user.id))
         ) {
-            return this.drive.updateACLDelta(mountId, pathId, { remove: [own.id] }, undefined, undefined, this.user);
+            return this.drive.updateACLDelta(mountId, pathId, { remove: [own.id] }, this.user);
         }
         await this.requireWrite(mountId, pathId);
         return this.drive.deletePath(mountId, pathId, this.user);
@@ -427,23 +426,14 @@ export class SharedDrive {
         mountId: string,
         pathId: string,
         delta: DriveACLDelta,
-        visibility?: DriveVisibility,
-        sharingRestricted?: boolean,
         _actor?: User | null,
         options?: ACLPropagationOptions,
     ): Promise<void> {
         const memberships = await getMemberships(this.user.id);
         const path = await this.requireShare(mountId, pathId, memberships);
-        const effectiveOwner = this.isEffectiveOwner(path.ownerId, memberships);
-        return this.drive.updateACLDelta(
-            mountId,
-            pathId,
-            delta,
-            visibility,
-            effectiveOwner ? sharingRestricted : undefined,
-            this.user,
-            options,
-        );
+        const { sharingRestricted, ...change } = delta;
+        const allowed = this.isEffectiveOwner(path.ownerId, memberships) ? delta : change;
+        return this.drive.updateACLDelta(mountId, pathId, allowed, this.user, options);
     }
 
     public async getEffectiveMembers(mountId: string, pathId: string): Promise<EffectiveMember[]> {

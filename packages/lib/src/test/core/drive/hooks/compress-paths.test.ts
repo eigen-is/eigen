@@ -32,6 +32,7 @@ const item = (p: Pick<DrivePath, 'id' | 'type' | 'mimeType'>): DrivePath => ({
     thumbnail: null,
     acl: null,
     visibility: 'private',
+    visibilityExpiresAt: null,
     sharingRestricted: false,
     details: null,
     trashedAt: null,

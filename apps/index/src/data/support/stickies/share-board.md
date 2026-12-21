@@ -6,7 +6,7 @@ category: Sharing
 tags: [stickies, sharing, permissions, collaboration]
 related: [stickies/get-started, getting-started/how-sharing-works]
 order: 70
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 A Stickies board is private to you until you share it. Share it with people, with a team, or with anyone who has the link, and choose whether they can view it or also change it.
@@ -30,6 +30,8 @@ Under **General access**, a board starts as **Restricted**: only the people you 
 
 - **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
 - **Anyone with the link**: anyone who has the link can view the board, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
+
+To have the link stop working on a day you choose, see [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).
 
 Click the link icon next to **People with access** to copy the link, then click **Save**, and send the link to whoever you like.
 

@@ -32,6 +32,7 @@ const trashed = (id: string, ownerId: string, mountId: string): DrivePath => ({
     thumbnail: null,
     acl: null,
     visibility: 'private',
+    visibilityExpiresAt: null,
     sharingRestricted: false,
     details: null,
     trashedAt: new Date(0),

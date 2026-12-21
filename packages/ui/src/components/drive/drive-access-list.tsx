@@ -1,8 +1,9 @@
 // The read-only view of who can open a Drive item: the people with access, each with their role, and the link's
-// general access. A long list collapses under a header that counts the roles. It shows where someone may look but not
-// edit, such as an item's details pane. GENERAL_ACCESS and GeneralAccess name and draw the general access wherever it
-// shows, such as in the Share dialog's form, so every place says the same thing.
+// general access with the day it expires. A long list collapses under a header that counts the roles. It shows where
+// someone may look but not edit, such as an item's details pane. The Share dialog's form draws its general access
+// with the same parts, so every place says the same thing.
 
+import { formatDate } from '@workspace/lib/date';
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
@@ -72,7 +73,13 @@ export function DriveAccessList({ path, className, onShareClick, scrollable }: D
             </div>
             <div className="shrink-0 pt-4">
                 <h4 className="text-sm font-medium mb-2">General access</h4>
-                <GeneralAccess visibility={visibility}>
+                <GeneralAccess
+                    visibility={visibility}
+                    note={
+                        visibility !== 'private' &&
+                        path.visibilityExpiresAt && <AccessExpiry end={path.visibilityExpiresAt} />
+                    }
+                >
                     {visibility !== 'private' && (
                         <span className="text-xs text-muted-foreground">
                             {visibility === 'public-write' ? 'Can edit' : 'Can view'}
@@ -89,26 +96,49 @@ type GeneralAccessProps = {
     // A control in place of the name, and words in place of the short line under it.
     choice?: ReactNode;
     description?: ReactNode;
+    // Words at the end of the short line, such as the day it expires.
+    note?: ReactNode;
     // What the general access lets someone do, on the right: as text, or the picker that changes it.
     children?: ReactNode;
 };
 
-export function GeneralAccess({ visibility, choice, description, children }: GeneralAccessProps) {
+export function GeneralAccess({ visibility, choice, description, note, children }: GeneralAccessProps) {
     const { label, description: shortDescription, icon: Icon } = GENERAL_ACCESS[visibility];
     return (
-        <div className="flex items-center justify-between gap-3">
-            <div className="flex items-start">
+        <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start">
                 <AvatarIcon className="w-8 h-8 shrink-0">
                     <Icon />
                 </AvatarIcon>
-                <div className="ml-3">
+                <div className="ml-3 min-w-0">
                     {choice ?? <p className="text-sm font-medium">{label}</p>}
-                    <p className="text-xs text-muted-foreground">{description ?? shortDescription}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {description ?? shortDescription}
+                        {note && <> · {note}</>}
+                    </p>
                 </div>
             </div>
             {children}
         </div>
     );
+}
+
+type AccessExpiryProps = { end: Date; expired?: boolean };
+
+// "Access expires 20 Jan 2027", the last day an access is open, or a warning once it expired.
+export function AccessExpiry({ end, expired }: AccessExpiryProps) {
+    const lastDay = formatDate(lastDayBefore(end));
+    return (
+        <span className={cn('whitespace-nowrap', expired ? 'text-warning' : 'text-foreground')}>
+            {expired ? `Access expired on ${lastDay}` : `Access expires ${lastDay}`}
+        </span>
+    );
+}
+
+// An access ends at the midnight after its last day. A moment before, not a day before, is that day also for a reader
+// west of the saver, whose clock shows that midnight in the evening.
+export function lastDayBefore(end: Date): Date {
+    return new Date(end.getTime() - 1);
 }
 
 function buildSummary(entries: readonly DriveAccessItem[]): string {

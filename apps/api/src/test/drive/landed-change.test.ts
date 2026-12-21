@@ -248,8 +248,6 @@ describe('a change that has landed', () => {
                 mount.id,
                 file.id,
                 { add: [{ id: 'charlie@test.eigen.is', read: true, write: false }] },
-                undefined,
-                undefined,
                 alice,
             ),
         );

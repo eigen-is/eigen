@@ -62,14 +62,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
             requireNonGuest(user);
             const drive = await getSharedDrive(params.ownerId, user);
             // The change merges onto the ACL as it is now, so two people sharing at once can't undo each other.
-            await drive.updateACLDelta(
-                params.mountId,
-                params.pathId,
-                { add: body.add, remove: body.remove },
-                body.visibility,
-                body.sharingRestricted,
-                user,
-            );
+            await drive.updateACLDelta(params.mountId, params.pathId, body, user);
             return { success: true };
         },
         {
@@ -86,6 +79,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
                 ),
                 remove: t.Optional(t.Array(emailSchema, { maxItems: MAX_SEND_RECIPIENTS })),
                 visibility: t.Optional(visibilitySchema),
+                visibilityExpiresAt: t.Optional(t.Nullable(t.Date())),
                 sharingRestricted: t.Optional(t.Boolean()),
             }),
             auth: true,

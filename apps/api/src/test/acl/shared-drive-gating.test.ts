@@ -400,7 +400,7 @@ describe('SharedDrive gating enumeration', () => {
             home.user,
         );
         const share = { add: [{ id: bob.email, read: true, write: false }] };
-        await home.drive.updateACLDelta(mountId, folder.id, share, undefined, undefined, home.user);
+        await home.drive.updateACLDelta(mountId, folder.id, share, home.user);
         const reader = new SharedDrive(home, bob);
         expect((await reader.resolveFile(mountId, file.id)).path.id).toBe(file.id);
 

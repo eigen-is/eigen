@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveAccessCheckResult, EffectiveMember } from '@workspace/lib/types/drive-access';
+import type {
+    DriveACLDelta,
+    DriveAccessCheckResult,
+    DriveVisibility,
+    EffectiveMember,
+} from '@workspace/lib/types/drive-access';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -26,6 +31,7 @@ import {
 import { findOrFail } from '../wait-test-helpers';
 
 const MOUNT = 'default';
+const END = new Date('2099-01-21T00:00:00Z');
 
 async function accessCheck(token: string, ownerId: string, pathId: string, emails: string[]): Promise<Response> {
     return authedRequest(token, `/drive/${ownerId}/${MOUNT}/path/${pathId}/access-check`, {
@@ -55,14 +61,7 @@ describe('Drive access check', () => {
         return folder.id;
     }
 
-    async function setAcl(
-        pathId: string,
-        body: {
-            add?: Array<{ id: string; read: boolean; write: boolean }>;
-            visibility?: string;
-            sharingRestricted?: boolean;
-        },
-    ): Promise<void> {
+    async function setAcl(pathId: string, body: DriveACLDelta): Promise<void> {
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, `path/${pathId}/acl`, body);
     }
 
@@ -164,15 +163,19 @@ describe('Drive access check', () => {
 
         test('an own-domain address nobody holds reads a document by its public link, not by a signed-in link', async () => {
             const nobody = `ac-nobody-${crypto.randomUUID()}@test.eigen.is`;
-            const checkDoc = async (visibility: string): Promise<DriveAccessCheckResult['recipients']> => {
+            const checkDoc = async (
+                visibility: DriveVisibility,
+                visibilityExpiresAt?: Date,
+                parentId = aliceRootId,
+            ): Promise<DriveAccessCheckResult['recipients']> => {
                 const doc = await drivePost<DrivePath>(
                     ctx.alice.user.sessionToken,
                     ctx.alice.user.id,
                     MOUNT,
-                    `folder/${aliceRootId}/create/doc`,
+                    `folder/${parentId}/create/doc`,
                     { fileName: `link-doc-${crypto.randomUUID()}` },
                 );
-                await setAcl(doc.id, { visibility });
+                await setAcl(doc.id, { visibility, visibilityExpiresAt });
                 const res = await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, doc.id, [nobody]);
                 return (await assertJson<DriveAccessCheckResult>(res)).recipients;
             };
@@ -180,6 +183,20 @@ describe('Drive access check', () => {
                 { email: nobody, ref: null, hasReadAccess: true, needsGuestAdmission: false },
             ]);
             expect((await checkDoc('public-read'))[0]?.hasReadAccess).toBe(false);
+            // A link with an end date closes on it, so a mail send doesn't count on it.
+            expect((await checkDoc('link', END))[0]?.hasReadAccess).toBe(false);
+            const datedFolderId = await createFolder('dated-link');
+            await setAcl(datedFolderId, { visibility: 'link', visibilityExpiresAt: END });
+            expect((await checkDoc('link', undefined, datedFolderId))[0]?.hasReadAccess).toBe(true);
+        });
+
+        test('a public-read with an end date does not count for a member, so a send grants an entry', async () => {
+            const folderId = await createFolder('dated-public');
+            await setAcl(folderId, { visibility: 'public-read', visibilityExpiresAt: END });
+            const body = await assertJson<DriveAccessCheckResult>(
+                await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [ctx.bob.user.email]),
+            );
+            expect(body.recipients.map((r) => r.hasReadAccess)).toEqual([false]);
         });
 
         test('fully private denies read', async () => {

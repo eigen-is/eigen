@@ -48,6 +48,7 @@ describe('the folder sizes an older build cached', () => {
         const old = new Database(metadataPath, { readwrite: true, create: false });
         try {
             old.exec(`
+                ALTER TABLE paths DROP COLUMN visibilityExpiresAt;
                 DROP TABLE pending_moves;
                 DROP INDEX idx_paths_content_dirty;
                 DROP INDEX idx_paths_acl;
@@ -61,7 +62,7 @@ describe('the folder sizes an older build cached', () => {
 
         const second = await openMount();
         try {
-            expect(schemaVersionAt(metadataPath)).toBe(15);
+            expect(schemaVersionAt(metadataPath)).toBe(16);
             expect(readRows(metadataPath, `SELECT size FROM paths WHERE type != 'file'`)).toEqual([
                 { size: null },
                 { size: null },

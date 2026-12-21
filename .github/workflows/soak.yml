@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       duration:
-        description: Minutes the simulated users work, 1 to 300 (a job stops at 6 hours; build, seed and final check need the rest)
+        description: Minutes the simulated users work, 1 to 240 (a job stops at 6 hours; build, seed, both final checks and the backup and restore need the rest)
         type: number
         default: 120
 
@@ -25,16 +25,17 @@ defaults:
 jobs:
   soak:
     runs-on: ubuntu-26.04
-    # The duration, plus about an hour for the image build (uncached on a runner), the seed, the final check (a restart,
-    # the drains and settles) and the cleanup. A manual run gets the 6-hour cap, since an expression can't add.
+    # The duration, plus up to two hours for the image build (uncached on a runner), the seed, the final check (a restart,
+    # the drains and settles), the backup and restore, the final check again and the cleanup, which grow with the data a
+    # longer run makes. A manual run gets the 6-hour cap, since an expression can't add.
     timeout-minutes: ${{ github.event_name == 'schedule' && 180 || 360 }}
     steps:
       - name: Duration
         env:
           DURATION: ${{ inputs.duration || 120 }}
         run: |
-          if ! [[ $DURATION =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 300 ]; then
-            echo "::error::duration '$DURATION' must be a whole number of minutes from 1 to 300"
+          if ! [[ $DURATION =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 240 ]; then
+            echo "::error::duration '$DURATION' must be a whole number of minutes from 1 to 240"
             exit 1
           fi
           echo "DURATION_MIN=$DURATION" >>"$GITHUB_ENV"

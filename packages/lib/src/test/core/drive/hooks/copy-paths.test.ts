@@ -26,6 +26,7 @@ const path = (id: string, parentId = 'folder'): DrivePath => ({
     thumbnail: null,
     acl: null,
     visibility: 'private',
+    visibilityExpiresAt: null,
     sharingRestricted: false,
     details: null,
     trashedAt: null,

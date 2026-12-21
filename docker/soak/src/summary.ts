@@ -1,7 +1,8 @@
 // The verdict of a soak run and its report. verdict() turns a run's logs into PASS or FAIL with the reasons, counting
-// what chaos or a known race may cause, reporting the /health gap without failing on it, and failing a health series,
-// such as the API's memory, only on a gross ratio or bar; report() reads a run folder, writes its summary with the
-// verdict on the first line into it and prints it, at the end of a run or again from its logs.
+// what chaos or a known race may cause, reporting the /health gap without failing on it, failing a health series,
+// such as the API's memory, only on a gross ratio or bar, and failing a backup and restore round trip that broke;
+// report() reads a run folder, writes its summary with the verdict on the first line into it and prints it, at the end
+// of a run or again from its logs.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,6 +48,17 @@ export type HealthRow = {
 
 export type Preflight = { burst429: boolean; userStatus: number };
 
+// restore.json: the backup and restore round trip at the end of a run that passed, written by the soak's shell script.
+// A failed one holds its error and the last lines of the command that failed.
+export type RoundTrip = {
+    archive: string;
+    bytes: number;
+    backupS: number;
+    restoreS: number;
+    error?: string;
+    output?: string[];
+};
+
 export type RunLogs = {
     ops: OpRow[];
     chaos: ChaosRow[];
@@ -55,6 +67,7 @@ export type RunLogs = {
     requests429: number;
     preflight?: Preflight;
     final?: { problems: Problem[] };
+    restore?: RoundTrip;
     interrupted: boolean;
     health: HealthRow[];
 };
@@ -211,6 +224,7 @@ export function verdict(logs: RunLogs): Verdict {
         else failing.set(problem.what, (failing.get(problem.what) ?? 0) + 1);
     }
     for (const [what, n] of failing) reasons.push(`final check: ${n} ${what}`);
+    if (logs.restore?.error) reasons.push(`backup and restore: ${logs.restore.error}`);
     const health = healthOf(logs, reasons);
     return { pass: reasons.length === 0, reasons, tolerated, gap: gapOf(logs), health };
 }
@@ -261,6 +275,7 @@ export function report(dir: string): Verdict {
             .reduce((sum, { rows }) => sum + rows.filter((row) => row.s === 429).length, 0),
         preflight: json<Preflight>(join(dir, 'preflight.json')),
         final: json<{ problems: Problem[] }>(join(dir, 'final-check.json')),
+        restore: json<RoundTrip>(join(dir, 'restore.json')),
         interrupted: existsSync(join(dir, 'interrupted')),
         health: lines<HealthRow>(join(dir, 'health.jsonl')),
     };
@@ -301,6 +316,15 @@ export function report(dir: string): Verdict {
     const heavy = ops.filter((row) => row.domain === 'heavy');
     if (heavy.length > 0) add('\nHEAVY seed and backup times');
     for (const row of heavy) add(`  u${row.user} ${row.op}: ${row.n} in ${Math.round(row.ms / 1000)} s, ${row.cls}`);
+    const roundTrip = logs.restore;
+    if (roundTrip) {
+        add('\nBACKUP AND RESTORE');
+        add(
+            `  ${roundTrip.archive || 'no archive'}, ${Math.round(roundTrip.bytes / 2 ** 20)} MB: backup ${roundTrip.backupS} s, restore ${roundTrip.restoreS} s`,
+        );
+        if (roundTrip.error) add(`  failed: ${roundTrip.error}`);
+        for (const line of roundTrip.output ?? []) add(`    ${line}`);
+    }
 
     add('\nCHAOS');
     const count = (event: string) => chaos.filter((row) => row.event === event).length;
