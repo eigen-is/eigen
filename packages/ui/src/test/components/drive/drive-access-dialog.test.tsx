@@ -996,6 +996,8 @@ const endAfter = (year: number, month: number, day: number) => new Date(year, mo
 const lastDayLine = () => /Ends \d+ \w+ \d{4}/.exec(dialog()?.textContent ?? '')?.[0];
 const endedLine = () =>
     [...(dialog()?.querySelectorAll('p') ?? [])].find((line) => line.textContent?.includes(' ended on '))?.textContent;
+const addEndDate = () =>
+    [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Add end date');
 const popover = () => document.querySelector('[data-slot="popover-content"]');
 const dayButton = (isoDate: string) => {
     const day = popover()?.querySelector<HTMLButtonElement>(`[data-day="${isoDate}"] button`);
@@ -1005,18 +1007,18 @@ const dayButton = (isoDate: string) => {
 const popoverButton = (label: string) =>
     [...(popover()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label);
 
-test('Add end date is offered only while General access is not Restricted, and ends 30 days out', async () => {
+test('Add end date shows under an access that is not Restricted and has no date, and ends 30 days out', async () => {
     setSystemTime(TODAY);
     await open();
-    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
+    expect(addEndDate()).toBeUndefined();
     await chooseGeneralAccess(ANYONE);
-    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE, 'Add end date']);
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
 
-    await chooseGeneralAccess('Add end date');
+    await click(addEndDate());
     expect(generalAccess().textContent).toBe(ANYONE);
     expect(lastDayLine()).toBe('Ends 20 Jan 2027');
     // One date at a time: the pencil changes it.
-    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
+    expect(addEndDate()).toBeUndefined();
     expect(updateACL).not.toHaveBeenCalled();
 
     await click(button('Save'));
@@ -1039,7 +1041,7 @@ test('the bin removes the end date in the dialog, and Save sends only that', asy
     expect(updateACL.mock.calls).toEqual([[{ path: sharedPath, add: [], remove: [], visibilityExpiresAt: null }]]);
 });
 
-test('a remove gives the focus to General access, from the bin and from the calendar', async () => {
+test('a remove gives the focus to Add end date, from the bin and from the calendar', async () => {
     setSystemTime(TODAY);
     sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
     await open();
@@ -1047,15 +1049,15 @@ test('a remove gives the focus to General access, from the bin and from the cale
     bin?.focus();
     await click(bin);
     await settle();
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('General access');
+    expect(document.activeElement).toBe(addEndDate());
 
-    await chooseGeneralAccess('Add end date');
+    await click(addEndDate());
     await click(dialog()?.querySelector('button[aria-label="Change end date"]'));
     popoverButton('Remove end date')?.focus();
     await click(popoverButton('Remove end date'));
     await settle();
     expect(popover()).toBeNull();
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('General access');
+    expect(document.activeElement).toBe(addEndDate());
 });
 
 test('a date edit is not sent once another sharer made the item Restricted, so the people added still save', async () => {

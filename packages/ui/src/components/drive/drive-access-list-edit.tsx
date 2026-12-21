@@ -196,23 +196,16 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         setHasChanges(true);
     };
 
-    // The bin or the calendar that had the focus is gone once the date is, so General access takes it.
-    const generalAccessTrigger = useRef<HTMLButtonElement>(null);
+    // The bin or the calendar that had the focus is gone once the date is, so Add end date, in its place, takes it.
+    const addEndDate = useRef<HTMLButtonElement>(null);
     const handleEndRemove = () => {
         flushSync(() => handleEndChange(null));
-        generalAccessTrigger.current?.focus();
+        addEndDate.current?.focus();
     };
 
-    // Another access starts without a date, and Add end date leaves the access as it is.
-    const handleGeneralAccessChange = (value: string) => {
-        if (value === 'end-date') {
-            // The last day is 30 days from today, so the access ends at the midnight after it.
-            handleEndChange(addDays(now, 31));
-            return;
-        }
-        const choice = choices.find((option) => option.value === value);
-        if (!choice) return;
-        handleVisibilityChange(choice.value);
+    // Another access starts without a date.
+    const handleGeneralAccessChange = (value: DriveVisibility) => {
+        handleVisibilityChange(value);
         setEndOverride(null);
     };
 
@@ -398,40 +391,31 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 <GeneralAccess
                     visibility={visibility}
                     choice={
-                        <Select
+                        <OptionSelect
+                            aria-label="General access"
                             // A signed-in link that lets people edit is the same choice; the picker on the right says.
                             value={visibility === 'public-write' ? 'public-read' : visibility}
-                            onValueChange={handleGeneralAccessChange}
-                        >
-                            <SelectTrigger
-                                ref={generalAccessTrigger}
-                                aria-label="General access"
-                                className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {choices.map(({ value, label }) => (
-                                    <SelectItem key={value} value={value}>
-                                        {label}
-                                    </SelectItem>
-                                ))}
-                                {visibility !== 'private' && !end && (
-                                    <>
-                                        <SelectSeparator />
-                                        <SelectItem value="end-date">
-                                            <Timer />
-                                            Add end date
-                                        </SelectItem>
-                                    </>
-                                )}
-                            </SelectContent>
-                        </Select>
+                            onChange={handleGeneralAccessChange}
+                            options={choices}
+                            className="-ml-2 h-7 border-transparent px-2 font-medium shadow-none hover:bg-accent"
+                        />
                     }
                     description={visibility === 'link' ? linkNote : undefined}
                     note={
                         visibility !== 'private' && end ? (
                             <EndDateEdit end={end} now={now} onChange={handleEndChange} onRemove={handleEndRemove} />
+                        ) : visibility !== 'private' ? (
+                            <Button
+                                ref={addEndDate}
+                                variant="outline"
+                                size="sm"
+                                className="mt-1 h-7"
+                                // The last day is 30 days from today, so the access ends at the midnight after it.
+                                onClick={() => handleEndChange(addDays(now, 31))}
+                            >
+                                <Timer />
+                                Add end date
+                            </Button>
                         ) : (
                             // An access read as Restricted once its date passed says so until another is picked.
                             !visibilityOverride &&
