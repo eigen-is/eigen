@@ -1,13 +1,16 @@
 // What a host's render does to the workbook: it reaches it as props and costs one commit, no frame and no report, while
-// a changed right or a card's new colour still reaches the grid. The host here passes a fresh hooks object on every
-// render, as the app's inline literal does.
+// a changed right, a card's new colour or the aspect lock still reaches the grid parts that show it. The host here
+// passes a fresh hooks object on every render, as the app's inline literal does.
 import { afterEach, expect, spyOn, test } from 'bun:test';
+import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { SheetSpec } from '../../book';
 import { stored } from '../../document';
 import { workers } from '../../workers';
+import { installRenderCounter } from '../render-counter';
 
+const countRenders = installRenderCounter();
 installHappyDom();
 
 const { act, createElement, createRef, Profiler } = await import('react');
@@ -36,12 +39,12 @@ const twoSheets = (): SheetSpec[] => [
     { id: 's2', name: 'Two' },
 ];
 
-async function mountHost(props: Partial<Settings> = {}) {
+async function mountHost(props: Partial<Settings> = {}, sheets = twoSheets()) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
     const workbook = createRef<WorkbookInstance>();
-    const data = stored(...twoSheets());
+    const data = stored(...sheets);
     const selections: Selection[] = [];
     const seen = { commits: 0, selections };
     const draws = spyOn(frame, 'drawFrame').mockImplementation(() => {});
@@ -129,6 +132,23 @@ test("a comment card's new colour repaints the grid with it", async () => {
     expect(draws).toHaveBeenCalledTimes(1);
     const painted = draws.mock.calls[0][1];
     expect(painted.commentCards?.card.color).toBe('#222222');
+});
+
+test('a new aspect lock renders the object frames and none of the overlay around them', async () => {
+    const chart = {
+        index: 'a0',
+        x: 300,
+        y: 10,
+        width: 400,
+        height: 300,
+        ...newChartSpecParts(sampleChartSpec('column')),
+    };
+    const { render } = await mountHost({}, [{ id: 's1', records: { chart: { c1: chart } } }]);
+    const commits = await countRenders(() => render({ aspectLocked: true }));
+    const rendered = new Set(commits.flatMap((commit) => [...commit.keys()]));
+    expect(rendered.has('FloatingObjectFrame')).toBe(true);
+    const overlay = ['SheetOverlay', 'ColumnHeader', 'RowHeader', 'OverlayRegion', 'FloatingObjects'];
+    expect(overlay.filter((name) => rendered.has(name))).toEqual([]);
 });
 
 // A sheet nobody visited, a copy included, has no selection to restore, and a key does nothing without one.

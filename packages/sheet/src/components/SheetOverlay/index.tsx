@@ -11,7 +11,7 @@ import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import './index.css';
-import { useWorkbook, WorkbookContext } from '../../context';
+import { useGrid, useWorkbook, WorkbookContext } from '../../context';
 import {
     commentHoverAt,
     computeOverlayRegions,
@@ -33,25 +33,22 @@ import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { DropdownList } from '../DataValidation/DropdownList';
 import { ValidationHintCard } from '../DataValidation/HintCard';
 import { FloatingObjects } from '../FloatingObjects';
-import { CellArea } from './CellArea';
 import { ColumnHeader } from './ColumnHeader';
-import { DragLines } from './DragLines';
-import { FocusRegion } from './FocusRegion';
+import { CellArea } from './cell-area';
+import { DragLines } from './drag-lines';
+import { FocusRegion } from './focus-region';
 import { InputBox } from './InputBox';
-import { LinkCardRegion } from './LinkCardRegion';
+import { LinkCardRegion } from './link-card-region';
 import { OverlayRegion } from './OverlayRegion';
 import { OverlayVisuals } from './OverlayVisuals';
 import { RowHeader } from './RowHeader';
 import { SearchMatches } from './SearchMatches';
-import { SelectionAnnouncer } from './SelectionAnnouncer';
+import { SelectionAnnouncer } from './selection-announcer';
 
 export const SheetOverlay: React.FC = () => {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const { cellArea: cellAreaRef, cellInput: cellInputRef, fxInput: fxInputRef, hooks: hooksRef, globalCache } = refs;
-    const book = useWorkbook((c) => c.book);
-    const currentSheetId = useWorkbook((c) => c.currentSheetId);
-    const visibledatarow = useWorkbook((c) => c.visibledatarow);
-    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
+    const grid = useGrid();
     const tableContentSize = useWorkbook((c) => c.tableContentSize);
     const cellmainWidth = useWorkbook((c) => c.cellmainWidth);
     const cellmainHeight = useWorkbook((c) => c.cellmainHeight);
@@ -288,7 +285,7 @@ export const SheetOverlay: React.FC = () => {
 
     // One overlay region per frozen pane. Passive visuals render into every region, and its clip shows its portion.
     // A stateful singleton renders into the one region that holds its anchor cell.
-    const freeze = freezeOf({ book, currentSheetId, visibledatarow, visibledatacolumn });
+    const freeze = freezeOf(grid);
     const regions = computeOverlayRegions(freeze, cellmainWidth, cellmainHeight);
 
     return (
@@ -324,6 +321,8 @@ export const SheetOverlay: React.FC = () => {
             <div className="sheet-row-body">
                 <RowHeader />
                 <CellArea
+                    width={cellmainWidth}
+                    height={cellmainHeight}
                     onMouseDown={cellAreaMouseDown}
                     onDoubleClick={cellAreaDoubleClick}
                     onContextMenu={cellAreaContextMenu}
@@ -356,15 +355,7 @@ export const SheetOverlay: React.FC = () => {
                         </FocusRegion>
                         <LinkCardRegion regions={regions} freeze={freeze} />
                         {/* Pane-spanning drag lines stay unclipped on the main transform. */}
-                        <OverlayRegion
-                            left={0}
-                            top={0}
-                            width={0}
-                            height={0}
-                            clip={false}
-                            fixedLeft={null}
-                            fixedTop={null}
-                        >
+                        <OverlayRegion fixedLeft={null} fixedTop={null}>
                             <DragLines />
                         </OverlayRegion>
                     </div>
@@ -385,22 +376,6 @@ export const SheetOverlay: React.FC = () => {
                 </CellArea>
             </div>
             <SelectionAnnouncer />
-            <ScrollToRequest follow={onCellAreaScroll} />
         </main>
     );
 };
-
-// Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: the Session copies that into every step and
-// version, which would rewind a scroll in progress. Its tick runs at once, as the next version lays out on it.
-function ScrollToRequest({ follow }: { follow: () => void }) {
-    const { cellArea: cellAreaRef } = useContext(WorkbookContext).refs;
-    const scrollRequest = useWorkbook((c) => c.scrollRequest);
-    useEffect(() => {
-        const area = cellAreaRef.current;
-        if (!scrollRequest || !area) return;
-        if (scrollRequest.left != null) area.scrollLeft = scrollRequest.left;
-        if (scrollRequest.top != null) area.scrollTop = scrollRequest.top;
-        follow();
-    }, [scrollRequest, cellAreaRef, follow]);
-    return null;
-}

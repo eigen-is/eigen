@@ -13,7 +13,7 @@ import { withRuleLook } from '../../engine/conditional-format';
 import { verticalAlign } from '../../engine/format';
 import { LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
 import type { FormulaDependency } from '../../engine/types';
-import type { Context } from '../context';
+import type { Context, GridView, RuleView } from '../context';
 import type { RangeOrWholeAxis } from '../types';
 import { shownGrid } from '../view';
 import { checkCF, conditionalStyles } from './condition-format';
@@ -27,11 +27,7 @@ export function scalarText(sheet: Sheet, r: number, c: number): string {
 
 // The merge over a cell of the current sheet: the pixels it spans down and across, then its first and last line. Its
 // top bound sits a pixel above its first row.
-export function mergeBorder(
-    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
-    row: number,
-    column: number,
-) {
+export function mergeBorder(ctx: GridView, row: number, column: number) {
     const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column);
     if (!merge) return null;
     const [top, left, bottom, right] = merge;
@@ -214,12 +210,7 @@ export function editedCellLook(
 
 // A cell's CSS on the current sheet: its conditional format, the caller's or computed here, over its look. A cell that
 // holds nothing and wears the plain look has none.
-export function getStyleByCell(
-    ctx: Pick<Context, 'book' | 'currentSheetId'> & Parameters<typeof conditionalStyles>[0],
-    r: number,
-    c: number,
-    cfCompute?: ComputeMap | null,
-) {
+export function getStyleByCell(ctx: RuleView, r: number, c: number, cfCompute?: ComputeMap | null) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const own = sheet?.look(r, c) ?? {};
     if (!sheet || (sheet.content(r, c) === null && Object.keys(own).length === 0)) return {};

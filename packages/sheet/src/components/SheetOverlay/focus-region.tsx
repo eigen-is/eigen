@@ -23,15 +23,7 @@ export function FocusRegion({ regions, freeze, popup = false, children }: Props)
     });
     if (!popup) return <OverlayRegion {...region}>{children}</OverlayRegion>;
     return (
-        <OverlayRegion
-            left={0}
-            top={0}
-            width={0}
-            height={0}
-            clip={false}
-            fixedLeft={region.fixedLeft}
-            fixedTop={region.fixedTop}
-        >
+        <OverlayRegion fixedLeft={region.fixedLeft} fixedTop={region.fixedTop}>
             {children}
         </OverlayRegion>
     );

@@ -1,8 +1,8 @@
 // The Workbook: the sheet editor's root component. It runs the Session a host's document loads into and provides
 // the grid's parts the way to read and write it; each part subscribes to the fields it shows, so the Workbook renders
-// only for a refusal. An edit runs as a recipe through setContext, and undo and redo are a press the Session takes. A
-// document that could not be loaded shows blank and read-only under a banner. It also owns the clipboard listeners,
-// the imperative API and the menu bar over the grid.
+// only for a refusal, a Session handed over in its place and the host's props. An edit runs as a recipe through
+// setContext, and undo and redo are a press the Session takes. A document that could not be loaded shows blank and
+// read-only under a banner. It also owns the clipboard listeners, the imperative API and the menu bar over the grid.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { formatForDisplay, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
@@ -35,11 +35,12 @@ import React, {
     useState,
     useSyncExternalStore,
 } from 'react';
-import { WorkbookContext } from '../../context';
+import { WorkbookContext, workbookRefs } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
 import type { Context, Hooks, RefValues, Settings } from '../../state';
 import {
+    activeFloating,
     COPY_ACTION_TABLE_MARKER,
     defaultContext,
     handleGlobalKeyDown,
@@ -58,7 +59,7 @@ import { Sheet } from '../Sheet';
 import { SheetTab } from '../SheetTab';
 import { generateAPIs } from './api';
 import { ComputingChip } from './computing-chip';
-import { activeFloating, HostReports } from './host-reports';
+import { HostReports } from './host-reports';
 
 // A hotkey in words, such as Shift+Cmd+Z, for the shortcut list a screen reader reads out.
 const spokenKeys = (hotkey: HotkeyChord) => formatForDisplay(hotkey, { useSymbols: false });
@@ -131,31 +132,18 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         useLayoutEffect(() => {
             hooksRef.current = hooks ?? {};
         }, [hooks]);
+        const [refs] = useState((): RefValues => ({ ...workbookRefs(), hooks: hooksRef }));
+        const { workbookContainer } = refs;
         const { resolveMediaPath } = useMediaResolver();
-        const cellInput = useRef<HTMLDivElement>(null);
-        const fxInput = useRef<HTMLDivElement>(null);
-        const canvas = useRef<HTMLCanvasElement>(null);
-        const cellArea = useRef<HTMLDivElement>(null);
-        const workbookContainer = useRef<HTMLDivElement>(null);
         const menuBar = useRef<HTMLDivElement>(null);
         const slot = useRef<HTMLDivElement>(null);
 
-        const [refs] = useState<RefValues>(() => ({
-            globalCache: { scrollLeft: 0, scrollTop: 0, scrollListeners: new Set(), linkCardHeld: { current: false } },
-            cellInput,
-            fxInput,
-            canvas,
-            cellArea,
-            workbookContainer,
-            hooks: hooksRef,
-        }));
-
         // The document loads in the worker the grid's mount starts, and loads again in the new Session, and new
         // worker, that a Session hands over in its place.
-        const [session, setSession] = useState(() => Session.load({ ...defaultContext(refs), commentCards }, stored));
+        const [session, setSession] = useState(() =>
+            Session.load({ ...defaultContext(refs), commentCards, aspectLocked }, stored),
+        );
         useEffect(() => session.run(setSession), [session]);
-        // `getContext` holds every change so far: a change lands there at its call and a reader renders it a moment
-        // later, so a read outside render sees a change made just before.
         const { subscribe } = session;
         const refusal = useSyncExternalStore(subscribe, () => session.context().refusal);
         const getContext = session.context;
@@ -237,13 +225,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 subscribe,
                 getContext,
                 setContext,
-                aspectLocked,
                 handleUndo,
                 handleRedo,
                 pasteClipboard,
                 refs,
             }),
-            [subscribe, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
+            [subscribe, getContext, handleUndo, handleRedo, pasteClipboard, refs, setContext],
         );
 
         const onKeyDown = useCallback(
@@ -257,12 +244,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 // its menus would open the cell editor too.
                 if (menuBar.current?.contains(e.target)) return;
                 setContext((draftCtx, apply) => {
-                    const input = cellInput.current;
+                    const input = refs.cellInput.current;
                     if (!input) return;
                     handleGlobalKeyDown(draftCtx, apply, input, nativeEvent, allowEdit);
                 });
             },
-            [setContext, allowEdit],
+            [setContext, allowEdit, refs],
         );
 
         // Undo and redo are caught on the page before any handler, so they reach the Session from the grid and from a
@@ -273,17 +260,18 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 const again = [redo, redoAlt].some((keys) => matchesKeyboardEvent(e, keys));
                 if (!again && !matchesKeyboardEvent(e, undo)) return;
                 const { activeElement } = document;
-                const onGrid = activeElement === cellInput.current && getContext().editingCellPosition.length === 0;
+                const onGrid =
+                    activeElement === refs.cellInput.current && getContext().editingCellPosition.length === 0;
                 const inWorkbook =
                     !isTypingTarget() &&
-                    (activeElement === document.body || !!workbookContainer.current?.contains(activeElement));
+                    (activeElement === document.body || !!refs.workbookContainer.current?.contains(activeElement));
                 if (!onGrid && !inWorkbook) return;
                 e.preventDefault();
                 e.stopPropagation();
                 if (again) handleRedo();
                 else handleUndo();
             },
-            [getContext, handleUndo, handleRedo],
+            [getContext, handleUndo, handleRedo, refs],
         );
 
         useEffect(() => {
@@ -302,7 +290,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     !!selection &&
                     !selection.isCollapsed &&
                     inSlot(selection.anchorNode) &&
-                    !workbookContainer.current?.contains(activeElement);
+                    !refs.workbookContainer.current?.contains(activeElement);
                 if (inSlot(activeElement) || selectedInSlot) return;
                 // A text field beside a selected chart or image (the chart panel's title, the image panel's
                 // width) copies its own text.
@@ -363,10 +351,10 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 const { activeElement } = document;
                 const { editingCellPosition, pickingRange } = getContext();
                 if (
-                    (cellInput.current === activeElement ||
+                    (refs.cellInput.current === activeElement ||
                         activeElement?.className === 'sheet-overlay' ||
                         (activeElement?.matches('[data-floating-id]') &&
-                            workbookContainer.current?.contains(activeElement))) &&
+                            refs.workbookContainer.current?.contains(activeElement))) &&
                     e.clipboardData &&
                     editingCellPosition.length === 0 &&
                     !pickingRange
@@ -375,7 +363,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     pasteClipboard(e.clipboardData);
                 }
             },
-            [getContext, pasteClipboard],
+            [getContext, pasteClipboard, refs],
         );
 
         useEffect(() => {
@@ -456,7 +444,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                         <FilterMenu />
                     </div>
                 </ModalProvider>
-                <HostReports onChange={onChange} allowEdit={allowEdit} commentCards={commentCards} />
+                <HostReports
+                    onChange={onChange}
+                    allowEdit={allowEdit}
+                    commentCards={commentCards}
+                    aspectLocked={aspectLocked}
+                />
             </WorkbookContext.Provider>
         );
     },

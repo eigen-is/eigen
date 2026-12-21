@@ -4,33 +4,15 @@
 // it after installHappyDom.
 
 import type { ReactNode } from 'react';
-import { createElement, createRef, useMemo } from 'react';
+import { createElement, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
-import type { Context, RefValues } from '../../state';
+import type { Context } from '../../state';
 import type { Apply, Derive, Recipe } from '../../state/session';
 
 // A recipe over the test's own kind of Context, such as one that keeps its old sheets beside it.
 type StoreRecipe<C> = (ctx: C, apply: Apply, derive: Derive) => void;
 
 export type Store<C extends Context> = ReturnType<typeof workbookStore<C>>;
-
-// The workbook's refs, fresh for each mount.
-export function workbookRefs(): RefValues {
-    return {
-        globalCache: {
-            scrollLeft: 0,
-            scrollTop: 0,
-            scrollListeners: new Set<() => void>(),
-            linkCardHeld: { current: false },
-        },
-        cellInput: createRef<HTMLDivElement | null>(),
-        fxInput: createRef<HTMLDivElement | null>(),
-        canvas: createRef<HTMLCanvasElement | null>(),
-        cellArea: createRef<HTMLDivElement | null>(),
-        workbookContainer: createRef<HTMLDivElement | null>(),
-        hooks: { current: {} },
-    };
-}
 
 // `apply` and `derive` take what a recipe hands the Session: by default every batch lands and an intent goes nowhere.
 export function workbookStore<C extends Context>(
@@ -77,7 +59,6 @@ export function WorkbookStore({
             subscribe,
             getContext,
             setContext,
-            aspectLocked: false,
             refs: getContext().getRefs(),
             handleUndo: () => {},
             handleRedo: () => {},

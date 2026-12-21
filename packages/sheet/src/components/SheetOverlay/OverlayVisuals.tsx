@@ -10,7 +10,7 @@ import { PresenceLabel } from '@workspace/ui/components/collab';
 import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import { useContext } from 'react';
-import { useWorkbook, WorkbookContext } from '../../context';
+import { useGrid, useWorkbook, WorkbookContext } from '../../context';
 import type { OverlayRegionSpec } from '../../state';
 import {
     cellGlyphAtPointer,
@@ -43,11 +43,9 @@ const MAX_OUTLINED_RANGES = 100;
 
 export function OverlayVisuals({ containerRef, pane }: Props) {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
-    const book = useWorkbook((c) => c.book);
-    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const grid = useGrid();
+    const { currentSheetId, visibledatarow, visibledatacolumn } = grid;
     const selections = useWorkbook((c) => c.selections);
-    const visibledatarow = useWorkbook((c) => c.visibledatarow);
-    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
     const ruleOutline = useWorkbook((c) => c.ruleOutline);
     const formulaRangeSelect = useWorkbook((c) => c.formulaRangeSelect);
     const formulaRangeHighlight = useWorkbook((c) => c.formulaRangeHighlight);
@@ -55,7 +53,6 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
     const presences = useWorkbook((c) => c.presences);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const pickingRange = useWorkbook((c) => c.pickingRange);
-    const grid = { book, currentSheetId, visibledatarow, visibledatacolumn };
 
     // A list chevron or a tick box under the pointer outranks the move band and the fill handle: the press bubbles to
     // the cell area, which opens the list or toggles the box. Decided outside the recipe, as stopPropagation can't

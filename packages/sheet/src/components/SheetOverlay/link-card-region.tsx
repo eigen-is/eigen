@@ -18,7 +18,7 @@ export function LinkCardRegion({ regions, freeze }: Props) {
     if (!linkCard || linkCard.sheetId !== currentSheetId) return null;
     const { fixedLeft, fixedTop } = overlayRegionForCell(regions, freeze, linkCard.r, linkCard.c);
     return (
-        <OverlayRegion left={0} top={0} width={0} height={0} clip={false} fixedLeft={fixedLeft} fixedTop={fixedTop}>
+        <OverlayRegion fixedLeft={fixedLeft} fixedTop={fixedTop}>
             <LinkEditCard {...linkCard} />
         </OverlayRegion>
     );

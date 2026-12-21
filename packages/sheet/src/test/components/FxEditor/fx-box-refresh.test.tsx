@@ -9,7 +9,8 @@ stubMeasuringCanvas(installHappyDom());
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { WorkbookStore, workbookRefs, workbookStore } = await import('../workbook-store');
+const { WorkbookStore, workbookStore } = await import('../workbook-store');
+const { workbookRefs } = await import('../../../context');
 
 import type { Recipe } from '../../../state/session';
 
