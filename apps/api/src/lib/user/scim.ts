@@ -12,10 +12,18 @@ import { accountAddressRefusal } from './address-owner';
 import { deactivateUser } from './deactivate-user';
 import { canUseSso, createMember } from './member';
 import { referenceOfUser } from './references';
-import type { ScimUser } from './scim-types';
-import { SCIM_SCHEMAS } from './scim-types';
 import type { User } from './user';
 import { getOrgRole, getUserByEmail, getUserById } from './user';
+
+export const SCIM_SCHEMAS = {
+    user: 'urn:ietf:params:scim:schemas:core:2.0:User',
+    serviceProviderConfig: 'urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig',
+    listResponse: 'urn:ietf:params:scim:api:messages:2.0:ListResponse',
+    error: 'urn:ietf:params:scim:api:messages:2.0:Error',
+} as const;
+
+// A person as the login system sent them, every key kept, with Eigen's id and whether the account is active here.
+export type ScimUser = { [key: string]: unknown; id: string; active: boolean };
 
 type ScimBody = Record<string, unknown>;
 

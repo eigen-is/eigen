@@ -6,21 +6,27 @@ import { Elysia, t } from 'elysia';
 import { requireBearerToken } from '../lib/auth/access';
 import { getScimToken } from '../lib/config/env';
 import { ApiError, handleApiError } from '../lib/core/errors';
-import { createScimUser, deleteScimUser, getScimUser, readScimBody, replaceScimUser } from '../lib/user/scim';
-import type { ScimError, ScimListResponse, ScimServiceProviderConfig, ScimUser } from '../lib/user/scim-types';
-import { SCIM_SCHEMAS } from '../lib/user/scim-types';
+import type { ScimUser } from '../lib/user/scim';
+import {
+    createScimUser,
+    deleteScimUser,
+    getScimUser,
+    readScimBody,
+    replaceScimUser,
+    SCIM_SCHEMAS,
+} from '../lib/user/scim';
 
 const SCIM_CONTENT_TYPE = 'application/scim+json';
 
-const EMPTY_LIST: ScimListResponse = {
+const EMPTY_LIST = {
     schemas: [SCIM_SCHEMAS.listResponse],
     totalResults: 0,
     itemsPerPage: 0,
     startIndex: 1,
     Resources: [],
-};
+} as const;
 
-const SERVICE_PROVIDER_CONFIG: ScimServiceProviderConfig = {
+const SERVICE_PROVIDER_CONFIG = {
     schemas: [SCIM_SCHEMAS.serviceProviderConfig],
     patch: { supported: false },
     bulk: { supported: false, maxOperations: 0, maxPayloadSize: 0 },
@@ -36,7 +42,7 @@ const SERVICE_PROVIDER_CONFIG: ScimServiceProviderConfig = {
             primary: true,
         },
     ],
-};
+} as const;
 
 // The body is read as text and parsed after the key is checked, so the routes stay an empty 404 while they are off.
 // Elysia parses JSON only under application/json, and the login system sends application/scim+json.
@@ -48,16 +54,16 @@ export const scimRouter = new Elysia({ name: 'scim' })
         if (!detail) return detail;
         set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
         if (set.status === 401) set.headers['WWW-Authenticate'] = 'Bearer';
-        const body: ScimError = { schemas: [SCIM_SCHEMAS.error], status: String(set.status), detail };
+        const body = { schemas: [SCIM_SCHEMAS.error], status: String(set.status), detail };
         return JSON.stringify(body);
     })
     .onBeforeHandle(({ headers, set }) => {
         requireBearerToken(headers['authorization'], getScimToken());
         set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
     })
-    .get('/scim/v2/ServiceProviderConfig', (): ScimServiceProviderConfig => SERVICE_PROVIDER_CONFIG)
+    .get('/scim/v2/ServiceProviderConfig', (): typeof SERVICE_PROVIDER_CONFIG => SERVICE_PROVIDER_CONFIG)
     // The login system lists people only to link those it hasn't yet, and a POST links them too.
-    .get('/scim/v2/Users', (): ScimListResponse => EMPTY_LIST)
+    .get('/scim/v2/Users', (): typeof EMPTY_LIST => EMPTY_LIST)
     .get('/scim/v2/Users/:id', ({ params }): Promise<ScimUser> => getScimUser(params.id))
     .post(
         '/scim/v2/Users',
@@ -80,7 +86,7 @@ export const scimRouter = new Elysia({ name: 'scim' })
         await deleteScimUser(params.id);
         set.status = 204;
     })
-    .get('/scim/v2/Groups', (): ScimListResponse => EMPTY_LIST)
+    .get('/scim/v2/Groups', (): typeof EMPTY_LIST => EMPTY_LIST)
     .all('/scim/v2/Groups', groupsNotSupported)
     .all('/scim/v2/Groups/*', groupsNotSupported);
 
