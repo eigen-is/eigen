@@ -40,6 +40,7 @@ import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
 import type { Context, Hooks, RefValues, Settings } from '../../state';
 import {
+    activeFloating,
     COPY_ACTION_TABLE_MARKER,
     defaultContext,
     handleGlobalKeyDown,
@@ -58,7 +59,7 @@ import { Sheet } from '../Sheet';
 import { SheetTab } from '../SheetTab';
 import { generateAPIs } from './api';
 import { ComputingChip } from './computing-chip';
-import { activeFloating, HostReports } from './host-reports';
+import { HostReports } from './host-reports';
 
 // A hotkey in words, such as Shift+Cmd+Z, for the shortcut list a screen reader reads out.
 const spokenKeys = (hotkey: HotkeyChord) => formatForDisplay(hotkey, { useSymbols: false });
