@@ -179,6 +179,8 @@ Accepted: the API's limit of 1000 requests a minute per address covers the login
 
 Accepted: a POST matches an account by address alone, so two people in the login system with one address get the same Eigen id, and removing either one deactivates the account. Telling them apart needs a stored SCIM link, a migration. Reopen if a team reports it.
 
+Accepted: an account an admin deletes in Eigen while the login system still reaches the person comes back empty. authentik's next PUT for them answers 404, so it drops its link and sends a POST, which creates a new account. Shown against authentik 2026.11.1. The help article says to take the person out of the application first. Reopen if a team deletes accounts it still provisions.
+
 ## An account the server does not host gets no Mail
 
 The server keeps a mailbox only for an address on its mail domain, with hosted mail on (`isHostedAddress` in `apps/api/src/lib/config/server-config.ts`). A member on a provider's domain that is not the mail domain has none, so their mail lives with the organization's own mail provider. CalDAV, CardDAV, WebDAV and the other apps work as for any member, because none of them needs a mailbox.
