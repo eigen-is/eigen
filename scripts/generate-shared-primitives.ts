@@ -112,18 +112,16 @@ for (const pkg of PACKAGES) {
     }
 }
 
-const entries = [...fileToImport.keys()];
 const collected: Primitive[] = [];
 let unresolved = 0;
 const api = new API({ cwd: ROOT });
-const snapshot = await api.createSnapshot({ openFiles: entries });
+const snapshot = await api.createSnapshot({ openFiles: [...fileToImport.keys()] });
 try {
-    for (const entry of entries) {
+    for (const [entry, importPath] of fileToImport) {
         const project = await snapshot.getDefaultProjectForFile(entry);
         const source = await project?.program.getSourceFile(entry);
         const moduleSym = source && (await project?.checker.getSymbolAtLocation(source));
         if (!project || !moduleSym) continue;
-        const importPath = fileToImport.get(entry)!;
         for (const exported of await project.checker.getExportsOfModule(moduleSym)) {
             const name = exported.name;
             if (name === 'default') continue;

@@ -263,7 +263,7 @@ if (args.includes('--memory')) {
     console.log(`\n=== memory: ${memoryRuns} repeated previews (600x45) ===`);
     for (let i = 0; i < memoryRuns; i++) {
         const start = performance.now();
-        await generateDocumentPreview('eigensheets', mount, path);
+        await generateDocumentPreview('eigensheets', mount, path, 'foreground');
         Bun.gc(true);
         console.log(
             `run ${i + 1}: ${(performance.now() - start).toFixed(0)}ms rss=${(process.memoryUsage.rss() / 1024 / 1024).toFixed(0)}MB`,
