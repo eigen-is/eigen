@@ -5,8 +5,6 @@
 
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { isRecord } from '@workspace/lib/guards';
-import type { ScimUser } from '@workspace/lib/types/scim';
-import { SCIM_SCHEMAS } from '@workspace/lib/types/scim';
 import { addressLocalPart, EMAIL_MAX_LENGTH, truncateText } from '@workspace/lib/validation';
 import { provenSsoDomains } from '../auth/sso';
 import { ApiError } from '../core/errors';
@@ -14,6 +12,8 @@ import { logAdmin } from '../security-log/security-log';
 import { deactivateUser } from './deactivate-user';
 import { canUseSso, createMember } from './member';
 import { referenceOfUser } from './references';
+import type { ScimUser } from './scim-types';
+import { SCIM_SCHEMAS } from './scim-types';
 import type { User } from './user';
 import { getOrgRole, getUserByEmail, getUserById } from './user';
 

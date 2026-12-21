@@ -2,13 +2,13 @@
 // deactivates those it disables or removes. It sends the key in EIGEN_SCIM_TOKEN as a bearer token, so the routes
 // take no session and their paths carry no owner id. Groups are not synced: their list is empty and any write is 501.
 
-import type { ScimError, ScimListResponse, ScimServiceProviderConfig, ScimUser } from '@workspace/lib/types/scim';
-import { SCIM_SCHEMAS } from '@workspace/lib/types/scim';
 import { Elysia, t } from 'elysia';
 import { requireBearerToken } from '../lib/auth/access';
 import { getScimToken } from '../lib/config/env';
 import { ApiError } from '../lib/core/errors';
 import { createScimUser, deleteScimUser, getScimUser, readScimBody, replaceScimUser } from '../lib/user/scim';
+import type { ScimError, ScimListResponse, ScimServiceProviderConfig, ScimUser } from '../lib/user/scim-types';
+import { SCIM_SCHEMAS } from '../lib/user/scim-types';
 
 const SCIM_CONTENT_TYPE = 'application/scim+json';
 
