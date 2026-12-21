@@ -94,7 +94,6 @@ export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEdit
                 // too. Its `html` arrives as any peer wrote it, and a session would store it again as trusted markup.
                 content={initialHtml}
                 onChange={(html) => onChange({ html })}
-                toolbar="floating"
                 proseStyle={false}
                 // The rendered body's class, so the rules an inline style cannot reach, such as list markers and
                 // paragraph spacing, apply while typing too. The text fit then measures one height for both boxes.

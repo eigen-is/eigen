@@ -66,6 +66,15 @@ describe('subjectInfo on a Drive item', () => {
         });
     });
 
+    test('keeps a name with a URL character in the path of its embed URL', () => {
+        for (const name of ['#1 plan.pdf', '?x.pdf', '100%.pdf']) {
+            const { embedUrl } = driveInfo({ name, type: 'file' });
+            const { pathname, hash } = new URL(embedUrl);
+            expect(decodeURIComponent(pathname)).toEndWith(`/embed/${name}`);
+            expect(hash).toBe('');
+        }
+    });
+
     test('keys siblings apart by id', () => {
         const a = driveInfo({ name: 'a.jpg', type: 'file' });
         const b = driveInfo({ name: 'b.jpg', type: 'file', id: 'path-2' });

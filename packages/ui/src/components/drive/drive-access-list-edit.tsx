@@ -73,7 +73,6 @@ export type DriveAccessListEditProps = {
 };
 
 export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAccessListEditProps) {
-    const [hasChanges, setHasChanges] = useState(false);
     const [directListOverride, setDirectListOverride] = useState<DirectAccessItem[] | undefined>();
 
     const { baseDirectList, directList, inheritedList } = useDriveAccess(path, directListOverride);
@@ -87,6 +86,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     // The same for the moment the access ends; null removes it.
     const [endOverride, setEndOverride] = useState<Date | null>();
     const end = endOverride === undefined ? path.visibilityExpiresAt : endOverride;
+    const hasChanges =
+        directListOverride !== undefined || visibilityOverride !== undefined || sharingRestrictedOverride !== undefined;
 
     const { data: myTeams } = useMyTeams();
 
@@ -155,7 +156,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             const setToRemove = directList.some((item) => item.id === id && !item.read);
             if (id === myRef && !setToRemove) return 'You already have access';
             setDirectListOverride(withPerson(id));
-            setHasChanges(true);
         },
     });
 
@@ -163,7 +163,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const addRequester = useEffectEvent((ref: Reference) => {
         if (directList.some((item) => item.id === ref && item.read)) return;
         setDirectListOverride(withPerson(ref));
-        setHasChanges(true);
     });
     useEffect(() => {
         if (requester) addRequester(requester);
@@ -173,7 +172,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const id = teamOwnerId(teamId);
         if (directList.some((item) => item.id === id)) return;
         setDirectListOverride((prev) => [...(prev ?? baseDirectList), { id, read: true, write: true, owner: false }]);
-        setHasChanges(true);
     };
 
     const handlePermissionChange = (id: string, permission: string) => {
@@ -182,19 +180,16 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 item.id === id ? { ...item, read: permission !== 'remove', write: permission === 'editor' } : item,
             ),
         );
-        setHasChanges(true);
     };
 
     const handleVisibilityChange = (newVisibility: DriveVisibility) => {
         setVisibilityOverride(newVisibility);
-        setHasChanges(true);
     };
 
     // A date travels with the access the person sees, even if another sharer changes it before Save.
     const handleEndChange = (newEnd: Date | null) => {
         setVisibilityOverride(visibility);
         setEndOverride(newEnd);
-        setHasChanges(true);
     };
 
     // Another access starts without a date.
@@ -205,7 +200,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
     const handleSharingRestrictedChange = (checked: boolean | 'indeterminate') => {
         setSharingRestrictedOverride(!checked);
-        setHasChanges(true);
     };
 
     const handleSave = async () => {
@@ -216,7 +210,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const added = typed.added && rowId(typed.added);
         if (!hasChanges && !added) return;
         const list = added ? withPerson(added) : directList;
-        const accessChanged = visibilityOverride !== undefined || endOverride !== undefined;
         const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id, item]));
         const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
@@ -240,7 +233,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 add,
                 remove,
                 // The server takes a date only with its access, so a changed date sends the access shown too.
-                ...(accessChanged && { visibility, visibilityExpiresAt: end }),
+                ...(visibilityOverride !== undefined && { visibility, visibilityExpiresAt: end }),
                 sharingRestricted: sharingRestrictedOverride,
             });
         } catch (error) {

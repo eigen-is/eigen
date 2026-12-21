@@ -83,6 +83,7 @@ export function ContactAutosuggest({
         (e: ChangeEvent<HTMLInputElement>) => {
             const newValue = e.target.value;
             setInternalValue(newValue);
+            setSelectedIndex(0);
             setIsOpen(true);
             onChange?.(newValue);
         },

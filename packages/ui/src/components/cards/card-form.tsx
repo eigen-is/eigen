@@ -195,7 +195,6 @@ export function CardForm({
                                 value={color}
                                 onChange={setColor}
                                 colors={EIGEN_STICKIES_COLORS}
-                                columns={EIGEN_STICKIES_COLORS[0].length}
                                 showReset={false}
                                 soft
                             />
@@ -239,7 +238,7 @@ export function CardForm({
                                         multiSelect
                                         multiple
                                         onPickFromDrive={(paths) => setDrafts((prev) => [...prev, ...paths])}
-                                        onPickFromDevice={(files) => setDrafts((prev) => [...prev, ...files])}
+                                        onPickFromDevice={stageFiles}
                                     />
                                 </>
                             )}

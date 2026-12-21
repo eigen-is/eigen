@@ -152,7 +152,7 @@ export function mailboxDisplayName(mailbox: string): string {
 }
 
 // The special mailbox a mailbox row's flags identify, if any — a custom folder matches none.
-export function specialMailboxFromFlags(flags: readonly string[] = []): SpecialMailbox | undefined {
+export function specialMailboxFromFlags(flags: readonly string[]): SpecialMailbox | undefined {
     for (const flag of flags) {
         const box = BY_FLAG.get(flag);
         if (box) return box;

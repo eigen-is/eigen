@@ -1,7 +1,7 @@
 // The mailbox list beside the mail app's message list: the standard six and any folder a person or a mail client made,
-// each with its counts, and what the account switcher shows of other accounts' inboxes. Every mail change refetches a
-// list through the same debounce as the message lists. Also making, renaming and deleting a folder; a make or a delete
-// settles once the refetched list holds the change.
+// each with its counts, and what the account switcher shows of other accounts' inboxes. A burst of
+// mail changes refetches a list once. Also making, renaming and deleting a folder; a make or a delete settles once the
+// refetched list holds the change.
 
 import type { MutationState } from '@tanstack/react-query';
 import {

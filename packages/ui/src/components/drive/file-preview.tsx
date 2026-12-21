@@ -109,8 +109,8 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
                 {previewMode === 'pdf' && (
                     <iframe src={info.embedUrl} className={cn(PREVIEW_PANE_CLASS, 'rounded bg-background')} />
                 )}
-                {/* A Drive item and a mail part preview alike. Each loads through its own hook, so each
-                                has its own component. */}
+                {/* A Drive item and a mail part preview alike. Each loads through its own hook, so each has its own
+                    component. */}
                 {previewMode === 'text' && drive && <TextPreviewContent path={drive} />}
                 {previewMode === 'text' && subject.mail && <MailTextPreviewContent part={subject.mail} />}
                 {previewMode === 'vcard' && drive && <VCardPreviewContent path={drive} />}

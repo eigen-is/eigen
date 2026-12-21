@@ -1,7 +1,6 @@
 // The topbar's way into the command palette: a search pill with its shortcut from md up, a search icon below. Both
-// read the --topbar-* tokens (globals.css), as NotificationBell and AppSwitcher do. Topbar renders it everywhere, but
-// the marketing-only index app (blog, support) mounts no CommandPaletteProvider, so like PaletteRunner (app-shell.tsx)
-// it renders nothing without one.
+// take the top bar's own colors, as NotificationBell and AppSwitcher do. Topbar renders it everywhere, but the public
+// site, such as the blog and Support, mounts no CommandPaletteProvider, and without one it renders nothing.
 
 import { useOptionalCommandPalette } from '@workspace/lib/command-palette';
 import { hotkeyLabel } from '@workspace/lib/hotkey-label';
@@ -14,9 +13,9 @@ import { Search } from 'lucide-react';
 
 export function CommandPaletteTrigger({ documentTitle }: { documentTitle?: string }) {
     const palette = useOptionalCommandPalette();
+    const isDesktop = useIsDesktop();
     if (!palette) return null;
     const { setOpen } = palette;
-    const isDesktop = useIsDesktop();
     return (
         <>
             <button
@@ -38,6 +37,7 @@ export function CommandPaletteTrigger({ documentTitle }: { documentTitle?: strin
                     <Button
                         variant="ghost"
                         size="icon"
+                        aria-label="Search"
                         onClick={() => setOpen(true)}
                         className="md:hidden h-8 w-8 text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
                     >

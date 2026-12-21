@@ -1,8 +1,7 @@
-// The link field of the light editor's toolbar, inside a form such as the card form or Email collaborators. Enter in
-// the field sets the link and leaves the form alone. Escape closes the field, drops what was typed in it and gives the
+// The light editor's toolbar, inside a form such as the card form or Email collaborators. A button shows what the
+// selection has, and works by mouse and by keyboard. Enter in the link field sets the link and leaves the form alone. Escape closes the field, drops what was typed in it and gives the
 // focus back to the editor, and inside a dialog closes only the field: Radix hears Escape on the document before the
-// field does. Opening the field in the floating toolbar places the toolbar
-// again, and the focus does not scroll the dialog.
+// field does. Opening the field places the toolbar again, and the focus does not scroll the dialog.
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Editor } from '@tiptap/react';
 import { type } from '../../form-contract';
@@ -14,6 +13,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { Dialog, DialogContent, DialogTitle } = await import('../../../components/dialog');
 const { LightEditor } = await import('../../../components/editor/light-editor');
+const { LIGHT_EDITOR_BUBBLE_MENU } = await import('../../../components/editor/light-editor-toolbar');
 
 const onSubmit = mock((_event: unknown) => {});
 const onOpenChange = mock((_open: boolean) => {});
@@ -24,7 +24,7 @@ afterEach(async () => {
     onOpenChange.mockClear();
 });
 
-async function open({ inDialog = false, toolbar = 'fixed' as 'fixed' | 'floating' } = {}) {
+async function open({ inDialog = false, content = '<p>Read this</p>' } = {}) {
     const form = createElement(
         'form',
         {
@@ -34,7 +34,7 @@ async function open({ inDialog = false, toolbar = 'fixed' as 'fixed' | 'floating
                 onSubmit(event);
             },
         },
-        createElement(LightEditor, { content: '<p>Read this</p>', toolbar }),
+        createElement(LightEditor, { content }),
     );
     ({ unmount } = await renderInDocument(
         inDialog
@@ -55,15 +55,25 @@ const editor = (): Editor => {
 };
 const linkField = () => document.querySelector<HTMLInputElement>('input[aria-label="Link URL"]');
 
+const toolbarButton = (name: string) => {
+    const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`);
+    if (!button) throw new Error(`no ${name} button`);
+    return button;
+};
+
+// The menu waits a quarter second to show a selection; its own message shows it now.
+const showToolbar = () =>
+    act(async () => {
+        const { view } = editor();
+        view.dispatch(view.state.tr.setMeta(LIGHT_EDITOR_BUBBLE_MENU, 'show'));
+    });
+
 async function openLinkField() {
     await act(async () => {
         editor().chain().focus().selectAll().run();
     });
-    await act(async () => {
-        document
-            .querySelector('button[aria-label="Link"]')
-            ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    });
+    await showToolbar();
+    await act(async () => toolbarButton('Link').click());
     expect(document.activeElement).toBe(linkField());
 }
 
@@ -76,6 +86,41 @@ const pressKey = (key: string) =>
         const keydown = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
         if (field.dispatchEvent(keydown) && key === 'Enter') form?.requestSubmit();
     });
+
+test('a button lights up while the selection has its formatting', async () => {
+    await open({ content: '<p>plain <strong>bold</strong></p>' });
+    const lit = async (from: number, to: number) => {
+        await act(async () => void editor().chain().focus().setTextSelection({ from, to }).run());
+        await showToolbar();
+        return ['Bold', 'Italic'].map((name) => toolbarButton(name).dataset.variant === 'secondary');
+    };
+    expect(await lit(1, 6)).toEqual([false, false]);
+    expect(await lit(7, 11)).toEqual([true, false]);
+    expect(await lit(1, 6)).toEqual([false, false]);
+});
+
+test('Enter or Space on a button does what a mouse click on it does', async () => {
+    await open();
+    await act(async () => void editor().chain().focus().selectAll().run());
+    await showToolbar();
+    // A key on a focused button reaches it as a click with no press before it.
+    await act(async () => toolbarButton('Bold').click());
+    expect(editor().getHTML()).toBe('<p><strong>Read this</strong></p>');
+});
+
+test('a mouse click on a button acts once and leaves the focus and the selection in the text', async () => {
+    await open();
+    await act(async () => void editor().chain().focus().selectAll().run());
+    await showToolbar();
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    await act(async () => {
+        toolbarButton('Bold').dispatchEvent(press);
+        toolbarButton('Bold').click();
+    });
+    expect(press.defaultPrevented).toBe(true);
+    expect(editor().getHTML()).toBe('<p><strong>Read this</strong></p>');
+    expect(editor().state.selection.empty).toBe(false);
+});
 
 test('Enter in the link field sets the link and does not submit the form around it', async () => {
     await open();
@@ -145,8 +190,8 @@ test('Escape in the editor inside a dialog still closes the dialog', async () =>
     expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
-test('the floating toolbar places itself again for the link field, and the focus does not scroll the dialog', async () => {
-    await open({ inDialog: true, toolbar: 'floating' });
+test('the toolbar places itself again for the link field, and the focus does not scroll the dialog', async () => {
+    await open({ inDialog: true });
     const focus = spyOn(HTMLInputElement.prototype, 'focus');
     try {
         // The menu shows a quarter second after the selection settles.
@@ -156,7 +201,7 @@ test('the floating toolbar places itself again for the link field, and the focus
         await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
         // The menu as it was placed when it showed, moved off so a new placement shows.
         const menu = document.querySelector('button[aria-label="Link"]')?.closest<HTMLElement>('[style*="position"]');
-        if (!menu) throw new Error('the floating toolbar did not show');
+        if (!menu) throw new Error('the toolbar did not show');
         menu.style.left = '999px';
 
         await openLinkField();

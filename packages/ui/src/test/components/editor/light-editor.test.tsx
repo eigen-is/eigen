@@ -20,7 +20,6 @@ async function open(content: string, leaveQuoteOnEnter = true) {
         createElement(LightEditor, {
             content,
             leaveQuoteOnEnter,
-            toolbar: 'none',
             onReady: ({ editor, text }) => Object.assign(ready, { editor, text }),
         }),
     ));
