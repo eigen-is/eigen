@@ -1,6 +1,6 @@
 // An arrow key moves the selection and renders only the parts that show it. The menu bar, the format toolbar for a
 // cell of the same look, the tabs, the overlay's regions, the chart's frame and the filter menu stay as they were in
-// the commit the key makes. In happy-dom nothing is laid out, so every arrow also scrolls and makes a second commit:
+// the commit the key makes, and no more parts render than show the focus. In happy-dom nothing is laid out, so every arrow also scrolls and makes a second commit:
 // the commit counted is the one in which the name box shows the new selection.
 
 import { expect, test } from 'bun:test';
@@ -15,6 +15,10 @@ installHappyDom();
 
 const { act } = await import('react');
 const { mountWorkbook } = await import('../mounted-workbook');
+
+// The renders of the key's commit today: the parts that show the focus, such as the name box, the formula bar's, the
+// input box's and the headers'. A part a regression gives a new subtree to render passes it.
+const MOST_RENDERS = 21;
 
 // The parts an arrow key gives nothing new to show.
 const UNMOVED = ['WorkbookMenuBar', 'FormatToolbar', 'SheetItem', 'OverlayRegion', 'FloatingObjectFrame', 'FilterMenu'];
@@ -68,11 +72,16 @@ test('an arrow key moves the selection in a commit that renders the name box onc
     expect(key?.get('NameBox')).toBe(1);
 });
 
-// Fails until the components read their own fields (U3) and the provider no longer hands out the whole context (U4).
-test.failing('an arrow key renders none of the parts it gives nothing new to show', async () => {
+test('an arrow key renders none of the parts it gives nothing new to show', async () => {
     const { key } = await pressArrowDown();
     if (!key) throw new Error('the name box rendered in no commit');
     expect(Object.fromEntries(UNMOVED.map((name) => [name, key.get(name) ?? 0]))).toEqual(
         Object.fromEntries(UNMOVED.map((name) => [name, 0])),
     );
+});
+
+test('an arrow key renders no more than the parts that show the focus', async () => {
+    const { key } = await pressArrowDown();
+    if (!key) throw new Error('the name box rendered in no commit');
+    expect([...key.values()].reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(MOST_RENDERS);
 });

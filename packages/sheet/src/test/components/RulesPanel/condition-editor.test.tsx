@@ -19,7 +19,7 @@ installHappyDom();
 
 const { act, createElement, useContext, useState } = await import('react');
 const { LayoutContext } = await import('@workspace/ui/components/layout/app');
-const { WorkbookContext } = await import('../../../context');
+const { useWorkbook } = await import('../../../context');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel, Workbook } = await import('../../../components');
 const { changeSheet } = await import('../../../state');
@@ -79,7 +79,8 @@ type HostProps = {
 // The app around the panel: it opens it on a loaded workbook, and shows the kind it is told.
 function Host({ asked, host, versions }: HostProps) {
     const layout = useContext(LayoutContext);
-    const { context } = useContext(WorkbookContext);
+    // The whole Context, so the Host renders every version.
+    const context = useWorkbook((c) => c);
     const rules = context.book.sheet('s1')?.records('conditionalFormat').size ?? 0;
     versions.push({ draftRule: context.draftRule, rules });
     const [{ kind, hidden, isMobile, mounted }, setState] = useState<HostState>({

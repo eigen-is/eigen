@@ -4,7 +4,7 @@
 // it after installHappyDom.
 
 import type { ReactNode } from 'react';
-import { createElement, createRef, useMemo, useSyncExternalStore } from 'react';
+import { createElement, createRef, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Context, RefValues } from '../../state';
 import type { Apply, Derive, Recipe } from '../../state/session';
@@ -71,21 +71,19 @@ export function WorkbookStore({
     setContext?: (recipe: Recipe) => void;
     children?: ReactNode;
 }) {
-    const context = useSyncExternalStore(store.subscribe, store.getContext);
     const { subscribe, getContext } = store;
     const value = useMemo(
         () => ({
-            context,
             subscribe,
             getContext,
             setContext,
             aspectLocked: false,
-            refs: context.getRefs(),
+            refs: getContext().getRefs(),
             handleUndo: () => {},
             handleRedo: () => {},
             pasteClipboard: () => {},
         }),
-        [context, subscribe, getContext, setContext],
+        [subscribe, getContext, setContext],
     );
     return createElement(WorkbookContext.Provider, { value }, children);
 }

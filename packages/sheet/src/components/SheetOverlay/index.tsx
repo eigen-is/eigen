@@ -5,7 +5,6 @@
 // is marked first, so it puts no reference into a formula, and during a range pick a press leaves the field focused.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { debounce } from 'es-toolkit/compat';
 import type React from 'react';
@@ -13,10 +12,10 @@ import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import './index.css';
 import { useWorkbook, WorkbookContext } from '../../context';
-import type { GlobalCache } from '../../state';
 import {
     commentHoverAt,
     computeOverlayRegions,
+    followScroll,
     freezeOf,
     getCellHyperlink,
     getCellRowColumn,
@@ -25,6 +24,7 @@ import {
     handleOverlayMouseMove,
     handleOverlayMouseUp,
     hasComment,
+    notePress,
     reachView,
     selectAll,
     showLinkCard,
@@ -403,20 +403,4 @@ function ScrollToRequest({ follow }: { follow: () => void }) {
         follow();
     }, [scrollRequest, cellAreaRef, follow]);
     return null;
-}
-
-// The scroll bus and the press mark are shared state outside React, written here and not in the component, which may
-// not change what its context hands out. A scroll tick reports whether it reached the end of the axis it moved on.
-function followScroll(cache: GlobalCache, area: HTMLElement): boolean {
-    const grows =
-        (area.scrollTop > cache.scrollTop && area.scrollTop + area.clientHeight >= area.scrollHeight - 1) ||
-        (area.scrollLeft > cache.scrollLeft && area.scrollLeft + area.clientWidth >= area.scrollWidth - 1);
-    cache.scrollLeft = area.scrollLeft;
-    cache.scrollTop = area.scrollTop;
-    for (const follow of cache.scrollListeners) follow();
-    return grows;
-}
-
-function notePress(cache: GlobalCache) {
-    cache.pressClosedMenu = pressClosesMenu();
 }

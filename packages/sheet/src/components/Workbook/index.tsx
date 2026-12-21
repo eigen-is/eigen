@@ -1,7 +1,8 @@
-// The Workbook: the sheet editor's root component and the context every part of the grid reads. It runs the Session
-// a host's document loads into and renders the Context the Session commits; an edit runs as a recipe through
-// setContext, and undo and redo are a press the Session takes. A document that could not be loaded shows blank and
-// read-only under a banner. It also owns the clipboard listeners, the imperative API and the menu bar over the grid.
+// The Workbook: the sheet editor's root component. It runs the Session a host's document loads into and provides
+// the grid's parts the way to read and write it; each part subscribes to the fields it shows, so the Workbook renders
+// only for a refusal. An edit runs as a recipe through setContext, and undo and redo are a press the Session takes. A
+// document that could not be loaded shows blank and read-only under a banner. It also owns the clipboard listeners,
+// the imperative API and the menu bar over the grid.
 
 import type { HotkeyChord } from '@tanstack/react-hotkeys';
 import { formatForDisplay, matchesKeyboardEvent } from '@tanstack/react-hotkeys';
@@ -15,7 +16,6 @@ import {
 } from '@workspace/lib/clipboard';
 import { useMediaResolver } from '@workspace/lib/drive';
 import { cellFontSize } from '@workspace/lib/sheets';
-import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type {
     EigenClipboardChartItem,
@@ -38,7 +38,7 @@ import React, {
 import { WorkbookContext } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
-import type { Context, GlobalCache, Hooks, RefValues, Settings } from '../../state';
+import type { Context, Hooks, RefValues, Settings } from '../../state';
 import {
     COPY_ACTION_TABLE_MARKER,
     defaultContext,
@@ -46,7 +46,7 @@ import {
     SHEET_HOTKEYS,
     sheetChartClipboardItem,
 } from '../../state';
-import { consumePendingCopy } from '../../state/modules/clipboard';
+import { consumePendingCopy, copyChart } from '../../state/modules/clipboard';
 import type { Recipe } from '../../state/session';
 import { Session } from '../../state/session';
 import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
@@ -106,13 +106,6 @@ function buildCellRangeClipboardItem(ctx: Context, text: string): EigenClipboard
     });
 }
 
-// A copy of the selected chart: the clipboard gets its ranges read into inline data, and the workbook keeps the chart,
-// so a paste here keeps the ranges. Outside the component, which may not change the refs its state holds.
-function copyChart(e: ClipboardEvent, cache: GlobalCache, item: EigenClipboardChartItem, chart: Readonly<ChartRecord>) {
-    writeEigenClipboard(e, { version: 1, items: [item] });
-    cache.copiedChart = { inline: item.parts, chart };
-}
-
 // A cut of the selected image or chart, once the copy listener has written it to the clipboard.
 const cutActiveObject: Recipe = (ctx, apply) => {
     if (ctx.activeObject) deleteFloatingObject(ctx, apply, ctx.activeObject);
@@ -161,10 +154,9 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         // worker, that a Session hands over in its place.
         const [session, setSession] = useState(() => Session.load({ ...defaultContext(refs), commentCards }, stored));
         useEffect(() => session.run(setSession), [session]);
-        // The workbook as it was last rendered. `getContext` holds every change so far: a change lands there at its
-        // call and React renders it a moment later, so a read outside render sees a change made just before.
+        // `getContext` holds every change so far: a change lands there at its call and a reader renders it a moment
+        // later, so a read outside render sees a change made just before.
         const { subscribe } = session;
-        const context = useSyncExternalStore(subscribe, session.context);
         const refusal = useSyncExternalStore(subscribe, () => session.context().refusal);
         const getContext = session.context;
 
@@ -242,7 +234,6 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         const providerValue = useMemo(
             () => ({
-                context,
                 subscribe,
                 getContext,
                 setContext,
@@ -252,7 +243,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 pasteClipboard,
                 refs,
             }),
-            [context, subscribe, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
+            [subscribe, getContext, aspectLocked, handleUndo, handleRedo, pasteClipboard, refs, setContext],
         );
 
         const onKeyDown = useCallback(

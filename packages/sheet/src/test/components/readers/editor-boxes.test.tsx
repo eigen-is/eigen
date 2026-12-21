@@ -1,6 +1,7 @@
 // The boxes around the open cell read the book: the name box names a selected merge by its top-left cell alone and a
-// wider range by its range, both editors load the font of the cell's look as text is typed, the toolbar's caret style
-// starts from that look, and the screen reader hears the focus cell as the book shows it.
+// wider range by its range, both editors load the font of the cell's look as text is typed, the cell editor takes a
+// formula rule's color once its answer lands, the toolbar's caret style starts from that look, and the screen reader
+// hears the focus cell as the book shows it.
 
 import { beforeEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -29,6 +30,7 @@ const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { SheetOverlay } = await import('../../../components/SheetOverlay');
 const { useEditorSelectionStyle } = await import('../../../hooks/useEditorSelectionStyle');
 const { getFontSet } = await import('../../../state');
+const { answeredLater } = await import('../../state/factories/book-context');
 const { workbookOf } = await import('../../book');
 const { bookParams } = await import('./book-params');
 type SheetSpec = import('../../book').SheetSpec;
@@ -102,6 +104,44 @@ test("typing into the fx box loads the font of the cell's look", async () => {
     await render({ looks: [['A1', SERIF]] }, A1, createElement(FxEditor), true);
     type('sheet-functionbox-cell', '你好');
     expect(loads).toContainEqual([getFontSet(SERIF), '你好']);
+});
+
+test("the open cell editor takes a formula rule's color once its answer lands", async () => {
+    const workbook = workbookOf({
+        cells: { A1: 1 },
+        records: {
+            conditionalFormat: {
+                r: {
+                    type: 'default',
+                    order: 'a0',
+                    look: { fc: '#ff0000' },
+                    conditionName: 'formula',
+                    conditionValue: ['=RC>0'],
+                    ranges: [[0, 0, 0, 0]],
+                },
+            },
+        },
+    });
+    const { setContext } = await renderSheetDialog(
+        () => {},
+        {
+            ...bookParams(workbook),
+            rules: answeredLater(workbook),
+            selections: [A1],
+            editingCellPosition: [0, 0],
+            allowEdit: true,
+        },
+        () => createElement(InputBox),
+    );
+    // The harness mounts a stand-in editor ahead of the grid, so the InputBox's is the last.
+    const color = () => [...document.querySelectorAll<HTMLElement>('.sheet-input-box-inner')].at(-1)?.style.color;
+    expect(color()).toBe('');
+    // The answers land a task later, and the editor cuts a version for them.
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await setContext((ctx) => {
+        ctx.answered += 1;
+    });
+    expect(color()).toBe('#ff0000');
 });
 
 let caret: RunStyle | null = null;
