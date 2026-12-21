@@ -1,11 +1,13 @@
 // SCIM 2.0 under /scim/v2, for a login system such as authentik that creates the members it lets into Eigen and
 // deactivates those it disables or removes. It sends the key in EIGEN_SCIM_TOKEN as a bearer token, so the routes
-// take no session and their paths carry no owner id. Groups are not synced: their list is empty and any write is 501.
+// take no session and their paths carry no owner id. Groups are not synced: their list is empty and any write is 501,
+// as is a PATCH, since a person always comes whole by PUT.
 
+import type { Context } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireBearerToken } from '../lib/auth/access';
 import { getScimToken } from '../lib/config/env';
-import { ApiError, handleApiError } from '../lib/core/errors';
+import { ApiError } from '../lib/core/errors';
 import type { ScimUser } from '../lib/user/scim';
 import {
     createScimUser,
@@ -48,15 +50,6 @@ const SERVICE_PROVIDER_CONFIG = {
 // JSON still gets the empty 404 while the routes are off. Elysia parses JSON only under application/json, and the login
 // system sends application/scim+json.
 export const scimRouter = new Elysia({ name: 'scim' })
-    // Destructured, because Elysia reads which context keys a hook names, and a whole context makes it parse every body.
-    .onError(({ error, code, set, request }) => {
-        const detail = handleApiError({ error, code, set, request });
-        // The empty 404 of the off switch stays empty, as for an unknown path.
-        if (!detail) return detail;
-        set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
-        if (set.status === 401) set.headers['WWW-Authenticate'] = 'Bearer';
-        return JSON.stringify({ schemas: [SCIM_SCHEMAS.error], status: String(set.status), detail });
-    })
     .onBeforeHandle(({ headers, set }) => {
         requireBearerToken(headers['authorization'], getScimToken());
         set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
@@ -88,6 +81,19 @@ export const scimRouter = new Elysia({ name: 'scim' })
     .get('/scim/v2/Groups', (): typeof EMPTY_LIST => EMPTY_LIST)
     .all('/scim/v2/Groups', groupsNotSupported)
     .all('/scim/v2/Groups/*', groupsNotSupported);
+
+// The app's error handler passes its answer through here, since a plugin's own onError would take the app's handler away
+// from every route registered before it. Only while the routes are on, so off they answer as an unknown path does, and
+// the empty 404 of the off switch stays empty.
+export function scimErrorAnswer(
+    { request, set }: { request: Request; set: Context['set'] },
+    detail: string | undefined,
+): string | undefined {
+    if (!detail || !getScimToken() || !new URL(request.url).pathname.startsWith('/scim/')) return detail;
+    set.headers['Content-Type'] = SCIM_CONTENT_TYPE;
+    if (set.status === 401) set.headers['WWW-Authenticate'] = 'Bearer';
+    return JSON.stringify({ schemas: [SCIM_SCHEMAS.error], status: String(set.status), detail });
+}
 
 function groupsNotSupported(): never {
     throw new ApiError(501, 'Eigen does not sync groups');

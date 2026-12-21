@@ -34,7 +34,7 @@ import { mailRouter } from './routes/mail';
 import { metricsRouter } from './routes/metrics';
 import { notificationRouter } from './routes/notification';
 import { publicRouter } from './routes/public';
-import { scimRouter } from './routes/scim';
+import { scimErrorAnswer, scimRouter } from './routes/scim';
 import { searchRouter } from './routes/search';
 import { serverBackupRouter } from './routes/server-backup';
 import { settingsRouter } from './routes/settings';
@@ -185,7 +185,10 @@ export const app = new Elysia({
     .use(carddavRouter)
     .use(webdavRouter)
 
-    .onError(handleApiError)
+    // Destructured, because Elysia reads which context keys a hook names, and a whole context makes it parse every body.
+    .onError(({ error, code, set, request }) =>
+        scimErrorAnswer({ set, request }, handleApiError({ error, code, set, request })),
+    )
     .get('/', () => 'eigen|api>')
     .get('/health', () => 'OK');
 

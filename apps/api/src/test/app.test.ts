@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
+import { isRecord } from '@workspace/lib/guards';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
 import { app } from '../app';
@@ -112,6 +113,22 @@ test('a WebDAV client that names an origin of its own writes with its app passwo
 });
 
 // Needs a real listening server, since only that upgrades a request.
+// A plugin's own onError takes the app's away from every route registered before it, so an unexpected error there
+// would answer its raw message and go unlogged. The app's handler is the last error hook of the route registered last;
+// CORS answers a preflight itself.
+test("every route answers its errors through the app's handler", () => {
+    const errorHooks = (path: string, method: string) =>
+        app.routes
+            .find((route) => route.path === path && route.method === method)
+            ?.hooks.error?.map((hook: unknown) => (isRecord(hook) ? hook['fn'] : hook)) ?? [];
+    const appHandler = errorHooks('/health', 'GET').at(-1);
+    const without = app.routes
+        .filter((route) => route.method !== 'OPTIONS' && !errorHooks(route.path, route.method).includes(appHandler))
+        .map((route) => `${route.method} ${route.path}`);
+    expect(appHandler).toBeFunction();
+    expect(without).toEqual([]);
+});
+
 describe('A WebSocket', () => {
     let port: number | undefined;
 
