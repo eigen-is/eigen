@@ -86,6 +86,7 @@ export function contextFactory({
     const rules = new RuleAnswers((ask) => {
         const body = new BookWorker((message) => {
             if (message.t === 'answers') rules.land(message.id, message.bytes);
+            else if (message.t === 'limit') rules.land(message.id, message.value);
         });
         body.take({ t: 'load', snapshot: encodeBook(bookContentOf(ctx.sheets ?? [])), entries: [] });
         body.take({ t: 'ask', ...ask });

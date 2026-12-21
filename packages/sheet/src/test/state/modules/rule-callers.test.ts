@@ -160,6 +160,42 @@ describe('a copy once the rule has answered', () => {
     });
 });
 
+// A1:A4 between the numbers in C1 and C2.
+const scaled = () =>
+    workbookOf({
+        cells: { A1: 1, A2: 2, A3: 3, A4: 4, C1: 1, C2: 4 },
+        records: {
+            conditionalFormat: {
+                r: {
+                    type: 'colorGradation',
+                    ranges: [[0, 0, 3, 0]],
+                    order: 'a0',
+                    stops: [
+                        { color: '#ffffff', at: { number: '=R1C3' } },
+                        { color: RED, at: { number: '=R2C3' } },
+                    ],
+                },
+            },
+        },
+    });
+
+describe("a copy and a filter by color while a scale's limits are asked", () => {
+    test('go without its colors and say so, and have them once the limits landed', async () => {
+        const workbook = scaled();
+        const ctx = bookContext(workbook, { rules: answeredLater(workbook), selections: [selection([0, 0, 3, 0])] });
+        handleCopy(ctx);
+        expect(consumePendingCopy()?.html).not.toContain(RED);
+        expect(ctx.warning).toBe(SLOW_RULE_COPY);
+        expect(getFilterColumnColors(ctx, 0, 0, 3)).toEqual({ bgColors: [], fcColors: [], late: true });
+        await later();
+        const again = { ...ctx, warning: undefined };
+        handleCopy(again);
+        expect(consumePendingCopy()?.html).toContain(RED);
+        expect(again.warning).toBeUndefined();
+        expect(getFilterColumnColors(ctx, 0, 0, 3).late).toBe(false);
+    });
+});
+
 describe('a filter by color', () => {
     test('while a rule still answers offers no colors, so it hides nothing, and says why', () => {
         const { rules } = unanswered();

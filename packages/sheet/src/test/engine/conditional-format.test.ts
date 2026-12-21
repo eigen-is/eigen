@@ -107,6 +107,45 @@ describe('engine/conditional-format — colorGradation', () => {
         expect(values.map((_v, r) => styles[`${r}_0`]?.bg)).toEqual(colors);
     });
 
+    // A1:A4 between two limits, the answer at each limit's key given beside it.
+    const limited = (low: ScaleStop['at'], high: ScaleStop['at'], answers?: Record<string, unknown>) => {
+        const sheet = sheetOf([[0], [5], [10], [20]], [scale([[0, 0, 3, 0]], stop(black, low), stop(white, high))]);
+        const evaluate = (key: string, row: number, column: number) =>
+            row === 0 && column === 0 ? answers?.[key] : undefined;
+        const styles = evaluateConditionalFormat(sheet, answers && { evaluate, within: [0, 0, 1, 0] });
+        return [0, 1, 2, 3].map((r) => styles[`${r}_0`]?.bg);
+    };
+    const [LOW, HIGH] = ['=[s2]!R1C1', '=[s2]!R2C1'];
+
+    test.each<[string, ScaleStop['at'], ScaleStop['at'], Record<string, unknown>, string[]]>([
+        [
+            'numbers, over all its cells, also those past the part a formula rule is asked in',
+            { number: LOW },
+            { number: HIGH },
+            { [LOW]: 0, [HIGH]: 10 },
+            [black, gray, white, white],
+        ],
+        ['a percent', 'min', { percent: HIGH }, { [HIGH]: 50 }, [black, gray, white, white]],
+        ['a percentile', { percentile: LOW }, 'max', { [LOW]: 0 }, [black, 'rgb(64, 64, 64)', gray, white]],
+        ['a blank cell as 0', { number: LOW }, { number: 10 }, { [LOW]: null }, [black, gray, white, white]],
+    ])('a limit at a formula is read once at A1: %s', (_, low, high, answers, colors) => {
+        expect(limited(low, high, answers)).toEqual(colors);
+    });
+
+    test.each<[string, ScaleStop['at'], unknown]>([
+        ['an error', { number: HIGH }, { text: '#REF!' }],
+        ['a text, also one that reads as a number', { number: HIGH }, '10'],
+        ['a boolean', { number: HIGH }, true],
+        ['a percent past 100', { percent: HIGH }, 101],
+        ['a percentile below 0', { percentile: HIGH }, -1],
+    ])('a scale with a limit at %s draws nothing', (_, high, answer) => {
+        expect(limited('min', high, { [HIGH]: answer })).toEqual(Array(4).fill(undefined));
+    });
+
+    test('a scale with a limit at a formula is skipped by a reader that asks no formula', () => {
+        expect(limited('min', { number: HIGH })).toEqual(Array(4).fill(undefined));
+    });
+
     test('a scale over a cell an earlier rule styled sets its fill from its own stops', () => {
         const styles = evaluateConditionalFormat(
             sheetOf(

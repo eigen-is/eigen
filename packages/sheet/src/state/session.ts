@@ -275,9 +275,8 @@ export class Session {
         ctx.computing = true;
     }
 
-    // The step's edit, one batch at the end of the log, shown at once. A batch that would leave the copy past what a
-    // book may weigh midway is refused here, before the copy holds gigabytes, and so is one no reader of the log
-    // would read as it reads it.
+    // The step's edit, one batch at the end of the log, shown at once. A batch past what a book may weigh is refused
+    // before the copy holds gigabytes, and so is one no reader of the log would read as it reads it.
     private apply(ctx: Context, ops: Op[]): boolean {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return false;
@@ -395,8 +394,8 @@ export class Session {
         let landed = false;
         let answers = false;
         for (const post of this.posts.splice(0)) {
-            if (post.t === 'answers') {
-                this.rules.land(post.id, post.bytes);
+            if (post.t !== 'book') {
+                this.rules.land(post.id, post.t === 'answers' ? post.bytes : post.value);
                 answers = true;
                 continue;
             }

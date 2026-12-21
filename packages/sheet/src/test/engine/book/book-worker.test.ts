@@ -375,6 +375,39 @@ describe('a formula rule asked over a rectangle', () => {
     });
 });
 
+describe("a color scale's limit asked at A1", () => {
+    const spec: SheetSpec = {
+        id: 's',
+        cells: { A1: 7, A2: 'text', A3: true, A4: { v: '#N/A', e: 1 }, A5: '4', B1: '=A1*10' },
+    };
+    const limit = ({ body, posts }: ReturnType<typeof bodyOf>, formula: string) => {
+        body.take({ t: 'ask', id: 3, sheet: 's', formula, rect: [0, 0, 0, 0], limit: true });
+        const [last] = posts.slice(-1);
+        if (last.t !== 'limit') throw new Error('no limit');
+        return [last.id, last.value];
+    };
+
+    test.each([
+        ['a number', '=R1C1', 7],
+        ['a formula over cells', '=R1C1+1', 8],
+        ['a blank cell as 0', '=R9C9', 0],
+        ['a text as none', '=R2C1', null],
+        ['a text that reads as a number as none', '=R5C1', null],
+        ['a boolean as none', '=R3C1', null],
+        ['an error as none', '=R4C1', null],
+        ['a reference to a sheet that is gone as none', '=[gone]!R1C1', null],
+        ['a key that does not parse as none', '=R1C1>', null],
+    ])('answers %s', (_name, formula, value) => {
+        expect(limit(bodyOf(spec), formula)).toEqual([3, value]);
+    });
+
+    test('reads settled values', () => {
+        const body = bodyOf(spec);
+        body.batch(inputOp('s', { cells: [[0, 0, { v: 5 }]] }));
+        expect(limit(body, '=R1C2')).toEqual([3, 50]);
+    });
+});
+
 describe('the copy a view keeps from the posts', () => {
     test('reads the values of a load and of every later post', () => {
         const { body, batch, books } = bodyOf({ id: 's', cells: { A1: 1, B1: '=A1+1', C1: 'x' } });

@@ -13,15 +13,16 @@ import type { Intent } from './derive';
 import { deriveOps } from './derive';
 import type { DressPart, DressPost } from './dress';
 import { DRESS_PARTS } from './dress';
-import { engineBook, ruleHolds } from './handle';
+import { engineBook, limitNumber, ruleHolds } from './handle';
 import { blankBook, loadBook } from './load-book';
 import type { Notice, Outcome } from './log';
 import { Log } from './log';
 import type { Run, ValuePost } from './value-view';
 import type { Workbook } from './workbook';
 
-// A formula rule as typed at its anchor cell, asked at every cell of a rectangle of a sheet.
-export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect };
+// A formula rule's stored key, asked at every cell of a rectangle of a sheet, or a color scale's `limit`, asked for its
+// number at A1.
+export type RuleAsk = { id: number; sheet: string; formula: string; rect: Rect; limit?: true };
 
 // What the tab sends: the stored document, the entries its log gained at `at`, one press of undo or redo, an edit
 // the worker builds over the computed book, or a rule to ask over a rectangle.
@@ -48,9 +49,13 @@ type BookPost = {
     settled: boolean;
 };
 
-// `reload` says an entry stands in the log before the ones this worker can take back: the tab loads the document
-// again, in a new worker. A rule's answers over its rectangle are a byte a cell in row order: 1 where the rule holds.
-export type FromWorker = BookPost | { t: 'reload' } | { t: 'answers'; id: number; bytes: Uint8Array };
+// `reload` has the tab load the document in a new worker: an entry stands before the ones this one can take back. A
+// rule's `bytes` are one a cell in row order, 1 where it holds, and a limit's `value` is null when it has no number.
+export type FromWorker =
+    | BookPost
+    | { t: 'reload' }
+    | { t: 'answers'; id: number; bytes: Uint8Array }
+    | { t: 'limit'; id: number; value: number | null };
 
 export class BookWorker {
     private book: Workbook = blankBook();
@@ -183,9 +188,13 @@ export class BookWorker {
     }
 
     // An ask reads settled values, so what is left to compute is computed first.
-    private answer({ id, sheet, formula, rect: [top, left, bottom, right] }: RuleAsk): void {
+    private answer({ id, sheet, formula, rect: [top, left, bottom, right], limit }: RuleAsk): void {
         this.recalc();
         const ask = this.book.ask(sheet, formula);
+        if (limit) {
+            this.send({ t: 'limit', id, value: limitNumber(ask(top, left)) });
+            return;
+        }
         const bytes = new Uint8Array((bottom - top + 1) * (right - left + 1));
         let at = 0;
         for (let r = top; r <= bottom; r += 1) {
@@ -234,8 +243,8 @@ export class BookWorker {
 
     // Every typed array of a post is handed over, never copied.
     private send(message: Exclude<FromWorker, { t: 'reload' }>): void {
-        if (message.t === 'answers') {
-            this.post(message, [message.bytes.buffer]);
+        if (message.t !== 'book') {
+            this.post(message, message.t === 'answers' ? [message.bytes.buffer] : []);
             return;
         }
         const transfer: Transferable[] = [];

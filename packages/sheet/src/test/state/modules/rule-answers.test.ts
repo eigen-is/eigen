@@ -273,6 +273,18 @@ describe('the answers of every rule together stay under a cap', () => {
         expect(typed(0)).toEqual({});
     });
 
+    test("the limits typed one after another count too, and a scale's answers go with the rest", () => {
+        const asks: RuleAsk[] = [];
+        const answers = new RuleAnswers((ask) => asks.push(ask));
+        const typed = (at: number) => answers.limit('s1', `=LEN("${'x'.repeat(1_000_000)}")+${at}`, undefined);
+        typed(0);
+        answers.land(asks[0].id, 1_000_000);
+        expect(typed(0)).toBe(1_000_000);
+        // Each holds one number, and a text of 2 MB.
+        for (let at = 1; at <= 34; at += 1) typed(at);
+        expect(typed(0)).toBeUndefined();
+    });
+
     test('past 64 MB of blocks every answer goes, and a paint asks again', () => {
         const all = formulaRule('=TRUE', [[0, 0, 1048575, 16383]]);
         const { ctx, asks, answer } = waiting({ all }, 4);

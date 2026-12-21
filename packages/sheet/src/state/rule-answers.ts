@@ -1,7 +1,7 @@
-// What the formula rules of an editor's workbook answered, cell by cell. A formula rule is computed in the worker that
-// holds the book, so a paint reads here what the rule last answered over the cells it paints, in blocks of one of the
-// rule's ranges, and each block with no answer for the values of now is asked of the worker once. A cell paints
-// without the rule until its answer lands. Each version in which answers landed or were dropped carries a new
+// What the formulas of an editor's rules answered. The worker that holds the book computes them, so a paint reads here
+// what a formula rule last answered over the cells it paints, in blocks of one of the rule's ranges, or the number a
+// color scale's limit last had. Each with no answer for the values of now is asked for once, and the cells paint
+// without the rule until its first answer. Each version in which answers landed or were dropped carries a new
 // RuleAnswers over the Session's one store, so a reader that selects it renders again; an older one reads the same store.
 
 import { GRID_COLUMNS } from '@workspace/formula/text';
@@ -13,16 +13,21 @@ import type { Changed } from './view';
 // a paint reads.
 export type AnswerBlock = { bytes: Uint8Array; top: number; left: number; width: number; cells: Rect };
 
-// `asked` and `landed` are the eras of the block's last ask and of the answer it holds.
-type Held = { bytes: Uint8Array; asked: number; landed: number };
+// `asked` and `landed` are the eras of the last ask and of the answer held.
+type Held = { asked: number; landed: number };
+type Block = Held & { bytes: Uint8Array };
+// No value until the first answer lands, and null for a limit with no number.
+type Limit = Held & { value: number | null | undefined };
 
 type Store = {
     // By sheet, range and formula, all an answer depends on, so a rule in a new color keeps its answers.
-    held: Map<string, Map<number, Held>>;
+    blocks: Map<string, Map<number, Block>>;
+    // By sheet and formula.
+    limits: Map<string, Limit>;
     bytes: number;
     // Rises when a value changes: an answer of an older era is shown until the one asked anew lands.
     era: number;
-    asks: Map<number, { block: Held; era: number }>;
+    asks: Map<number, { held: Block | Limit; era: number }>;
     lastAsk: number;
 };
 
@@ -35,7 +40,14 @@ const OVERHEAD_BYTES = 210;
 export class RuleAnswers {
     public constructor(
         private readonly ask: (ask: RuleAsk) => void,
-        private readonly store: Store = { held: new Map(), bytes: 0, era: 0, asks: new Map(), lastAsk: 0 },
+        private readonly store: Store = {
+            blocks: new Map(),
+            limits: new Map(),
+            bytes: 0,
+            era: 0,
+            asks: new Map(),
+            lastAsk: 0,
+        },
     ) {}
 
     // The same answers under a new identity, for the version in which some landed.
@@ -53,15 +65,12 @@ export class RuleAnswers {
         read: { late: boolean } | undefined,
     ): AnswerBlock[] {
         const { store } = this;
-        if (store.bytes > ANSWERS_CAP_BYTES) {
-            store.held.clear();
-            store.bytes = 0;
-        }
+        this.keepUnderCap();
         const asker = JSON.stringify([sheet, range, formula]);
-        let blocks = store.held.get(asker);
+        let blocks = store.blocks.get(asker);
         if (!blocks) {
             blocks = new Map();
-            store.held.set(asker, blocks);
+            store.blocks.set(asker, blocks);
             store.bytes += 2 * asker.length + OVERHEAD_BYTES;
         }
         const [top, left, bottom, right] = range;
@@ -77,14 +86,8 @@ export class RuleAnswers {
                     blocks.set(key, block);
                     store.bytes += block.bytes.length + OVERHEAD_BYTES;
                 }
-                if (block.asked !== store.era) {
-                    block.asked = store.era;
-                    store.lastAsk += 1;
-                    store.asks.set(store.lastAsk, { block, era: store.era });
-                    const rect: Rect = [first, start, first + height - 1, start + width - 1];
-                    this.ask({ id: store.lastAsk, sheet, formula, rect });
-                }
-                if (read && block.landed !== store.era) read.late = true;
+                const rect: Rect = [first, start, first + height - 1, start + width - 1];
+                this.renew(block, { sheet, formula, rect }, read);
                 const cells: Rect = [
                     Math.max(first, part[0]),
                     Math.max(start, part[1]),
@@ -97,13 +100,32 @@ export class RuleAnswers {
         return found;
     }
 
-    // The worker's answer to an ask.
-    public land(id: number, bytes: Uint8Array): void {
+    // The number a color scale's limit on `sheet` last had, asking the worker when it holds none of this era: null when
+    // the limit has no number, none before the first answer. `formula` is the limit's stored key.
+    public limit(sheet: string, formula: string, read: { late: boolean } | undefined): number | null | undefined {
+        const { store } = this;
+        this.keepUnderCap();
+        const asker = JSON.stringify([sheet, formula]);
+        let limit = store.limits.get(asker);
+        if (!limit) {
+            limit = { value: undefined, asked: -1, landed: -1 };
+            store.limits.set(asker, limit);
+            store.bytes += 2 * asker.length + OVERHEAD_BYTES;
+        }
+        this.renew(limit, { sheet, formula, rect: [0, 0, 0, 0], limit: true }, read);
+        return limit.value;
+    }
+
+    // The worker's answer to an ask: the bytes of a block, or a limit's number.
+    public land(id: number, answer: Uint8Array | number | null): void {
         const asked = this.store.asks.get(id);
         if (!asked) return;
         this.store.asks.delete(id);
-        asked.block.bytes.set(bytes);
-        asked.block.landed = asked.era;
+        const { held, era } = asked;
+        held.landed = era;
+        if (answer instanceof Uint8Array) {
+            if ('bytes' in held) held.bytes.set(answer);
+        } else if ('value' in held) held.value = answer;
     }
 
     // A version that may have moved cells drops every answer, as a kept one would color another row's cell. One that
@@ -113,10 +135,32 @@ export class RuleAnswers {
         const { store } = this;
         store.era += 1;
         if (changed === 'all') {
-            store.held.clear();
-            store.bytes = 0;
+            this.drop();
             store.asks.clear();
         }
         return this.next();
+    }
+
+    // Asks the worker for an answer of this era once, and tells the read while it is on its way.
+    private renew(held: Block | Limit, ask: Omit<RuleAsk, 'id'>, read: { late: boolean } | undefined): void {
+        const { store } = this;
+        if (held.asked !== store.era) {
+            held.asked = store.era;
+            store.lastAsk += 1;
+            store.asks.set(store.lastAsk, { held, era: store.era });
+            this.ask({ id: store.lastAsk, ...ask });
+        }
+        if (read && held.landed !== store.era) read.late = true;
+    }
+
+    private keepUnderCap(): void {
+        if (this.store.bytes > ANSWERS_CAP_BYTES) this.drop();
+    }
+
+    private drop(): void {
+        const { store } = this;
+        store.blocks.clear();
+        store.limits.clear();
+        store.bytes = 0;
     }
 }
