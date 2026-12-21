@@ -9,9 +9,9 @@ installHappyDom();
 
 const { act, createElement, Fragment } = await import('react');
 const { renderInDocument } = await import('@workspace/ui/test/render-in-document');
-const { useWorkbook, WorkbookContext } = await import('../../context');
+const { useWorkbook, workbookRefs } = await import('../../context');
 const { defaultContext } = await import('../../state');
-const { workbookRefs, workbookStore } = await import('../components/workbook-store');
+const { WorkbookStore, workbookStore } = await import('../components/workbook-store');
 
 // How often each reader rendered since the test began.
 const renders = { selections: 0, allowEdit: 0 };
@@ -33,20 +33,10 @@ function AllowEditReader() {
 
 async function mount() {
     const store = workbookStore(defaultContext(workbookRefs()));
-    const { subscribe, getContext, setContext } = store;
-    const value = {
-        subscribe,
-        getContext,
-        setContext,
-        refs: getContext().getRefs(),
-        handleUndo: () => {},
-        handleRedo: () => {},
-        pasteClipboard: () => {},
-    };
     const { container } = await renderInDocument(
         createElement(
-            WorkbookContext.Provider,
-            { value },
+            WorkbookStore,
+            { store },
             createElement(Fragment, null, createElement(SelectionsReader), createElement(AllowEditReader)),
         ),
     );

@@ -10,6 +10,7 @@ import { field as namedField, type } from '@workspace/ui/test/form-contract';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
 import { act, createElement, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { workbookRefs } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Intent } from '../../engine/book/derive';
 import { useDialog } from '../../hooks/useDialog';
@@ -18,7 +19,7 @@ import type { SheetsContext } from '../state/factories/context';
 import { workbookContextFactory } from '../state/factories/context';
 import { bookOf } from '../state/factories/old-book';
 import type { Store } from './workbook-store';
-import { WorkbookStore, workbookRefs, workbookStore } from './workbook-store';
+import { WorkbookStore, workbookStore } from './workbook-store';
 
 type Dialogs = ReturnType<typeof useDialog>;
 type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => boolean, derive: (intent: Intent) => void) => void;

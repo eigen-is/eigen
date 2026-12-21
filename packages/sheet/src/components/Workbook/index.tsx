@@ -35,7 +35,7 @@ import React, {
     useState,
     useSyncExternalStore,
 } from 'react';
-import { WorkbookContext } from '../../context';
+import { WorkbookContext, workbookRefs } from '../../context';
 import { ModalProvider } from '../../context/modal';
 import type { Book } from '../../engine/book/handle';
 import type { Context, Hooks, RefValues, Settings } from '../../state';
@@ -131,24 +131,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         useLayoutEffect(() => {
             hooksRef.current = hooks ?? {};
         }, [hooks]);
+        const [refs] = useState((): RefValues => ({ ...workbookRefs(), hooks: hooksRef }));
+        const { workbookContainer } = refs;
         const { resolveMediaPath } = useMediaResolver();
-        const cellInput = useRef<HTMLDivElement>(null);
-        const fxInput = useRef<HTMLDivElement>(null);
-        const canvas = useRef<HTMLCanvasElement>(null);
-        const cellArea = useRef<HTMLDivElement>(null);
-        const workbookContainer = useRef<HTMLDivElement>(null);
         const menuBar = useRef<HTMLDivElement>(null);
         const slot = useRef<HTMLDivElement>(null);
-
-        const [refs] = useState<RefValues>(() => ({
-            globalCache: { scrollLeft: 0, scrollTop: 0, scrollListeners: new Set(), linkCardHeld: { current: false } },
-            cellInput,
-            fxInput,
-            canvas,
-            cellArea,
-            workbookContainer,
-            hooks: hooksRef,
-        }));
 
         // The document loads in the worker the grid's mount starts, and loads again in the new Session, and new
         // worker, that a Session hands over in its place.
@@ -258,12 +245,12 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 // its menus would open the cell editor too.
                 if (menuBar.current?.contains(e.target)) return;
                 setContext((draftCtx, apply) => {
-                    const input = cellInput.current;
+                    const input = refs.cellInput.current;
                     if (!input) return;
                     handleGlobalKeyDown(draftCtx, apply, input, nativeEvent, allowEdit);
                 });
             },
-            [setContext, allowEdit],
+            [setContext, allowEdit, refs],
         );
 
         // Undo and redo are caught on the page before any handler, so they reach the Session from the grid and from a
@@ -274,17 +261,18 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 const again = [redo, redoAlt].some((keys) => matchesKeyboardEvent(e, keys));
                 if (!again && !matchesKeyboardEvent(e, undo)) return;
                 const { activeElement } = document;
-                const onGrid = activeElement === cellInput.current && getContext().editingCellPosition.length === 0;
+                const onGrid =
+                    activeElement === refs.cellInput.current && getContext().editingCellPosition.length === 0;
                 const inWorkbook =
                     !isTypingTarget() &&
-                    (activeElement === document.body || !!workbookContainer.current?.contains(activeElement));
+                    (activeElement === document.body || !!refs.workbookContainer.current?.contains(activeElement));
                 if (!onGrid && !inWorkbook) return;
                 e.preventDefault();
                 e.stopPropagation();
                 if (again) handleRedo();
                 else handleUndo();
             },
-            [getContext, handleUndo, handleRedo],
+            [getContext, handleUndo, handleRedo, refs],
         );
 
         useEffect(() => {
@@ -303,7 +291,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     !!selection &&
                     !selection.isCollapsed &&
                     inSlot(selection.anchorNode) &&
-                    !workbookContainer.current?.contains(activeElement);
+                    !refs.workbookContainer.current?.contains(activeElement);
                 if (inSlot(activeElement) || selectedInSlot) return;
                 // A text field beside a selected chart or image (the chart panel's title, the image panel's
                 // width) copies its own text.
@@ -364,10 +352,10 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 const { activeElement } = document;
                 const { editingCellPosition, pickingRange } = getContext();
                 if (
-                    (cellInput.current === activeElement ||
+                    (refs.cellInput.current === activeElement ||
                         activeElement?.className === 'sheet-overlay' ||
                         (activeElement?.matches('[data-floating-id]') &&
-                            workbookContainer.current?.contains(activeElement))) &&
+                            refs.workbookContainer.current?.contains(activeElement))) &&
                     e.clipboardData &&
                     editingCellPosition.length === 0 &&
                     !pickingRange
@@ -376,7 +364,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     pasteClipboard(e.clipboardData);
                 }
             },
-            [getContext, pasteClipboard],
+            [getContext, pasteClipboard, refs],
         );
 
         useEffect(() => {

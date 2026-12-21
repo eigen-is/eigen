@@ -4,26 +4,24 @@
 // `getContext()`, which holds every write so far, never a value an earlier render read.
 
 import React, { useContext, useSyncExternalStore } from 'react';
-import type { Context, GlobalCache, GridView, RefValues } from '../state';
+import type { Context, GridView, RefValues } from '../state';
 import { defaultContext } from '../state';
 import type { Recipe } from '../state/session';
 
-const defaultGlobalCache: GlobalCache = {
-    scrollLeft: 0,
-    scrollTop: 0,
-    scrollListeners: new Set(),
-    linkCardHeld: { current: false },
-};
+// The DOM refs and the scroll cache of one mounted workbook, with no host hooks yet.
+function workbookRefs(): RefValues {
+    return {
+        globalCache: { scrollLeft: 0, scrollTop: 0, scrollListeners: new Set(), linkCardHeld: { current: false } },
+        cellInput: React.createRef<HTMLDivElement | null>(),
+        fxInput: React.createRef<HTMLDivElement | null>(),
+        canvas: React.createRef<HTMLCanvasElement | null>(),
+        cellArea: React.createRef<HTMLDivElement | null>(),
+        workbookContainer: React.createRef<HTMLDivElement | null>(),
+        hooks: { current: {} },
+    };
+}
 
-const defaultRefs: RefValues = {
-    globalCache: defaultGlobalCache,
-    cellInput: React.createRef<HTMLDivElement | null>(),
-    fxInput: React.createRef<HTMLDivElement | null>(),
-    canvas: React.createRef<HTMLCanvasElement | null>(),
-    cellArea: React.createRef<HTMLDivElement | null>(),
-    workbookContainer: React.createRef<HTMLDivElement | null>(),
-    hooks: { current: {} },
-};
+const defaultRefs = workbookRefs();
 
 const defaultWorkbook = defaultContext(defaultRefs);
 
@@ -63,4 +61,4 @@ function useGrid(): GridView {
     };
 }
 
-export { useGrid, useWorkbook, WorkbookContext };
+export { useGrid, useWorkbook, WorkbookContext, workbookRefs };

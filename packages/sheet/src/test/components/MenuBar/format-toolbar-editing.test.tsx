@@ -12,7 +12,8 @@ installHappyDom();
 
 const { act, createElement, Fragment } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { WorkbookStore, workbookRefs, workbookStore } = await import('../workbook-store');
+const { WorkbookStore, workbookStore } = await import('../workbook-store');
+const { workbookRefs } = await import('../../../context');
 const { useCellEditorRefocus } = await import('../../../hooks/useCellEditorRefocus');
 const { useEditorSelectionStyle } = await import('../../../hooks/useEditorSelectionStyle');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');

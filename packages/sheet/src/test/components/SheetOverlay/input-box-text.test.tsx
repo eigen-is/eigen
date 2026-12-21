@@ -11,7 +11,8 @@ installHappyDom();
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { WorkbookStore, workbookRefs, workbookStore } = await import('../workbook-store');
+const { WorkbookStore, workbookStore } = await import('../workbook-store');
+const { workbookRefs } = await import('../../../context');
 const { InputBox } = await import('../../../components/SheetOverlay/InputBox');
 const { defaultContext, committedRuns, RangePicker } = await import('../../../state');
 type Context = import('../../../state').Context;
