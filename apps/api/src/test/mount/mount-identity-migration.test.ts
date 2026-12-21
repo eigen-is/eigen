@@ -79,7 +79,7 @@ describe('metadata.db v10, the list of old sheets', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(15);
+        expect(schemaVersionAt(filePath)).toBe(16);
         const listed = readRows<{ pathId: string }>(filePath, 'SELECT pathId FROM old_sheets ORDER BY pathId');
         expect(listed.map((row) => row.pathId)).toEqual(['sheet', 'sheet-in-trash', 'trashed-sheet']);
     });
@@ -88,7 +88,7 @@ describe('metadata.db v10, the list of old sheets', () => {
         const filePath = nextDbPath();
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(15);
+        expect(schemaVersionAt(filePath)).toBe(16);
         expect(readRows(filePath, 'SELECT pathId FROM old_sheets')).toEqual([]);
     });
 
@@ -121,7 +121,7 @@ describe('metadata.db v11, the share entries', () => {
         try {
             await (await openLocalDatabase(mountDbConfig(ACCOUNTS()), filePath)).close();
 
-            expect(schemaVersionAt(filePath)).toBe(15);
+            expect(schemaVersionAt(filePath)).toBe(16);
             expect(aclOf(filePath, 'member')).toEqual([share(ANNA.id)]);
             expect(aclOf(filePath, 'outside-member')).toEqual([share(FREELANCER.id)]);
             expect(aclOf(filePath, 'outsider')).toEqual([{ id: 'jan@other.test', read: true, write: true }]);
@@ -178,7 +178,7 @@ describe('metadata.db v11, the share entries', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(15);
+        expect(schemaVersionAt(filePath)).toBe(16);
         expect(aclOf(filePath, 'team')).toEqual([share(TEAM)]);
     });
 
@@ -193,7 +193,7 @@ describe('metadata.db v11, the share entries', () => {
 
         await (await openLocalDatabase(mountDbConfig(accounts), filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(15);
+        expect(schemaVersionAt(filePath)).toBe(16);
     });
 });
 
@@ -249,7 +249,7 @@ describe('metadata.db v12, the history', () => {
 
         await (await openLocalDatabase(mountDbConfig(ACCOUNTS()), filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(15);
+        expect(schemaVersionAt(filePath)).toBe(16);
         expect(eventsIn(filePath)).toEqual([
             { id: 'member', actor: ANNA.id, details: null },
             { id: 'deleted-member', actor: GONE.id, details: null },
@@ -278,7 +278,7 @@ describe('metadata.db v12, the history', () => {
         try {
             await (await openLocalDatabase(mountDbConfig(ACCOUNTS()), filePath)).close();
 
-            expect(schemaVersionAt(filePath)).toBe(15);
+            expect(schemaVersionAt(filePath)).toBe(16);
             expect(eventsIn(filePath)).toEqual([
                 { id: 'before', actor: ANNA.id, details: null },
                 { id: 'after', actor: 'jan@other.test', details: null },
@@ -311,7 +311,7 @@ describe('metadata.db v12, the history', () => {
         for (const filePath of [empty, fresh]) {
             const managed = await openLocalDatabase(MOUNT_DB_CONFIG, filePath);
             await managed.close();
-            expect(schemaVersionAt(filePath)).toBe(15);
+            expect(schemaVersionAt(filePath)).toBe(16);
             expect(readRows(filePath, 'SELECT * FROM file_events')).toEqual([]);
         }
     });

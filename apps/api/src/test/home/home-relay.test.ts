@@ -121,7 +121,7 @@ async function aliceFile(name: string): Promise<DrivePath> {
 
 async function aliceChangesAccess(path: DrivePath, delta: DriveACLDelta): Promise<void> {
     const alice = await getHomeModule.getHome(ctx.alice.user.id);
-    await alice.drive.updateACLDelta('default', path.id, delta, undefined, undefined, alice.user);
+    await alice.drive.updateACLDelta('default', path.id, delta, alice.user);
 }
 
 // Whether the request answers while every delivery is still held. A request that waits for a held delivery never

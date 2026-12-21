@@ -51,7 +51,7 @@ describe('the shared rows of a mount', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(15);
+        expect(schemaVersionAt(filePath)).toBe(16);
         expect(readRows(filePath, `SELECT name FROM sqlite_master WHERE name = '${INDEX}'`)).toEqual([{ name: INDEX }]);
         expect(readRows(filePath, `SELECT id, acl FROM paths ORDER BY id`)).toEqual([
             { id: 'notes', acl: '[{"id":"u","read":true,"write":false}]' },

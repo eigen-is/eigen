@@ -32,6 +32,8 @@ const PATH: DrivePath = {
     thumbnail: null,
     acl: null,
     visibility: 'private',
+    visibilityExpiresAt: null,
+    endedVisibility: null,
     sharingRestricted: false,
     details: null,
     createdAt: new Date(0),

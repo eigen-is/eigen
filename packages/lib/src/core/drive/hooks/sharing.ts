@@ -6,12 +6,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/reac
 import { driveApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
-import type {
-    DriveACLDelta,
-    DriveAccessCheckResult,
-    DrivePathPermissions,
-    DriveVisibility,
-} from '@workspace/lib/types/drive-access';
+import type { DriveACLDelta, DriveAccessCheckResult, DrivePathPermissions } from '@workspace/lib/types/drive-access';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { isPersonRefusal } from '@workspace/lib/validation';
 import { toast } from 'sonner';
@@ -23,22 +18,10 @@ import { driveKeys, invalidateDriveChanged, invalidatePath } from './keys';
 export function useUpdateACL(viewerId: string) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({
-            path,
-            add,
-            remove,
-            visibility,
-            sharingRestricted,
-        }: {
-            path: DrivePath;
-            add?: DriveACLDelta['add'];
-            remove?: DriveACLDelta['remove'];
-            visibility?: DriveVisibility;
-            sharingRestricted?: boolean;
-        }) => {
+        mutationFn: async ({ path, ...delta }: DriveACLDelta & { path: DrivePath }) => {
             const response = await driveApi({ ownerId: path.ownerId })({ mountId: path.mountId })
                 .path({ pathId: path.id })
-                .acl.put({ add, remove, visibility, sharingRestricted });
+                .acl.put(delta);
             if (response.error) throw new AppError(response);
             return response.data;
         },

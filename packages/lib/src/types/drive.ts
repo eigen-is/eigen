@@ -276,7 +276,10 @@ export type DrivePath = {
     hash: string | null;
     thumbnail: string | null;
     acl: DriveACL[] | null;
+    // An access past its end date reads as private, and endedVisibility keeps what it was.
     visibility: DriveVisibility;
+    visibilityExpiresAt: Date | null;
+    endedVisibility: Exclude<DriveVisibility, 'private'> | null;
     sharingRestricted: boolean;
     details: DrivePathDetails;
     trashedAt: Date | null;
