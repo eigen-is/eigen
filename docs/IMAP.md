@@ -171,7 +171,7 @@ On macOS, `rmSync` of a watched folder usually fires no event and no `error`, so
 | `dovecot-uidlist` | Dovecot | Never touches it. Deleting it makes every IMAP client re-download the mailbox. |
 | `dovecot-keywords` | Dovecot | Never touches it. It maps the lowercase flag letters to keyword names. |
 | `dovecot.index*` | Dovecot | Ignores them. Dovecot rebuilds them if deleted. |
-| `subscriptions` | Dovecot | Never touches it. `auto = subscribe` in `dovecot.conf` subscribes every mail app to the standard folders. |
+| `subscriptions` | Dovecot | The one exception: Eigen adds a folder it makes, renames one it renames and removes one it deletes, in Dovecot's format (`V\t2` header, a tab between the parts of a nested name) and under Dovecot's dotlock (`subscriptions.lock`, created exclusively, renamed over the file, broken once nobody changed it for 30 seconds, as Dovecot breaks it). So a mail app that lists only subscribed folders, as Thunderbird does, shows them. `auto = subscribe` in `dovecot.conf` subscribes every mail app to the standard folders. |
 | `maildirfolder` | Eigen | An empty marker in each subfolder, which Maildir++ requires. |
 | `mail.db` | Eigen | Dovecot ignores it. |
 
