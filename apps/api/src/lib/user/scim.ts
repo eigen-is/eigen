@@ -125,10 +125,6 @@ function activeOf(body: ScimBody): boolean {
 
 // The account's create hook trims the name, shortens it and falls back to the address.
 function nameOf(body: ScimBody): string {
-    const name = isRecord(body['name']) ? body['name'] : {};
-    const parts = [name['givenName'], name['familyName']].filter((part) => typeof part === 'string');
-    const named = [body['displayName'], name['formatted'], parts.join(' ')].find(
-        (value): value is string => typeof value === 'string' && value.trim() !== '',
-    );
-    return named ?? '';
+    const name = body['displayName'];
+    return typeof name === 'string' ? name : '';
 }

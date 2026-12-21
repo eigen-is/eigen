@@ -231,15 +231,15 @@ describe('SCIM', () => {
             ]);
         });
 
-        test('without a display name takes the given and family name, and without those the address', async () => {
-            const ola = freshAddress('ola');
-            const named = person(ola, { displayName: undefined, name: { givenName: 'Ola', familyName: 'Nord' } });
-            await scimJson(await scim('POST', '/Users', named), 201);
-            expect((await getUserByEmail(ola))?.name).toBe('Ola Nord');
-
-            const bo = freshAddress('bo');
-            await scimJson(await scim('POST', '/Users', person(bo, { displayName: ' ', name: undefined })), 201);
-            expect((await getUserByEmail(bo))?.name).toBe(bo.split('@')[0]);
+        test('without a display name is named after the address, whatever its name parts say', async () => {
+            for (const displayName of [undefined, ' ']) {
+                const email = freshAddress('ola');
+                await scimJson(await scim('POST', '/Users', person(email, { displayName })), 201);
+                expect({ displayName, name: (await getUserByEmail(email))?.name }).toEqual({
+                    displayName,
+                    name: email.split('@')[0],
+                });
+            }
         });
 
         test('takes the email marked primary, and the first when none is marked', async () => {
