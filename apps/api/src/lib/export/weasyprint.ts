@@ -23,6 +23,9 @@ const MIN_WEASYPRINT_MAJOR = 68;
 
 const RENDER_TIMEOUT_MS = 60_000;
 
+// An import takes about a second, and far longer on a busy server, where a short deadline would call WeasyPrint missing.
+const PROBE_TIMEOUT_MS = 30_000;
+
 type WeasyPrintProbe = { python: string } | { python: null; found: string | null };
 
 let cachedProbe: Promise<WeasyPrintProbe> | null = null;
@@ -49,7 +52,7 @@ async function probeWeasyPrint(): Promise<WeasyPrintProbe> {
             const proc = Bun.spawn([python, '-I', '-c', 'import weasyprint; print(weasyprint.__version__)'], {
                 stdout: 'pipe',
                 stderr: 'ignore',
-                timeout: 5_000,
+                timeout: PROBE_TIMEOUT_MS,
             });
             const [exitCode, version] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
             if (proc.signalCode === 'SIGTERM') cachedProbe = null;

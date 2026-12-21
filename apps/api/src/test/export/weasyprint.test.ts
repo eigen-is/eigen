@@ -154,7 +154,7 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
     });
 
     // `exec`, so the timeout kills the sleep itself and nothing holds the probe's stdout open. The script cuts the
-    // first spawn's timeout, so the probe's five seconds pass in one, and reports the one it was given.
+    // first spawn's timeout, so the probe's thirty seconds pass in one, and reports the one it was given.
     test('a probe that hangs answers 501 and the next export probes again', async () => {
         const { result } = await runWithStubPython(
             `if [ ! -e "$0.hung" ]; then : > "$0.hung"; exec /bin/sleep 30; fi\necho 70.0; exit 0`,
@@ -170,7 +170,7 @@ describe('htmlToPdf with a stub WeasyPrint', () => {
         );
         expect(result).toEqual({
             outcomes: [{ status: 501, message: expect.stringContaining('WeasyPrint 68 or later.') }, { pdf: '%PDF-' }],
-            probeTimeout: 5_000,
+            probeTimeout: 30_000,
         });
     });
 
