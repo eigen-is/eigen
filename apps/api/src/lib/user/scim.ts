@@ -3,9 +3,8 @@
 // guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. Every answer repeats the
 // person as the login system sent them, with Eigen's id and state, so its next full sync finds nothing to change.
 
-import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { isRecord } from '@workspace/lib/guards';
-import { addressLocalPart, EMAIL_MAX_LENGTH, truncateText } from '@workspace/lib/validation';
+import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import { provenSsoDomains } from '../auth/sso';
 import { ApiError } from '../core/errors';
 import { logAdmin } from '../security-log/security-log';
@@ -51,7 +50,7 @@ export async function createScimUser(body: ScimBody): Promise<{ created: boolean
     if (!active) throw new ApiError(400, 'An inactive person gets no account');
     const refusal = await accountAddressRefusal(email);
     if (refusal) throw new ApiError(403, refusal === 'team' ? 'A team uses this address' : 'This address is reserved');
-    const created = await createMember({ name: nameOf(body, email), email });
+    const created = await createMember({ name: nameOf(body), email });
     logAdmin('scim', { action: 'user.created', target: referenceOfUser(created), role: 'member', ssoOnly: true });
     return { created: true, user: { ...body, id: created.id, active: true } };
 }
@@ -109,11 +108,12 @@ function activeOf(body: ScimBody): boolean {
     return active;
 }
 
-function nameOf(body: ScimBody, email: string): string {
+// The account's create hook trims the name, shortens it and falls back to the address.
+function nameOf(body: ScimBody): string {
     const name = isRecord(body['name']) ? body['name'] : {};
     const parts = [name['givenName'], name['familyName']].filter((part) => typeof part === 'string');
     const named = [body['displayName'], name['formatted'], parts.join(' ')].find(
-        (value) => typeof value === 'string' && value.trim() !== '',
+        (value): value is string => typeof value === 'string' && value.trim() !== '',
     );
-    return truncateText(typeof named === 'string' ? named.trim() : addressLocalPart(email), MEMBER_NAME_MAX_LENGTH);
+    return named ?? '';
 }
