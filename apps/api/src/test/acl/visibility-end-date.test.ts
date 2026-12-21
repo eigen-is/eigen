@@ -10,7 +10,6 @@ import {
     driveCopy,
     driveGet,
     driveGetPermission,
-    drivePost,
     driveRestore,
     driveTrash,
     driveUpload,
@@ -61,23 +60,15 @@ describe('An end date on General access', () => {
         };
     }
 
-    // Straight into the row, for what the route refuses to write, such as a past date.
-    async function writeRow(
-        pathId: string,
-        change: Partial<Pick<DrivePath, 'visibility' | 'visibilityExpiresAt'>>,
-    ): Promise<void> {
+    // Straight into the row, as the route refuses a past date.
+    async function endNow(pathId: string): Promise<void> {
         const { drive } = await getHome(ctx.alice.user.id);
         const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);
-        await mount.updatePath(pathId, change);
+        await mount.updatePath(pathId, { visibilityExpiresAt: PAST });
     }
 
-    function endNow(pathId: string): Promise<void> {
-        return writeRow(pathId, { visibilityExpiresAt: PAST });
-    }
-
-    async function endLink(file: DrivePath): Promise<void> {
+    async function datedLink(file: DrivePath): Promise<void> {
         await save(file.id, { visibility: 'link', visibilityExpiresAt: FUTURE });
-        await endNow(file.id);
     }
 
     async function ended(
@@ -103,21 +94,6 @@ describe('An end date on General access', () => {
             expect(general(await save(file.id, { visibility: 'link', visibilityExpiresAt: FUTURE }))).toEqual(live);
             const added = await save(file.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
             expect(general(added)).toEqual(live);
-        });
-
-        test('a date alone changes the date of the access in effect, and null removes it', async () => {
-            const file = await newFile();
-            await save(file.id, { visibility: 'public-read', visibilityExpiresAt: FUTURE });
-            expect(general(await save(file.id, { visibilityExpiresAt: LATER }))).toEqual({
-                visibility: 'public-read',
-                visibilityExpiresAt: LATER,
-                endedVisibility: null,
-            });
-            expect(general(await save(file.id, { visibilityExpiresAt: null }))).toEqual({
-                visibility: 'public-read',
-                visibilityExpiresAt: null,
-                endedVisibility: null,
-            });
         });
 
         test('a role switch sent with the date keeps it, and a visibility without one clears it', async () => {
@@ -148,11 +124,9 @@ describe('An end date on General access', () => {
 
         test.each<[string, (file: DrivePath) => Promise<unknown>, DriveACLDelta]>([
             ['a past date', () => Promise.resolve(), { visibility: 'link', visibilityExpiresAt: PAST }],
-            ['a past date alone', (file) => save(file.id, { visibility: 'link' }), { visibilityExpiresAt: PAST }],
             ['a date with Restricted', () => Promise.resolve(), { visibility: 'private', visibilityExpiresAt: FUTURE }],
-            ['a date alone on a Restricted item', () => Promise.resolve(), { visibilityExpiresAt: FUTURE }],
-            ['a date alone on an ended access', endLink, { visibilityExpiresAt: LATER }],
-            ['the removal of the date alone on an ended access', endLink, { visibilityExpiresAt: null }],
+            ['a date without its access', datedLink, { visibilityExpiresAt: LATER }],
+            ['a removal of the date without its access', datedLink, { visibilityExpiresAt: null }],
         ])('%s answers 400 and changes nothing', async (_name, arrange, delta) => {
             const file = await newFile();
             await arrange(file);
@@ -168,7 +142,11 @@ describe('An end date on General access', () => {
                 visibility: 'public-read',
             });
             const path = `/drive/${ctx.alice.user.id}/${mountId}/path/${file.id}/acl`;
-            const delta: DriveACLDelta = { visibilityExpiresAt: FUTURE, sharingRestricted: true };
+            const delta: DriveACLDelta = {
+                visibility: 'public-read',
+                visibilityExpiresAt: FUTURE,
+                sharingRestricted: true,
+            };
             await assertJson(await call(ctx.bob.user, 'PUT', path, delta));
             const after = await stored(file.id);
             expect(general(after)).toEqual({
@@ -177,20 +155,6 @@ describe('An end date on General access', () => {
                 endedVisibility: null,
             });
             expect(after.sharingRestricted).toBe(false);
-        });
-
-        test('a date alone on a part of a document that holds an access is stored, as it grants no one', async () => {
-            const doc = await drivePost(aliceToken(), ctx.alice.user.id, mountId, `folder/${rootId}/create/doc`, {
-                fileName: crypto.randomUUID(),
-            });
-            const parts = await driveGet<DrivePath[]>(aliceToken(), ctx.alice.user.id, mountId, `folder/${doc.id}`);
-            const media = findOrFail(parts, (part) => part.name === 'media');
-            await writeRow(media.id, { visibility: 'public-read' });
-            expect(general(await save(media.id, { visibilityExpiresAt: FUTURE }))).toEqual({
-                visibility: 'public-read',
-                visibilityExpiresAt: FUTURE,
-                endedVisibility: null,
-            });
         });
     });
 

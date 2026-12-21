@@ -981,13 +981,14 @@ export class Drive {
                     throw new ApiError(400, 'This item cannot have a public link');
                 }
             }
-            // A visibility starts without a date unless one comes with it. A date or its removal alone changes the
-            // access in effect, and an ended one reads as private here, so it opens again only when picked.
-            const expiresAt = visibility === undefined ? visibilityExpiresAt : (visibilityExpiresAt ?? null);
-            if (expiresAt && expiresAt <= new Date()) throw new ApiError(400, 'The end date must be in the future');
-            const datesAccess = visibility === undefined ? expiresAt !== undefined : expiresAt !== null;
-            if (datesAccess && (visibility ?? item.visibility) === 'private') {
+            if (visibility === undefined && visibilityExpiresAt !== undefined) {
+                throw new ApiError(400, 'An end date needs its general access');
+            }
+            if (visibilityExpiresAt && visibility === 'private') {
                 throw new ApiError(400, 'Restricted access has no end date');
+            }
+            if (visibilityExpiresAt && visibilityExpiresAt <= new Date()) {
+                throw new ApiError(400, 'The end date must be in the future');
             }
 
             const filtered = filterRedundantACL(await mergeACLDelta(item.acl, delta), item, ancestors);
@@ -995,8 +996,7 @@ export class Drive {
             const oldACL = item.acl;
             const updatedItem = await mount.updatePath(pathId, {
                 acl: newACL,
-                ...(visibility !== undefined && { visibility }),
-                ...(expiresAt !== undefined && { visibilityExpiresAt: expiresAt }),
+                ...(visibility !== undefined && { visibility, visibilityExpiresAt: visibilityExpiresAt ?? null }),
                 ...(sharingRestricted !== undefined && { sharingRestricted }),
             });
             const members = this.membersToTell(mountId, pathId);

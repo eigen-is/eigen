@@ -48,7 +48,7 @@ export function isReference(ref: Reference, caller: Caller): boolean {
 }
 
 // Only what changed, merged into the current ACL so another sharer's entry stays. An added id is a reference or an
-// address, a removed one the stored reference. A visibility sent without an end date clears the date, as null does.
+// address, a removed one the stored reference. An end date comes only with its visibility, and none clears it.
 export type DriveACLDelta = {
     add?: { id: string; read: boolean; write: boolean }[];
     remove?: string[];

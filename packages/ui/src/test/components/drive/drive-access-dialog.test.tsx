@@ -1035,7 +1035,7 @@ test('Add expiry shows under an access that is not Restricted, and its calendar 
     ]);
 });
 
-test("the calendar's Remove expiry removes the date, gives the focus back to the trigger, and Save sends only that", async () => {
+test("the calendar's Remove expiry removes the date, gives the focus back to the trigger, and Save sends it with its access", async () => {
     setSystemTime(TODAY);
     sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
     await open();
@@ -1051,10 +1051,12 @@ test("the calendar's Remove expiry removes the date, gives the focus back to the
 
     await click(button('Save'));
     await settle();
-    expect(updateACL.mock.calls).toEqual([[{ path: sharedPath, add: [], remove: [], visibilityExpiresAt: null }]]);
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: sharedPath, add: [], remove: [], visibility: 'link', visibilityExpiresAt: null }],
+    ]);
 });
 
-test('a date edit is not sent once another sharer made the item Restricted, so the people added still save', async () => {
+test('a date edit after another sharer made the item Restricted saves the Restricted it then shows', async () => {
     setSystemTime(TODAY);
     sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
     ({ unmount } = await renderInDocument(createElement(RouteHarness)));
@@ -1068,7 +1070,15 @@ test('a date edit is not sent once another sharer made the item Restricted, so t
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
-        [{ path: restricted, add: [{ id: 'dan@example.com', read: true, write: true }], remove: [] }],
+        [
+            {
+                path: restricted,
+                add: [{ id: 'dan@example.com', read: true, write: true }],
+                remove: [],
+                visibility: 'private',
+                visibilityExpiresAt: null,
+            },
+        ],
     ]);
 });
 
@@ -1095,7 +1105,15 @@ test('the date opens a calendar from tomorrow on, whose day and Done change the 
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
-        [{ path: sharedPath, add: [], remove: [], visibilityExpiresAt: endAfter(2026, 11, 24) }],
+        [
+            {
+                path: sharedPath,
+                add: [],
+                remove: [],
+                visibility: 'public-read',
+                visibilityExpiresAt: endAfter(2026, 11, 24),
+            },
+        ],
     ]);
 });
 
@@ -1151,7 +1169,9 @@ test('Restricted picked on a dated access is sent without a date', async () => {
     expect(endTrigger()).toBeNull();
     await click(button('Save'));
     await settle();
-    expect(updateACL.mock.calls).toEqual([[{ path: sharedPath, add: [], remove: [], visibility: 'private' }]]);
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: sharedPath, add: [], remove: [], visibility: 'private', visibilityExpiresAt: null }],
+    ]);
 });
 
 test('an access whose date passed reads Restricted with a line that says it ended, until another is picked', async () => {

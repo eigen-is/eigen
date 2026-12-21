@@ -215,6 +215,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const added = typed.added && rowId(typed.added);
         if (!hasChanges && !added) return;
         const list = added ? withPerson(added) : directList;
+        const accessChanged = visibilityOverride !== undefined || endOverride !== undefined;
         const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id, item]));
         const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
@@ -237,11 +238,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 path,
                 add,
                 remove,
-                visibility: visibilityOverride,
-                // The server stores a picked access with the date sent beside it, and refuses a date on Restricted, such
-                // as one another sharer set while this dialog was open.
-                visibilityExpiresAt:
-                    visibility !== 'private' && (visibilityOverride || endOverride !== undefined) ? end : undefined,
+                // The server takes a date only with its access, so a changed date sends the access shown too.
+                ...(accessChanged && { visibility, visibilityExpiresAt: end }),
                 sharingRestricted: sharingRestrictedOverride,
             });
         } catch (error) {
