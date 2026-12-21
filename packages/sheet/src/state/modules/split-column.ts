@@ -21,7 +21,10 @@ const PREVIEW_ROWS = 100;
 
 // How many pieces the widest selected cell splits into, and the first rows of pieces, each padded to that width. With
 // no pattern, each cell is one piece.
-export function splitPieces(regStr: string, ctx: Context): { width: number; rows: string[][] } {
+export function splitPieces(
+    regStr: string,
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'selections'>,
+): { width: number; rows: string[][] } {
     const selection = ctx.selections?.[0];
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!selection || !sheet) return { width: 0, rows: [] };

@@ -35,7 +35,7 @@ const BORDER_KEYS = new Set<string>(BORDER_LOOK_KEYS.map(([, key]) => key));
 
 // A whole row or column stops at the sheet's last used row or column, so a writer reads no empty cells past it. A cell
 // is used when it holds a value, a look other than a border, or a merge. A dragged range stays as selected.
-export function clipToUsedExtent(ctx: Context, selections: Selection[]): Selection[] {
+export function clipToUsedExtent(ctx: Pick<Context, 'book' | 'currentSheetId'>, selections: Selection[]): Selection[] {
     const wholeRows = selections.map((s) => s.column_select === true);
     const wholeColumns = selections.map((s) => s.row_select === true);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
