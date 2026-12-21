@@ -23,7 +23,7 @@ const PAST = new Date('2020-01-21T00:00:00Z');
 const FUTURE = new Date('2099-01-21T00:00:00Z');
 const LATER = new Date('2099-02-01T00:00:00Z');
 
-type GeneralAccess = Pick<DrivePath, 'visibility' | 'visibilityExpiresAt' | 'endedVisibility'>;
+type GeneralAccess = Pick<DrivePath, 'visibility' | 'visibilityExpiresAt'>;
 
 describe('An end date on General access', () => {
     let ctx: TestContext;
@@ -56,7 +56,6 @@ describe('An end date on General access', () => {
         return {
             visibility: path.visibility,
             visibilityExpiresAt: path.visibilityExpiresAt,
-            endedVisibility: path.endedVisibility,
         };
     }
 
@@ -90,7 +89,7 @@ describe('An end date on General access', () => {
     describe('a change to the access list', () => {
         test('a visibility with a date stores both, and a delta with neither keeps them', async () => {
             const file = await newFile();
-            const live: GeneralAccess = { visibility: 'link', visibilityExpiresAt: FUTURE, endedVisibility: null };
+            const live: GeneralAccess = { visibility: 'link', visibilityExpiresAt: FUTURE };
             expect(general(await save(file.id, { visibility: 'link', visibilityExpiresAt: FUTURE }))).toEqual(live);
             const added = await save(file.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
             expect(general(added)).toEqual(live);
@@ -103,12 +102,10 @@ describe('An end date on General access', () => {
             expect(general(kept)).toEqual({
                 visibility: 'public-write',
                 visibilityExpiresAt: FUTURE,
-                endedVisibility: null,
             });
             expect(general(await save(file.id, { visibility: 'public-read' }))).toEqual({
                 visibility: 'public-read',
                 visibilityExpiresAt: null,
-                endedVisibility: null,
             });
         });
 
@@ -118,7 +115,6 @@ describe('An end date on General access', () => {
             expect(general(await save(file.id, { visibility: 'private' }))).toEqual({
                 visibility: 'private',
                 visibilityExpiresAt: null,
-                endedVisibility: null,
             });
         });
 
@@ -152,16 +148,15 @@ describe('An end date on General access', () => {
             expect(general(after)).toEqual({
                 visibility: 'public-read',
                 visibilityExpiresAt: FUTURE,
-                endedVisibility: null,
             });
             expect(after.sharingRestricted).toBe(false);
         });
     });
 
     describe('an ended access', () => {
-        test('reads as Restricted with the access it was, and stays so through a change to the people', async () => {
+        test('reads as Restricted with its date, and stays so through a change to the people', async () => {
             const file = await ended('link');
-            const closed: GeneralAccess = { visibility: 'private', visibilityExpiresAt: PAST, endedVisibility: 'link' };
+            const closed: GeneralAccess = { visibility: 'private', visibilityExpiresAt: PAST };
             expect(general(await stored(file.id))).toEqual(closed);
             const added = await save(file.id, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
             expect(general(added)).toEqual(closed);
@@ -172,7 +167,6 @@ describe('An end date on General access', () => {
             expect(general(await save(file.id, { visibility: 'link' }))).toEqual({
                 visibility: 'link',
                 visibilityExpiresAt: null,
-                endedVisibility: null,
             });
         });
 
@@ -226,7 +220,6 @@ describe('An end date on General access', () => {
             expect(general(await stored(file.id))).toEqual({
                 visibility: 'public-read',
                 visibilityExpiresAt: FUTURE,
-                endedVisibility: null,
             });
         });
 
@@ -239,7 +232,6 @@ describe('An end date on General access', () => {
             expect(general(await stored(present(copy, 'the copy').id))).toEqual({
                 visibility: 'private',
                 visibilityExpiresAt: null,
-                endedVisibility: null,
             });
         });
     });

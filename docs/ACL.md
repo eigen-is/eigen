@@ -21,8 +21,7 @@ type DriveACL = { id: Reference; read: boolean; write: boolean }  // a member's 
 type DriveVisibility = 'private' | 'public-read' | 'public-write' | 'link'
 
 // On DrivePath, beside visibility
-visibilityExpiresAt: Date | null                             // the stored end, kept after it passes
-endedVisibility: Exclude<DriveVisibility, 'private'> | null  // the stored access, set only once it has ended
+visibilityExpiresAt: Date | null  // the stored end, kept after it passes
 ```
 
 `DriveACL` and `DriveVisibility` are defined in `packages/lib/src/types/drive-access.ts`, `DrivePath` in `packages/lib/src/types/drive.ts`.
@@ -102,7 +101,7 @@ Reopen if a server turns out to hold such grants: the read checks could then ign
 
 Every value but `private` can carry an end date, which whoever may change sharing sets in the Share dialog. It is the `visibilityExpiresAt` column on `paths` (`metadata.db` v16), in Unix seconds like every other `paths` timestamp. The dialog stores the moment the chosen last day ends, the local midnight that starts the next day, so the server compares two moments and needs no time zone. There is no date by default, and none on a person's entry.
 
-**`Mount.toDrivePath` is the one place the date is read.** Every read of a row goes through it: a path, a listing, a breadcrumb, the trash, the search index. A stored access other than `private` whose date has passed comes out as `visibility: 'private'`, with the stored value in `endedVisibility`. So every check sees the item closed with no case of its own, `canReadFromAncestors`, `canWriteFromAncestors`, `canReadByLink` and `LinkDrive`, `readerAccess`, `findChatsByMembers`, WebDAV and the browser among them, and nothing runs at the date: no sweep, no event, no notice. `checkAccessForEmails` also treats a General access that still has a date as no access, so a mail send grants the recipient an entry that outlasts the date. A job at the date would be a second mechanism with a window in which the access is still open, and a write into every Home. `LinkDrive` blanks a path's `acl` for a visitor and keeps both fields, as a visitor reaches only a path whose link is live and the date says nothing about who has access.
+**`Mount.toDrivePath` is the one place the date is read.** Every read of a row goes through it: a path, a listing, a breadcrumb, the trash, the search index. A stored access whose date has passed comes out as `visibility: 'private'` with its date, and as the server never stores a date on `private`, that pair means an access that expired. So every check sees the item closed with no case of its own, `canReadFromAncestors`, `canWriteFromAncestors`, `canReadByLink` and `LinkDrive`, `readerAccess`, `findChatsByMembers`, WebDAV and the browser among them, and nothing runs at the date: no sweep, no event, no notice. `checkAccessForEmails` also treats a General access that still has a date as no access, so a mail send grants the recipient an entry that outlasts the date. A job at the date would be a second mechanism with a window in which the access is still open, and a write into every Home. `LinkDrive` blanks a path's `acl` for a visitor and keeps both fields, as a visitor reaches only a path whose link is live and the date says nothing about who has access.
 
 **Nothing writes a read `DrivePath`'s `visibility` back to its row.** The row holds what the owner chose and the `DrivePath` what is in effect now; only `Drive.updateACLDelta` writes the column. A write-back would store an ended access as `private` and lose the line that says it ended. Keep it so.
 
@@ -112,7 +111,7 @@ Accepted: a tab already open keeps what it loaded. A reader who is not live, a v
 
 Accepted: the date ends only the item's own General access. A folder above with an open access of its own keeps the item open, as access only adds up. Reopen if owners expect a dated item inside a public folder to close.
 
-Accepted: an ended date stays in the row, with the access it ended, until the next change to General access, so the dialog can say "Anyone with the link expired on 20 Jan 2027". A change to the people keeps it, and clearing it at the date needs a write nothing makes. Reopen if anything reads the column outside `toDrivePath` and `checkAccessForEmails`.
+Accepted: an ended date stays in the row until the next change to General access, so the dialog can say "Access expired on 20 Jan 2027". A change to the people keeps it, and clearing it at the date needs a write nothing makes. Reopen if anything reads the column outside `toDrivePath` and `checkAccessForEmails`.
 
 Accepted: the last day is the day in the time zone of the browser that saved it, so a reader in another time zone may see a different last day, and the access ends at another hour of their day. Storing one moment keeps time zones off the server. Reopen if people in other time zones report it.
 

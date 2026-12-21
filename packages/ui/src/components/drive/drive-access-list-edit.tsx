@@ -396,12 +396,9 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                         visibility !== 'private' ? (
                             <ExpiryPicker end={end} now={now} onChange={handleEndChange} />
                         ) : (
-                            // An access read as Restricted once its date passed says so until another is picked.
+                            // The server keeps no date on Restricted, so one there is an access that expired.
                             !visibilityOverride &&
-                            path.endedVisibility &&
-                            path.visibilityExpiresAt && (
-                                <AccessExpiry end={path.visibilityExpiresAt} ended={path.endedVisibility} />
-                            )
+                            path.visibilityExpiresAt && <AccessExpiry end={path.visibilityExpiresAt} expired />
                         )
                     }
                 >

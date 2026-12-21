@@ -457,8 +457,7 @@ export class Mount {
         if (row.type !== 'file' && size === null) {
             size = this.db.transaction((tx) => sizes.computeFolderSizeInTx(tx, row.id));
         }
-        const { visibility, visibilityExpiresAt } = row;
-        const ended = visibility !== 'private' && visibilityExpiresAt !== null && visibilityExpiresAt <= new Date();
+        const ended = row.visibilityExpiresAt !== null && row.visibilityExpiresAt <= new Date();
         return {
             id: row.id,
             mountId: this.id,
@@ -471,9 +470,8 @@ export class Mount {
             hash: row.hash,
             thumbnail: row.thumbnail,
             acl: row.acl,
-            visibility: ended ? 'private' : visibility,
-            visibilityExpiresAt,
-            endedVisibility: ended ? visibility : null,
+            visibility: ended ? 'private' : row.visibility,
+            visibilityExpiresAt: row.visibilityExpiresAt,
             sharingRestricted: row.sharingRestricted,
             details: row.details,
             trashedAt: row.trashedAt,

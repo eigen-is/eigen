@@ -1176,10 +1176,10 @@ test('Restricted picked on a dated access is sent without a date', async () => {
 
 test('an access whose date passed reads Restricted with a line that says it ended, until another is picked', async () => {
     setSystemTime(TODAY);
-    sharedPath = { ...notes, visibilityExpiresAt: endAfter(2026, 10, 30), endedVisibility: 'link' };
+    sharedPath = { ...notes, visibilityExpiresAt: endAfter(2026, 10, 30) };
     await open();
     expect(generalAccess().textContent).toBe(RESTRICTED);
-    expect(endedLine()).toBe('Anyone with the link expired on 30 Nov 2026');
+    expect(endedLine()).toBe('Access expired on 30 Nov 2026');
     expect(endTrigger()).toBeNull();
     expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
 
@@ -1197,7 +1197,7 @@ test('someone who may only look sees when the access ends, with nothing to chang
     expect(endTrigger()).toBeNull();
     await unmount();
 
-    sharedPath = { ...notes, visibilityExpiresAt: endAfter(2026, 10, 30), endedVisibility: 'link' };
+    sharedPath = { ...notes, visibilityExpiresAt: endAfter(2026, 10, 30) };
     await open();
     expect(dialog()?.textContent).toContain(`${RESTRICTED}Only people with access`);
     expect(dialog()?.textContent).not.toContain('2026');

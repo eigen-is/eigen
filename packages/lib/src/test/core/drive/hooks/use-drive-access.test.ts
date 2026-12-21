@@ -44,7 +44,6 @@ const item = (p: Partial<DrivePath>): DrivePath => ({
     acl: null,
     visibility: 'private',
     visibilityExpiresAt: null,
-    endedVisibility: null,
     sharingRestricted: false,
     details: null,
     trashedAt: null,

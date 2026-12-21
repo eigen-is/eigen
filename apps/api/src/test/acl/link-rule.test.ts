@@ -38,7 +38,6 @@ function chainOf(...crumbs: Crumb[]): DrivePath[] {
             acl: null,
             visibility: crumb.visibility ?? 'private',
             visibilityExpiresAt: null,
-            endedVisibility: null,
             sharingRestricted: false,
             details: null,
             trashedAt: crumb.trashed ? new Date() : null,

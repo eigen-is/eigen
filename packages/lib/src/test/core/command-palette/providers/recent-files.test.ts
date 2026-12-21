@@ -23,7 +23,6 @@ function recent(id: string, name: string): RecentPath {
         acl: null,
         visibility: 'private',
         visibilityExpiresAt: null,
-        endedVisibility: null,
         sharingRestricted: false,
         details: null,
         trashedAt: null,

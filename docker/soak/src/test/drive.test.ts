@@ -252,7 +252,6 @@ const pathIn = (parentId: string, name: string): DrivePath => ({
     acl: null,
     visibility: 'private',
     visibilityExpiresAt: null,
-    endedVisibility: null,
     sharingRestricted: false,
     details: null,
     trashedAt: null,

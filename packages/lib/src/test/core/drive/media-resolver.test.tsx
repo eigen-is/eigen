@@ -72,7 +72,6 @@ function mediaFile(over: Partial<DrivePath> & Pick<DrivePath, 'id' | 'name'>): D
         acl: null,
         visibility: 'private',
         visibilityExpiresAt: null,
-        endedVisibility: null,
         sharingRestricted: false,
         details: null,
         trashedAt: null,

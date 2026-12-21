@@ -534,7 +534,6 @@ describe('canReadFromAncestors on a raw database', () => {
                 acl: null,
                 visibility: i === 1 ? visibility : 'private',
                 visibilityExpiresAt: null,
-                endedVisibility: null,
                 sharingRestricted: false,
                 details: null,
                 trashedAt: null,

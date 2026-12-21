@@ -139,7 +139,6 @@ function makeDrivePath(over: Partial<DrivePath> & Pick<DrivePath, 'id' | 'name'>
         acl: null,
         visibility: 'private',
         visibilityExpiresAt: null,
-        endedVisibility: null,
         sharingRestricted: false,
         details: null,
         trashedAt: null,

@@ -124,20 +124,14 @@ export function GeneralAccess({ visibility, choice, description, note, children 
     );
 }
 
-type AccessExpiryProps = {
-    end: Date;
-    // The access that expired on that day, which then reads as a warning.
-    ended?: DriveVisibility;
-};
+type AccessExpiryProps = { end: Date; expired?: boolean };
 
 // The last day an access is open, as it ends at the midnight that starts the next: "Access expires 20 Jan 2027", or a
-// warning that the access expired.
-export function AccessExpiry({ end, ended }: AccessExpiryProps) {
+// warning that it expired.
+export function AccessExpiry({ end, expired }: AccessExpiryProps) {
     const lastDay = formatDate(addDays(end, -1));
-    return ended ? (
-        <span className="text-warning">
-            {GENERAL_ACCESS[ended].label} expired on {lastDay}
-        </span>
+    return expired ? (
+        <span className="text-warning">Access expired on {lastDay}</span>
     ) : (
         <span className="whitespace-nowrap text-foreground">Access expires {lastDay}</span>
     );
