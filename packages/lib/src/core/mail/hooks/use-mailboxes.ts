@@ -13,7 +13,7 @@ import {
     useQueryClient,
 } from '@tanstack/react-query';
 import { mailApi } from '@workspace/lib/api';
-import { isStandardMailbox, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import { isStandardMailbox, MAILBOX_INBOX, mailboxUrlSegment } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { useMemo } from 'react';
@@ -73,7 +73,9 @@ export function useRenameMailbox() {
     const { ownerId } = useMailAccount();
     return useMutation({
         mutationFn: async ({ mailbox, name }: { mailbox: string; name: string }) => {
-            const response = await mailApi({ ownerId }).mailbox({ mailboxPath: mailbox }).put({ name });
+            const response = await mailApi({ ownerId })
+                .mailbox({ mailboxPath: mailboxUrlSegment(mailbox) })
+                .put({ name });
             if (response.error) throw new AppError(response);
             return response.data;
         },
@@ -91,7 +93,9 @@ export function useDeleteMailbox() {
     return useMutation({
         mutationKey: deleteKey(ownerId),
         mutationFn: async ({ mailbox }: { mailbox: string }) => {
-            const response = await mailApi({ ownerId }).mailbox({ mailboxPath: mailbox }).delete();
+            const response = await mailApi({ ownerId })
+                .mailbox({ mailboxPath: mailboxUrlSegment(mailbox) })
+                .delete();
             if (response.error) throw new AppError(response);
         },
         onSuccess: () => invalidateMailboxesChanged(queryClient, ownerId),

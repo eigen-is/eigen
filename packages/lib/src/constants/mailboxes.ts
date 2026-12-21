@@ -82,6 +82,12 @@ export function mailboxRouteSegment(mailbox: string): string {
     return isStandardMailbox(mailbox) ? mailbox.toLowerCase() : mailbox;
 }
 
+// The same segment in a URL built by hand or sent through the API client, which puts a path param in as it stands: a
+// folder such as `Taxes#2` or `Q?A` would otherwise end at its `#` or `?`.
+export function mailboxUrlSegment(mailbox: string): string {
+    return encodeURIComponent(mailboxRouteSegment(mailbox));
+}
+
 // Whether a dot path is this folder or one inside it, so `Clients.Acme` is in `Clients` and `ClientsOld` is not.
 export function isInFolder(mailbox: string, folder: string): boolean {
     return mailbox === folder || mailbox.startsWith(`${folder}.`);

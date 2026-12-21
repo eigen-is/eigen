@@ -10,7 +10,7 @@
 // into Spam shows there when Spam, loaded before the move, opens again, and takes no row away that was there already.
 // A delete for good of the open message never asks for it again. A load-more while the list refetches joins that
 // refetch, a cancelled refetch asks for no further page, and a search answer on its way when a move patches the results
-// doesn't bring the moved row back.
+// doesn't bring the moved row back. A folder whose name holds a `#` or `?` is asked for whole.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
@@ -860,5 +860,20 @@ describe('a move into Spam', () => {
         await answerAllLists();
         expect(cachedIds(queryClient, JUNK)).toEqual([FIRST.id]);
         await spam.unmount();
+    });
+});
+
+describe('the list of a folder whose name a URL would cut', () => {
+    test.each([
+        ['Taxes#2', '/mailbox/Taxes%232'],
+        ['Q?A', '/mailbox/Q%3FA'],
+        ['100%', '/mailbox/100%25'],
+    ])('%p is asked for whole', async (mailbox, path) => {
+        installServer();
+        const queryClient = new QueryClient();
+        const { unmount } = await renderHook(() => useEmails(mailbox), queryClient);
+        await settle();
+        expect(server.requests).toEqual([`GET ${path}`]);
+        await unmount();
     });
 });

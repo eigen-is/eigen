@@ -15,6 +15,7 @@ import {
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
 import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
+import { mailboxUrlSegment } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import { useCallback, useMemo } from 'react';
@@ -36,9 +37,9 @@ export function useEmails(
         // The signal also ends a cancelled refetch's walk over the loaded pages.
         queryFn: async ({ pageParam, signal }: { pageParam: MailPageCursor | undefined; signal: AbortSignal }) => {
             const q = { limit: MAIL_PAGE_SIZE, ...pageParam };
-            // The route segment already spells the mailbox as the server reads it, and lowercasing it would lose a
-            // custom folder's case.
-            const response = await mailApi({ ownerId }).mailbox({ mailboxPath }).get({ query: q, fetch: { signal } });
+            const response = await mailApi({ ownerId })
+                .mailbox({ mailboxPath: mailboxUrlSegment(mailboxPath) })
+                .get({ query: q, fetch: { signal } });
             if (response.error) throw new AppError(response);
             return response.data;
         },
