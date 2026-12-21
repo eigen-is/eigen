@@ -126,7 +126,10 @@ function FolderForm({
                 if (problem) return false;
                 try {
                     if (folder) await onRenamed(await rename.mutateAsync({ mailbox: folder.path, name: typed }));
-                    else onCreated?.(await create.mutateAsync({ name: typed }));
+                    else {
+                        const created = await create.mutateAsync({ name: typed });
+                        onCreated?.(created);
+                    }
                 } catch (error) {
                     // The hook left a refused name to the field, which shows the mutation's error.
                     if (isMailboxNameRefusal(error)) return false;

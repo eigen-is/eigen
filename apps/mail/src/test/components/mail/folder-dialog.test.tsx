@@ -54,8 +54,8 @@ beforeEach(() => {
     for (const fn of [create, rename, remove, onCreated, onOpenChange]) fn.mockClear();
 });
 
-// The dialog under a parent that owns `open`, as the sidebar does.
-function Harness({ edited }: { edited: MaildirMailbox | null }) {
+// The dialog under a parent that owns `open`, as the sidebar does; Move to folder also hands on what it made.
+function Harness({ edited, handsOn = true }: { edited: MaildirMailbox | null; handsOn?: boolean }) {
     const [open, setOpen] = useState(true);
     return createElement(FolderDialog, {
         open,
@@ -64,14 +64,14 @@ function Harness({ edited }: { edited: MaildirMailbox | null }) {
             setOpen(next);
         },
         folder: edited,
-        onCreated,
+        onCreated: handsOn ? onCreated : undefined,
     });
 }
 
 // In a router, which the dialog asks for the folder on screen.
-async function open(edited: MaildirMailbox | null) {
+async function open(edited: MaildirMailbox | null, handsOn = true) {
     const router = createRouter({
-        routeTree: createRootRoute({ component: () => createElement(Harness, { edited }) }),
+        routeTree: createRootRoute({ component: () => createElement(Harness, { edited, handsOn }) }),
         history: createMemoryHistory(),
     });
     await router.load();
@@ -132,6 +132,14 @@ test('Create hands on the trimmed name and the folder it made', async () => {
     expect(create.mock.calls).toEqual([[{ name: 'Projects' }]]);
     expect(onCreated.mock.calls).toEqual([[folder('Projects')]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test("The sidebar's Create, with nothing to hand on, still makes the folder", async () => {
+    await open(null, false);
+    await type('Folder name', 'Projects');
+    await click(button(dialogTitled('New folder'), 'Create'));
+    await closed();
+    expect(create.mock.calls).toEqual([[{ name: 'Projects' }]]);
 });
 
 test("Edit shows the folder's own name, decoded, and renames it under its parent", async () => {
