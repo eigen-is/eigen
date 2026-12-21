@@ -53,7 +53,7 @@ type EmailContextMenuProps = {
     onDelete?: (emailIds: string[]) => void;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
     // Makes a folder and moves the messages into it.
-    onNewFolder?: (emailIds: string[]) => void;
+    onNewFolder: (emailIds: string[]) => void;
     onClose?: () => void;
     onPrint?: (emailId: string) => void;
 };
@@ -149,7 +149,7 @@ export function EmailContextMenu({
                                     );
                                 })}
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={run(() => onNewFolder?.(messageIds))}>
+                            <DropdownMenuItem onClick={run(() => onNewFolder(messageIds))}>
                                 <FolderPlus />
                                 New folder
                             </DropdownMenuItem>

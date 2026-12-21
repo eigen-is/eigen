@@ -66,6 +66,7 @@ function List({ cursorIndex, emails = EMAILS, hasMore, onLoadMore, error }: List
         setCursorIndex: () => {},
         onRowClick: () => {},
         onReply: () => {},
+        onNewFolder: () => {},
         hasMore,
         onLoadMore,
         error,

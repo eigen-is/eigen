@@ -88,7 +88,7 @@ type EmailListProps = {
     onNotSpam?: (emailIds: string[]) => void;
     onDelete?: (emailIds: string[]) => void;
     onMoveToFolder?: (emailIds: string[], folderId: string) => void;
-    onNewFolder?: (emailIds: string[]) => void;
+    onNewFolder: (emailIds: string[]) => void;
     mailboxes?: MaildirMailbox[];
     // A line above the rows about the open mailbox, such as Spam's expiry or the away reply.
     notice?: ReactNode;
