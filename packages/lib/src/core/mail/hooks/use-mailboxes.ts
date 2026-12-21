@@ -1,16 +1,25 @@
-// The mailbox list beside the mail app's message list: the standard six and any folder a mail client made, each with
-// its counts, and what the account switcher shows of other accounts' inboxes. Every mail change refetches a list
-// through the same debounce as the message lists.
+// The mailbox list beside the mail app's message list: the standard six and any folder a person or a mail client made,
+// each with its counts, and what the account switcher shows of other accounts' inboxes. Every mail change refetches a
+// list through the same debounce as the message lists. Also making, renaming and deleting a folder, each of which
+// settles once the refetched list holds the change.
 
-import { queryOptions, useQueries, useQuery } from '@tanstack/react-query';
+import type { MutationState } from '@tanstack/react-query';
+import {
+    queryOptions,
+    useMutation,
+    useMutationState,
+    useQueries,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
 import { mailApi } from '@workspace/lib/api';
 import { isStandardMailbox, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
-import { AppError } from '../../api-error';
+import { AppError, onMutationError } from '../../api-error';
 import type { MailAccount } from '../mail-account';
 import { useMailAccount } from '../mail-account';
-import { mailboxKeys } from './keys';
+import { invalidateMailboxesChanged, mailboxKeys } from './keys';
 
 export function useMailboxes() {
     const { ownerId } = useMailAccount();
@@ -40,6 +49,69 @@ export function useUnreadElsewhere(accounts: readonly MailAccount[]): boolean {
             .map((account) => mailboxesQuery(account.ownerId)),
         combine: (results) => results.some(({ data }) => data !== undefined && !!inboxUnread(data)),
     });
+}
+
+export function useCreateMailbox() {
+    const queryClient = useQueryClient();
+    const { ownerId } = useMailAccount();
+    return useMutation({
+        mutationFn: async ({ name }: { name: string }) => {
+            const response = await mailApi({ ownerId }).mailboxes.post({ name });
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
+        onSuccess: () => invalidateMailboxesChanged(queryClient, ownerId),
+        onError: onNameError,
+    });
+}
+
+// `mailbox` is the folder's dot path, which the route reads as it stands.
+export function useRenameMailbox() {
+    const queryClient = useQueryClient();
+    const { ownerId } = useMailAccount();
+    return useMutation({
+        mutationFn: async ({ mailbox, name }: { mailbox: string; name: string }) => {
+            const response = await mailApi({ ownerId }).mailbox({ mailboxPath: mailbox }).put({ name });
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
+        onSuccess: () => invalidateMailboxesChanged(queryClient, ownerId),
+        onError: onNameError,
+    });
+}
+
+// Its own key under the folder list's, never the message writes' key, which holds every list refetch until it settles.
+export function useDeleteMailbox() {
+    const queryClient = useQueryClient();
+    const { ownerId } = useMailAccount();
+    return useMutation({
+        mutationKey: deleteKey(ownerId),
+        mutationFn: async ({ mailbox }: { mailbox: string }) => {
+            const response = await mailApi({ ownerId }).mailbox({ mailboxPath: mailbox }).delete();
+            if (response.error) throw new AppError(response);
+        },
+        onSuccess: () => invalidateMailboxesChanged(queryClient, ownerId),
+        onError: onMutationError,
+    });
+}
+
+// The folders whose delete is on its way, which can take minutes for a large one: they empty before they go.
+export function useMailboxesBeingDeleted(): ReadonlySet<string> {
+    const { ownerId } = useMailAccount();
+    const deletes = useMutationState<MutationState<void, Error, { mailbox: string }>>({
+        filters: { mutationKey: deleteKey(ownerId), status: 'pending' },
+    });
+    return new Set(deletes.flatMap((state) => state.variables?.mailbox ?? []));
+}
+
+function deleteKey(ownerId: string) {
+    return [...mailboxKeys.owner(ownerId), 'delete'] as const;
+}
+
+// A taken name (409) or one the server refuses (400) is about the field, so the form shows it there instead.
+function onNameError(error: Error): void {
+    if (error instanceof AppError && (error.status === 409 || error.status === 400)) return;
+    onMutationError(error);
 }
 
 function inboxUnread(mailboxes: readonly MaildirMailbox[]): number | undefined {
