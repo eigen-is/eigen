@@ -86,12 +86,11 @@ export function useRenameMailbox() {
     });
 }
 
-// Its own key under the folder list's, never the message writes' key, which holds every list refetch until it settles.
 export function useDeleteMailbox() {
     const queryClient = useQueryClient();
     const { ownerId } = useMailAccount();
     return useMutation({
-        mutationKey: deleteKey(ownerId),
+        mutationKey: mailboxKeys.deletes(ownerId),
         mutationFn: async ({ mailbox }: { mailbox: string }) => {
             const response = await mailApi({ ownerId })
                 .mailbox({ mailboxPath: mailboxUrlSegment(mailbox) })
@@ -107,7 +106,7 @@ export function useDeleteMailbox() {
 export function useMailboxesBeingDeleted(): ReadonlySet<string> {
     const { ownerId } = useMailAccount();
     const deletes = useMutationState<MutationState<void, Error, { mailbox: string }>>({
-        filters: { mutationKey: deleteKey(ownerId), status: 'pending' },
+        filters: { mutationKey: mailboxKeys.deletes(ownerId), status: 'pending' },
     });
     return useMemo(() => new Set(deletes.flatMap((state) => state.variables?.mailbox ?? [])), [deletes]);
 }
@@ -115,10 +114,6 @@ export function useMailboxesBeingDeleted(): ReadonlySet<string> {
 // A taken name (409) or one the server refuses (400) is about the name, so the form shows it under the field.
 export function isMailboxNameRefusal(error: unknown): error is AppError {
     return error instanceof AppError && (error.status === 409 || error.status === 400);
-}
-
-function deleteKey(ownerId: string) {
-    return [...mailboxKeys.owner(ownerId), 'delete'] as const;
 }
 
 function onNameError(error: Error): void {

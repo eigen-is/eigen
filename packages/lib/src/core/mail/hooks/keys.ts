@@ -47,6 +47,8 @@ export const mailboxKeys = {
     all: ['mailboxes'] as const,
     owner: (ownerId: string) => [...mailboxKeys.all, ownerId] as const,
     lists: (ownerId: string) => [...mailboxKeys.owner(ownerId), 'list'] as const,
+    // A folder delete's mutation key, never the message writes' key, which holds every list refetch until it settles.
+    deletes: (ownerId: string) => [...mailboxKeys.owner(ownerId), 'delete'] as const,
 };
 
 // The counts and the search refetch once per burst. The patches keep the lists current, so they reconcile only when a

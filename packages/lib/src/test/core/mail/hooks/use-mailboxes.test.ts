@@ -1,7 +1,7 @@
 // Making, renaming and deleting a folder. Each write goes to its route with the folder's whole dot path, a `#` or `?`
 // in it included, settles only once the folder list on screen holds the change, and leaves a refusal about the typed
 // name to the form instead of a toast. A delete names its folder while it runs, so the sidebar can hide it.
-import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, OWNER, toasts, trackingClient } from '../../../transfer-harness';
@@ -25,7 +25,7 @@ let release: () => void;
 const sent: Sent[] = [];
 
 const harnessFetch = globalThis.fetch;
-globalThis.fetch = Object.assign(
+const server = Object.assign(
     async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = input instanceof Request ? input.url : String(input);
         const method = init?.method ?? 'GET';
@@ -44,10 +44,6 @@ globalThis.fetch = Object.assign(
     { preconnect: harnessFetch.preconnect },
 );
 
-afterAll(() => {
-    globalThis.fetch = harnessFetch;
-});
-
 const { act } = await import('react');
 const { BURST_MAX_WAIT_MS } = await import('../../../../core/debounce-per-owner');
 const { emailKeys, mailboxKeys } = await import('../../../../core/mail/hooks/keys');
@@ -56,6 +52,7 @@ const { useCreateMailbox, useDeleteMailbox, useMailboxes, useMailboxesBeingDelet
 );
 
 beforeEach(() => {
+    globalThis.fetch = server;
     jest.useFakeTimers();
     toasts.length = 0;
     sent.length = 0;
@@ -65,6 +62,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    globalThis.fetch = harnessFetch;
     jest.useRealTimers();
 });
 
