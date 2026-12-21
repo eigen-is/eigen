@@ -6,7 +6,7 @@
 import { SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
@@ -18,19 +18,16 @@ import {
     handleSizeHandleMouseDown,
     overlayRegionForCell,
     rowLocation,
-    rowLocationByIndex,
-    selectTitlesMap,
-    selectTitlesRange,
     sheetPoint,
 } from '../../state';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
+import { HeaderSelection } from './HeaderSelection';
 import { OverlayRegion } from './OverlayRegion';
 
 export const RowHeader: React.FC = () => {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
-    const selections = useWorkbook((c) => c.selections);
     const visibledatarow = useWorkbook((c) => c.visibledatarow);
     const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
     const cellmainHeight = useWorkbook((c) => c.cellmainHeight);
@@ -120,24 +117,6 @@ export const RowHeader: React.FC = () => {
         [refs.cellArea, refs.workbookContainer, setContext],
     );
 
-    const selectedLocation = useMemo(() => {
-        let rowTitleMap: Record<number, number> = {};
-        for (const selection of selections ?? []) {
-            rowTitleMap = selectTitlesMap(rowTitleMap, selection.row[0], selection.row[1]);
-        }
-        const selects: { row: number; row_pre: number; r1: number; r2: number }[] = [];
-        for (const rows of selectTitlesRange(rowTitleMap)) {
-            const r1 = rows[0];
-            const r2 = rows[rows.length - 1];
-            const row = rowLocationByIndex(r2, visibledatarow)[1];
-            const row_pre = rowLocationByIndex(r1, visibledatarow)[0];
-            if (typeof row_pre === 'number' && typeof row === 'number') {
-                selects.push({ row, row_pre, r1, r2 });
-            }
-        }
-        return selects;
-    }, [selections, visibledatarow]);
-
     // The header follows the one scroll offset on the bus by translating its content. The scroll handler calls it
     // synchronously, so the header moves in step with the canvas labels, and the first call sets the offset on mount.
     useEffect(() => {
@@ -186,18 +165,7 @@ export const RowHeader: React.FC = () => {
                         part. */}
                     {regions.map(({ pane, ...rect }) => (
                         <OverlayRegion key={pane} {...rect}>
-                            {selectedLocation.map(({ row, row_pre, r1, r2 }) => (
-                                <div
-                                    className="sheet-row-header-selected"
-                                    key={`${r1}-${r2}`}
-                                    style={{
-                                        top: row_pre,
-                                        height: row - row_pre - 1,
-                                        width: headerWidth,
-                                        display: 'block',
-                                    }}
-                                />
-                            ))}
+                            <HeaderSelection axis="row" thickness={headerWidth} />
                         </OverlayRegion>
                     ))}
                     {/* The hover highlight and the resize handle exist once, in the region that holds the hovered row.
