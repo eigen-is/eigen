@@ -44,8 +44,9 @@ const SERVICE_PROVIDER_CONFIG = {
     ],
 } as const;
 
-// The body is read as text and parsed after the key is checked, so the routes stay an empty 404 while they are off.
-// Elysia parses JSON only under application/json, and the login system sends application/scim+json.
+// Elysia reads the body as raw text before the key check, and readScimBody parses it only after, so a body that is no
+// JSON still gets the empty 404 while the routes are off. Elysia parses JSON only under application/json, and the login
+// system sends application/scim+json.
 export const scimRouter = new Elysia({ name: 'scim' })
     // Destructured, because Elysia reads which context keys a hook names, and a whole context makes it parse every body.
     .onError(({ error, code, set, request }) => {

@@ -1,7 +1,8 @@
 // What a login system such as authentik may do over SCIM: make an account for a person it lets into Eigen, and
 // deactivate one it disables or removes. It reaches only a plain member SSO takes, never the owner, an admin or a
-// guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. Every answer repeats the
-// person as the login system sent them, with Eigen's id and state, so its next full sync finds nothing to change.
+// guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. The answer to a write
+// repeats the person as the login system sent them, with Eigen's id and state, so its next full sync finds nothing to
+// change; a GET builds the person from the account.
 
 import { isRecord } from '@workspace/lib/guards';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
