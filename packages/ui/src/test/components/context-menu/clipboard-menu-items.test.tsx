@@ -32,6 +32,14 @@ test('Cut, Copy and Paste alone draw as before, one group', async () => {
     expect(document.querySelectorAll('[role="menu"] [role="separator"]').length).toBe(0);
 });
 
+test('a host that pastes values gets that row under Paste', async () => {
+    const onPasteValues = mock(noop);
+    await render({ onCopy: noop, onPaste: noop, onPasteValues, onSelectAll: noop });
+    expect(menuRows()).toEqual(['Copy', 'Paste', 'Paste values only', '—', 'Select all']);
+    await act(async () => rowNamed('Paste values only')?.click());
+    expect(onPasteValues).toHaveBeenCalledTimes(1);
+});
+
 test("docs' rows: Select all and Delete after the clipboard, Delete last and red", async () => {
     await render({ onCut: noop, onCopy: noop, onPaste: noop, onSelectAll: noop, onDelete: noop });
     expect(menuRows()).toEqual(['Cut', 'Copy', 'Paste', '—', 'Select all', 'Delete']);
