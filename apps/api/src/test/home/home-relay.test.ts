@@ -1,3 +1,7 @@
+// How one Home reaches others through the relay: a push such as a team's drive event or an access change, a question to
+// one home or many, a home that answers slowly, fails or asks again, and a shutdown that waits for the deliveries still
+// running. One team has a few more members than the relay opens at once, so a test can fill every slot.
+
 import { afterEach, beforeAll, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -775,6 +779,23 @@ describe('A question about the calendars of a home', () => {
 describe('A graceful shutdown', () => {
     afterEach(() => {
         mock.restore();
+    });
+
+    // A drain that never yields to the event loop hangs the process its delivery runs in, so it runs in a child
+    // killed at a deadline.
+    test('lets a delivery that settles on a later turn finish', () => {
+        const script = `
+            const { drainHomeDeliveries, trackDelivery } = await import(process.env.RELAY);
+            trackDelivery(new Promise((resolve) => setTimeout(resolve, 0)));
+            await drainHomeDeliveries();
+            await Bun.write(Bun.stdout, 'drained');
+        `;
+        const child = Bun.spawnSync([process.execPath, '-e', script], {
+            env: { ...process.env, RELAY: Bun.resolveSync('../../lib/home/home-relay', import.meta.dir) },
+            timeout: 10_000,
+        });
+        expect(child.exitedDueToTimeout).toBe(false);
+        expect(child.stdout.toString()).toBe('drained');
     });
 
     test('waits for a push to one home still delivering', async () => {
