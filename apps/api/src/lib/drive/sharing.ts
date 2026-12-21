@@ -66,15 +66,6 @@ export function readersFromCrumbs(owner: User, crumbs: readonly DrivePath[]): Re
         .map((acl) => acl.id);
 }
 
-// A path in the trash is its owner's alone, so the ACLs of its chain let nobody else in until the restore. Every
-// member of a team has full access to the team's drive, so the team goes in as one more entry.
-function accessFromCrumbs(owner: User, crumbs: readonly DrivePath[]): DriveACL[] {
-    const allACL = isTrashedChain(crumbs) ? [] : crumbs.flatMap((crumb) => crumb.acl ?? []);
-    const ownerRef = parseReference(owner.id);
-    if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
-    return allACL;
-}
-
 // For the dialog that mails a link: who each address names, whether they can read the path already, and whether an
 // admin must let them in as a guest first. The owner may share anything but a trashed path or a part of a document.
 export async function checkAccessForEmails(
@@ -178,6 +169,15 @@ export async function inviteToChat(
 
     await drive.updateACLDelta(mountId, targetPath.id, { add: [{ id, read: true, write: true }] }, actor);
     return { alreadyHasAccess: false, targetPathId: targetPath.id };
+}
+
+// A path in the trash is its owner's alone, so the ACLs of its chain let nobody else in until the restore. Every
+// member of a team has full access to the team's drive, so the team goes in as one more entry.
+function accessFromCrumbs(owner: User, crumbs: readonly DrivePath[]): DriveACL[] {
+    const allACL = isTrashedChain(crumbs) ? [] : crumbs.flatMap((crumb) => crumb.acl ?? []);
+    const ownerRef = parseReference(owner.id);
+    if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
+    return allACL;
 }
 
 // The most permissive entry wins.
