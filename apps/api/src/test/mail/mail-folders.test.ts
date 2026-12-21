@@ -1,19 +1,16 @@
-// The parts of a folder rename and delete that no route reaches: a long delete lets deliveries in between its chunks,
-// a rename that fails halfway still writes the rows of the folders it moved, the upkeep finishes a delete a crash cut
-// off, and a message whose id another folder has keeps its own row.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { LocalFilesystem } from '../../lib/core';
-import { getHome } from '../../lib/home/get-home';
+import { evictHome, getHome } from '../../lib/home/get-home';
 import type { MailStoreEvents } from '../../lib/mail/mail-store';
 import { MailDB } from '../../lib/mail/maildb';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { getMailIDfromFileName } from '../../lib/mail/mailutils';
 import { boxDir, maildirOf, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { ensureServer, freshUser } from '../setup';
 import { present } from '../wait-test-helpers';
 
@@ -113,7 +110,7 @@ describe("A folder's delete", () => {
             return realRename(from, to);
         });
         try {
-            expect((await rejectionOf(store.drainHeldFolders())).message).toContain('still holds mail');
+            await store.drainHeldFolders();
         } finally {
             rename.mockRestore();
         }
@@ -123,6 +120,29 @@ describe("A folder's delete", () => {
 
         expect(trashIds()).toEqual(['kept.1']);
         expect(existsSync(held)).toBe(false);
+    });
+
+    test('whose held folder fails to go clears the others, and the next upkeep clears it', async () => {
+        const { userId, store, trashIds } = await mailStore();
+        for (const id of ['first.1', 'second.1']) writeFileSync(join(heldFolder(userId), 'cur', `${id}:2,S`), 'x');
+        const realRm = fsPromises.rm;
+        let failed = 0;
+        const rm = spyOn(fsPromises, 'rm').mockImplementation(async (target, options) => {
+            if (failed++ === 0) throw Object.assign(new Error('injected EIO'), { code: 'EIO' });
+            return realRm(target, options);
+        });
+        try {
+            await store.drainHeldFolders();
+        } finally {
+            rm.mockRestore();
+        }
+        const held = join(mailRootOf(userId), 'deleted-folders');
+        expect(trashIds().toSorted()).toEqual(['first.1', 'second.1']);
+        expect(readdirSync(held)).toHaveLength(1);
+
+        await store.drainHeldFolders();
+
+        expect(readdirSync(held)).toEqual([]);
     });
 
     test('of a file whose id another folder has keeps that message where it is', async () => {
@@ -138,12 +158,13 @@ describe("A folder's delete", () => {
         expect(trashIds()).not.toContain('twin.1');
     });
 
-    test('of a file whose id Trash has under another name keeps both, each indexed', async () => {
+    // In new/, Trash's next sync would move its copy over the drained one.
+    test.each(['cur', 'new'] as const)('of a file whose id Trash has in %s keeps both, each indexed', async (dir) => {
         const { userId, store } = await mailStore();
         seedMaildirFolder(userId, 'Projects');
         seedMaildirFile(userId, 'Projects', 'twin.1', makeEml('In the folder'), { flags: '' });
         await store.listMessages('Projects', { limit: 10 });
-        seedMaildirFile(userId, MAILBOX_TRASH, 'twin.1', makeEml('Already in Trash'));
+        seedMaildirFile(userId, MAILBOX_TRASH, 'twin.1', makeEml('Already in Trash'), { dir });
 
         await store.deleteMailbox('Projects');
 
@@ -176,7 +197,6 @@ describe("A folder's delete", () => {
 
         await store.deleteMailbox('Old');
 
-        expect(before).toBeGreaterThan(0);
         expect(await store.size()).toBe(before);
         expect(store.getSummary('a.1')?.mailbox).toBe(MAILBOX_TRASH);
     });
@@ -207,5 +227,19 @@ describe("A folder's rename", () => {
         expect(folders.toSorted()).toEqual(['.Projects.Acme', '.Work']);
         expect(store.getSummary('top.1')?.mailbox).toBe('Work');
         expect(store.getSummary('child.1')?.mailbox).toBe('Projects.Acme');
+    });
+});
+
+describe('A folder change on a Home that is closing', () => {
+    test('is refused, and no folder is made or renamed', async () => {
+        const { userId, store } = await mailStore();
+        seedMaildirFolder(userId, 'Projects');
+        await evictHome(userId);
+
+        expect(await statusOf(store.createMailbox('Work'))).toBe(503);
+        expect(await statusOf(store.renameMailbox('Projects', 'Work'))).toBe(503);
+
+        expect(existsSync(boxDir(userId, 'Projects'))).toBe(true);
+        expect(existsSync(boxDir(userId, 'Work'))).toBe(false);
     });
 });

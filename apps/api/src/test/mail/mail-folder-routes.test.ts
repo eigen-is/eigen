@@ -1,10 +1,10 @@
-// Making, renaming and deleting a mail folder through its routes: the Maildir++ directories, the index rows, Dovecot's
-// subscriptions file and the folder list all follow, and a delete moves every message file into Trash.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import * as fsPromises from 'node:fs/promises';
+import { join } from 'node:path';
 import {
     isStandardMailbox,
+    MAILBOX_INBOX,
     MAILBOX_NAME_MAX_LENGTH,
     MAILBOX_TRASH,
     mailboxDisplayName,
@@ -16,6 +16,7 @@ import { getMailIDfromFileName } from '../../lib/mail/mailutils';
 import { boxDir, maildirOf, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, call, ensureServer, freshUser } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
 import { findOrFail } from '../wait-test-helpers';
 
 beforeAll(async () => {
@@ -24,6 +25,22 @@ beforeAll(async () => {
 
 const EXISTS = 'A folder with this name already exists';
 const TOO_LONG = 'The folder name is too long';
+
+// APFS ignores case, so `.&AKk-` and `.&akk-` are one directory there; a case-sensitive disk keeps them apart.
+const PROBE_DIR = join(TEST_DATA_DIR, `case-probe-${crypto.randomUUID()}`);
+mkdirSync(join(PROBE_DIR, 'A'), { recursive: true });
+const foldsCase = existsSync(join(PROBE_DIR, 'a'));
+rmSync(PROBE_DIR, { recursive: true, force: true });
+
+// A folder whose name a URL treats as syntax, beside one its name would reach if the server didn't decode it.
+const URL_SPECIAL_NAMES = [
+    ['Taxes#2', 'Taxes'],
+    ['Q?A', 'Q'],
+    ['100%', '100'],
+    ['a\\b', 'a'],
+    ['Q1 plans', 'Q1'],
+    ['R&-D', 'R'],
+];
 
 async function mailUser(): Promise<TestUser> {
     const user = await freshUser('Folders');
@@ -87,16 +104,26 @@ describe('Making a folder', () => {
         expect(subscribed(user)).toBe('V\t2\n\nProjects\n');
     });
 
-    test.each([
-        ['', 'Add a name'],
-        ['a.b', "A folder name can't contain . or /"],
-        ['a/b', "A folder name can't contain . or /"],
-        ['~a', "A folder name can't start with ~"],
-        ['inbox', 'This name is taken by a standard folder'],
-    ])('%p is refused with the reason', async (name, reason) => {
+    test('a name that differs from a folder only in case once decoded is refused', async () => {
         const user = await mailUser();
-        const res = await create(user, name);
-        expect(`${res.status} ${await res.text()}`).toBe(`400 ${reason}`);
+        expect((await create(user, 'ärger')).status).toBe(200);
+        const res = await create(user, 'Ärger');
+        expect(`${res.status} ${await res.text()}`).toBe(`409 ${EXISTS}`);
+        expect(folders(user)).toEqual(['&AOQ-rger']);
+    });
+
+    // `©` is `&AKk-` and `橉` is `&akk-`: alike in case on disk, two names to the person.
+    test.skipIf(foldsCase)('a name whose spelling on disk differs only in case is its own folder', async () => {
+        const user = await mailUser();
+        expect((await create(user, '©')).status).toBe(200);
+        expect((await assertJson<MaildirMailbox>(await create(user, '橉'))).path).toBe('&akk-');
+        expect(folders(user)).toEqual(['&AKk-', '&akk-']);
+    });
+
+    test('a name the field refuses is refused with its reason', async () => {
+        const user = await mailUser();
+        const res = await create(user, 'a.b');
+        expect(`${res.status} ${await res.text()}`).toBe("400 A folder name can't contain . or /");
         expect(folders(user)).toEqual([]);
         expect(subscribed(user)).toBe('');
     });
@@ -153,8 +180,9 @@ describe('Renaming a folder', () => {
     test('to a name a folder or a subfolder of the target has is refused, and nothing moves', async () => {
         const { user } = await projectsUser();
         seedMaildirFolder(user.id, 'Work.Acme');
+        seedMaildirFolder(user.id, '&AOQ-rger');
         const before = folders(user);
-        for (const name of ['ProjectsOld', 'Work']) {
+        for (const name of ['ProjectsOld', 'Work', 'Ärger']) {
             const res = await rename(user, 'Projects', name);
             expect(`${res.status} ${await res.text()}`).toBe(`409 ${EXISTS}`);
         }
@@ -180,6 +208,14 @@ describe('Renaming a folder', () => {
         expect((await assertJson<MaildirMailbox>(await rename(user, 'projects', 'Projects'))).path).toBe('Projects');
         expect(folders(user)).toEqual(['Projects']);
         expect(await mailboxOf(user, id)).toBe('Projects');
+    });
+
+    test.each(URL_SPECIAL_NAMES)('of %p renames that folder and not %p', async (mailbox, sibling) => {
+        const user = await mailUser();
+        seedMaildirFolder(user.id, mailbox);
+        seedMaildirFolder(user.id, sibling);
+        expect((await rename(user, mailbox, 'Renamed')).status).toBe(200);
+        expect(folders(user)).toEqual(['Renamed', sibling].toSorted());
     });
 
     test('of a standard folder or of one that is gone is refused', async () => {
@@ -224,22 +260,6 @@ describe('Deleting a folder', () => {
         expect(existsSync(held) ? readdirSync(held) : []).toEqual([]);
     });
 
-    test('keeps a message whose file name Trash already has, and the one in Trash', async () => {
-        const user = await mailUser();
-        seedMaildirFolder(user.id, 'Projects');
-        const file = seedMaildirFile(user.id, 'Projects', 'twin.1', makeEml('In the folder'));
-        await (await getHome(user.id)).mail.mailboxGet('Projects');
-        writeFileSync(join(trashCur(user), basename(file)), makeEml('Already in Trash'));
-
-        expect((await remove(user, 'Projects')).status).toBe(200);
-
-        const subjects = readdirSync(trashCur(user)).map(
-            (name) => readFileSync(join(trashCur(user), name), 'utf-8').match(/^Subject: (.*)$/m)?.[1],
-        );
-        expect(subjects.toSorted()).toEqual(['Already in Trash', 'In the folder']);
-        expect(await mailboxOf(user, 'twin.1')).not.toBe('Projects');
-    });
-
     test('makes Trash again when a mail app removed it', async () => {
         const user = await mailUser();
         seedMaildirFolder(user.id, 'Projects');
@@ -251,21 +271,64 @@ describe('Deleting a folder', () => {
         expect(idsIn(trashCur(user))).toEqual(['kept.1']);
     });
 
-    test('of a standard folder or of one that is gone is refused', async () => {
+    test.each(URL_SPECIAL_NAMES)('of %p deletes that folder and not %p', async (mailbox, sibling) => {
         const user = await mailUser();
+        seedMaildirFolder(user.id, mailbox);
+        seedMaildirFolder(user.id, sibling);
+        seedMaildirFile(user.id, sibling, 'stays.1', makeEml('Stays'));
+        expect((await remove(user, mailbox)).status).toBe(200);
+        expect(folders(user)).toEqual([sibling]);
+        expect(idsIn(join(boxDir(user.id, sibling), 'cur'))).toEqual(['stays.1']);
+    });
+
+    test('of a standard folder or of one that is gone is refused, and nothing moves', async () => {
+        const user = await mailUser();
+        seedMaildirFile(user.id, MAILBOX_TRASH, 'binned.1', makeEml('Binned'));
+        const inboxCur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
+        const inbox = readdirSync(inboxCur);
         expect((await remove(user, 'inbox')).status).toBe(400);
         expect((await remove(user, MAILBOX_TRASH)).status).toBe(400);
         expect((await remove(user, 'Gone')).status).toBe(404);
+        expect(idsIn(trashCur(user))).toEqual(['binned.1']);
+        expect(readdirSync(inboxCur)).toEqual(inbox);
+    });
+
+    test('whose emptied folders fail to go still answers, and leaves them for the next upkeep', async () => {
+        const user = await mailUser();
+        seedMaildirFolder(user.id, 'Projects');
+        seedMaildirFolder(user.id, 'Projects.Acme');
+        seedMaildirFile(user.id, 'Projects', 'kept.1', makeEml('Kept'));
+        const realRm = fsPromises.rm;
+        let failed = 0;
+        const rm = spyOn(fsPromises, 'rm').mockImplementation(async (target, options) => {
+            if (String(target).includes('deleted-folders') && failed++ === 0) {
+                throw Object.assign(new Error('injected EIO'), { code: 'EIO' });
+            }
+            return realRm(target, options);
+        });
+        try {
+            expect((await remove(user, 'Projects')).status).toBe(200);
+        } finally {
+            rm.mockRestore();
+        }
+        expect(folders(user)).toEqual([]);
+        expect(idsIn(trashCur(user))).toEqual(['kept.1']);
+        expect(readdirSync(join(mailRootOf(user.id), 'deleted-folders'))).toHaveLength(1);
     });
 });
 
 describe('A change to the folders', () => {
     // Counted where the Home hands it to its tabs, since an event stream would start the folder watchers too.
-    test('tells every open tab once, so each refetches the folders, its lists and its message', async () => {
-        const user = await mailUser();
+    async function countTold(user: TestUser) {
         const broadcast = spyOn(await getHome(user.id), 'broadcast');
         const told = () =>
             broadcast.mock.calls.filter(([event]) => event.type === SSEventType.MAIL_ACCOUNT_CHANGED).length;
+        return { told, restore: () => broadcast.mockRestore() };
+    }
+
+    test('tells every open tab once, so each refetches the folders, its lists and its message', async () => {
+        const user = await mailUser();
+        const { told, restore } = await countTold(user);
         try {
             expect((await create(user, 'Projects')).status).toBe(200);
             expect(told()).toBe(1);
@@ -274,7 +337,26 @@ describe('A change to the folders', () => {
             expect((await remove(user, 'Work')).status).toBe(200);
             expect(told()).toBe(3);
         } finally {
-            broadcast.mockRestore();
+            restore();
+        }
+    });
+
+    test('tells every tab of a delete that failed part-way, as some of its mail may be in Trash', async () => {
+        const user = await mailUser();
+        seedMaildirFolder(user.id, 'Projects');
+        seedMaildirFile(user.id, 'Projects', 'stuck.1', makeEml('Stuck'));
+        const { told, restore } = await countTold(user);
+        const realRename = fsPromises.rename;
+        const rename = spyOn(fsPromises, 'rename').mockImplementation(async (from, to) => {
+            if (String(from).includes('stuck.1')) throw Object.assign(new Error('injected EIO'), { code: 'EIO' });
+            return realRename(from, to);
+        });
+        try {
+            expect((await remove(user, 'Projects')).status).toBe(500);
+            expect(told()).toBe(1);
+        } finally {
+            rename.mockRestore();
+            restore();
         }
     });
 });

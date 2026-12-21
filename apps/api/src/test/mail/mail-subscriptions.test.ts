@@ -1,5 +1,3 @@
-// Dovecot's subscriptions file as Eigen edits it: the format and the dotlock read from Dovecot 2.3.19 in our image,
-// so a mail app's subscribed-only view shows the folders Eigen makes, renames and deletes.
 import { describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

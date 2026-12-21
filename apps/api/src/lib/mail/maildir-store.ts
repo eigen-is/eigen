@@ -10,12 +10,14 @@ import * as path from 'node:path';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import {
     encodeModifiedUtf7,
+    isInFolder,
     isStandardMailbox,
     MAILBOX_DRAFTS,
     MAILBOX_INBOX,
     MAILBOX_JUNK,
     MAILBOX_SENT,
     MAILBOX_TRASH,
+    mailboxDisplayName,
     mailboxListFlags,
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
@@ -102,15 +104,12 @@ function folderName(typed: string): string {
     const name = typed.trim().normalize('NFC');
     const problem = mailboxNameProblem(name);
     if (problem) throw new ApiError(400, problem);
-    const encoded = encodeModifiedUtf7(name);
-    if (encoded.length > MAILBOX_SEGMENT_MAX_LENGTH) throw new ApiError(400, MAILBOX_NAME_TOO_LONG);
-    if (!isValidMailboxPath(encoded)) throw new ApiError(400, `Invalid mailbox name: ${name}`);
-    return encoded;
+    return encodeModifiedUtf7(name);
 }
 
-// The folder itself or one nested under it, by its exact name.
-function isInFolder(mailbox: string, folder: string): boolean {
-    return mailbox === folder || mailbox.startsWith(`${folder}.`);
+// Compared decoded, since the base64 of modified UTF-7 is case-sensitive: `&AKk-` is `©` and `&akk-` is `橉`.
+function foldedName(mailbox: string): string {
+    return mailboxDisplayName(mailbox).toLowerCase();
 }
 
 // Folded to NFC, the rule `isSafePathSegment` assumes, so an accented id names one file and not two. Refused, never
@@ -314,32 +313,31 @@ export class MaildirStore {
     public async createMailbox(name: string): Promise<MaildirMailbox> {
         const mailbox = folderName(name);
         await this.storeLock.run(async () => {
-            const taken = (await this.folderPaths()).map((folder) => folder.toLowerCase());
-            if (taken.includes(mailbox.toLowerCase())) throw new ApiError(409, MAILBOX_EXISTS);
+            this.home.refuseIfClosing();
+            const taken = (await this.folderPaths()).map(foldedName);
+            if (taken.includes(foldedName(mailbox))) throw new ApiError(409, MAILBOX_EXISTS);
             await this.createMailboxDir(mailbox);
         });
         await this.keepSubscribed(subscribeMailbox(this.storage, this.basePath, mailbox));
         return this.getMailboxInfo(mailbox, await this.listMailboxPaths());
     }
 
-    // Renames the folder's own last segment, so it keeps its parent, and takes its subfolders along. Every target is
-    // checked before the first rename, since Maildir++ allows a subfolder without its parent and a rename would silently
-    // replace an empty directory. One rename per directory, so the rows of those already moved are written however
-    // far it gets.
+    // Keeps the parent and takes the subfolders along. Every target is checked before the first rename, since one would
+    // silently replace an empty directory, and the rows follow every directory that moved, however far it got.
     public async renameMailbox(mailbox: string, name: string): Promise<MaildirMailbox> {
         if (isStandardMailbox(mailbox)) throw new ApiError(400, "A standard folder can't be renamed");
         const target = `${mailbox.slice(0, mailbox.lastIndexOf('.') + 1)}${folderName(name)}`;
-        const renamed = await this.storeLock.run(async () => {
+        await this.storeLock.run(async () => {
+            this.home.refuseIfClosing();
             const folders = await this.folderPaths();
             if (!folders.includes(mailbox)) throw new ApiError(404, `Mailbox '${mailbox}' not found`);
-            if (target === mailbox) return false;
             // Sorted, so the folder goes before its subfolders.
             const moves = folders
                 .filter((folder) => isInFolder(folder, mailbox))
                 .sort()
                 .map((from) => ({ from, to: target + from.slice(mailbox.length) }));
-            const others = folders.filter((folder) => !isInFolder(folder, mailbox)).map((f) => f.toLowerCase());
-            if (moves.some(({ to }) => others.includes(to.toLowerCase()))) throw new ApiError(409, MAILBOX_EXISTS);
+            const others = folders.filter((folder) => !isInFolder(folder, mailbox)).map(foldedName);
+            if (moves.some(({ to }) => others.includes(foldedName(to)))) throw new ApiError(409, MAILBOX_EXISTS);
             if (moves.some(({ to }) => Buffer.byteLength(`.${to}`) > DIR_NAME_MAX_BYTES)) {
                 throw new ApiError(400, MAILBOX_NAME_TOO_LONG);
             }
@@ -353,15 +351,13 @@ export class MaildirStore {
                 await this.storage.syncDir(this.basePath);
                 this.db.renameMailboxRows(moved);
             }
-            return true;
         });
-        if (renamed) await this.keepSubscribed(renameSubscriptions(this.storage, this.basePath, mailbox, target));
+        await this.keepSubscribed(renameSubscriptions(this.storage, this.basePath, mailbox, target));
         return this.getMailboxInfo(target, await this.listMailboxPaths());
     }
 
-    // Its mail and that of its subfolders moves to Trash. Drained in place first, so rows and files agree at every yield
-    // and a crash leaves a smaller folder. Then the folders go beside the Maildir in one lock hold, gone for every mail
-    // app at once, and what arrived meanwhile is drained from there.
+    // Its mail and that of its subfolders moves to Trash: drained in place, then held beside the Maildir in one lock
+    // hold, gone for every mail app at once. From there it is done, whatever the drain of what is held does.
     public async deleteMailbox(mailbox: string): Promise<void> {
         if (isStandardMailbox(mailbox)) throw new ApiError(400, "A standard folder can't be deleted");
         const folders = await this.folderPaths();
@@ -373,8 +369,7 @@ export class MaildirStore {
             this.home.refuseIfClosing();
             // Read again, as a mail app may have added a subfolder, or another delete taken one.
             const gone = (await this.folderPaths()).filter((folder) => isInFolder(folder, mailbox));
-            // Before the folders move, so no row names a held file: a row whose file the drain never found, or of one
-            // that arrived since, which Trash's sync indexes again.
+            // No row may name a held file, so Trash's sync indexes whatever is left once it moves.
             for (const folder of gone) this.dropRows(this.db.listReconcileRows(folder));
             await this.storage.mkdir(DELETED_FOLDERS_DIR);
             const dirs: string[] = [];
@@ -397,27 +392,35 @@ export class MaildirStore {
         }
     }
 
-    // Its `tmp/` and Dovecot's own files go with it, but only once no message is left, such as one whose move found
-    // Trash gone: the next upkeep drains it again.
+    // Removed whole only once no message is left. A failure leaves the directory to the next upkeep, since the folder
+    // is already gone for every mail app.
     private async removeHeld(dir: string): Promise<void> {
-        await this.drain(dir);
-        if ((await this.messageFiles(dir)).length > 0)
-            throw new Error(`maildir: ${dir} still holds mail after its drain`);
-        await fsp.rm(this.storage.absolutePath(dir), { recursive: true, force: true });
+        try {
+            await this.drain(dir);
+            if ((await this.messageFiles(dir)).length > 0) throw new Error('it still holds mail after its drain');
+            await fsp.rm(this.storage.absolutePath(dir), { recursive: true, force: true });
+        } catch (err: unknown) {
+            console.error(`maildir: ${dir} waits for the next upkeep`, err);
+        }
     }
 
-    // Moves a folder's message files into Trash's cur/, a chunk per lock hold so deliveries go in between, and re-homes
-    // the rows of `source`, the folder being drained, none for a held directory. By file, since a message that doesn't
-    // parse has no row. A file whose id Trash or another folder has gets a fresh one, its file indexed by Trash's next
-    // sync, so it never replaces a file in Trash nor takes another message's row.
+    // Moves a directory's message files into Trash's cur/, a chunk per lock hold so deliveries go in between, and
+    // re-homes the rows of `source`, none for a held directory. A file whose id is taken gets a fresh one.
     private async drain(dir: string, source?: string): Promise<void> {
         const trash = this.curOf(MAILBOX_TRASH);
+        const inTrash = await this.storeLock.run(async () => {
+            // A mail app may have deleted Trash.
+            if (!(await this.storage.dirExists(trash))) await this.createMailboxDir(MAILBOX_TRASH);
+            // new/ too, as its next move to cur/ would replace a drained file of the same id.
+            const names = [
+                ...(await this.namesIn(MAILBOX_TRASH, PATHS.MAIL.NEW)),
+                ...(await this.namesIn(MAILBOX_TRASH)),
+            ];
+            return new Set(names.map(getMailIDfromFileName));
+        });
         for await (const chunk of inChunks(await this.messageFiles(dir), INDEX_CHUNK)) {
             await this.storeLock.run(async () => {
                 this.home.refuseIfClosing();
-                // A mail app may have deleted Trash.
-                if (!(await this.storage.dirExists(trash))) await this.createMailboxDir(MAILBOX_TRASH);
-                const inTrash = new Set((await this.namesById(MAILBOX_TRASH)).keys());
                 const rows = new Map(
                     this.db
                         .getFileRows(chunk.map((file) => getMailIDfromFileName(path.basename(file))))

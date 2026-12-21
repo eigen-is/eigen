@@ -234,9 +234,13 @@ export class Mail {
         return renamed;
     }
 
+    // Also when it fails part-way, since some of the mail may be in Trash already.
     public async mailboxDelete(mailbox: string): Promise<void> {
-        await this.store.deleteMailbox(canonicalMailbox(mailbox));
-        this.broadcast([buildMailAccountChangedEvent(this.home.user.id)]);
+        try {
+            await this.store.deleteMailbox(canonicalMailbox(mailbox));
+        } finally {
+            this.broadcast([buildMailAccountChangedEvent(this.home.user.id)]);
+        }
     }
 
     // Without a mailbox here the address is unknown to delivery, and a 404 makes Postfix bounce rather than retry. One

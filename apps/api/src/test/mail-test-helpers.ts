@@ -69,7 +69,7 @@ export async function mailboxRows(res: Response): Promise<EmailSummary[]> {
 }
 
 // Fabricates a Maildir++ folder the way Dovecot does: a dot-prefixed directory with cur/new/tmp and
-// the `maildirfolder` marker. Eigen itself makes no folder but the standard six.
+// the `maildirfolder` marker, as a mail app makes one.
 export function seedMaildirFolder(userId: string, mailbox: string): void {
     const folder = boxDir(userId, mailbox);
     for (const sub of ['cur', 'new', 'tmp']) mkdirSync(join(folder, sub), { recursive: true });
