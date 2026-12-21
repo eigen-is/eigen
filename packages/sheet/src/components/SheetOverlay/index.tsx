@@ -353,15 +353,7 @@ export const SheetOverlay: React.FC = () => {
                         </FocusRegion>
                         <LinkCardRegion regions={regions} freeze={freeze} />
                         {/* Pane-spanning drag lines stay unclipped on the main transform. */}
-                        <OverlayRegion
-                            left={0}
-                            top={0}
-                            width={0}
-                            height={0}
-                            clip={false}
-                            fixedLeft={null}
-                            fixedTop={null}
-                        >
+                        <OverlayRegion fixedLeft={null} fixedTop={null}>
                             <DragLines />
                         </OverlayRegion>
                     </div>
