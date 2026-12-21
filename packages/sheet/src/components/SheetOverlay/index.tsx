@@ -321,6 +321,8 @@ export const SheetOverlay: React.FC = () => {
             <div className="sheet-row-body">
                 <RowHeader />
                 <CellArea
+                    width={cellmainWidth}
+                    height={cellmainHeight}
                     onMouseDown={cellAreaMouseDown}
                     onDoubleClick={cellAreaDoubleClick}
                     onContextMenu={cellAreaContextMenu}
@@ -374,22 +376,6 @@ export const SheetOverlay: React.FC = () => {
                 </CellArea>
             </div>
             <SelectionAnnouncer />
-            <ScrollToRequest follow={onCellAreaScroll} />
         </main>
     );
 };
-
-// Keyed on scrollRequest, not on the scrollLeft and scrollTop mirror: the Session copies that into every step and
-// version, which would rewind a scroll in progress. Its tick runs at once, as the next version lays out on it.
-function ScrollToRequest({ follow }: { follow: () => void }) {
-    const { cellArea: cellAreaRef } = useContext(WorkbookContext).refs;
-    const scrollRequest = useWorkbook((c) => c.scrollRequest);
-    useEffect(() => {
-        const area = cellAreaRef.current;
-        if (!scrollRequest || !area) return;
-        if (scrollRequest.left != null) area.scrollLeft = scrollRequest.left;
-        if (scrollRequest.top != null) area.scrollTop = scrollRequest.top;
-        follow();
-    }, [scrollRequest, cellAreaRef, follow]);
-    return null;
-}
