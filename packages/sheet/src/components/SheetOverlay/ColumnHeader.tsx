@@ -8,7 +8,7 @@ import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { useWorkbook, WorkbookContext } from '../../context';
+import { useGrid, useWorkbook, WorkbookContext } from '../../context';
 import type { Freeze } from '../../state';
 import {
     colLocation,
@@ -28,10 +28,7 @@ import { OverlayRegion } from './OverlayRegion';
 
 export const ColumnHeader: React.FC = () => {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
-    const book = useWorkbook((c) => c.book);
-    const currentSheetId = useWorkbook((c) => c.currentSheetId);
-    const visibledatarow = useWorkbook((c) => c.visibledatarow);
-    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
+    const grid = useGrid();
     const cellmainWidth = useWorkbook((c) => c.cellmainWidth);
     const scrollLeft = useWorkbook((c) => c.scrollLeft);
     const colsResizing = useWorkbook((c) => c.colsResizing);
@@ -47,7 +44,7 @@ export const ColumnHeader: React.FC = () => {
         col_pre: -1,
         col_index: -1,
     });
-    const freezeHandleLeft = getFrozenHandleLeft({ book, currentSheetId, visibledatacolumn, scrollLeft });
+    const freezeHandleLeft = getFrozenHandleLeft({ ...grid, scrollLeft });
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const ctx = getContext();
@@ -143,7 +140,7 @@ export const ColumnHeader: React.FC = () => {
     // The header splits into the body's panes on its own axis: a frozen band that stays put and a main band that
     // scrolls. Each band's clip cuts the highlights at the freeze boundary.
     const headerHeight = SHEET_COLUMN_HEADER_HEIGHT - 1.5;
-    const freeze = freezeOf({ book, currentSheetId, visibledatarow, visibledatacolumn });
+    const freeze = freezeOf(grid);
     const colFreeze: Freeze | undefined = freeze?.columns ? { columns: freeze.columns } : undefined;
     const regions = computeColumnHeaderRegions(colFreeze, cellmainWidth, headerHeight);
     const hoverRegion = overlayRegionForCell(regions, colFreeze, 0, hoverLocation.col_index);

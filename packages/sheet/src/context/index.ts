@@ -4,7 +4,7 @@
 // `getContext()`, which holds every write so far, never a value an earlier render read.
 
 import React, { useContext, useSyncExternalStore } from 'react';
-import type { Context, GlobalCache, RefValues } from '../state';
+import type { Context, GlobalCache, GridView, RefValues } from '../state';
 import { defaultContext } from '../state';
 import type { Recipe } from '../state/session';
 
@@ -53,4 +53,14 @@ function useWorkbook<T>(select: (context: Context) => T): T {
     return useSyncExternalStore(subscribe, () => select(getContext()));
 }
 
-export { useWorkbook, WorkbookContext };
+// The open sheet's cells and their pixel edges, which most parts of the grid lay out from.
+function useGrid(): GridView {
+    return {
+        book: useWorkbook((c) => c.book),
+        currentSheetId: useWorkbook((c) => c.currentSheetId),
+        visibledatarow: useWorkbook((c) => c.visibledatarow),
+        visibledatacolumn: useWorkbook((c) => c.visibledatacolumn),
+    };
+}
+
+export { useGrid, useWorkbook, WorkbookContext };

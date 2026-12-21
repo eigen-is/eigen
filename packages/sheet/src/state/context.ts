@@ -172,6 +172,12 @@ export type Context = {
     getRefs: () => RefValues;
 };
 
+// The open sheet's cells and their pixel edges, which a part laid out on the grid reads.
+export type GridView = Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>;
+
+// The open sheet's cells and the answers its rules have had, which a rule's colors read.
+export type RuleView = Pick<Context, 'book' | 'currentSheetId' | 'rules'>;
+
 export function defaultContext(refs: RefValues): Context {
     return {
         book: { sheets: () => [], sheet: () => undefined },

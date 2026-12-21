@@ -5,8 +5,8 @@
 
 import { Popover, PopoverContent } from '@workspace/ui/components/popover';
 import { cn } from '@workspace/ui/lib/utils';
-import { useContext, useMemo } from 'react';
-import { useWorkbook, WorkbookContext } from '../../context';
+import { useContext } from 'react';
+import { useGrid, useWorkbook, WorkbookContext } from '../../context';
 import { getValidationHint } from '../../state';
 import { CellAnchor } from '../SheetOverlay/cell-anchor';
 
@@ -14,21 +14,13 @@ export function ValidationHintCard() {
     const { refs } = useContext(WorkbookContext);
     const listOpen = useWorkbook((c) => c.validationListOpen);
     const selections = useWorkbook((c) => c.selections);
-    const book = useWorkbook((c) => c.book);
-    const currentSheetId = useWorkbook((c) => c.currentSheetId);
-    const visibledatarow = useWorkbook((c) => c.visibledatarow);
-    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
+    const grid = useGrid();
 
-    const hint = useMemo(() => {
-        // The open list hangs over the same corner the card does.
-        if (listOpen) return undefined;
-        const last = selections?.at(-1);
-        const row = last?.row_focus;
-        const column = last?.column_focus;
-        if (row == null || column == null) return undefined;
-        return getValidationHint({ book, currentSheetId, visibledatarow, visibledatacolumn }, row, column);
-    }, [listOpen, selections, book, currentSheetId, visibledatarow, visibledatacolumn]);
-
+    const focus = selections?.at(-1);
+    const row = focus?.row_focus;
+    const column = focus?.column_focus;
+    // The open list hangs over the same corner the card does.
+    const hint = listOpen || row == null || column == null ? undefined : getValidationHint(grid, row, column);
     if (!hint) return null;
 
     return (

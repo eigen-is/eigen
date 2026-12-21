@@ -9,7 +9,7 @@ import type { ListOption, ValueCondition } from '@workspace/lib/sheets';
 import type { Book } from '../../engine/book/handle';
 import { booleanDisplay } from '../../engine/format';
 import { isRealNull, isRealNum } from '../../engine/validation';
-import type { Context } from '../context';
+import type { Context, GridView } from '../context';
 import type { CellRect, DataValidationRule } from '../types';
 import { byRow, replaceHtml } from '../utils';
 import { scalarText, shownRange } from './cell';
@@ -231,11 +231,7 @@ export function describeValidationRule(rule: DataValidationRule, kind: HintKind)
 }
 
 // What the card says and where, worked out from the focus cell on every render.
-export function getValidationHint(
-    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
-    r: number,
-    c: number,
-): ValidationHint | undefined {
+export function getValidationHint(ctx: GridView, r: number, c: number): ValidationHint | undefined {
     const rule = getCellDataValidation(ctx, r, c);
     if (!rule) return undefined;
     const sheet = ctx.book.sheet(ctx.currentSheetId);

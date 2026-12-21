@@ -2,12 +2,10 @@
 // canvas, the overlays and the mouse handlers use, on the geometry of the same context, and the helpers here place the
 // overlay panes and the headers' freeze handles.
 
-import type { Context } from '../context';
+import type { Context, GridView } from '../context';
 import type { Freeze } from '../types';
 
-export function freezeOf(
-    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
-): Freeze | undefined {
+export function freezeOf(ctx: GridView): Freeze | undefined {
     const { frozenRows, frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
     if (!frozenRows && !frozenColumns) return undefined;
 
