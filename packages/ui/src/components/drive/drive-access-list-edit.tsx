@@ -52,7 +52,7 @@ import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { AccessExpiry, GENERAL_ACCESS, GeneralAccess } from './drive-access-list';
+import { AccessExpiry, GENERAL_ACCESS, GeneralAccess, lastDayBefore } from './drive-access-list';
 
 const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
     value,
@@ -87,7 +87,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     // The same for the moment the access ends; null removes it.
     const [endOverride, setEndOverride] = useState<Date | null>();
     const end = endOverride === undefined ? path.visibilityExpiresAt : endOverride;
-    const now = useNow();
 
     const { data: myTeams } = useMyTeams();
 
@@ -394,7 +393,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                     description={visibility === 'link' ? linkNote : undefined}
                     note={
                         visibility !== 'private' ? (
-                            <ExpiryPicker end={end} now={now} onChange={handleEndChange} />
+                            <ExpiryPicker end={end} onChange={handleEndChange} />
                         ) : (
                             // The server keeps no date on Restricted, so one there is an access that expired.
                             !visibilityOverride &&
@@ -431,20 +430,21 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     );
 }
 
-type ExpiryPickerProps = { end?: Date | null; now: Date; onChange: (end: Date | null) => void };
+type ExpiryPickerProps = { end: Date | null; onChange: (end: Date | null) => void };
 
 // The day the access expires, as words on the access's short line that open a calendar from tomorrow on. A picked day
 // is the last one, so the access ends at the midnight after it.
-function ExpiryPicker({ end, now, onChange }: ExpiryPickerProps) {
+function ExpiryPicker({ end, onChange }: ExpiryPickerProps) {
     const [open, setOpen] = useState(false);
-    const lastDay = end ? addDays(end, -1) : undefined;
+    const now = useNow();
+    const lastDay = end ? lastDayBefore(end) : undefined;
     return (
         // Modal, so the keyboard stays in the calendar and not in the dialog under it.
         <Popover open={open} onOpenChange={setOpen} modal>
             <PopoverTrigger asChild>
                 <button
                     type="button"
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    className="inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                     {end ? <AccessExpiry end={end} /> : 'Add expiry'}
                     <Pencil className={cn('size-3', end && 'text-foreground')} />
@@ -454,15 +454,14 @@ function ExpiryPicker({ end, now, onChange }: ExpiryPickerProps) {
                 aria-label="Expiry"
                 className="w-auto p-3"
                 align="start"
-                // The picked day, else the first that can be picked, takes the focus, which Radix gives to the first
-                // button, the previous month. The calendar's own autoFocus is too early: the dialog's focus trap
-                // takes it back.
+                // Radix would focus the previous-month arrow, and the calendar's own autoFocus loses to the dialog's
+                // focus trap, so the picked day, else the first that can be picked, is focused here.
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
                     if (!(event.currentTarget instanceof HTMLElement)) return;
                     const days = event.currentTarget;
                     (
-                        days.querySelector<HTMLElement>('[aria-selected="true"] button') ??
+                        days.querySelector<HTMLElement>('[aria-selected="true"] button:not(:disabled)') ??
                         days.querySelector<HTMLElement>('[data-day] button:not(:disabled)')
                     )?.focus();
                 }}

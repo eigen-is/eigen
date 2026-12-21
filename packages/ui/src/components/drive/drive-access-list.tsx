@@ -1,9 +1,8 @@
 // The read-only view of who can open a Drive item: the people with access, each with their role, and the link's
-// general access with the day it ends. A long list collapses under a header that counts the roles. It shows where
-// someone may look but not edit, such as an item's details pane. GENERAL_ACCESS, GeneralAccess and AccessExpiry name and
-// draw the general access wherever it shows, such as in the Share dialog's form, so every place says the same thing.
+// general access with the day it expires. A long list collapses under a header that counts the roles. It shows where
+// someone may look but not edit, such as an item's details pane. The Share dialog's form draws its general access
+// with the same parts, so every place says the same thing.
 
-import { addDays } from '@workspace/lib/calendar';
 import { formatDate } from '@workspace/lib/date';
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -126,15 +125,20 @@ export function GeneralAccess({ visibility, choice, description, note, children 
 
 type AccessExpiryProps = { end: Date; expired?: boolean };
 
-// The last day an access is open, as it ends at the midnight that starts the next: "Access expires 20 Jan 2027", or a
-// warning that it expired.
+// "Access expires 20 Jan 2027", the last day an access is open, or a warning once it expired.
 export function AccessExpiry({ end, expired }: AccessExpiryProps) {
-    const lastDay = formatDate(addDays(end, -1));
-    return expired ? (
-        <span className="text-warning">Access expired on {lastDay}</span>
-    ) : (
-        <span className="whitespace-nowrap text-foreground">Access expires {lastDay}</span>
+    const lastDay = formatDate(lastDayBefore(end));
+    return (
+        <span className={cn('whitespace-nowrap', expired ? 'text-warning' : 'text-foreground')}>
+            {expired ? `Access expired on ${lastDay}` : `Access expires ${lastDay}`}
+        </span>
     );
+}
+
+// An access ends at the midnight after its last day. A moment before, not a day before, is that day also for a reader
+// west of the saver, whose clock shows that midnight in the evening.
+export function lastDayBefore(end: Date): Date {
+    return new Date(end.getTime() - 1);
 }
 
 function buildSummary(entries: readonly DriveAccessItem[]): string {

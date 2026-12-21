@@ -992,12 +992,16 @@ test('an open link reads the same to whoever opens Share, with the role it gives
 // Monday 21 December 2026, mid-morning on this machine's clock; an end is the local midnight after the last day.
 const TODAY = new Date(2026, 11, 21, 10, 0);
 const endAfter = (year: number, month: number, day: number) => new Date(year, month, day + 1);
-// The trigger that names the day General access ends, and the line that says why it ended.
-const endTrigger = () => dialog()?.querySelector<HTMLElement>('button[aria-haspopup="dialog"]') ?? null;
+// The trigger that names the day General access ends, and the line that says it expired.
+const endTrigger = () =>
+    [...(dialog()?.querySelectorAll('button') ?? [])].find((b) =>
+        /^(Add expiry|Access expires )/.test(b.textContent ?? ''),
+    );
 const lastDay = () => endTrigger()?.textContent;
 const endedLine = () =>
-    [...(dialog()?.querySelectorAll('span') ?? [])].find((part) => part.textContent?.includes(' expired on '))
+    [...(dialog()?.querySelectorAll('span') ?? [])].find((part) => part.textContent?.startsWith('Access expired on '))
         ?.textContent;
+const focusedDay = () => document.activeElement?.closest('[data-day]')?.getAttribute('data-day');
 const popover = () => document.querySelector('[data-slot="popover-content"]');
 const dayButton = (isoDate: string) => {
     const day = popover()?.querySelector<HTMLButtonElement>(`[data-day="${isoDate}"] button`);
@@ -1010,14 +1014,12 @@ const popoverButton = (label: string) =>
 test('Add expiry shows under an access that is not Restricted, and its calendar opens on this month', async () => {
     setSystemTime(TODAY);
     await open();
-    expect(endTrigger()).toBeNull();
+    expect(endTrigger()).toBeUndefined();
     await chooseGeneralAccess(ANYONE);
     expect(lastDay()).toBe('Add expiry');
 
     await click(endTrigger());
     expect(popover()?.querySelector('[aria-selected="true"]')).toBeNull();
-    expect(dayButton('2026-12-21').disabled).toBe(true);
-    expect(document.activeElement?.closest('[data-day]')?.getAttribute('data-day')).toBe('2026-12-22');
     expect(popoverButton('Remove expiry')).toBeUndefined();
 
     await click(dayButton('2026-12-30'));
@@ -1041,12 +1043,12 @@ test("the calendar's Remove expiry removes the date, gives the focus back to the
     await open();
     expect(lastDay()).toBe('Access expires 20 Jan 2027');
     await click(endTrigger());
-    popoverButton('Remove expiry')?.focus();
+    await act(async () => popoverButton('Remove expiry')?.focus());
     await click(popoverButton('Remove expiry'));
     await settle();
     expect(popover()).toBeNull();
     expect(lastDay()).toBe('Add expiry');
-    expect(document.activeElement).toBe(endTrigger());
+    expect(document.activeElement).toBe(endTrigger() ?? null);
     expect(updateACL).not.toHaveBeenCalled();
 
     await click(button('Save'));
@@ -1082,7 +1084,7 @@ test('a date edit after another sharer made the item Restricted saves the Restri
     ]);
 });
 
-test('the date opens a calendar from tomorrow on, whose day and Done change the date without saving', async () => {
+test('the calendar offers days from tomorrow on, with the focus on the last day while it can be picked', async () => {
     setSystemTime(TODAY);
     sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2026, 11, 31) };
     await open();
@@ -1091,7 +1093,22 @@ test('the date opens a calendar from tomorrow on, whose day and Done change the 
     expect(dayButton('2026-12-21').disabled).toBe(true);
     expect(dayButton('2026-12-22').disabled).toBe(false);
     expect(popover()?.querySelector('[aria-selected="true"]')?.getAttribute('data-day')).toBe('2026-12-31');
-    expect(document.activeElement?.closest('[data-day]')?.getAttribute('data-day')).toBe('2026-12-31');
+    expect(focusedDay()).toBe('2026-12-31');
+    await unmount();
+
+    // An access that ends tonight has today as its last day, which can't be picked again.
+    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2026, 11, 21) };
+    await open();
+    await click(endTrigger());
+    expect(popover()?.querySelector('[aria-selected="true"]')?.getAttribute('data-day')).toBe('2026-12-21');
+    expect(focusedDay()).toBe('2026-12-22');
+});
+
+test('a day picked with Enter and Done change the date without saving', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2026, 11, 31) };
+    await open();
+    await click(endTrigger());
 
     // A day takes Enter as a click, which picks it and submits nothing.
     await act(async () => pressKey(dayButton('2026-12-24'), 'Enter'));
@@ -1115,6 +1132,15 @@ test('the date opens a calendar from tomorrow on, whose day and Done change the 
             },
         ],
     ]);
+});
+
+test('an end saved east of here, at 23:00 by this clock, still reads as that day and selects it', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: new Date(2027, 0, 20, 23) };
+    await open();
+    expect(lastDay()).toBe('Access expires 20 Jan 2027');
+    await click(endTrigger());
+    expect(popover()?.querySelector('[aria-selected="true"]')?.getAttribute('data-day')).toBe('2027-01-20');
 });
 
 test('Esc closes the calendar and not the dialog', async () => {
@@ -1166,7 +1192,7 @@ test('Restricted picked on a dated access is sent without a date', async () => {
     sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
     await open();
     await chooseGeneralAccess(RESTRICTED);
-    expect(endTrigger()).toBeNull();
+    expect(endTrigger()).toBeUndefined();
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
@@ -1180,7 +1206,7 @@ test('an access whose date passed reads Restricted with a line that says it ende
     await open();
     expect(generalAccess().textContent).toBe(RESTRICTED);
     expect(endedLine()).toBe('Access expired on 30 Nov 2026');
-    expect(endTrigger()).toBeNull();
+    expect(endTrigger()).toBeUndefined();
     expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
 
     await chooseGeneralAccess(SIGNED_IN);
@@ -1194,7 +1220,7 @@ test('someone who may only look sees when the access ends, with nothing to chang
     sharedPath = { ...notes, visibility: 'link', visibilityExpiresAt: endAfter(2027, 0, 20) };
     await open();
     expect(dialog()?.textContent).toContain(`${ANYONE}No sign-in needed · Access expires 20 Jan 2027Can view`);
-    expect(endTrigger()).toBeNull();
+    expect(endTrigger()).toBeUndefined();
     await unmount();
 
     sharedPath = { ...notes, visibilityExpiresAt: endAfter(2026, 10, 30) };
