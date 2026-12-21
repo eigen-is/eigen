@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, public-link]
 related: [drive/share-a-file, getting-started/how-sharing-works, admin/guests]
 order: 25
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 A public link lets anyone who has it view a file, a folder or a document, without an account and without signing in. Use it for a link on a website, in a newsletter or in a group chat, where you can't name the readers.
@@ -52,5 +52,7 @@ The top bar has a **Log in** button that brings them back to the same item after
 ## Turn a public link off
 
 Open the **Share** dialog, choose **Restricted** or **Anyone signed in with the link** under **General access**, and click **Save**. From then on the link opens nothing for someone who isn't signed in. Moving the item to the trash also closes the link.
+
+To close the link on a set day instead, give it an end date, as in [Give the link an end date](/support/drive/share-a-file#give-the-link-an-end-date).
 
 The owner of your Eigen server can turn public links off for everyone. While they are off, a public link opens nothing, and the item's **Share** dialog says so. See [Enable and configure guest access](/support/admin/guests).
