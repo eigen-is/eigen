@@ -236,6 +236,27 @@ test('an outline is drawn on its own sheet alone, and up to 100 ranges', async (
     expect(panel.outlines()).toBe(0);
 });
 
+test('a rule that names a range twice outlines it twice, and leaves none behind', async () => {
+    const panel = await mount([FORMATS], 'conditionalFormat');
+    const outline = (...ranges: Rect[]) =>
+        panel.step((ctx) => {
+            ctx.ruleOutline = { sheetId: 's1', ranges };
+        });
+    const counts: number[] = [];
+    for (const ranges of [
+        [
+            [0, 0, 0, 0],
+            [0, 0, 0, 0],
+        ],
+        [[1, 1, 1, 1]],
+        [],
+    ] satisfies Rect[][]) {
+        await outline(...ranges);
+        counts.push(panel.outlines());
+    }
+    expect(counts).toEqual([2, 1, 0]);
+});
+
 test('a click on a row leaves the selection alone', async () => {
     const panel = await mount([FORMATS], 'conditionalFormat');
     await panel.pressCell(2, 3);

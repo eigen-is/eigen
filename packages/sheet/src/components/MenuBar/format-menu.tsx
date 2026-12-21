@@ -40,17 +40,16 @@ import {
     WrapText,
 } from 'lucide-react';
 import { Fragment, useContext, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { verticalAlign } from '../../engine/format';
 import { useDialog } from '../../hooks/useDialog';
 import type { RunStyle } from '../../state';
-import { HORIZONTAL_ALIGNS, NUMBER_MENU_PRESETS, SHEET_HOTKEYS, VERTICAL_ALIGNS } from '../../state';
+import { anchorLook, HORIZONTAL_ALIGNS, NUMBER_MENU_PRESETS, SHEET_HOTKEYS, VERTICAL_ALIGNS } from '../../state';
 import type { MergeType } from '../../state/writers/looks';
 import { clearFormat, drawBorders, formatCells, mergeCells, toggleLook } from '../../state/writers/looks';
 import { CustomCurrencies } from '../FormatDialogs/CustomCurrencies';
 import { CustomDateTimeFormats } from '../FormatDialogs/CustomDateTimeFormats';
 import { CustomNumberFormats } from '../FormatDialogs/CustomNumberFormats';
-import { useAnchorCell } from '../FormatDialogs/useAnchorCell';
 import { CustomBorder } from './CustomBorder';
 
 const HORIZONTAL_ALIGN_OPTIONS = [
@@ -114,7 +113,7 @@ const MERGES: { text: string; value: MergeType }[] = [
 function NumberFormatSubmenu() {
     const { setContext } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
-    const activeFa = useAnchorCell()?.look.fa ?? 'General';
+    const activeFa = useWorkbook(anchorLook)?.fa ?? 'General';
 
     const customItems = [
         { text: 'Custom currency', dialog: <CustomCurrencies /> },
@@ -163,7 +162,7 @@ function NumberFormatSubmenu() {
 
 function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
     const { setContext } = useContext(WorkbookContext);
-    const anchorColor = useAnchorCell()?.look.fc;
+    const anchorColor = useWorkbook(anchorLook)?.fc;
 
     return (
         <DropdownMenuSub>
@@ -223,7 +222,7 @@ function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
 // The anchor cell's alignment is checked, as Docs' Format › Align and indent checks the paragraph's.
 function AlignmentSubmenu() {
     const { setContext } = useContext(WorkbookContext);
-    const look = useAnchorCell()?.look;
+    const look = useWorkbook(anchorLook);
 
     return (
         <DropdownMenuSub>
@@ -247,7 +246,7 @@ function AlignmentSubmenu() {
                 />
                 <DropdownMenuSeparator />
                 <ChoiceMenuItems
-                    value={look && VERTICAL_ALIGNS[verticalAlign(look)]}
+                    value={look ? VERTICAL_ALIGNS[verticalAlign(look)] : undefined}
                     options={VERTICAL_ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => ({
                         value,
                         label: (
@@ -333,7 +332,7 @@ function FontSizeSubmenu() {
 
 function FillColorItem() {
     const { setContext } = useContext(WorkbookContext);
-    const fillColor = useAnchorCell()?.look.bg ?? '';
+    const fillColor = useWorkbook(anchorLook)?.bg ?? '';
 
     return (
         <ColorPickerMenuItem

@@ -39,16 +39,11 @@ export function conditionalStyles(
                 const styler = stylers[rule.ranges.indexOf(range)];
                 const part = intersect(range, rect);
                 if (!styler || !part) continue;
-                if (!styler.everyCell) {
+                if (styler.formula === undefined) {
                     styleRange(map, sheet, styler, part);
                     continue;
                 }
-                // A formula rule's styler names its stored key to whoever evaluates it.
-                let formula = '';
-                styler.style(sheet, part[0], part[1], null, (key) => {
-                    formula = key;
-                });
-                const blocks = ctx.rules.blocks(sheet.id, range, part, formula, read);
+                const blocks = ctx.rules.blocks(sheet.id, range, part, styler.formula, read);
                 for (const { bytes, top, left, width, cells } of blocks) {
                     styleRange(map, sheet, styler, cells, (_key, r, c) => bytes[(r - top) * width + c - left] !== 0);
                 }

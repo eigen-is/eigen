@@ -1,7 +1,7 @@
-// The shapes of a workbook the editor's state holds, such as a cell, a sheet and its frozen pane, the leaf shapes the
-// ops reuse, such as a border side, a link and a validation rule, and the few helpers that read them. The sheet
-// engine, the editor and the API all use them. They live in lib because the sheet package depends on lib, not the
-// other way around, so the backend can import them without React.
+// The leaf shapes of a workbook, such as a border side, a link and a validation rule, which the ops, the sheet engine,
+// the editor and the API share, and a few helpers that read them. They live in lib so the backend can import them
+// without React. A whole sheet as one object, such as Sheet and its SheetConfig, is how the editor's state once held
+// a workbook: only tests still build one, and a running workbook is the engine's.
 
 import type { ChartLook, ChartSpecPartKey } from '../types/chart';
 

@@ -12,7 +12,8 @@ import { textPartsAt } from './cell-text';
 import { colEndX, colStartX } from './geometry';
 import type { CellOverflowItem, CellOverflowMap, RenderPass } from './types';
 
-// Bounds the per-row walk for a source scrolled out of view: 256 columns is wider than any text a cell shows.
+// How many columns past the view's edge a row looks for a text that spills in. A longer text from further out is not
+// drawn in the view.
 export const OVERFLOW_REACH_COLUMNS = 256;
 
 // The painter lays text out 2px in from its side of a box that gives up 2px to the grid line (cellTextBox), so text

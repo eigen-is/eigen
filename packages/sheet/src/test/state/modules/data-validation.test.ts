@@ -187,10 +187,7 @@ describe('a value against its rule', () => {
     });
 });
 
-// Tick boxes. The rule names the value that counts as checked; the cell says
-// whether it is. These pin the four defects the feature shipped with: applying
-// a rule wiped the range, the box ignored the cell value, any click in the cell
-// toggled, and a formula cell was silently replaced with a literal.
+// A tick box rule names the value that counts as checked, and the cell's value says whether it is.
 const TICK_BOX = tickBox();
 const LIST_RULE = listRule(['Red', 'Green', 'Blue']);
 
@@ -246,10 +243,7 @@ describe('the rule over a cell', () => {
     });
 });
 
-// The in-grid validation card. It replaces a DOM singleton that cellFocus wrote
-// with innerHTML on mousedown: the model is derived from the focus cell on every
-// render instead, so it cannot strand over the wrong cell, an arrow-key user
-// gets it, and rule text is content rather than markup.
+// A sheet with the rule on B2, which holds `value`.
 function hintContext(rule: DataValidationRule, value?: Cell) {
     const ctx = contextFactory() as SheetsContext;
     ctx.sheets[0].data = [
@@ -263,7 +257,7 @@ function hintContext(rule: DataValidationRule, value?: Cell) {
 }
 
 describe('getValidationHint', () => {
-    test('explains a rejected value in place of the old "Failure:" translationese', () => {
+    test('says why a value is rejected, and where the cell is', () => {
         const rule: DataValidationRule = { type: 'number', condition: 'between', values: [1, 10] };
         const hint = getValidationHint(hintContext(rule, { v: 42, m: '42' }), 1, 1);
         expect(hint).toEqual({

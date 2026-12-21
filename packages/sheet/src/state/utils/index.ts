@@ -21,11 +21,6 @@ export function styleObjectToCss(style: Record<string, string>): string {
         .join('');
 }
 
-// Fills ${name} slots in a template, and leaves a slot it has no value for as it is.
-export function replaceHtml(template: string, values: Record<string, string | number>): string {
-    return template.replace(/\$\{(\w+)\}/g, (slot, name) => (values[name] === undefined ? slot : String(values[name])));
-}
-
 // Sorts cells row by row, as a person reads them.
 export function byRow(a: { r: number; c: number }, b: { r: number; c: number }): number {
     return a.r - b.r || a.c - b.c;

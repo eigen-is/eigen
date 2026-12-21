@@ -73,7 +73,7 @@ function commitAndSelect(ctx: Context, apply: Apply): boolean {
 }
 
 // Whether a key changes an editor's text, or only moves or commands: Backspace, Space and Delete do, and so does a
-// key past the system keys that is no function key, NumLock or numpad equals. Of the Ctrl keys only a paste does.
+// key past the system keys that is no function key, NumLock or numpad separator. Of the Ctrl keys only a paste does.
 export function typesIntoEditor(e: KeyboardEvent) {
     const key = e.keyCode;
     if (key === 8 || key === 32 || key === 46) return true;
@@ -297,9 +297,7 @@ export function handleGlobalKeyDown(
         return;
     }
 
-    if (key === 'Escape' && ctx.formulaRangeSelections) {
-        ctx.formulaRangeSelections = [];
-    }
+    if (key === 'Escape') ctx.formulaRangeSelections = [];
 
     if (ctx.editingCellPosition.length > 0 && key !== 'Enter' && key !== 'Tab' && !ARROW_KEYS.has(key)) return;
 

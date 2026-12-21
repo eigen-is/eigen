@@ -107,6 +107,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
             const dragged = e.dataTransfer.getData('sheetId');
             setContext((ctx, apply) => placeSheet(ctx, apply, dragged, id));
             setDragOver(false);
+            e.preventDefault();
             e.stopPropagation();
         },
         [id, setContext],

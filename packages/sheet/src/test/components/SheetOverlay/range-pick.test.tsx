@@ -3,7 +3,6 @@
 
 import { expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
-import type { Rect } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { listRule, tickBox } from '../../state/factories/validations';
 
@@ -190,21 +189,4 @@ test('a paste on the grid writes no cells during a pick, and does after it', asy
     };
     expect(await written(false)).toBe('pasted');
     expect(await written(true)).toBeNull();
-});
-
-test('a rule that names a range twice leaves no outline behind', async () => {
-    const grid = await mount(false);
-    const outline = (...ranges: Rect[]) =>
-        grid.step((ctx) => {
-            ctx.ruleOutline = { sheetId: 's1', ranges };
-        });
-    const outlines = () => grid.container.querySelectorAll('.sheet-selection-copy').length;
-    const before = outlines();
-    await outline([0, 0, 0, 0], [0, 0, 0, 0]);
-    const twice = outlines() - before;
-    await outline([1, 1, 1, 1]);
-    const once = outlines() - before;
-    await outline();
-    expect(twice).toBe(2 * once);
-    expect(outlines()).toBe(before);
 });
