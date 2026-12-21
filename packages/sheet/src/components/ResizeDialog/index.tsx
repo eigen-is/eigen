@@ -12,16 +12,17 @@ import { useDialogProps } from '../../hooks/useDialog';
 import { resizeLines } from '../../state/writers/layout';
 
 export function ResizeDialog({ mode }: { mode: 'row' | 'column' }) {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { getContext, setContext } = useContext(WorkbookContext);
     const dialogProps = useDialogProps();
     const isRow = mode === 'row';
 
     // The size every selected row or column shares, else NaN, an empty field.
     const [opened] = useState(() => {
-        const sheet = context.book.sheet(context.currentSheetId);
-        const fallback = isRow ? context.defaultrowlen : context.defaultcollen;
+        const ctx = getContext();
+        const sheet = ctx.book.sheet(ctx.currentSheetId);
+        const fallback = isRow ? ctx.defaultrowlen : ctx.defaultcollen;
         const sizes = new Set<number>();
-        for (const s of context.selections ?? []) {
+        for (const s of ctx.selections ?? []) {
             const [start, end] = isRow ? s.row : s.column;
             for (let i = start; i <= end; i += 1)
                 sizes.add((isRow ? sheet?.row(i) : sheet?.column(i))?.size ?? fallback);

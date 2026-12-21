@@ -14,7 +14,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog } from '../../hooks/useDialog';
@@ -31,7 +31,9 @@ import {
 
 export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
     const { id } = sheet;
-    const { context, getContext, setContext, refs } = useContext(WorkbookContext);
+    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const isActive = useWorkbook((c) => c.currentSheetId === id);
+    const allowEdit = useWorkbook((c) => c.allowEdit);
     const [editing, setEditing] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const editable = useRef<HTMLSpanElement>(null);
@@ -203,8 +205,6 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
         [editing, selectSheet],
     );
 
-    const isActive = context.currentSheetId === id;
-
     return (
         <div
             role="button"
@@ -227,7 +227,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
             }}
             onDrop={onDrop}
             onDragStart={onDragStart}
-            draggable={context.allowEdit && !editing}
+            draggable={allowEdit && !editing}
             className={cn(
                 'relative flex shrink-0 items-center outline-hidden',
                 'cursor-pointer px-2 text-xs',
@@ -240,7 +240,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
             onClick={selectSheet}
             onKeyDown={onRootKeyDown}
             onContextMenu={
-                context.allowEdit
+                allowEdit
                     ? (e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -259,7 +259,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                 spellCheck="false"
                 suppressContentEditableWarning
                 contentEditable={editing}
-                onDoubleClick={context.allowEdit ? () => setEditing(true) : undefined}
+                onDoubleClick={allowEdit ? () => setEditing(true) : undefined}
                 onBlur={onBlur}
                 onKeyDown={onKeyDown}
                 ref={editable}
@@ -267,7 +267,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
             >
                 {sheet.fields.name}
             </span>
-            {context.allowEdit && (
+            {allowEdit && (
                 <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                     <DropdownMenuTrigger asChild>
                         <span

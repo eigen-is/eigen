@@ -15,7 +15,7 @@ import {
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import { getRegStr, rangeLabel, splitPieces } from '../../state';
 import { splitText } from '../../state/writers/cells';
@@ -29,7 +29,10 @@ const SEPARATORS = [
 ];
 
 export function SplitColumn() {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { getContext, setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const selections = useWorkbook((c) => c.selections);
     const dialogProps = useDialogProps();
     const id = useId();
     const { showConfirm } = useDialog();
@@ -40,7 +43,7 @@ export function SplitColumn() {
     const refusalId = `${id}-refusal`;
 
     const regStr = getRegStr(selected, otherValue);
-    const pieces = splitPieces(regStr, context);
+    const pieces = splitPieces(regStr, { book, currentSheetId, selections });
 
     const toggle = (id: string, checked: boolean) => {
         setRefusal(undefined);
@@ -54,8 +57,9 @@ export function SplitColumn() {
 
     // The question takes the slot over, so this dialog's own close after the submit does nothing.
     const split = () => {
-        const selection = context.selections?.[0];
-        const sheet = context.book.sheet(context.currentSheetId);
+        const now = getContext();
+        const selection = now.selections?.[0];
+        const sheet = now.book.sheet(now.currentSheetId);
         // The dialog opens on a selected column of a loaded sheet.
         if (!selection || !sheet) return;
         if (selected.has('other') && !otherValue) {
@@ -82,8 +86,8 @@ export function SplitColumn() {
             title: 'Replace data?',
             description: (
                 <>
-                    There's already data in <strong>{rangeLabel(context, context.currentSheetId, target)}</strong>. Do
-                    you want to replace it?
+                    There's already data in <strong>{rangeLabel(now, now.currentSheetId, target)}</strong>. Do you want
+                    to replace it?
                 </>
             ),
             confirmText: 'Replace',

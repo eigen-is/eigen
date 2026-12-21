@@ -51,7 +51,9 @@ export function createFilterOptions(ctx: Context) {
 
 // The current sheet's filter range as the grid shows it, now. An imported range can reach past the shown grid, which
 // the buttons and the menu's scans stop at.
-export function shownFilterRect(ctx: Context): Rect | null {
+export function shownFilterRect(
+    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'visibledatacolumn'>,
+): Rect | null {
     const [filter] = ctx.book.sheet(ctx.currentSheetId)?.records('filter').values() ?? [];
     const grid: Rect = [0, 0, ctx.visibledatarow.length - 1, ctx.visibledatacolumn.length - 1];
     return filter ? intersect(filter.rect, grid) : null;

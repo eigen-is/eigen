@@ -14,7 +14,7 @@ import { OptionSelect } from '@workspace/ui/components/option-select';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
 import { Plus, X } from 'lucide-react';
 import { useContext, useId, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { SortKey } from '../../engine/book/derive';
 import { useDialogProps } from '../../hooks/useDialog';
 import type { Selection } from '../../state';
@@ -23,7 +23,9 @@ import { sortRange } from '../../state/writers/data';
 
 // `selection` is the one range selected as the dialog opened, which the sort sorts.
 export function CustomSort({ selection }: { selection: Selection }) {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const dialogProps = useDialogProps();
     const id = useId();
     const [hasHeaderRow, setHasHeaderRow] = useState(false);
@@ -35,13 +37,13 @@ export function CustomSort({ selection }: { selection: Selection }) {
 
     // A whole-row selection spans every column of the sheet. Only the ones up to the last that holds data are worth
     // sorting by, and the rest would be thousands of empty choices.
-    const [range] = clipToUsedExtent(context, [selection]);
+    const [range] = clipToUsedExtent({ book, currentSheetId }, [selection]);
     const {
         row: [rowStart],
         column: [columnStart, columnEnd],
     } = range;
 
-    const sheet = context.book.sheet(context.currentSheetId);
+    const sheet = book.sheet(currentSheetId);
     const columns: { value: number; label: string }[] = [];
     for (let c = columnStart; c <= columnEnd; c += 1) {
         const letter = columnIndexToLabel(c);

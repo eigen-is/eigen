@@ -10,25 +10,29 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { ArrowDownAZ, Columns2, Funnel, FunnelX, ShieldCheck } from 'lucide-react';
 import { useContext } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { clearFilter, createFilter, sortSelection } from '../../state/writers/data';
 import { CustomSort } from '../CustomSort';
 import { SplitColumn } from '../SplitColumn';
 
 export function DataMenu() {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { getContext, setContext, refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
     const { onOpenRules } = refs.hooks.current;
 
-    const filterActive = (context.book.sheet(context.currentSheetId)?.records('filter').size ?? 0) > 0;
+    const filterActive = useWorkbook((c) => (c.book.sheet(c.currentSheetId)?.records('filter').size ?? 0) > 0);
     // A sort works on one selected range.
-    const selection = context.selections?.length === 1 ? context.selections[0] : undefined;
+    const sortable = useWorkbook((c) => c.selections?.length === 1);
+    const customSort = () => {
+        const [selection] = getContext().selections ?? [];
+        if (selection) showDialog(<CustomSort selection={selection} />);
+    };
 
     return (
         <>
             <DropdownMenuSub>
-                <DropdownMenuSubTrigger disabled={!selection}>
+                <DropdownMenuSubTrigger disabled={!sortable}>
                     <ArrowDownAZ className="h-4 w-4" /> Sort range
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="sheet-mousedown-cancel">
@@ -39,9 +43,7 @@ export function DataMenu() {
                         Descending
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => selection && showDialog(<CustomSort selection={selection} />)}>
-                        Custom sort
-                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={customSort}>Custom sort</DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 

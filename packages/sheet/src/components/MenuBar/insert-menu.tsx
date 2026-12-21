@@ -22,7 +22,7 @@ import {
     Sigma,
 } from 'lucide-react';
 import { useContext } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { handleLink, hasComment } from '../../state';
 import { autosum } from '../../state/writers/cells';
@@ -41,18 +41,25 @@ const AUTO_SUM_FUNCTIONS = [
 ] as const;
 
 export function InsertMenu() {
-    const { context, setContext, refs } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
     const { onInsertImage, onAddComment, commentLifecycle, getCommentInfo } = refs.hooks.current;
     const { showDialog } = useDialog();
 
-    const selection = context.selections?.[0];
-    const rowFocus = selection?.row_focus;
-    const columnFocus = selection?.column_focus;
+    const selected = useWorkbook((c) => c.selections?.[0] != null);
+    const rowFocus = useWorkbook((c) => c.selections?.[0]?.row_focus);
+    const columnFocus = useWorkbook((c) => c.selections?.[0]?.column_focus);
 
-    const last = context.selections?.at(-1);
-    const commentRow = last?.row_focus ?? last?.row[0] ?? 0;
-    const commentColumn = last?.column_focus ?? last?.column[0] ?? 0;
-    const commented = hasComment(context, commentRow, commentColumn);
+    const commentRow = useWorkbook((c) => {
+        const last = c.selections?.at(-1);
+        return last?.row_focus ?? last?.row[0] ?? 0;
+    });
+    const commentColumn = useWorkbook((c) => {
+        const last = c.selections?.at(-1);
+        return last?.column_focus ?? last?.column[0] ?? 0;
+    });
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const commented = hasComment({ book, currentSheetId }, commentRow, commentColumn);
 
     const insert = (rows: boolean, before: boolean) => () =>
         setContext((ctx, apply) => insertLines(ctx, apply, rows, before));
@@ -93,7 +100,7 @@ export function InsertMenu() {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem disabled={selection == null} onClick={() => setContext(insertChart)}>
+            <DropdownMenuItem disabled={!selected} onClick={() => setContext(insertChart)}>
                 <ChartColumn className="h-4 w-4" /> Chart
             </DropdownMenuItem>
 
@@ -129,7 +136,7 @@ export function InsertMenu() {
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 
-            <DropdownMenuItem disabled={selection == null} onClick={() => setContext(insertTickBox)}>
+            <DropdownMenuItem disabled={!selected} onClick={() => setContext(insertTickBox)}>
                 <CheckSquare className="h-4 w-4" /> Tick box
             </DropdownMenuItem>
 
