@@ -62,6 +62,8 @@ Eigen locks someone out when your login system sends their whole record with the
 4. In the application you made for Eigen, add the SCIM provider under **Backchannel Providers**.
 5. Bind that application only to the people who use Eigen.
 
+A person Eigen refuses, such as an admin, shows as a warning in that sync's task log under **System Tasks**. The provider's last sync status still says **Successful**.
+
 authentik treats everyone the application no longer reaches as removed. A wrong binding, such as one group swapped for another, locks out every person it leaves out at authentik's next full sync, and mail to their addresses is refused until an admin reactivates them. Check the binding before you save it.
 
 ## What changes in Eigen
