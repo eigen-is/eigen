@@ -129,6 +129,42 @@ test("every route answers its errors through the app's handler", () => {
     expect(without).toEqual([]);
 });
 
+describe('A body past 32 MiB', () => {
+    // The cap reads the headers alone, so the bodies themselves stay small.
+    const send = (method: string, path: string, headers: Record<string, string>) =>
+        app.handle(new Request(`http://localhost${path}`, { method, headers, body: '{}' }));
+    const TOO_LARGE = { 'Content-Length': String(32 * 1024 * 1024 + 1) };
+    const CHUNKED = { 'Transfer-Encoding': 'chunked' };
+
+    test.each([
+        ['a route behind a login', '/users/lookup', 'application/json'],
+        ['a public route', '/p/users', 'application/json'],
+        ["better-auth's sign-in", '/auth/sign-in/email', 'application/json'],
+        ['a form', '/users/lookup', 'multipart/form-data; boundary=b'],
+        ['a made-up type Elysia reads as JSON', '/users/lookup', 'application/jfoo'],
+    ])('is refused before it is read: %s', async (_name, path, type) => {
+        expect((await send('POST', path, { ...TOO_LARGE, 'Content-Type': type })).status).toBe(413);
+        expect((await send('POST', path, { ...CHUNKED, 'Content-Type': type })).status).toBe(411);
+    });
+
+    test.each([
+        ['POST', '/drive/owner/default/file/folder'],
+        ['POST', '/drive/owner/default/file/document/import?mode=insert'],
+        ['POST', '/mail/owner/message/draft/attachment'],
+        ['POST', '/admin/backup/artifacts?name=a'],
+        ['PUT', '/webdav/owner/default/big.json'],
+        ['PUT', '/dav/calendars/owner/calendar/event.ics'],
+    ])('reaches the login check of a route that reads its own body: %s %s', async (method, path) => {
+        for (const headers of [TOO_LARGE, CHUNKED]) {
+            expect((await send(method, path, { ...headers, 'Content-Type': 'application/json' })).status).toBe(401);
+        }
+    });
+
+    test('is still taken from the local mail server, whose own limit holds', async () => {
+        expect([411, 413]).not.toContain((await send('POST', '/mail/deliver/nobody@test.eigen.is', TOO_LARGE)).status);
+    });
+});
+
 describe('A WebSocket', () => {
     let port: number | undefined;
 

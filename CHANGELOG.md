@@ -38,6 +38,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Renamed and moved cells in Sheets** — a drop-down list that takes its options from cells, and a link to a range, follow them when you rename their sheet, insert or delete rows and columns, or move them. A link to a sheet follows a rename. A link whose cells are all deleted goes away, and undo brings it back
 - **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so, and Admin's add dialog says which domain to enter. Admin's login page shows only the password form
 
+### Security
+
+- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request. Uploads keep their own limit
+
 ## [0.5.2] - 2026-12-18
 
 A team can have its own email address, such as `support@`, and a mailbox its members share: they answer as the team, and everyone sees what was already answered. Mail can also reply for you while you're away. Admins can lock a person out without deleting their files and mail, and see who signed in. This release also fixes several security issues, so update soon. After the update, everyone signs in once more.

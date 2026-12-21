@@ -19,10 +19,6 @@ The first readers of the public repository are self-hosters trying an install. N
 - **E2E multi-user collab test suite** ([proposal](proposals/PROPOSAL_E2E_COLLAB_TESTING.md)) (M): Playwright with several clients at once, in CI. Phase 1 is four Docs tests.
 - **Edits of a reader who gets write stay unsaved** (S): Someone edits offline, loses write, reconnects as a reader and gets write back on that socket: the server dropped the offline edits, so Yjs holds back all they type until a reconnect, with no warning. `useCollabDoc` could reconnect when the info's `canWrite` turns true, and the handshake sends everything again.
 
-### The server stays up
-
-- **One large request can block the server** (S): An ordinary route takes a JSON body of up to 1 GiB (`MAX_REQUEST_BODY_BYTES`) and reads it whole before it checks the login; in a small copy of our setup, 200 MB blocked everything for 1.25 s and took 1.5 GB of memory. Refuse a JSON body above a cap, such as 32 MiB, before it is parsed, while uploads, imports and DAV keep their own limits. Open: a chunked body, which names no length, and a run against a real server first.
-
 ### Polish for the first visitors
 
 The help-center row goes last, so its articles cover what the rows before it built.

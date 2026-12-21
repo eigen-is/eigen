@@ -24,6 +24,10 @@ The parser's `maxFileSize` throws before it yields the chunk that would cross th
 
 The limit is per file part. Every part of a multi-file upload may use the whole remaining quota, so a batch can end past the mount's quota: quotas are a soft limit ([QUOTA.md](QUOTA.md)). The server's own `maxRequestBodySize` is `MAX_REQUEST_BODY_BYTES` (1 GiB, `packages/lib/src/constants/mount.ts`), a backstop under the parser.
 
+## Only a route that reads its own body takes more than 32 MiB
+
+Elysia and better-auth read a body whole and parse it on the event loop before any login check, so one 200 MB JSON body from a stranger would hold up everyone for more than a second. A hook in `app.ts` therefore refuses a body over 32 MiB by its headers, before a byte is read: 413 for a length past the cap, 411 for a chunked body, which names no length. `OWN_BODY_LIMIT` there lists the paths that read their own body under a limit of their own, such as an upload, a backup archive and all of DAV. A new route that streams a large body needs `parse: 'none'` and a place in that list; without the place it answers 413.
+
 An upload is not resumable. A dropped connection starts over.
 
 ## A crashed upload's temp is swept at the next mount init

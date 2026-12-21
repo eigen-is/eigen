@@ -13,7 +13,7 @@ import { getTrustedOrigins } from './lib/auth/auth';
 import { caldavRouter } from './lib/caldav/caldav-router';
 import { carddavRouter } from './lib/carddav/carddav-router';
 import { isProduction } from './lib/config/env';
-import { ApiError, handleApiError } from './lib/core/errors';
+import { ApiError, handleApiError, payloadTooLarge } from './lib/core/errors';
 import { webdavRouter } from './lib/webdav/webdav-router';
 import { betterAuth } from './routes/auth';
 import { backupRouter } from './routes/backup';
@@ -49,6 +49,12 @@ import { setLoopLabel } from './utils/loop-lag';
 
 const SLOW_REQUEST_MS = 200;
 const MAX_WS_FRAME_BYTES = 128 * 1024 * 1024;
+// Elysia and better-auth read a body whole and parse it on the event loop, before any login check. The largest one an app
+// sends, a 5 MB text file as JSON, fits with room to spare.
+const MAX_PARSED_BODY_BYTES = 32 * 1024 * 1024;
+// The routes that read their own body, each under a limit of its own.
+const OWN_BODY_LIMIT =
+    /^\/(webdav|dav|mail\/deliver)\/|^\/mail\/[^/]+\/message\/draft\/attachment$|^\/admin\/backup\/artifacts$|^\/drive\/[^/]+\/[^/]+\/file\/[^/]+(\/import)?$/;
 // Per request: Elysia's store is shared, so concurrent requests would overwrite one start time.
 const requestStarts = new WeakMap<Request, number>();
 
@@ -117,6 +123,15 @@ export const app = new Elysia({
         const { pathname } = new URL(url);
         if (pathname.startsWith('/webdav') || pathname.startsWith('/dav')) return;
         throw new ApiError(403, 'Only a page of this server may do this');
+    })
+    // By path, not by content type: Elysia guesses the parser from one letter of the type, so a made-up one is parsed too.
+    .onRequest(({ request: { headers, url } }) => {
+        const chunked = headers.has('transfer-encoding');
+        if (!chunked && Number(headers.get('content-length')) <= MAX_PARSED_BODY_BYTES) return;
+        if (OWN_BODY_LIMIT.test(new URL(url).pathname)) return;
+        // A chunked body names no size to check. Browsers send one only for a stream, which no app does.
+        if (chunked) throw new ApiError(411, 'Send the size of the body');
+        throw payloadTooLarge();
     })
     .use(
         rateLimit({
