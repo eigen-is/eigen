@@ -46,7 +46,7 @@ const IMPORTED: ConditionalFormatRecord = {
     conditionName: 'greaterThanOrEqual',
     conditionValue: [5],
 };
-const SCALE: ConditionalFormatRecord = {
+const SCALE: Extract<ConditionalFormatRecord, { type: 'colorGradation' }> = {
     type: 'colorGradation',
     ranges: [[0, 0, 3, 0]],
     order: 'a1',
@@ -689,6 +689,64 @@ test('a scale point typed as a cell keeps the range where it was typed, and read
     });
     await panel.open('Color scale');
     expect(panel.value('Maxpoint value')).toBe('=$F$1');
+});
+
+// Its lowest color at F5 and its highest at the first cell of the other sheet.
+const LIMITED: Extract<ConditionalFormatRecord, { type: 'colorGradation' }> = {
+    ...SCALE,
+    stops: [
+        { color: '#111111', at: { number: '=R5C6' } },
+        { color: '#333333', at: { number: '=[s2]!R1C1' } },
+    ],
+};
+
+test.each<[string, Op, shown: string[], [low: string, high: string]]>([
+    ['a row inserted above', ROW_ABOVE, ['=$F$6', '=Two!$A$1'], ['=R6C6', '=[s2]!R1C1']],
+    [
+        'a rename of the sheet it names',
+        { kind: 'record', sheet: 's2', type: 'sheet', id: 's2', set: { name: 'Renamed' } },
+        ['=$F$5', '=Renamed!$A$1'],
+        ['=R5C6', '=[s2]!R1C1'],
+    ],
+    [
+        'another limit',
+        {
+            kind: 'record',
+            sheet: 's1',
+            type: 'conditionalFormat',
+            id: 'scale',
+            set: { ...LIMITED, stops: [{ color: '#111111', at: { number: '=R9C6' } }, LIMITED.stops[1]] },
+            whole: 1,
+        },
+        ['=$F$9', '=Two!$A$1'],
+        ['=R9C6', '=[s2]!R1C1'],
+    ],
+])("with only a scale's color typed, its limits follow a peer: %s", async (_what, change, shown, [low, high]) => {
+    const panel = await mount({ scale: LIMITED });
+    await panel.open('Color scale');
+    await panel.pickColor('Minpoint color', '#000000');
+    await panel.peer(change);
+    expect(['Minpoint value', 'Maxpoint value'].map(panel.value)).toEqual(shown);
+    await panel.click('Done');
+    expect(panel.rule('scale')).toMatchObject({
+        stops: [
+            { color: '#000000', at: { number: low } },
+            { color: '#333333', at: { number: high } },
+        ],
+    });
+});
+
+test('a limit typed over one point leaves the others to follow a row a peer inserts, and stops the range', async () => {
+    const panel = await mount({ scale: LIMITED });
+    await panel.open('Color scale');
+    await type('Maxpoint value', '=F1');
+    await panel.peer(ROW_ABOVE);
+    expect(['Apply to range', 'Minpoint value', 'Maxpoint value'].map(panel.value)).toEqual(['A1:A4', '=$F$6', '=F1']);
+    await panel.click('Done');
+    expect(panel.rule('scale')).toMatchObject({
+        ranges: SCALE.ranges,
+        stops: [{ at: { number: '=R6C6' } }, { at: { number: '=R1C6' } }],
+    });
 });
 
 test("a scale point's new type clears its value, and a midpoint back from none stands at the median", async () => {
