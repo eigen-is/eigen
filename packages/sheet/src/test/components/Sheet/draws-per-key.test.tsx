@@ -38,8 +38,12 @@ afterAll(() => {
     scrolls.mockRestore();
 });
 
-// Long enough for the worker's posts to land in the Session's frame and the grid's frame after it.
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+// The worker's posts land in the Session's frame, and the grid paints their version in the frame after it.
+const settle = () =>
+    act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
 
 let unmount = async () => {};
 afterEach(async () => {
