@@ -11,14 +11,14 @@ export function searchBoard(board: BoardData, cards: Record<string, CommentCard>
     const matches: DocSearchMatch[] = [];
     for (const columnId of board.columnOrder) {
         const column = board.columns[columnId];
-        if ((column.title.match(regex) ?? []).length > 0) {
+        if (column.title.match(regex)) {
             matches.push({ id: `column:${columnId}`, label: column.title, context: 'Column' });
         }
         for (const taskId of column.taskIds) {
             const card = cards[taskId];
             if (!card) continue;
             const haystack = `${card.title}\n${stripTagsServer(card.description)}`;
-            if ((haystack.match(regex) ?? []).length > 0) {
+            if (haystack.match(regex)) {
                 matches.push({ id: `card:${card.id}`, label: card.title || 'Untitled', context: column.title });
             }
         }
