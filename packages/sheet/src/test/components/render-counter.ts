@@ -25,10 +25,11 @@ function nameOf(type: unknown): string {
     return '';
 }
 
-// A fiber whose children are the ones of the commit before was skipped whole, so nothing under it rendered.
+// A fiber with no alternate was mounted in this commit. One whose children are the ones of the commit before was
+// skipped whole, so nothing under it rendered.
 function visit(fiber: Fiber, counts: Map<string, number>) {
     const before = fiber.alternate;
-    if (before && FUNCTION_TAGS.has(fiber.tag) && (fiber.flags & PERFORMED_WORK) !== 0) {
+    if (FUNCTION_TAGS.has(fiber.tag) && (!before || (fiber.flags & PERFORMED_WORK) !== 0)) {
         const name = nameOf(fiber.type);
         counts.set(name, (counts.get(name) ?? 0) + 1);
     }
@@ -38,13 +39,19 @@ function visit(fiber: Fiber, counts: Map<string, number>) {
 
 export function installRenderCounter() {
     let commits: Map<string, number>[] | undefined;
+    let injected = false;
+    let committed = false;
     Reflect.set(globalThis, '__REACT_DEVTOOLS_GLOBAL_HOOK__', {
         supportsFiber: true,
         renderers: new Map(),
-        inject: () => 1,
+        inject: () => {
+            injected = true;
+            return 1;
+        },
         checkDCE: () => {},
         onScheduleFiberRoot: () => {},
         onCommitFiberRoot: (_renderer: number, root: { current: Fiber }) => {
+            committed = true;
             if (!commits) return;
             const counts = new Map<string, number>();
             visit(root.current, counts);
@@ -53,12 +60,14 @@ export function installRenderCounter() {
         onCommitFiberUnmount: () => {},
         onPostCommitFiberRoot: () => {},
     });
-    // The renders of each commit `action` makes, in order: a component that rendered in none is in none.
+    // The renders of each commit `action` makes, in order: a component that rendered in none is in none. A React that
+    // loaded before the hook never calls it, and would count nothing in every commit.
     return async (action: () => Promise<void>): Promise<Map<string, number>[]> => {
         const counted: Map<string, number>[] = [];
         commits = counted;
         await action();
         commits = undefined;
+        if (!injected || !committed) throw new Error('React never reached the render counter');
         return counted;
     };
 }
