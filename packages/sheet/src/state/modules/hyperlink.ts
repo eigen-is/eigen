@@ -31,7 +31,7 @@ export function getCellRowColumn(ctx: Context, e: MouseEvent, cellArea: HTMLDivE
     return { r, c };
 }
 
-export function getCellHyperlink(ctx: Context, r: number, c: number) {
+export function getCellHyperlink(ctx: Pick<Context, 'book' | 'currentSheetId'>, r: number, c: number) {
     return ctx.book.sheet(ctx.currentSheetId)?.content(r, c)?.link;
 }
 
