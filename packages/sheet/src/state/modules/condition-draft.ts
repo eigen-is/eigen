@@ -3,10 +3,11 @@
 // says why it can't, so the editor, its preview and its save share one check. What the person left as it was is stored
 // as it was, so a new color leaves an imported value alone. The ready styles, color scales and data bars are here too.
 
-import { parseA1, parseStored, printA1, sheetFinder, storedKey, toA1 } from '@workspace/formula/text';
+import { parseA1, parseStored, pinReferences, printA1, sheetFinder, storedKey, toA1 } from '@workspace/formula/text';
 import { dullColor, mixOklab, softHex } from '@workspace/lib/background';
 import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
+import { stopValue } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspace/lib/sheets/ops';
 import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
@@ -159,8 +160,7 @@ const VALUE_REFUSALS = {
     date: 'Select a date',
     count: 'Enter a whole number from 1 to 1000',
     formula: 'Enter a formula, such as =$A1>10',
-    point: 'Enter a number',
-    percent: 'Enter a number from 0 to 100',
+    percent: 'Enter a number from 0 to 100, or a cell such as =A1',
 } as const;
 
 export function newConditionDraft(ranges: string): ConditionDraft {
@@ -188,7 +188,7 @@ export function conditionDraft(
     const draft = newConditionDraft(rangesText(ranges));
     if (rule.type === 'dataBar') return { ...withKind(draft, 'bar'), barColor: rule.color };
     if (rule.type === 'colorGradation') {
-        const [min, mid, max] = rule.stops.map(scalePoint);
+        const [min, mid, max] = rule.stops.map((stop) => scalePoint(book, stop));
         return { ...withKind(draft, 'scale'), points: max ? [min, mid, max] : [min, DEFAULT_POINTS[1], mid] };
     }
     const { conditionName, conditionValue, look } = rule;
@@ -232,9 +232,12 @@ export function ruleFormula(
     { book }: Pick<Context, 'book'>,
     { ranges, conditionValue }: Readonly<DefaultRuleRecord>,
 ): string {
-    const key = String(conditionValue[0]);
-    const tree = parseStored(key);
     const [[row, column]] = ranges;
+    return shownFormula(book, String(conditionValue[0]), row, column);
+}
+
+function shownFormula(book: Book, key: string, row: number, column: number): string {
+    const tree = parseStored(key);
     return 'reason' in tree ? key.slice(1) : printA1(tree, row, column, (id) => book.sheet(id)?.fields.name);
 }
 
@@ -249,7 +252,7 @@ export function conditionRule(
     const ranges = ruleRanges(draft.ranges);
     if (!ranges) return { field: 'ranges', message: NO_RANGE_MESSAGE };
     if (kind === 'scale') {
-        const stops = scaleStops(draft.points);
+        const stops = scaleStops(book, draft.points, held);
         return 'message' in stops ? stops : { type: 'colorGradation', ranges, order, stops };
     }
     if (kind === 'bar') return { type: 'dataBar', ranges, order, color: draft.barColor };
@@ -276,30 +279,58 @@ export function valueProblem(message: string, at = 0): RuleProblem {
     return { field: at === 0 ? 'value1' : 'value2', message };
 }
 
-function scalePoint({ color, at }: ScaleStop): ScalePoint {
+// A stop as its point: a limit that is a formula reads as at A1, the one place it is read.
+function scalePoint(book: Book, { color, at }: ScaleStop): ScalePoint {
     if (typeof at === 'string') return { type: at, value: '', color };
-    if ('number' in at) return { type: 'number', value: String(at.number), color };
-    if ('percent' in at) return { type: 'percent', value: String(at.percent), color };
-    return { type: 'percentile', value: String(at.percentile), color };
+    const type = 'number' in at ? 'number' : 'percent' in at ? 'percent' : 'percentile';
+    const value = stopValue(at);
+    return { type, value: typeof value === 'string' ? shownFormula(book, value, 0, 0) : String(value), color };
 }
 
-// A scale's stops, the lowest first, or why a point's value is refused.
-function scaleStops(points: readonly ScalePoint[]): ScaleStop[] | RuleProblem {
+// A scale's stops, the lowest first, or why a point's value is refused. A point that reads as the held rule's stands
+// where that one does.
+function scaleStops(
+    book: Book,
+    points: readonly ScalePoint[],
+    held: Readonly<ConditionalFormatRecord> | undefined,
+): ScaleStop[] | RuleProblem {
+    const before = held?.type === 'colorGradation' ? held.stops : [];
+    // Two stops are the minpoint's and the maxpoint's.
+    const heldAt = before.length === 2 ? [before[0], undefined, before[1]] : before;
     const stops: ScaleStop[] = [];
-    for (const [at, { type, value, color }] of points.entries()) {
+    for (const [index, { type, value, color }] of points.entries()) {
         if (type === 'none') continue;
-        if (type === 'min' || type === 'max') {
-            stops.push({ color, at: type });
+        const stop = heldAt[index];
+        const shown = stop && scalePoint(book, stop);
+        if (stop && shown?.type === type && shown.value === value) {
+            stops.push({ color, at: stop.at });
             continue;
         }
-        const n = Number(value);
-        const field = SCALE_POINT_NAMES[at];
-        if (!isPlainNumber(value)) return { field, message: VALUE_REFUSALS.point };
-        if (type === 'number') stops.push({ color, at: { number: n } });
-        else if (n < 0 || n > 100) return { field, message: VALUE_REFUSALS.percent };
-        else stops.push({ color, at: type === 'percent' ? { percent: n } : { percentile: n } });
+        const at = typedPlace(book, type, value);
+        if (typeof at === 'object' && 'message' in at) return { field: SCALE_POINT_NAMES[index], ...at };
+        stops.push({ color, at });
     }
     return stops;
+}
+
+// Where a typed point stands, or why its value is refused.
+function typedPlace(book: Book, type: PlaceType, value: string): ScaleStop['at'] | Pick<RuleProblem, 'message'> {
+    if (type === 'min' || type === 'max') return type;
+    const refusal = type === 'number' ? VALUE_REFUSALS.number : VALUE_REFUSALS.percent;
+    const limit = value.startsWith('=') ? typedLimit(book, value, refusal) : Number(value);
+    if (typeof limit === 'object') return limit;
+    if (typeof limit === 'number' && !isPlainNumber(value)) return { message: refusal };
+    if (type === 'number') return { number: limit };
+    if (typeof limit === 'number' && (limit < 0 || limit > 100)) return { message: refusal };
+    return type === 'percent' ? { percent: limit } : { percentile: limit };
+}
+
+// The key of a typed limit, one value for all the scale's cells, so it names the cells typed from wherever it is read.
+function typedLimit(book: Book, typed: string, refusal: string): string | Pick<RuleProblem, 'message'> {
+    const tree = parseA1(typed, 0, 0, sheetFinder(sheetNames(book)));
+    if ('reason' in tree) return { message: refusal };
+    const key = storedKey(pinReferences(tree));
+    return typeof key === 'string' ? key : { message: TOO_LONG.formula };
 }
 
 function kindOf(condition: ConditionalFormatConditionName): ConditionKind {

@@ -235,8 +235,8 @@ describe("a scale's points", () => {
         expect(points[1].color).toBe(YELLOW);
     });
 
-    const NUMBER = 'Enter a number';
-    const PERCENT = 'Enter a number from 0 to 100';
+    const NUMBER = 'Enter a number, or a cell such as =A1';
+    const PERCENT = 'Enter a number from 0 to 100, or a cell such as =A1';
     const refusals: [string, ScalePoint[], RuleProblem][] = [
         ['an empty number', [point('number'), point('none'), point('max')], { field: 'minpoint', message: NUMBER }],
         [
@@ -254,9 +254,58 @@ describe("a scale's points", () => {
             [point('percentile', '-1'), point('none'), point('max')],
             { field: 'minpoint', message: PERCENT },
         ],
+        [
+            'text for a percent',
+            [point('min'), point('none'), point('percent', 'abc')],
+            { field: 'maxpoint', message: PERCENT },
+        ],
+        [
+            'a formula that does not parse',
+            [point('number', '=SUM('), point('none'), point('percentile', '=')],
+            { field: 'minpoint', message: NUMBER },
+        ],
+        [
+            'a formula past its bound',
+            [point('min'), point('none'), point('number', `=LEN("${'x'.repeat(9000)}")`)],
+            { field: 'maxpoint', message: 'This formula is too long.' },
+        ],
     ];
     test.each(refusals)('refuse %s under the point', (_what, points, problem) => {
         expect(conditionRule(BOOK, scaleDraft(...points), 'a0')).toEqual(problem);
+    });
+
+    test('typed as a cell or a formula store its key with every reference absolute, whatever the range', () => {
+        const points = [point('number', '=F1'), point('percent', '=Data!B2*10'), point('percentile', '=MAX($A:A)')];
+        const made = conditionRule(BOOK, { ...scaleDraft(...points), ranges: 'C5:C9' }, 'a0');
+        if ('message' in made || made.type !== 'colorGradation') throw new Error('no scale');
+        expect(made.stops.map(({ at }) => at)).toEqual([
+            { number: '=R1C6' },
+            { percent: '=[s2]!R2C2*10' },
+            { percentile: '=MAX(C1:C1)' },
+        ]);
+        expect(conditionDraft(BOOK, made).points.map(({ value }) => value)).toEqual([
+            '=$F$1',
+            '=Data!$B$2*10',
+            '=MAX($A:$A)',
+        ]);
+    });
+
+    test('left as they were keep the limit as stored, also one that no longer parses', () => {
+        // The first reads its own cell's place and the second never parsed, which no typed limit does.
+        const stops: ScaleStop[] = [
+            { color: '#f00', at: { number: '=R[2]C6' } },
+            { color: '#0f0', at: { percent: '=1+' } },
+        ];
+        const held = scaleOf(stops);
+        const draft = conditionDraft(BOOK, held);
+        const [low, none, high] = draft.points;
+        const recolored = [{ ...low, color: '#00f' }, none, high];
+        expect(conditionRule(BOOK, { ...draft, points: recolored }, 'a0', held)).toMatchObject({
+            stops: [{ color: '#00f', at: { number: '=R[2]C6' } }, stops[1]],
+        });
+        expect(
+            conditionRule(BOOK, { ...draft, points: [{ ...low, type: 'percent' }, none, high] }, 'a0', held),
+        ).toMatchObject({ stops: [{ at: { percent: '=R3C6' } }, stops[1]] });
     });
 
     test('take a value of the midpoint of none as nothing', () => {

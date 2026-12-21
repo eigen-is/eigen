@@ -105,8 +105,14 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
     const edit = (change: Partial<ConditionDraft>) => {
         rest.edit(change);
         const next = { ...fields, ...change };
-        const typed = (['value1', 'value2'] as const).filter((name) => next[name] !== held[name]);
-        setPinned(typed.some((name) => next[name].startsWith('=')) ? (pinned ?? ranges) : undefined);
+        const values = ({ value1, value2, points }: ConditionDraft) => [
+            value1,
+            value2,
+            ...points.map(({ value }) => value),
+        ];
+        const before = values(held);
+        const typed = values(next).some((value, at) => value !== before[at] && value.startsWith('='));
+        setPinned(typed ? (pinned ?? ranges) : undefined);
     };
 
     const orderIn = (ctx: Pick<Context, 'book'>) =>

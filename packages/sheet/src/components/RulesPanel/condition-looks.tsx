@@ -1,7 +1,7 @@
 // The fields of a conditional format's look, which its editor shows for the rule's kind: a highlight's text style,
 // text color and fill, a color scale's points, or a data bar's color. Each offers the ready looks as swatches, the one
 // the rule has marked, over its parts one by one. A scale's point stands where its type says, at the lowest or highest
-// value or at a number, a percent or a percentile typed in its box.
+// value, or at a number, a percent or a percentile typed in its box as a value or a formula.
 
 import type { RuleLook } from '@workspace/lib/sheets';
 import { Button } from '@workspace/ui/components/button';
@@ -201,8 +201,8 @@ function PointField({ name, point, onChange, problem }: PointFieldProps) {
                 {VALUE_TYPES.some((option) => option.value === type) && (
                     <Input
                         {...NO_AUTOFILL}
-                        type="number"
-                        className="w-20 shrink-0"
+                        className="min-w-0 flex-1"
+                        spellCheck={false}
                         aria-label={`${label} value`}
                         aria-invalid={!!error || undefined}
                         aria-describedby={error ? errorId : undefined}
