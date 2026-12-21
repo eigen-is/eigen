@@ -59,11 +59,12 @@ export function describeLine(line: SecurityLogLine, nameOf: NameOf): string {
     }
 }
 
-// Who did what the line says: a member, ./eigen, the setup link's holder, or the server itself.
+// Who did what the line says: a member, ./eigen, the setup link's holder, the login system, or the server itself.
 export function lineActor(line: SecurityLogLine, nameOf: NameOf): string {
     if (line.kind === 'admin') {
         if (line.by === 'cli') return './eigen on the server';
         if (line.by === 'setup') return 'The setup link';
+        if (line.by === 'scim') return 'The login system (SCIM)';
         return nameOf(line.by);
     }
     if (line.kind === 'sign-in' || line.kind === 'own-change') {

@@ -17,13 +17,7 @@ import {
 import { isRecord } from '@workspace/lib/guards';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import {
-    addressLocalPart,
-    isSsoAddress,
-    MIN_PASSWORD_LENGTH,
-    reservedLocalPart,
-    truncateText,
-} from '@workspace/lib/validation';
+import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, truncateText } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -194,9 +188,8 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressNotAllowed,
                         });
                     }
-                    const internal = isInternalAddress(user.email);
                     // A mail server reads a quoted, tagged or routed local part as another mailbox, a look-alike.
-                    if (internal && !isSsoAddress(user.email)) {
+                    if (isInternalAddress(user.email) && !isSsoAddress(user.email)) {
                         throw new APIError('BAD_REQUEST', {
                             message:
                                 "An address on this server's domain can only use letters, digits, dots, hyphens and underscores",
@@ -204,15 +197,15 @@ export const auth = betterAuth({
                         });
                     }
                     // A taken address is better-auth's to refuse, with its own words.
-                    const { addressOwner } = await import('../user/address-owner');
-                    const owner = await addressOwner(user.email);
-                    if (owner.kind === 'team') {
+                    const { accountAddressRefusal } = await import('../user/address-owner');
+                    const refusal = await accountAddressRefusal(user.email);
+                    if (refusal === 'team') {
                         throw new APIError('CONFLICT', {
                             message: 'A team uses this address',
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    if (internal && reservedLocalPart(addressLocalPart(user.email))) {
+                    if (refusal === 'reserved') {
                         throw new APIError('BAD_REQUEST', {
                             message: 'This address is reserved',
                             code: SSO_REFUSALS.addressReserved,

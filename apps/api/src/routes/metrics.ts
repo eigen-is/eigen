@@ -3,12 +3,14 @@
 // takes no session, as a monitor has none.
 
 import { Elysia } from 'elysia';
-import { renderMetrics, requireMetricsToken } from '../lib/config/metrics';
+import { requireBearerToken } from '../lib/auth/access';
+import { getMetricsToken } from '../lib/config/env';
+import { renderMetrics } from '../lib/config/metrics';
 
 export const metricsRouter = new Elysia({ name: 'metrics' }).get(
     '/metrics',
     async ({ headers, set }): Promise<string> => {
-        requireMetricsToken(headers['authorization']);
+        requireBearerToken(headers['authorization'], getMetricsToken());
         set.headers['Content-Type'] = 'text/plain; version=0.0.4; charset=utf-8';
         return renderMetrics();
     },

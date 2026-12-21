@@ -4,7 +4,7 @@
 // which also decides who may write from the address, for Postfix's lookup and a send from the web app alike.
 
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { memberAddress } from '@workspace/lib/validation';
+import { addressLocalPart, memberAddress, reservedLocalPart } from '@workspace/lib/validation';
 import { and, eq } from 'drizzle-orm';
 import { alias as aliasedTable } from 'drizzle-orm/sqlite-core';
 import { mailAddress } from '../../../auth-schema';
@@ -44,6 +44,12 @@ export async function addressOwner(address: string): Promise<AddressOwner> {
     }
     if (user) return { kind: 'user', user };
     return isRoleAddress(stored) ? { kind: 'role' } : { kind: 'free' };
+}
+
+// Why no new account may have this address: a team uses it, or its local part on the mail domain is reserved.
+export async function accountAddressRefusal(address: string): Promise<'team' | 'reserved' | null> {
+    if ((await addressOwner(address)).kind === 'team') return 'team';
+    return isInternalAddress(address) && reservedLocalPart(addressLocalPart(address)) ? 'reserved' : null;
 }
 
 // The mailbox that takes mail to this owner's address, none for a deactivated person: the login that opens it and the

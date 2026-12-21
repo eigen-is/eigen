@@ -103,3 +103,8 @@ export function getSsoPrivateOrigins(): string[] {
 export function getMetricsToken(): string | undefined {
     return process.env['EIGEN_METRICS_TOKEN'] || undefined;
 }
+
+// The key a login system such as authentik sends to the SCIM routes; unset or empty, they are off.
+export function getScimToken(): string | undefined {
+    return process.env['EIGEN_SCIM_TOKEN'] || undefined;
+}

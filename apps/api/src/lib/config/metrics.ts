@@ -3,25 +3,12 @@
 // the API started. Each scrape reads the status and the accounts afresh, as ./eigen status does; the sign-in counts
 // are kept where they happen, by the security log and the protocol limit.
 
-import { timingSafeEqual } from 'node:crypto';
 import { getProtocolRefusals } from '../auth/protocol-rate-limit';
-import { ApiError } from '../core/errors';
 import { getFailedSignIns } from '../security-log/security-log';
 import { getAdminGuestRows, getAdminUserRows } from '../user/admin-users';
-import { getMetricsToken } from './env';
-import { isSetupRequired } from './server-config';
 import { getServerStatus } from './server-status';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-// Off, it answers as an unknown path does, with an empty 404; before setup there are no accounts to count. The scheme
-// name is case-insensitive (RFC 9110), and both sides are hashed, so they have one length and compare in constant time.
-export function requireMetricsToken(authorization: string | undefined): void {
-    const token = getMetricsToken();
-    if (!token || isSetupRequired()) throw new ApiError(404, '');
-    const sent = (authorization ?? '').replace(/^bearer /i, 'Bearer ');
-    if (!timingSafeEqual(sha256(sent), sha256(`Bearer ${token}`))) throw new ApiError(401, 'Unauthorized');
-}
 
 export async function renderMetrics(): Promise<string> {
     const { version, diskFree, diskTotal, backup } = await getServerStatus();
@@ -101,8 +88,4 @@ function metric(
             ? [`${name} ${values}`]
             : Object.entries(values).map(([key, value]) => `${name}{${label}="${key}"} ${value}`);
     return [`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`, ...samples, ''].join('\n');
-}
-
-function sha256(text: string): Buffer {
-    return Bun.CryptoHasher.hash('sha256', text);
 }
