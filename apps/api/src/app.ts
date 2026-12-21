@@ -185,7 +185,10 @@ export const app = new Elysia({
     .use(carddavRouter)
     .use(webdavRouter)
 
-    .onError((context) => scimErrorAnswer(context, handleApiError(context)))
+    // Destructured, because Elysia reads which context keys a hook names, and a whole context makes it parse every body.
+    .onError(({ error, code, set, request }) =>
+        scimErrorAnswer({ set, request }, handleApiError({ error, code, set, request })),
+    )
     .get('/', () => 'eigen|api>')
     .get('/health', () => 'OK');
 
