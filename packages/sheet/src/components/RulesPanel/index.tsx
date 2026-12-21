@@ -9,7 +9,7 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import type { Context, RulesKind } from '../../state';
 import { selectedRanges } from '../../state';
@@ -37,9 +37,11 @@ type RulesPanelProps = {
 };
 
 export function RulesPanel({ kind, onKindChange, hidden }: RulesPanelProps) {
-    const { context } = useContext(WorkbookContext);
+    const { getContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
     const { isMobile } = useLayout();
-    const [view, setView] = useState(() => firstView(context, kind));
+    // The selection decides the first view only as the panel opens or its kind changes, so it is read then.
+    const [view, setView] = useState(() => firstView(getContext(), kind));
     const { opened, focusId } = view;
     const title = TITLES[view.kind];
 
@@ -47,15 +49,15 @@ export function RulesPanel({ kind, onKindChange, hidden }: RulesPanelProps) {
     const refocusGrid = useCellEditorRefocus();
     useEffect(() => () => refocusGrid(), [refocusGrid]);
 
-    const sheet = opened && context.book.sheet(opened.sheetId);
+    const sheet = opened && book.sheet(opened.sheetId);
     const gone = opened && !(opened.isNew ? sheet : sheet?.records(view.kind).has(opened.id));
     if (gone) setView({ kind: view.kind });
     // An open editor lets go of its kind itself, as it may hold a draft.
-    else if (!opened && view.kind !== kind) setView(firstView(context, kind));
+    else if (!opened && view.kind !== kind) setView(firstView(getContext(), kind));
     // A list that comes back from under another panel takes no focus.
     else if (hidden && focusId !== undefined) setView({ ...view, focusId: undefined });
 
-    const onAdd = () => setView(newRule(context, view.kind));
+    const onAdd = () => setView(newRule(getContext(), view.kind));
     const editor = opened && {
         ...opened,
         title,
@@ -91,7 +93,7 @@ export function RulesPanel({ kind, onKindChange, hidden }: RulesPanelProps) {
                             onOpen={(id) =>
                                 setView({
                                     kind: view.kind,
-                                    opened: { sheetId: context.currentSheetId, id, isNew: false },
+                                    opened: { sheetId: getContext().currentSheetId, id, isNew: false },
                                 })
                             }
                             onAdd={onAdd}
@@ -109,6 +111,6 @@ function firstView(ctx: Context, kind: RulesKind): View {
     return covered ? { kind } : newRule(ctx, kind);
 }
 
-function newRule(ctx: Context, kind: RulesKind): View {
+function newRule(ctx: Pick<Context, 'currentSheetId'>, kind: RulesKind): View {
     return { kind, opened: { sheetId: ctx.currentSheetId, id: crypto.randomUUID(), isNew: true } };
 }

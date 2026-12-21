@@ -1,9 +1,8 @@
-// The editor of one conditional format, a new one or one the sheet holds, in the rule panel's form. It shows the fields
-// of the rule's kind: a condition or a formula with its style and Stop if true, a color scale's points or a data bar's
-// color.
-// A field nobody touched follows the stored rule, so a row inserted meanwhile moves the range along, unless a formula
-// was typed over it. The grid shows the rule while it is typed, a moment behind, as a draft in the context. Done writes
-// it as one edit, a new one after the sheet's other conditional formats, so it wins.
+// The editor of one conditional format, a new one or one the sheet holds, in the rule panel's form, with the fields of
+// the rule's kind, such as a condition with its style or a color scale's points. A field nobody touched follows the
+// stored rule, so a row inserted meanwhile moves the range along, unless a formula was typed over it. The grid shows the
+// rule while it is typed, a moment behind, as a draft. Done writes it as one edit, a new one after the sheet's other
+// conditional formats, so it wins.
 
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
 import { nextRuleOrder } from '@workspace/lib/sheets';
@@ -28,7 +27,7 @@ import { isEqual } from 'es-toolkit';
 import type { LucideIcon } from 'lucide-react';
 import { ArrowUpDown, ChartBar, Highlighter, Rows4, SquareFunction } from 'lucide-react';
 import { useContext, useEffect, useId, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { ConditionDraft, ConditionKind, Context, RuleProblem } from '../../state';
 import {
     conditionDraft,
@@ -89,14 +88,15 @@ type ConditionEditorProps = RuleFormHost & {
 };
 
 export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
-    const { context, setContext } = useContext(WorkbookContext);
+    const { getContext, setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
     const { sheetId, hidden } = form;
-    const [blank] = useState(() => newConditionDraft(selectionText(context, sheetId, true)));
+    const [blank] = useState(() => newConditionDraft(selectionText(getContext(), sheetId, true)));
     // The range as it was when a formula was typed over it. The two belong together, so it then follows no more.
     const [pinned, setPinned] = useState<string>();
     const range = useFollowedFields({ ranges: pinned ?? (rule ? rangesText(rule.ranges) : blank.ranges) });
     const { ranges } = range.fields;
-    const held = rule ? conditionDraft(context.book, rule, ruleRanges(ranges)) : blank;
+    const held = rule ? conditionDraft(book, rule, ruleRanges(ranges)) : blank;
     const rest = useFollowedFields(held);
     const fields = { ...rest.fields, ranges };
     const typing = range.typing || rest.typing;
@@ -109,10 +109,10 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
         setPinned(typed.some((name) => next[name].startsWith('=')) ? (pinned ?? ranges) : undefined);
     };
 
-    const orderIn = (ctx: Context) =>
+    const orderIn = (ctx: Pick<Context, 'book'>) =>
         rule?.order ?? nextRuleOrder(Object.fromEntries(ctx.book.sheet(sheetId)?.records('conditionalFormat') ?? []));
-    const built = (ctx: Context) => conditionRule(ctx.book, fields, orderIn(ctx), rule);
-    const made = built(context);
+    const built = (ctx: Pick<Context, 'book'>) => conditionRule(ctx.book, fields, orderIn(ctx), rule);
+    const made = built({ book });
     const problem = 'message' in made ? made : undefined;
 
     // One record while the rule reads the same, as each render makes a new one and the grid keeps counts by the record.

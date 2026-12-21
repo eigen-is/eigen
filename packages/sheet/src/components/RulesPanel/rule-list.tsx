@@ -11,7 +11,7 @@ import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
 import type { Book } from '../../engine/book/handle';
 import { useRuleOutline } from '../../hooks/useRuleOutline';
 import type { RulesKind } from '../../state';
@@ -33,10 +33,12 @@ type RuleListProps = {
 };
 
 export function RuleList({ kind, focusId, onOpen, onAdd }: RuleListProps) {
-    const { context, getContext, setContext } = useContext(WorkbookContext);
-    const { book, currentSheetId: sheetId } = context;
+    const { getContext, setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const sheetId = useWorkbook((c) => c.currentSheetId);
+    const selections = useWorkbook((c) => c.selections);
     const rules = useMemo(() => listedRules(book, sheetId, kind), [book, sheetId, kind]);
-    const selected = selectedRanges(context);
+    const selected = selectedRanges({ selections });
     const marked = rules.map(({ ranges }) => ranges.some((range) => selected.some((rect) => meets(range, rect))));
 
     const listRef = useRef<HTMLUListElement>(null);
@@ -82,7 +84,7 @@ export function RuleList({ kind, focusId, onOpen, onAdd }: RuleListProps) {
         (row?.querySelector('button') ?? addRef.current)?.focus();
     }, [rules]);
 
-    const selection = `${sheetId} ${selectionText(context, sheetId, true)}`;
+    const selection = `${sheetId} ${selectionText({ book, currentSheetId: sheetId, selections }, sheetId, true)}`;
     const firstMarked = marked.indexOf(true);
     const scrolledFor = useRef<string>(undefined);
     useEffect(() => {
