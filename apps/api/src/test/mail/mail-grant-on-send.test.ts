@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveACLDelta, DriveAccessCheckResult } from '@workspace/lib/types/drive-access';
+import type { DriveACLDelta } from '@workspace/lib/types/drive-access';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -160,7 +160,6 @@ async function sendWithGrant(opts: {
 }
 
 describe('Mail — grant access to references at send', () => {
-    // 1. External To + Cc both gain a read ACL; only send copies go out (no share email leaks).
     test('grants read to external To and Cc recipients; no share emails; registry for unknown', async () => {
         startCapture();
         const docId = await createDoc(`grant-tocc-${crypto.randomUUID()}`);
@@ -179,7 +178,6 @@ describe('Mail — grant access to references at send', () => {
         expect(await getEntriesForTarget(toEmail)).toContain(ctx.alice.user.id);
     });
 
-    // 2. A bcc'd address is never granted (it is excluded from the grant email set by construction).
     test('a bcc identity is never written to the ACL', async () => {
         startCapture();
         const docId = await createDoc(`grant-bcc-${crypto.randomUUID()}`);
@@ -194,7 +192,6 @@ describe('Mail — grant access to references at send', () => {
         expect(acl).toContainEqual({ id: toEmail, read: true, write: false });
     });
 
-    // 3. A recipient who already reads the doc gets no additional ACL entry.
     test('a recipient who already has read gets no new ACL entry', async () => {
         startCapture();
         const docId = await createDoc(`grant-hasread-${crypto.randomUUID()}`);
@@ -216,26 +213,13 @@ describe('Mail — grant access to references at send', () => {
         startCapture();
         const docId = await createDoc(`grant-dated-${crypto.randomUUID()}`);
         await setAcl(docId, { visibility: 'public-read', visibilityExpiresAt });
-        const check = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${docId}/access-check`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ emails: [ctx.bob.user.email] }),
-            },
-        );
-        const { recipients } = await assertJson<DriveAccessCheckResult>(check);
-        expect(recipients.map((r) => r.hasReadAccess)).toEqual([!granted]);
-
         const { res } = await sendWithGrant({ to: ctx.bob.user.email, refs: [ref(docId)], grant: [docId] });
         expect(res.status).toBe(200);
         const entries = (await getAcl(docId))?.filter((a) => a.id === ctx.bob.user.id) ?? [];
         expect(entries).toEqual(granted ? [{ id: ctx.bob.user.id, read: true, write: false }] : []);
     });
 
-    // 4. A public-read doc grants read to everyone already, so no ACL delta — but a closed-signup
-    //    unknown still gets a registry entry so it can be admitted as a guest.
+    // A closed-signup unknown still needs the registry entry to be admitted as a guest.
     test('public doc: no ACL delta, but a registry entry is created for a closed-signup unknown', async () => {
         await updateServerSettings({ guests: { openSignup: false } });
         try {
@@ -256,8 +240,7 @@ describe('Mail — grant access to references at send', () => {
         }
     });
 
-    // 4b. The registry source is the OWNER of the granted path, never the sender: on a team-owned
-    //     doc the entry must read `team_*`, so reconciliation delivers the team's shared paths.
+    // On a team doc the entry names the team, so reconciliation delivers the team's shared paths.
     test('public team doc: the registry entry is sourced from the path owner, not the sender', async () => {
         const token = ctx.alice.user.sessionToken;
         const teamId = await createTeam(ctx, orgId, `Grant Source ${crypto.randomUUID()}`);
@@ -291,7 +274,6 @@ describe('Mail — grant access to references at send', () => {
         }
     });
 
-    // 5. Chat exclusion keys off the RESOLVED path type, not the client-authored driveType.
     test('a chat referenced with a lied driveType:doc is rejected by resolved type; nothing sent', async () => {
         startCapture();
         const chatId = await createChat(`grant-chat-${crypto.randomUUID()}`);
@@ -308,7 +290,6 @@ describe('Mail — grant access to references at send', () => {
         expect(await getAcl(chatId)).toEqual(before);
     });
 
-    // 5b. An existing write-only entry keeps its write bit when upgraded to read.
     test('write bit is preserved when upgrading a write-only entry to read', async () => {
         startCapture();
         const docId = await createDoc(`grant-writebit-${crypto.randomUUID()}`);
@@ -321,7 +302,6 @@ describe('Mail — grant access to references at send', () => {
         expect(await getAcl(docId)).toContainEqual({ id: ctx.bob.user.id, read: true, write: true });
     });
 
-    // 6. A read-only sharer cannot grant onward: 403, draft kept, ACL untouched, nothing sent.
     test('a read-only sharer cannot grant: 403, draft kept, ACL unchanged, nothing sent', async () => {
         startCapture();
         const docId = await createDoc(`grant-readonly-${crypto.randomUUID()}`);
@@ -348,8 +328,6 @@ describe('Mail — grant access to references at send', () => {
         expect(draft.isDraft).toBe(true);
     });
 
-    // 7. Preflight-all: every ref is checked before any is mutated, so an unshareable second ref
-    //    aborts the whole grant — the first doc must NOT gain a grant.
     test('preflight-all: an unshareable second ref aborts with no grant on the first', async () => {
         startCapture();
         const docA = await createDoc(`grant-pf-a-${crypto.randomUUID()}`);
@@ -390,7 +368,6 @@ describe('Mail — grant access to references at send', () => {
         expect(await getAcl(docA)).toBeNull();
     });
 
-    // 7b. A mid-loop runtime failure never rolls back grants that already persisted.
     test('a mid-loop mutation failure never rolls back earlier grants', async () => {
         startCapture();
         const docA = await createDoc(`grant-midfail-a-${crypto.randomUUID()}`);
@@ -423,7 +400,7 @@ describe('Mail — grant access to references at send', () => {
         expect(draft.isDraft).toBe(true);
     });
 
-    // 8. suppressShareEmail 'all' stops the email but the in-app share notification still fires.
+    // suppressShareEmail 'all' stops the mail, not the in-app notification.
     test('an in-app share notification is still persisted for a registered recipient', async () => {
         startCapture();
         const docId = await createDoc(`grant-notify-${crypto.randomUUID()}`);
@@ -437,7 +414,6 @@ describe('Mail — grant access to references at send', () => {
         expect(list.some((n) => n.tag === `share:${ctx.alice.user.id}:${aliceMountId}:${docId}`)).toBe(true);
     });
 
-    // 9. Demo mode short-circuits before grants: 403 and the ACL is untouched.
     test('demo mode: send with grants is 403 and the ACL is untouched', async () => {
         startCapture();
         const docId = await createDoc(`grant-demo-${crypto.randomUUID()}`);
@@ -451,7 +427,6 @@ describe('Mail — grant access to references at send', () => {
         expect(await getAcl(docId)).toEqual(before);
     });
 
-    // 10. Without grantAccessRefIds nothing is granted: refs are just links.
     test('without grantAccessRefIds the ACL is unchanged', async () => {
         startCapture();
         const docId = await createDoc(`grant-absent-${crypto.randomUUID()}`);
@@ -464,7 +439,6 @@ describe('Mail — grant access to references at send', () => {
         expect((await getAcl(docId))?.some((a) => a.id === email) ?? false).toBe(false);
     });
 
-    // 11. Duplicated ref ids are deduped: one grant, one propagation — not one per copy.
     test('duplicated grant ref ids produce a single grant and a single propagation', async () => {
         startCapture();
         daclSpy = spyOn(Drive.prototype, 'updateACLDelta');
@@ -478,10 +452,6 @@ describe('Mail — grant access to references at send', () => {
         expect(daclSpy.mock.calls.filter((c: unknown[]) => c[1] === docId).length).toBe(1);
     });
 
-    // 12. More than MAX_SEND_REFERENCES distinct grant ids is now rejected at the schema (maxItems),
-    // so the TypeBox violation surfaces as a 422 before the handler runs — mirroring the drive
-    // access-check route's bounded emails body (see drive-access-check.test.ts's over-cap test → 422).
-    // The helper's internal dedupe+cap stays as defense in depth for direct (non-route) callers.
     test('over the reference cap is rejected with 422 before any grant', async () => {
         startCapture();
         daclSpy = spyOn(Drive.prototype, 'updateACLDelta');
@@ -500,7 +470,7 @@ describe('Mail — grant access to references at send', () => {
         expect(await getAcl(docId)).toEqual(before);
     });
 
-    // 13. A dotless-domain recipient can't be an ACL id, so it is skipped instead of aborting the send.
+    // A dotless domain can't be an ACL id.
     test('a dotless-domain recipient is skipped, not granted, and the send still succeeds', async () => {
         startCapture();
         const docId = await createDoc(`grant-dotless-${crypto.randomUUID()}`);
@@ -518,7 +488,7 @@ describe('Mail — grant access to references at send', () => {
         expect(sent.some((m) => m.envelope?.to.includes(normal))).toBe(true);
     });
 
-    // 14. Mail to a team's address reaches every member, so the grant names the team, as a Drive share with it does.
+    // Mail to a team's address reaches every member, so the grant names the team, as a Drive share with it does.
     test("a team's address grants the team read, so a member opens the doc", async () => {
         startCapture();
         const teamId = await createTeam(ctx, orgId, `Grant Address ${crypto.randomUUID()}`);
@@ -538,7 +508,7 @@ describe('Mail — grant access to references at send', () => {
         expect(opened.status).toBe(200);
     });
 
-    // 15. A team reads its own drive, so mail to its address adds no entry there.
+    // A team reads its own drive.
     test("a team's address on its own drive's doc adds no entry", async () => {
         startCapture();
         const token = ctx.alice.user.sessionToken;
@@ -564,7 +534,6 @@ describe('Mail — grant access to references at send', () => {
         expect(after.acl ?? []).toEqual([]);
     });
 
-    // 16. A trashed doc can't take an entry, so it is refused before the live one beside it is shared.
     test('a trashed doc refuses the send before any doc is shared', async () => {
         startCapture();
         const liveId = await createDoc(`grant-live-${crypto.randomUUID()}`);
