@@ -76,8 +76,8 @@ export function getFailedSignIns(): Readonly<typeof failedSignIns> {
     return failedSignIns;
 }
 
-// An action of an admin, the owner, ./eigen or the setup link's holder, once it went through.
-export function logAdmin(by: User | 'cli' | 'setup', change: SecurityLogAdminChange): void {
+// An action of an admin, the owner, ./eigen, the setup link's holder or a login system over SCIM, once it went through.
+export function logAdmin(by: User | 'cli' | 'setup' | 'scim', change: SecurityLogAdminChange): void {
     writeSecurityLog({ kind: 'admin', by: typeof by === 'string' ? by : referenceOfUser(by), ...change });
 }
 

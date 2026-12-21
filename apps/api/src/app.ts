@@ -34,6 +34,7 @@ import { mailRouter } from './routes/mail';
 import { metricsRouter } from './routes/metrics';
 import { notificationRouter } from './routes/notification';
 import { publicRouter } from './routes/public';
+import { scimRouter } from './routes/scim';
 import { searchRouter } from './routes/search';
 import { serverBackupRouter } from './routes/server-backup';
 import { settingsRouter } from './routes/settings';
@@ -179,6 +180,7 @@ export const app = new Elysia({
     .use(sseRouter)
     .use(internalRouter)
     .use(metricsRouter)
+    .use(scimRouter)
     .use(caldavRouter)
     .use(carddavRouter)
     .use(webdavRouter)
