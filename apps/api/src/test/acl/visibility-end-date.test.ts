@@ -75,6 +75,11 @@ describe('An end date on General access', () => {
         return writeRow(pathId, { visibilityExpiresAt: PAST });
     }
 
+    async function endLink(file: DrivePath): Promise<void> {
+        await save(file.id, { visibility: 'link', visibilityExpiresAt: FUTURE });
+        await endNow(file.id);
+    }
+
     async function ended(
         visibility: Exclude<DriveVisibility, 'private'>,
         delta: DriveACLDelta = {},
@@ -146,20 +151,32 @@ describe('An end date on General access', () => {
             ['a past date alone', (file) => save(file.id, { visibility: 'link' }), { visibilityExpiresAt: PAST }],
             ['a date with Restricted', () => Promise.resolve(), { visibility: 'private', visibilityExpiresAt: FUTURE }],
             ['a date alone on a Restricted item', () => Promise.resolve(), { visibilityExpiresAt: FUTURE }],
-            [
-                'a date alone on an ended access',
-                async (file) => {
-                    await save(file.id, { visibility: 'link', visibilityExpiresAt: FUTURE });
-                    await endNow(file.id);
-                },
-                { visibilityExpiresAt: LATER },
-            ],
+            ['a date alone on an ended access', endLink, { visibilityExpiresAt: LATER }],
+            ['the removal of the date alone on an ended access', endLink, { visibilityExpiresAt: null }],
         ])('%s answers 400 and changes nothing', async (_name, arrange, delta) => {
             const file = await newFile();
             await arrange(file);
             const before = await stored(file.id);
             expect((await putACL(file.id, delta)).status).toBe(400);
             expect(general(await stored(file.id))).toEqual(general(before));
+        });
+
+        test('an editor who is not the owner sets an end date, and the restriction they send is dropped', async () => {
+            const file = await newFile();
+            await save(file.id, {
+                add: [{ id: ctx.bob.user.email, read: true, write: true }],
+                visibility: 'public-read',
+            });
+            const path = `/drive/${ctx.alice.user.id}/${mountId}/path/${file.id}/acl`;
+            const delta: DriveACLDelta = { visibilityExpiresAt: FUTURE, sharingRestricted: true };
+            await assertJson(await call(ctx.bob.user, 'PUT', path, delta));
+            const after = await stored(file.id);
+            expect(general(after)).toEqual({
+                visibility: 'public-read',
+                visibilityExpiresAt: FUTURE,
+                endedVisibility: null,
+            });
+            expect(after.sharingRestricted).toBe(false);
         });
 
         test('a date alone on a part of a document that holds an access is stored, as it grants no one', async () => {

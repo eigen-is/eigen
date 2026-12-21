@@ -981,13 +981,13 @@ export class Drive {
                     throw new ApiError(400, 'This item cannot have a public link');
                 }
             }
-            // A visibility starts without a date unless one comes with it. An ended access reads as private here.
+            // A visibility starts without a date unless one comes with it. A date or its removal alone changes the
+            // access in effect, and an ended one reads as private here, so it opens again only when picked.
             const expiresAt = visibility === undefined ? visibilityExpiresAt : (visibilityExpiresAt ?? null);
-            if (expiresAt) {
-                if (expiresAt <= new Date()) throw new ApiError(400, 'The end date must be in the future');
-                if ((visibility ?? item.visibility) === 'private') {
-                    throw new ApiError(400, 'Restricted access has no end date');
-                }
+            if (expiresAt && expiresAt <= new Date()) throw new ApiError(400, 'The end date must be in the future');
+            const datesAccess = visibility === undefined ? expiresAt !== undefined : expiresAt !== null;
+            if (datesAccess && (visibility ?? item.visibility) === 'private') {
+                throw new ApiError(400, 'Restricted access has no end date');
             }
 
             const filtered = filterRedundantACL(await mergeACLDelta(item.acl, delta), item, ancestors);
