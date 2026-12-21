@@ -139,11 +139,9 @@ describe('SCIM', () => {
             const empty = { schemas: [LIST_SCHEMA], totalResults: 0, itemsPerPage: 0, startIndex: 1, Resources: [] };
             expect(await scimJson(await scim('GET', '/Users'), 200)).toEqual(empty);
             expect(await scimJson(await scim('GET', '/Groups'), 200)).toEqual(empty);
-            expect(await scimJson(await scim('POST', '/Groups', { displayName: 'Staff' }), 501)).toEqual({
-                schemas: [ERROR_SCHEMA],
-                status: '501',
-                detail: 'Eigen does not sync groups',
-            });
+            const refused = { schemas: [ERROR_SCHEMA], status: '501', detail: 'Eigen does not sync groups' };
+            expect(await scimJson(await scim('POST', '/Groups', { displayName: 'Staff' }), 501)).toEqual(refused);
+            expect(await scimJson(await scim('PUT', '/Groups/staff', { displayName: 'Staff' }), 501)).toEqual(refused);
         });
     });
 
