@@ -424,7 +424,7 @@ describe('SCIM', () => {
         test('takes active as the string "False" too, as some login systems send it', async () => {
             const uma = await member('uma');
             await scimJson(await scim('PUT', `/Users/${uma.id}`, person(uma.email, { active: 'False' })), 200);
-            expect((await getUserById(uma.id))?.deactivatedAt).toBeTruthy();
+            expect((await getUserById(uma.id))?.deactivatedAt).toBeInstanceOf(Date);
         });
 
         test('active true on a deactivated account answers active false and writes nothing', async () => {
