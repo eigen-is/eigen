@@ -1,8 +1,8 @@
 // What a login system such as authentik may do over SCIM: make an account for a person it lets into Eigen, and
 // deactivate one it disables or removes. It reaches only a plain member SSO takes, never the owner, an admin or a
 // guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. The answer to a POST
-// or PUT repeats the person as the login system sent them, with Eigen's id, so its next full sync finds nothing to
-// change; a GET or PATCH answers with the person built from the account.
+// or PUT is the body as it came plus Eigen's id, even an `active` Eigen didn't follow: authentik compares its next
+// change with that answer, so another one could hide a disable. A GET or PATCH answers with the account as it is.
 
 import { isRecord } from '@workspace/lib/guards';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
@@ -27,8 +27,7 @@ export const SCIM_SCHEMAS = {
 // RFC 7643 reads attribute names in any case, and RFC 7644 lets a path carry the schema in front.
 const ACTIVE_NAMES = ['active', `${SCIM_SCHEMAS.user}:active`.toLowerCase()];
 
-// A person with Eigen's id, beside any key the login system sent.
-export type ScimUser = { [key: string]: unknown; id: string; active: boolean };
+export type ScimUser = { [key: string]: unknown; id: string };
 
 type ScimBody = Record<string, unknown>;
 
@@ -62,14 +61,14 @@ export async function createScimUser(body: ScimBody): Promise<{ created: boolean
             throw new ApiError(403, 'The address belongs to the owner, an admin or a guest');
         }
         if (!active) await deactivateUser(existing, 'scim');
-        return { created: false, user: { ...body, id: existing.id, active } };
+        return { created: false, user: { ...body, id: existing.id } };
     }
     if (!active) throw new ApiError(400, 'An inactive person gets no account');
     const refusal = await accountAddressRefusal(email);
     if (refusal) throw new ApiError(403, refusal === 'team' ? 'A team uses this address' : 'This address is reserved');
     const created = await createMember({ name: nameOf(body), email });
     logAdmin('scim', { action: 'user.created', target: referenceOfUser(created), role: 'member', ssoOnly: true });
-    return { created: true, user: { ...body, id: created.id, active: true } };
+    return { created: true, user: { ...body, id: created.id } };
 }
 
 export async function getScimUser(id: string): Promise<ScimUser> {
@@ -88,9 +87,8 @@ export async function getScimUser(id: string): Promise<ScimUser> {
 // system already took away, so a person who leaves is never kept in by a refused change.
 export async function replaceScimUser(id: string, body: ScimBody): Promise<ScimUser> {
     const user = await scimMember(id);
-    const active = activeOf(body);
-    if (!active) await deactivateUser(user, 'scim');
-    return { ...body, id: user.id, active };
+    if (!activeOf(body)) await deactivateUser(user, 'scim');
+    return { ...body, id: user.id };
 }
 
 // A PATCH holds only what changed, as Microsoft Entra ID sends it. As in a PUT, only `active: false` is ever written.
