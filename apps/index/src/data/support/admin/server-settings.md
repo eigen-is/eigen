@@ -1,14 +1,14 @@
 ---
 title: "Server settings"
-description: "A reference for the Settings page in Admin, covering your organization name, the server status, the sender of Eigen's mail, storage quotas, default storage type, the security log, and email notifications."
+description: "A reference for the Settings page in Admin, covering your organization name, the server status, the sender of Eigen's mail, storage quotas, default storage type, required two-factor authentication, the security log, and email notifications."
 type: reference
-tags: [admin, settings, quotas, storage, notifications, mail, security]
+tags: [admin, settings, quotas, storage, notifications, mail, security, two-factor]
 related: [admin/get-started, admin/storage-quotas, admin/security-log, self-hosting/back-up-and-restore, admin/landing-page-buttons]
 order: 80
-updated: 2026-12-14
+updated: 2026-12-22
 ---
 
-The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, the security log, and notifications. Only the owner sees it: go to [Admin](/admin) and click **Settings** under **Server** in the sidebar.
+The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, sign-in, the security log, and notifications. Only the owner sees it: go to [Admin](/admin) and click **Settings** under **Server** in the sidebar.
 
 Backups of the whole server and the landing page have pages of their own next to it, **Backups** and **Landing page**. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore) and [Add your own buttons to the landing page](/support/admin/landing-page-buttons).
 
@@ -69,6 +69,16 @@ For **S3 bucket**, fill in the **S3 configuration** form (**Endpoint**, **Bucket
 If the connection test reports that bucket versioning is off or suspended, click **Enable safe defaults** under **Bucket safety**. Without versioning, an overwritten file cannot be recovered. See [Make an S3 bucket safe for Eigen](/support/admin/s3-bucket-safety).
 
 </div>
+
+## Sign-in
+
+**Require two-factor authentication** makes everyone who signs in with a password set up [two-factor authentication](/support/account/two-factor) (2FA) before they can use Eigen. It is off by default. Set up 2FA for your own account first: until then, this row shows **Set up two-factor authentication** in place of the switch.
+
+- It also counts for people who are signed in now. Nobody is signed out, but Eigen opens only the setup for them until it is done.
+- Guests and people who sign in with [SSO](/support/account/sign-in-with-sso) are not asked.
+- Mail, calendar, and file apps that are already connected keep working.
+
+The **2FA** column on the [**Users**](/admin/users) page shows who still has to set it up. Until someone has done so, their password alone is enough to do it, so ask people to set it up soon.
 
 ## Security log
 

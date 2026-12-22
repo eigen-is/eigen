@@ -108,13 +108,15 @@ A session is one browser, so a socket ends with the session that opened it, and 
 | `/auth/revoke-sessions` | All of the user's, its own included | The reload lands on sign-in |
 | `/auth/revoke-other-sessions` | All but its own | Other browsers' reloads land on sign-in |
 | Sign-out | That session, which every tab of that browser shares | The reload lands on sign-in |
-| Turning two-factor on or off | That session, replaced by a new one with a new cookie | The browser's open documents reload once, onto the new cookie |
+| Turning two-factor on | All of the user's, its own replaced by a new one with a new cookie | The browser's open documents reload once, onto the new cookie. Other browsers' reloads land on sign-in |
+| Turning two-factor off | That session, replaced by a new one with a new cookie | The browser's open documents reload once, onto the new cookie |
+| Requiring two-factor in Admin | None, but one whose account must set it up first has no user for the check ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#required-2fa-leaves-a-session-only-the-setup)) | The reload lands on the setup |
 | Admin's password reset, `./eigen reset-password` | All of the user's | The reload lands on sign-in |
 | Admin's Sign out everywhere | All of the user's | The reload lands on sign-in |
 | A member's SSO sign-in, when they had a password | All of the user's from before it | The reload lands on sign-in, except in the browser that signed in |
 | Admin's Deactivate | All of the user's | The reload lands on sign-in, which refuses them |
 | `/auth/revoke-session`, one browser from Signed-in browsers | That session | That browser's reload lands on sign-in |
-| Admin's Remove 2FA, `./eigen reset-2fa` | None | Nothing closes |
+| Admin's Remove 2FA, `./eigen reset-2fa` | None | Nothing closes, unless the server requires two-factor: then the reload lands on the setup |
 | Deleted user | All of the user's, and the user row | The reload lands on sign-in |
 
 A reload can't loop: the page that comes back opens a socket only if the session holds and its info says live, and those are what the check reads. A tick that lands in the moment between a password change's commit and the browser storing its new cookie reloads on the old cookie, which lands on sign-in. The user signs in again. Like any 4403, it loses only the typing still in flight in that round trip ([the 4403 row](#each-close-code-tells-the-tab-what-to-do)).

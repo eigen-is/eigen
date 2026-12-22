@@ -55,6 +55,12 @@ export function ensureAuthSchemaColumns(db: Database): void {
         db.run(`ALTER TABLE "two_factor" ADD COLUMN "failed_verification_count" integer`);
         db.run(`ALTER TABLE "two_factor" ADD COLUMN "locked_until" integer`);
     }
+    // better-auth reads a secret from before that column as in use, so a setup never finished then would refuse a new
+    // one.
+    if (columnsOf('two_factor').length > 0) {
+        db.run(`UPDATE "two_factor" SET "verified" = 0 WHERE "verified" IS NULL
+            AND "user_id" IN (SELECT "id" FROM "user" WHERE "two_factor_enabled" IS NOT 1)`);
+    }
     if (missing('mail_address', 'mailbox')) {
         db.run(`ALTER TABLE "mail_address" ADD COLUMN "mailbox" integer NOT NULL DEFAULT 0`);
     }

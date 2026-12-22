@@ -53,7 +53,7 @@ When a member has lost both their authenticator app and their recovery codes, tu
 2. In the **Two-factor** row, click **Remove 2FA**.
 3. Click **Remove 2FA** to confirm. It takes effect at once.
 
-The person now signs in with their password alone and can set up 2FA again. Eigen emails them who removed it and when.
+The person now signs in with their password alone and can set up 2FA again. If you [require 2FA](/support/admin/server-settings#sign-in), Eigen asks them to right after they sign in. Eigen emails them who removed it and when.
 
 If the lost phone was signed in to Eigen, [reset their password](#reset-a-members-password) as well, or [sign them out everywhere](#sign-a-member-out-everywhere) to keep their password.
 

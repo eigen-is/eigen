@@ -21,7 +21,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Section | Rows | Yes | Partly | No | Operator or n/a |
 |---|---|---|---|---|---|
 | Security | 13 | 5 | 1 | 5 | 2 |
-| Admin | 26 | 10 | 4 | 12 | 0 |
+| Admin | 26 | 11 | 4 | 11 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
 | Webmail | 19 | 11 | 3 | 5 | 0 |
 | Calendar | 17 | 5 | 3 | 9 | 0 |
@@ -36,7 +36,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Platforms | 15 | 4 | 5 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **91** | **35** | **98** | **4** |
+| **Total** | **228** | **92** | **35** | **97** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -60,7 +60,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 
 | Pack | What it brings | Checklist rows |
 |---|---|---|
-| [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
+| [Security pack](ROADMAP.md#security-pack) | In build order: a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 32, 34 to 37 |
 | [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, aliases for a person, search by date and attachment, forwarding and rules, conversation view, Autoconfig and Autodiscover | 9, 20, 59, 62 to 64, 67, 70, 74, 75, 217, 218 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
@@ -126,7 +126,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |
 | 31 | Accounts with weak security, such as no 2FA | Partly | The users table has a 2FA column that sorts everyone without 2FA together. Nothing else about an account's security shows | [Security pack](ROADMAP.md#security-pack) |
 | 32 | Alerts on possible incidents or compromised accounts | No | The owner is alerted only about backups and the mail queue | [Security pack](ROADMAP.md#security-pack) |
-| 33 | Require 2FA for everyone or for some groups | No | No setting | [Security pack](ROADMAP.md#security-pack) |
+| 33 | Require 2FA for everyone or for some groups | Yes | One switch in Admin for everyone who signs in with a password ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#required-2fa-leaves-a-session-only-the-setup)). There is no choice per group | |
 | 34 | Require hardware keys for some users | No | Hardware keys are not supported (row 2) | [Security pack](ROADMAP.md#security-pack) |
 | 35 | A central password policy | No | Only a fixed minimum of 8 characters | [Security pack](ROADMAP.md#security-pack) |
 | 36 | Password expiry | No | Left out on purpose: NIST SP 800-63B advises against forced periodic changes | [Security pack](ROADMAP.md#security-pack) |

@@ -8,7 +8,7 @@ Server settings decide how the server behaves for everyone: the storage budgets,
 
 |  | `config.json` | `settings.json` |
 |---|---|---|
-| Holds | `secret`, `orgName`, `orgId`, `defaultTeamId`, `setupCompleted`, `setupCompletedAt`, `mailDomain`, `memberDomains` | quotas, mount defaults, onboarding, guests, landing, notifications, mail, backups, the security log's retention |
+| Holds | `secret`, `orgName`, `orgId`, `defaultTeamId`, `setupCompleted`, `setupCompletedAt`, `mailDomain`, `memberDomains` | quotas, mount defaults, onboarding, guests, landing, notifications, mail, backups, the security log's retention, whether 2FA is required |
 | Written | The secret at first boot, `memberDomains` when a sign-in provider's domain is proven, the rest when setup completes | By the owner at runtime; setup writes the storage type and the sender |
 | Changes after setup | `orgName` and `memberDomains` | Everything |
 
@@ -68,6 +68,7 @@ The shape is `ServerSettings` in `packages/lib/src/types/settings.ts`, and the d
 | `notifications.email` | Which events also send an email | [The notification flags gate the email only](#the-notification-flags-gate-the-email-only) |
 | `mail` | The system sender, and whether the relay may send as users | [One rule decides who a mail is from](#one-rule-decides-who-a-mail-is-from) |
 | `security.logDays` | How many whole days the security log keeps, 30 to 365, 90 by default. The daily sweep applies a change, so a lowered number deletes the older days within a day | [SECURITY-LOG.md § The sweep keeps the owner's number of days](SECURITY-LOG.md#the-sweep-keeps-the-owners-number-of-days); Admin's Security log page shows it to every admin |
+| `security.requireTwoFactor` | Whether an account with a password must have 2FA. Off by default | [Required 2FA leaves a session only the setup](#required-2fa-leaves-a-session-only-the-setup) |
 | `backups` | The nightly whole-server backup (on, hour in UTC, Full + S3, how many to keep) and the bucket archives go to, with its own count. Its secret reaches no browser | [BACKUP.md § The schedule makes one attempt per UTC day](BACKUP.md#the-schedule-makes-one-attempt-per-utc-day), [§ Upload goes to a bucket of its own](BACKUP.md#upload-goes-to-a-bucket-of-its-own) |
 
 The storage type is `local-id`, `local-fullnames` or `s3`. `mapStorageType()` translates it to the mount's own vocabulary (`local-key`, `local`, `s3`). It reaches only a drive made after the change: `UserHome` and `TeamHome` stamp it into a new mount, and an existing mount keeps its backend ([QUOTA.md](QUOTA.md#a-mount-keeps-what-it-was-stamped-with)).
@@ -119,7 +120,7 @@ The owner's Single sign-on page (`apps/admin/src/routes/_auth._owner.sso.tsx`) a
 
 Accepted: an admin who first demotes another admin can then remove their 2FA and reset their password. Admins are trusted, and the lost admin role and the mail that tells the person 2FA went make it visible. A deactivated person whose mailbox is here never gets that mail, since mail to them is refused ([§ Deactivate closes every way in and keeps everything](#deactivate-closes-every-way-in-and-keeps-everything)); the security log still has the removal. Reopen if admins stop being trusted with each other's accounts.
 
-Like better-auth's own `/two-factor/disable`, it sets `twoFactorEnabled` to false and deletes the `twoFactor` row. It leaves the browsers the person trusted alone, since better-auth reads a trust only while 2FA is on and the next setup forgets them ([§ Setting 2FA up forgets every trusted browser](#setting-2fa-up-forgets-every-trusted-browser)). Sessions and app passwords stay, so a person who only lost a phone keeps their mail apps; when the lost phone was signed in, a password reset ends those too.
+Like better-auth's own `/two-factor/disable`, it sets `twoFactorEnabled` to false and deletes the `twoFactor` row. It leaves the browsers the person trusted alone, since better-auth reads a trust only while 2FA is on and the next setup forgets them ([§ Setting 2FA up forgets every trusted browser and ends the other sessions](#setting-2fa-up-forgets-every-trusted-browser-and-ends-the-other-sessions)). Sessions and app passwords stay, so a person who only lost a phone keeps their mail apps; when the lost phone was signed in, a password reset ends those too.
 
 The person gets a mail that names who removed it, or the server's command line, and when, in UTC. It has no link, so a phishing mail dressed as it stands out, and it names the admin by address alone, since a display name is the admin's to change and could hold a link. It goes out after the change, and a failed send changes nothing. A repeat call finds 2FA off, so it changes nothing and sends no second mail; the route returns `{ success: true }` either way, and the command says 2FA was already off.
 
@@ -147,7 +148,7 @@ Accepted: a password sign-in to a deactivated account answers "deactivated" only
 
 ## Space lists the signed-in browsers on better-auth's routes
 
-Space's **Signed-in browsers** page (`apps/space/src/routes/_auth.security.browsers.tsx`, hooks in `packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts`) runs on better-auth's `/auth/list-sessions`, `/auth/revoke-session` and `/auth/revoke-other-sessions`, with no route of Eigen's. It shows for every account, one without a password included. It lists web sessions only: a mail, calendar or file app signs in with an app password, so its intro points to Integrations. A row names the browser from the session's user agent with a small ordered match (`describeBrowser`), the address it signed in from (`X-Real-IP`, which Caddy sets, so dev often shows none), the day it signed in and the day it was last used. better-auth moves a session's `updatedAt` at most once a day (`updateAge`), so both are days, never times. A browser signs out at once, since signing in again brings it back; **Sign out all other browsers** asks first, with a red yes, since it ends access on browsers that may be in use, as Admin's Sign out everywhere does. The browser in use signs out from its row as the top bar's Sign out does, without asking: `logout()` clears the signed-in user and the query cache, and the page goes to `/`, where the guard sends a signed-out visitor to sign in. Once 2FA is turned on, the recovery codes step links here, since browsers signed in before stay signed in.
+Space's **Signed-in browsers** page (`apps/space/src/routes/_auth.security.browsers.tsx`, hooks in `packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts`) runs on better-auth's `/auth/list-sessions`, `/auth/revoke-session` and `/auth/revoke-other-sessions`, with no route of Eigen's. It shows for every account, one without a password included. It lists web sessions only: a mail, calendar or file app signs in with an app password, so its intro points to Integrations. A row names the browser from the session's user agent with a small ordered match (`describeBrowser`), the address it signed in from (`X-Real-IP`, which Caddy sets, so dev often shows none), the day it signed in and the day it was last used. better-auth moves a session's `updatedAt` at most once a day (`updateAge`), so both are days, never times. A browser signs out at once, since signing in again brings it back; **Sign out all other browsers** asks first, with a red yes, since it ends access on browsers that may be in use, as Admin's Sign out everywhere does. The browser in use signs out from its row as the top bar's Sign out does, without asking: `logout()` clears the signed-in user and the query cache, and the page goes to `/`, where the guard sends a signed-out visitor to sign in.
 
 `/list-sessions` runs better-auth's `freshSessionMiddleware`, which refuses a session older than `session.freshAge`, a day by default. `auth.ts` sets `freshAge: 0`, so any session lists its account's sessions. That turns off every age check better-auth keys to `freshAge`:
 
@@ -170,11 +171,31 @@ The routes leave the trusted-browser rows and the app passwords, so the page's n
 
 Accepted: anyone holding a valid session, however old, can list and end the person's other sessions, as better-auth's routes already allow; with `freshAge: 0` an old stolen session can also read the browsers and IP addresses of the account's other sessions, but it could already read the account's data. No re-sign-in check guards these routes: it would add little against a session that can read everything, and a sign-in step to every visit.
 
-## Setting 2FA up forgets every trusted browser
+## Required 2FA leaves a session only the setup
+
+With `security.requireTwoFactor` on, an account that has a password and no 2FA can do nothing but set 2FA up. The rule is one function, `mustSetUpTwoFactor` in `apps/api/src/lib/user/member.ts`, and reads the account as it is now, so it holds at once for every session, whenever it signed in, and ends with the setup. Nothing is stored on a session and nobody is signed out. Guests and members who sign in with SSO have no password, so the rule skips them. App passwords go on working, since a mail or calendar app can't ask for a code.
+
+A session reaches the server's data in four places, and each asks the function: the `auth` macro answers 403, `linkAuth` treats the person as a visitor, `getSessionUser` finds no user, which closes open documents, event streams and running exports, and the `before` hook in `apps/api/src/lib/auth/auth.ts` refuses better-auth's own routes. That hook holds a list of the few paths the setup needs, beside signing in and out, so a route a better-auth update adds is refused until someone lists it.
+
+`/auth/get-session` marks such a session with `mustSetUpTwoFactor`. `AuthProvider` then has no user, so every app treats the person as signed out and shows its login page, which goes on to Space's `/setup-2fa` with the way back. A page that was open when the setting went on shows refusals until it is loaded again.
+
+The owner can turn the setting on only with 2FA on their own account, so the one person who can turn it off again isn't stopped by it.
+
+A setup someone began before better-auth had its `verified` column and never finished holds no value there, which better-auth reads as 2FA in use, so it would refuse a new setup. `ensureAuthSchemaColumns` marks such a row as unverified at boot.
+
+Turning one's own 2FA off stays possible, since that is how someone moves to a new phone; Space then loads again into the setup.
+
+Accepted: until someone has set 2FA up, their password alone is enough to do it, for a thief too. The 2FA column of Admin's Users page shows who is left.
+
+## Setting 2FA up forgets every trusted browser and ends the other sessions
 
 2FA is an authenticator app (TOTP) and its recovery codes, which better-auth and the code call backup codes. better-auth's codes by email are left out: Space never offered them, and a signed-in session could turn them on without the password and lock the account out.
 
 When someone ticks Trust this device at the code step, better-auth keeps a `verification` row whose identifier starts `trust-device-` and whose value is the user's id, and skips the code on a later password sign-in from a browser whose trust cookie still finds its row, but only while 2FA is on. When a setup turns 2FA on, the user update hook in `apps/api/src/lib/auth/auth.ts` (`databaseHooks.user.update.before`) deletes every such row of the user with `forgetTrustedDevices`, so each browser they once trusted asks for the code at its next password sign-in. An admin's password reset forgets them too ([§ An admin password reset revokes every way in](#an-admin-password-reset-revokes-every-way-in)). The forgetting sits at turn-on, not in the three ways to turn 2FA off (Space, Admin's Remove 2FA and `./eigen reset-2fa`): one place covers all three, the rows an older release left behind, and the row a trusted sign-in writes while a removal runs. A row that outlives a removal does nothing, since 2FA is off.
+
+The same hook deletes the user's other sessions, whether 2FA is required or not: a browser someone signed in to with the password alone would otherwise stay in, past the code that now guards the account. The browser in use goes on, with a new session better-auth makes for it. App passwords stay.
+
+A password sign-in takes a moment to check the password, and better-auth decides whether to ask for a code on the user it read before that. So the `after` hook hands it the user as they are now, and a sign-in that ran during the turn-on asks for the code too.
 
 Accepted: a trusted sign-in that read 2FA as on, then spans both a removal and a whole new setup before it writes its row, keeps that row. It needs a person to set 2FA up again within one sign-in request, a few milliseconds. Reopen if sign-in grows a slow step between its 2FA check and the trust write.
 

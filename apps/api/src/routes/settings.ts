@@ -130,6 +130,9 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/server',
         async ({ body, user }): Promise<ServerSettingsSaved> => {
             await requireOwner(user.id);
+            if (body.security?.requireTwoFactor && !user.twoFactorEnabled) {
+                throw new ApiError(400, 'Turn on two-factor authentication for your own account first');
+            }
             const before = getServerSettings();
             const mount = body.defaults?.mount;
             const s3Config = mount?.s3Config && toS3Config(mount.s3Config, getS3Config());
@@ -273,6 +276,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                                 error: `Days to keep the security log must be a whole number from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
                             }),
                         ),
+                        requireTwoFactor: t.Optional(t.Boolean()),
                     }),
                 ),
             }),

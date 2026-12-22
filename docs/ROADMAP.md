@@ -54,7 +54,6 @@ Includes the bugs that lose data, leak access or can take the server down.
 
 An admin can see and enforce how people sign in. The rows are in build order.
 
-- **Require 2FA for everyone** (S–M): No setting makes 2FA mandatory. It is one switch for everyone, with no choice per team or for admins only (owner). With it on, a user without 2FA sees only its setup after sign-in. SSO accounts are exempt.
 - **A password-length setting and a forced change at next sign-in** (S–M, migration): Today the only rule is a fixed minimum length. Regular password expiry stays out on purpose, since people then choose weaker passwords.
 - **Passkeys and hardware security keys** (M, package, migration): First a key as a second factor, then a setting that requires one for chosen users, through better-auth's passkey plugin.
 - **A recovery address, and forgot password through it** ([proposal](proposals/PROPOSAL_RECOVERY_ADDRESS.md)) (M, migration, routes): Today only an admin or `./eigen reset-password` can help someone who forgot their password. Forgot password mails a link to an outside address the person confirmed before.
