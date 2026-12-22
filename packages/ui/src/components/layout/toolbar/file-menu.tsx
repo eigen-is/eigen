@@ -105,10 +105,12 @@ export function FileMenu({
     const canDownload = canExport || !!onDownloadSvg;
     const navigate = useNavigate();
     // The document stands where Drive's folder browser stands on a folder: the viewer's write access
-    // to it gates the writes, and an item shared with the viewer is removed rather than trashed.
-    const actionsFor = useDriveActionsFor(
-        browseCapabilities(canWrite, useWritesByName(path.ownerId, path.mountId, path.id)),
-    );
+    // to it gates the writes, and an item shared with the viewer is removed rather than trashed. That access says
+    // nothing about the folder around it, so the menu can't add there.
+    const actionsFor = useDriveActionsFor({
+        ...browseCapabilities(canWrite, useWritesByName(path.ownerId, path.mountId, path.id)),
+        canUpload: false,
+    });
     const { mutate: makeCopy } = useMakeCopy();
 
     // The Drive rows this menu can run, through the dialogs it owns. Copy link and Mail to go to the palette

@@ -127,7 +127,7 @@ describe('driveActionsFor on one item', () => {
         expect(ids).not.toContain('trash');
     });
 
-    test('an item shared with the viewer is duplicated in a folder they may add to, and never from a flat view', () => {
+    test('an item shared with the viewer is duplicated only in a folder the view knows they may add to', () => {
         const isSharedWithMe = () => true;
         expect(idsFor({ items: [sharedDoc], isSharedWithMe })).toContain('duplicate');
         expect(idsFor({ items: [sharedDoc], isSharedWithMe, capabilities: listing })).not.toContain('duplicate');

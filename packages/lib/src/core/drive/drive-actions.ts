@@ -29,8 +29,8 @@ import { getDriveItemUrl } from '../api';
 
 const one = ({ items }: DriveActionSubject) => items.length === 1;
 const byName = ({ capabilities }: DriveActionSubject, item: DrivePath) => capabilities.writesByName?.(item) ?? true;
-// What lands beside its source needs a folder there, which a root has not, and write in it. A view of one folder knows
-// the viewer has that. In a flat view an item shared with them mostly sits in a folder where the server refuses it.
+// What lands beside its source needs a folder there, which a root has not, and write in it. canUpload
+// says the viewer has that. Without it, an item shared with them mostly sits in a folder where the server refuses it.
 const writesBeside = ({ items, capabilities, isSharedWithMe }: DriveActionSubject) =>
     items.every((item) => item.parentId !== null) &&
     (capabilities.canUpload || (capabilities.canWrite && !items.some(isSharedWithMe)));

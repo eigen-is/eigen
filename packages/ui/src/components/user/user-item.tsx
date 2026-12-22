@@ -54,7 +54,7 @@ export function UserItem({
                             {mailLink ? <MailComposeLink email={resolvedEmail} /> : resolvedEmail}
                         </span>
                     )}
-                    {label && <span className="ml-auto max-w-full shrink-0 truncate">{label}</span>}
+                    {label && <span className="ml-auto truncate">{label}</span>}
                 </div>
             </div>
         </div>
