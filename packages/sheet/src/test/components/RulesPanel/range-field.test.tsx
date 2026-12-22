@@ -222,7 +222,7 @@ test('a match the find bar selects leaves the range, as the pick ended with the 
     const grid = await mount();
     await grid.focus(grid.field);
     await grid.focus(grid.find('[aria-label="Find"]'));
-    await grid.step((ctx) => revealSearchMatch(ctx, { sheetId: 's1', r: 1, c: 0 }));
+    await grid.step((ctx, apply) => revealSearchMatch(ctx, apply, { sheetId: 's1', r: 1, c: 0 }));
     expect(grid.context().selections).toMatchObject([{ row: [1, 1], column: [0, 0] }]);
     expect(grid.field.value).toBe('D4');
 });

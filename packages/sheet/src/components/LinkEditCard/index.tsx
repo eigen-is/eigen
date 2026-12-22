@@ -101,7 +101,7 @@ export function LinkEditCard(link: LinkCardProps) {
                     type="button"
                     className="mr-1.5 cursor-pointer whitespace-nowrap hover:text-primary"
                     onClick={() => {
-                        setContext((draftCtx) => goToLink(draftCtx, r, c));
+                        setContext((draftCtx, apply) => goToLink(draftCtx, apply, r, c));
                     }}
                 >
                     {linkType === 'webpage' ? 'Open link' : `Go to ${linkAddress}`}

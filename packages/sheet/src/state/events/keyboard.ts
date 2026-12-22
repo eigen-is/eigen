@@ -23,7 +23,6 @@ import { openCellEditor } from '../modules/cell-editor';
 import { cellFocus, getCellDataValidation } from '../modules/data-validation';
 import { freezeOf } from '../modules/freeze';
 import { rowLocation } from '../modules/location';
-import { moveCountPastHiddenRowCol } from '../modules/rowcol';
 import { normalizeSelection, selectAll } from '../modules/selection';
 import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
 import type { Apply } from '../session';
@@ -381,7 +380,7 @@ export function handleGlobalKeyDown(
     } else if (ARROW_KEYS.has(key)) {
         if (ctx.editingCellPosition.length === 0 && !ctx.cellSelectMoving && !ctx.cellSelectExtending) {
             const [direction, step] = arrowStep(key);
-            moveHighlightCell(ctx, direction, step * moveCountPastHiddenRowCol(ctx, key));
+            moveHighlightCell(ctx, direction, step);
         }
     } else if (typesIntoEditor(e) || e.keyCode === 0) {
         const last = ctx.selections?.at(-1);
