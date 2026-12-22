@@ -37,7 +37,7 @@ import { useMemo } from 'react';
 import { describeLine, lineActor, lineReferences } from '../components/admin/security-log/describe-line';
 import { SecurityLogList } from '../components/admin/security-log/security-log-list';
 
-// All is no kind, so cap and start lines show only there.
+// All is no kind, so the server's own lines, such as a start or a full counter, show only there.
 const FILTERS = [
     { kind: undefined, label: 'All' },
     { kind: 'sign-in', label: 'Sign-ins' },

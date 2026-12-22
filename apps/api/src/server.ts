@@ -1,12 +1,13 @@
-// The API server, which the entry point loads once this process holds its data folder. It runs the recoveries a
-// restart needs and the update pass of Eigen 0.5.0, then starts the HTTP server and what runs beside it, such as the
-// control socket, the socket the bundled Postfix looks addresses up on, the scheduled jobs and the event-loop lag
-// sampler. On SIGTERM or SIGINT it stops listening, lets the requests already running finish, stops the rest in order,
-// the homes last, and only then gives up the data folder's lock.
+// The API server, which the entry point loads once this process holds its data folder. It runs the recoveries a restart
+// needs, the update pass of Eigen 0.5.0 and the removal of SSO members' passwords, then starts the HTTP server and what
+// runs beside it, such as the control socket, the socket the bundled Postfix looks addresses up on, the scheduled jobs
+// and the event-loop lag sampler. On SIGTERM or SIGINT it stops listening, lets the requests already running finish,
+// stops the rest in order, the homes last, and only then gives up the data folder's lock.
 
 import { MAX_REQUEST_BODY_BYTES } from '@workspace/lib/constants/mount';
 import { app } from './app';
 import { releaseInstanceLock } from './instance-lock';
+import { removePasswordsOfSsoMembers } from './lib/auth/sso';
 import { drainBackupJobs } from './lib/backup/jobs';
 import { recoverRestoresAfterRestart, recoverServerBackupsAfterRestart } from './lib/backup/recovery';
 import { isBundledMailServer, isMailAppEnabled, isProduction } from './lib/config/env';
@@ -45,6 +46,9 @@ assertMailDomainUnchanged();
 await runUpdatePass();
 
 await recoverServerBackupsAfterRestart();
+
+// Before it listens, so no one signs in with a password that goes.
+removePasswordsOfSsoMembers();
 
 const server = app.listen({
     // 8000 in every deployment, because Caddy, Dovecot and the container healthcheck all name it. The override runs a

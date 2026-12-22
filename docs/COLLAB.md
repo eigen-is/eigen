@@ -111,6 +111,7 @@ A session is one browser, so a socket ends with the session that opened it, and 
 | Turning two-factor on or off | That session, replaced by a new one with a new cookie | The browser's open documents reload once, onto the new cookie |
 | Admin's password reset, `./eigen reset-password` | All of the user's | The reload lands on sign-in |
 | Admin's Sign out everywhere | All of the user's | The reload lands on sign-in |
+| A member's SSO sign-in, when they had a password | All of the user's from before it | The reload lands on sign-in, except in the browser that signed in |
 | Admin's Deactivate | All of the user's | The reload lands on sign-in, which refuses them |
 | `/auth/revoke-session`, one browser from Signed-in browsers | That session | That browser's reload lands on sign-in |
 | Admin's Remove 2FA, `./eigen reset-2fa` | None | Nothing closes |

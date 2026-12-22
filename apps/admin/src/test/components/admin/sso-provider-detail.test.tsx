@@ -137,12 +137,11 @@ test('Delete says what removing the provider does, removes it and closes the det
     const question = document.querySelector('[role="dialog"]');
     for (const claim of [
         'signed out',
-        'SSO logins are deleted',
-        'existing members need an admin to allow them again',
+        'have an admin allow existing members again',
         'App passwords keep working',
         'stays a member domain',
         'new TXT record',
-        'no password until an admin sets one',
+        "can't sign in from a browser until an admin sets one",
     ]) {
         expect(question?.textContent).toContain(claim);
     }

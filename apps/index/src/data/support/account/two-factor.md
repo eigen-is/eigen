@@ -5,12 +5,12 @@ type: how-to
 tags: [account, security, two-factor, authenticator, recovery codes]
 related: [account/change-password, account/signed-in-browsers]
 order: 30
-updated: 2026-12-18
+updated: 2026-12-22
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still need that code to sign in.
 
-You need an authenticator app on your phone or tablet, such as Google Authenticator, Authy, or Microsoft Authenticator. If you sign in only with [SSO](/support/account/sign-in-with-sso), your organization's login system handles this instead.
+You need an authenticator app on your phone or tablet, such as Google Authenticator, Authy, or Microsoft Authenticator. If you sign in with [SSO](/support/account/sign-in-with-sso), your organization's login system handles this instead.
 
 ## Turn on two-factor authentication
 

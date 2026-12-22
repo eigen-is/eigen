@@ -9,6 +9,8 @@ import { API_HOST, getSpaceLogin2faUrl, safeRedirect } from '../../api';
 
 export const authClient = createAuthClient({
     baseURL: `${API_HOST}/auth`,
+    // The default one loads any page an answer names, and useSsoSignIn loads the login system's page itself.
+    disableDefaultFetchPlugins: true,
     plugins: [
         twoFactorClient({
             // Space may be on another origin, so it takes a page load and a full URL to come back to.

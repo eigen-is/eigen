@@ -46,8 +46,8 @@ import { accountAddressRefusal } from '../user/address-owner';
 import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
-import { endsAppPassword, securityLogHooks } from './security-log-hooks';
-import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
+import { endsAppPassword, SSO_CALLBACK, securityLogHooks } from './security-log-hooks';
+import { NO_PROVIDER_TOKENS, removePassword, validateSsoLogin } from './sso';
 
 // One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
 // an account exists nowhere else; foreign keys stay off, as authDeleteUserReferences expects.
@@ -150,13 +150,15 @@ export const auth = betterAuth({
             create: {
                 // Every way in makes a session here, such as a password, a 2FA code, SSO or a guest's emailed code.
                 // The code sends an SSO sign-in back to the login page, which says it in words.
-                before: async (session) => {
+                before: async (session, ctx) => {
                     if ((await getUserById(session.userId))?.deactivatedAt) {
                         throw new APIError('FORBIDDEN', {
                             message: 'This account is deactivated. Ask your administrator.',
                             code: SSO_REFUSALS.accountDeactivated,
                         });
                     }
+                    // The new session does not exist yet, so it is not among those this ends.
+                    if (ctx?.path === SSO_CALLBACK) removePassword(session.userId);
                 },
                 after: async (session) => {
                     // A session is created at sign-in and only updated when it refreshes, so this is the last

@@ -380,7 +380,7 @@ Setup would write an `.env.production` and an org the restore throws away, so a 
 
 ## Sessions come back as the archive had them
 
-`users3.db` comes back whole, so everyone is signed in as they were when the archive was made, and the swap says so. After a restore that follows a compromise, an attacker's session from before the archive works again: reset the passwords of the accounts involved, which signs them out everywhere ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#an-admin-password-reset-revokes-every-way-in)).
+`users3.db` comes back whole, so everyone is signed in as they were when the archive was made, and the swap says so. A backup from a version that let a member keep a password beside an SSO login brings that password back, since the restore of a release install starts the version that made it; the next update's start removes it again, as a local build's does at once ([SSO.md](SSO.md#a-member-who-signs-in-by-sso-has-no-password)). After a restore that follows a compromise, an attacker's session from before the archive works again: reset the passwords of the accounts involved, which signs them out everywhere ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#an-admin-password-reset-revokes-every-way-in)).
 
 ## ./eigen update backs up before it writes a file
 
