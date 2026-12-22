@@ -1,10 +1,19 @@
 // The dialog that confirms a Drive delete of one item or a set. It says what the server will do: leave a
-// direct share, trash an item in someone else's drive into its owner's trash, or move the viewer's own items
+// direct share, with what still lets the viewer in, trash an item in someone else's drive into its owner's trash, or move the viewer's own items
 // to their trash. Whoever runs the delete, such as the Drive action runner, opens it when a delete asks first.
 
-import { PartialBatchError, useDeletePaths, useIsEffectiveOwnerOf, useIsSharedWithMe } from '@workspace/lib/drive';
+import {
+    PartialBatchError,
+    useCheckPermissions,
+    useDeletePaths,
+    useIsEffectiveOwnerOf,
+    useIsSharedWithMe,
+    usePathInfo,
+} from '@workspace/lib/drive';
+import { useMyTeams } from '@workspace/lib/home';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 
 export type DriveDeleteItemProps = {
@@ -49,11 +58,10 @@ export function DriveDeleteItem({ paths, open, onOpenChange, onAfterAction, onPa
             title: isSingle ? 'Remove shared item' : `Remove ${count} shared items`,
             description: isSingle ? (
                 <>
-                    Remove {name}? This removes the item’s own share with you, and the owner can share it again. If its
-                    folder is shared with you, you can still open it there.
+                    Remove your direct access to {name}? <WhatIsLeft path={paths[0]} />
                 </>
             ) : (
-                `These ${count} items are shared with you. This removes only those shares, and the owners can share them again. If an item’s folder is shared with you, you can still open it there.`
+                `Remove your direct access to these ${count} items? You can still open an item if you have access another way, such as through its folder, a team or a link.`
             ),
             confirmText: 'Remove',
         },
@@ -91,4 +99,33 @@ export function DriveDeleteItem({ paths, open, onOpenChange, onAfterAction, onPa
             destructive
         />
     );
+}
+
+// What still lets the viewer open an item once their direct share is gone. A share with their team keeps it in Shared
+// with me too. Until the folder's answer is in, or without one, the words hold for every case.
+function WhatIsLeft({ path }: { path: DrivePath }) {
+    const { ownerId, mountId, parentId } = path;
+    const { data: myTeams } = useMyTeams();
+    const { data: access } = useCheckPermissions(ownerId, mountId, parentId ?? undefined);
+    const { data: folder } = usePathInfo(ownerId, mountId, (access?.canRead && parentId) || undefined);
+
+    const throughTeam =
+        !myTeams || myTeams.some((team) => path.acl?.some((entry) => entry.id === teamOwnerId(team.id)));
+    if (!throughTeam && folder) {
+        return (
+            <>
+                It will no longer show in Shared with me. You can still {access?.canWrite ? 'edit' : 'view'} it in the
+                folder <strong>{folder.name}</strong>.
+            </>
+        );
+    }
+    if (!throughTeam && access?.canRead === false && path.visibility === 'private') {
+        return (
+            <>
+                It will no longer show in Shared with me, and you can’t open it anymore. The owner can share it with you
+                again.
+            </>
+        );
+    }
+    return <>You can still open it if you have access another way, such as through its folder, a team or a link.</>;
 }

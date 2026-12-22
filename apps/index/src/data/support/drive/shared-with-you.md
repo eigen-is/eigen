@@ -25,11 +25,11 @@ In either list, right-click a file and choose **Share** to change who has access
 
 ## Remove something from Shared with me
 
-To take a file someone shared with you out of your list, right-click it and choose **Remove shared item**. This removes the file's own share with you. The file stays in the owner's drive, and they can share it with you again later.
+To take a file someone shared with you out of your list, right-click it and choose **Remove shared item**. This removes your direct access. If you can still open the file through its folder, the dialog tells you so. The file stays in the owner's drive, and they can share it with you again later.
 
 <div class="eigen-callout">
 
-Inside a folder someone shared with you, **Move to trash** moves the owner's file to the Trash, the same as any other file you're allowed to change. A file in it that is also shared with you by name shows **Remove shared item** instead: that removes only your own share, and you keep the access the folder gives you. A file from a drive of your own team also shows **Move to trash**, and goes to the Trash for the whole team.
+Inside a folder someone shared with you, **Move to trash** moves the owner's file to the Trash, the same as any other file you're allowed to change. A file in it that is also shared with you by name shows **Remove shared item** instead: that removes only your direct access, and you keep the access the folder gives you. A file from a drive of your own team also shows **Move to trash**, and goes to the Trash for the whole team.
 
 </div>
 
