@@ -25,7 +25,7 @@ In either list, right-click a file and choose **Share** to change who has access
 
 ## Remove something from Shared with me
 
-To take a file someone shared with you out of your list, right-click it and choose **Remove shared item**. This gives up your own access. The file stays in the owner's drive, and they can share it with you again later.
+To take a file someone shared with you out of your list, right-click it and choose **Remove shared item**. This removes the file's own share with you. The file stays in the owner's drive, and they can share it with you again later.
 
 <div class="eigen-callout">
 

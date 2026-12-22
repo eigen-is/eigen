@@ -111,7 +111,7 @@ test('one item shared with you asks to remove it from your view', async () => {
     });
     expect(await askAbout(shared)).toEqual([
         'Remove shared item',
-        'Remove <strong>plan.txt</strong>? This item is shared with you. Removing it only takes away your access, and the owner can share it again.',
+        'Remove <strong>plan.txt</strong>? This removes the item’s own share with you, and the owner can share it again. If its folder is shared with you, you can still open it there.',
     ]);
 });
 

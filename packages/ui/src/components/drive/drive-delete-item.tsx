@@ -49,11 +49,11 @@ export function DriveDeleteItem({ paths, open, onOpenChange, onAfterAction, onPa
             title: isSingle ? 'Remove shared item' : `Remove ${count} shared items`,
             description: isSingle ? (
                 <>
-                    Remove {name}? This item is shared with you. Removing it only takes away your access, and the owner
-                    can share it again.
+                    Remove {name}? This removes the item’s own share with you, and the owner can share it again. If its
+                    folder is shared with you, you can still open it there.
                 </>
             ) : (
-                `These ${count} items are shared with you. Removing them only takes away your access, and the owners can share them again.`
+                `These ${count} items are shared with you. This removes only those shares, and the owners can share them again. If an item’s folder is shared with you, you can still open it there.`
             ),
             confirmText: 'Remove',
         },
