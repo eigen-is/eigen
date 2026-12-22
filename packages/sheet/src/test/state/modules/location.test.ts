@@ -20,6 +20,7 @@ import { getCellRowColumn } from '../../../state/modules/hyperlink';
 import { sheetPoint } from '../../../state/modules/location';
 import { onCellsMove, onCellsMoveStart } from '../../../state/modules/move-cells';
 import { normalizeSelection } from '../../../state/modules/selection';
+import { cellRange, wholeLineRange } from '../../../state/modules/selection-geometry';
 import type { SheetsContext } from '../factories/context';
 import { loaded, workbookContextFactory } from '../factories/context';
 import { gridElements } from '../factories/grid-dom';
@@ -184,6 +185,48 @@ describe('a formula range drag', () => {
         loaded(ctx);
         rangeDrag(ctx, at(5, 100), noInput(), cellAreaAt(3 * COLUMN), noElements());
         expect(selected()?.column).toEqual([0, 0]);
+    });
+
+    // E5 is pressed, and a fast pointer passes it with no move event on its own row or column.
+    test('that jumps past the pressed cell and back keeps that cell as its anchor', () => {
+        ctx.picker.picked = cellRange([4 * ROW, 5 * ROW, 4, 4], [4 * COLUMN, 5 * COLUMN, 4, 4]);
+        const picks = [8, 1, 7].map((line) => {
+            rangeDrag(ctx, at(line * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt(), noElements());
+            return `rows ${selected()?.row} columns ${selected()?.column}`;
+        });
+        expect(picks).toEqual(['rows 4,8 columns 4,8', 'rows 1,4 columns 1,4', 'rows 4,7 columns 4,7']);
+    });
+
+    test.each([
+        ['row', rangeDragRow],
+        ['column', rangeDragColumn],
+    ] as const)('over the %s headers keeps the pressed line too', (axis, drag) => {
+        const size = axis === 'row' ? ROW : COLUMN;
+        ctx.picker.picked = wholeLineRange(ctx, axis, [4, 4], 4 * size, size - 1, 4);
+        const lines = [8, 1, 7].map((line) => {
+            drag(ctx, at(line * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt(), noElements());
+            return selected()?.[axis];
+        });
+        expect(lines).toEqual([
+            [4, 8],
+            [1, 4],
+            [4, 7],
+        ]);
+    });
+
+    test('from a merge keeps the whole merge on either side of it', () => {
+        ctx.sheets[0].config = { merge: { '4_4': { r: 4, c: 4, rs: 2, cs: 2 } } };
+        loaded(ctx);
+        ctx.picker.picked = cellRange([4 * ROW, 6 * ROW, 4, 5], [4 * COLUMN, 6 * COLUMN, 4, 5]);
+        const rows = [8, 1, 5].map((line) => {
+            rangeDrag(ctx, at(4 * COLUMN + 5, line * ROW + 5), noInput(), cellAreaAt(), noElements());
+            return selected()?.row;
+        });
+        expect(rows).toEqual([
+            [4, 8],
+            [1, 5],
+            [4, 5],
+        ]);
     });
 });
 

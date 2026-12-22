@@ -84,7 +84,7 @@ await Bun.write('/tmp/chart1.xml', xml);
 ```
 
 ```
-2552
+2595
 <c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/><c:ser>
 ```
 
@@ -115,9 +115,17 @@ if (scatter) console.log(readChart(scatter, { theme: NO_DRAWING_THEME, data: 'ca
 column {"source":"inline","categories":["Q1","Q2","Q3"],"series":[{"id":"x-0","name":"Sales","values":[12,19,7]}]}
 {
   fill: "{\"type\":\"solid\",\"color\":\"transparent\",\"style\":\"solid\"}",
-  color: "#202124",
+  strokeColor: "transparent",
   strokeWidth: 2,
-  strokeColor: "#757575",
+  strokeStyle: "solid",
+  corners: "straight",
+  roughness: 0,
+  color: "#202124",
+  axisColor: "#757575",
+  axisWidth: 2,
+  axisStyle: "solid",
+  seriesFillStyle: "solid",
+  seriesStrokeWidth: 2,
 }
 {
   unsupported: {
@@ -187,9 +195,8 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - `chartCost(root: XmlElement): number`: what to charge before `readChart`.
 - `readChart(root, { theme, data, emuPerPx }): ChartRead`: `data` is `'cache'` or `{ ranges: (sheetName) => sheetId | undefined }`, and `emuPerPx` is the EMU per px of the chart's box, which its lines' own widths are read at. The result is `{ spec, simplified }`, `simplified` when Eigen draws the chart simpler than the file, or `{ unsupported: { title, name } }`.
 - `readChartPartLook(root, { theme, emuPerPx, host }): Omit<ChartLook, 'seed'>`: the whole look but its seed, with Office's automatic look per host where the part states none. The sketch and dashes read flat.
-- `hasColumnsOnBothAxes(spec): boolean`: whether the chart has columns on both value axes, which Office draws over each other and Eigen side by side. `readChart` and the writer count by it.
 - `droppedChart({ title, name }): string[]`, `CHART_NOT_IMPORTED`, `KIND_NOT_IMPORTED`: what a format shows in place of an unsupported chart. A chart past the spec's caps names no kind.
-- `CHART_CONTENT_TYPE`, `STACKING_BY_GROUPING`, `LEGEND_BY_POSITION`, `ChartHost`.
+- `CHART_CONTENT_TYPE`, `STACKING_BY_GROUPING`, `PLACEMENT_BY_CROSS_BETWEEN`, `LEGEND_BY_POSITION`, `ChartHost`.
 
 ### ooxml-chart-writer.ts
 

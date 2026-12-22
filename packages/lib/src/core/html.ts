@@ -12,8 +12,7 @@ export function escapeHtml(text: string): string {
         .replace(/>/g, '&gt;');
 }
 
-// Plain text → paragraph HTML, the inverse of stripTagsServer: one <p> per line, escaped. The one
-// builder for "this text becomes a rich-text body" (the canvas' text paste, the demo builder).
+// Plain text as the body of a rich-text field: one <p> per line, escaped.
 export function textToParagraphHtml(text: string): string {
     return text
         .split('\n')

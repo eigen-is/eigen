@@ -23,21 +23,20 @@ const GRADIENT_STOP_COUNT = 9;
 const BLACK: ColorChannels = { red: 0, green: 0, blue: 0, alpha: 1 };
 const BLACK_HEX = '#000000';
 
-// The stored gradient as sampled stops. CSS, SVG and WeasyPrint all interpolate two stops in sRGB, which turns red to
-// blue into a washed-out gray-purple. A transparent end borrows its neighbor's color, so an
-// alpha-0 stop never drags the ramp toward black and a plain lerp is all the alpha channel needs; a
-// gradient transparent at both ends paints nothing, so the color there is arbitrary.
+// The stored gradient as sampled stops, since CSS, SVG and WeasyPrint all interpolate two stops in sRGB, which turns
+// red to blue into a washed-out gray-purple.
 export function gradientStops(from: string, to: string, count: number = GRADIENT_STOP_COUNT): GradientStop[] {
     const start = parsePaint(from);
     const end = parsePaint(to);
-    const fallback = start.color ?? end.color ?? BLACK_HEX;
-    const last = Math.max(1, count - 1);
+    const startColor = start.color ?? end.color ?? BLACK_HEX;
+    const endColor = end.color ?? startColor;
+    const last = count - 1;
     const stops: GradientStop[] = [];
     for (let i = 0; i <= last; i++) {
         const t = i / last;
         stops.push({
             offset: round4(t),
-            color: mixOklab(start.color ?? fallback, end.color ?? fallback, t),
+            color: mixOklab(startColor, endColor, t),
             opacity: round4(lerp(start.alpha, end.alpha, t)),
         });
     }
@@ -100,8 +99,7 @@ function cssColor(stop: GradientStop): string {
 function parsePaint(token: string): Paint {
     if (token === TRANSPARENT_COLOR) return { color: null, alpha: 0 };
     const alpha = round4((hexChannels(token, [3, 6, 8]) ?? BLACK).alpha);
-    // A fully transparent hex says as little about the ramp's hue as the sentinel does, so it borrows
-    // the other end's color the same way. #e60076 to #00000000 fades out instead of darkening.
+    // A fully transparent hex names no hue either, so it counts as the sentinel.
     return { color: alpha === 0 ? null : token, alpha };
 }
 

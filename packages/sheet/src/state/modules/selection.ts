@@ -117,19 +117,10 @@ export function selectAll(ctx: Context) {
     ]);
 }
 
-export function selectTitlesMap(rangeMap: Record<string, number>, range1: number, range2: number) {
-    for (let i = range1; i <= range2; i += 1) {
-        rangeMap[i] ??= 0;
-    }
-    return rangeMap;
-}
-
-// The lines a map holds as runs of adjoining lines, each run in order.
-export function selectTitlesRange(map: Record<string, number>) {
+// Lines, such as the rows a selection covers, as runs of adjoining lines, each run in order.
+export function selectTitlesRange(lines: ReadonlySet<number>) {
     const runs: number[][] = [];
-    for (const line of Object.keys(map)
-        .map(Number)
-        .sort((a, b) => a - b)) {
+    for (const line of [...lines].sort((a, b) => a - b)) {
         const run = runs.at(-1);
         if (run && run[run.length - 1] === line - 1) run.push(line);
         else runs.push([line]);

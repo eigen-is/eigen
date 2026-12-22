@@ -91,7 +91,6 @@ import { FootnoteList } from './footnote-list';
 import { useActiveComments } from './hooks/use-active-comments';
 import { useOpenStory } from './hooks/use-open-story';
 import { useOutlineShown } from './hooks/use-outline-shown';
-import type { SelectionPanel } from './hooks/use-selection-panel';
 import { useSelectionPanel } from './hooks/use-selection-panel';
 import { cellBackground, selectCellCommands } from './hooks/use-toolbar-state';
 import { useYMapRead } from './hooks/use-y-map-read';
@@ -511,8 +510,6 @@ const TiptapEditor = ({
         column.close,
     );
     editEquationRef.current = editEquation;
-    const lastPanelRef = useRef<Exclude<SelectionPanel, 'document'>>('figure');
-    if (selectionPanel !== 'document') lastPanelRef.current = selectionPanel;
 
     // The page owns the filter, so it survives when the comments column closes and opens again.
     const commentFilter = useCommentFilter();
@@ -996,25 +993,25 @@ const TiptapEditor = ({
                                             <div className="pointer-events-auto absolute inset-y-0 right-0">
                                                 {column.open ? (
                                                     commentsColumn
-                                                ) : lastPanelRef.current === 'figure' ? (
+                                                ) : selectionPanel === 'figure' ? (
                                                     <FigurePropertiesPanel
                                                         editor={activeEditor}
                                                         onReplaceImage={() => setReplacePickerOpen(true)}
                                                     />
-                                                ) : lastPanelRef.current === 'chart' ? (
+                                                ) : selectionPanel === 'chart' ? (
                                                     <ChartPropertiesPanel
                                                         editor={editor}
                                                         undoManager={undoManager}
                                                         onEditData={() => setChartDataOpen(true)}
                                                     />
-                                                ) : lastPanelRef.current === 'textBox' ? (
+                                                ) : selectionPanel === 'textBox' ? (
                                                     <TextBoxPropertiesPanel editor={activeEditor} />
-                                                ) : lastPanelRef.current === 'equation' ? (
+                                                ) : selectionPanel === 'equation' ? (
                                                     <EquationPropertiesPanel
                                                         editor={activeEditor}
                                                         fieldRef={equationFieldRef}
                                                     />
-                                                ) : lastPanelRef.current === 'tableOfContents' ? (
+                                                ) : selectionPanel === 'tableOfContents' ? (
                                                     <TableOfContentsPropertiesPanel
                                                         editor={activeEditor}
                                                         pageless={pageless}

@@ -321,7 +321,7 @@ const LAST_PALE_ROW = 2;
 const LEMON_YELLOWS: ReadonlySet<string> = new Set(
     EIGEN_COLORS_MAP[EIGEN_COLOR_NAMES.indexOf('yellow')].slice(0, EIGEN_ACCENT_COLOR_ROW + 1),
 );
-// How much of its color a soft fill takes, light enough for a board full of cards (the owner, 20 Dec 2026).
+// How much of its color a soft fill takes, light enough for a board full of cards.
 const SOFT_PERCENT = 10;
 const LEMON = { color: eigenColor('yellow', 300), percent: 13 };
 
@@ -357,7 +357,8 @@ export function colorSurfaceStyle(color: string): Record<'--surface-bg' | '--sur
 export const COLOR_SURFACE_CLASS =
     'border-(--surface-indicator) bg-(--surface-bg) text-card-foreground shadow-[inset_2px_0_0_0_color-mix(in_oklab,var(--surface-indicator),var(--surface-bg))] dark:shadow-[inset_2px_0_0_0_var(--surface-indicator)]';
 
-// Whether black text reads better than white on a #rrggbb color. Anything else counts as dark.
+// Whether black text reads better than white on a #rrggbb or #rrggbbaa color, whose alpha is ignored. Anything else
+// counts as dark.
 export function isLightColor(hex: string): boolean {
     const channels = hexChannels(hex, [6, 8]);
     if (!channels) return false;
@@ -370,7 +371,7 @@ export function readableTextColor(background: string): '#000' | '#fff' {
     return isLightColor(background) ? '#000' : '#fff';
 }
 
-// A #rrggbb color moved toward white by an amount from 0 to 1. A color that is no hex stays as it is.
+// A #rrggbb or #rrggbbaa color moved toward white by an amount from 0 to 1, as #rrggbb. Any other color stays as it is.
 export function lightenColor(hex: string, amount: number): string {
     const channels = hexChannels(hex, [6, 8]);
     if (!channels) return hex;

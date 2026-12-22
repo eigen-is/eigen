@@ -363,6 +363,17 @@ describe('SCIM', () => {
             ]);
         });
 
+        test('active false on a deactivated account keeps its date and writes nothing', async () => {
+            const uma = await member('uma');
+            const at = new Date('2026-03-01T09:00:00Z');
+            setDeactivatedAt(uma.id, at);
+            const before = securityLogLines().length;
+            const sent = person(uma.email, { active: false });
+            expect((await scimJson(await scim('PUT', `/Users/${uma.id}`, sent), 200))['active']).toBe(false);
+            expect((await getUserById(uma.id))?.deactivatedAt).toEqual(at);
+            expect(linesAbout(before, uma.id)).toEqual([]);
+        });
+
         test('active true with a new name and address answers with what it got and changes nothing', async () => {
             const jo = await member('jo');
             const sent = person(freshAddress('jo-new'), { displayName: 'Jo Renamed' });
@@ -431,6 +442,12 @@ describe('SCIM', () => {
                 emails: [{ value: vic.email, primary: true }],
                 active: true,
             });
+        });
+
+        test('answers a deactivated member with active false', async () => {
+            const wim = await member('wim');
+            setDeactivatedAt(wim.id, new Date('2026-03-01T09:00:00Z'));
+            expect((await scimJson(await scim('GET', `/Users/${wim.id}`), 200))['active']).toBe(false);
         });
     });
 

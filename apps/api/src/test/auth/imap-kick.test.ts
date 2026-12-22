@@ -29,6 +29,7 @@ import {
     createTeam,
     createTestGuest,
     createTestUser,
+    freshAddress,
     getTestContext,
     hasSession,
     newDomain,
@@ -96,12 +97,8 @@ afterEach(() => {
     errors.mockRestore();
 });
 
-function address(local: string): string {
-    return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-}
-
 async function member(local: string): Promise<TestUser> {
-    return createTestUser(address(local), PASSWORD, local);
+    return createTestUser(freshAddress(local), PASSWORD, local);
 }
 
 async function appPasswordOf(person: TestUser): Promise<{ id: string; key: string }> {
@@ -349,7 +346,7 @@ describe('ending access to a team mailbox kicks its address', () => {
     beforeEach(async () => {
         const { orgId } = getPublicConfig();
         teamId = await createTeam(ctx, orgId, 'Kicked Team');
-        mailbox = address('kick-team');
+        mailbox = freshAddress('kick-team');
         await setAddress({ address: mailbox, mailbox: true, internalOnly: false });
         mia = await member('kick-mia');
         await addMember(ctx, teamId, mia.id);
@@ -380,7 +377,7 @@ describe('ending access to a team mailbox kicks its address', () => {
         const { orgId } = getPublicConfig();
         const copies = await createTeam(ctx, orgId, 'Copies Team');
         await addMember(ctx, copies, mia.id);
-        const wanted = { address: address('kick-copies'), mailbox: false, internalOnly: false };
+        const wanted = { address: freshAddress('kick-copies'), mailbox: false, internalOnly: false };
         await assertJson(await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(copies)}/address`, wanted));
         await kickImap(present(await getUserById(mia.id), 'the member'));
         expect(masks().toSorted()).toEqual([mia.email, mailbox].toSorted());
@@ -434,8 +431,8 @@ describe('ending access to a team mailbox kicks its address', () => {
     const endings: [string, (current: string) => TeamAddress][] = [
         ['turning the mailbox off', (current) => ({ address: current, mailbox: false, internalOnly: false })],
         ['clearing the address', () => ({ address: null, mailbox: false, internalOnly: false })],
-        ['a new address', () => ({ address: address('kick-new'), mailbox: true, internalOnly: false })],
-        ['a new address on copies', () => ({ address: address('kick-new'), mailbox: false, internalOnly: false })],
+        ['a new address', () => ({ address: freshAddress('kick-new'), mailbox: true, internalOnly: false })],
+        ['a new address on copies', () => ({ address: freshAddress('kick-new'), mailbox: false, internalOnly: false })],
     ];
     for (const [name, wanted] of endings) {
         test(`${name} kicks the old address, once the row is written`, async () => {

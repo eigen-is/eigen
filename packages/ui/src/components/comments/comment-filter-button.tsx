@@ -36,6 +36,7 @@ export function CommentFilterButton({ filter, members }: CommentFilterButtonProp
                         <Button
                             variant="ghost"
                             size="icon"
+                            aria-label="Filter comments"
                             aria-pressed={filter.isActive}
                             className="h-8 w-8 aria-pressed:bg-primary/15 aria-pressed:text-primary aria-pressed:hover:bg-primary/20 aria-pressed:hover:text-primary"
                         >

@@ -59,7 +59,7 @@ type InsertMenuProps = {
     onInsertTextBox?: () => void;
     // A note or a text box holds paragraphs only, and no chart, whose panel follows the body.
     inStory: boolean;
-    // A band or a note is the active editor, not the body.
+    // The active editor is not the body but a band, a note or a text box.
     held: boolean;
     pageless: boolean;
 };

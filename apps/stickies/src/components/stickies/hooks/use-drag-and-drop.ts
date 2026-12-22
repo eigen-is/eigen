@@ -99,11 +99,9 @@ export const useDragAndDrop = ({
     };
 
     const handleDragEnd = (event: DragEndEvent) => {
+        resetDragState();
         const { active, over } = event;
-        if (!over || !yjsDoc) {
-            resetDragState();
-            return;
-        }
+        if (!over || !yjsDoc) return;
         const activeId = String(active.id);
         const overId = String(over.id);
         const columnsMap = getItemMapRoot(yjsDoc, 'columns');
@@ -147,13 +145,9 @@ export const useDragAndDrop = ({
                     })
                     .catch(() => {});
             }
-            resetDragState();
             return;
         }
-        if (activeId === overId) {
-            resetDragState();
-            return;
-        }
+        if (activeId === overId) return;
 
         undoManager?.stopCapturing();
         const movedToColumnId = yjsDoc.transact(() => {
@@ -175,10 +169,8 @@ export const useDragAndDrop = ({
                 const destColumnId = overIsColumn ? overId : findColumnOfTask(overId);
                 // A drop on a column appends the card. A drop on the card's own column does nothing.
                 if (sourceColumnId && destColumnId && !(overIsColumn && destColumnId === sourceColumnId)) {
-                    const sourceColumn = columnsMap.get(sourceColumnId);
-                    const sourceTaskIds = getIdArray(sourceColumn, 'taskIds');
-                    const destColumn = sourceColumnId === destColumnId ? sourceColumn : columnsMap.get(destColumnId);
-                    const destTaskIds = getIdArray(destColumn, 'taskIds');
+                    const sourceTaskIds = getIdArray(columnsMap.get(sourceColumnId), 'taskIds');
+                    const destTaskIds = getIdArray(columnsMap.get(destColumnId), 'taskIds');
                     if (sourceTaskIds && destTaskIds) {
                         const sourceIndex = sourceTaskIds.toArray().indexOf(activeId);
                         const destIndex = overIsColumn ? destTaskIds.length : destTaskIds.toArray().indexOf(overId);
@@ -204,7 +196,6 @@ export const useDragAndDrop = ({
                 },
             });
         }
-        resetDragState();
     };
 
     return {

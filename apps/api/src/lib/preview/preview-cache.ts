@@ -1,8 +1,8 @@
 // The preview cache: a file's previews, each built for one version and kept in the mount's previewsDir. The drive,
-// mail and collab routes call it, for example through getTextPreview, getScreenPreview and getCollabState. A collab
-// document's or a card's preview is built in the transform process, a plain text file's and an image's here. A name
-// stamped with the version and the format lets a new version or renderer write a new file, so a response can be
-// cached long.
+// mail and collab routes call it, for example through getTextPreview, getScreenPreview and getCollabState. The preview
+// of a collab document, a .vcf, an .eml or an .ics is built in the transform process, a plain text file's and an
+// image's here. A name stamped with the version and the format lets a new version or renderer write a new file, so a
+// response can be cached long.
 
 import { once } from 'node:events';
 import * as fs from 'node:fs';

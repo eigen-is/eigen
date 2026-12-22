@@ -46,7 +46,6 @@ function SignatureForm({ id, existing }: { id: string; existing?: EmailSignature
                 <LightEditor
                     content={html}
                     onChange={setHtml}
-                    toolbar="floating"
                     labelledBy={headingId}
                     submitOnModEnter
                     containerClassName="relative flex flex-col min-h-[200px] border rounded-md bg-background"

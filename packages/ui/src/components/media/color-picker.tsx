@@ -19,10 +19,8 @@ type ColorPickerProps = {
     value: string;
     onChange: (color: string) => void;
     colors?: readonly (readonly EigenColor[])[];
-    columns?: number;
     resetLabel?: string;
     showReset?: boolean;
-    preventFocusLoss?: boolean;
     // Paints each swatch as the soft surface its color makes, such as a card's.
     soft?: boolean;
 };
@@ -69,18 +67,11 @@ export function ColorPicker({
     value,
     onChange,
     colors = DEFAULT_COLORS,
-    columns = DEFAULT_COLUMNS,
     resetLabel = 'Reset',
     showReset = true,
-    preventFocusLoss,
     soft,
 }: ColorPickerProps) {
     const normalizedValue = value.toLowerCase();
-
-    const handleClick = (color: string, e: React.MouseEvent) => {
-        if (preventFocusLoss) e.preventDefault();
-        onChange(color);
-    };
 
     const stopFocus = (e: React.MouseEvent) => e.preventDefault();
 
@@ -91,7 +82,7 @@ export function ColorPicker({
                     type="button"
                     className="flex items-center gap-2 px-2 py-1.5 -mx-1 rounded-md text-sm hover:bg-accent"
                     title={resetLabel}
-                    onClick={(e) => handleClick('', e)}
+                    onClick={() => onChange('')}
                     onMouseDown={stopFocus}
                 >
                     <RotateCcw className="h-4 w-4" />
@@ -99,7 +90,7 @@ export function ColorPicker({
                 </button>
             )}
             {colors.map((row, rowIdx) => (
-                <div key={rowIdx} className="grid gap-1" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+                <div key={rowIdx} className="grid gap-1" style={{ gridTemplateColumns: `repeat(${row.length}, 1fr)` }}>
                     {row.map((color) => (
                         <ColorSwatch
                             key={color.value}
@@ -107,7 +98,7 @@ export function ColorPicker({
                             fill={soft ? softFill(color.value) : color.value}
                             selected={normalizedValue === color.value.toLowerCase()}
                             checkColor={soft ? undefined : readableTextColor(color.value)}
-                            onClick={(e) => handleClick(color.value, e)}
+                            onClick={() => onChange(color.value)}
                             onMouseDown={stopFocus}
                         />
                     ))}

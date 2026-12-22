@@ -1,5 +1,5 @@
-// The cell a format applies from, its look and its value, for the parts that render them: the custom format dialogs
-// open on its format and value, and the Format menu shows its look.
+// The cell a format applies from, its look and its value, for the custom format dialogs, which open on them. A part
+// that shows only the look, such as the Format menu, reads anchorLook instead, so a new value renders nothing there.
 
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { useWorkbook } from '../../context';

@@ -18,7 +18,7 @@ type ColumnProps = {
     cards: CommentCard[];
     entryByChatName: ReadonlyMap<string, CommentEntry>;
     unreadChatNames: ReadonlySet<string>;
-    canWrite?: boolean;
+    canWrite: boolean;
     onAddCard: (columnId: string) => void;
     onEditColumn: (columnId: string) => void;
     onCardOpen?: (cardId: string) => void;
@@ -36,7 +36,7 @@ export const Column = memo(function Column({
     cards,
     entryByChatName,
     unreadChatNames,
-    canWrite = true,
+    canWrite,
     onAddCard,
     onEditColumn,
     onCardOpen,
