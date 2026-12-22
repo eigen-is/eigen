@@ -5,10 +5,10 @@ type: how-to
 tags: [account, password, security]
 related: [account/update-profile, account/two-factor, account/signed-in-browsers]
 order: 20
-updated: 2026-12-18
+updated: 2026-12-22
 ---
 
-Change your Eigen password at any time from [**Change password**](/space/security/password) in Space. You need your current password to do it. If you sign in only with [SSO](/support/account/sign-in-with-sso), your organization's login system handles your password instead.
+Change your Eigen password at any time from [**Change password**](/space/security/password) in Space. You need your current password to do it. If you sign in with [SSO](/support/account/sign-in-with-sso), your organization's login system handles your password instead.
 
 ## Change your password
 

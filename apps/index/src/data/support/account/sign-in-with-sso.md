@@ -6,7 +6,7 @@ tags: [account, sso, sign-in, security, app passwords]
 related: [connect/app-passwords, getting-started/your-first-steps, account/signed-in-browsers]
 crossSections: [getting-started]
 order: 15
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 Single sign-on (SSO) lets you sign in to Eigen through your organization's own login page, with the account you already use at work. Your administrator sets it up and decides who may use it.
@@ -25,7 +25,7 @@ Admins always sign in with their username and password.
 
 ## Your password and app passwords
 
-With SSO, your organization's login system handles your password and two-factor authentication, so Space shows neither.
+With SSO, your organization's login system handles your password and two-factor authentication, so Space shows neither. If you had an Eigen password before, your first SSO sign-in removes it and your Eigen two-factor, and signs out your other browsers. Your app passwords keep working.
 
 Your mail, calendar and file apps sign in with an app password. Eigen makes one only if you signed in within the last day. Otherwise it asks you to click **Confirm with SSO** and sign in again. See [Create and manage app passwords](/support/connect/app-passwords#if-you-sign-in-with-sso).
 

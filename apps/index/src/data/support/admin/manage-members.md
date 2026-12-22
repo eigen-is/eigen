@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password, two-factor, sessions, deactivate]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin, as an admin or the owner. Most of what you do starts in a member's detail panel: click their name to open it.
@@ -87,7 +87,7 @@ You can deactivate a [guest](/support/admin/guests) the same way.
 
 Once the owner has [set up single sign-on](/support/admin/single-sign-on) for a domain, members with an address on that domain get a **Single sign-on** row in their detail panel. It says **Not allowed**, **Allowed**, or **Signs in with SSO**.
 
-To allow one member, click **Edit** in their detail panel, then **Allow SSO**, and confirm with **Allow**. Their first SSO sign-in then opens the account they already have. To allow every such member at once, click **Allow SSO for everyone** in the toolbar of the [**Users**](/admin/users) page.
+To allow one member, click **Edit** in their detail panel, then **Allow SSO**, and confirm with **Allow**. Their first SSO sign-in then opens the account they already have, removes its password and two-factor, and signs out their other browsers. Their app passwords keep working. To allow every such member at once, click **Allow SSO for everyone** in the toolbar of the [**Users**](/admin/users) page.
 
 <div class="eigen-callout">
 
