@@ -121,10 +121,17 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
 }
 
+// Types the open edit, if any, before another tab takes the screen. A refused text gets the focus back, to be fixed.
+function saveEdit(ctx: Context, apply: Apply): boolean {
+    if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
+    ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
+    return false;
+}
+
 // Puts a tab on screen for the person, such as by a click on it. The text being typed is saved first, and a refused
 // one keeps its sheet with the edit open, so no switch loses it. False when the tab is not the one on screen after it.
 export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
-    if (ctx.editingCellPosition.length > 0 && !commitEdit(ctx, apply)) return false;
+    if (!saveEdit(ctx, apply)) return false;
     changeSheet(ctx, id);
     deselectFloatingObject(ctx);
     return ctx.currentSheetId === id;
@@ -134,7 +141,7 @@ export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
 // any case, which goes on screen at once, as in Excel. One past the most is refused before it shows.
 export function addSheet(ctx: Context, apply: Apply): void {
     if (!ctx.allowEdit) return;
-    if (ctx.editingCellPosition.length > 0 && !commitEdit(ctx, apply)) return;
+    if (!saveEdit(ctx, apply)) return;
     const sheets = ctx.book.sheets();
     if (sheets.length >= MAX_SHEETS) {
         ctx.warning = REFUSED['too-many-sheets'];

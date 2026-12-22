@@ -272,6 +272,8 @@ describe('a switch to another tab', () => {
         const shown = grid(first, { id: 'T' });
         const input = document.createElement('div');
         input.innerText = text;
+        input.tabIndex = -1;
+        document.body.replaceChildren(input);
         Object.assign(shown.ctx.getRefs().cellInput, { current: input });
         shown.ctx.editingCellPosition = [2, 1];
         return shown;
@@ -295,6 +297,7 @@ describe('a switch to another tab', () => {
         addSheet(ctx, apply);
         expect([ctx.currentSheetId, ctx.editingCellPosition, batches]).toEqual(['S', [2, 1], []]);
         expect(ctx.warning).toBeDefined();
+        expect(document.activeElement).toBe(ctx.getRefs().cellInput.current);
     });
 
     test('goes to no hidden tab', () => {
