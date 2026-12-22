@@ -11,6 +11,7 @@ import type {
 } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { MyTeam } from '@workspace/lib/types/settings';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -73,7 +74,7 @@ const team = (id: string): MyTeam => ({
     mailAddress: null,
     mailAliases: [],
 });
-const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
+const NO_ACCOUNT = `new@test.eigen.is ${PERSON_REFUSALS.noAccountYet}`;
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.
 let baseDirectList: DirectAccessItem[] = [];

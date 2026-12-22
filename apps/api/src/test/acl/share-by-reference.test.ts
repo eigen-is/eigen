@@ -44,8 +44,6 @@ let ctx: TestContext;
 let mountId: string;
 let rootId: string;
 
-const NO_ACCOUNT_YET = 'No account with this address yet. Ask an admin to create it, or share with a team.';
-
 beforeAll(async () => {
     ctx = await getTestContext();
     mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
@@ -155,13 +153,12 @@ describe('A share entry names its person by reference', () => {
         expect(await canRead(guest, doc.id)).toBe(true);
     });
 
-    test('a typed own-domain address with no member is refused with what to do', async () => {
+    test('a typed own-domain address with no member is refused by name, with what to do', async () => {
         const doc = await createDoc();
-        const res = await putAcl(doc.id, {
-            add: [{ id: `nobody-${crypto.randomUUID()}@test.eigen.is`, read: true, write: false }],
-        });
+        const nobody = `nobody-${crypto.randomUUID()}@test.eigen.is`;
+        const res = await putAcl(doc.id, { add: [{ id: nobody, read: true, write: false }] });
         expect(res.status).toBe(400);
-        expect(await res.text()).toContain(NO_ACCOUNT_YET);
+        expect(await res.text()).toBe(`${nobody} ${PERSON_REFUSALS.noAccountYet}`);
         expect(await aclOf(doc.id)).toBeNull();
     });
 

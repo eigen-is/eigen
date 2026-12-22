@@ -103,7 +103,8 @@ describe('useUpdateACL', () => {
         const { wasToasted } = await import('../../../../core/api-error');
         const failures: unknown[] = [];
         for (const [status, message] of [
-            [400, PERSON_REFUSALS.noAccountYet],
+            [400, `new@test.eigen.is ${PERSON_REFUSALS.noAccountYet}`],
+            [400, PERSON_REFUSALS.noAccount],
             [400, 'Cannot change the inside of a document'],
             [500, PERSON_REFUSALS.noAccountYet],
         ] as const) {
@@ -116,7 +117,7 @@ describe('useUpdateACL', () => {
             });
             await unmount();
         }
-        expect(failures.map(wasToasted)).toEqual([false, true, true]);
+        expect(failures.map(wasToasted)).toEqual([false, false, true, true]);
     });
 });
 

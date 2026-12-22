@@ -251,21 +251,23 @@ describe('a deleted guest the organizer swaps for the new holder of her address 
 
 describe('an own-domain address', () => {
     test('that no member ever held is refused on a server that hosts its mailbox', async () => {
-        const res = await postEvent('Before her account', [`former-nobody-${crypto.randomUUID()}@test.eigen.is`]);
+        const address = `former-nobody-${crypto.randomUUID()}@test.eigen.is`;
+        const res = await postEvent('Before her account', [address]);
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe(PERSON_REFUSALS.noAccountYetGuest);
+        expect(await res.text()).toBe(`${address} ${PERSON_REFUSALS.noAccountYetGuest}`);
     });
 
     test('that is a role mailbox is refused on a server that hosts its mailbox', async () => {
         const res = await postEvent('With the postmaster', ['postmaster@test.eigen.is']);
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe(PERSON_REFUSALS.roleAddress);
+        expect(await res.text()).toBe(`postmaster@test.eigen.is ${PERSON_REFUSALS.roleAddress}`);
     });
 
     test("that is a team's address is refused with its own sentence", async () => {
-        const res = await postEvent('With a team', [teamAddress()]);
+        const address = teamAddress();
+        const res = await postEvent('With a team', [address]);
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe(PERSON_REFUSALS.teamAddressGuest);
+        expect(await res.text()).toBe(`${address} ${PERSON_REFUSALS.teamAddressGuest}`);
     });
 
     test('that a phone adds with no member behind it gets no mail and no copy, on a server that hosts its mailbox', async () => {
@@ -306,7 +308,7 @@ describe('an own-domain address', () => {
             }),
         });
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe(PERSON_REFUSALS.noAccountYetGuest);
+        expect(await res.text()).toBe(`${address} ${PERSON_REFUSALS.noAccountYetGuest}`);
 
         const { calendar } = await getHome(olivia.id);
         const stored = await calendar.getEventsByUid(phoned.uid);
@@ -336,9 +338,10 @@ describe('an own-domain address', () => {
         // The address still belongs to a team, whose mailbox this server keeps once hosted mail is on again.
         test("that is a team's address is refused too", async () => {
             process.env['MAIL_ENABLED'] = '0';
-            const res = await postEvent('With a team, through a relay', [teamAddress()]);
+            const address = teamAddress();
+            const res = await postEvent('With a team, through a relay', [address]);
             expect(res.status).toBe(400);
-            expect(await res.text()).toBe(PERSON_REFUSALS.teamAddressGuest);
+            expect(await res.text()).toBe(`${address} ${PERSON_REFUSALS.teamAddressGuest}`);
         });
     });
 

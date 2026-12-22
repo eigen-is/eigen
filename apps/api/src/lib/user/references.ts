@@ -166,10 +166,11 @@ export async function stampForAddress(address: string): Promise<Reference | null
 // hosts and that no member ever held: no mail goes there and no calendar would get the copy.
 export async function stampForGuest(address: string): Promise<Reference | undefined> {
     const owner = await addressOwner(address);
-    if (owner.kind === 'team') throw new ApiError(400, PERSON_REFUSALS.teamAddressGuest);
+    if (owner.kind === 'team') throw new ApiError(400, `${address} ${PERSON_REFUSALS.teamAddressGuest}`);
     const stamp = await stampForOwner(owner, address);
     if (stamp || !isHostedAddress(address)) return stamp ?? undefined;
-    throw new ApiError(400, owner.kind === 'role' ? PERSON_REFUSALS.roleAddress : PERSON_REFUSALS.noAccountYetGuest);
+    const reason = owner.kind === 'role' ? PERSON_REFUSALS.roleAddress : PERSON_REFUSALS.noAccountYetGuest;
+    throw new ApiError(400, `${address} ${reason}`);
 }
 
 async function stampForOwner(owner: AddressOwner, address: string): Promise<Reference | null> {
@@ -196,11 +197,12 @@ export async function acceptReference(value: string, allowed: readonly Reference
         const email = emailReference(value);
         if (!email) throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
         const owner = await addressOwner(email);
-        if (owner.kind === 'role') throw new ApiError(400, PERSON_REFUSALS.roleAddress);
-        if (owner.kind === 'team') throw new ApiError(400, PERSON_REFUSALS.teamAddress);
+        if (owner.kind === 'role') throw new ApiError(400, `${email} ${PERSON_REFUSALS.roleAddress}`);
+        if (owner.kind === 'team') throw new ApiError(400, `${email} ${PERSON_REFUSALS.teamAddress}`);
         let ref: Reference = email;
         if (isMemberDomainAddress(email)) {
-            if (owner.kind !== 'user' || isGuest(owner.user)) throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
+            if (owner.kind !== 'user' || isGuest(owner.user))
+                throw new ApiError(400, `${email} ${PERSON_REFUSALS.noAccountYet}`);
             ref = referenceOfUser(owner.user);
         }
         if (!allowed.includes(referenceKind(ref))) throw new ApiError(400, PERSON_REFUSALS.notAllowedHere);
