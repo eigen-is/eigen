@@ -73,7 +73,7 @@ export function useDriveAccess(
         const entries = new Map<string, DriveAccessItem>(directList.map((item) => [item.id, item]));
         for (const item of inheritedList) {
             const own = entries.get(item.id);
-            if (!own || grantsMore(item, own)) entries.set(item.id, { ...item, inherited: true });
+            if (!own || grantsMore(item, own)) entries.set(item.id, item);
         }
         return [...entries.values()];
     }, [directList, inheritedList]);

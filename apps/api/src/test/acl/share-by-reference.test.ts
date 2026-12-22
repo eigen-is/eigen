@@ -38,7 +38,7 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
-import { eventually, findOrFail } from '../wait-test-helpers';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 let ctx: TestContext;
 let mountId: string;
@@ -268,8 +268,7 @@ describe('A share entry names its person by reference', () => {
 
     test('a share with a team writes a registry row with the team id in its true case', async () => {
         const doc = await createDoc();
-        const defaultTeamId = getPublicConfig().defaultTeamId;
-        if (!defaultTeamId) throw new Error('setup made no default team');
+        const defaultTeamId = present(getPublicConfig().defaultTeamId, 'the default team');
         const team = teamOwnerId(defaultTeamId);
         await assertJson(await putAcl(doc.id, { add: [{ id: team, read: true, write: false }] }));
         expect(team).not.toBe(team.toLowerCase());
@@ -298,8 +297,7 @@ describe('Old Anna, new Anna', () => {
             expect(await sharedWithMe(anna)).not.toContain(doc.id);
             expect(recipientsOf(sent())).toEqual([ctx.charlie.user.email]);
             const home = await getHome(ctx.alice.user.id);
-            const annaRow = await getUserById(anna.id);
-            if (!annaRow) throw new Error('new Anna has no row');
+            const annaRow = present(await getUserById(anna.id), 'the row of the new Anna');
             expect((await home.drive.getAllSharedWith(annaRow)).map((path) => path.id)).not.toContain(doc.id);
         });
     });
@@ -457,8 +455,7 @@ describe('A mail with a Drive link is a border', () => {
             driveType: 'doc',
             mimeType: doc.mimeType,
         };
-        const alice = await getUserById(ctx.alice.user.id);
-        if (!alice) throw new Error('Alice has no row');
+        const alice = present(await getUserById(ctx.alice.user.id), 'the row of Alice');
         await grantAccessForReferences(alice, [reference], [doc.id], recipients);
         expect(await aclOf(doc.id)).toEqual([
             { id: ctx.bob.user.id, read: true, write: false },
@@ -494,8 +491,7 @@ describe('A mail with a link that its sender may read but not share', () => {
         await updateServerConfig({ memberDomains: { 'xn--kln-sna.example': true } });
         const local = `lea-${crypto.randomUUID()}`;
         const { id } = await createTestUser(`${local}@xn--kln-sna.example`, 'testpassword123', 'Lea Huber');
-        const lea = await getUserById(id);
-        if (!lea) throw new Error('Lea has no row');
+        const lea = present(await getUserById(id), 'the row of Lea');
         const doc = await createDoc();
         await assertJson(await putAcl(doc.id, { add: [{ id, read: true, write: false }] }));
         const reference: AttachmentReference = {

@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, collaboration]
 related: [drive/get-started]
 order: 20
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 Everything in Drive is private to you until you share it. Share a file or folder with people, with a team, or with anyone who has the link, and choose whether they can view it or also change it.
@@ -21,6 +21,8 @@ Everything in Drive is private to you until you share it. Share a file or folder
 You can share with someone outside your organization too: type their full email address. They sign in with a code sent to that address, and see only what you shared with them.
 
 To remove someone later, set their dropdown to **Remove** and click **Save**.
+
+Someone who already has access through a folder the file is in shows "(inherited from /foldername)". Someone you added to the file as well shows "(also Editor from /foldername)". They have the higher of the two, so choosing **Viewer** or **Remove** here takes away nothing the folder gives. Change that on the folder.
 
 ::: video src="/data/about/media/drive-share" caption="A person added as a viewer in the Share dialog, then canceled instead of saved."
 :::

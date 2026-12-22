@@ -438,8 +438,7 @@ describe('a write that copies the people of an event with a deleted guest', () =
     test('keeps her stamp on a phone that moves the event and keeps the parameter', async () => {
         const { calendar } = await getHome(olivia.id);
         const other = await calendar.createCalendar({ name: `Other ${crypto.randomUUID()}` });
-        const resource = await calendar.getResource(calendarId, event.uri);
-        if (!resource) throw new Error('no stored event');
+        const resource = present(await calendar.getResource(calendarId, event.uri), 'the stored event');
         const body = new TextDecoder().decode(resource.bytes);
         const uri = `${crypto.randomUUID()}.ics`;
         expect((await calendar.putResource(other.id, uri, body, { ifMatch: null, ifNoneMatch: '*' })).ok).toBe(true);

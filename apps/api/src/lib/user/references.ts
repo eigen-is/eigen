@@ -166,11 +166,11 @@ export async function stampForAddress(address: string): Promise<Reference | null
 // hosts and that no member ever held: no mail goes there and no calendar would get the copy.
 export async function stampForGuest(address: string): Promise<Reference | undefined> {
     const owner = await addressOwner(address);
-    if (owner.kind === 'team') throw new ApiError(400, `${cleanAddress(address)} ${PERSON_REFUSALS.teamAddressGuest}`);
+    if (owner.kind === 'team') throw new ApiError(400, `${address} ${PERSON_REFUSALS.teamAddressGuest}`);
     const stamp = await stampForOwner(owner, address);
     if (stamp || !isHostedAddress(address)) return stamp ?? undefined;
     const reason = owner.kind === 'role' ? PERSON_REFUSALS.roleAddress : PERSON_REFUSALS.noAccountYetGuest;
-    throw new ApiError(400, `${cleanAddress(address)} ${reason}`);
+    throw new ApiError(400, `${address} ${reason}`);
 }
 
 async function stampForOwner(owner: AddressOwner, address: string): Promise<Reference | null> {

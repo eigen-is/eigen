@@ -37,7 +37,6 @@ const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
 // The signed-in member, who owns what drivePath makes unless a test names another owner.
 const ME = testRef('Owner0123456789abcdefABCDEFghijk');
 const MY_EMAIL = 'owner@example.com';
-const MY_NAME = 'Olivia Owner';
 let myEmail = MY_EMAIL;
 // A member, and a former member the server still knows the name of.
 const MARK = testRef('Mark0123456789abcdefABCDEFghijkl');
@@ -56,7 +55,7 @@ const CAROL: InheritedAccessItem = {
 };
 // Who the lookup says each reference is; an address shows as itself.
 const PEOPLE: Record<string, string> = {
-    [ME]: MY_NAME,
+    [ME]: 'Olivia Owner',
     [MARK]: 'Mark de Vries',
     [ANNA]: 'Anna Jansen (deleted)',
 };
@@ -111,7 +110,7 @@ mock.module('@workspace/lib/drive', () => ({
             baseDirectList: base,
             directList: override ?? base,
             inheritedList,
-            allEntries: [...base, ...inheritedList.map((item) => ({ ...item, inherited: true }))],
+            allEntries: [...base, ...inheritedList],
         };
     },
 }));
@@ -534,7 +533,7 @@ test('an access request opens with the requester waiting by name, and a deleted 
     requester = ANNA;
     baseDirectList = [OWNER];
     updateACL.mockImplementationOnce(async () => {
-        throw new AppError({ status: 400, error: { status: 400, value: 'No account with this id' } });
+        throw new AppError({ status: 400, error: { status: 400, value: PERSON_REFUSALS.noAccount } });
     });
     await open();
     expect(people()).toContain('Anna Jansen (deleted): Editor');
@@ -544,7 +543,7 @@ test('an access request opens with the requester waiting by name, and a deleted 
     expect(updateACL.mock.calls).toEqual([
         [expect.objectContaining({ add: [{ id: ANNA, read: true, write: true }], remove: [] })],
     ]);
-    expect(fieldError()).toBe('No account with this id');
+    expect(fieldError()).toBe(PERSON_REFUSALS.noAccount);
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
@@ -576,22 +575,27 @@ test("a listed member's address, typed or picked from a personal contact, is ref
 });
 
 test('someone the folder gives access too has one row that says so, whatever is picked for them here', async () => {
-    inheritedList = [CAROL, { ...BOB, write: true, sourceFolderName: 'Projects' }];
+    inheritedList = [
+        CAROL,
+        { ...ADA, write: false, sourceFolderName: 'Archive' },
+        { ...BOB, write: true, sourceFolderName: 'Projects' },
+    ];
     await open();
-    const bobsRow = () => rows().find((row) => row?.textContent?.includes(BOB.id))?.textContent;
-    const others = [`${MY_NAME}: Owner`, `${ADA.id}: Editor`];
+    const rowOf = (id: string) => rows().find((row) => row?.textContent?.includes(id))?.textContent;
+    const others = ['Olivia Owner: Owner', `${ADA.id}: Editor`];
     expect(people()).toEqual([...others, `${BOB.id}: Viewer`, `${CAROL.id}: Viewer`]);
-    expect(bobsRow()).toContain('(also Editor from /Projects)');
+    expect(rowOf(ADA.id)).toContain('(also Viewer from /Archive)');
+    expect(rowOf(BOB.id)).toContain('(also Editor from /Projects)');
     await chooseAccess(BOB.id, 'Remove');
     expect(people()).toEqual([...others, `${BOB.id}: Remove`, `${CAROL.id}: Viewer`]);
-    expect(bobsRow()).toContain('(also Editor from /Projects)');
+    expect(rowOf(BOB.id)).toContain('(also Editor from /Projects)');
 });
 
 test('someone with access through the folder alone is suggested, and added to the item itself', async () => {
     await open();
     expect(excludedFromSuggestions).not.toContain(CAROL.id);
     await addByEnter(CAROL.id);
-    expect(people()).toEqual([`${MY_NAME}: Owner`, `${ADA.id}: Editor`, `${BOB.id}: Viewer`, `${CAROL.id}: Editor`]);
+    expect(people()).toEqual(['Olivia Owner: Owner', `${ADA.id}: Editor`, `${BOB.id}: Viewer`, `${CAROL.id}: Editor`]);
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([

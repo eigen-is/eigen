@@ -1,6 +1,3 @@
-// The sharing hooks against a recorded fetch. useUpdateACL writes to the owner and mount the path names, not
-// the view's, and its refresh joins the drive burst its echo joins too. The permission and member
-// reads ask nothing while there is no path, and cache under the keys the invalidators clear.
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { toast } from 'sonner';
 import { driveKeys } from '../../../../core/drive/hooks/keys';
