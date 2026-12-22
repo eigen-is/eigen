@@ -19,9 +19,10 @@ import { useSmartResults } from '../providers/smart';
 
 export function useCommandResults(ctx: CommandContext, input: string, scope: PaletteScope | undefined): Sections {
     const parsed = parseQuery(input);
-    // A typed prefix (mail:, file:, >, @, ?) is the strongest signal — if the user typed
-    // one, honor it over the chip scope they set earlier via Tab.
-    const effectiveScope = parsed.scope ?? scope;
+    // A mail filter without words searches mail alone, since the other sources read no words as an empty box.
+    const isMailFilterAlone = !parsed.q && (!!parsed.from || !!parsed.to);
+    // A typed prefix, such as mail:, wins over the chip set with Tab, since it is the latest thing the user said.
+    const effectiveScope = parsed.scope ?? scope ?? (isMailFilterAlone ? 'mail' : undefined);
     const action = useActionResults(ctx, parsed.q);
     const { suggestions } = useContactSuggestions(parsed.q);
     const contact = useContactResults(suggestions);
