@@ -8,10 +8,11 @@ A login system is the company's own identity server. In Eigen it is a sign-in pr
 
 better-auth's SSO plugin runs the OpenID Connect flow, stores providers and logins, and proves domains. Eigen wraps it: the owner's routes are the only way to change a provider, a guard checks every SSO login before anything is written, and the login page starts the sign-in. The owner and admins always sign in with a password, so the account that still works when the login system is down is never an SSO one.
 
-Four things surprise people:
+Five things surprise people:
 
 - Proving a domain deletes every guest on it ([§ The DNS check deletes every guest on the domain, last](#the-dns-check-deletes-every-guest-on-the-domain-last)).
 - A member who had a password before is not linked until an admin allows it ([§ An existing account is linked only once an admin marked it](#an-existing-account-is-linked-only-once-an-admin-marked-it)).
+- A member's first SSO sign-in deletes their Eigen password and 2FA ([§ A member who signs in by SSO has no password](#a-member-who-signs-in-by-sso-has-no-password)).
 - A member on a provider's domain has no Mail, unless that domain is the mail domain ([§ An account the server does not host gets no Mail](#an-account-the-server-does-not-host-gets-no-mail)).
 - Signing out of Eigen leaves the login system signed in ([§ A refused sign-in comes back as a fixed sentence](#a-refused-sign-in-comes-back-as-a-fixed-sentence)).
 
@@ -88,7 +89,21 @@ One account starts marked: a member an admin creates with **Signs in with SSO on
 
 Accepted: if the provider stops being proven between `createMember`'s check and its mark, the create answers 400 and leaves an account with no password and no mark, which an admin deletes. It is rare, and nobody gets in. Reopen if admins meet it.
 
-Accepted: an admin can set a password on any member but the owner, also on one who signs in by SSO, so an admin can sign in as a member with or without SSO. Eigen trusts its admins with members' accounts, and dropping such a password at the first SSO sign-in, or marking only accounts without one, would close nothing while the reset route exists. Reopen if admins lose the right to reset a member's password.
+## A member who signs in by SSO has no password
+
+A password left from before the move to SSO would be a second way in that the login system knows nothing of: it asks for none of the login system's rules, and it still opens the account of someone removed there. So a member who can sign in by SSO keeps no password. `removePassword` in `apps/api/src/lib/auth/sso.ts` deletes the password, the 2FA that only a password sign-in asks for, and the sessions, in one transaction, since a password gone with its sessions left would never be cleaned up: the next sign-in finds no password and stops there. The app passwords stay, since a mail app signs in with nothing else.
+
+Two places call it. better-auth's `account.create.before` hook in `auth.ts` runs just before the SSO login is saved, so a removal that fails links nothing and the next sign-in tries again, and the session the sign-in makes afterwards is not among those that end. And the server's start calls it, through `removePasswordsOfSsoMembers`, before it listens, for every account with both a password and a proven provider's login, which an earlier version leaves behind. On an install from a release, a restored server backup starts the version that made it, so the passwords in an older one work until the next update ([BACKUP.md](BACKUP.md)). A clean-up that fails stops the start, so no password stays unnoticed. Deactivated members are among them, or Reactivate would bring the password back.
+
+The owner and admins are skipped, since a password is their only way in; an admin can hold an SSO login only when they were promoted while an SSO sign-in was running ([§ A password reset or a promotion ends SSO](#a-password-reset-or-a-promotion-ends-sso)). No mail goes out: at the sign-in the person just used SSO, and for the update the changelog tells the operator. The security log gets a `password-removed` line each time ([SECURITY-LOG.md](SECURITY-LOG.md)).
+
+An admin can still set a password on a member who signs in by SSO. That is a password reset, so it ends their SSO sign-in until an admin allows it again.
+
+Accepted: the start can't see that a login no longer works, such as when the person's address at the login system moved to another domain, or when the server's people stopped using the login system but the owner kept the provider. Such a member loses the password they still used, and an admin's password reset lets them in again. So the changelog tells the operator to delete an unused provider before the update. Reopen if members are locked out this way.
+
+Accepted: a password sign-in or a password change whose password was already checked when the removal runs still makes its session, which nothing ends on its own. The window is a fraction of a second, a password reset has the same one, and Admin's **Sign out everywhere** ends the session. Reopen if it shows up outside a forced test.
+
+Accepted: a restore of one deleted member from a backup made before their password went brings it back. The restore leaves the SSO login out ([BACKUP.md](BACKUP.md)), so the account has only the password and the start doesn't touch it. An admin chose to restore them, and their next SSO sign-in, once allowed, removes it. Reopen if a restore keeps the SSO login.
 
 ## A password reset or a promotion ends SSO
 
@@ -96,7 +111,7 @@ Admin has no unmark. A password reset is what takes SSO away: `revokeSignIns` in
 
 An admin signs in with a password alone, so making someone an admin whose account has no password or has any SSO login needs a new password, and that runs the same reset (`promotionNeedsPassword` and `setMemberRole` in `apps/api/src/lib/user/member.ts`). Every promotion clears the mark too, so a demotion never brings an old one back ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#the-owner-and-admins-sign-in-with-a-password)).
 
-Accepted: an SSO sign-in already past the callback's check when an admin promotes the person or resets their password, or when the owner removes the provider, can keep its login or its session, because each clean-up sweeps the rows that exist at that moment (`revokeSignIns`, and `removeSsoProvider` in `apps/api/src/lib/auth/sso-providers.ts`). A member promoted without a password while such a sign-in is in flight ends up an admin with one SSO session and one SSO login: their next SSO sign-in is refused, their row shows `promotionNeedsPassword`, and an admin's password reset ends what is left. Closing it would need a second check at every write. Reopen if it shows up outside a forced test.
+Accepted: an SSO sign-in already past the callback's check when an admin promotes the person or resets their password, or when the owner removes the provider, can keep its login or its session, because each clean-up sweeps the rows that exist at that moment (`revokeSignIns`, and `removeSsoProvider` in `apps/api/src/lib/auth/sso-providers.ts`). A member promoted without a password while such a sign-in is in flight ends up an admin with one SSO session and one SSO login: their next SSO sign-in is refused, their row shows `promotionNeedsPassword`, and an admin's password reset ends what is left. A reset, or a promotion with a new password, can lose that password again to such a sign-in, and a second reset sets it. Closing it would need a second check at every write. Reopen if it shows up outside a forced test.
 
 ## Removing a provider runs ordered steps through the plugin's own delete
 

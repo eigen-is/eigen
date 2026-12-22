@@ -47,7 +47,7 @@ import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 import { endsAppPassword, securityLogHooks } from './security-log-hooks';
-import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
+import { NO_PROVIDER_TOKENS, removePassword, validateSsoLogin } from './sso';
 
 // One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
 // an account exists nowhere else; foreign keys stay off, as authDeleteUserReferences expects.
@@ -175,7 +175,14 @@ export const auth = betterAuth({
             },
         },
         account: {
-            create: { before: async () => ({ data: NO_PROVIDER_TOKENS }) },
+            create: {
+                // Before the SSO login and its session are written, so a removal that fails links nothing and the next
+                // sign-in tries again, and the new session is not among those it ends.
+                before: async (login) => {
+                    if (login.providerId !== CREDENTIAL_PROVIDER_ID) removePassword(login.userId);
+                    return { data: NO_PROVIDER_TOKENS };
+                },
+            },
             update: { before: async () => ({ data: NO_PROVIDER_TOKENS }) },
         },
         user: {

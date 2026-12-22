@@ -1,7 +1,7 @@
 // The lines of the server's security log, one JSON object per line in a file per UTC day, such as a sign-in with its
-// outcome, a person's change to their own password, an admin's action or a cap that was reached. The API's writer
-// stores them, and an admin's read of one day returns them to Admin's Security log page. A person is a reference, not
-// an address, unless no account holds the address, such as one on the waitlist.
+// outcome, a person's change to their own password, an admin's action, a password the server removed or a cap that was
+// reached. The API's writer stores them, and an admin's read of one day returns them to Admin's Security log page. A
+// person is a reference, not an address, unless no account holds the address, such as one on the waitlist.
 
 import type { AssignableRole } from './admin';
 import type { BackupLevel, BackupReason } from './backup';
@@ -9,7 +9,14 @@ import type { MountStorageType } from './mount';
 import type { Reference } from './owner';
 
 // Every kind of line this version writes.
-export const SECURITY_LOG_KINDS = ['sign-in', 'own-change', 'admin', 'cap-reached', 'started'] as const;
+export const SECURITY_LOG_KINDS = [
+    'sign-in',
+    'own-change',
+    'admin',
+    'password-removed',
+    'cap-reached',
+    'started',
+] as const;
 export type SecurityLogKind = (typeof SECURITY_LOG_KINDS)[number];
 
 // Where a request came from: the client address as the rate limits read it, and the raw User-Agent.
@@ -129,6 +136,10 @@ export type SecurityLogAdminChange =
 // system that holds the SCIM key.
 type SecurityLogAdminAction = { kind: 'admin'; by: Reference | 'cli' | 'setup' | 'scim' } & SecurityLogAdminChange;
 
+// The server took a member's password, and their 2FA with it, since they sign in by SSO: at the first such sign-in, or
+// at a start that found an SSO login beside a password.
+type SecurityLogPasswordRemoved = { kind: 'password-removed'; target: Reference };
+
 // What a day's counter counts: one way of signing in with one outcome, such as web-totp-failed or mail-failed, or one
 // kind of own change.
 type SecurityLogCounted =
@@ -153,6 +164,7 @@ export type SecurityLogEvent =
     | SecurityLogSignIn
     | SecurityLogOwnChange
     | SecurityLogAdminAction
+    | SecurityLogPasswordRemoved
     | SecurityLogCapReached
     | SecurityLogStarted;
 

@@ -4,7 +4,7 @@
 
 Every line is one JSON object: when (`at`), what (`kind`, and `outcome`, `change` or `action`), who, and for a sign-in or an own change where it came from (the client IP and the browser's User-Agent). The shape is `SecurityLogEvent` in `packages/lib/src/types/security-log.ts`. The files are the only record: there is no database and nothing alerts on them, by the owner's ruling. Admins read a day through `GET /settings/security-log/:day` ([§ Admins read one day at a time](#admins-read-one-day-at-a-time)), and an operator with `sudo tail` on the server.
 
-Four kinds of line matter. A `sign-in` is a web sign-in with its outcome, or a refused mail or DAV sign-in. An `own-change` is a signed-in person's change to their password, 2FA or app passwords. An `admin` line is an action of an admin, the owner, `./eigen` (`by: 'cli'`), the setup link's holder (`by: 'setup'`) or a login system over SCIM (`by: 'scim'`, [SSO.md](SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim)). A `cap-reached` line says a day's counter is full; a `started` line marks each boot.
+Five kinds of line matter. A `sign-in` is a web sign-in with its outcome, or a refused mail or DAV sign-in. An `own-change` is a signed-in person's change to their password, 2FA or app passwords. An `admin` line is an action of an admin, the owner, `./eigen` (`by: 'cli'`), the setup link's holder (`by: 'setup'`) or a login system over SCIM (`by: 'scim'`, [SSO.md](SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim)). A `password-removed` line says the server deleted a member's password and 2FA because they sign in by SSO, at that sign-in or at a start ([SSO.md](SSO.md#a-member-who-signs-in-by-sso-has-no-password)); nobody did it by hand, so it names only the member. A `cap-reached` line says a day's counter is full; a `started` line marks each boot.
 
 What surprises people: a successful mail or DAV sign-in writes nothing ([§ Only refused mail and DAV sign-ins are written](#only-refused-mail-and-dav-sign-ins-are-written)), the better-auth side relies on the plugin order and a side effect of better-auth's session read ([§ A plugin after two-factor turns better-auth's routes into lines](#a-plugin-after-two-factor-turns-better-auths-routes-into-lines)), and a restore puts back the archive's log ([§ A restore brings back the archive's log](#a-restore-brings-back-the-archives-log)).
 
@@ -38,7 +38,7 @@ The slot after the last of a counter writes one `cap-reached` line that names th
 
 The counts are one map in the API process, cleared at UTC midnight. Its keys are accounts, a bounded set, times their counters, plus the shared ones and one per configured provider, so it stays as small as the server's accounts.
 
-Admin lines are never capped: an admin route needs a signed-in admin, `./eigen` the server's shell and the setup link its one-time token, so no stranger can flood them.
+Admin lines are never capped: an admin route needs a signed-in admin, `./eigen` the server's shell and the setup link its one-time token, so no stranger can flood them. Neither are `password-removed` lines, since each needs a password to remove, and only an admin can set a new one.
 
 Accepted: like the rate limits, a restart in a flood allows one more cap's worth that day. Reopen if the log runs as more than one process.
 

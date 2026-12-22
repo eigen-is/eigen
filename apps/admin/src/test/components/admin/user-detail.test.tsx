@@ -273,6 +273,7 @@ test('Allow SSO asks first, naming the member, then allows this one member', asy
     const question = document.querySelector('[role="dialog"]');
     expect(question?.querySelector('h2')?.textContent).toBe('Allow SSO for Ada');
     expect(question?.textContent).toContain('Allow Ada to sign in with SSO?');
+    expect(question?.textContent).toContain('removes its password and 2FA');
     await act(async () =>
         [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Allow')?.click(),
     );
