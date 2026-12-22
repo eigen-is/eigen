@@ -250,7 +250,7 @@ test('Allow SSO for everyone asks first, naming how many and what to check, and 
     const question = document.querySelector('[role="dialog"]');
     expect(question?.querySelector('h2')?.textContent).toBe('Allow SSO for everyone');
     expect(question?.textContent).toContain('2 members');
-    expect(question?.textContent).toContain('reset the password first');
+    expect(question?.textContent).toContain('reset it first');
     await act(async () =>
         [...(question?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Allow')?.click(),
     );

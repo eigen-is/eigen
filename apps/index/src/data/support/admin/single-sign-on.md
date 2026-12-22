@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, sso, sign-in, security]
 related: [admin/manage-members, admin/guests, account/sign-in-with-sso]
 order: 55
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 Single sign-on (SSO) lets the people on one email domain sign in to Eigen through your organization's own login system, such as authentik or Keycloak. You add the login system as a sign-in provider and verify the domain with a DNS record. Then admins choose which existing members may use SSO, and someone on the domain without an account gets one at their first SSO sign-in. Admins and the owner always sign in with a password.
@@ -90,6 +90,6 @@ To change a provider's domain or issuer, delete it and add it again.
 2. In the **Danger zone**, click **Delete provider**.
 3. Read the confirmation and click **Delete**.
 
-Members on the domain keep their accounts, and anyone signed in through the provider is signed out. A member without a password, such as one made at their first SSO sign-in, needs an admin to [reset their password](/support/admin/manage-members#reset-a-members-password) before they can sign in from a browser again.
+Members on the domain keep their accounts, and anyone signed in through the provider is signed out. Someone who signs in with SSO, or who was added without a password, has no Eigen password, so they need an admin to [reset their password](/support/admin/manage-members#reset-a-members-password) before they can sign in from a browser again.
 
 If you add the provider again, you verify the domain with a new TXT record, and admins allow existing members again.

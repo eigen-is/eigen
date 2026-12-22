@@ -194,6 +194,13 @@ test('a full counter and a boot say what they are', () => {
     expect(describeLine({ at, kind: 'started', version: '0.6.0' }, nameOf)).toBe('Eigen 0.6.0 started');
 });
 
+test('a password the server removed names the member, and the server as who did it', () => {
+    const line: SecurityLogLine = { at, kind: 'password-removed', target: BOB };
+    expect(describeLine(line, nameOf)).toBe('Removed the password of Bob, who signs in with SSO');
+    expect(lineActor(line, nameOf)).toBe('Server');
+    expect(lineReferences(line)).toEqual([BOB]);
+});
+
 test('the row names who acted, and the people a line names are its references', () => {
     const cli: SecurityLogLine = { at, kind: 'admin', by: 'cli', action: 'user.password-reset', target: BOB };
     expect(lineActor(cli, nameOf)).toBe('./eigen on the server');
