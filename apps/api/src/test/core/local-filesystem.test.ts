@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -267,5 +267,59 @@ describe('renameDurable', () => {
         const synced = await recordSyncs(store, () => store.renameDurable('cur/msg', 'cur/msg:2,S'));
 
         expect(synced).toEqual(['cur']);
+    });
+});
+
+// Only a missing name may read as "not there": a caller that hears it makes a new folder or drops what it knew.
+describe('a folder that cannot be read', () => {
+    const locked = async (fn: (store: LocalFilesystem) => Promise<void>) => {
+        const store = nextStore();
+        await store.write('closed/inner/a.txt', 'abc');
+        await store.write('open.txt', 'abcde');
+        const closed = store.absolutePath('closed');
+        chmodSync(closed, 0o000);
+        try {
+            await fn(store);
+        } finally {
+            chmodSync(closed, 0o755);
+        }
+    };
+    const denied = { code: 'EACCES' };
+
+    test.skipIf(process.getuid?.() === 0)('is an error to every question about it, never a no', async () => {
+        await locked(async (store) => {
+            expect(await rejectionOf(store.exists('closed/inner/a.txt'))).toMatchObject(denied);
+            expect(await rejectionOf(store.size('closed/inner/a.txt'))).toMatchObject(denied);
+            expect(await rejectionOf(store.dirExists('closed/inner'))).toMatchObject(denied);
+            expect(await rejectionOf(store.list('closed'))).toMatchObject(denied);
+        });
+    });
+
+    test.skipIf(process.getuid?.() === 0)('is left out of a size, which still counts the rest', async () => {
+        await locked(async (store) => expect(await store.dirSize('.')).toBe(5));
+    });
+
+    test('a name that is gone, or of the other kind, is still a plain no', async () => {
+        const store = nextStore();
+        await store.write('dir/a.txt', 'abc');
+        expect([await store.exists('gone'), await store.exists('dir')]).toEqual([false, false]);
+        expect([await store.size('gone'), await store.size('dir'), await store.size('dir/a.txt')]).toEqual([
+            null,
+            null,
+            3,
+        ]);
+        expect([await store.dirExists('gone'), await store.dirExists('dir/a.txt')]).toEqual([false, false]);
+        expect([await store.list('gone'), await store.list('dir')]).toEqual([[], ['a.txt']]);
+        expect(await store.dirSize('gone')).toBe(0);
+    });
+
+    test('a path that can hold nothing is a plain no: a name too long for the disk, or one below a file', async () => {
+        const store = nextStore();
+        await store.write('a.txt', 'abc');
+        for (const nothing of ['x'.repeat(300), 'a.txt/below']) {
+            expect([await store.exists(nothing), await store.dirExists(nothing)]).toEqual([false, false]);
+            expect([await store.size(nothing), await store.list(nothing)]).toEqual([null, []]);
+        }
+        expect(await store.list('a.txt')).toEqual([]);
     });
 });

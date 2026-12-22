@@ -24,10 +24,9 @@ export class JsonStore<T extends Record<string, unknown>> {
     }
 
     public async load(): Promise<void> {
-        const file = this.fs.file(this.filename);
-        // A file that doesn't parse makes load reject. Otherwise the next set would save the defaults over it.
-        if (await file.exists()) {
-            this.data = deepMerge(this.defaults, await file.json());
+        // A file that can't be read or parsed makes load reject. Otherwise the next set would save the defaults over it.
+        if (await this.fs.exists(this.filename)) {
+            this.data = deepMerge(this.defaults, await this.fs.file(this.filename).json());
         }
     }
 

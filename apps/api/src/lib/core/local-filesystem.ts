@@ -25,6 +25,11 @@ export function isEnoent(e: unknown): boolean {
     return e instanceof Error && 'code' in e && e.code === 'ENOENT';
 }
 
+// Nothing can be at such a path either: a name too long for the disk, or one below a file.
+function isNotThere(e: unknown): boolean {
+    return isEnoent(e) || (e instanceof Error && 'code' in e && (e.code === 'ENAMETOOLONG' || e.code === 'ENOTDIR'));
+}
+
 export class LocalFilesystem {
     private readonly baseDir: string;
 
@@ -141,7 +146,7 @@ export class LocalFilesystem {
     }
 
     public async exists(filePath: string): Promise<boolean> {
-        return await this.file(filePath).exists();
+        return (await this.statOrNull(filePath))?.isFile() ?? false;
     }
 
     // For a library that opens a file by name instead of through this class, such as bun:sqlite. The path is still
@@ -151,11 +156,8 @@ export class LocalFilesystem {
     }
 
     public async size(filePath: string): Promise<number | null> {
-        const file = this.file(filePath);
-        if (await file.exists()) {
-            return file.size;
-        }
-        return null;
+        const stat = await this.statOrNull(filePath);
+        return stat?.isFile() ? stat.size : null;
     }
 
     public async list(dirPath: string): Promise<string[]> {
@@ -163,7 +165,8 @@ export class LocalFilesystem {
         try {
             const entries = await fsPromises.readdir(fullPath, { withFileTypes: true });
             return entries.filter((e) => e.isFile()).map((e) => e.name);
-        } catch {
+        } catch (error) {
+            if (!isNotThere(error)) throw error;
             return [];
         }
     }
@@ -178,30 +181,21 @@ export class LocalFilesystem {
     }
 
     public async dirExists(dirPath: string): Promise<boolean> {
-        const fullPath = this.getFilePath(dirPath);
-        try {
-            const stat = await fsPromises.stat(fullPath);
-            return stat.isDirectory();
-        } catch {
-            return false;
-        }
+        return (await this.statOrNull(dirPath))?.isDirectory() ?? false;
     }
 
+    // The size only feeds a quota, so a part that can't be read is logged and left out: a home must still open then.
     public async dirSize(dirPath: string): Promise<number> {
-        const fullPath = this.getFilePath(dirPath);
         let totalSize = 0;
         try {
-            const entries = await fsPromises.readdir(fullPath, { withFileTypes: true });
-            for (const entry of entries) {
-                const entryPath = path.join(fullPath, entry.name);
-                if (entry.isFile()) {
-                    const stat = await fsPromises.stat(entryPath);
-                    totalSize += stat.size;
-                } else if (entry.isDirectory()) {
-                    totalSize += await this.dirSize(path.join(dirPath, entry.name));
-                }
+            for (const entry of await this.readdir(dirPath, { withFileTypes: true })) {
+                const entryPath = path.join(dirPath, entry.name);
+                if (entry.isFile()) totalSize += (await this.size(entryPath)) ?? 0;
+                else if (entry.isDirectory()) totalSize += await this.dirSize(entryPath);
             }
-        } catch {}
+        } catch (error) {
+            if (!isEnoent(error)) console.error(`Failed to measure folder ${dirPath}:`, error);
+        }
         return totalSize;
     }
 
@@ -231,6 +225,15 @@ export class LocalFilesystem {
 
     public watch(relativePath: string, callback: fs.WatchListener<string>): fs.FSWatcher {
         return fs.watch(this.getFilePath(relativePath), callback);
+    }
+
+    private async statOrNull(filePath: string): Promise<fs.Stats | null> {
+        try {
+            return await this.stat(filePath);
+        } catch (error) {
+            if (!isNotThere(error)) throw error;
+            return null;
+        }
     }
 
     private getFilePath(filePath: string): string {
