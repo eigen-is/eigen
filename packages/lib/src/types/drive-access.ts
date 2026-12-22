@@ -60,6 +60,14 @@ export type DriveACLDelta = {
 // 'link' opens the path to anyone with its URL, signed in or not; a signed-in user reads it as 'public-read'.
 export type DriveVisibility = 'private' | 'public-read' | 'public-write' | 'link';
 
+// What each general access is called. A signed-in link is one choice that also stores whether it lets people edit.
+export const GENERAL_ACCESS_LABELS: Record<DriveVisibility, string> = {
+    private: 'Restricted',
+    'public-read': 'Anyone signed in with the link',
+    'public-write': 'Anyone signed in with the link',
+    link: 'Anyone with the link',
+};
+
 export type InviteResult = {
     alreadyHasAccess: boolean;
     targetPathId: string;

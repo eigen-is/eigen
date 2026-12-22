@@ -1,7 +1,7 @@
 // Who may read or write a Drive path, signed in or by its link, decided from the chain of folders above it, and what
 // else that chain says, such as whether the path is in the trash or inside a document. Every access check reads it,
 // such as SharedDrive's before a call it passes on. The merge of a change into an ACL, which checks each reference it
-// adds before Drive saves it, lives here too.
+// adds before Drive saves it, lives here too, and so does what a save changed, for the item's history.
 
 import { CONTAINER_CHAT_FOLDER, CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import type { DrivePath, DrivePathType } from '@workspace/lib/types/drive';
@@ -21,6 +21,8 @@ import type {
     DriveVisibility,
 } from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
+import type { SharingChange } from '@workspace/lib/types/file-history';
+import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { ApiError } from '../core';
@@ -162,6 +164,40 @@ export async function mergeACLDelta(current: readonly DriveACL[] | null, delta: 
         }
     }
     return merged;
+}
+
+// What the item's history says about a save of its sharing, or null when it changed nothing.
+export function sharingChange(before: DrivePath, after: DrivePath): SharingChange | null {
+    const had = rolesIn(before.acl);
+    const has = rolesIn(after.acl);
+    const given = [...has].filter(([ref, role]) => had.get(ref) !== role);
+    const editors = given.filter(([, role]) => role === 'editor').map(([ref]) => ref);
+    const viewers = given.filter(([, role]) => role === 'viewer').map(([ref]) => ref);
+    const removed = [...had.keys()].filter((ref) => !has.has(ref));
+    const expiresAt = after.visibilityExpiresAt?.getTime() ?? null;
+    const visibilityChanged = before.visibility !== after.visibility;
+    // An access that expired reads as private and keeps its date, so clearing that date closes nothing.
+    const accessChanged =
+        visibilityChanged ||
+        (after.visibility !== 'private' && (before.visibilityExpiresAt?.getTime() ?? null) !== expiresAt);
+    const restrictionChanged = before.sharingRestricted !== after.sharingRestricted;
+    if (given.length + removed.length === 0 && !accessChanged && !restrictionChanged) return null;
+    return {
+        added: given.map(([ref]) => ref).filter((ref) => !had.has(ref)),
+        removed,
+        ...(editors.length > 0 && { editors }),
+        ...(viewers.length > 0 && { viewers }),
+        ...(accessChanged && {
+            generalAccess: { ...(visibilityChanged && { visibility: after.visibility }), expiresAt },
+        }),
+        ...(restrictionChanged && { editorsCanShare: !after.sharingRestricted }),
+    };
+}
+
+// An entry that grants nothing is no access, so taking both rights away reads as a removal.
+function rolesIn(acl: DriveACL[] | null): Map<Reference, 'editor' | 'viewer'> {
+    const granting = (acl ?? []).filter((entry) => entry.read || entry.write);
+    return new Map(granting.map((entry) => [entry.id, entry.write ? 'editor' : 'viewer']));
 }
 
 // The innermost collab container in a root-first chain, or null for a chat on its own.

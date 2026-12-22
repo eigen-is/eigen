@@ -4,6 +4,7 @@
 
 import { getDriveAppUrl, getDriveItemUrl } from '@workspace/lib/api';
 import { useMyReference } from '@workspace/lib/auth';
+import { formatDate } from '@workspace/lib/date';
 import { usePeople } from '@workspace/lib/public';
 import type { DriveItemRef, DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
@@ -12,6 +13,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { useMemo } from 'react';
 import { ActivityRow } from '../activity-row';
 import { UserNameCard } from '../user/user-name-card';
+import { lastDayBefore } from './drive-access-list';
 
 // The card or comment a row names, which the editor finds among its own cards.
 type CardOpenRef = { cardId?: string; chatName?: string };
@@ -31,8 +33,12 @@ export function ActivityEventList({ path, events, onOpenCard }: ActivityEventLis
     // team in a sharing change or someone a comment mentions.
     const people = useMemo(() => [...new Set(events.flatMap((e) => peopleNamedIn(e.details)))], [events]);
     const named = usePeople(people);
-    const previewOpts = useMemo(
-        () => ({ nameOf: (ref: Reference) => named[ref]?.displayName, viewer }),
+    const describeOpts = useMemo(
+        () => ({
+            nameOf: (ref: Reference) => named[ref]?.displayName,
+            viewer,
+            lastDayOf: (expiresAt: number) => formatDate(lastDayBefore(new Date(expiresAt))),
+        }),
         [named, viewer],
     );
 
@@ -43,7 +49,7 @@ export function ActivityEventList({ path, events, onOpenCard }: ActivityEventLis
             {events.map((event) => {
                 // A row of the file's own event leaves its name out, because the list's title shows it.
                 const ctx = !isFolder && event.pathId === path.id ? 'own' : 'container';
-                const lines = describeFileEvent(event, ctx, previewOpts);
+                const lines = describeFileEvent(event, ctx, describeOpts);
                 const target = resolveRowTarget(event, path, ctx, onOpenCard);
 
                 return (

@@ -4,7 +4,6 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
-import type { Reference } from '@workspace/lib/types/owner';
 import { referenceKind } from '@workspace/lib/types/owner';
 import { getServerSettings } from '../config/server-settings';
 import { pushToHomes, trackDelivery } from '../home/home-relay';
@@ -18,18 +17,6 @@ import { mailAddressOf, referenceOfUser, resolveReferences } from '../user/refer
 // without an account keeps the mail as its only invite. 'all' also skips those, for an internal grant
 // that carries its own invite.
 export type ACLPropagationOptions = { suppressShareEmail?: 'registered' | 'all' };
-
-export function diffACLPrincipals(
-    oldACL: DriveACL[] | null,
-    newACL: DriveACL[] | null,
-): { added: Reference[]; removed: Reference[] } {
-    const oldIds = new Set((oldACL ?? []).map((entry) => entry.id));
-    const newIds = new Set((newACL ?? []).map((entry) => entry.id));
-    return {
-        added: [...newIds].filter((id) => !oldIds.has(id)),
-        removed: [...oldIds].filter((id) => !newIds.has(id)),
-    };
-}
 
 // The last fan-out of each path that has not finished. The next one of that path waits for it: an add and a revoke
 // delivered out of order would bring a removed share back.
@@ -73,7 +60,8 @@ export async function propagateSharedPathChange(
     const suppress = options?.suppressShareEmail;
     if (!actor || !newACL || suppress === 'all') return;
     const settings = getServerSettings().notifications.email;
-    for (const ref of diffACLPrincipals(oldACL, newACL).added) {
+    for (const { id: ref } of newACL) {
+        if (oldACL?.some((entry) => entry.id === ref)) continue;
         const reached = accounts.get(ref) ?? [];
         const address = mailAddressOf(ref, reached);
         if (!address) continue;

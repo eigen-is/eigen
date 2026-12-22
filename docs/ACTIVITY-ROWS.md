@@ -31,7 +31,7 @@ A row's `actor` is a reference, a member's id or a guest's address ([IDENTITY.md
 
 ## One phrasing layer serves the server and the panels
 
-`describeFileEvent` (`packages/lib/src/types/file-history.ts`) turns a file event into `{ action, primary, secondary }`. Its context decides how much the row repeats. `'own'` is an item's own panel, whose title already names the item, so the action leaves the name out. `'container'` is a folder's timeline or a notification, where the row must name the descendant it is about. The server composes every `file-event` notification with it in `'container'` context (`FileHistory.notifyWatchers`), and the panels render with it directly (`ActivityEventList`), so a watch notification reads exactly like its panel row.
+`describeFileEvent` (`packages/lib/src/types/file-history.ts`) turns a file event into `{ action, primary, secondary }`. Its context decides how much the row repeats. `'own'` is an item's own panel, whose title already names the item, so the action leaves the name out. `'container'` is a folder's timeline or a notification, where the row must name the descendant it is about. The server composes every `file-event` notification with it in `'container'` context (`FileHistory.notifyWatchers`), and the panels render with it directly (`ActivityEventList`), so a watch notification reads like its panel row, except for the day an access expires (below).
 
 `describeNotification` (`packages/lib/src/core/notification/describe.ts`) maps a stored notification to the same shape, taking the secondary line from `details`.
 
@@ -47,7 +47,13 @@ A `file-event` row is never chat-derived, a comment's included: `notifyWatchers`
 
 ## Names in a sharing or assignment row are resolved before the body is stored
 
-An `acl-changed` row's secondary line lists the added and removed people and teams, and an `assigned` row names the assignee, all by reference (`peopleNamedIn`). An id reads as nothing to a person, so each is named the way `usePerson` names it (`personLabel`), and one not yet resolved reads as `unresolvedLabel` names it, `UNRESOLVED_TEAM_LABEL` for a team or "someone" for a person, the same as a token in a comment's preview. The panel resolves names at render time through `usePeople`, and an assignment to the viewer reads `you`. The notification body is stored, so the server resolves them first through `lookUpReferences` in `notifyWatchers`; a stored body can't be fixed at render time. A comment's preview names people by token, and `peopleNamedIn` lists them too, so the server names them before it stores a watcher's body.
+An `acl-changed` row's secondary line lists the people and teams who were added, removed or given another role, and an `assigned` row names the assignee, all by reference (`peopleNamedIn`). An id reads as nothing to a person, so each is named the way `usePerson` names it (`personLabel`), and one not yet resolved reads as `unresolvedLabel` names it, `UNRESOLVED_TEAM_LABEL` for a team or "someone" for a person, the same as a token in a comment's preview. The panel resolves names at render time through `usePeople`, and an assignment to the viewer reads `you`. The notification body is stored, so the server resolves them first through `lookUpReferences` in `notifyWatchers`; a stored body can't be fixed at render time. A comment's preview names people by token, and `peopleNamedIn` lists them too, so the server names them before it stores a watcher's body.
+
+## A sharing row says everything one save changed
+
+Every save in the Share dialog that changes something writes one `acl-changed` row: who was added and as what, who was removed, a changed role, General access with its expiry, and **Editors can share** (`sharingChange` in `apps/api/src/lib/drive/acl.ts`). So the history answers who turned link access on and when, for as long as it keeps the row ([FILE-HISTORY.md](FILE-HISTORY.md)). The row holds what is true after the save, and only what that save changed. A save of only the end date says so ("Access expires 20 Jan 2027", "Access no longer expires"), so whoever moves the date never reads as the one who opened the link. An access that reaches its date writes no row, since nothing runs at the date ([ACL.md](ACL.md#an-end-date-closes-general-access-as-the-row-is-read)); the row that set the date names it.
+
+The last day an access is open depends on the reader's time zone, so only the panel names it. A stored notification says only that there is an expiry date.
 
 ## A click opens in the same tab
 
@@ -56,7 +62,7 @@ Every row is navigation, so a plain click opens its target in the same tab: the 
 The targets live in two functions: `resolveNotificationLink` (`packages/lib/src/core/notification/resolve-link.ts`) for notifications and `resolveEventUrl` (`packages/ui/src/components/drive/activity-event-list.tsx`) for panel rows. The rules they share:
 
 - A card or comment event deep-links into its document with `?card=` or `?chat=`. A removed card links to the board only, since the card is gone.
-- An `acl-changed` row and an access request open the share dialog (`?sharePathId=`). An access request also fills in the requester's reference (`?shareRef=`).
+- An `acl-changed` row in a panel and an access request open the share dialog (`?sharePathId=`). An access request also fills in the requester's reference (`?shareRef=`).
 - A calendar invite opens Calendar's default view on the day of its occurrence with `?eventId=` (`calendarEventLink`), taking the start time from the tag.
 - A panel row for a trashed or deleted item, an unshare and an admin alert link nowhere.
 
