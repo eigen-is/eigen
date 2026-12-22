@@ -7,7 +7,7 @@ import type { EmailSummary } from '@workspace/lib/types/mail';
 export type MailSearchOptions = {
     q: string;
     limit: number;
-    mailboxes?: string[];
+    mailbox?: string;
     from?: string;
     to?: string;
     after?: Date;

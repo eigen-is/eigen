@@ -140,9 +140,9 @@ describe('Mail search (Maildir)', () => {
         );
 
         expect(home.mail.search({ q: 'frobulated', limit: 20 })).toEqual([]);
-        expect(
-            home.mail.search({ q: 'frobulated', limit: 20, mailboxes: ['Trash'] }).some((h) => h.id === hit.id),
-        ).toBe(true);
+        expect(home.mail.search({ q: 'frobulated', limit: 20, mailbox: 'Trash' }).some((h) => h.id === hit.id)).toBe(
+            true,
+        );
     });
 
     test('search finds an email by a CC recipient address', async () => {
@@ -169,7 +169,7 @@ describe('Mail search (Maildir)', () => {
         expect(home.mail.search({ q: 'fromexclude', limit: 20, from: 'sender@example.com' })).toEqual([]);
         expect(
             home.mail
-                .search({ q: 'fromexclude', limit: 20, from: 'sender@example.com', mailboxes: ['Trash'] })
+                .search({ q: 'fromexclude', limit: 20, from: 'sender@example.com', mailbox: 'Trash' })
                 .some((h) => h.id === hit.id),
         ).toBe(true);
     });
@@ -398,6 +398,18 @@ describe('Mail search by date and attachment', () => {
             await authedRequest(user.sessionToken, `/search/${user.id}?sources=mail&q=&after=${DEC_1}&before=${JAN_1}`),
         );
         expect(mail.map((h) => h.subject)).toEqual(['December report', 'First of December']);
+    });
+
+    test('a folder with a comma in its name is searched', async () => {
+        const { id: ownerId, sessionToken } = ctx.alice.user;
+        const box = encodeURIComponent('Bills, 2020');
+        seedMaildirFolder(ownerId, 'Bills, 2020');
+        seedMaildirFile(ownerId, 'Bills, 2020', 'bill.1', makeEml('Water bill'));
+        expect((await authedRequest(sessionToken, `/mail/${ownerId}/mailbox/${box}`)).status).toBe(200);
+        const { mail } = await assertJson<SearchResponse>(
+            await authedRequest(sessionToken, `/search/${ownerId}?sources=mail&q=water&mailbox=${box}`),
+        );
+        expect(mail.map((h) => h.subject)).toEqual(['Water bill']);
     });
 
     test('a date that is no number is refused', async () => {

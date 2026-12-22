@@ -30,7 +30,7 @@ Every search runs in two passes. Pass 1 returns ids only: for words it is raw SQ
 
 `parseSearchFilters` (`packages/lib/src/core/search/`) reads the filters from the typed text for Mail's search box and the palette alike, so both take the same ones. A date is written year first, since 04/05/2026 is April to some readers and May to others, and what isn't a complete filter stays a word. The browser sends the start of that day as Unix seconds, because only it knows where the reader is.
 
-Trash and Junk are left out unless the caller names a mailbox. `Mail.search` (`apps/api/src/lib/mail/mail-domain.ts`) canonicalizes the names first, because the filter compares the stored value exactly.
+Trash and Junk are left out unless the caller names a mailbox. `Mail.search` (`apps/api/src/lib/mail/mail-domain.ts`) canonicalizes the name first, because the filter compares the stored value exactly. One search names one mailbox, never a list: a folder's name can hold a comma, also where nobody sees it, since `台北` is stored as `&U,BTFw-`.
 
 ## Inside one mount, a name match outranks a body match
 

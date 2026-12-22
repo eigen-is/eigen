@@ -36,15 +36,10 @@ export const searchRouter = new Elysia({ name: 'search' })
             const searchFile = !sources || sources.includes('file');
             const limit = query.limit ?? 20;
 
-            // Pass user-typed names through verbatim; Mail.search() case-folds the standard ones.
-            const mailboxes = query.mailbox
-                ?.split(',')
-                .map((mailbox) => mailbox.trim())
-                .filter((mailbox) => mailbox.length > 0);
             const mailSearch = {
                 q: query.q,
                 limit,
-                mailboxes,
+                mailbox: query.mailbox,
                 from: query.from,
                 to: query.to,
                 after: dateOf(query.after),

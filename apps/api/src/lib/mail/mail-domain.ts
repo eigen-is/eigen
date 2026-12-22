@@ -208,9 +208,8 @@ export class Mail {
 
     public search(opts: MailSearchOptions): EmailSummary[] {
         if (!this.hasMailbox) return [];
-        // The FTS mailbox filter matches the stored value exactly, so any caller casing is canonicalized first.
-        const mailboxes = opts.mailboxes?.map(canonicalMailbox);
-        return this.store.search({ ...opts, mailboxes });
+        // The search compares the stored name exactly, so any caller casing is canonicalized first.
+        return this.store.search({ ...opts, mailbox: opts.mailbox && canonicalMailbox(opts.mailbox) });
     }
 
     // -- Mailbox operations --

@@ -248,7 +248,7 @@ describe('mail.db query plans', () => {
         const since = new Date(0);
 
         const reads = queriesOf('prepare', () =>
-            mailDb.searchMail({ q: 'report', limit: 50, mailboxes: ['INBOX'], after: since, before: since }),
+            mailDb.searchMail({ q: 'report', limit: 50, mailbox: 'INBOX', after: since, before: since }),
         );
 
         expect(reads).toHaveLength(1);

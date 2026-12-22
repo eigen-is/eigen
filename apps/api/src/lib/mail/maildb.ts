@@ -294,8 +294,8 @@ export class MailDB {
         if (opts.hasAttachment) conditions.push(eq(schema.emails.hasAttachments, true));
         if (!match && conditions.length === 0) return [];
         conditions.push(
-            opts.mailboxes && opts.mailboxes.length > 0
-                ? inArray(schema.emails.mailbox, opts.mailboxes)
+            opts.mailbox
+                ? eq(schema.emails.mailbox, opts.mailbox)
                 : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES),
         );
 
