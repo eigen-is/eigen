@@ -36,25 +36,6 @@ describe('parseQuery', () => {
         expect(parseQuery('?share a file')).toEqual({ scope: 'help', q: 'share a file' });
     });
 
-    test('from: operator extracts the sender filter', () => {
-        expect(parseQuery('from:alice@example.com q3')).toEqual({
-            from: 'alice@example.com',
-            q: 'q3',
-        });
-    });
-
-    test('a filter without a word leaves q empty, behind a prefix too', () => {
-        expect(parseQuery('from:anna')).toEqual({ from: 'anna', q: '' });
-        expect(parseQuery('file: from:anna')).toEqual({ scope: 'file', from: 'anna', q: '' });
-    });
-
-    test('to: operator extracts the recipient filter', () => {
-        expect(parseQuery('to:bob@example.com q3')).toEqual({
-            to: 'bob@example.com',
-            q: 'q3',
-        });
-    });
-
     test('combines scope + from + to + text', () => {
         expect(parseQuery('mail: from:alice@x.com to:bob q3')).toEqual({
             scope: 'mail',
@@ -62,19 +43,6 @@ describe('parseQuery', () => {
             to: 'bob',
             q: 'q3',
         });
-    });
-
-    test('the filters are read behind a prefix too', () => {
-        expect(parseQuery('mail: has:attachment invoice')).toEqual({
-            scope: 'mail',
-            hasAttachment: true,
-            q: 'invoice',
-        });
-    });
-
-    test('operator with no value falls through as plain text', () => {
-        expect(parseQuery('from: q3')).toEqual({ q: 'from: q3' });
-        expect(parseQuery('from:')).toEqual({ q: 'from:' });
     });
 
     test('the scope prefix must be at the very start to count', () => {

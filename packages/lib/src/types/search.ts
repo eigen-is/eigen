@@ -1,5 +1,5 @@
-// The search shapes the API and the apps share: the sources one search request can cover, what it
-// answers, and a hit from the help center's static index that the command palette also shows.
+// The search shapes the API and the apps share: what one search asks, such as its words, sources and mail filters,
+// what it answers, and a hit from the help center's static index that the command palette also shows.
 
 import type { DrivePath } from './drive';
 import type { EmailSummary } from './mail';
@@ -7,6 +7,9 @@ import type { EmailSummary } from './mail';
 export const SEARCH_SOURCES = ['mail', 'file'] as const;
 
 export type SearchSource = (typeof SEARCH_SOURCES)[number];
+
+// The most hits of one source a search answers.
+export const SEARCH_MAX_RESULTS = 50;
 
 export type SearchResponse = {
     mail: EmailSummary[];

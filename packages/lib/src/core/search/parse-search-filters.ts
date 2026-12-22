@@ -10,22 +10,12 @@ const FILTER_RE = /(?<!\S)(from|to|after|before|has):(\S+)/giu;
 export function parseSearchFilters(input: string): SearchFilters & { q: string } {
     const filters: SearchFilters = {};
     const words = input.replace(FILTER_RE, (typed: string, name: string, value: string) => {
-        switch (name.toLowerCase()) {
-            case 'from':
-                filters.from = value;
-                return '';
-            case 'to':
-                filters.to = value;
-                return '';
-            case 'has':
-                if (value.toLowerCase() !== 'attachment') return typed;
-                filters.hasAttachment = true;
-                return '';
-        }
-        const start = startOfDay(value);
-        if (start === undefined) return typed;
-        if (name.toLowerCase() === 'after') filters.after = start;
-        else filters.before = start;
+        const filter = name.toLowerCase();
+        const day = startOfDay(value);
+        if (filter === 'from' || filter === 'to') filters[filter] = value;
+        else if (filter === 'has' && value.toLowerCase() === 'attachment') filters.hasAttachment = true;
+        else if ((filter === 'after' || filter === 'before') && day !== undefined) filters[filter] = day;
+        else return typed;
         return '';
     });
     return { ...filters, q: words.trim().replace(/\s+/g, ' ') };

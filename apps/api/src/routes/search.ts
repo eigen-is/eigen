@@ -5,7 +5,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SearchResponse, SearchSource } from '@workspace/lib/types/search';
-import { SEARCH_SOURCES } from '@workspace/lib/types/search';
+import { SEARCH_MAX_RESULTS, SEARCH_SOURCES } from '@workspace/lib/types/search';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
 import { aggregateFileSearch } from '../lib/drive/aggregate';
@@ -76,7 +76,7 @@ export const searchRouter = new Elysia({ name: 'search' })
                 after: t.Optional(t.Integer()),
                 before: t.Optional(t.Integer()),
                 hasAttachment: t.Optional(t.Boolean()),
-                limit: t.Optional(t.Integer({ minimum: 1, maximum: 50 })),
+                limit: t.Optional(t.Integer({ minimum: 1, maximum: SEARCH_MAX_RESULTS })),
                 teams: t.Optional(t.String()),
             }),
         },

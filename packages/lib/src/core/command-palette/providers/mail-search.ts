@@ -3,10 +3,9 @@
 
 import { getMailboxUrl } from '@workspace/lib/api';
 import type { CommandContext, PaletteResult, PaletteScope } from '@workspace/lib/types/command-palette';
-import type { SearchQuery } from '@workspace/lib/types/search';
 import { Mail } from 'lucide-react';
 import { useMemo } from 'react';
-import { isSearchQueryEnabled, useSearchQuery } from '../../search';
+import { useSearchQuery } from '../../search';
 import { useDebouncedValue } from '../../use-debounced-value';
 import { parseQuery } from '../parse-query';
 
@@ -27,14 +26,13 @@ export function useMailSearchResults(
 
     // Nothing to search without a mailbox, or in a scope of another kind, typed or set with Tab.
     const scopeBlocks = !mailOwnerId || (!!scope && scope !== 'mail');
-    const query: SearchQuery = {
+    const { data, isFetching } = useSearchQuery({
         ...search,
         ownerId: mailOwnerId ?? '',
         sources: ['mail'],
         limit: 6,
-    };
-    const willSearch = !scopeBlocks && isSearchQueryEnabled(query);
-    const { data, isFetching } = useSearchQuery({ ...query, enabled: willSearch });
+        enabled: !scopeBlocks,
+    });
 
     const results = useMemo<PaletteResult[]>(() => {
         if (!data || !mailOwnerId) return [];
@@ -54,6 +52,6 @@ export function useMailSearchResults(
         });
     }, [data, search.q, mailOwnerId]);
 
-    const isDebouncing = !scopeBlocks && input.trim().length > 0 && input !== debouncedInput;
-    return { results, isPending: (willSearch && isFetching) || isDebouncing };
+    const isDebouncing = input.trim().length > 0 && input !== debouncedInput;
+    return { results, isPending: !scopeBlocks && (isFetching || isDebouncing) };
 }

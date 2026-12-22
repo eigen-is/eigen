@@ -1,9 +1,8 @@
 // The mail app's one page: a mailbox's message list beside the open message or the composer, in a detail column.
 // It reads the mailbox and the message from the URL, whose account the root route provides, and the compose
 // prefill from history state. It hands them to the list, the reader and the composer, which share one set of mail
-// actions and shortcuts. A line above the list says when Spam deletes mail, that a search shows only its first hits,
-// or, in the user's own mailbox, that their away reply is on. A folder list that arrives without the folder on screen
-// sends the tab to the Inbox.
+// actions and shortcuts. A line above the list tells about the mailbox or the search, such as when Spam deletes mail.
+// A folder list that arrives without the folder on screen sends the tab to the Inbox.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
 import { AppError, isRefusal } from '@workspace/lib/api-error';
@@ -25,6 +24,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
 import type { SearchQuery } from '@workspace/lib/types/search';
+import { SEARCH_MAX_RESULTS } from '@workspace/lib/types/search';
 import { awayReplyState } from '@workspace/lib/types/settings';
 import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
@@ -42,9 +42,6 @@ import { useMailActions } from '../components/mail/hooks/use-mail-actions';
 import { useMailList } from '../components/mail/hooks/use-mail-list';
 import { useMailShortcuts } from '../components/mail/hooks/use-mail-shortcuts';
 import { MailShortcutsDialog } from '../components/mail/mail-shortcuts-dialog';
-
-// The most messages one search lists, the search route's own maximum.
-const SEARCH_LIMIT = 50;
 
 type MailSearchParams = {
     mailId?: string;
@@ -160,7 +157,7 @@ function MailRoute() {
         ownerId,
         sources: ['mail'],
         mailbox,
-        limit: SEARCH_LIMIT,
+        limit: SEARCH_MAX_RESULTS,
     };
     const isSearching = isSearchQueryEnabled(search);
     const { data: searchData, isLoading: isSearchLoading, error: searchError } = useSearchQuery(search);
@@ -421,9 +418,10 @@ function MailRoute() {
                         onForward={actions.handleForwardEmail}
                         onSetRead={actions.handleSetReadByIds}
                         notice={
-                            isSearching && listEmails.length === SEARCH_LIMIT
-                                ? `Showing first ${SEARCH_LIMIT} results`
-                                : canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
+                            isSearching
+                                ? listEmails.length === SEARCH_MAX_RESULTS &&
+                                  `Showing first ${SEARCH_MAX_RESULTS} results`
+                                : canonicalMailbox(mailbox) === MAILBOX_JUNK
                                   ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
                                   : awayReply && <AwayReplyNotice reply={awayReply} />
                         }

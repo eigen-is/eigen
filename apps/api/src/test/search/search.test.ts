@@ -367,27 +367,33 @@ describe('Mail search by date and attachment', () => {
                 ),
         );
         seed('New year', JAN_1);
-        // Opening the folder indexes what was dropped into it.
-        expect((await authedRequest(sessionToken, `/mail/${ownerId}/mailbox/${BOX}`)).status).toBe(200);
+        for (const hidden of ['Trash', 'Junk']) {
+            const file = seedMaildirFile(ownerId, hidden, `dated.${hidden}`, makeEml(`December in ${hidden}`));
+            utimesSync(file, DEC_1, DEC_1);
+        }
+        // Opening a folder indexes what was dropped into it.
+        for (const box of [BOX, 'Trash', 'Junk']) {
+            const { emails } = await assertJson<{ emails: unknown[] }>(
+                await authedRequest(sessionToken, `/mail/${ownerId}/mailbox/${box}`),
+            );
+            expect(emails.length).toBeGreaterThan(0);
+        }
     });
 
     test.each([
         [
-            'after= takes mail from that second on',
-            `after=${DEC_1}&before=${JAN_1}`,
+            'after= takes mail from that second on, newest first',
+            `q=&after=${DEC_1}&before=${JAN_1}`,
             ['December report', 'First of December'],
         ],
-        ['before= leaves out that second', `before=${DEC_1}`, ['November report']],
+        ['before= leaves out that second', `q=&before=${DEC_1}`, ['November report']],
         ['a word narrows the range', `q=report&after=${DEC_1}`, ['December report']],
-        ['hasAttachment= finds the message with a file', 'hasAttachment=true', ['December report']],
-        ['every filter must match', `hasAttachment=true&before=${DEC_1}`, []],
-    ])('%s, newest first', async (_, query, subjects) => {
+        ['hasAttachment= finds the message with a file', 'q=&hasAttachment=true', ['December report']],
+        ['every filter must match', `q=&hasAttachment=true&before=${DEC_1}`, []],
+    ])('%s', async (_, query, subjects) => {
         const { user } = ctx.alice;
         const { mail } = await assertJson<SearchResponse>(
-            await authedRequest(
-                user.sessionToken,
-                `/search/${user.id}?sources=mail&mailbox=${BOX}&${query.startsWith('q=') ? query : `q=&${query}`}`,
-            ),
+            await authedRequest(user.sessionToken, `/search/${user.id}?sources=mail&mailbox=${BOX}&${query}`),
         );
         expect(mail.map((h) => h.subject)).toEqual(subjects);
     });

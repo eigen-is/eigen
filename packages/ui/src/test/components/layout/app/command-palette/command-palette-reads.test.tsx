@@ -1,6 +1,3 @@
-// Every app mounts the palette closed, so a closed palette reads nothing, such as the address book or the recent files.
-// Opening it reads the book once, after which a typed name shows the contact row and the smart Send mail row, and a
-// mail filter alone shows only mail. The routes are answered by a fake fetch.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { mailRow } from '@workspace/lib/test/mail-row';
 import { waitUntil } from '@workspace/lib/test/wait-until';

@@ -17,29 +17,19 @@ export function isSearchQueryEnabled(opts: UseSearchQueryOptions): boolean {
     return opts.enabled !== false && !!opts.ownerId && (opts.q.length > 0 || hasFilter);
 }
 
-export function useSearchQuery(opts: UseSearchQueryOptions) {
+export function useSearchQuery({ enabled, ...search }: UseSearchQueryOptions) {
     return useQuery({
-        queryKey: searchKeys.query(opts),
+        queryKey: searchKeys.query(search),
         queryFn: async ({ signal }) => {
-            const response = await searchApi({ ownerId: opts.ownerId }).get({
-                query: {
-                    q: opts.q,
-                    sources: opts.sources?.join(','),
-                    mailbox: opts.mailbox,
-                    from: opts.from,
-                    to: opts.to,
-                    after: opts.after,
-                    before: opts.before,
-                    hasAttachment: opts.hasAttachment,
-                    limit: opts.limit,
-                    teams: opts.teams,
-                },
+            const { ownerId, sources, ...query } = search;
+            const response = await searchApi({ ownerId }).get({
+                query: { ...query, sources: sources?.join(',') },
                 fetch: { signal },
             });
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        enabled: isSearchQueryEnabled(opts),
+        enabled: isSearchQueryEnabled({ ...search, enabled }),
         staleTime: STALE_TIME.THIRTY_SECONDS,
     });
 }

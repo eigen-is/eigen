@@ -34,7 +34,7 @@ In Mail, this searches the mailbox on screen, so with a [team mailbox](/support/
 
 The same box finds files and other things in Eigen too. To see only email, type `mail:` before your words.
 
-## Narrow by sender, date, or attachment
+## Narrow by person, date, or attachment
 
 Add a filter to your words, in the box above the list or in the search at the top:
 
@@ -46,6 +46,6 @@ Add a filter to your words, in the box above the list or in the search at the to
 
 Write a date with the year first, as `2026-12-01` or `2026/12/01`.
 
-Filters work together. `from:anna invoice` finds messages from Anna that mention `invoice`, and `after:2026-12-01 before:2027-01-01 has:attachment` finds everything from December with an attachment.
+Filters work together. `from:anna invoice` finds messages from Anna that mention `invoice`, and `after:2026-12-01 before:2027-01-01 has:attachment` finds messages from December with an attachment.
 
 A folder's search shows the first 50 results. If there are more, add a word or a date.

@@ -1,20 +1,3 @@
-// A message opens beside the list as a detail column. A row opens it on a new history entry, another row replaces it,
-// and X or Esc closes it: back on the entry the row pushed, by replace on one a link opened, so back after a close
-// never reopens the message. Closing keeps the search's ?q=. A message opened from the composer leaves the compose
-// session's history state behind. Compose follows the same rule: from the list it pushes, over a message it replaces,
-// and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves the
-// open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in Spam,
-// Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam
-// offers Not spam too, and a search keeps its rows while it refetches and says when it fails. Sent and Drafts offer
-// neither. With the keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open
-// message stays open and the cursor stays put. `#` in Trash asks first. Mod+Z undoes the last move from the list, and
-// not from the search field. A line says while the away reply is on, in the user's own mailbox only. Until the config
-// says the user has a mailbox here, the app asks for no mailbox, list or message. The open message's row shows what the
-// list holds, so one marked unread shows unread and Shift+I marks it read. `g` and `*` each start a two-key shortcut,
-// whose second key does nothing else, and a search field keeps both. A message that doesn't open says why. A tab on a
-// folder that a newly arrived folder list no longer has goes to the Inbox, keeping its search, unless this tab renamed
-// it, when it follows the folder. A tab that deletes the folder on screen goes to the Inbox at once. New folder in Move
-// to folder makes the folder and moves the selection into it, and Move to folder offers no folder whose delete runs.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -301,6 +284,7 @@ afterEach(async () => {
     openError.answer = null;
     bodyLoads.current = false;
     folderList.current = MAILBOXES;
+    delete LISTS.full;
     folderWrites.create.length = 0;
     folderWrites.rename.length = 0;
     folderWrites.delete.length = 0;
@@ -729,7 +713,13 @@ test('the search box reads the filters, and takes a palette prefix as a word', a
     await open(`/${ME}/inbox`);
     await typeSearch('from:ada has:attachment mail: plans');
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to replace the list');
-    expect(lastSearch).toMatchObject({ from: 'ada', hasAttachment: true, q: 'mail: plans', mailbox: 'inbox' });
+    expect(lastSearch).toMatchObject({
+        from: 'ada',
+        hasAttachment: true,
+        q: 'mail: plans',
+        mailbox: 'inbox',
+        limit: 50,
+    });
 });
 
 test('a filter without a word searches too', async () => {
@@ -751,7 +741,7 @@ test('a search that fills the list says it shows the first 50, and a shorter one
     const listed = () => document.body.textContent?.includes('Showing first 50 results');
     searchState.hits = hits;
     // A folder that happens to hold as many is no search.
-    LISTS['full'] = hits;
+    LISTS.full = hits;
     folderList.current = [...MAILBOXES, mailboxRow('full')];
     await open(`/${ME}/full`);
     expect(row(0)?.textContent).toContain('Prize');
