@@ -284,8 +284,8 @@ export class MaildirStore {
         return this.indexBytes + this.stagedBytes;
     }
 
-    // The staging dir holds one compose session at most, so a re-walk is free and, unlike a running delta, cannot
-    // drift.
+    // The staging dir holds only the attachments of drafts being written, so a re-walk is cheap and, unlike a running
+    // delta, cannot drift.
     private async recountStaged(): Promise<void> {
         this.stagedBytes = await readDraftStagingSize(this.home.fs);
     }
@@ -297,7 +297,7 @@ export class MaildirStore {
     // -- Mailbox operations --
 
     public async mailboxesList(): Promise<MaildirMailbox[]> {
-        // Also gives a standard folder that was recreated since its watcher back.
+        // A standard folder that was deleted and made again lost its watcher, and gets a new one here.
         await this.watch();
         const paths = await this.listMailboxPaths();
         // A folder only the index still names was deleted, and its sync drops its rows. It comes after those on disk,
@@ -1107,7 +1107,7 @@ export class MaildirStore {
                 await this.storage.rename(src, path.join(curPath, curName));
                 moved = true;
             } catch (e: unknown) {
-                // A message another sync already moved is gone, not a failure; anything else fails the pass.
+                // A message Dovecot moved first is gone, not a failure; anything else fails the pass.
                 if (!isEnoent(e)) throw e;
             }
         }

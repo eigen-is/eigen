@@ -137,7 +137,6 @@ function EmailFields({ name, description, placeholders, email, onChange }: Email
                     content={email.body}
                     onChange={(body) => onChange({ body })}
                     submitOnModEnter
-                    toolbar="floating"
                     containerClassName="relative flex flex-col min-h-[160px] border rounded-md bg-background"
                     className="p-3"
                 />

@@ -10,6 +10,7 @@ import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import type { LucideIcon } from 'lucide-react';
 import { ImagePlus, MessageSquarePlus } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
+import type * as Y from 'yjs';
 import { CHART_TYPE_OPTIONS } from '../charts';
 import { ClipboardMenuItems } from '../context-menu';
 import { ExportProgressDialog, useDocumentExport } from '../drive/use-document-export';
@@ -42,9 +43,7 @@ type CanvasToolbarProps = {
     canEdit: boolean;
     offline: boolean;
     storageUnavailable: boolean;
-    // Exactly what useYjsUndoState consumes (Y.UndoManager | null) — named via the hook so an app
-    // needn't take a direct yjs dependency just to type one prop.
-    undoManager: Parameters<typeof useYjsUndoState>[0];
+    undoManager: Y.UndoManager | null;
     tool: VectorTool;
     setTool: (tool: VectorTool) => void;
     // Greys the Edit rows that act on the selection, and Insert › Comment unless it is one element.

@@ -477,7 +477,20 @@ async function main(): Promise<void> {
         await teamDrive.createFileFromData(teamMountId, folder, name, type, bytes, lookup(userByKey, vcf.uploader));
     }
 
-    // A new eigendoc holding the JSON, written as one update to its live collab doc.
+    // Writes the JSON as one update to the doc's live collab doc.
+    const writeDocJson = async (drive: Drive, mountId: string, docId: string, json: JSONContent): Promise<Y.Doc> => {
+        const { doc } = await drive.getCollabDocument(mountId, docId);
+        const update = prosemirrorJSONToYDoc(docSchema(), json, 'default');
+        commitEigendocImport(doc, {
+            update: Y.encodeStateAsUpdate(update),
+            page: DEFAULT_PAGE_SETUP,
+            style: DEFAULT_NORMAL_STYLE,
+        });
+        update.destroy();
+        return doc;
+    };
+
+    // A new eigendoc holding the JSON.
     const createDoc = async (
         drive: Drive,
         mountId: string,
@@ -487,14 +500,7 @@ async function main(): Promise<void> {
         author: User,
     ): Promise<DrivePath> => {
         const docPath = await drive.create(mountId, parentId, name, 'doc', author);
-        const collab = await drive.getCollabDocument(mountId, docPath.id);
-        const update = prosemirrorJSONToYDoc(docSchema(), json, 'default');
-        commitEigendocImport(collab.doc, {
-            update: Y.encodeStateAsUpdate(update),
-            page: DEFAULT_PAGE_SETUP,
-            style: DEFAULT_NORMAL_STYLE,
-        });
-        update.destroy();
+        await writeDocJson(drive, mountId, docPath.id, json);
         return docPath;
     };
 
@@ -624,16 +630,9 @@ async function main(): Promise<void> {
         }
         // The collab doc opens right before the doc's one write, because a document that no socket joins closes a
         // minute after its open, and a write after that close is lost.
-        const collab = await teamDrive.getCollabDocument(teamMountId, docPath.id);
-        const marked = prosemirrorJSONToYDoc(docSchema(), docJson, 'default');
-        commitEigendocImport(collab.doc, {
-            update: Y.encodeStateAsUpdate(marked),
-            page: DEFAULT_PAGE_SETUP,
-            style: DEFAULT_NORMAL_STYLE,
-        });
-        marked.destroy();
-        collab.doc.transact(() => {
-            for (const { card } of cards) writeCardToDoc(collab.doc, 'comments', card);
+        const written = await writeDocJson(teamDrive, teamMountId, docPath.id, docJson);
+        written.transact(() => {
+            for (const { card } of cards) writeCardToDoc(written, 'comments', card);
         });
         for (const { spec, card } of cards) {
             if (!spec.assignTo) continue;

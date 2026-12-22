@@ -834,7 +834,7 @@ test('a preview follows the rows a peer inserts and the place a peer gives its r
     await panel.preview({ order: 'a2' });
 });
 
-test('an editor nobody types in starts no version of its own when an answer or a press brings one', async () => {
+test('an answer that lands while a formula is previewed brings one version, and the editor adds none', async () => {
     const panel = await mount();
     await panel.click('Formula');
     await type('Format cells if', '=A1>3');

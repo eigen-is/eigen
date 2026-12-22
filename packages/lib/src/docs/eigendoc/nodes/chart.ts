@@ -31,10 +31,8 @@ import {
     updateFigureNodes,
 } from './figure-frame';
 
-// The node's attribute set, as it comes back off a stored document (every attr defaults to null). The spec is an
-// attribute per part, each the stored string, kept as it is even when it doesn't parse, as a canvas keeps it; the look
-// is a canvas chart's own fields, an attribute each. So two peers' edits of two parts, or of a stroke and a sketch,
-// both stand, and an undo takes back only the attributes its step wrote.
+// The attributes as a stored document gives them back, each null by default. A part of the spec that doesn't parse
+// keeps its text, as on a canvas.
 export type ChartAttrs = FigureFrameAttrs &
     Partial<ChartLook> &
     Partial<Record<ChartSpecPartKey, string | null>> & {

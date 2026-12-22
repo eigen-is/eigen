@@ -8,16 +8,16 @@ import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-route
 import { AppError, isRefusal } from '@workspace/lib/api-error';
 import { useAuth } from '@workspace/lib/auth';
 import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
-import {
-    canonicalMailbox,
-    isInFolder,
-    MAILBOX_INBOX,
-    MAILBOX_JUNK,
-    MAILBOX_TRASH,
-    mailboxRouteSegment,
-} from '@workspace/lib/constants/mailboxes';
+import { canonicalMailbox, MAILBOX_INBOX, MAILBOX_JUNK, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
-import { useEmail, useEmails, useMailAccount, useMailboxes, useMailboxesBeingDeleted } from '@workspace/lib/mail';
+import {
+    isMailboxBeingDeleted,
+    useEmail,
+    useEmails,
+    useMailAccount,
+    useMailboxes,
+    useMailboxesBeingDeleted,
+} from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -121,7 +121,7 @@ function MailRoute() {
     const beingDeleted = useMailboxesBeingDeleted();
     // Move to folder offers no folder whose delete runs, as the sidebar shows none.
     const mailboxes = useMemo(
-        () => (loadedMailboxes ?? []).filter((box) => ![...beingDeleted].some((gone) => isInFolder(box.path, gone))),
+        () => (loadedMailboxes ?? []).filter((box) => !isMailboxBeingDeleted(box.path, beingDeleted)),
         [loadedMailboxes, beingDeleted],
     );
     // The messages New folder in Move to folder moves into the folder it makes.
@@ -152,7 +152,11 @@ function MailRoute() {
     // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
     // replace the paged list while it runs.
     const isSearching = searchQuery.trim().length > 0;
-    const { data: searchData, isLoading: isSearchLoading } = useSearchQuery({
+    const {
+        data: searchData,
+        isLoading: isSearchLoading,
+        error: searchError,
+    } = useSearchQuery({
         ownerId,
         q: searchQuery,
         sources: ['mail'],
@@ -191,6 +195,13 @@ function MailRoute() {
         if (result.needsConfirmation) deleteDialog.openDialog(result.emails);
     };
 
+    // False when the Trash confirm opened instead, so the view moves on only after a real delete.
+    const requestDeleteById = (emailId: string) => {
+        const result = actions.deleteEmailByIdOnly(emailId);
+        confirmIfNeeded(result);
+        return !result.needsConfirmation;
+    };
+
     // The move or delete is not awaited: waiting for the round trip would leave the actioned email on screen.
     // So the next email to open is picked before it starts.
     const actOnOpenEmail = (action: OneClickMove | 'delete') => {
@@ -205,23 +216,12 @@ function MailRoute() {
                   ? orderedEmails[idx + 1]?.id
                   : orderedEmails[idx - 1]?.id;
         if (action === 'delete') {
-            if (selectedEmail?.mailbox === MAILBOX_TRASH) {
-                deleteDialog.openDialog([selectedEmail]);
-                return;
-            }
-            actions.deleteEmailByIdOnly(id);
+            if (!requestDeleteById(id)) return;
         } else {
             actions.moveEmailByIdOnly(id, action);
         }
         if (landId) openEmail(landId);
         else actions.closeDetail();
-    };
-
-    // False when the Trash confirm opened instead, so the cursor moves on only after a real delete.
-    const requestDeleteById = (emailId: string) => {
-        const result = actions.deleteEmailByIdOnly(emailId);
-        confirmIfNeeded(result);
-        return !result.needsConfirmation;
     };
 
     useMailShortcuts({
@@ -399,7 +399,7 @@ function MailRoute() {
                         cursorIndex={cursorIndex}
                         setCursorIndex={setCursorIndex}
                         isLoading={isListLoading}
-                        error={emailsError}
+                        error={isSearching ? searchError : emailsError}
                         // Paging only applies to the live mailbox; search returns a single capped set.
                         hasMore={!isSearching && !!hasNextPage}
                         isFetchingMore={isFetchingNextPage}

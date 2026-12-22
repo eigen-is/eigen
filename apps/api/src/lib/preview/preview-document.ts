@@ -14,7 +14,7 @@ export async function generateDocumentPreview(
     documentType: CollabDocumentType,
     mount: Mount,
     drivePath: DrivePath,
-    priority: TransformPriority = 'foreground',
+    priority: TransformPriority,
 ): Promise<PreviewResult> {
     // Media resolves here, as the transform process never sees a Mount.
     const prepStart = performance.now();

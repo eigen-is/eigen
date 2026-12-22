@@ -82,7 +82,7 @@ function commitAndSelect(ctx: Context, apply: Apply): boolean {
 }
 
 // Whether a key changes an editor's text: Backspace, Space, Delete, a paste, and a key past the system keys that is no
-// function key, NumLock or numpad equals. Safari's plain paste holds Option, so a paste is asked before the modifiers.
+// function key, NumLock or numpad separator. Safari's plain paste holds Option, so a paste is asked before the modifiers.
 export function typesIntoEditor(e: KeyboardEvent) {
     const key = e.keyCode;
     if (key === 8 || key === 32 || key === 46) return true;
@@ -307,9 +307,7 @@ export function handleGlobalKeyDown(
         return;
     }
 
-    if (key === 'Escape' && ctx.formulaRangeSelections) {
-        ctx.formulaRangeSelections = [];
-    }
+    if (key === 'Escape') ctx.formulaRangeSelections = [];
 
     if (ctx.editingCellPosition.length > 0 && key !== 'Enter' && key !== 'Tab' && !ARROW_KEYS.has(key)) return;
 

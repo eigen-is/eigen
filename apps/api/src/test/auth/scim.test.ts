@@ -58,6 +58,10 @@ describe('SCIM', () => {
         };
     }
 
+    function patch(...operations: unknown[]): object {
+        return { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: operations };
+    }
+
     function freshAddress(local: string): string {
         return `${local}-${crypto.randomUUID().slice(0, 8)}@${domain}`;
     }
@@ -126,10 +130,13 @@ describe('SCIM', () => {
     });
 
     describe('GET /ServiceProviderConfig', () => {
-        test('says the server supports none of the six optional parts', async () => {
+        test('of the six optional parts names only PATCH as supported', async () => {
             const config = await scimJson(await scim('GET', '/ServiceProviderConfig'), 200);
-            const parts = ['patch', 'bulk', 'filter', 'changePassword', 'sort', 'etag'];
-            expect(config).toMatchObject(Object.fromEntries(parts.map((part) => [part, { supported: false }])));
+            const parts = ['bulk', 'filter', 'changePassword', 'sort', 'etag'];
+            expect(config).toMatchObject({
+                patch: { supported: true },
+                ...Object.fromEntries(parts.map((part) => [part, { supported: false }])),
+            });
         });
     });
 
@@ -363,6 +370,17 @@ describe('SCIM', () => {
             ]);
         });
 
+        test('active false on a deactivated account keeps its date and writes nothing', async () => {
+            const uma = await member('uma');
+            const at = new Date('2026-03-01T09:00:00Z');
+            setDeactivatedAt(uma.id, at);
+            const before = securityLogLines().length;
+            const sent = person(uma.email, { active: false });
+            expect((await scimJson(await scim('PUT', `/Users/${uma.id}`, sent), 200))['active']).toBe(false);
+            expect((await getUserById(uma.id))?.deactivatedAt).toEqual(at);
+            expect(linesAbout(before, uma.id)).toEqual([]);
+        });
+
         test('active true with a new name and address answers with what it got and changes nothing', async () => {
             const jo = await member('jo');
             const sent = person(freshAddress('jo-new'), { displayName: 'Jo Renamed' });
@@ -390,15 +408,95 @@ describe('SCIM', () => {
     });
 
     describe('PATCH /Users/:id', () => {
-        test('is a 501 that changes nothing, never a 404 a login system takes as gone', async () => {
+        test.each([
+            ['Entra ID', { op: 'Replace', path: 'active', value: 'False' }],
+            ['Entra ID with its compliance flag', { op: 'replace', path: 'active', value: false }],
+            ['Okta, without a path', { op: 'replace', value: { active: false } }],
+            ['an empty path', { op: 'replace', path: '', value: { active: false } }],
+            ['the full attribute name', { op: 'Add', path: `${USER_SCHEMA}:Active`, value: 'false' }],
+        ])('active false as %s sends it deactivates once and answers the member as GET does', async (_, operation) => {
             const ona = await member('ona');
-            const patch = { Operations: [{ op: 'replace', path: 'active', value: false }] };
-            expect(await scimJson(await scim('PATCH', `/Users/${ona.id}`, patch), 501)).toEqual({
-                schemas: [ERROR_SCHEMA],
-                status: '501',
-                detail: 'Eigen takes the whole person by PUT',
+            const before = securityLogLines().length;
+            const answer = await scimJson(await scim('PATCH', `/Users/${ona.id}`, patch(operation)), 200);
+            const at = present(await getUserById(ona.id), 'ona').deactivatedAt;
+            expect(at).toBeInstanceOf(Date);
+            expect(answer).toMatchObject({ id: ona.id, active: false });
+            expect(answer).toEqual(await scimJson(await scim('GET', `/Users/${ona.id}`), 200));
+
+            await scimJson(await scim('PATCH', `/Users/${ona.id}`, patch(operation)), 200);
+            expect((await getUserById(ona.id))?.deactivatedAt).toEqual(at);
+            expect(linesAbout(before, ona.id)).toEqual([
+                { at: expect.any(String), kind: 'admin', by: 'scim', action: 'user.deactivated', target: ona.id },
+            ]);
+        });
+
+        test('active false beside other changes deactivates, wherever it stands, and changes nothing else', async () => {
+            const rename = { op: 'Replace', path: 'displayName', value: 'Renamed' };
+            const off = { op: 'Replace', path: 'active', value: 'False' };
+            const on = { op: 'Replace', path: 'active', value: 'True' };
+            for (const operations of [
+                [rename, off],
+                [off, rename, on],
+                [{ op: 'replace', value: { displayName: 'Renamed', active: false } }],
+            ]) {
+                const una = await member('una');
+                await scimJson(await scim('PATCH', `/Users/${una.id}`, patch(...operations)), 200);
+                const after = present(await getUserById(una.id), 'una');
+                expect([after.name, after.email]).toEqual(['una', una.email]);
+                expect(after.deactivatedAt).toBeInstanceOf(Date);
+            }
+        });
+
+        test('a change of anything else is a 200 with the member as Eigen holds them', async () => {
+            const tao = await member('tao');
+            const sent = patch(
+                { op: 'Add', path: 'emails[type eq "work"].value', value: freshAddress('tao-new') },
+                { op: 'Remove', path: 'nickName' },
+                { op: 'replace', value: { displayName: 'Tao Renamed', 'name.givenName': 'Tao' } },
+                { op: 'Replace', path: 'active', value: 'True' },
+            );
+            expect(await scimJson(await scim('PATCH', `/Users/${tao.id}`, sent), 200)).toMatchObject({
+                id: tao.id,
+                userName: tao.email,
+                displayName: 'tao',
+                active: true,
             });
-            expect((await getUserById(ona.id))?.deactivatedAt).toBeNull();
+            const after = present(await getUserById(tao.id), 'tao');
+            expect([after.name, after.email, after.deactivatedAt]).toEqual(['tao', tao.email, null]);
+        });
+
+        test('active true on a deactivated account answers active false and writes nothing', async () => {
+            const eli = await member('eli');
+            const at = new Date('2026-03-01T09:00:00Z');
+            setDeactivatedAt(eli.id, at);
+            const before = securityLogLines().length;
+            const sent = patch({ op: 'Replace', path: 'active', value: 'True' });
+            expect(await scimJson(await scim('PATCH', `/Users/${eli.id}`, sent), 200)).toMatchObject({ active: false });
+            expect((await getUserById(eli.id))?.deactivatedAt).toEqual(at);
+            expect(linesAbout(before, eli.id)).toEqual([]);
+        });
+
+        test('a PATCH Eigen cannot read is a 400 that changes nothing, also beside an active false it can', async () => {
+            const ian = await member('ian');
+            const unreadable = '"active" must be true or false';
+            const noList = 'A PATCH needs a list of "Operations"';
+            const noTarget = 'An operation needs a "path" or a value that names attributes';
+            for (const [body, detail] of [
+                [patch({ op: 'Replace', path: 'active', value: 'no' }), unreadable],
+                [patch({ op: 'Replace', path: 'active', value: 'False' }, { op: 'Add', value: 'x' }), noTarget],
+                [patch({ op: 'Remove', path: 'active' }), unreadable],
+                [patch({ op: 'replace', value: { active: 0 } }), unreadable],
+                [patch({ op: 'replace', value: [{ active: false }] }), noTarget],
+                [patch({ op: 'replace', Path: 'active', Value: false }), noTarget],
+                [{ active: false }, noList],
+                [patch('active'), noList],
+            ] as const) {
+                expect({ body, answer: await scimJson(await scim('PATCH', `/Users/${ian.id}`, body), 400) }).toEqual({
+                    body,
+                    answer: { schemas: [ERROR_SCHEMA], status: '400', detail },
+                });
+            }
+            expect((await getUserById(ian.id))?.deactivatedAt).toBeNull();
         });
     });
 
@@ -432,10 +530,36 @@ describe('SCIM', () => {
                 active: true,
             });
         });
+
+        test('answers a deactivated member with active false', async () => {
+            const wim = await member('wim');
+            setDeactivatedAt(wim.id, new Date('2026-03-01T09:00:00Z'));
+            expect((await scimJson(await scim('GET', `/Users/${wim.id}`), 200))['active']).toBe(false);
+        });
     });
 
-    describe('who GET, PUT and DELETE by id reach', () => {
-        test('a member whose domain is no longer proven is a 403 to GET, PUT and DELETE, so the login system keeps trying, and stays active', async () => {
+    describe('a deactivation that stopped halfway', () => {
+        test('is finished by the retry: the session that was left ends, and the first date stays', async () => {
+            const off = patch({ op: 'replace', path: 'active', value: false });
+            for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
+                const ada = await member('ada');
+                const at = new Date('2026-03-01T09:00:00Z');
+                setDeactivatedAt(ada.id, at);
+                const headers = new Headers({ cookie: `better-auth.session_token=${ada.sessionToken}` });
+                expect((await auth.api.getSession({ headers }))?.user.id).toBe(ada.id);
+
+                const path = method === 'POST' ? '/Users' : `/Users/${ada.id}`;
+                const body = method === 'PATCH' ? off : person(ada.email, { active: false });
+                const res = await scim(method, path, method === 'DELETE' ? undefined : body);
+                expect({ method, status: res.status }).toEqual({ method, status: method === 'DELETE' ? 204 : 200 });
+                expect({ method, session: await auth.api.getSession({ headers }) }).toEqual({ method, session: null });
+                expect((await getUserById(ada.id))?.deactivatedAt).toEqual(at);
+            }
+        });
+    });
+
+    describe('who GET, PUT, PATCH and DELETE by id reach', () => {
+        test('a member whose domain is no longer proven is a 403 to GET, PUT, PATCH and DELETE, so the login system keeps trying, and stays active', async () => {
             const lapsed = newDomain();
             const { providerId } = await registerProvider(ctx.alice.user.sessionToken, crypto.randomUUID(), lapsed);
             setDomainVerified(providerId, true);
@@ -450,6 +574,7 @@ describe('SCIM', () => {
                 for (const [method, body] of [
                     ['GET', undefined],
                     ['PUT', person(email, { active: false })],
+                    ['PATCH', patch({ op: 'replace', path: 'active', value: false })],
                     ['DELETE', undefined],
                 ] as const) {
                     expect({ id, method, body: await scimJson(await scim(method, `/Users/${id}`, body), 403) }).toEqual(
@@ -464,7 +589,7 @@ describe('SCIM', () => {
             }
         });
 
-        test('the owner, an admin, a guest and an unknown id are a 404 to GET, PUT and DELETE, and change nothing', async () => {
+        test('the owner, an admin, a guest and an unknown id are a 404 to GET, PUT, PATCH and DELETE, and change nothing', async () => {
             const admin = await member('ada');
             setOrgRole(admin.id, 'admin');
             const guest = await createGuestUser(`guest-${crypto.randomUUID()}@external-${crypto.randomUUID()}.com`);
@@ -473,6 +598,7 @@ describe('SCIM', () => {
                 for (const [method, body] of [
                     ['GET', undefined],
                     ['PUT', person('x@y.z', { active: false })],
+                    ['PATCH', patch({ op: 'replace', path: 'active', value: false })],
                     ['DELETE', undefined],
                 ] as const) {
                     const res = await scim(method, `/Users/${id}`, body);

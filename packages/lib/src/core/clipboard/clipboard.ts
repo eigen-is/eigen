@@ -313,10 +313,13 @@ export async function pasteFromClipboard(
     paste(clipboardData, textOnly);
 }
 
+function markerHtml(data: EigenClipboardData): string {
+    return `<span ${HTML_MARKER}="${encodeURIComponent(JSON.stringify(data))}"></span>`;
+}
+
 export function writeEigenClipboard(e: ClipboardEvent, data: EigenClipboardData, plainText?: string, html?: string) {
     e.clipboardData?.setData(EIGEN_CLIPBOARD_MIME, JSON.stringify(data));
-    const encoded = encodeURIComponent(JSON.stringify(data));
-    const marker = `<span ${HTML_MARKER}="${encoded}"></span>`;
+    const marker = markerHtml(data);
     e.clipboardData?.setData('text/html', html ? marker + html : marker);
     if (plainText) {
         e.clipboardData?.setData('text/plain', plainText);
@@ -328,9 +331,7 @@ export async function writeEigenClipboardAsync(
     plainText?: string,
     html?: string | Promise<string | null | undefined>,
 ) {
-    const json = JSON.stringify(data);
-    const encoded = encodeURIComponent(json);
-    const marker = `<span ${HTML_MARKER}="${encoded}"></span>`;
+    const marker = markerHtml(data);
     // The write must start inside the user's gesture, which Safari and Firefox let expire during a fetch, so html
     // that resolves later goes in as a promise. One that rejects still writes the marker and the plain text.
     const items: Record<string, Blob | Promise<Blob>> = {

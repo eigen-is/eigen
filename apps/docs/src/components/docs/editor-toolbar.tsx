@@ -1,7 +1,7 @@
 // The docs editor's toolbar: the menus on the left, the formatting icon row in the middle and the share cluster on the
 // right. It acts on the editor the caret is in, the body's, a band's or the open story's, and owns the dialogs its
-// menus open, such as Word count. The editor hands it what it shares with the page, such as the panels' and the outline's
-// toggles, and the dialogs another menu opens too, such as Page setup and a link's.
+// menus open, such as Word count. The editor hands it what it shares with the page, such as the panels' and the
+// outline's toggles, and the dialogs another menu opens too, such as Page setup and a link's.
 
 import { useHotkey } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/react';
@@ -37,6 +37,7 @@ import { ColorPickerButton, FontSizeStepper } from '@workspace/ui/components/med
 import { FontPicker } from '@workspace/ui/components/media/font-picker';
 import { focusLeftToEditor, Menubar } from '@workspace/ui/components/menubar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
+import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { printDocument } from '@workspace/ui/lib/print-element';
 import {
     Baseline,
@@ -174,8 +175,9 @@ export const EditorToolbar = ({
     const isMobile = useIsMobile();
 
     const openWordCount = () => setWordCountOpen(true);
+    const dialogOpen = useDialogOpen();
     // Document-level: a viewer's editor is not editable, so an editor keymap would never see the key.
-    useHotkey(WORD_COUNT_HOTKEY, openWordCount);
+    useHotkey(WORD_COUNT_HOTKEY, openWordCount, { enabled: !dialogOpen });
 
     const { printPdf } = usePrintPdf(printDocument);
     const print = () => printPdf(path.ownerId, path.mountId, path.id, !offline && !unsyncedEdits);

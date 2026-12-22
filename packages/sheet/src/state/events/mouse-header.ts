@@ -50,17 +50,16 @@ export function handleHeaderMouseDown(
 
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {
-            // The reference takes every row or column a merge on the pressed line reaches. mergeMoveMain grows `lines`
-            // in place.
-            const lines = [index, index];
+            // The reference takes every row or column a merge on the pressed line reaches.
+            let lines = [index, index];
             let from = start;
             let size = end - start - 1;
             if (axis === 'row') {
                 const grown = mergeMoveMain(ctx, [0, lastAcross], lines, from, size, 0, 0);
-                if (grown) [, , from, size] = grown;
+                if (grown) [, lines, from, size] = grown;
             } else {
                 const grown = mergeMoveMain(ctx, lines, [0, lastAcross], 0, 0, from, size);
-                if (grown) [, , , , from, size] = grown;
+                if (grown) [lines, , , , from, size] = grown;
             }
             const range = wholeLineRange(ctx, axis, lines, from, size, index);
             pickFormulaRange(

@@ -103,8 +103,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .use(betterAuth)
     // A server without hosted mail has no Maildir open behind any of these routes.
     .onBeforeHandle(() => requireMailEnabled())
-    // Postfix, or another local mail server, delivers incoming mail here. It has no auth, because Postfix
-    // connects from localhost and is trusted.
+    // Postfix delivers incoming mail here from its own container, and has no account to sign in with. So the route
+    // takes only callers on a trusted network.
     .post(
         '/mail/deliver/:to',
         async ({ params, body, request, server }): Promise<string> => {

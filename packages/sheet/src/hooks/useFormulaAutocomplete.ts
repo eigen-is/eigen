@@ -59,8 +59,7 @@ export function useFormulaAutocomplete({
 
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent): boolean => {
-            // Enter/Tab commits the highlighted candidate. Read items synchronously from context
-            // to avoid the effect-driven count race in useSuggestions.
+            // The key stops here, or the workbook's own handler would commit the cell too.
             if ((e.key === 'Enter' || e.key === 'Tab') && visible) {
                 const candidate = candidates[selectedIndex];
                 if (candidate) {

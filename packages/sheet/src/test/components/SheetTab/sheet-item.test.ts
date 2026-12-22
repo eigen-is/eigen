@@ -201,6 +201,17 @@ test('a tab dropped on another lands before it', async () => {
     expect(placed(op) < one.fields.order).toBe(true);
 });
 
+// A dragged file carries no sheet, and the browser would open it in place of the app.
+test('a file dropped on a tab moves no sheet and is not left to the browser', async () => {
+    const dialog = await renderTabs([sheet('a', 'First'), sheet('b', 'Second')]);
+    const [first] = document.querySelectorAll('[role="button"]');
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.assign(drop, { dataTransfer: { getData: () => '' } });
+    await act(async () => first?.dispatchEvent(drop));
+    expect(drop.defaultPrevented).toBe(true);
+    expect(dialog.applied()).toEqual([]);
+});
+
 test('Duplicate applies one copy of its sheet, placed between it and the next tab', async () => {
     const dialog = await renderTabs([sheet('a', 'One'), sheet('b', 'Two')]);
     await pick('Duplicate');

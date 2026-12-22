@@ -85,21 +85,11 @@ export function EmailDetailToolbar({
                             onReplyAll={onReplyAll}
                             onForward={onForward}
                             onSetRead={onSetRead}
-                            onArchive={(ids) => {
-                                for (const id of ids) onArchive(id);
-                            }}
-                            onReportSpam={(ids) => {
-                                for (const id of ids) onReportSpam(id);
-                            }}
-                            onNotSpam={(ids) => {
-                                for (const id of ids) onNotSpam(id);
-                            }}
-                            onDelete={(ids) => {
-                                for (const id of ids) onDelete(id);
-                            }}
-                            onMoveToFolder={(ids, folderId) => {
-                                for (const id of ids) onMoveToFolder(id, folderId);
-                            }}
+                            onArchive={() => onArchive(email.id)}
+                            onReportSpam={() => onReportSpam(email.id)}
+                            onNotSpam={() => onNotSpam(email.id)}
+                            onDelete={() => onDelete(email.id)}
+                            onMoveToFolder={(_ids, folderId) => onMoveToFolder(email.id, folderId)}
                             onNewFolder={onNewFolder}
                             onPrint={() => printDocument()}
                         />

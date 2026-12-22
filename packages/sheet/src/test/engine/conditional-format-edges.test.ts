@@ -167,6 +167,11 @@ describe('engine/conditional-format edges — top10 family', () => {
         expect(styles).toEqual({ '0_0': RED, '0_1': RED });
     });
 
+    test.each(['top10', 'last10'] as const)('%s with a count past the numbers there are styles them all', (name) => {
+        const styles = evaluateConditionalFormat(sheetOf([[1, 2, 3]], [when(name, ['5'], [[0, 0, 0, 2]])]));
+        expect(styles).toEqual({ '0_0': RED, '0_1': RED, '0_2': RED });
+    });
+
     test('last10_percent takes floor(n% of count) items from the bottom', () => {
         const styles = evaluateConditionalFormat(
             sheetOf([[1, 2, 3, 4]], [when('last10_percent', ['50'], [[0, 0, 0, 3]])]),
@@ -334,6 +339,17 @@ describe('engine/conditional-format edges — scales, bars and blanks', () => {
             sheetOf([[0], [2], [10]], [{ type: 'colorGradation', ranges: [[0, 0, 2, 0]], stops: THREE }]),
         );
         expect(styles['1_0']?.bg).toBe('#ffff00');
+    });
+
+    test('a stop written as #rgba blends as its color', () => {
+        const stops: ScaleStop[] = [
+            { color: '#f00f', at: 'min' },
+            { color: '#00ff', at: 'max' },
+        ];
+        const styles = evaluateConditionalFormat(
+            sheetOf([[0], [1], [2]], [{ type: 'colorGradation', ranges: [[0, 0, 2, 0]], stops }]),
+        );
+        expect(styles['1_0']?.bg).toBe('rgb(128, 0, 128)');
     });
 
     test('an even count puts the middle stop between the two middle numbers', () => {

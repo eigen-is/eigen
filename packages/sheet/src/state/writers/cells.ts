@@ -11,13 +11,14 @@ import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import { rangeLabel, scalarText } from '../modules/cell';
+import { rangeLabel } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
 import { functionCallHtml } from '../modules/formula-editor';
 import { createRangeHighlight } from '../modules/formula-range';
 import { matchText } from '../modules/search-replace';
+import { cellSplitter } from '../modules/split-column';
 import type { Apply } from '../session';
 import { REFUSED } from '../session';
 import type { SearchHighlight } from '../types';
@@ -108,12 +109,11 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     const [top, bottom] = selection.row;
     const column = selection.column[0];
     if (refused(ctx, sheet, [top, column, bottom, column + width - 1])) return;
-    const reg = pattern === '' ? null : new RegExp(pattern, 'g');
+    const split = cellSplitter(pattern, sheet, column);
     const typed: Placed<string>[] = [];
     for (const [first, last] of runsOutside(top, bottom, filteredRows(sheet))) {
         for (const { r } of sheet.values([first, column, last, column])) {
-            const text = sheet.display(r, column) || scalarText(sheet, r, column);
-            const pieces = reg ? text.split(reg) : [text];
+            const pieces = split(r);
             for (let at = 0; at < width; at += 1) typed.push([r, column + at, pieces[at] ?? '']);
         }
     }

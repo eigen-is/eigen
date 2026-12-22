@@ -583,7 +583,6 @@ export function EmailDraft({
                             if (!email && prefillDraft?.repliedToId) editor.view.focus();
                         }}
                         placeholder="Write your message here..."
-                        toolbar="floating"
                         className="w-full h-full"
                         editable={!isSending}
                         submitOnModEnter

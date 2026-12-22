@@ -1,6 +1,7 @@
 // A Radix dialog dismisses on Escape from a document capture listener, which runs before the input hears
 // the key. Pinned here: Escape with the suggestion list open closes only the list, and the next Escape closes
-// the dialog. Cmd+Enter in a form picks the row, and the form saves with that person.
+// the dialog. Cmd+Enter in a form picks the row, and the form saves with that person. Typing on
+// starts the pick at the first row again.
 import { expect, mock, spyOn, test } from 'bun:test';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -10,11 +11,15 @@ installHappyDom();
 
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
+const adam = { kind: 'personal', id: 'adam@example.com', displayName: 'Adam', email: 'adam@example.com' };
 const ada = { kind: 'personal', id: 'ada@example.com', displayName: 'Ada', email: 'ada@example.com' };
 const realContacts = await import('@workspace/lib/contacts');
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
-    useContactSuggestions: (query: string) => ({ suggestions: query ? [ada] : [], isLoading: false }),
+    useContactSuggestions: (query: string) => ({
+        suggestions: query === 'a' ? [adam, ada] : query ? [ada] : [],
+        isLoading: false,
+    }),
 }));
 
 const { act, createElement, useState } = await import('react');
@@ -84,6 +89,23 @@ test('Cmd+Enter with the list open picks the row, and the form saves with that p
         await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(onSave.mock.calls).toEqual([['Ada <ada@example.com>']]);
+    await unmount();
+});
+
+test('typing on lights the first row again, so Enter picks it', async () => {
+    const onChange = mock((_value: string) => {});
+    const { unmount } = await renderInDocument(createElement(ContactAutosuggest, { onChange }));
+    const input = document.querySelector('input');
+    if (!input) throw new Error('the autosuggest drew no input');
+    const press = (key: string) =>
+        act(async () => {
+            input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        });
+    await type(input, 'a');
+    await press('ArrowDown');
+    await type(input, 'ada');
+    await press('Enter');
+    expect(onChange).toHaveBeenLastCalledWith('Ada <ada@example.com>');
     await unmount();
 });
 

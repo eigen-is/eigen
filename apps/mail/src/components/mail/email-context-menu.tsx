@@ -43,15 +43,15 @@ type EmailContextMenuProps = {
     hasUnread: boolean;
     mailboxes: MaildirMailbox[];
     currentMailboxId: string;
-    onReply?: (emailId: string) => void;
-    onReplyAll?: (emailId: string) => void;
-    onForward?: (emailId: string) => void;
-    onSetRead?: (emailIds: string[], isRead: boolean) => void;
-    onArchive?: (emailIds: string[]) => void;
-    onReportSpam?: (emailIds: string[]) => void;
-    onNotSpam?: (emailIds: string[]) => void;
-    onDelete?: (emailIds: string[]) => void;
-    onMoveToFolder?: (emailIds: string[], folderId: string) => void;
+    onReply: (emailId: string) => void;
+    onReplyAll: (emailId: string) => void;
+    onForward: (emailId: string) => void;
+    onSetRead: (emailIds: string[], isRead: boolean) => void;
+    onArchive: (emailIds: string[]) => void;
+    onReportSpam: (emailIds: string[]) => void;
+    onNotSpam: (emailIds: string[]) => void;
+    onDelete: (emailIds: string[]) => void;
+    onMoveToFolder: (emailIds: string[], folderId: string) => void;
     // Makes a folder and moves the messages into it.
     onNewFolder: (emailIds: string[]) => void;
     onClose?: () => void;
@@ -90,15 +90,15 @@ export function EmailContextMenu({
             open={
                 isSingleSelect && (
                     <>
-                        <DropdownMenuItem onClick={run(() => onReply?.(firstId))}>
+                        <DropdownMenuItem onClick={run(() => onReply(firstId))}>
                             <Reply />
                             Reply
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={run(() => onReplyAll?.(firstId))}>
+                        <DropdownMenuItem onClick={run(() => onReplyAll(firstId))}>
                             <ReplyAll />
                             Reply all
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={run(() => onForward?.(firstId))}>
+                        <DropdownMenuItem onClick={run(() => onForward(firstId))}>
                             <Forward />
                             Forward
                         </DropdownMenuItem>
@@ -107,24 +107,24 @@ export function EmailContextMenu({
             }
             organize={
                 <>
-                    <DropdownMenuItem onClick={run(() => onSetRead?.(messageIds, hasUnread))}>
+                    <DropdownMenuItem onClick={run(() => onSetRead(messageIds, hasUnread))}>
                         {hasUnread ? <MailOpen /> : <Mail />}
                         {hasUnread ? 'Mark as read' : 'Mark as unread'}
                     </DropdownMenuItem>
                     {currentMailboxId !== MAILBOX_ARCHIVE && (
-                        <DropdownMenuItem onClick={run(() => onArchive?.(messageIds))}>
+                        <DropdownMenuItem onClick={run(() => onArchive(messageIds))}>
                             <Archive />
                             {isSingleSelect ? 'Archive' : `Archive ${messageIds.length} emails`}
                         </DropdownMenuItem>
                     )}
                     {currentMailboxId === MAILBOX_JUNK && (
-                        <DropdownMenuItem onClick={run(() => onNotSpam?.(messageIds))}>
+                        <DropdownMenuItem onClick={run(() => onNotSpam(messageIds))}>
                             <Inbox />
                             Not spam
                         </DropdownMenuItem>
                     )}
                     {canReportSpam(currentMailboxId) && (
-                        <DropdownMenuItem onClick={run(() => onReportSpam?.(messageIds))}>
+                        <DropdownMenuItem onClick={run(() => onReportSpam(messageIds))}>
                             <AlertTriangle />
                             Report spam
                         </DropdownMenuItem>
@@ -142,7 +142,7 @@ export function EmailContextMenu({
                                     return (
                                         <DropdownMenuItem
                                             key={mailbox.path}
-                                            onClick={run(() => onMoveToFolder?.(messageIds, mailbox.path))}
+                                            onClick={run(() => onMoveToFolder(messageIds, mailbox.path))}
                                         >
                                             {special ? special.label : mailboxDisplayName(mailbox.path)}
                                         </DropdownMenuItem>
@@ -176,7 +176,7 @@ export function EmailContextMenu({
                 )
             }
             destructive={
-                <DropdownMenuItem variant="destructive" onClick={run(() => onDelete?.(messageIds))}>
+                <DropdownMenuItem variant="destructive" onClick={run(() => onDelete(messageIds))}>
                     <Trash2 />
                     {isSingleSelect ? 'Delete' : `Delete ${messageIds.length} emails`}
                 </DropdownMenuItem>
