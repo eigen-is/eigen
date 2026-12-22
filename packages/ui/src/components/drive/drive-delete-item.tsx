@@ -1,6 +1,7 @@
-// The dialog that confirms a Drive delete of one item or a set. It says what the server will do: leave a
-// direct share, with what still lets the viewer in, trash an item in someone else's drive into its owner's trash, or move the viewer's own items
-// to their trash. Whoever runs the delete, such as the Drive action runner, opens it when a delete asks first.
+// The dialog that confirms a Drive delete of one item or a set. It says what the server will do: leave a direct share,
+// and then what still lets the viewer in, trash an item in someone else's drive into its owner's trash, or move the
+// viewer's own items to their trash. Whoever runs the delete, such as the Drive action runner, opens it when a delete
+// asks first.
 
 import {
     PartialBatchError,
@@ -50,8 +51,7 @@ export function DriveDeleteItem({ paths, open, onOpenChange, onAfterAction, onPa
     };
 
     const name = isSingle && <strong>{stripEigenExtension(paths[0].name)}</strong>;
-    const alsoLeaving =
-        leaving > 0 ? ` ${leaving} of them are shared with you and will only be removed from your view.` : '';
+    const alsoLeaving = leaving > 0 ? ` For ${leaving} of them, only your direct access is removed.` : '';
     const trashTitle = isSingle ? 'Move to trash' : `Move ${count} items to trash`;
     const copy = {
         leave: {
