@@ -132,7 +132,7 @@ export type SlidesImportJob = {
 export type ImportTransformJob = SheetsImportJob | SheetsInsertJob | DocImportJob | SlidesImportJob;
 
 // Preview, export, search extraction and a reader's state read the persisted collaborative document; the
-// bytes-sourced jobs (the vCard, message and calendar previews, both imports) carry their own input instead.
+// bytes-sourced jobs (the vCard, message and calendar previews, the imports) carry their own input instead.
 export type CollabTransformJob = CollabPreviewJob | ExportTransformJob | ExtractTextJob | CollabStateJob;
 export type BytesTransformJob = BytesPreviewJob | ImportTransformJob;
 

@@ -3,10 +3,6 @@
     --app-current-color-soft: var(--app-space-color-soft);
 }
 
-.bg-app {
-    background-color: var(--app-space-color);
-}
-
 .text-app {
     color: var(--app-space-color);
 }

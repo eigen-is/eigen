@@ -76,7 +76,6 @@ export function ColorPickerButton({
                 <ColorPicker
                     value={value}
                     resetLabel={resetLabel}
-                    preventFocusLoss
                     onChange={(color) => {
                         onChange(color);
                         setOpen(false);

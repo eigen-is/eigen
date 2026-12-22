@@ -37,7 +37,9 @@ export function getCellHyperlink(ctx: Pick<Context, 'book' | 'currentSheetId'>, 
 
 export function showLinkCard(ctx: Context, r: number, c: number, isEditing = false, isMouseDown = false) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (sheet == null || `${r}_${c}` === ctx.linkCard?.rc) return;
+    if (sheet == null) return;
+    const shown = ctx.linkCard?.sheetId === sheet.id && ctx.linkCard.r === r && ctx.linkCard.c === c;
+    if (shown && !isEditing) return;
     const link = sheet.content(r, c)?.link;
     if (
         !isEditing &&

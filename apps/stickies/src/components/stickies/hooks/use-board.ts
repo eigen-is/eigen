@@ -16,7 +16,6 @@ import {
 import { isCommentCard } from '@workspace/lib/comments';
 import { DEFAULT_CARD_COLOR } from '@workspace/lib/constants';
 import { useCreateDriveItem } from '@workspace/lib/drive';
-import type { Reference } from '@workspace/lib/types/owner';
 import type { BoardData, ColumnItem } from '@workspace/lib/types/stickies';
 import { nanoid } from 'nanoid';
 import { useCallback, useRef, useState } from 'react';
@@ -72,92 +71,76 @@ export const useBoard = (
     // The sync-time repairs and the seed run once per doc, not on every reconnect's 'sync'.
     const initializedRef = useRef(false);
 
-    // A ref, because an auth change must not tear down the live board: the doc is keyed on its path alone.
     const me = useMyReference();
-    const meRef = useRef(me);
-    meRef.current = me;
     const createChat = useCreateDriveItem('chat');
-    const createChatRef = useRef(createChat);
-    createChatRef.current = createChat;
-    const chatFolderIdRef = useRef(chatFolderId);
-    chatFolderIdRef.current = chatFolderId;
-    const canWriteRef = useRef(canWrite);
-    canWriteRef.current = canWrite;
 
-    const createCardChat = useCallback(async (): Promise<string | undefined> => {
-        const folderId = chatFolderIdRef.current;
-        if (!folderId) return undefined;
-        const result = await createChatRef.current
+    const createCardChat = async (): Promise<string | undefined> => {
+        if (!chatFolderId) return undefined;
+        const result = await createChat
             .mutateAsync({
                 ownerId,
                 mountId,
-                parentId: folderId,
+                parentId: chatFolderId,
                 fileName: `comment-${Date.now()}-${nanoid(6)}`,
             })
             .catch(() => undefined);
         return result?.name;
-    }, [ownerId, mountId]);
+    };
 
-    const initializeDefaultBoard = useCallback(
-        async (doc: Y.Doc, creator: Reference | undefined) => {
-            const columnsMap = getItemMapRoot(doc, 'columns');
-            const chatName = await createCardChat();
-            // Every card has its thread, so a board whose first thread failed stays empty until it opens again.
-            if (!chatName || columnsMap.size > 0) return;
+    const initializeDefaultBoard = async (doc: Y.Doc) => {
+        const columnsMap = getItemMapRoot(doc, 'columns');
+        const chatName = await createCardChat();
+        // Every card has its thread, so a board whose first thread failed stays empty until it opens again.
+        if (!chatName || columnsMap.size > 0) return;
 
-            doc.transact(() => {
-                const columnOrderArray = getIdArrayRoot(doc, 'columnOrder');
+        doc.transact(() => {
+            const columnOrderArray = getIdArrayRoot(doc, 'columnOrder');
 
-                const taskId = `task-${nanoid(10)}`;
-                writeCardToDoc(doc, 'tasks', {
-                    id: taskId,
-                    title: WELCOME_CARD.title,
-                    description: WELCOME_CARD.description,
-                    color: DEFAULT_CARD_COLOR,
-                    chatName,
-                    creator,
-                    createdAt: Date.now(),
-                });
-
-                const columnIds: string[] = [];
-                for (const [index, title] of DEFAULT_COLUMNS.entries()) {
-                    const columnId = `column-${nanoid(10)}`;
-                    columnIds.push(columnId);
-                    const columnYMap = new Y.Map();
-                    columnYMap.set('id', columnId);
-                    columnYMap.set('title', title);
-                    const taskIds = new Y.Array();
-                    if (index === 0) taskIds.push([taskId]);
-                    columnYMap.set('taskIds', taskIds);
-                    if (creator) columnYMap.set('creator', creator);
-                    columnsMap.set(columnId, columnYMap);
-                }
-
-                columnOrderArray.insert(0, columnIds);
+            const taskId = `task-${nanoid(10)}`;
+            writeCardToDoc(doc, 'tasks', {
+                id: taskId,
+                title: WELCOME_CARD.title,
+                description: WELCOME_CARD.description,
+                color: DEFAULT_CARD_COLOR,
+                chatName,
+                creator: me,
+                createdAt: Date.now(),
             });
-        },
-        [createCardChat],
-    );
+
+            const columnIds: string[] = [];
+            for (const [index, title] of DEFAULT_COLUMNS.entries()) {
+                const columnId = `column-${nanoid(10)}`;
+                columnIds.push(columnId);
+                const columnYMap = new Y.Map();
+                columnYMap.set('id', columnId);
+                columnYMap.set('title', title);
+                const taskIds = new Y.Array();
+                if (index === 0) taskIds.push([taskId]);
+                columnYMap.set('taskIds', taskIds);
+                if (me) columnYMap.set('creator', me);
+                columnsMap.set(columnId, columnYMap);
+            }
+
+            columnOrderArray.insert(0, columnIds);
+        });
+    };
 
     // A card without a thread shows nowhere, so a writer's open gives it one.
-    const repairCardThreads = useCallback(
-        async (doc: Y.Doc) => {
-            const tasksMap = getItemMapRoot(doc, 'tasks');
-            const threadless = [...tasksMap]
-                .filter(([, task]) => task instanceof Y.Map && !isCommentCard(task))
-                .map(([id]) => id);
-            const chatNames = await Promise.all(threadless.map(() => createCardChat()));
-            // A peer may have given a card its thread meanwhile, and that one stays.
-            doc.transact(() => {
-                for (const [i, id] of threadless.entries()) {
-                    const task = tasksMap.get(id);
-                    const chatName = chatNames[i];
-                    if (chatName && task instanceof Y.Map && !isCommentCard(task)) task.set('chatName', chatName);
-                }
-            }, THREAD_REPAIR_ORIGIN);
-        },
-        [createCardChat],
-    );
+    const repairCardThreads = async (doc: Y.Doc) => {
+        const tasksMap = getItemMapRoot(doc, 'tasks');
+        const threadless = [...tasksMap]
+            .filter(([, task]) => task instanceof Y.Map && !isCommentCard(task))
+            .map(([id]) => id);
+        const chatNames = await Promise.all(threadless.map(() => createCardChat()));
+        // A peer may have given a card its thread meanwhile, and that one stays.
+        doc.transact(() => {
+            for (const [i, id] of threadless.entries()) {
+                const task = tasksMap.get(id);
+                const chatName = chatNames[i];
+                if (chatName && task instanceof Y.Map && !isCommentCard(task)) task.set('chatName', chatName);
+            }
+        }, THREAD_REPAIR_ORIGIN);
+    };
 
     const {
         docRef,
@@ -209,11 +192,11 @@ export const useBoard = (
             initializedRef.current = true;
             // The server drops a reader's writes, so a reader repairs nothing, seeds nothing and creates no thread in
             // the sharer's drive.
-            if (!canWriteRef.current) return;
+            if (!canWrite) return;
             normalizeBoard(doc);
             repairCardThreads(doc).catch(console.error);
             if (doc.getMap('columns').size === 0) {
-                initializeDefaultBoard(doc, meRef.current).catch(console.error);
+                initializeDefaultBoard(doc).catch(console.error);
             }
         },
     });

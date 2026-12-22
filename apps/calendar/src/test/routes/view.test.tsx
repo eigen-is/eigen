@@ -1,17 +1,17 @@
 // The month view draws the visible calendars' events and the shared ones, as many to a day as its row fits with a count
 // of the rest. A deep link opens its event, a free/busy block opens nothing, deleting one occurrence of a series
 // cancels that day alone, and a click on a day creates an event there. The previous and next buttons are named for the
-// view, and a calendar's options button in the sidebar shows on hover only. The URL names the view and its day: a
-// computer picks the view in the toolbar and a phone in the sidebar, both keeping the day, an unknown view or day is
-// not found, and the start page opens the view last picked on that kind of device. The schedule lists only the days
-// with events, opens an event's detail on a click, and says when the days are empty. The time grid draws a column per
-// day under a link to that day, timed events as blocks at their minutes, multi-day all-day events as one bar, and the
-// current time only while today is in view. Google's keys switch the view on the same day, go to today and open New
-// event, and do nothing while a dialog is open. The sidebar's mini month sits under the calendar lists at full width,
-// marks the view's days, browses months on its own, and opens a clicked day in the current view. With an event open, a
-// click on it opens Edit event, one on empty grid only closes it and a drag still creates, a save that re-keys it moves the URL with it or closes
-// it when nothing is left, every view navigation keeps it, and the view keys stand down while the focus is in its
-// column.
+// view, and a calendar's options button in the sidebar shows on hover only, beside a checkbox with the calendar's name.
+// The URL names the view and its day: a computer picks the view in the toolbar and a phone in the sidebar, both keeping
+// the day, an unknown view or day is not found, and the start page opens the view last picked on that kind of device.
+// The schedule lists only the days with events, opens an event's detail on a click, and says when the days are empty.
+// The time grid draws a column per day under a link to that day, timed events as blocks at their minutes, multi-day
+// all-day events as one bar, and the current time only while today is in view. Google's keys switch the view on the
+// same day, go to today and open New event, and do nothing while a dialog is open. The sidebar's mini month sits under
+// the calendar lists at full width, marks the view's days, browses months on its own, and opens a clicked day in the
+// current view. With an event open, a click on it opens Edit event, one on empty grid only closes it and a drag still
+// creates, a save that re-keys it moves the URL with it or closes it when nothing is left, every view navigation keeps
+// it, and the view keys stand down while the focus is in its column.
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -434,6 +434,20 @@ async function onPhone(run: () => Promise<void>) {
         happyDOM.setViewport({ width: 1440, height: 900 });
     }
 }
+
+test("a calendar's box in the sidebar is a checkbox named for its calendar, checked while its events show", async () => {
+    await open('/view/month/2026-10-14');
+    const boxes = [...document.querySelectorAll('[role="checkbox"]')].map((box) => [
+        box.getAttribute('aria-label'),
+        box.getAttribute('aria-checked'),
+    ]);
+    expect(boxes).toEqual([
+        ['Personal', 'true'],
+        ['Work', 'true'],
+        ['Hidden', 'false'],
+        ['Team', 'true'],
+    ]);
+});
 
 test("on a computer the toolbar's select switches the view and keeps the day, and the sidebar has no view links", async () => {
     const { container, path } = await open('/view/month/2026-11-04');

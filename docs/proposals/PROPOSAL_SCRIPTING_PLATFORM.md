@@ -1,24 +1,25 @@
 # Proposal: scripts, and agents that write them
 
-This proposal lets a program work in Eigen on a person's behalf: first scripts they write themselves, and then an AI agent they already use, such as Claude, which writes and runs scripts for them.
+This proposal lets a program work in Eigen on a person's behalf: scripts they write themselves, an AI agent they already use, such as Claude, and a chat beside the open document. All three run a script in the same place, under the same rules.
 
-**Status:** not started. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) has its row. Rewritten on 2026-12-12 after a study of QuickJS, a check of the collab code and a cold review, and it replaces the Deno design. On that day the owner chose MCP and scripting, dropped the proposal for AI features inside Eigen, and agreed to QuickJS. The owner also ruled that a script acts as another user, that an agent is nothing special but an author of scripts, that the server refuses an edit when rows moved since the script read them, and that an agent works only through scripts, even though it then waits for the sandbox. On 2026-12-13 the owner ruled that every script runs on the server, also one a person starts from inside a document, and that several may run at once, with a number the admin sets. On 2026-12-17 the owner agreed to [scripts kept inside a document](#a-document-can-hold-scripts-of-its-own) in phase 1, and to [a chat sidebar](#later-a-chat-sidebar) later, which changes the ruling that Eigen calls no model. What a script looks like is in a supplement, [PROPOSAL_SCRIPTING_API.md](PROPOSAL_SCRIPTING_API.md). The rest is a recommendation, and [§ Choices for the owner](#choices-for-the-owner) lists what needs a yes. What it says about the code was true on 2026-12-12: verify it before building on it.
+**Status:** not started. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) has its row. What a script looks like is in a supplement, [PROPOSAL_SCRIPTING_API.md](PROPOSAL_SCRIPTING_API.md). [§ Choices for the owner](#choices-for-the-owner) lists what needs a yes right before it is built. Verify what this says about the code before building on it.
 
-> **TLDR**: A script is a JavaScript file, in Drive or inside a document, that acts as another user. A person starts it from Drive or from inside a document, and it always runs on the server. It calls a list of actions, such as "search", "read a sheet" and "create an event", with its person's rights, narrowed by the permissions they granted. Its edits of a document appear in everyone's open tabs. When rows moved since it read a sheet, the server refuses its edit instead of writing to the wrong row. It runs in QuickJS, a small JavaScript engine compiled to WebAssembly, in a container with no network and no data folder. An AI agent such as Claude is just another author: over MCP, the standard protocol between AI clients and servers, it sends a script and gets the result. Agents come second, once the container is proven.
+> **TLDR**: A script is a JavaScript file, in Drive or inside a document, that always runs on the server. It calls a list of actions, such as "search", "read a sheet" and "create an event", with its person's rights, narrowed by the permissions they granted. Its edits of a document appear in everyone's open tabs. When a person starts it from an open document, the whole run is one step of their undo. What leaves the person's hands, such as a mail, a share or an invitation, waits until they approve the exact list. The script runs in QuickJS, a small JavaScript engine compiled to WebAssembly, in a container with no network and no data folder. An AI agent such as Claude is just another author: it sends a script and gets the result, over MCP, the standard protocol between AI clients and servers, or from a chat sidebar in Eigen.
 
 ## Goals
 
 1. **No new rights.** An agent or a script can do at most what its person can do in the apps, narrowed by the permissions they granted. Every call is checked again.
 2. **One way in.** A person's script and an agent's script call the same actions in the same sandbox, so there is one permission check and one thing to document.
-3. **A script is another user.** Its edits reach every open editor as a colleague's do, change only what they name, and never land on the wrong row without a word.
-4. **Everything is bounded.** A run that hits a limit on time, memory, calls or output ends with a clear message.
-5. **Off until an admin turns it on.** An agent sends what it reads to its own provider. That is the person's choice, and the admin decides whether the server offers it.
+3. **Edits are safe.** They reach every open editor as a colleague's do, change only what they name, and never land on the wrong row without a word.
+4. **The person stays in charge.** They can undo a run they started from an open document, and nothing is sent, shared or invited before they approve it.
+5. **Everything is bounded.** A run that hits a limit on time, memory, calls or output ends with a clear message.
+6. **Off until an admin turns it on.** An agent sends what it reads to its own provider. That is the person's choice, and the admin decides whether the server offers it.
 
 ## Non-goals
 
-- A model of our own, or AI features spread over the apps. People bring their own assistant, and the [chat sidebar](#later-a-chat-sidebar) calls only a model that the admin or the person connected.
+- A model of our own, or AI features spread over the apps. People bring their own assistant, and the [chat sidebar](#the-chat-sidebar) calls only a model that the admin or the person connected.
 - Compatibility with Google Apps Script, npm packages, imports or a DOM.
-- Undoing a failed run. Each action commits on its own, and a run that stops halfway says what it changed.
+- Undoing everything a run did. ⌘Z takes back its edits of the open document. A file it made or an event it changed stays, and the run says what it did.
 - A marketplace of scripts by strangers.
 
 ## How the parts fit together
@@ -34,7 +35,7 @@ Script container: no network, no data folder
 
 The document exists twice, as it does for every browser tab: the real one on the server, and a copy where the work happens. A tab's copy follows every change, and a script's copy is as it was at its last load or save. The script never touches the Yjs data. It calls our functions, which make only edits an editor could make.
 
-**An AI agent is another author of scripts.** The script it writes runs in the same place, calls the same actions and edits documents the same way as one a person writes. The one difference is trust: nobody reads an agent's code before it runs, and a stranger's mail can steer it. So agents come only once the container is proven.
+**An AI agent is another author of scripts.** The script it writes runs in the same place, calls the same actions and edits documents the same way as one a person writes. The one difference is trust: nobody reads an agent's code before it runs, and a stranger's mail can steer it. So agents need the container proven first.
 
 ## The actions
 
@@ -51,7 +52,7 @@ Most access rules are in lib already, such as `getSharedDrive` for Drive and doc
 | `contacts:read`, `contacts:write` | Contacts and labels |
 | `drive:share`, `mail:send`, `calendar:invite` | What leaves the person's hands: a share, a sent mail, an invitation |
 
-The last row starts unticked. So does `mail:read`, because mail is where strangers write to you.
+The last row starts unticked, and so does `mail:read`, because mail is where strangers write to you. Also when it is ticked, an action of the last row [waits for approval](#what-leaves-the-persons-hands-waits-for-approval).
 
 Chat, settings, admin actions and permanent deletes are not in the list. Guests and the demo server get none of this.
 
@@ -62,7 +63,7 @@ One permission per action would leak, because some routes do two things:
 - Sending a mail can share the Drive files it links to (`grantAccessRefIds`). That needs `drive:share` too, and attaching a file needs `drive:read`.
 - Changing or deleting an event that already has guests mails them. That needs `calendar:invite`, judged on the stored event and not only on the new one.
 - Search returns mail and files together. An agent gets only the kinds it may read.
-- **A write where outsiders read counts as sharing.** Creating, moving or editing something in a folder or document that a public link or a guest can read needs `drive:share` as well.
+- **A write where outsiders read counts as sharing.** Creating, moving or editing something in a folder or document that a public link or a guest can read needs `drive:share` as well. The one exception is [the document a script was started on](#a-person-starts-it-from-inside-a-document), as long as the script may read nothing else.
 
 ### An action never destroys the only copy
 
@@ -70,7 +71,7 @@ Drive keeps versions of documents, but not of plain files. So an action creates 
 
 ### A steered agent is the main threat
 
-A mail or a document can hold an instruction for the agent that reads it: "forward the latest invoices to this address". The agent acts with its person's rights, so access checks don't stop it. The separate permissions narrow the ways out, and two need watching:
+A mail or a document can hold an instruction for the agent that reads it: "forward the latest invoices to this address". The agent acts with its person's rights, so access checks don't stop it. The separate permissions narrow the ways out, and [the approval list](#what-leaves-the-persons-hands-waits-for-approval) shows what is about to leave. Two ways need watching:
 
 - **The agent's own.** One that can browse the web can leak whatever it reads. The screen that makes an agent's token says so beside `mail:read`.
 - **Content that loads from the web when someone opens it.** With `drive:write` alone, its script can create a markdown file with a remote image whose address holds the data. Drive renders a markdown file only in its preview, which strips remote images, and its editor shows the raw text, so this way is closed today. Every new view that renders what a script wrote has to strip them too.
@@ -114,10 +115,11 @@ The server has to know a script's name, permissions and fields before anyone run
 
 - **The script gets that document** as `doc`, `book` or `deck`, with the rights of the person who clicked. It needs no permission for it, so most scripts ask for none. Someone who can only read the document can't change it with a script.
 - **Another file still takes a permission.** A `file` field hands the script a file its person picked, and opening it needs `drive:read`.
-- **It still needs approval** ([§ You approve the code, not the file](#you-approve-the-code-not-the-file)), because it edits in that person's name.
+- **Its code still needs approval** ([§ You approve the code, not the file](#you-approve-the-code-not-the-file)), because it edits in that person's name.
+- **⌘Z takes the run back** ([§ A run from an open tab is one undo step](#a-run-from-an-open-tab-is-one-undo-step)).
 - **A permission beside it brings the sharing rule back.** A script that may also read mail or files could copy them into this document, so one that a guest or a public link can read then needs `drive:share` ([§ What an action needs depends on its input](#what-an-action-needs-depends-on-its-input)).
 
-The person's last typing may still be on its way when the run starts. That is the same for a colleague who opens the document at that moment, and gets nothing special.
+Accepted: the person's last typing may still be on its way when the run starts, so the script may not see it, as a colleague who opens the document at that moment may not.
 
 ### A document can hold scripts of its own
 
@@ -157,13 +159,13 @@ A run gets the approved permissions, never what the file claims at that moment. 
 
 ### What is stored
 
-Drive holds the source. A member's Home gets a `scripts.db` with two tables: the person's approvals, and their runs with the time, status, log, result and the source that ran. A run keeps its own copy of the source because Drive keeps no versions of plain files. Old runs are pruned by count and size. A run cut off by a restart is marked failed and never starts again by itself.
+Drive holds the source. A member's Home gets a `scripts.db` with two tables: the person's approvals, and their runs with the time, status, log, result and the source that ran. A run that waits for approval also keeps its unsaved edits and the actions it holds, so a restart loses neither. A run keeps its own copy of the source because Drive keeps no versions of plain files. Old runs are pruned by count and size. A run cut off by a restart is marked failed and never starts again by itself.
 
-The database joins `HOME_DATABASES`, since a backup fails on a home database it doesn't know. A restored Home starts without approvals, or the restore would bring back one the person withdrew.
+The database joins `HOME_DATABASES`, since a backup fails on a home database it doesn't know. A restored Home starts without approvals and without waiting runs, or the restore would bring back an approval the person withdrew, or a mail they already sent.
 
 ## Documents: a script loads, changes and saves
 
-A script opens a document, reads and changes its copy, and saves. Opening loads the stored state, as a link visitor's browser does ([COLLAB.md](../COLLAB.md)). That state is not behind the open tabs, because the server stores every edit as it applies it (`DbProvider.storeUpdate`). A read is a lookup in the copy, and a read after a `set` sees the new value. A document's text comes from the code search uses to index it, run on the copy. A script that ends well saves by itself, and `save` is there to do it halfway. A script that throws leaves its unsaved changes out. A save sends everything since the last one as one edit, and the server applies it to the open `CollabDocument`, the same live document an import writes to. Every open tab sees it at once, and nobody sees half of it.
+A script opens a document, reads and changes its copy, and saves. Opening loads the stored state, as a link visitor's browser does ([COLLAB.md](../COLLAB.md)). That state is not behind the open tabs, because the server stores every edit as it applies it (`DbProvider.storeUpdate`). A read is a lookup in the copy, and a read after a `set` sees the new value. A document's text comes from the code search uses to index it, run on the copy. A script that ends well saves by itself, or once its [list is approved](#what-leaves-the-persons-hands-waits-for-approval), and `save` is there to do it halfway. A script that throws leaves its unsaved changes out. A save sends everything since the last one as one edit, and the server applies it to the open `CollabDocument`, the same live document an import writes to. Every open tab sees it at once, and nobody sees half of it.
 
 ### The server refuses an edit when rows moved
 
@@ -172,12 +174,12 @@ A script reads that Anna is in row 5. A colleague inserts a row above her. If th
 So a load answers with a mark for the state it gave, and a save sends that mark back. The server checks write access and the mark, applies the edit in one step, and answers:
 
 - **Saved**, with a new mark and what others changed in the meantime, which our code adds to the copy.
-- **Changed**: rows, columns or sheets moved. Nothing is written. A script that called `save` itself can load again and decide anew. At the save that ends a run the script is already done, so the run fails with that message and the person runs it again.
+- **Changed**: rows, columns or sheets moved. Nothing is written. A script that called `save` itself can load again and decide anew. At the save that ends a run the script is already done, so the run fails with that message, sends nothing it held, and the person runs it again.
 - **Refused**, such as after losing write access.
 
 | Type | What others may do meanwhile | What refuses the edit |
 |---|---|---|
-| Sheets | Change cells, formats and records | A change that moves cells or sheets (`isStructural` in `packages/lib/src/sheets/ops.ts`), or a new snapshot |
+| Sheets | Change cells, formats and records | A change that moves cells or sheets, a sort included (`isStructural` in `packages/lib/src/sheets/ops.ts`), or a new snapshot |
 | Docs, Slides, Vector | Anything: Yjs merges the two | Only a restored Home |
 
 A colleague's edit of a cell doesn't refuse a save, or a script could hardly save in a busy sheet. A script that depends on a value someone may change reads it again just before it writes.
@@ -196,11 +198,29 @@ A script that reacts, such as "when this cell changes, send a mail", does need i
 
 ### A version before the first edit, and a rule that keeps it
 
-A script's edits are in nobody's undo history, so a run saves a version before its first edit of a document. Today that version can be gone within hours: retention keeps the newest version of each hour, so a later version in the same hour replaces it. An import that replaces a document has the same problem now ([ROADMAP.md](../ROADMAP.md)). So the rule is fixed before phase 1.
+An undo step is gone after a reload, and a run that nobody started from an open tab has none. So a run saves a version before its first edit of a document, as the way back that stays. Today that version can be gone within hours: retention keeps the newest version of each hour, so a later version in the same hour replaces it. An import that replaces a document has the same problem now ([ROADMAP.md](../ROADMAP.md)). So that rule is fixed before phase 1.
 
-### ⌘Z doesn't undo a script
+### A run from an open tab is one undo step
 
-Accepted: ⌘Z undoes only a person's own edits, and a script is another user, also when that person clicked Run. So ⌘Z skips the script's edits and undoes what the person typed before them. The way back is the version from before the run, and the run's result offers to restore it, which also drops what others changed since. Reopen if people lose work this way, with an undo of one run's edits.
+Someone who clicks Run, or asks the chat to "make these totals bold", expects ⌘Z to take it back. So a run started from an open tab counts as that person's own edit in that tab. The script still runs on the server, and the server still checks, stores and shares the edit. The only addition is that the server tells the tab which edit is its own:
+
+- **The start names the tab.** It sends the tab's awareness client id, and the server finds the socket behind it (`clientIdOwners` in `CollabDocument`) and checks that it belongs to the person who starts the run.
+- **The edit reaches that socket under a message type of its own**, where every other socket gets an ordinary update. It travels the same socket as everything else, so it arrives in order and never before an edit it builds on.
+- **The tab files it as one step**, apart from the typing before and after it. A save halfway makes a step of its own.
+
+| Type | How the tab files it |
+|---|---|
+| Docs, Slides, Vector | It applies the update under an origin its `Y.UndoManager` tracks, with `stopCapturing` on both sides, as a page setup change is filed today (`writePageSetup`) |
+| Sheets | The entry goes to the worker's log as the tab's own instead of a peer's (`Log.take`). A sort is already an edit built away from the grid that lands as the tab's undo step (`Log.derive`) |
+
+A trial with plain Yjs, outside the editors, made an edit in another copy of the document and applied it this way. One undo took back the whole run and kept a peer's edits from before and after it. The next undo took back the person's own typing, and redo restored both. Phase 1 starts by repeating it in Sheets, and phase 3 in Docs, where y-tiptap maps the edit to the editor.
+
+Where ⌘Z doesn't reach, the run's result offers to restore the version from before it, and says that this also drops what others changed since:
+
+- **After a reload, a lost connection during the save, or a closed tab**, as for the person's own typing.
+- **In Sheets, when the script moved rows and a peer edited afterwards.** A peer's edit ends the undo steps that move rows, for a person's own edits too.
+- **In a doc's header or footer**, which have [an undo of their own](../DOCS.md#undo-is-the-yjs-bindings-and-reverts-only-this-tabs-edits).
+- **In another document the script opened**, and in any run that didn't start from an open tab, such as one from Drive or an agent's. There a script is another user, and ⌘Z skips its edits as it skips a colleague's.
 
 ### Work per document type
 
@@ -210,15 +230,53 @@ Accepted: ⌘Z undoes only a person's own edits, and a script is another user, a
 | Slides, Vector | The writers in `packages/lib/src/vector/write-vector.ts` | Move the React-free writers of `packages/ui/src/components/vector/hooks/` to lib |
 | Docs | The editor's schema and the y-tiptap mapping | Prove that an edit keeps the comments, formatting and cursors around it. The soak client only adds a paragraph |
 
+## What leaves the person's hands waits for approval
+
+A script that sends a mail, shares a file or invites a guest doesn't do it at that moment. Eigen holds the action, and when the script has ended the person sees what is about to happen:
+
+> **This will:** change this document · send 2 mails (Anna, Bob) · invite Carla to "Review"
+>
+> **Cancel** · **Send**
+
+**Held is every action that needs `mail:send`, `drive:share` or `calendar:invite`** ([§ What an action needs depends on its input](#what-an-action-needs-depends-on-its-input)). So a change to an event that already has guests is held, and so is a write where outsiders can read. The permission lets a script put an action on the list, and the approval lets it happen. A run that holds nothing asks nothing: its edits land when it ends.
+
+**The document's edits wait too.** A script that mails people and writes "mailed" beside their names would otherwise leave an untrue sheet after Cancel. So the run's unsaved edits and its held actions are one decision:
+
+- **Send** saves the documents first and then runs the held actions. When a save is refused because rows moved, nothing is sent.
+- **Cancel** drops the edits and the held actions.
+
+**The list comes from the held actions, never from what an agent says about them.** Each line opens to the whole mail, share or invitation, with its recipients and attachments. So a document that steers an agent can't hide what goes out.
+
+### What a script may count on
+
+- **A held action returns nothing**, because it hasn't happened. A script can't read the id of a mail it hasn't sent.
+- **Everything else happens during the run**, such as making a file, saving a draft or adding an event without guests, since the script may need the result. The card lists these as already done, and Cancel leaves them.
+- **`save` is refused once an action is held**, with an error that says why. Otherwise a script could put "mailed" in a sheet before anyone agreed.
+
+### A waiting run holds no place
+
+The script has ended, so its process is gone and the next run starts. What waits is stored with the run in `scripts.db`: the edits, the marks they were made on and the held actions. An unanswered run expires after a day, with nothing it held changed or sent.
+
+Accepted: the longer a run waits, the likelier its save is refused, because rows moved or the server folded the workbook's log after the last editor left. The person or the agent then runs it again. Reopen if it happens often, with a fold that keeps a waiting run's marks valid.
+
+The API runs the approved actions, and checks the person's rights again first. Each is marked in the run before it starts and when it ends:
+
+- **One that fails**, such as a refused address, is named in the result, and the others go on. The saved edits stay, so the result also offers the undo.
+- **One that a restart cut off** is shown as "may have been sent", and never starts again by itself.
+
+### Reading is asked before the run
+
+A held action shows what leaves, and not what the script read to get there. So the permissions to read are settled before a run starts: by the approval of a script's code, by an agent's token, or by a question in the [chat sidebar](#the-chat-sidebar). A script names the permissions it needs, and a call outside them is an error.
+
 ## The sandbox
 
 A run is one fresh Bun process. Our own code in it holds the documents and hosts QuickJS, and the script exists only inside QuickJS. It sees the functions we register, for the permissions this run has, and nothing else: no network, disk, environment or imports.
 
-### QuickJS in WebAssembly, not Deno
+### A script runs in QuickJS, inside WebAssembly
 
-With Deno the script runs directly on V8, so one engine bug reaches the process. With QuickJS a script has to break the engine, and then WebAssembly or our functions. Our own code also sits beside the script, so a cell read is a plain function call and not a message. Figma has run its plugins on a QuickJS build of its own since 2019.
+A script that ran directly on the process's own engine would need one engine bug to reach the process. Here it has to break QuickJS, and then WebAssembly or our functions. Our own code also sits beside the script, so a cell read is a plain function call and not a message. Figma has run its plugins on a QuickJS build of its own since 2019.
 
-Measured on 2026-12-12 on an M1 Pro, with Bun 1.4.5 and `quickjs-wasi` 3.7.1:
+Measured on an M1 Pro, with Bun 1.4.5 and `quickjs-wasi` 3.7.1:
 
 | | Result |
 |---|---|
@@ -231,7 +289,7 @@ Measured on 2026-12-12 on an M1 Pro, with Bun 1.4.5 and `quickjs-wasi` 3.7.1:
 
 The package is `quickjs-wasi`. The better-known `quickjs-emscripten` let a script with a 64 MB limit grow to 2 GB.
 
-### Four rules the trial taught
+### Four rules for what crosses the sandbox
 
 - **The stopwatch is outside the process.** Some built-in calls, such as joining an array of a billion empty places, ignore the engine's own time limit. Killing the process always works. The engine's limit fires a little earlier, only for a better message.
 - **Only numbers and bounded JSON text cross into our code.** Copying a script's object as it is can hang our side, or run the script's code in the middle of a call. An error is rewritten before the script sees it, because ours name file paths.
@@ -258,7 +316,7 @@ Every run is a process of its own, and the system spreads processes over the cor
 
 The price is that the first program starts as root inside the container, with those two capabilities. It has to read a run's messages as a stranger's: bounded, and checked before use.
 
-A trial on 2026-12-13, in the API's image on Docker's Linux (arm64), put a hostile process beside another run. As the same user it read a secret from that run's memory. As its own user it could not read, attach to, signal or write to the other run or the first program, open the API's socket, reach the network, become root or write a file anywhere it tried. A process that used up the container's memory was killed, and the run beside it went on. The trial also set four rules:
+A trial in the API's image on Docker's Linux (arm64) put a hostile process beside another run. As the same user it read a secret from that run's memory. As its own user it could not read, attach to, signal or write to the other run or the first program, open the API's socket, reach the network, become root or write a file anywhere it tried. A process that used up the container's memory was killed, and the run beside it went on. Four rules follow from it:
 
 - **The container needs an init process** (`init: true`). Without one, dead children pile up until the process limit is reached and nothing can start.
 - **A kill is sent as the run's user, to all its processes, until none is left.** Killing only the main process left 24 others alive. The first program has no right to kill another user's process itself, and doesn't need it.
@@ -282,16 +340,15 @@ The endpoint is `/mcp/:ownerId`, behind a check that the token belongs to that p
 
 An agent that reads a sheet of 10,000 rows pulls none of them through its model: the script filters them inside Eigen and returns five. Anthropic's example of [this way of working](https://www.anthropic.com/engineering/code-execution-with-mcp) falls from 150,000 tokens to 2,000.
 
-Two things differ from a script in Drive, both because nobody reads the code first:
+Three things differ from a script in Drive, because nobody reads the code first and the person may not be in Eigen:
 
 - **The token is the approval.** The run gets the permissions the person gave the token. Its source and log are in the run history, so they can read afterwards what was done.
+- **A held action waits in Eigen.** The person gets a notification that opens the list, and the agent gets the answer that the run waits, with a link. So an agent never sends, shares or invites on its token alone.
 - **The wall must be there.** Agents wait until the container is proven on Linux. Where there is none, development included, the endpoint is off.
 
 A script that worked can be saved to Drive as a file, and the person then approves it like any other.
 
-**The two tools are ordinary functions of the API, and the MCP endpoint is a thin layer over them.** They take the person and the permissions, never a token, so the [chat sidebar](#later-a-chat-sidebar) can call the same two. It costs nothing extra now.
-
-An agent gets no single actions beside these two tools. [§ To review before building](#to-review-before-building-claude-with-single-actions-first) keeps that idea.
+**The two tools are ordinary functions of the API, and the MCP endpoint is a thin layer over them.** They take the person and the permissions, never a token, so the [chat sidebar](#the-chat-sidebar) calls the same two.
 
 ### What the protocol asks
 
@@ -323,12 +380,44 @@ Deactivating the account, deleting the token or turning the feature off ends acc
 
 ### OAuth after that
 
-OAuth lets each member of an organization connect from Claude with their own rights, and it replaces copying a token with a consent screen that lists the same permissions. The API becomes an OAuth 2.1 authorization server through better-auth's own packages. From [Claude's connector documentation](https://claude.com/docs/connectors/building/authentication.md) and the MCP specification, read on 2026-12-12:
+OAuth lets each member of an organization connect from Claude with their own rights, and it replaces copying a token with a consent screen that lists the same permissions. The API becomes an OAuth 2.1 authorization server through better-auth's own packages. From [Claude's connector documentation](https://claude.com/docs/connectors/building/authentication.md) and the MCP specification:
 
 - A request without a valid token answers 401 with a `WWW-Authenticate` header that points at the protected-resource metadata (RFC 9728). The authorization server publishes its own metadata (RFC 8414).
 - Claude identifies itself with a Client ID Metadata Document when that metadata advertises support for it. Otherwise it registers dynamically, which the specification deprecates.
 - The redirect addresses are `https://claude.ai/api/mcp/auth_callback` and, for Claude Code, a loopback address on any port.
 - The metadata lives under `/.well-known/`, where Caddy answers an unknown path with the public site. Caddy needs a route for it.
+
+## The chat sidebar
+
+A chat beside the open document, mail or calendar: "make these totals bold", "plan a meeting with the people in this mail". The model behind it is one that the admin or the person connected. It needs edits in the app it stands beside, so Docs, Slides and Vector get it once scripts can edit them.
+
+**It is a second way in to the same thing.** The chat loop runs on the API and calls `describe` and `run_script` directly, without MCP. Each message carries which document is open and what is selected, and the script gets that document as `doc`, `book` or `deck`. The actions, permissions, sandbox, safe edits and run history are those of any script. New are:
+
+- the panel, in the right slot where comments open, and a place for its history;
+- the loop that sends the conversation to a model, runs the script it answers with and sends back the result;
+- the connection to a model, with its key.
+
+### The person watches, so the chat can ask
+
+- **It starts with the open document only**, which needs no permission, as for [a script started from it](#a-person-starts-it-from-inside-a-document).
+- **It asks before it reads anything else**: "Claude wants to search your mail", with Allow once and Allow in this chat. The question comes from the permissions the script names, before it runs.
+- **It asks before anything leaves**, with [the list](#what-leaves-the-persons-hands-waits-for-approval) as a card in the chat.
+- **Each answer that changed the document has an Undo button.** It is the same step as ⌘Z, so it works while that run is the newest step. After that the person steps back with ⌘Z.
+- **A conversation saves one version per document**, before its first edit, or its many runs would fill the history.
+
+**The open mail or document is the risk.** It can hold an instruction for the model ([§ A steered agent is the main threat](#a-steered-agent-is-the-main-threat)), such as hidden text that asks for the invoices in the person's mail. Such text still meets both questions. A script that read mail or other files and then edits a document that outsiders can read needs `drive:share`, so that edit is on the list too.
+
+### Which model
+
+| Connection | Possible |
+|---|---|
+| Claude, with an API key | Yes, paid per use |
+| A self-hosted model | Yes. [Ollama](https://docs.ollama.com/api/anthropic-compatibility), [llama.cpp](https://huggingface.co/blog/ggml-org/anthropic-messages-api-in-llamacpp) and vLLM accept requests in the form of Claude's API, tools included, though each supports only a part of it. So one connection can probably serve them and Claude |
+| Claude, on the person's Claude subscription | No. [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) don't let another product offer Claude login or send requests on a subscription for its users. Such a person connects their Claude app over MCP, and the chat is there |
+
+A self-hosted model fits Eigen best: what it reads stays on the owner's own machines, and without web access it can't leak through its own tools.
+
+A key never reaches a browser, because the loop runs on the API. Only an admin sets the address of a model, because the API sends requests to it and a member could otherwise point the server at its own private network. A person connects by adding their own key for an address the admin allowed.
 
 ## Limits
 
@@ -341,77 +430,46 @@ Starting values, to change with evidence. The program in the container enforces 
 | Source, result | 256 KB each |
 | Log | 64 KB |
 | Calls per run | 1,000 |
+| Held actions per run | 50 |
+| A run waits for approval | 1 day |
 | Runs at once | 1 per person, 2 per server (the admin sets 1 to 8) |
-| Runs waiting | 1 per person, 8 per server |
+| Runs waiting for a place | 1 per person, 8 per server |
 
 ## Phases
 
 | | Phase | Delivers | Size |
 |---|---|---|---|
-| **1** | The actions, the runner, the sandbox and its container, approvals and runs, Sheets, the admin switch | Scripts you run by hand from Drive or from inside a sheet, over files, mail, calendar, contacts and sheets, and scripts kept inside a sheet | L |
-| **2** | Agent tokens, `/mcp/:ownerId`, `run_script` | Claude Code, and Claude on a personal plan, write and run scripts in Eigen | M, once the wall is proven |
-| **3** | OAuth | Every member connects Claude with their own rights | M |
-| **4** | Docs, Slides and Vector edits | Full document editing for scripts, whoever writes them, and Tools › Scripts in those apps | M |
+| **1** | The actions, the runner, the sandbox and its container, approvals and runs, undo, the approval list, Sheets, the admin switch | Scripts you run by hand from Drive or from inside a sheet, over files, mail, calendar, contacts and sheets, and scripts kept inside a sheet | L |
+| **2** | Agent tokens, `/mcp/:ownerId`, `run_script`, approval of a waiting run from a notification | Claude Code, and Claude on a personal plan, write and run scripts in Eigen | M, once the wall is proven |
+| **3** | Docs edits, then Slides and Vector | Full document editing for scripts, whoever writes them, and Tools › Scripts in those apps | M |
+| **4** | The chat sidebar | A chat beside the open document that edits it and works with the person's mail, files and calendar | L |
+| **5** | OAuth | Every member connects Claude with their own rights | M |
 
-Each phase is useful when the next one never comes, and phase 4 can come before phase 2. Two things come first, both before phase 1, and each is worth doing alone: the calendar checks in lib and a retention rule that keeps the version before an import.
+Each phase is useful when the next one never comes, and OAuth can come any time after phase 2. Two things come before phase 1, and each is worth doing alone: the calendar checks in lib, and a retention rule that keeps the version before an import.
 
 ## Later
 
 - **Schedules and events**, such as "every Monday", "when this mail arrives" or "when this cell changes". A run already records its person and approval, so the runner stays the same. One that reacts to a document follows it live ([§ Live changes](#live-changes-come-with-scripts-that-react)). A sheet that a script edits every few minutes would save a version and fold its log each time, so versions need a rule for that too.
-- **A chat sidebar**, which is [a project of its own](#later-a-chat-sidebar).
 - **A Scripts panel** beside the document, once people have so many that a menu is in the way, and a run on the selection alone.
 - **Web requests from a script**, to addresses the person approved and never to a private network.
 - **A script among the faces** of who has a document open, under its own name.
 - **Custom functions in Sheets.**
 - **Chat** in the list of actions.
 
-## Later: a chat sidebar
-
-A chat beside the open document, mail or calendar: "make these totals bold", "plan a meeting with the people in this mail". The model behind it is one that the admin or the person connected. It comes after phase 2, because its model writes scripts that nobody read first. In Docs, Slides and Vector it also needs phase 4. Nothing of it is designed in detail.
-
-**The hands exist by then, and the conversation is new.** The actions, permissions, sandbox, safe edits and run history are those of any script. New are:
-
-- the panel, in the right slot where comments open, and a place for its history;
-- the loop that sends the conversation to a model, runs the script it answers with and sends back the result;
-- the connection to a model, with its key;
-- what the person has open and selected, which the tab sends along. The selection is an open question for [scripts too](PROPOSAL_SCRIPTING_API.md#what-is-still-open).
-
-### Which model
-
-| Connection | Possible |
-|---|---|
-| The person's Claude app, with Eigen over MCP | Yes, that is phase 2. The chat is in Claude and not in Eigen |
-| Claude in the sidebar, on the person's Claude subscription | No. [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance), read on 2026-12-17, don't let another product offer Claude login or send requests on a subscription for its users |
-| Claude in the sidebar, with an API key | Yes, paid per use |
-| A self-hosted model | Yes. [Ollama](https://docs.ollama.com/api/anthropic-compatibility), [llama.cpp](https://huggingface.co/blog/ggml-org/anthropic-messages-api-in-llamacpp) and vLLM accept requests in the form of Claude's API, tools included, though each supports only a part of it. So one connection can probably serve them and Claude |
-
-A self-hosted model fits Eigen best: what it reads stays on the owner's own machines.
-
-The loop runs on the API, so a key never reaches a browser. Only an admin sets the address of a model, because the API sends requests to it and a member could otherwise point the server at its own private network. A person connects by adding their own key for an address the admin allowed.
-
-### What is different from an agent over MCP
-
-- **A person is watching.** The sidebar can show what it is about to do and ask before it sends, shares, invites or deletes. The open document needs no permission, as for [a script started from it](#a-person-starts-it-from-inside-a-document).
-- **The open mail or document is the risk.** It can hold an instruction for the model ([§ A steered agent is the main threat](#a-steered-agent-is-the-main-threat)). Asking first limits what that can do, and a self-hosted model without web access can't leak through its own tools.
-- **A conversation is many runs.** A version before each one would fill the history, so a conversation saves one per document.
-
-**Small models may need single actions.** We expect a small self-hosted model to pick "create this event" from a list more reliably than it writes a script against an API it has never seen. That is untested, and it is a reason to look again at [single actions](#to-review-before-building-claude-with-single-actions-first). The test of the API's names has to include such a model.
-
-Each new part, such as the routes, the stored keys and the stored chats, needs its own yes when this is planned.
-
 ## Choices for the owner
 
-Each is asked again, on its own, right before it is built.
+Each is asked on its own, right before it is built.
 
 | Phase | Needs a yes | Why nothing existing serves | Simpler alternative |
 |---|---|---|---|
 | 1 | `quickjs-wasi` 3.7.1 (1.55 MB, MIT, no dependencies) | Bun has no sandbox | None that contains a script |
-| 1 | `scripts.db` per Home, and the routes to approve, run, stop and list, and to add a script to a document | Approvals and runs are stored nowhere | Keep no history |
+| 1 | `scripts.db` per Home, and the routes to approve a script, run, stop and list, to answer a waiting run, and to add a script to a document | Approvals and runs are stored nowhere | Keep no history, and lose a waiting run at a restart |
 | 1 | A `scripts` container in Compose | A child of the API can read all data | No wall, so no agents |
 | 2 | Route `/mcp/:ownerId` | An MCP client speaks only MCP | None |
 | 2 | A route that makes a token with permissions | The key plugin refuses permissions from a browser | Tokens that can do everything |
-| 3 | `@better-auth/mcp` (25 KB), `@better-auth/cimd` (68 KB) and `@better-auth/oauth-provider` (678 KB, with `zod` and `jose`), all 1.7.30 as our better-auth is | better-auth's core is no authorization server | Stay with tokens |
-| 3 | The OAuth routes with their Caddy route, and tables in `users3.db` for clients and consents | They must outlive a restart | Stay with tokens |
+| 4 | The routes of the chat, and tables for its history and the model keys | Nothing stores a conversation or a model's key | Keep no history, with one key the admin sets |
+| 5 | `@better-auth/mcp` (25 KB), `@better-auth/cimd` (68 KB) and `@better-auth/oauth-provider` (678 KB, with `zod` and `jose`), all in the version of our better-auth | better-auth's core is no authorization server | Stay with tokens |
+| 5 | The OAuth routes with their Caddy route, and tables in `users3.db` for clients and consents | They must outlive a restart | Stay with tokens |
 
 `@modelcontextprotocol/server` (7.3 MB) is not on the list. A few stateless methods and checks are less code than adapting it, and the specification's conformance tests can check them.
 
@@ -421,7 +479,7 @@ Each is asked again, on its own, right before it is built.
 2. What do 8 runs at once do to the API's response times, and is 2 the right start on a small server? Phase 1 measures it with scripts that open and save large documents.
 3. Which clients speak the 2026-07-28 revision today? Claude Code does from 2.1.274 for some sessions. A server may also answer the older 2025-11-25 handshake. Phase 2 starts by connecting the real clients, and adds the old one only if one of them needs it.
 4. Who follows the engine's security fixes? `quickjs-wasi` dates from March 2026 and is mostly one person's work, and quickjs-ng publishes no CVEs.
-5. Does Claude's client show a person the script before it runs? If it does, a sent mail is easier to allow.
+5. Can a small self-hosted model write these scripts well enough for the chat sidebar? [The test of the API's names](PROPOSAL_SCRIPTING_API.md#models-guess-the-outside-and-not-the-inside) includes one.
 6. Does Docs come before Sheets? Sheets needs the least work, but the first real scripts people ask for decide it ([five real scripts](PROPOSAL_SCRIPTING_API.md#first-five-real-scripts)). Docs first means proving that an edit keeps comments, formatting and cursors.
 7. Should Drive keep versions of text files? A script would gain them, also one inside a document, and so would every Markdown file. A run keeps its own copy of the source either way.
 
@@ -431,6 +489,8 @@ Each is asked again, on its own, right before it is built.
 - **Tokens:** an agent token on IMAP and DAV, an app password on `/mcp`, and a token on another person's address.
 - **Documents:** two tabs and a script edit at once and end the same. A row inserted between the load and the save, a restore and a fold each answer "changed" and write nothing, and a colleague's edit of another cell doesn't. Losing write access and a failed store each end in an error. The version from before a run is still there a day later.
 - **An agent's script:** it gets the token's permissions and no more, and the endpoint is off without the container.
+- **Undo:** ⌘Z after a run from an open tab takes back the whole run and nothing else, with a peer typing before and after it, and redo brings it back. A second tab of the same person gets no step. A start that names another person's socket gets none either.
+- **What waits:** a held mail is not sent before Send, and Cancel leaves the document as it was. Rows that move while the card is open refuse the save, and nothing is sent. A `save` after a held action is an error. A restart keeps a waiting run, and one between two mails sends neither twice. A right lost while the run waits refuses it. The list shows the true recipients whatever the script returns.
 - **Approval:** a colleague's change, also under a save of your own, and a new permission both ask again. So does a script after its owner's Home was restored.
 - **Started from a document:** a reader's run changes nothing, a script without permissions reaches no other file, and one with `mail:read` on a document a public link can read asks for `drive:share`.
 - **A script inside a document:** it shows in no search and no list outside the document, a visitor on a public link can't read it, and its edits reach that document and nothing else. One that asks for a permission runs nothing. An editor can save over it, a reader can't, and the rule still refuses a change to `media/`, `chat/` and `versions/`. A copy of the document has the script and asks for no new approval.
@@ -438,21 +498,3 @@ Each is asked again, on its own, right before it is built.
 - **Runs at once:** two people's scripts run side by side, and a person's second one waits. A run that uses up its memory or time ends alone. A lower number lets the running ones finish.
 - **Sandbox:** an endless loop, a memory bomb, deep recursion, a slow regex and a call that ignores the engine's limit all end, and no process is left. A script sees none of our globals, paths or stack traces.
 - **A real client:** Claude Code and a Claude connector, each from the first 401 to a finished edit.
-
-## To review before building: Claude with single actions first
-
-This is not in the plan. The owner chose one way for an agent to work, through scripts, over an earlier start, and asked to keep the idea here for a last look before building begins.
-
-The idea is an extra phase before the scripts. Claude connects over MCP and calls the actions one at a time, such as "search my mail", "read these cells" or "create this event". No code runs, so it needs no sandbox. It could not edit documents, since that takes a script.
-
-Most of it is built for the plan anyway: the actions, the permissions, the tokens and the endpoint. Only the thin layer that offers each action as an MCP tool is extra.
-
-| | Scripts only (the plan) | Single actions first |
-|---|---|---|
-| Claude can work in Eigen | After the container is proven | Before the sandbox exists |
-| A server without the container | No Claude | Claude with single actions |
-| What a client can ask the person before a change | "Run this code?" | "Create the event Lunch on Friday?" |
-| Large data | Filtered inside Eigen | Pulled through the model page by page |
-| Ways for an agent to work | One | Two, unless the single actions go again later |
-
-Choose it if the container can't be proven on Linux, if Claude is wanted sooner, if people want to approve each change in plain words, or if the small self-hosted models people would connect to the [chat sidebar](#later-a-chat-sidebar) can't write scripts.

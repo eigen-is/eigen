@@ -1,8 +1,8 @@
 // Conditional formats in the editor: the styles the rules give the cells of a rectangle, which a paint asks for over
 // what it paints, and the counts behind them, kept until a cell they read changes. A formula rule is computed in the
-// book's worker, so a paint styles by the answers held so far. The canvas also passes the rule an editor still holds, so
-// the grid shows it before it is stored. The evaluation of the other rules lives in the engine, which the server export
-// shares.
+// book's worker, so a paint styles by the answers held so far. The canvas also passes the rule an editor still holds,
+// so the grid shows it before it is stored. The evaluation of the other rules lives in the engine, which the server
+// export shares.
 
 import { compareRules } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
@@ -39,16 +39,11 @@ export function conditionalStyles(
                 const styler = stylers[rule.ranges.indexOf(range)];
                 const part = intersect(range, rect);
                 if (!styler || !part) continue;
-                if (!styler.everyCell) {
+                if (styler.formula === undefined) {
                     styleRange(map, sheet, styler, part);
                     continue;
                 }
-                // A formula rule's styler names its stored key to whoever evaluates it.
-                let formula = '';
-                styler.style(sheet, part[0], part[1], null, (key) => {
-                    formula = key;
-                });
-                const blocks = ctx.rules.blocks(sheet.id, range, part, formula, read);
+                const blocks = ctx.rules.blocks(sheet.id, range, part, styler.formula, read);
                 for (const { bytes, top, left, width, cells } of blocks) {
                     styleRange(map, sheet, styler, cells, (_key, r, c) => bytes[(r - top) * width + c - left] !== 0);
                 }

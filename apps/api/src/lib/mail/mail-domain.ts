@@ -147,7 +147,6 @@ export class Mail {
                 if (messages.some(({ mailbox }) => mailbox === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
         });
-        // The folder watchers start only when somebody has the home open in a tab.
         if (!this.hasMailbox) return;
         // A team's stand-in user has no email, and nobody to welcome.
         if (isNew && this.home.user.email) {

@@ -1,7 +1,7 @@
-// The parts an opened item's body is built from, so a card, a comment and a calendar event read as one design in any
-// dialog: on top the item's own block, square and colored as its card is in a list;
-// under it a muted meta line, such as who created it; then sections under a caption, such as an event's guests or a
-// thread's activity. An opened event takes the meta line and sections without the block.
+// The parts an opened item's body is built from, so a card, a comment, a contact and a calendar event read as one
+// design, in a dialog or beside a list. On top is the item's own block, square and colored as its card is in a list.
+// Under it comes a muted meta line, such as who created it, then sections under a caption, such as an event's guests
+// or a thread's activity. An item may leave a part out: an opened event has no block.
 
 import { colorSurface } from '@workspace/ui/lib/color-surface';
 import { cn } from '@workspace/ui/lib/utils';

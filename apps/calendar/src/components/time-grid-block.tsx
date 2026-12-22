@@ -33,8 +33,8 @@ export function minutesToPx(minutes: number): number {
     return (minutes * HOUR_HEIGHT) / 60;
 }
 
-// What a block shows follows its height: the title always, then the time, then the place. The resize edge shows for
-// any fine pointer, such as a Pencil on an iPad whose primary pointer is a finger, and a tap on it still clicks.
+// The resize edge shows for any fine pointer, such as a Pencil on an iPad whose primary pointer is a finger, and a tap
+// on it still clicks.
 export function TimedEventBlock({ block, className, onResizeStart, ...surfaceProps }: TimedEventBlockProps) {
     const { event } = block;
     const height = minutesToPx(block.bottom - block.top);

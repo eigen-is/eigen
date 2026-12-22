@@ -81,7 +81,6 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     const formats: FormatOp[] = [];
     const ranges: Rect[] = [[row, column, row, column]];
     if (fa) formats.push({ kind: 'format', sheet: sheet.id, ranges, set: { fa } });
-    // A formula's value is known only once it computes.
     const fit =
         content?.f === undefined &&
         rowFit(ctx, sheet, row, [

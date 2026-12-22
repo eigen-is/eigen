@@ -151,7 +151,7 @@ export async function inviteToChat(
     mountId: string,
     chatId: string,
     member: string,
-    actor: User | null,
+    actor: User,
     checkedTarget?: DrivePath,
 ): Promise<InviteResult> {
     const id = await acceptReference(member, CHAT_MEMBER_KINDS);

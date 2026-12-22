@@ -84,6 +84,15 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
         expect(span).toBe((edges.at(-1) ?? 0) - 1);
     });
 
+    test('puts every line a merge on the pressed line reaches into the reference', () => {
+        const config = { merge: { '1_1': { r: 1, c: 1, rs: 2, cs: 2 } } };
+        const ctx = workbookContextFactory({ config });
+        ctx.editingCellPosition = [0, 0];
+        ctx.picker.started = true;
+        press(axis, ctx);
+        expect(ctx.picker.picked?.[axis]).toEqual([1, 2]);
+    });
+
     test('with Ctrl starts the next range, with a comma only after a reference', () => {
         const ctx = composingFormula();
         const cellInput = document.createElement('div');

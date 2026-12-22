@@ -146,8 +146,8 @@ The autofilter range border and the per-column buttons are painted on the canvas
 
 **File**: `FloatingObjects/index.tsx`
 
-- One `FloatingObjectFrame` per image or chart, in `floatingItems` order, so DOM order is paint order and an image above a chart in the index draws above it.
-- Not selected at `z-index: 19`, selected at 20, wearing the shared `ObjectTransform` ring (`packages/ui/src/components/transform/`) for resize and rotate, both kinds.
+- One `FloatingObjectFrame` per image or chart, in the one order `floatingOf` gives images and charts together, so DOM order is paint order.
+- Every frame is at `z-index: 19`, selected or not, so selecting an object doesn't lift it over the ones above it. The selected one wears the shared `ObjectTransform` ring (`packages/ui/src/components/transform/`) for resize and rotate, both kinds, which renders after every frame at the same z-index.
 - The frame is an unrotated positioned box; the content turns inside it, so a hit follows the turned shape. An image is an `<img>` (`ImageContent`), a chart the painter's SVG on the background color (`ChartContent`). Why a chart redraws only when its cells change: [SHEETS.md § A chart on the grid redraws only when a cell it reads changes](../../docs/SHEETS.md#a-chart-on-the-grid-redraws-only-when-a-cell-it-reads-changes).
 
 ### 8. Comments
@@ -205,7 +205,7 @@ Scrolling is the browser's own. `cellArea` (`overflow: auto`, holding a full-siz
 - What moves with the grid subscribes to the bus: the canvas redraw (`Sheet`, coalesced per animation frame), the headers' freeze-handle `transform` wrappers (`ColumnHeader` / `RowHeader`), and one `transform` per pane region (`OverlayRegion`, body and header regions alike).
 - A programmatic scroll (back to top, restoring a sheet's position on a switch, following the selection, a freeze reset) writes `cellArea.scrollLeft/scrollTop`, and the native `scroll` event then syncs the bus.
 - `overscroll-behavior: none` turns off the macOS rubber-band bounce, which the canvas, redrawn per animation frame, can't follow. It also stops the scroll from chaining to the page.
-- Every mouse hit test goes through `sheetPoint` (`state/modules/location.ts`), which measures the event from the cell area's rect, with its live scroll and the frozen panes, whatever element received it. A recipe that needs the scroll alone reads `ctx.scrollLeft/scrollTop`, which `setContextWithProduce` syncs from `globalCache` at the top of every recipe.
+- Every mouse hit test goes through `sheetPoint` (`state/modules/location.ts`), which measures the event from the cell area's rect, with its live scroll and the frozen panes, whatever element received it. A recipe that needs the scroll alone reads `ctx.scrollLeft/scrollTop`, which the Session syncs from `globalCache` at the start of every step.
 
 **The body overlay layer.** The body overlays (selection box, cell editor, presence, fill handle, formula range visuals, search highlights, images, link and validation cards) do not scroll natively. They live in a `position: sticky` layer (`.sheet-cell-overlay-layer`), the first child of `cellArea`: a 0×0 anchor pinned to the scrollport origin at compositor speed. It holds up to four pane region viewports (`OverlayRegion`) that mirror how the canvas draws frozen panes: main, frozen-rows band, frozen-columns band and corner. Each region is a `position: absolute` div at a fixed viewport rect with `overflow: hidden`. The rects come from the freeze config (`computeOverlayRegions` in `state/modules/freeze.ts`) and change only when the freeze config or the row and column sizes change. Inside each region a content div restores the content-coordinate origin and translates from the scroll bus on its free axes only: main `(-sx, -sy)`, rows band `(-sx, ·)`, columns band `(·, -sy)`, the corner pinned. It is the header mechanism applied per pane, locked to the canvas redraw, so nothing drifts and a scroll does no React work.
 
@@ -228,8 +228,7 @@ Scrolling is the browser's own. `cellArea` (`overflow: auto`, holding a full-siz
 | 16 | Move / extend indicators | SheetOverlay |
 | 18 | Copy selection borders (dashed) | SheetOverlay |
 | 19 | Cell editor (InputBox) | SheetOverlay/InputBox |
-| 19 | Images and charts (not selected) | FloatingObjects |
-| 20 | Selected image or chart (with the transform ring) | FloatingObjects |
+| 19 | Images and charts, and the selected one's transform ring | FloatingObjects |
 | 50 | Data validation dropdown (portaled shadcn) | DataValidation/DropdownList |
 
 The SheetOverlay, InputBox and FloatingObjects values live inside `.sheet-cell-overlay-layer` (`z-index: 1`), in per-pane region viewports whose translated content divs are each a stacking context ([§ Scrolling](#scrolling)). So they order those elements only among themselves within a pane, and across panes the region clip rects do not overlap. The layer as a whole sits above the canvas and the cell-flow spacer. The header values (10 and 11 for the highlights, 12 for the resize handle, 20 for the freeze handle) are likewise scoped to each header region wrapper. Across wrappers, DOM order decides: the passive regions, then the hover region, then the freeze-handle wrapper on top.

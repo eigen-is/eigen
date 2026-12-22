@@ -21,7 +21,13 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Mail
 
-- **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:` or `to:` search scans them all, about 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
+- **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:` or `to:` search without a word scans them all, about 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
+
+## Single sign-on
+
+- **A person disabled at authentik soon after an admin reactivated them can stay active** (S): For a deactivated account a POST or PUT answers `active: false` to a sent `true` (`replaceScimUser` and `createScimUser` in `apps/api/src/lib/user/scim.ts`), and authentik sends nothing while its next change equals the last answer. So a disable that comes after Reactivate and before authentik's next PUT for them, at most four hours later, never reaches Eigen. Answering with the `active` that was sent closes it. Read in authentik's source, not run.
+- **Deleting someone at authentik who became an Eigen admin gives no warning** (S): SCIM answers 404 for an admin, which authentik takes as gone (`scimMember` in `apps/api/src/lib/user/scim.ts`), so the account stays active unseen. A 403 would show in its log, but it also stops authentik's clean-up of the people after them, so it is no fix on its own.
+- **An address changed at the login system before the first SSO sign-in makes a second account** (S): SCIM keeps its id on the first account, since a PUT never changes the address, and the sign-in makes a new one at the new address. Disabling the person then deactivates the unused one. Not run.
 
 ## Comments, chat and notifications
 
@@ -56,6 +62,5 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **An app's actions are built again in each menu** (M, an app at a time): The toolbar, right-click menu, command palette and phone menus of Mail, Calendar, Contacts and others have drifted in who may do what, labels and keys. Give each a small list of actions as Drive has (`DRIVE_ACTIONS` in `packages/lib/src/core/drive/drive-actions.ts`), not one framework for all.
 - **Delete the code of the update to 0.5.0** (S): `runUpdatePass` (`apps/api/src/lib/home/update-pass.ts`), `update-accounts.ts`, the `old_sheets` list and the 10-minute `start_period` in `docker-compose.yml`. Once no install may update from 0.4.x in one step; the launcher then refuses an older one.
-- **The API client keeps a branch only unit tests reach** (M): `resolveApiHost` (`packages/lib/src/core/api.ts`) answers a fixed host when there is no `window`, which by its own comment happens only in unit tests, as Vite builds no server bundle. Dropping it means giving about 16 workspaces a test `.env` or preload with an absolute `VITE_API_HOST`, since Bun reads `.env.test` per workspace.
 - **A test's saved "real" module is the mocked one** (M): About 90 test files save `await import(...)` without a copy, and `mock.module` changes it in place, so the mock leaks into later files. Copy it, then fix the tests that leaned on the leak.
 - **The longest domain docs need a cut** (M, a doc at a time): EXPORT.md first, then DOCS, SHEETS, CALENDAR and BACKUP, through the [domain-doc skill](../.claude/skills/domain-doc/SKILL.md). ARCHITECTURE.md still carries facts that belong in SELF-HOSTING.md, BACKUP.md and EXPORT.md.

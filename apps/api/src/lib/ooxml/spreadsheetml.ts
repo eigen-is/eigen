@@ -108,8 +108,7 @@ export function googleColumnWidthToPx(width: number, defaultColWidth: number): n
 export const MAX_FORMULA_LENGTH = 8192;
 export const MAX_NUMBER_FORMAT_LENGTH = 255;
 export const MAX_FORMULA_STRING_LENGTH = 255;
-// Excel's limits on a cell's text, a workbook's cell formats and a sheet's links. The limits on a sheet name are the
-// formula engine's.
+// Excel's limits on a cell's text, a workbook's cell formats and a sheet's links.
 export const MAX_TEXT_LENGTH = 32_767;
 export const MAX_CELL_FORMATS = 64_000;
 export const MAX_SHEET_LINKS = 65_530;

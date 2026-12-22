@@ -4,13 +4,18 @@
 // account it also warns when their storage is nearly full.
 
 import {
-    isInFolder,
     mailboxDisplayName,
     mailboxRouteSegment,
     SIDEBAR_MAILBOXES,
     specialMailboxFromFlags,
 } from '@workspace/lib/constants/mailboxes';
-import { useMailAccount, useMailboxes, useMailboxesBeingDeleted, useMoveEmails } from '@workspace/lib/mail';
+import {
+    isMailboxBeingDeleted,
+    useMailAccount,
+    useMailboxes,
+    useMailboxesBeingDeleted,
+    useMoveEmails,
+} from '@workspace/lib/mail';
 import { CUSTOM_MAILBOX_ICON, MAILBOX_ICONS } from '@workspace/lib/mailbox-icons';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { parseOwnerId } from '@workspace/lib/types/owner';
@@ -75,9 +80,11 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
     // before it goes, so it is hidden meanwhile, its subfolders with it.
     const customMailboxList = useMemo(() => {
         if (!mailboxes) return [];
-        const deleted = (path: string) => [...beingDeleted].some((gone) => isInFolder(path, gone));
         return mailboxes
-            .filter((mailbox) => !specialMailboxFromFlags(mailbox.flags) && !deleted(mailbox.path))
+            .filter(
+                (mailbox) =>
+                    !specialMailboxFromFlags(mailbox.flags) && !isMailboxBeingDeleted(mailbox.path, beingDeleted),
+            )
             .map((mailbox) => ({
                 mailbox,
                 item: {
