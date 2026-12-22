@@ -322,6 +322,27 @@ describe('File watch + fan-out', () => {
         }
     });
 
+    test('a link opened until a date tells a watcher, without naming the day', async () => {
+        const folder = await createFolder('WatchLink');
+        await shareWith(folder.id, ctx.bob.user.email);
+        await watch(bobToken, folder.id);
+        const pushed = spyOn(homeRelay, 'pushToHomes');
+        try {
+            await drivePut(aliceToken, aliceOwnerId, mountId, `path/${folder.id}/acl`, {
+                visibility: 'link',
+                visibilityExpiresAt: new Date('2099-01-21T00:00:00Z'),
+            });
+            const told = pushed.mock.calls.flatMap(([homeIds, delivery]) =>
+                delivery.type === 'notification' ? [[homeIds, delivery.notification.details]] : [],
+            );
+            expect(told).toMatchObject([
+                [[ctx.bob.user.id], { secondary: 'Anyone with the link can view, with an expiry date' }],
+            ]);
+        } finally {
+            pushed.mockRestore();
+        }
+    });
+
     test('a folder delete leaves an item trashed on its own from inside it in the trash, and tells nobody', async () => {
         const folder = await createFolder('WatchDeleteOrphan');
         await shareWith(folder.id, ctx.bob.user.email);

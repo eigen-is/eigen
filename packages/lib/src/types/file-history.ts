@@ -7,14 +7,29 @@ import { formatChatPreview, peopleInChatPreview } from '../core/chat/format-prev
 import { formatFileSize } from '../core/format';
 import type { DrivePathType } from './drive';
 import { DRIVE_TYPE_STICKIES, stripEigenExtension } from './drive';
+import type { DriveVisibility } from './drive-access';
+import { GENERAL_ACCESS_LABELS } from './drive-access';
 import type { Reference } from './owner';
 import { unresolvedLabel } from './owner';
+
+// What one save of an item's sharing changed. Beside added and removed, only what changed is set. An older row names
+// only the people added and removed, without their role.
+export type SharingChange = {
+    added: Reference[];
+    removed: Reference[];
+    // The role a save gave, for each one it added and each one it switched to the other role.
+    editors?: Reference[];
+    viewers?: Reference[];
+    // General access as it is now. The end is in milliseconds, the midnight after its last day.
+    generalAccess?: { visibility: DriveVisibility; expiresAt: number | null };
+    editorsCanShare?: boolean;
+};
 
 export type FileEventDetailsMap = {
     uploaded: { size: number };
     renamed: { oldName: string; newName: string };
     moved: { oldParentId: string; newParentId: string };
-    'acl-changed': { added: Reference[]; removed: Reference[] };
+    'acl-changed': SharingChange;
     'version-restored': { versionName: string };
     // A row may lack chatName, and then its link opens the document.
     commented: { preview: string; chatName?: string };
@@ -119,17 +134,24 @@ export type ActivityLines = { action: string; primary?: string; secondary?: stri
 // The people and teams a row's details name, such as who a sharing change added or who a comment mentions. The row's
 // words and every list that looks up their names first read them here, so the lookup never misses one the row shows.
 export function peopleNamedIn(details: FileEvent['details'] | undefined): Reference[] {
-    if (details && 'added' in details) return [...new Set([...details.added, ...details.removed])];
+    if (details && 'added' in details) {
+        const { added, removed, editors = [], viewers = [] } = details;
+        return [...new Set([...added, ...removed, ...editors, ...viewers])];
+    }
     if (details && 'assignee' in details) return [details.assignee];
     if (details && 'preview' in details) return [...new Set(peopleInChatPreview(details.preview))];
     return [];
 }
 
+// A date reads in the viewer's time zone, so only the browser passes lastDayOf. Without it, as in a stored
+// notification, the row says that there is an expiry date and not which.
+type DescribeOpts = ChatPreviewOpts & { lastDayOf?: (expiresAt: number) => string };
+
 // The caller puts the actor in front, and in 'own' the list's title names the item.
 export function describeFileEvent(
     event: Pick<FileEvent, 'eventType' | 'details' | 'pathName' | 'pathType'>,
     ctx: 'own' | 'container',
-    opts?: ChatPreviewOpts,
+    opts?: DescribeOpts,
 ): ActivityLines {
     const name = stripEigenExtension(event.pathName);
     const container = ctx === 'container';
@@ -156,14 +178,7 @@ export function describeFileEvent(
         }
         case 'acl-changed': {
             const d = details && 'added' in details ? details : null;
-            let secondary: string | undefined;
-            if (d) {
-                const added = d.added.map(label).join(', ');
-                const removed = d.removed.map(label).join(', ');
-                if (d.added.length && d.removed.length) secondary = `Added ${added} · removed ${removed}`;
-                else if (d.added.length) secondary = `Added ${added}`;
-                else if (d.removed.length) secondary = `Removed ${removed}`;
-            }
+            const secondary = d ? describeSharingChange(d, label, opts?.lastDayOf) : undefined;
             return { action: 'updated sharing', primary: container ? name : undefined, secondary };
         }
         case 'version-restored': {
@@ -224,4 +239,37 @@ export function describeFileEvent(
             // The plain verbs, such as edited, moved or trashed: the phrase, with the name as the primary line.
             return { action: FILE_EVENT_PHRASES[event.eventType], primary: container ? name : undefined };
     }
+}
+
+function describeSharingChange(
+    change: SharingChange,
+    label: (ref: Reference) => string,
+    lastDayOf: DescribeOpts['lastDayOf'],
+): string | undefined {
+    const { added, removed, editors = [], viewers = [], generalAccess, editorsCanShare } = change;
+    const people: [Reference[], (names: string) => string][] = [
+        [added.filter((ref) => !editors.includes(ref) && !viewers.includes(ref)), (names) => `Added ${names}`],
+        [added.filter((ref) => editors.includes(ref)), (names) => `Added ${names} as editor`],
+        [added.filter((ref) => viewers.includes(ref)), (names) => `Added ${names} as viewer`],
+        [removed, (names) => `Removed ${names}`],
+        [editors.filter((ref) => !added.includes(ref)), (names) => `${names} can now edit`],
+        [viewers.filter((ref) => !added.includes(ref)), (names) => `${names} can now only view`],
+    ];
+    const parts: string[] = [];
+    // First, as a row shows two lines and a long list of names would push it off.
+    if (generalAccess) parts.push(describeGeneralAccess(generalAccess, lastDayOf));
+    if (editorsCanShare !== undefined)
+        parts.push(editorsCanShare ? 'Editors can share' : 'Editors can no longer share');
+    for (const [refs, say] of people) if (refs.length > 0) parts.push(say(refs.map(label).join(', ')));
+    return parts.join(' · ') || undefined;
+}
+
+function describeGeneralAccess(
+    { visibility, expiresAt }: NonNullable<SharingChange['generalAccess']>,
+    lastDayOf: DescribeOpts['lastDayOf'],
+): string {
+    if (visibility === 'private') return `General access: ${GENERAL_ACCESS_LABELS.private}`;
+    const who = `${GENERAL_ACCESS_LABELS[visibility]} can ${visibility === 'public-write' ? 'edit' : 'view'}`;
+    if (expiresAt === null) return who;
+    return lastDayOf ? `${who} until ${lastDayOf(expiresAt)}` : `${who}, with an expiry date`;
 }
