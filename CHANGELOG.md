@@ -47,6 +47,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space
 - **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
 - **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and opening a text file that is gone from Drive says it could not be found instead of showing a blank page
+- **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
 
 ### Security
 
