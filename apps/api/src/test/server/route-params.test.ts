@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { TestContext, TestUser } from '../setup';
 import { getTestContext, listenOnPort, putDraft, stopListening, uploadDraftAttachment } from '../setup';
 
-// app.handle() takes no socket, so it never meets Bun's own request.params, which Elysia's coercion of a numeric
-// path param fails to redefine (elysiajs/elysia#2045). These requests go over a real port.
+// Behind Bun's own router, which app.ts turns off, Elysia's coercion of a numeric path param throws
+// (elysiajs/elysia#2045). app.handle() meets no such router, so these requests go over a real port.
 
 let ctx: TestContext;
 let user: TestUser;

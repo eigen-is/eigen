@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '../../../../lib/src/test/cost-ratio';
 import { Engine } from '../../index';
 import type { TestCell } from '../store/support';
 import { source } from '../store/support';
@@ -16,24 +17,38 @@ const CELLS: TestCell[] = [];
 for (let row = 0; row < ROWS; row += 1)
     CELLS.push([row, 0, row], [row, 1, KEPT, '=RC[-1]+1'], [row, 2, KEPT, '=R1C1+1']);
 
-// The formulas that a recalc computes after the rows of A are written in the order given, and the fastest of a few
-// such recalcs in milliseconds.
-function recalced(rows: readonly number[]): { computed: number[]; time: number } {
-    const engine = new Engine([source('s', CELLS)], 0, 0, true);
+const engineOf = () => new Engine([source('s', CELLS)], 0, 0, true);
+
+function write(engine: Engine, rows: readonly number[], value: number): void {
+    for (const row of rows) engine.setValue('s', row, 0, value);
+}
+
+// The formulas that a recalc computes after the rows of A are written in the order given.
+function computedBy(rows: readonly number[]): number[] {
+    const engine = engineOf();
+    write(engine, rows, 0);
+    engine.recalc();
     const computed: number[] = [];
-    let time = Number.POSITIVE_INFINITY;
-    for (let run = 0; run < 5; run += 1) {
-        for (const row of rows) engine.setValue('s', row, 0, run);
-        const start = performance.now();
-        engine.recalc();
-        time = Math.min(time, performance.now() - start);
-        if (run > 0) continue;
-        for (let row = 0; row < ROWS; row += 1) {
-            if (engine.valueOf('s', row, 1) !== KEPT) computed.push(row * 2);
-            if (engine.valueOf('s', row, 2) !== KEPT) computed.push(row * 2 + 1);
-        }
+    for (let row = 0; row < ROWS; row += 1) {
+        if (engine.valueOf('s', row, 1) !== KEPT) computed.push(row * 2);
+        if (engine.valueOf('s', row, 2) !== KEPT) computed.push(row * 2 + 1);
     }
-    return { computed, time };
+    return computed;
+}
+
+// Writes and recalcs a few times over, each time with other numbers.
+function recalcs(rows: readonly number[]) {
+    const engine = engineOf();
+    let value = 0;
+    return {
+        run: () => {
+            for (let i = 0; i < 20; i += 1) {
+                value += 1;
+                write(engine, rows, value);
+                engine.recalc();
+            }
+        },
+    };
 }
 
 const WRITES: [string, (k: number) => number[], (k: number) => number[]][] = [
@@ -52,21 +67,12 @@ const WRITES: [string, (k: number) => number[], (k: number) => number[]][] = [
 
 describe('a seed is a cell, not a write', () => {
     describe.each([[5000], [20000]])('%i writes', (k) => {
-        test.each(WRITES)(
-            '%s',
-            (_name, once, often) => {
-                const written = recalced(once(k));
-                expect(written.computed.length).toBeGreaterThanOrEqual(ROWS);
-                // The better of two tries, since another process can take the machine for a while.
-                let ratio = Number.POSITIVE_INFINITY;
-                for (let attempt = 0; attempt < 2 && ratio > 5; attempt += 1) {
-                    const again = recalced(often(k));
-                    expect(again.computed).toEqual(written.computed);
-                    ratio = Math.min(ratio, again.time / written.time);
-                }
-                expect(ratio).toBeLessThan(5);
-            },
-            120000,
-        );
+        test.each(WRITES)('%s', async (_name, once, often) => {
+            const computed = computedBy(once(k));
+            expect(computed.length).toBeGreaterThanOrEqual(ROWS);
+            expect(computedBy(often(k))).toEqual(computed);
+            const ratio = await costRatio(recalcs(often(k)), recalcs(once(k)));
+            expect(ratio).toBeLessThan(5);
+        });
     });
 });

@@ -211,6 +211,24 @@ describe('SCIM', () => {
             expect(await getUserByEmail(second)).toBeNull();
         });
 
+        test('takes a body sent in chunks, as some login systems do, and refuses one past 1 MiB', async () => {
+            const chunked = (text: string) =>
+                app.handle(
+                    new Request('http://localhost/scim/v2/Users', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': SCIM,
+                            Authorization: `Bearer ${TOKEN}`,
+                            'Transfer-Encoding': 'chunked',
+                        },
+                        body: new Response(text).body,
+                    }),
+                );
+            const sent = person(`chunked-${crypto.randomUUID()}@${domain}`);
+            await scimJson(await chunked(JSON.stringify(sent)), 201);
+            await scimJson(await chunked(JSON.stringify({ ...sent, photos: 'x'.repeat(1024 * 1024) })), 413);
+        });
+
         test('for a member who has the address answers with their id and changes nothing, the name included', async () => {
             const kai = await member('kai');
             const before = securityLogLines().length;
@@ -497,6 +515,15 @@ describe('SCIM', () => {
                 });
             }
             expect((await getUserById(ian.id))?.deactivatedAt).toBeNull();
+        });
+
+        test('a PATCH past 1 MiB is a 413, and one without the key a 401, and neither deactivates', async () => {
+            const { id } = await member('big-patch');
+            const off = { op: 'replace', path: 'active', value: false };
+            const big = { ...patch(off), padding: 'x'.repeat(1024 * 1024) };
+            await scimJson(await scim('PATCH', `/Users/${id}`, big), 413);
+            await scimJson(await scim('PATCH', `/Users/${id}`, big, ''), 401);
+            expect((await getUserById(id))?.deactivatedAt).toBeNull();
         });
     });
 

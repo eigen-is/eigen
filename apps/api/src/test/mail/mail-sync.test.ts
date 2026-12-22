@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import type { WatchListener } from 'node:fs';
 import {
     mkdirSync,
     readdirSync,
@@ -734,34 +735,79 @@ describe('A watched folder diffs itself only for a change the index lacks', () =
         return tab;
     }
 
+    // The test hands the watcher each event itself: a real one comes late, twice or never on a busy Mac.
     test("Eigen's own delivery, flag change, move, delete and draft save start no pass", async () => {
         const user = await freshUser('Own');
-        await initHome(user);
-        const mail = (await getHome(user.id)).mail;
-        const boxes = [MAILBOX_INBOX, MAILBOX_ARCHIVE, MAILBOX_DRAFTS];
-        const [read, moved, deleted] = [
-            await mail.mailboxDeliver(Buffer.from(makeEml('To read'))),
-            await mail.mailboxDeliver(Buffer.from(makeEml('To move'))),
-            await mail.mailboxDeliver(Buffer.from(makeEml('To delete'))),
-        ];
-        const tab = await watchedTab(user, boxes);
+        const listeners = new Map<string, WatchListener<string>>();
+        const { watch } = LocalFilesystem.prototype;
+        const watched = spyOn(LocalFilesystem.prototype, 'watch').mockImplementation(function (
+            this: LocalFilesystem,
+            dir: string,
+            listener: WatchListener<string>,
+        ) {
+            listeners.set(dir, listener);
+            return watch.call(this, dir, () => {});
+        });
         const synced = spyOn(MailDB.prototype, 'listReconcileRows');
+        const boxes = [MAILBOX_INBOX, MAILBOX_ARCHIVE, MAILBOX_DRAFTS];
+        const passes = () => boxes.map((box) => synced.mock.calls.filter(([mailbox]) => mailbox === box).length);
+        const filesOf = () =>
+            new Set(
+                boxes.flatMap((box) =>
+                    ['cur', 'new'].flatMap((subdir) => {
+                        const dir = join(boxDir(user.id, box), subdir);
+                        return readdirSync(dir).map((name) => join(dir, name));
+                    }),
+                ),
+            );
         try {
-            await mail.mailboxDeliver(Buffer.from(makeEml('Delivered while watched')));
-            await mail.messagesSetFlags([read], { read: true });
-            await mail.messagesMove([moved], MAILBOX_ARCHIVE);
-            await mail.messagesDelete([deleted]);
-            const draft = await mail.messageHandleDraft({ subject: 'Draft while watched', text: 'a' });
-            await mail.messageHandleDraft({ id: draft.id, subject: 'Draft saved again', text: 'b' });
-            for (const box of boxes) await fileUntilIndexed(tab, user.id, box);
+            await initHome(user);
+            const mail = (await getHome(user.id)).mail;
+            await mail.watchFolders();
+            const tab = await collectSSE(user.id);
+            const deliver = (subject: string) => mail.mailboxDeliver(Buffer.from(makeEml(subject)));
+            const [flagged, moved, deleted, fence] = [
+                await deliver('Flagged'),
+                await deliver('Moved'),
+                await deliver('Deleted'),
+                await deliver('Fence'),
+            ];
 
-            // One pass each, for the file filed last. A late event for an earlier one finds it indexed and agrees.
-            expect(boxes.map((box) => synced.mock.calls.filter(([mailbox]) => mailbox === box).length)).toEqual([
-                1, 1, 1,
-            ]);
+            // Names every file the change added or took away, then queues on the store's lock behind the checks.
+            const change = async (make: () => unknown) => {
+                const before = filesOf();
+                await make();
+                const changed = [...before.symmetricDifference(filesOf())];
+                expect(changed.length).toBeGreaterThan(0);
+                for (const file of changed) {
+                    const [, listener] = findOrFail([...listeners], ([dir]) => dirname(file).endsWith(`/${dir}`));
+                    listener('rename', basename(file));
+                }
+                await mail.messagesSetFlags([fence], { read: true });
+            };
+            await mail.messagesSetFlags([fence], { read: true });
+            synced.mockClear();
+
+            await change(() => deliver('Delivered while watched'));
+            await change(() => mail.messagesSetFlags([flagged], { read: true }));
+            await change(() => mail.messagesMove([moved], MAILBOX_ARCHIVE));
+            await change(() => mail.messagesDelete([deleted]));
+            const saved = { id: '' };
+            await change(async () => {
+                saved.id = (await mail.messageHandleDraft({ subject: 'Draft while watched', text: 'a' })).id;
+            });
+            await change(() => mail.messageHandleDraft({ id: saved.id, subject: 'Draft saved again', text: 'b' }));
+            expect(passes()).toEqual([0, 0, 0]);
+
+            // The same events for a file another program filed do start one.
+            for (const box of boxes) {
+                await change(() => seedMaildirFile(user.id, box, `${Date.now()}.filed`, makeEml('Filed')));
+            }
+            expect(passes()).toEqual([1, 1, 1]);
+            tab.stop();
         } finally {
             synced.mockRestore();
-            tab.stop();
+            watched.mockRestore();
         }
     });
 

@@ -3,7 +3,7 @@
 
 import type { MountSettings } from '../types/settings';
 
-// The API's maxRequestBodySize, for every route: the largest body the server reads.
+// The API's maxRequestBodySize: the largest body any route reads, such as an upload. Most routes take far less.
 export const MAX_REQUEST_BODY_BYTES = 1024 * 1024 * 1024;
 
 // The highest per-file upload cap the server can honor. A multipart body carries framing past the
