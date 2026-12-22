@@ -1,19 +1,17 @@
-// Eigen's rules around the SSO plugin's sign-in. Only a proven provider signs anyone in, and provenSsoDomains names
-// their domains. validateSsoLogin checks every SSO login before better-auth writes anything, such as that the login
-// system's own address is a plain one on its domain, and an existing account is linked only once an admin marked it.
-// A member who signs in by SSO keeps no password: removePassword takes it at the first such sign-in, and the server's
-// start calls removePasswordsOfSsoMembers for the accounts of an earlier version.
-// revokeSignIns ends every way in but the password, open IMAP sessions included, such as for an admin's password reset.
-// No provider tokens are kept.
+// Eigen's rules around the SSO plugin's sign-in. validateSsoLogin checks every SSO login before better-auth writes
+// anything, such as that its provider is proven and its address a plain one on the provider's domain. A member who
+// signs in by SSO keeps no password: removePassword takes it at that sign-in, or at a start for one an earlier version
+// left. revokeSignIns ends every way in but the password, such as for an admin's password reset. No provider tokens
+// are kept.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import { addressDomain, isSsoAddress } from '@workspace/lib/validation';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { account, member, session, ssoProvider, twoFactor, user } from '../../../auth-schema';
-import { getServerConfig, isSetupRequired } from '../config/server-config';
+import { isSetupRequired } from '../config/server-config';
 import { kickImap } from '../mail/dovecot';
 import { writeSecurityLog } from '../security-log/security-log';
 import type { User } from '../user';
@@ -85,21 +83,17 @@ export async function validateSsoLogin(data: {
     if (login) return { error: SSO_REFUSALS.accountTaken, errorDescription: 'This account is linked to another login' };
 }
 
-// The password, the 2FA only a password sign-in asks for, and the sessions they opened go together or not at all. The
-// app passwords stay. The owner and admins keep all of it, since a password is their only way in. An account without a
-// password keeps its sessions, so a start signs nobody out twice.
+// One transaction, since sessions that outlive the password would never be found again. An account without a password
+// keeps its sessions, so nobody is signed out twice.
 export function removePassword(userId: string): void {
-    const orgId = getServerConfig()?.orgId;
     const removedFrom = getAuthDrizzleDb().transaction((tx) => {
         // Not getOrgRole, whose await would let a promotion land between the check and the delete.
-        const membership = orgId
-            ? tx
-                  .select({ role: member.role })
-                  .from(member)
-                  .where(and(eq(member.userId, userId), eq(member.organizationId, orgId)))
-                  .get()
-            : undefined;
-        if (membership && membership.role !== 'member') return;
+        const admin = tx
+            .select({ id: member.id })
+            .from(member)
+            .where(and(eq(member.userId, userId), ne(member.role, 'member')))
+            .get();
+        if (admin) return;
         const password = tx
             .delete(account)
             .where(and(eq(account.userId, userId), eq(account.providerId, CREDENTIAL_PROVIDER_ID)))
@@ -118,18 +112,13 @@ export function removePassword(userId: string): void {
 export function removePasswordsOfSsoMembers(): void {
     // The auth tables only exist once setup has run.
     if (isSetupRequired()) return;
-    const db = getAuthDrizzleDb();
-    const withPassword = db
-        .select({ userId: account.userId })
-        .from(account)
-        .where(eq(account.providerId, CREDENTIAL_PROVIDER_ID));
-    const both = db
+    const members = getAuthDrizzleDb()
         .selectDistinct({ userId: account.userId })
         .from(account)
         .innerJoin(ssoProvider, eq(ssoProvider.providerId, account.providerId))
-        .where(and(eq(ssoProvider.domainVerified, true), inArray(account.userId, withPassword)))
+        .where(eq(ssoProvider.domainVerified, true))
         .all();
-    for (const { userId } of both) removePassword(userId);
+    for (const { userId } of members) removePassword(userId);
 }
 
 // Ends every way in but the password. The mark goes too, or the provider would link the account again at its next

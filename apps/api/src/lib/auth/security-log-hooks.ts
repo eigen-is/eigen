@@ -22,7 +22,7 @@ const SECOND_STEPS = new Map<string, SignInMethod>([
     ['/two-factor/verify-totp', 'totp'],
     ['/two-factor/verify-backup-code', 'backup-code'],
 ]);
-const SSO_CALLBACK = '/sso/callback/:providerId';
+export const SSO_CALLBACK = '/sso/callback/:providerId';
 // A signed-in person's changes to their own ways in; a 2FA code turns 2FA on.
 const OWN_CHANGES = [
     '/change-password',

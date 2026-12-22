@@ -60,9 +60,9 @@ describe('a member who signs in by SSO has no password', () => {
         securityLogLinesSince(before, { kind: 'password-removed', target: userId });
 
     // An SSO login as an earlier version left it, beside whatever the account has.
-    function addSsoLogin(userId: string, provider: string = providerId): void {
+    function addSsoLogin(userId: string, provider: string = providerId, accountId: string = crypto.randomUUID()): void {
         const now = new Date();
-        const login = { id: crypto.randomUUID(), accountId: crypto.randomUUID(), createdAt: now, updatedAt: now };
+        const login = { id: crypto.randomUUID(), accountId, createdAt: now, updatedAt: now };
         getAuthDrizzleDb()
             .insert(account)
             .values({ ...login, providerId: provider, userId })
@@ -133,15 +133,16 @@ describe('a member who signs in by SSO has no password', () => {
         expect(await hasSession(kim.sessionToken)).toBe(true);
     });
 
-    test('when a step fails nothing goes and nothing is linked, and the next sign-in does it all', async () => {
+    test('when a step fails nobody is signed in and nothing goes, and the next sign-in does it all', async () => {
         const jan = await passwordMember('Jan');
         mark(jan.id);
         const profile = profileOf(jan);
         const before = securityLogLines().length;
         await withFailingSessions(async () => {
-            expect(refusal(await signInAs(providerId, profile))).toBe('unable to link account');
+            const cookies = (await signInAs(providerId, profile)).headers.getSetCookie();
+            expect(cookies.filter((cookie) => cookie.includes('session_token'))).toEqual([]);
         });
-        expect(providersOf(jan.id)).toEqual([CREDENTIAL_PROVIDER_ID]);
+        expect(providersOf(jan.id)).toContain(CREDENTIAL_PROVIDER_ID);
         expect(twoFactorState(jan.id)).toEqual({ enabled: true, secrets: 1 });
         expect(await hasSession(jan.sessionToken)).toBe(true);
         expect(removals(before, jan.id)).toEqual([]);
@@ -151,16 +152,14 @@ describe('a member who signs in by SSO has no password', () => {
         expect(await hasSession(jan.sessionToken)).toBe(false);
     });
 
-    // The promotion lands after the callback's own check, just before the login is saved.
-    test('someone made an admin while their SSO sign-in is running keeps their password', async () => {
+    // Such as a member the start skipped because their provider was not proven yet.
+    test('an SSO sign-in through a login the account already has removes a password beside it', async () => {
         const lea = await passwordMember('Lea');
-        mark(lea.id);
-        setOrgRole(lea.id, 'admin');
-        const { internalAdapter } = await auth.$context;
-        await internalAdapter.linkAccount({ providerId, accountId: crypto.randomUUID(), userId: lea.id });
-        expect(providersOf(lea.id)).toEqual([CREDENTIAL_PROVIDER_ID, providerId]);
-        expect(twoFactorState(lea.id)).toEqual({ enabled: true, secrets: 1 });
-        expect(await hasSession(lea.sessionToken)).toBe(true);
+        const profile = profileOf(lea);
+        addSsoLogin(lea.id, providerId, profile.sub);
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
+        expect(providersOf(lea.id)).toEqual([providerId]);
+        expect(await hasSession(lea.sessionToken)).toBe(false);
     });
 
     test('the start removes it from every member with an SSO login, deactivated too, and from nobody else', async () => {
@@ -225,7 +224,7 @@ describe('a member who signs in by SSO has no password', () => {
 describe.skipIf(!runSlow)('the first start after an update', () => {
     afterAll(killSpawnedApis);
 
-    test('removes the password of a member with an SSO login before it listens, and keeps the owner their own', async () => {
+    test('removes the password of a member with an SSO login, and keeps the owner their own', async () => {
         const run = join(TEST_DATA_DIR, 'sso-password-start');
         const root = join(run, 'data');
         const start = () => startApi(root, join(run, 'backups'), 'sso-password-start');

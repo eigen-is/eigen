@@ -136,8 +136,7 @@ export type SecurityLogAdminChange =
 // system that holds the SCIM key.
 type SecurityLogAdminAction = { kind: 'admin'; by: Reference | 'cli' | 'setup' | 'scim' } & SecurityLogAdminChange;
 
-// The server took a member's password, and their 2FA with it, since they sign in by SSO: at the first such sign-in, or
-// at a start that found an SSO login beside a password.
+// The server took a member's password, and their 2FA with it, since they sign in by SSO.
 type SecurityLogPasswordRemoved = { kind: 'password-removed'; target: Reference };
 
 // What a day's counter counts: one way of signing in with one outcome, such as web-totp-failed or mail-failed, or one
