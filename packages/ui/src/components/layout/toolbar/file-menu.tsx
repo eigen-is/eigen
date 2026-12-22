@@ -113,9 +113,9 @@ export function FileMenu({
     const navigate = useNavigate();
     // The document stands where Drive's folder browser stands on a folder: the viewer's write access
     // to it gates the writes, and an item shared with the viewer is removed rather than trashed. Rename and Make a copy
-    // write in the folder around it, which write on the document alone doesn't give.
-    const folderWrite = useCanWriteFolder(path.ownerId, path.mountId, path.parentId ?? DRIVE_ROOT_ALIAS);
-    const writesBeside = canWrite && folderWrite;
+    // write in the folder around it, which write on the document alone doesn't give. Only a writer asks the server.
+    const askedFolder = (canWrite && path.parentId) || DRIVE_ROOT_ALIAS;
+    const writesBeside = useCanWriteFolder(path.ownerId, path.mountId, askedFolder) && canWrite;
     const actionsFor = useDriveActionsFor({
         ...browseCapabilities(canWrite, useWritesByName(path.ownerId, path.mountId, path.id)),
         canWrite: writesBeside,
