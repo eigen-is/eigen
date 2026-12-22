@@ -1,6 +1,6 @@
 // Who can reach a Drive item, as the share dialog and the detail panel show it: the owner and the item's own
-// ACL entries first, then what the folders above grant beyond those. Every row holds a reference, the owner's
-// id included, and the list shows each by looking it up. The rest of the file answers smaller questions,
+// ACL entries first, then what the folders above grant. Every row holds a reference, the owner's id included,
+// and the list shows each by looking it up. The rest of the file answers smaller questions,
 // such as whether the user owns an item directly or through a team, had it shared, holds write on it by name, or
 // may write in a folder.
 
@@ -31,8 +31,8 @@ function grantsMore(a: DriveACL, b: DriveACL): boolean {
     return (a.read && !b.read) || (a.write && !b.write);
 }
 
-// Access only adds up, so a folder that gives someone more than the item does is listed too, in inheritedList.
-// allEntries has each reference once, by the entry that gives the most.
+// Access only adds up, so inheritedList also holds what the folders give someone the item names itself: the most any of
+// them gives. allEntries has each reference once, by the entry that gives the most.
 export function useDriveAccess(
     path: DrivePath,
     overrideDirectList?: readonly DirectAccessItem[],
@@ -56,27 +56,26 @@ export function useDriveAccess(
     const breadcrumbData = preloadedBreadcrumb ?? breadcrumb;
     const inheritedList = useMemo<InheritedAccessItem[]>(() => {
         if (!breadcrumbData || breadcrumbData.length === 0) return [];
-        const strongest = new Map<string, DriveACL>(directList.map((item) => [item.id, item]));
-        const inherited = new Map<string, InheritedAccessItem>();
+        const strongest = new Map<string, InheritedAccessItem>();
 
         const ancestors = preloadedBreadcrumb ? breadcrumbData : breadcrumbData.slice(0, -1);
         for (const ancestor of [...ancestors].reverse()) {
             for (const entry of ancestor.acl ?? []) {
                 const known = strongest.get(entry.id);
-                if (known && !grantsMore(entry, known)) continue;
-                strongest.set(entry.id, entry);
-                inherited.set(entry.id, { ...entry, sourceFolderName: ancestor.name });
+                if (entry.id === path.ownerId || (known && !grantsMore(entry, known))) continue;
+                strongest.set(entry.id, { ...entry, sourceFolderName: ancestor.name });
             }
         }
-        return [...inherited.values()];
-    }, [breadcrumbData, directList, preloadedBreadcrumb]);
+        return [...strongest.values()];
+    }, [breadcrumbData, path.ownerId, preloadedBreadcrumb]);
 
     const allEntries = useMemo<DriveAccessItem[]>(() => {
-        const exceeded = new Set<string>(inheritedList.map((item) => item.id));
-        return [
-            ...directList.filter((item) => !exceeded.has(item.id)),
-            ...inheritedList.map((item) => ({ ...item, inherited: true as const })),
-        ];
+        const entries = new Map<string, DriveAccessItem>(directList.map((item) => [item.id, item]));
+        for (const item of inheritedList) {
+            const own = entries.get(item.id);
+            if (!own || grantsMore(item, own)) entries.set(item.id, { ...item, inherited: true });
+        }
+        return [...entries.values()];
     }, [directList, inheritedList]);
 
     return { baseDirectList, directList, inheritedList, allEntries };

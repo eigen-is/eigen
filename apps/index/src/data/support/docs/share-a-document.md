@@ -20,7 +20,7 @@ A document is private to you until you share it. Share it with people, with a te
 
 To remove someone later, set their dropdown to **Remove** and click **Save**.
 
-Someone shown with "(inherited from /foldername)" has access through the folder the document is in. To change their access, change the sharing on that folder in Drive. Someone listed twice has the higher of the two: a **Viewer** here who is an **Editor** through the folder can still edit.
+Someone shown with "(inherited from /foldername)" has access through the folder the document is in. To change their access, change the sharing on that folder in Drive. Someone you added here as well shows "(also Editor from /foldername)". They have the higher of the two, so a **Viewer** here who is an **Editor** through the folder can still edit.
 
 ## Share with a team
 

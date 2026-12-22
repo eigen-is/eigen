@@ -127,8 +127,11 @@ describe('driveActionsFor on one item', () => {
         expect(ids).not.toContain('trash');
     });
 
-    test('an item shared with the viewer is not duplicated, as its copy would land in the owner’s folder', () => {
-        expect(idsFor({ items: [sharedDoc], isSharedWithMe: () => true })).not.toContain('duplicate');
+    test('an item shared with the viewer is duplicated in a folder they may add to, and never from a flat view', () => {
+        const isSharedWithMe = () => true;
+        expect(idsFor({ items: [sharedDoc], isSharedWithMe })).toContain('duplicate');
+        expect(idsFor({ items: [sharedDoc], isSharedWithMe, capabilities: listing })).not.toContain('duplicate');
+        expect(idsFor({ items: [sharedDoc], isSharedWithMe, capabilities: readOnly })).not.toContain('duplicate');
     });
 
     test('no delete without canDelete', () => {
@@ -163,8 +166,7 @@ describe('driveActionsFor on a multi-selection', () => {
     });
 
     test('a set shared with the viewer is removed', () => {
-        expect(idsFor({ items, isSharedWithMe: () => true })).toEqual([
-            'move-to',
+        expect(idsFor({ items, isSharedWithMe: () => true, capabilities: listing })).toEqual([
             'copy-to',
             'download',
             'mail-to',
@@ -174,8 +176,12 @@ describe('driveActionsFor on a multi-selection', () => {
 
     // A copy of the shared item would land in its owner's folder, and the trash row still fits the own item.
     test('a set with one item shared with the viewer is trashed but not duplicated', () => {
-        const ids = idsFor({ items: [doc, sharedDoc], isSharedWithMe: (item) => item === sharedDoc });
-        expect(ids).toEqual(['move-to', 'copy-to', 'mail-to', 'trash']);
+        const ids = idsFor({
+            items: [doc, sharedDoc],
+            isSharedWithMe: (item) => item === sharedDoc,
+            capabilities: listing,
+        });
+        expect(ids).toEqual(['copy-to', 'mail-to', 'trash']);
     });
 
     test('a set with a root in it is not duplicated', () => {
@@ -240,7 +246,9 @@ describe('Compress', () => {
 
     test('needs write access to a folder of the viewer, where the zip lands', () => {
         expect(idsFor({ items: [pdf], capabilities: readOnly })).not.toContain('compress');
-        expect(idsFor({ items: [pdf, folder], isSharedWithMe: (item) => item === folder })).not.toContain('compress');
+        const shared = { items: [pdf, folder], isSharedWithMe: (item: DrivePath) => item === folder };
+        expect(idsFor(shared)).toContain('compress');
+        expect(idsFor({ ...shared, capabilities: listing })).not.toContain('compress');
     });
 });
 

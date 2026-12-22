@@ -1,5 +1,5 @@
 // Who can reach an item, as the share dialog lists it: the owner by their id, at once and with no lookup, then the
-// item's own entries, then what the folders above grant beyond those. An entry is matched by the reference it stores, in
+// item's own entries, then what the folders above grant. An entry is matched by the reference it stores, in
 // its own case, so an entry for the owner or one a folder above holds too is not listed twice.
 import { expect, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
@@ -89,11 +89,18 @@ const VIEWER = { read: true, write: false };
 const EDITOR = { read: true, write: true };
 const REMOVED = { read: false, write: false };
 
-// `rows` is what the Share dialog draws under the owner, and `once` the one row every other list shows.
+// `rows` is what the item and then the folders give, as the Share dialog tells it, and `once` the one row every other
+// list shows.
 test.each<Case>([
     { name: 'a folder that gives more', own: VIEWER, near: EDITOR, rows: ['viewer', 'editor /near'], once: 'editor' },
-    { name: 'a folder that gives the same', own: EDITOR, near: EDITOR, rows: ['editor'], once: 'editor' },
-    { name: 'a folder that gives less', own: EDITOR, near: VIEWER, rows: ['editor'], once: 'editor' },
+    {
+        name: 'a folder that gives the same',
+        own: EDITOR,
+        near: EDITOR,
+        rows: ['editor', 'editor /near'],
+        once: 'editor',
+    },
+    { name: 'a folder that gives less', own: EDITOR, near: VIEWER, rows: ['editor', 'viewer /near'], once: 'editor' },
     { name: 'a farther folder that gives more', near: VIEWER, far: EDITOR, rows: ['editor /far'], once: 'editor' },
     { name: 'a nearer folder that gives more', near: EDITOR, far: VIEWER, rows: ['editor /near'], once: 'editor' },
     { name: 'a removal the folder undoes', own: REMOVED, near: VIEWER, rows: ['none', 'viewer /near'], once: 'viewer' },

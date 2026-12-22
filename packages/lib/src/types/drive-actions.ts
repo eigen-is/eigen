@@ -31,8 +31,7 @@ export type DriveActionGroup = 'open' | 'create' | 'organize' | 'output' | 'coll
 export type DriveActionSubject = {
     items: readonly DrivePath[];
     capabilities: DriveCapabilities;
-    // True for an item the viewer reaches through a direct share. Deleting it leaves the share, and the
-    // server refuses a copy into its owner's folder.
+    // True for an item whose own ACL names the viewer. Deleting it leaves the share.
     isSharedWithMe: (item: DrivePath) => boolean;
     isEffectiveOwnerOf: (ownerId: string) => boolean;
 };

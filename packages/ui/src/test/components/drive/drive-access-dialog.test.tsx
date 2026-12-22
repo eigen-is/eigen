@@ -37,6 +37,7 @@ const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
 // The signed-in member, who owns what drivePath makes unless a test names another owner.
 const ME = testRef('Owner0123456789abcdefABCDEFghijk');
 const MY_EMAIL = 'owner@example.com';
+const MY_NAME = 'Olivia Owner';
 let myEmail = MY_EMAIL;
 // A member, and a former member the server still knows the name of.
 const MARK = testRef('Mark0123456789abcdefABCDEFghijkl');
@@ -55,7 +56,7 @@ const CAROL: InheritedAccessItem = {
 };
 // Who the lookup says each reference is; an address shows as itself.
 const PEOPLE: Record<string, string> = {
-    [ME]: 'Olivia Owner',
+    [ME]: MY_NAME,
     [MARK]: 'Mark de Vries',
     [ANNA]: 'Anna Jansen (deleted)',
 };
@@ -78,6 +79,7 @@ const NO_ACCOUNT = `new@test.eigen.is ${PERSON_REFUSALS.noAccountYet}`;
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.
 let baseDirectList: DirectAccessItem[] = [];
+let inheritedList: InheritedAccessItem[] = [];
 let isGuest = false;
 let isEffectiveOwner = true;
 let myTeams: MyTeam[] = [];
@@ -108,8 +110,8 @@ mock.module('@workspace/lib/drive', () => ({
         return {
             baseDirectList: base,
             directList: override ?? base,
-            inheritedList: [CAROL],
-            allEntries: [...base, { ...CAROL, inherited: true }],
+            inheritedList,
+            allEntries: [...base, ...inheritedList.map((item) => ({ ...item, inherited: true }))],
         };
     },
 }));
@@ -182,6 +184,7 @@ beforeEach(() => {
     updateACL.mockImplementation(async () => {});
     onOpenChange.mockClear();
     baseDirectList = [OWNER, ADA, BOB];
+    inheritedList = [CAROL];
     isGuest = false;
     isEffectiveOwner = true;
     breadcrumb = [];
@@ -570,6 +573,30 @@ test("a listed member's address, typed or picked from a personal contact, is ref
     await settle();
     expect(updateACL).not.toHaveBeenCalled();
     expect(people()).toEqual(['Olivia Owner: Owner', 'Mark de Vries: Editor', 'carol@example.com: Viewer']);
+});
+
+test('someone the folder gives access too has one row that says so, whatever is picked for them here', async () => {
+    inheritedList = [CAROL, { ...BOB, write: true, sourceFolderName: 'Projects' }];
+    await open();
+    const bobsRow = () => rows().find((row) => row?.textContent?.includes(BOB.id))?.textContent;
+    const others = [`${MY_NAME}: Owner`, `${ADA.id}: Editor`];
+    expect(people()).toEqual([...others, `${BOB.id}: Viewer`, `${CAROL.id}: Viewer`]);
+    expect(bobsRow()).toContain('(also Editor from /Projects)');
+    await chooseAccess(BOB.id, 'Remove');
+    expect(people()).toEqual([...others, `${BOB.id}: Remove`, `${CAROL.id}: Viewer`]);
+    expect(bobsRow()).toContain('(also Editor from /Projects)');
+});
+
+test('someone with access through the folder alone is suggested, and added to the item itself', async () => {
+    await open();
+    expect(excludedFromSuggestions).not.toContain(CAROL.id);
+    await addByEnter(CAROL.id);
+    expect(people()).toEqual([`${MY_NAME}: Owner`, `${ADA.id}: Editor`, `${BOB.id}: Viewer`, `${CAROL.id}: Editor`]);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: CAROL.id, read: true, write: true }], remove: [] })],
+    ]);
 });
 
 test('a member set to Remove and typed again by address comes back as their own entry', async () => {

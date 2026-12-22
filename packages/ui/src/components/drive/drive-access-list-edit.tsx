@@ -145,8 +145,16 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             .filter(([email, ref]) => email !== myEmail && holders.includes(ref))
             .map(([email]) => email),
     ];
-    // The suggestions also leave out every row shown, and you.
-    const notSuggested = [...listed, ...[...directList, ...inheritedList].map((item) => item.id), myEmail];
+    // The suggestions also leave out a person set to Remove, and you. Someone only a folder gives access is suggested, as
+    // a share of their own outlasts the folder's.
+    const notSuggested = [...listed, ...directList.map((item) => item.id), myEmail];
+
+    // One row per person: what a folder gives someone the item names too is a note on their own row.
+    const inheritedOnly = inheritedList.filter(({ id }) => !directList.some((item) => item.id === id));
+    const alsoFromFolder = (id: Reference) => {
+        const inherited = inheritedList.find((item) => item.id === id);
+        return inherited && `(also ${inherited.write ? 'Editor' : 'Viewer'} from /${inherited.sourceFolderName})`;
+    };
 
     const contactInput = useContactInput({
         listed,
@@ -330,6 +338,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                         <UserItem
                             id={`${formId}-${access.id}`}
                             reference={access.id}
+                            label={alsoFromFolder(access.id)}
                             popover={referenceKind(access.id) === 'team'}
                         />
                         {access.owner ? (
@@ -355,7 +364,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                     </div>
                 ))}
 
-                {inheritedList.map((access) => (
+                {inheritedOnly.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
                         <UserItem
                             reference={access.id}

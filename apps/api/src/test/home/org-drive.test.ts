@@ -299,6 +299,17 @@ describe('A share on an item in a shared folder', () => {
         },
     );
 
+    test('a person is not stored on an item of their own drive', async () => {
+        const { sessionToken, id: aliceId } = ctx.alice.user;
+        const item = await drivePost(sessionToken, aliceId, aliceMountId, `folder/${aliceRootId}`, {
+            folderName: `own-item-${crypto.randomUUID()}`,
+        });
+        await drivePut(sessionToken, aliceId, aliceMountId, `path/${item.id}/acl`, {
+            add: [{ id: aliceId, read: true, write: true }],
+        });
+        expect((await driveGet(sessionToken, aliceId, aliceMountId, `path/${item.id}`)).acl).toBeNull();
+    });
+
     test('a team is not stored on an item of its own drive', async () => {
         const redundantTeamId = await createTeam(ctx, getPublicConfig().orgId, 'Redundant ACL Team');
         const tOwner = teamOwnerId(redundantTeamId);
