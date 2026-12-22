@@ -128,13 +128,21 @@ describe('engine/conditional-format — colorGradation', () => {
         ['a percent', 'min', { percent: HIGH }, { [HIGH]: 50 }, [black, gray, white, white]],
         ['a percentile', { percentile: LOW }, 'max', { [LOW]: 0 }, [black, 'rgb(64, 64, 64)', gray, white]],
         ['a blank cell as 0', { number: LOW }, { number: 10 }, { [LOW]: null }, [black, gray, white, white]],
+        // As Excel draws the two.
+        [
+            'a percent past 100',
+            'min',
+            { percent: HIGH },
+            { [HIGH]: 200 },
+            [black, 'rgb(32, 32, 32)', 'rgb(64, 64, 64)', gray],
+        ],
+        ['out of order', { number: LOW }, { number: HIGH }, { [LOW]: 10, [HIGH]: 0 }, [black, gray, white, white]],
     ])('a limit at a formula is read once at A1: %s', (_, low, high, answers, colors) => {
         expect(limited(low, high, answers)).toEqual(colors);
     });
 
     test.each<[string, ScaleStop['at'], unknown]>([
         ['an answer that is no number', { number: HIGH }, '10'],
-        ['a percent past 100', { percent: HIGH }, 101],
         ['a percentile below 0', { percentile: HIGH }, -1],
     ])('a scale with a limit at %s draws nothing', (_, high, answer) => {
         expect(limited('min', high, { [HIGH]: answer })).toEqual(Array(4).fill(undefined));

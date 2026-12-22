@@ -114,7 +114,7 @@ export type NumberedRule =
     | (Omit<ScaleRecord, 'stops'> & { stops: ScaleStop<number>[] });
 
 // The rule with each limit that is a formula at the number `limitOf` gives for its key, and null when a limit has no
-// number, or is a percent or a percentile outside 0 to 100.
+// number or is a percentile outside 0 to 100. A percent may lie off the scale, as in Excel.
 export function withLimits(
     rule: Readonly<ConditionalFormatRecord>,
     limitOf: (key: string) => number | null,
@@ -125,7 +125,7 @@ export function withLimits(
         if (at === 'min' || at === 'max') return { color, at };
         const value = stopValue(at);
         const limit = typeof value === 'string' ? limitOf(value) : value;
-        if (typeof limit !== 'number' || (!('number' in at) && (limit < 0 || limit > 100))) return null;
+        if (typeof limit !== 'number' || ('percentile' in at && (limit < 0 || limit > 100))) return null;
         return { color, at: withStopValue(at, limit) };
     });
     return stops.every((stop) => stop !== null) ? { ...rule, stops } : null;
@@ -228,7 +228,8 @@ function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): Ra
 }
 
 // A scale's stops stand where their places fall among the counted numbers. A value below the first stop or above the
-// last takes that stop's color, and one between two stops a color between theirs.
+// last takes that stop's color, and one between two stops a color between theirs. Places out of order are sorted and the
+// colors stay in theirs, as Excel draws them.
 function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly ScaleStop<number>[]): RangeStyler | null {
     const numbers = numbersIn(sheet, ranges);
     const bounds = extremes(numbers);
@@ -243,6 +244,7 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly Scal
         sorted ??= numbers.toSorted((a, b) => a - b);
         return percentile(sorted, at.percentile);
     });
+    places.sort((a, b) => a - b);
     const colorOf = (n: number): string => {
         if (n <= places[0]) return stops[0].color;
         for (let i = 1; i < stops.length; i += 1) {
