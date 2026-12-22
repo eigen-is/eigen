@@ -107,6 +107,8 @@ export function isViableRecoveryTemp(tempPath: string, knownSize: number): boole
 const DEFAULT_MOUNT_NAME = 'My Drive';
 // A user's own drive. Its id is also the name of its folder under the home.
 export const DEFAULT_MOUNT_ID = PATHS.DRIVE.DEFAULT_MOUNT;
+// Holds the chats of calls that go on now. Nothing outside a call lists or announces what is in it.
+export const CALLS_MOUNT_ID = 'calls';
 
 export function createDefaultMountConfig(): MountConfig {
     return { id: DEFAULT_MOUNT_ID, name: DEFAULT_MOUNT_NAME, storageType: 'local', isDefault: true };

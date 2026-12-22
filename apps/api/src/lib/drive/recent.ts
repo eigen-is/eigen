@@ -8,6 +8,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { desc, sql } from 'drizzle-orm';
 import { pushToHomes } from '../home/home-relay';
 import type { Mount } from '../mount';
+import { CALLS_MOUNT_ID } from '../mount/helpers';
 import type { User } from '../user';
 import { isGuest } from '../user';
 import { isInsideDocument } from './acl';
@@ -32,7 +33,7 @@ export function recordOpenedUnlessInDocument(user: User, mount: Mount, path: Dri
 
 // The caller passes a path it has just served, and never one inside a document. A failed write never fails the open.
 export function recordOpened(user: User, path: DrivePath): void {
-    if (isGuest(user)) return;
+    if (isGuest(user) || path.mountId === CALLS_MOUNT_ID) return;
     pushToHomes([user.id], {
         type: 'drive:recent-open',
         ownerId: path.ownerId,

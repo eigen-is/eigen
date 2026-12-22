@@ -51,7 +51,7 @@ import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
 import { ApiError, computeEtag, insufficientStorage, storageGone } from '../core';
 import type { Home } from '../home';
 import type { DatabaseHold, RemovedFile } from '../mount';
-import { createMountConfig, DEFAULT_MOUNT_ID, Mount, REMOVE_OBJECTS_BATCH } from '../mount';
+import { CALLS_MOUNT_ID, createMountConfig, DEFAULT_MOUNT_ID, Mount, REMOVE_OBJECTS_BATCH } from '../mount';
 import type { CheckCopy, CopyTree } from '../mount/copy';
 import { copySize } from '../mount/copy';
 import { nameTakenError } from '../mount/helpers';
@@ -132,6 +132,8 @@ export class Drive {
     private readonly home: Home;
     private readonly owner: User;
     private readonly mounts = new Map<string, Mount>();
+    // Apart from the others, so whatever walks the mounts, such as search and a backup, never meets a call's chat.
+    private callsMount?: Mount;
     // Every addMount still running, including the close of a mount it built for a closing home.
     private readonly addingMounts = new Set<Promise<void>>();
     private defaultMountId: string = DEFAULT_MOUNT_ID;
@@ -176,7 +178,7 @@ export class Drive {
         for (const mount of this.mounts.values()) mount.downloads.abort();
         await this.documents.destructAll();
 
-        for (const mount of this.mounts.values()) {
+        for (const mount of [...this.mounts.values(), ...(this.callsMount ? [this.callsMount] : [])]) {
             try {
                 await mount.closeAllDatabases();
             } catch (error) {
@@ -224,7 +226,8 @@ export class Drive {
             await mount.closeAllDatabases();
             this.home.refuseIfClosing();
         }
-        this.mounts.set(config.id, mount);
+        if (config.id === CALLS_MOUNT_ID) this.callsMount = mount;
+        else this.mounts.set(config.id, mount);
         if (config.isDefault) this.defaultMountId = config.id;
     }
 
@@ -261,7 +264,7 @@ export class Drive {
     }
 
     private getMount(mountId: string): Mount {
-        const mount = this.mounts.get(mountId);
+        const mount = mountId === CALLS_MOUNT_ID ? this.callsMount : this.mounts.get(mountId);
         if (!mount) throw new ApiError(404, `Mount not found: ${mountId}`);
         return mount;
     }

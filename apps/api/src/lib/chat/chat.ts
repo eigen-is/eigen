@@ -26,6 +26,7 @@ import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
 import type { Mount } from '../mount';
 import { CONTAINER_DATA_DB, CONTAINER_MEDIA_FOLDER } from '../mount/container-dbs';
+import { CALLS_MOUNT_ID } from '../mount/helpers';
 import type { User } from '../user';
 import { referenceOfUser, resolveReference } from '../user/references';
 import type { CommentIndex } from './comment-index';
@@ -158,6 +159,7 @@ export class ChatRoom {
 
             // The deliveries open each recipient's home, so they run after the post answers.
             const notify = (userIds: string[], notification: NotificationPersistInput) => {
+                if (targetPath.mountId === CALLS_MOUNT_ID) return;
                 pushToHomes(userIds, { type: 'notification', notification });
             };
             // The message is stored already, so a failed lookup costs only that notification: it is logged, and the
