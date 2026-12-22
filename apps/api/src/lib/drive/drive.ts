@@ -78,7 +78,7 @@ import {
     refuseDocumentWrite,
 } from './acl';
 import type { ACLPropagationOptions } from './acl-propagation';
-import { diffACLPrincipals, propagateSharedPathChange } from './acl-propagation';
+import { propagateSharedPathChange, sharingChange } from './acl-propagation';
 import { eachPath } from './bulk';
 import { assignComment, ensureChatsFolder, seedCommentRow, setCommentStatus } from './chats';
 import { CollabRegistry } from './collab-registry';
@@ -1004,9 +1004,8 @@ export class Drive {
             const members = this.membersToTell(mountId, pathId);
             this.emit(SSEventType.DRIVE_ACL_UPDATED, updatedItem, { members });
             if (actor) {
-                const { added, removed } = diffACLPrincipals(oldACL, newACL);
-                if (added.length || removed.length) {
-                    const details = { added, removed };
+                const details = sharingChange(item, updatedItem);
+                if (details) {
                     await this.recordFileEvent(
                         mountId,
                         pathId,

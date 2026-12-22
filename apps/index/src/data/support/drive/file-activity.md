@@ -7,7 +7,7 @@ tags: [drive, activity, history, collaboration, docs]
 related: [drive/watch-for-changes, drive/file-versions]
 crossSections: [docs]
 order: 130
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 Eigen keeps a record of what happens to your files: who created one, who edited it, who changed the sharing, and who left a comment. Read it in Drive, or in more detail inside an editor.
@@ -17,6 +17,8 @@ Eigen keeps a record of what happens to your files: who created one, who edited 
 Click a file or folder to select it. The **Recent activity** block in the detail panel on the right lists the latest things that happened, with who did them and how long ago. Your own actions show as **You**.
 
 For a folder, the list covers everything inside it as well, so you see the activity on a whole project at once.
+
+A sharing line says what changed: who was added or removed, who can now edit or only view, whether the link was opened or closed and until when, and whether editors can share.
 
 ::: grid columns="1"
 ![A folder selected, with who has access and its recent activity beside the list](/data/about/media/drive-still-activity.webp)

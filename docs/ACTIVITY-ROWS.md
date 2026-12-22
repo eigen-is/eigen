@@ -47,7 +47,13 @@ A `file-event` row is never chat-derived, a comment's included: `notifyWatchers`
 
 ## Names in a sharing or assignment row are resolved before the body is stored
 
-An `acl-changed` row's secondary line lists the added and removed people and teams, and an `assigned` row names the assignee, all by reference (`peopleNamedIn`). An id reads as nothing to a person, so each is named the way `usePerson` names it (`personLabel`), and one not yet resolved reads as `unresolvedLabel` names it, `UNRESOLVED_TEAM_LABEL` for a team or "someone" for a person, the same as a token in a comment's preview. The panel resolves names at render time through `usePeople`, and an assignment to the viewer reads `you`. The notification body is stored, so the server resolves them first through `lookUpReferences` in `notifyWatchers`; a stored body can't be fixed at render time. A comment's preview names people by token, and `peopleNamedIn` lists them too, so the server names them before it stores a watcher's body.
+An `acl-changed` row's secondary line lists the people and teams who were added, removed or given another role, and an `assigned` row names the assignee, all by reference (`peopleNamedIn`). An id reads as nothing to a person, so each is named the way `usePerson` names it (`personLabel`), and one not yet resolved reads as `unresolvedLabel` names it, `UNRESOLVED_TEAM_LABEL` for a team or "someone" for a person, the same as a token in a comment's preview. The panel resolves names at render time through `usePeople`, and an assignment to the viewer reads `you`. The notification body is stored, so the server resolves them first through `lookUpReferences` in `notifyWatchers`; a stored body can't be fixed at render time. A comment's preview names people by token, and `peopleNamedIn` lists them too, so the server names them before it stores a watcher's body.
+
+## A sharing row says everything one save changed
+
+Every save in the Share dialog that changes something writes one `acl-changed` row: who was added and as what, who was removed, a changed role, General access with its expiry, and **Editors can share** (`sharingChange` in `apps/api/src/lib/drive/acl-propagation.ts`). So the history answers who turned link access on and when, for as long as it keeps the row ([FILE-HISTORY.md](FILE-HISTORY.md)). The row holds what is true after the save, and only what that save changed. What was true before is in the last earlier row about the same thing. An access that reaches its date writes no row, since nothing runs at the date ([ACL.md](ACL.md#an-end-date-closes-general-access-as-the-row-is-read)); the row that set the date names it.
+
+The last day an access is open depends on the reader's time zone, so only the panel names it. A stored notification body says "with an expiry date".
 
 ## A click opens in the same tab
 
