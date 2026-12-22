@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { MountInfo } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
+import type { Notification } from '@workspace/lib/types/notification';
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { getPublicConfig } from '../../lib/config/server-config';
 import type { PermissionResult, TestContext } from '../setup';
@@ -246,137 +247,62 @@ describe('Team ACL on personal drive', () => {
     });
 });
 
-describe('Redundant ACL filtering', () => {
+describe('A share on an item in a shared folder', () => {
     let ctx: TestContext;
-    let orgId: string;
     let aliceMountId: string;
     let aliceRootId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        orgId = getPublicConfig().orgId;
-
         const res = await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/mounts`);
-        const mounts = await assertJson<MountInfo[]>(res);
-        aliceMountId = mounts[0].id;
-
-        const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
-        aliceRootId = root.id;
+        aliceMountId = (await assertJson<MountInfo[]>(res))[0].id;
+        aliceRootId = (await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root')).id;
     });
 
-    test('ACL for user already inherited from parent is stripped', async () => {
-        const parent = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${aliceRootId}`,
-            { folderName: 'Inherited Parent' },
-        );
+    test.each([{ first: 'item' }, { first: 'folder' }])(
+        'outlasts the share of the folder when the $first was shared first',
+        async ({ first }) => {
+            const { sessionToken, id: aliceId } = ctx.alice.user;
+            const { sessionToken: bobToken, id: bobId } = ctx.bob.user;
+            const createFolder = (parentId: string, name: string) =>
+                drivePost(sessionToken, aliceId, aliceMountId, `folder/${parentId}`, {
+                    folderName: `${name}-${crypto.randomUUID()}`,
+                });
+            const setAcl = (pathId: string, delta: Record<string, unknown>) =>
+                drivePut(sessionToken, aliceId, aliceMountId, `path/${pathId}/acl`, delta);
+            const bobsAccess = (pathId: string) => driveGetPermission(bobToken, aliceId, aliceMountId, pathId);
+            const folder = await createFolder(aliceRootId, 'shared-folder');
+            const item = await createFolder(folder.id, 'shared-item');
+            const editor = { id: bobId, read: true, write: true };
 
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${parent.id}/acl`, {
-            add: [{ id: 'bob@test.eigen.is', read: true, write: false }],
-            visibility: 'private',
-        });
+            for (const path of first === 'item' ? [item, folder] : [folder, item]) {
+                await setAcl(path.id, { add: [editor] });
+            }
+            await setAcl(item.id, { add: [{ id: 'carol@example.com', read: true, write: false }] });
+            // A weaker share takes nothing away from what the folder gives.
+            await setAcl(item.id, { add: [{ ...editor, write: false }] });
+            expect(await bobsAccess(item.id)).toEqual({ canRead: true, canWrite: true });
 
-        const child = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${parent.id}`,
-            { folderName: 'Inherited Child' },
-        );
+            await setAcl(folder.id, { remove: [bobId] });
+            expect(await bobsAccess(item.id)).toEqual({ canRead: true, canWrite: false });
+            const notices = async () =>
+                (await assertJson<Notification[]>(await authedRequest(bobToken, `/notifications/${bobId}`)))
+                    .filter((notice) => notice.body === folder.name || notice.body === item.name)
+                    .map((notice) => `${notice.type} ${notice.body}`)
+                    .sort();
+            const told = [`share ${folder.name}`, `share ${item.name}`, `unshare ${folder.name}`];
+            expect(await notices()).toEqual(told);
 
-        // Set ACL on child granting bob read (redundant — inherited from parent)
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${child.id}/acl`, {
-            add: [{ id: 'bob@test.eigen.is', read: true, write: false }],
-            visibility: 'private',
-        });
+            await setAcl(item.id, { remove: [bobId] });
+            expect(await bobsAccess(item.id)).toEqual({ canRead: false, canWrite: false });
+            expect(await notices()).toEqual([...told, `unshare ${item.name}`]);
+        },
+    );
 
-        const childData = await driveGet(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `path/${child.id}`,
-        );
-        expect(childData.acl).toBeNull();
-    });
-
-    test('ACL with broader permissions than inherited is kept', async () => {
-        const parent = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${aliceRootId}`,
-            { folderName: 'Read Only Parent' },
-        );
-
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${parent.id}/acl`, {
-            add: [{ id: 'bob@test.eigen.is', read: true, write: false }],
-            visibility: 'private',
-        });
-
-        const child = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${parent.id}`,
-            { folderName: 'Write Child' },
-        );
-
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${child.id}/acl`, {
-            add: [{ id: 'bob@test.eigen.is', read: true, write: true }],
-            visibility: 'private',
-        });
-
-        const childData = await driveGet(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `path/${child.id}`,
-        );
-        expect(childData.acl?.map((entry) => entry.write)).toEqual([true]);
-    });
-
-    test('a later change to the sharing keeps an own entry that the folder above grants too', async () => {
-        const { sessionToken, id: aliceId } = ctx.alice.user;
-        const parent = await drivePost(sessionToken, aliceId, aliceMountId, `folder/${aliceRootId}`, {
-            folderName: 'Shared Later Parent',
-        });
-        const child = await drivePost(sessionToken, aliceId, aliceMountId, `folder/${parent.id}`, {
-            folderName: 'Shared First Child',
-        });
-        const setAcl = (pathId: string, delta: Record<string, unknown>) =>
-            drivePut(sessionToken, aliceId, aliceMountId, `path/${pathId}/acl`, delta);
-        const childAcl = async (): Promise<unknown> =>
-            (await driveGet(sessionToken, aliceId, aliceMountId, `path/${child.id}`)).acl;
-        const bob = { id: ctx.bob.user.id, read: true, write: false };
-        const guest = { id: 'share-kept@example.com', read: true, write: false };
-
-        await setAcl(child.id, { add: [{ ...bob, write: true }] });
-        await setAcl(parent.id, { add: [{ ...bob, write: true }] });
-
-        await setAcl(child.id, { add: [guest] });
-        expect(await childAcl()).toEqual([{ ...bob, write: true }, guest]);
-
-        await setAcl(child.id, { add: [bob] });
-        expect(await childAcl()).toEqual([bob, guest]);
-
-        await setAcl(parent.id, { remove: [bob.id] });
-        const res = await authedRequest(
-            ctx.bob.user.sessionToken,
-            `/drive/${aliceId}/${aliceMountId}/path/${child.id}`,
-        );
-        expect(res.status).toBe(200);
-
-        await setAcl(child.id, { remove: [bob.id] });
-        expect(await childAcl()).toEqual([guest]);
-    });
-
-    test('team ACL on team-owned path is stripped (team already has access via ownership)', async () => {
-        const redundantTeamId = await createTeam(ctx, orgId, 'Redundant ACL Team');
+    test('a team is not stored on an item of its own drive', async () => {
+        const redundantTeamId = await createTeam(ctx, getPublicConfig().orgId, 'Redundant ACL Team');
         const tOwner = teamOwnerId(redundantTeamId);
 
-        // Add alice to the team so she can access the team drive
         await addMember(ctx, redundantTeamId, ctx.alice.user.id);
 
         await addTeamMount(ctx, redundantTeamId, 'Team Drive');
@@ -390,7 +316,6 @@ describe('Redundant ACL filtering', () => {
             folderName: 'Team ACL Test',
         });
 
-        // Set ACL for the SAME team on a path inside team drive (redundant)
         await drivePut(ctx.alice.user.sessionToken, tOwner, teamMountId, `path/${folder.id}/acl`, {
             add: [{ id: `team_${redundantTeamId}`, read: true, write: true }],
             visibility: 'private',
@@ -398,75 +323,6 @@ describe('Redundant ACL filtering', () => {
 
         const folderData = await driveGet(ctx.alice.user.sessionToken, tOwner, teamMountId, `path/${folder.id}`);
         expect(folderData.acl).toBeNull();
-    });
-
-    test('team ACL on parent is inherited — child team ACL is stripped', async () => {
-        const inheritedTeamId = await createTeam(ctx, orgId, 'Inherited Team ACL');
-
-        const parent = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${aliceRootId}`,
-            { folderName: 'Team Inherited Parent' },
-        );
-
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${parent.id}/acl`, {
-            add: [{ id: `team_${inheritedTeamId}`, read: true, write: true }],
-            visibility: 'private',
-        });
-
-        const child = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${parent.id}`,
-            { folderName: 'Team Inherited Child' },
-        );
-
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${child.id}/acl`, {
-            add: [{ id: `team_${inheritedTeamId}`, read: true, write: false }],
-            visibility: 'private',
-        });
-
-        const childData = await driveGet(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `path/${child.id}`,
-        );
-        expect(childData.acl).toBeNull();
-    });
-
-    test('user ACL not covered by inheritance is kept', async () => {
-        const parent = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${aliceRootId}`,
-            { folderName: 'No Inherited Parent' },
-        );
-
-        const child = await drivePost(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `folder/${parent.id}`,
-            { folderName: 'Has ACL Child' },
-        );
-
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${child.id}/acl`, {
-            add: [{ id: 'charlie@test.eigen.is', read: true, write: false }],
-            visibility: 'private',
-        });
-
-        const childData = await driveGet(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            aliceMountId,
-            `path/${child.id}`,
-        );
-        expect(childData.acl?.map((entry): string => entry.id)).toEqual([ctx.charlie.user.id]);
     });
 });
 

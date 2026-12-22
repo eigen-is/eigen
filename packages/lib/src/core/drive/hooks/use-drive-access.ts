@@ -1,12 +1,17 @@
 // Who can reach a Drive item, as the share dialog and the detail panel show it: the owner and the item's own
-// ACL entries first, then what each parent folder grants, each reference once. Every row holds a reference, the
-// owner's id included, and the list shows each by looking it up. The rest of the file answers smaller questions,
+// ACL entries first, then what the folders above grant beyond those. Every row holds a reference, the owner's
+// id included, and the list shows each by looking it up. The rest of the file answers smaller questions,
 // such as whether the user owns an item directly or through a team, had it shared, holds write on it by name, or
 // may write in a folder.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
-import type { DirectAccessItem, DriveAccessItem, InheritedAccessItem } from '@workspace/lib/types/drive-access';
+import type {
+    DirectAccessItem,
+    DriveACL,
+    DriveAccessItem,
+    InheritedAccessItem,
+} from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
@@ -22,7 +27,12 @@ type DriveAccess = {
     allEntries: readonly DriveAccessItem[];
 };
 
-// A reference keeps its case, as a person's or a team's id names nobody else in another case.
+function grantsMore(a: DriveACL, b: DriveACL): boolean {
+    return (a.read && !b.read) || (a.write && !b.write);
+}
+
+// Access only adds up, so a folder that gives someone more than the item does is listed too, in inheritedList.
+// allEntries has each reference once, by the entry that gives the most.
 export function useDriveAccess(
     path: DrivePath,
     overrideDirectList?: readonly DirectAccessItem[],
@@ -46,24 +56,28 @@ export function useDriveAccess(
     const breadcrumbData = preloadedBreadcrumb ?? breadcrumb;
     const inheritedList = useMemo<InheritedAccessItem[]>(() => {
         if (!breadcrumbData || breadcrumbData.length === 0) return [];
-        const seen = new Set<string>([path.ownerId, ...directList.map((item) => item.id)]);
-        const inherited: InheritedAccessItem[] = [];
+        const strongest = new Map<string, DriveACL>(directList.map((item) => [item.id, item]));
+        const inherited = new Map<string, InheritedAccessItem>();
 
         const ancestors = preloadedBreadcrumb ? breadcrumbData : breadcrumbData.slice(0, -1);
         for (const ancestor of [...ancestors].reverse()) {
-            for (const acl of ancestor.acl ?? []) {
-                if (seen.has(acl.id)) continue;
-                seen.add(acl.id);
-                inherited.push({ id: acl.id, read: acl.read, write: acl.write, sourceFolderName: ancestor.name });
+            for (const entry of ancestor.acl ?? []) {
+                const known = strongest.get(entry.id);
+                if (known && !grantsMore(entry, known)) continue;
+                strongest.set(entry.id, entry);
+                inherited.set(entry.id, { ...entry, sourceFolderName: ancestor.name });
             }
         }
-        return inherited;
-    }, [breadcrumbData, directList, path.ownerId, preloadedBreadcrumb]);
+        return [...inherited.values()];
+    }, [breadcrumbData, directList, preloadedBreadcrumb]);
 
-    const allEntries = useMemo<DriveAccessItem[]>(
-        () => [...directList, ...inheritedList.map((item) => ({ ...item, inherited: true as const }))],
-        [directList, inheritedList],
-    );
+    const allEntries = useMemo<DriveAccessItem[]>(() => {
+        const exceeded = new Set<string>(inheritedList.map((item) => item.id));
+        return [
+            ...directList.filter((item) => !exceeded.has(item.id)),
+            ...inheritedList.map((item) => ({ ...item, inherited: true as const })),
+        ];
+    }, [directList, inheritedList]);
 
     return { baseDirectList, directList, inheritedList, allEntries };
 }

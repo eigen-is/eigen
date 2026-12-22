@@ -70,7 +70,6 @@ import {
     callerOf,
     canReadFromAncestors,
     canWriteFromAncestors,
-    filterRedundantACL,
     findContainerFromAncestors,
     isInsideDocument,
     isTrashedChain,
@@ -992,8 +991,10 @@ export class Drive {
                 throw new ApiError(400, 'The end date must be in the future');
             }
 
-            const filtered = filterRedundantACL(await mergeACLDelta(item.acl, delta), item, ancestors);
-            const newACL = filtered.length > 0 ? filtered : null;
+            // The owner, a person or a team, has full access without an entry. Every other share is stored, also one a
+            // folder above grants already, since that folder's sharing can end.
+            const shares = (await mergeACLDelta(item.acl, delta)).filter((entry) => entry.id !== item.ownerId);
+            const newACL = shares.length > 0 ? shares : null;
             const oldACL = item.acl;
             const updatedItem = await mount.updatePath(pathId, {
                 acl: newACL,

@@ -60,14 +60,11 @@ Iterates ACL entries for the given permission and asks `isReference(entry.id, ca
 
 What a signed-in reader may do with a path is one answer: `canRead`, `canWrite`, `live` (who gets the collab socket) and `priority` (the transform queue they wait in). `Drive.readerAccess` and the `SharedDrive` pass-through call it, and `getReaderAccess` (`lib/drive/get-drive.ts`) gives the visitor's answer when there is no user. The permissions route, the collab info route and the transform priority all read this one answer, so they can't disagree.
 
-### filterRedundantACL
-
-Strips a new entry when an ancestor's ACL already grants it to the same id, or when it names the team that owns the path. An entry the path already holds stays until someone removes it, also when a folder above it now grants the same: the person was given this item, and keeps it when the folder's sharing ends.
-
 ## Key Rules
 
 - **Purely additive**: Read-only on child does NOT downgrade inherited write from parent
 - **No deny**: No `{read: false}` mechanism
+- **A share is stored even when a folder above gives the same**: whoever is named on an item keeps it when the folder's sharing ends, whichever was shared first, and gets the usual notice. Only an entry for the drive's owner, a person or a team, is left out (`Drive.updateACLDelta`). So one person can hold a weaker entry on the item than on the folder, and the Share dialog lists both ([§ The Share dialog lists a folder's grant when it gives more](#the-share-dialog-lists-a-folders-grant-when-it-gives-more))
 - **An address becomes a reference at the border**: a typed address is a member's id when a member holds it, and stays the address otherwise, as a guest's entry. An address on a member domain that no member holds is refused (`acceptReference`, `apps/api/src/lib/user/references.ts`), so no entry names an own-domain address
 - **Team ACL**: Additive with user ACL
 - **No org-level ACL**: `parseReference` reads an `org_` reference, but the ACL route refuses one and `isReference` matches nobody to it. Org-wide sharing is not implemented; use teams instead
@@ -347,6 +344,12 @@ Drive's folder browser and a document's File menu pass that check to `browseCapa
 Accepted: the browser works out write by name itself, with the server's `holdsByName`, rather than reading a flag the API serves. It already holds the access lists, a served flag would be a second copy that can go stale, and the server still checks every share, move and mail. Reopen if the rule ever needs data the browser does not hold.
 
 Accepted: the browser is stricter than the server for an entry that grants write without read on a folder above one the person can't read. Their breadcrumb stops below that folder, so **Move to…** and **Share** are hidden though the server would allow them. Handing the browser that folder would show it a folder the person may not read. Reopen if write-only entries become something people make.
+
+### The Share dialog lists a folder's grant when it gives more
+
+`useDriveAccess` (`packages/lib/src/core/drive/hooks/use-drive-access.ts`) lists the item's own entries, and under them what a folder above gives, "(inherited from /folder)", for anyone it gives more than their own entry does. An entry set to Viewer or Remove takes nothing away from the folder's grant, so without that second row the dialog would say Viewer for someone who can edit. The row shows as soon as the role is picked, before Save. When several folders name one person, the one that gives the most counts. A list that shows people and not entries, such as the details pane, has each person once, with the most they hold.
+
+Accepted: someone with their own entry on an item in a folder they can edit needs two deletes to trash it, as the first only leaves the share ([§ ACL Route](#acl-route)), and removing that entry tells them "removed your access" though the folder still lets them in. Both sides read only the item's own entry, and no file is lost. Reopen if people report either.
 
 ### Design Decisions
 

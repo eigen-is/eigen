@@ -6,7 +6,7 @@ category: Sharing
 tags: [docs, sharing, permissions, collaboration]
 related: [docs/get-started, drive/share-a-file]
 order: 70
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 A document is private to you until you share it. Share it with people, with a team, or with anyone who has the link, and choose whether they can view it or also edit it.
@@ -20,7 +20,7 @@ A document is private to you until you share it. Share it with people, with a te
 
 To remove someone later, set their dropdown to **Remove** and click **Save**.
 
-Someone shown with "(inherited from /foldername)" has access through the folder the document is in. To change their access, change the sharing on that folder in Drive.
+Someone shown with "(inherited from /foldername)" has access through the folder the document is in. To change their access, change the sharing on that folder in Drive. Someone listed twice has the higher of the two: a **Viewer** here who is an **Editor** through the folder can still edit.
 
 ## Share with a team
 
