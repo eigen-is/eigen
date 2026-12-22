@@ -5,8 +5,9 @@
 # through; the check after it proves the domain. Then a person on acme.test signs in through Caddy and authentik's
 # login and comes back as a new member, on the redirect address of that provider, while the shared callback address
 # answers 404. Then the callback refuses a person whose address is off the domain onto Space's login page, which
-# names the reason and loads. Last, authentik keeps the members in step over SCIM, its requests logged by a proxy: a new person becomes a member, a second full sync writes nothing, and a person disabled or deleted there is
-# deactivated here.
+# names the reason and loads. Last, authentik keeps the members in step over SCIM, its requests logged by a proxy: a
+# new person becomes a member, a second full sync writes nothing, and a person disabled or deleted there is deactivated
+# here.
 #
 # Usage:
 #   ./docker/test-sso.sh
@@ -377,15 +378,15 @@ full_sync
 public=$(curl -sk --max-time 30 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SCIM_TOKEN" \
     "$BASE/scim/v2/ServiceProviderConfig" || true)
 full_sync
-# authentik sends a new person at once too, so a PUT for an
+# A read that fails ends the sync before it compares anybody. authentik sends a new person at once too, so a PUT for an
 # answer it did not like may come before the second sync.
-unexpected=$({ printf '%s\n' "$SYNCED" | grep -v '^GET '; scim_requests | grep '^PUT '; } || true)
+unexpected=$({ printf '%s\n' "$SYNCED" | grep -v '^GET .* 200$'; scim_requests | grep '^PUT '; } || true)
 if ! joined "erin@$SSO_DOMAIN" || ! joined "frank@$SSO_DOMAIN"; then
     fail "erin and frank are not both members without a password: $(scim_requests | tr '\n' ';')"
 elif ! printf '%s\n' "$SYNCED" | grep -q '^GET /scim/v2/Users'; then
     fail "the second full sync never reached Eigen: '$SYNCED'"
 elif [ -n "$unexpected" ]; then
-    fail "authentik sent people again though nothing changed: $unexpected"
+    fail "authentik sent people again though nothing changed, or a read failed: $unexpected"
 elif [ "$public" != 200 ]; then
     fail "/eigen/scim/v2/ServiceProviderConfig answered $public through Caddy, expected 200"
 else
