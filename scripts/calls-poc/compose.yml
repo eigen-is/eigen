@@ -7,6 +7,7 @@ services:
     image: caddy:2
     ports:
       - "127.0.0.1:3010:3010"
+      - "${CALLS_BIND:-127.0.0.1}:3443:3443"
     volumes:
       - ../../.calls-poc/caddy:/etc/caddy:ro
       - ../../dist:/www:ro
@@ -20,9 +21,9 @@ services:
     ports:
       # 7880 also serves LiveKit's admin API, so only this Mac reaches it.
       - "127.0.0.1:7880:7880"
-      - "127.0.0.1:7881:7881/tcp"
-      - "127.0.0.1:7882:7882/udp"
-      - "127.0.0.1:3478:3478/udp"
+      - "${CALLS_BIND:-127.0.0.1}:7881:7881/tcp"
+      - "${CALLS_BIND:-127.0.0.1}:7882:7882/udp"
+      - "${CALLS_BIND:-127.0.0.1}:3478:3478/udp"
     volumes:
       - ../../.calls-poc/livekit:/etc/livekit:ro
     restart: unless-stopped

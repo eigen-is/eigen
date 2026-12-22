@@ -2,6 +2,8 @@
 # Starts the calls proof of concept on http://localhost:3010 and leaves it running: LiveKit and Caddy in Docker, the API
 # on port 8610 of this Mac. Its data, secrets and logs are in .calls-poc/ of this worktree, never in data/. Give it
 # --build after a change to an app, to build every app again; --build meet docs builds only those. Stop with stop.sh.
+# With LAN_IP=<this Mac's address> others on the network reach it too, at https://<address>:3443. It is https with a
+# certificate of Caddy's own, since a browser gives a plain http page no microphone.
 set -eu
 
 cd "$(dirname "$0")/../.."
@@ -13,6 +15,10 @@ if [ ! -f "$STATE/secret" ]; then
     (umask 077 && openssl rand -hex 32 > "$STATE/secret")
 fi
 SECRET=$(cat "$STATE/secret")
+LAN_IP=${LAN_IP:-}
+export CALLS_BIND="${LAN_IP:-127.0.0.1}"
+PUBLIC_URL=http://localhost:3010
+[ -z "$LAN_IP" ] || PUBLIC_URL="https://$LAN_IP:3443"
 
 build() {
     printf '%s\n' "$@" | xargs -P 3 -I{} sh -c \
@@ -32,26 +38,39 @@ sed -e 's/eigen-api:8000/host.docker.internal:8610/' docker/caddy/site.Caddyfile
 cp docker/caddy/autoconfig.xml "$STATE/caddy/"
 cat > "$STATE/caddy/Caddyfile" <<CADDY
 {
-    auto_https off
+    auto_https disable_redirects
     admin off
+    default_sni $CALLS_BIND
 }
 import site.Caddyfile
 :3010 {
     import site
 }
 CADDY
+if [ -n "$LAN_IP" ]; then
+    cat >> "$STATE/caddy/Caddyfile" <<CADDY
+$PUBLIC_URL {
+    tls {
+        issuer internal {
+            lifetime 6d
+        }
+    }
+    import site
+}
+CADDY
+fi
 
-# node_ip is this Mac itself, so a call works between browsers on this Mac only.
+# node_ip is where browsers send the media: this Mac only, or its address on the network with LAN_IP.
 cat > "$STATE/livekit/livekit.yaml" <<YAML
 port: 7880
 rtc:
   tcp_port: 7881
   udp_port: 7882
   use_external_ip: false
-  node_ip: 127.0.0.1
+  node_ip: $CALLS_BIND
 turn:
   enabled: true
-  domain: localhost
+  domain: $CALLS_BIND
   udp_port: 3478
 room:
   auto_create: false
@@ -75,7 +94,8 @@ cd apps/api
 # A session of its own, so the API outlives the terminal that started it.
 EIGEN_API_PORT=8610 \
 EIGEN_DATA_ROOT="$STATE/stack/data" \
-API_URL=http://localhost:3010 \
+API_URL=$PUBLIC_URL \
+DOMAIN="${PUBLIC_URL#*://}" \
 VITE_API_HOST=/eigen \
 MAIL_DOMAIN=eigen.localhost \
 MAIL_ENABLED=1 \
@@ -93,4 +113,4 @@ until curl -sf -m 2 http://localhost:3010/eigen/health > /dev/null 2>&1; do
     sleep 0.5
 done
 curl -s -m 5 http://localhost:3010/eigen/setup/status | grep -q '"setupRequired":true' && bun scripts/calls-poc/seed.ts
-echo "Eigen with calls runs at http://localhost:3010"
+echo "Eigen with calls runs at $PUBLIC_URL"
