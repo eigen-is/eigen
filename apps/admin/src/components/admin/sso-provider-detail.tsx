@@ -94,7 +94,7 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
                     <>
                         Delete the sign-in provider for <strong>{domain}</strong>? Members who sign in with SSO are
                         signed out. They have no Eigen password, so they can't sign in from a browser until an admin
-                        resets it. App passwords keep working, and {domain} stays a member domain.
+                        sets one. App passwords keep working, and {domain} stays a member domain.
                         <span className="mt-2 block">
                             To use SSO on {domain} again, add the provider again, verify the domain with a new TXT
                             record, and have an admin allow existing members again.
