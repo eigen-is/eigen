@@ -25,7 +25,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Single sign-on
 
-- **A person removed, added back and removed again at authentik between two full syncs can stay active** (S): Adding someone back to the application sends nothing until authentik's next full sync, at most four hours later. If an Eigen admin reactivates them and authentik removes them again before it, authentik has no link to them and sends no DELETE. No answer of Eigen's changes that; a full sync at authentik before the Reactivate does. Read in authentik's source, not run.
+- **A person added back and removed again at authentik before its next full sync can stay active** (S): Once a removal reached Eigen, authentik has no link to the person, and adding them back to the application makes none until its next full sync, at most four hours later. If an Eigen admin reactivates them and they are removed again before it, authentik sends no DELETE. No answer of Eigen's changes that; a full sync at authentik before the Reactivate does. Read in authentik's source, not run.
 - **Deleting someone at authentik who became an Eigen admin gives no warning** (S): SCIM answers 404 for an admin, which authentik takes as gone (`scimMember` in `apps/api/src/lib/user/scim.ts`), so the account stays active unseen. A 403 would show in its log, but it also stops authentik's clean-up of the people after them, so it is no fix on its own.
 - **An address changed at the login system before the first SSO sign-in makes a second account** (S): SCIM keeps its id on the first account, since a PUT never changes the address, and the sign-in makes a new one at the new address. Disabling the person then deactivates the unused one. Not run.
 
