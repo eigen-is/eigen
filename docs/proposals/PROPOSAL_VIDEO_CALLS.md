@@ -284,7 +284,12 @@ A huddle shows its own chat, with the panel Chat uses. For every other call ther
 
 **What speaks against B.** A file per call was considered before and dropped, because a file brings copy, move, trash, search and WebDAV along, and none of them belongs to a call. Drive, the chat list, search, WebDAV, backups and the storage count all have to leave this mount alone. If each of them needs a check of its own, B is not the simple way. The other reason it was dropped, that cleaning up breaks the link of a meeting planned for later, is gone: the link lives in `calls.db`.
 
-A small trial decides: B when the mount can be hidden in one or two places, and A otherwise.
+**What a trial in the API showed.** A member, a colleague and a guest wrote, read and edited in such a chat, live, through the chat's own routes. In an ordinary mount that chat turned up in the chat list, search, Recent, Shared with me, the bell, the list of mounts and the backup. In the hidden one it turned up in none of them. That took four small changes:
+
+- `Drive` keeps this mount apart from its list of mounts, so everything that walks the list never meets it. This one change covers search, the chat list, the mounts and backups.
+- A share in it is not passed on, a visit is not recorded in Recent, and a message rings no bell: one line each.
+
+Two things are left. The owner can still open the mount over WebDAV by typing its address. And the trial has no screen yet: the panel in the call, the event stream there, and deleting the chat when the call really ends are not tried.
 
 ### Who is in a call
 
@@ -440,7 +445,7 @@ The small teams that built media moved off it. The ones that kept it are funded 
 
 | Step | What | Size |
 |---|---|---|
-| 0 | A trial, thrown away. A chat in a hidden mount, to choose how messages work. LiveKit in Docker with its published ports on a real server, joined from an office network, a home network, 4G and the network the server itself stands in, and with rootless Docker. In Chrome, Edge, Firefox and Safari, and on an iPhone and an Android phone: join, share a screen, and share a heavy sheet. It decides whether the rest is worth building | S |
+| 0 | A trial, thrown away. LiveKit in Docker with its published ports on a real server, joined from an office network, a home network, 4G and the network the server itself stands in, and with rootless Docker. In Chrome, Edge, Firefox and Safari, and on an iPhone and an Android phone: join, share a screen, and share a heavy sheet. It decides whether the rest is worth building | S |
 | 1 | The `calls` profile, setup's question, the image and the test in Admin. `apps/meet` with New meet, Create for later, `calls.db`, the three types, visitors who knock, removing someone, audio, camera and screen sharing, the chime for a knock, and a dev server on one address | L |
 | 2 | Messages | S–M |
 | 3 | Share a document, with the floating and docked faces, and the window above other programs | M |
