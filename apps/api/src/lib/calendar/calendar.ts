@@ -52,7 +52,7 @@ import * as occurrences from './occurrences';
 import type { CalendarCollection, PurgedResource, ResourceWrite, Tx } from './resource-store';
 import { EVENT_MAX_BYTES, resourceBytes, sanitizeCalendarId } from './resource-store';
 import * as schema from './schema';
-import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propagation';
+import { notifyCalendarReaders, propagateCalendarShare } from './share-propagation';
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
@@ -427,12 +427,12 @@ export class Calendar {
 
     // --- Announcements ---
 
-    // An announcement reaches the owner's own tabs and every Home the calendar is shared with.
+    // An announcement reaches the owner's own tabs and those of everyone else who may read the calendar.
     public announce(type: Parameters<typeof buildCalendarEvent>[0], calendarId: string): void {
         const sseEvent = buildCalendarEvent(type, this.home.user.id);
         this.home.broadcast(sseEvent);
         const calendar = this.calendarById(calendarId);
-        if (calendar) notifySharedCalendarUsers(this.home, calendar, sseEvent);
+        if (calendar) notifyCalendarReaders(this.home, calendar, sseEvent);
     }
 
     // --- Events (writes) ---

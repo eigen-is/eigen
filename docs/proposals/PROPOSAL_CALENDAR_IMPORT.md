@@ -177,7 +177,7 @@ for three verified reasons:
   reuse would send cancellation traffic (relay messages / iMIP mails) to strangers on every feed
   removal.
 - `createEvent`/`updateEvent`/`deleteEvent` each bump the ctag and broadcast SSE (plus
-  `notifySharedCalendarUsers`) per call — a 5 000-event feed would emit 5 000 broadcasts.
+  `notifyCalendarReaders`) per call — a 5 000-event feed would emit 5 000 broadcasts.
 - `createEvent` would need a bypass around the new read-only guard.
 
 The primitive instead reuses the *conventions*: `computeEtag` for the per-event etag, one
@@ -209,7 +209,7 @@ them. Per key:
   normally just vanish from the feed and hit the delete branch.
 
 After the transaction: one `CALENDAR_EVENT_UPDATED` + one `CALENDAR_UPDATED` broadcast via
-`buildCalendarEvent` (`sse-events.ts`), plus one `notifySharedCalendarUsers` call if the calendar
+`buildCalendarEvent` (`sse-events.ts`), plus one `notifyCalendarReaders` call if the calendar
 has shares. **No new SSE event type** — the existing coarse `{ type, ownerId }` calendar events and
 their handlers already invalidate the right queries (`subscription.lastError` / `lastFetchedAt`
 ride on the calendars query).

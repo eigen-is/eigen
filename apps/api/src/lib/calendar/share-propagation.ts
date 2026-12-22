@@ -1,12 +1,14 @@
-// Carries a change to a shared calendar out of its owner's Home. notifySharedCalendarUsers sends one of
-// the owner's calendar events to the open tabs of the users it is shared with by name.
+// Carries a change to a calendar out of its owner's Home. notifyCalendarReaders sends one of the owner's calendar
+// events to the open tabs of everyone else who may read it: the people and teams a person's calendar is shared with,
+// or the members of the team that owns it.
 // propagateCalendarShare tells every user who gains or loses the calendar, a team's members included,
 // so their Home adds or drops it with the permission they now have. Calendar calls both.
 
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
-import { referenceKind } from '@workspace/lib/types/owner';
+import { parseReference, referenceKind } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { callerOf } from '../drive/acl';
+import { loadedReaders } from '../drive/sse-events';
 import type { Home } from '../home';
 import { TeamHome } from '../home';
 import { broadcastToHomes, pushToHomes } from '../home/home-relay';
@@ -14,15 +16,18 @@ import { addRegistryEntry } from '../share';
 import { getMemberships } from '../user';
 import { referenceOfUser, resolveReferences } from '../user/references';
 
-export function notifySharedCalendarUsers(ownerHome: Home, calendar: CalendarItem, event: SSEvent): void {
-    // Only the people it is shared with by name hear it. A team's members refetch a team calendar themselves, and
-    // looking up every member on every change would cost more. A Home that is not open has no tab to tell.
-    const userIds = new Set<string>();
-    for (const share of calendar.shares ?? []) {
-        if (referenceKind(share.targetId) === 'person') userIds.add(share.targetId);
+// Callers don't wait for it, so a failed lookup never fails or slows the change it reports.
+export async function notifyCalendarReaders(ownerHome: Home, calendar: CalendarItem, event: SSEvent): Promise<void> {
+    const ownerId = ownerHome.user.id;
+    const owner = parseReference(ownerId);
+    // Every member may read a team's calendar, and nobody else: a share on it only raises what a member may do.
+    const readers = owner?.kind === 'team' ? [owner.ref] : (calendar.shares ?? []).map((share) => share.targetId);
+    if (readers.length === 0) return;
+    try {
+        broadcastToHomes(await loadedReaders(ownerId, readers), event);
+    } catch (err) {
+        console.error(`calendar: telling the readers of ${ownerId} failed`, err);
     }
-    userIds.delete(ownerHome.user.id);
-    broadcastToHomes(userIds, event);
 }
 
 export async function propagateCalendarShare(

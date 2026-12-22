@@ -48,7 +48,13 @@ The backend builds each event in `apps/api/src/lib/[domain]/sse-events.ts`. An e
 
 The members are read when the event goes out, from the same ACLs and team rows that grant access. So a sharee of a subfolder hears that subfolder's changes and nothing beside it, and a member who left the team or lost the share hears nothing more. A change that takes the path away from some of them reads the members first: a move tells the members of the old and the new place, and a trash tells those who could see the path before. Each tab then drops the path from the folder it still shows. The event is the same five ids, and it mostly names what the member's view already shows. A move out of a share is the exception: the old members get the moved path's new `parentId`, the opaque id of a folder they may not be able to read. It names nothing and opens nothing, because every fetch checks access, but it is an id they did not have. In a user's home the owner is one of the members, and still hears each event once.
 
-A relayed event only refetches: `handleDriveSSEvent` raises no toast and adds nothing to the bell, the same as for the owner ([§ Toasts come only from the notification center](#toasts-come-only-from-the-notification-center)). A team calendar's event changes reach only the users it is shared with by name, not the team's members ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#calendar)).
+A relayed event only refetches: `handleDriveSSEvent` raises no toast and adds nothing to the bell, the same as for the owner ([§ Toasts come only from the notification center](#toasts-come-only-from-the-notification-center)).
+
+## A calendar's event change reaches everyone who may read it
+
+`Calendar.announce` tells the owner's own tabs, and `notifyCalendarReaders` (`apps/api/src/lib/calendar/share-propagation.ts`) tells the other readers. For a person's calendar those are the people and teams it is shared with. For a team's calendar they are the team's members, since a team's Home has no stream and a share there only raises what a member may do. `loadedReaders` finds them among the loaded Homes as it does for a team drive, so the lookup grows with the open Homes and not with the team, and someone who left hears nothing. The event names the owner and nothing else.
+
+Accepted: a team calendar that an admin adds, renames or deletes shows at a member's next fetch of the calendar list, since only event changes are relayed. Reopen if members miss a new calendar.
 
 ## A mail event reaches the mailbox's owner or its team
 

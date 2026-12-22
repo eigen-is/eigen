@@ -48,6 +48,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
 - **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and opening a text file that is gone from Drive says it could not be found instead of showing a blank page
 - **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
+- **Team calendars** — an event a colleague adds, changes or deletes in a team's calendar, or in one shared with your team, shows in your open Calendar at once
 
 ### Security
 
