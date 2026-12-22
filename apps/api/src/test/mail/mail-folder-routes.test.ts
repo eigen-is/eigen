@@ -32,6 +32,10 @@ mkdirSync(join(PROBE_DIR, 'A'), { recursive: true });
 const foldsCase = existsSync(join(PROBE_DIR, 'a'));
 rmSync(PROBE_DIR, { recursive: true, force: true });
 
+// Names the field takes, whose spelling on disk is longer than the store lists: `&` between accents, and a Hebrew
+// letter that NFC writes as three.
+const TOO_LONG_ON_DISK = ['&Ä'.repeat(MAILBOX_NAME_MAX_LENGTH / 2), '\u{FB2C}'.repeat(MAILBOX_NAME_MAX_LENGTH)];
+
 // A folder whose name a URL treats as syntax, beside one its name would reach if the server didn't decode it.
 const URL_SPECIAL_NAMES = [
     ['Taxes#2', 'Taxes'],
@@ -148,6 +152,15 @@ describe('Making a folder', () => {
         expect((await create(user, 'a'.repeat(MAILBOX_NAME_MAX_LENGTH + 1))).status).toBe(422);
         expect(folders(user)).toEqual([]);
     });
+
+    test('a name too long once spelled for the disk is refused with its reason', async () => {
+        const user = await mailUser();
+        for (const name of TOO_LONG_ON_DISK) {
+            const res = await create(user, name);
+            expect(`${res.status} ${await res.text()}`).toBe(`400 ${TOO_LONG}`);
+        }
+        expect(folders(user)).toEqual([]);
+    });
 });
 
 describe('Renaming a folder', () => {
@@ -212,6 +225,16 @@ describe('Renaming a folder', () => {
         const res = await rename(user, 'P', 'Projects');
         expect(`${res.status} ${await res.text()}`).toBe(`400 ${TOO_LONG}`);
         expect(folders(user)).toEqual(['P', deep]);
+    });
+
+    test('to a name too long once spelled for the disk is refused, and the folder stays listed', async () => {
+        const user = await mailUser();
+        seedMaildirFolder(user.id, 'Projects');
+        for (const name of TOO_LONG_ON_DISK) {
+            const res = await rename(user, 'Projects', name);
+            expect(`${res.status} ${await res.text()}`).toBe(`400 ${TOO_LONG}`);
+        }
+        expect(folders(user)).toEqual(['Projects']);
     });
 
     test('to its own name answers the folder, and a change of case alone renames it', async () => {

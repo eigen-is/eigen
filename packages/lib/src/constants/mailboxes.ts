@@ -100,8 +100,8 @@ const MODIFIED_UTF7_RUN = /&([A-Za-z0-9+,]*)-/g;
 // A literal `&`, or a run of what is not printable ASCII.
 const ENCODED_RUN = /&|[^\x20-\x7e]+/g;
 
-// A lone non-ASCII letter between ASCII ones encodes to five characters, so a name of this many characters of any
-// kind encodes within the 200 the store allows a folder name segment.
+// A lone non-ASCII letter between ASCII ones encodes to five characters, so nearly every name of this many characters
+// encodes within the 200 the store allows a folder name segment. The store refuses the rest.
 export const MAILBOX_NAME_MAX_LENGTH = 66;
 
 // A folder's own name as Dovecot stores it, so a folder Eigen makes is the one a mail app shows under that name.

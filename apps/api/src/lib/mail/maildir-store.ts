@@ -104,7 +104,9 @@ function folderName(typed: string): string {
     const name = typed.trim().normalize('NFC');
     const problem = mailboxNameProblem(name);
     if (problem) throw new ApiError(400, problem);
-    return encodeModifiedUtf7(name);
+    const encoded = encodeModifiedUtf7(name);
+    if (encoded.length > MAILBOX_SEGMENT_MAX_LENGTH) throw new ApiError(400, MAILBOX_NAME_TOO_LONG);
+    return encoded;
 }
 
 // Compared decoded, since the base64 of modified UTF-7 is case-sensitive: `&AKk-` is `©` and `&akk-` is `橉`.
