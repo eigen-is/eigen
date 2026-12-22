@@ -411,6 +411,18 @@ describe('SCIM', () => {
             expect([after.name, after.email, after.deactivatedAt]).toEqual(['jo', jo.email, null]);
         });
 
+        test('active false deactivates under any spelling of its name RFC 7643 allows', async () => {
+            for (const name of ['Active', `${USER_SCHEMA}:active`]) {
+                const zoe = await member('zoe');
+                const { active: _, ...sent } = person(zoe.email);
+                await scimJson(await scim('PUT', `/Users/${zoe.id}`, { ...sent, [name]: false }), 200);
+                expect({ name, at: (await getUserById(zoe.id))?.deactivatedAt }).toEqual({
+                    name,
+                    at: expect.any(Date),
+                });
+            }
+        });
+
         test('active true on a deactivated account answers with what it got and writes nothing', async () => {
             const pia = await member('pia');
             const at = new Date('2026-03-01T09:00:00Z');

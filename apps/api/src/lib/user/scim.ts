@@ -128,7 +128,7 @@ function primaryEmail(body: ScimBody): string {
 }
 
 function activeOf(body: ScimBody): boolean {
-    return 'active' in body ? requireActive(body['active']) : true;
+    return !activesIn(body).map(requireActive).includes(false);
 }
 
 function requireActive(active: unknown): boolean {
@@ -146,10 +146,14 @@ function patchedActives(body: ScimBody): boolean[] {
     return operations.flatMap(({ path, value }) => {
         const changes = typeof path === 'string' && path !== '' ? { [path]: value } : value;
         if (!isRecord(changes)) throw new ApiError(400, 'An operation needs a "path" or a value that names attributes');
-        return Object.entries(changes)
-            .filter(([name]) => ACTIVE_NAMES.includes(name.toLowerCase()))
-            .map(([, active]) => readActiveWord(active));
+        return activesIn(changes).map(readActiveWord);
     });
+}
+
+function activesIn(attributes: Record<string, unknown>): unknown[] {
+    return Object.entries(attributes)
+        .filter(([name]) => ACTIVE_NAMES.includes(name.toLowerCase()))
+        .map(([, active]) => active);
 }
 
 // Entra ID sends the words "True" and "False" unless its compliance flag is on.
