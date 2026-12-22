@@ -1,8 +1,8 @@
 // What a login system such as authentik may do over SCIM: make an account for a person it lets into Eigen, and
 // deactivate one it disables or removes. It reaches only a plain member SSO takes, never the owner, an admin or a
 // guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. The answer to a POST
-// or PUT repeats the person as the login system sent them, with Eigen's id and state, so its next full sync finds
-// nothing to change; a GET or PATCH answers with the person built from the account.
+// or PUT repeats the person as the login system sent them, with Eigen's id, so its next full sync finds nothing to
+// change; a GET or PATCH answers with the person built from the account.
 
 import { isRecord } from '@workspace/lib/guards';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
@@ -27,7 +27,7 @@ export const SCIM_SCHEMAS = {
 // RFC 7643 reads attribute names in any case, and RFC 7644 lets a path carry the schema in front.
 const ACTIVE_NAMES = ['active', `${SCIM_SCHEMAS.user}:active`.toLowerCase()];
 
-// A person with Eigen's id and whether the account is active here, beside any key the login system sent.
+// A person with Eigen's id, beside any key the login system sent.
 export type ScimUser = { [key: string]: unknown; id: string; active: boolean };
 
 type ScimBody = Record<string, unknown>;
@@ -62,7 +62,7 @@ export async function createScimUser(body: ScimBody): Promise<{ created: boolean
             throw new ApiError(403, 'The address belongs to the owner, an admin or a guest');
         }
         if (!active) await deactivateUser(existing, 'scim');
-        return { created: false, user: { ...body, id: existing.id, active: active && !existing.deactivatedAt } };
+        return { created: false, user: { ...body, id: existing.id, active } };
     }
     if (!active) throw new ApiError(400, 'An inactive person gets no account');
     const refusal = await accountAddressRefusal(email);
@@ -90,7 +90,7 @@ export async function replaceScimUser(id: string, body: ScimBody): Promise<ScimU
     const user = await scimMember(id);
     const active = activeOf(body);
     if (!active) await deactivateUser(user, 'scim');
-    return { ...body, id: user.id, active: active && !user.deactivatedAt };
+    return { ...body, id: user.id, active };
 }
 
 // A PATCH holds only what changed, as Microsoft Entra ID sends it. As in a PUT, only `active: false` is ever written.
