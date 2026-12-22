@@ -10,7 +10,13 @@ import { getDriveShareUrl, openDocument, openMailComposeWith } from '@workspace/
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { usePaletteSelection } from '@workspace/lib/command-palette';
-import { useDriveActionsFor, useMakeCopy, useRecentPaths, useWritesByName } from '@workspace/lib/drive';
+import {
+    useCanWriteFolder,
+    useDriveActionsFor,
+    useMakeCopy,
+    useRecentPaths,
+    useWritesByName,
+} from '@workspace/lib/drive';
 import { useMailAccount } from '@workspace/lib/mail';
 import type { DrivePath, EigenDocType, ExportFormat } from '@workspace/lib/types/drive';
 import {
@@ -20,6 +26,7 @@ import {
     DRIVE_MIME_SLIDES,
     DRIVE_MIME_STICKIES,
     DRIVE_MIME_VECTOR,
+    DRIVE_ROOT_ALIAS,
     exportFormatsFor,
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
@@ -105,11 +112,14 @@ export function FileMenu({
     const canDownload = canExport || !!onDownloadSvg;
     const navigate = useNavigate();
     // The document stands where Drive's folder browser stands on a folder: the viewer's write access
-    // to it gates the writes, and an item shared with the viewer is removed rather than trashed. That access says
-    // nothing about the folder around it, so the menu can't add there.
+    // to it gates the writes, and an item shared with the viewer is removed rather than trashed. Rename and Make a copy
+    // write in the folder around it, which write on the document alone doesn't give.
+    const folderWrite = useCanWriteFolder(path.ownerId, path.mountId, path.parentId ?? DRIVE_ROOT_ALIAS);
+    const writesBeside = canWrite && folderWrite;
     const actionsFor = useDriveActionsFor({
         ...browseCapabilities(canWrite, useWritesByName(path.ownerId, path.mountId, path.id)),
-        canUpload: false,
+        canWrite: writesBeside,
+        canUpload: writesBeside,
     });
     const { mutate: makeCopy } = useMakeCopy();
 

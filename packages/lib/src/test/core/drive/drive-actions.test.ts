@@ -36,7 +36,6 @@ const browse: DriveCapabilities = {
     canUpload: true,
     canWrite: true,
     canDelete: true,
-    canRename: true,
     canMove: true,
     canShare: true,
     showBreadcrumb: true,
@@ -46,7 +45,6 @@ const readOnly: DriveCapabilities = {
     ...listing,
     canWrite: false,
     canDelete: false,
-    canRename: false,
     canShare: false,
 };
 
@@ -142,8 +140,12 @@ describe('driveActionsFor on one item', () => {
         );
     });
 
-    test('rename follows canRename, share follows canShare', () => {
-        expect(idsFor({ items: [doc], capabilities: { ...browse, canRename: false } })).not.toContain('rename');
+    test('rename needs write in the folder, share follows canShare', () => {
+        expect(idsFor({ items: [doc], capabilities: listing })).toContain('rename');
+        expect(idsFor({ items: [doc], capabilities: readOnly })).not.toContain('rename');
+        const shared = { items: [sharedDoc], isSharedWithMe: () => true };
+        expect(idsFor(shared)).toContain('rename');
+        expect(idsFor({ ...shared, capabilities: listing })).not.toContain('rename');
         const ids = idsFor({ items: [doc], capabilities: { ...browse, canShare: false } });
         expect(ids).not.toContain('share');
         expect(ids).toContain('copy-link');

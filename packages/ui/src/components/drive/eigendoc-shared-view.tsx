@@ -32,7 +32,6 @@ export function EigenDocSharedView({ config, route }: EigenDocSharedViewProps) {
     const byMe = to === 'by-me';
     const capabilities = {
         ...DRIVE_CAPABILITIES.listing,
-        canRename: byMe,
         canWrite: byMe,
         createTypes: new Set([config.type]),
     };

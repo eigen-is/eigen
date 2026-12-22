@@ -29,7 +29,7 @@ import { getDriveItemUrl } from '../api';
 
 const one = ({ items }: DriveActionSubject) => items.length === 1;
 const byName = ({ capabilities }: DriveActionSubject, item: DrivePath) => capabilities.writesByName?.(item) ?? true;
-// What lands beside its source needs a folder there, which a root has not, and write in it. canUpload
+// A rename, and what lands beside its source, needs a folder there, which a root has not, and write in it. canUpload
 // says the viewer has that. Without it, an item shared with them mostly sits in a folder where the server refuses it.
 const writesBeside = ({ items, capabilities, isSharedWithMe }: DriveActionSubject) =>
     items.every((item) => item.parentId !== null) &&
@@ -63,7 +63,7 @@ const DRIVE_ACTIONS: readonly DriveAction[] = [
         label: 'Rename',
         icon: Pencil,
         group: 'create',
-        applies: (s) => one(s) && s.capabilities.canRename,
+        applies: (s) => one(s) && writesBeside(s),
     },
     {
         id: 'compress',
