@@ -49,7 +49,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and opening a text file that is gone from Drive says it could not be found instead of showing a blank page
 - **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first, and Share shows what the folder gives them too
 - **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
-- **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. Until now only adding or removing people left a line. If you watch the file, you hear of these changes too
+- **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too
 
 ### Security
 

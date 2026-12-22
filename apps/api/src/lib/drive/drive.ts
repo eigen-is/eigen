@@ -76,9 +76,10 @@ import {
     mergeACLDelta,
     readerAccess,
     refuseDocumentWrite,
+    sharingChange,
 } from './acl';
 import type { ACLPropagationOptions } from './acl-propagation';
-import { propagateSharedPathChange, sharingChange } from './acl-propagation';
+import { propagateSharedPathChange } from './acl-propagation';
 import { eachPath } from './bulk';
 import { assignComment, ensureChatsFolder, seedCommentRow, setCommentStatus } from './chats';
 import { CollabRegistry } from './collab-registry';

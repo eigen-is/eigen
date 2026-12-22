@@ -4,8 +4,6 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
-import type { SharingChange } from '@workspace/lib/types/file-history';
-import type { Reference } from '@workspace/lib/types/owner';
 import { referenceKind } from '@workspace/lib/types/owner';
 import { getServerSettings } from '../config/server-settings';
 import { pushToHomes, trackDelivery } from '../home/home-relay';
@@ -19,37 +17,6 @@ import { mailAddressOf, referenceOfUser, resolveReferences } from '../user/refer
 // without an account keeps the mail as its only invite. 'all' also skips those, for an internal grant
 // that carries its own invite.
 export type ACLPropagationOptions = { suppressShareEmail?: 'registered' | 'all' };
-
-// What the item's history says about a save of its sharing, or null when it changed nothing.
-export function sharingChange(before: DrivePath, after: DrivePath): SharingChange | null {
-    const had = rolesIn(before.acl);
-    const has = rolesIn(after.acl);
-    const given = [...has].filter(([ref, role]) => had.get(ref) !== role);
-    const editors = given.filter(([, role]) => role === 'editor').map(([ref]) => ref);
-    const viewers = given.filter(([, role]) => role === 'viewer').map(([ref]) => ref);
-    const removed = [...had.keys()].filter((ref) => !has.has(ref));
-    const expiresAt = after.visibilityExpiresAt?.getTime() ?? null;
-    // An access that expired reads as private and keeps its date, so clearing that date closes nothing.
-    const accessChanged =
-        before.visibility !== after.visibility ||
-        (after.visibility !== 'private' && (before.visibilityExpiresAt?.getTime() ?? null) !== expiresAt);
-    const restrictionChanged = before.sharingRestricted !== after.sharingRestricted;
-    if (given.length + removed.length === 0 && !accessChanged && !restrictionChanged) return null;
-    return {
-        added: given.map(([ref]) => ref).filter((ref) => !had.has(ref)),
-        removed,
-        ...(editors.length > 0 && { editors }),
-        ...(viewers.length > 0 && { viewers }),
-        ...(accessChanged && { generalAccess: { visibility: after.visibility, expiresAt } }),
-        ...(restrictionChanged && { editorsCanShare: !after.sharingRestricted }),
-    };
-}
-
-// An entry that grants nothing is no access, so taking both rights away reads as a removal.
-function rolesIn(acl: DriveACL[] | null): Map<Reference, 'editor' | 'viewer'> {
-    const granting = (acl ?? []).filter((entry) => entry.read || entry.write);
-    return new Map(granting.map((entry) => [entry.id, entry.write ? 'editor' : 'viewer']));
-}
 
 // The last fan-out of each path that has not finished. The next one of that path waits for it: an add and a revoke
 // delivered out of order would bring a removed share back.
@@ -93,9 +60,8 @@ export async function propagateSharedPathChange(
     const suppress = options?.suppressShareEmail;
     if (!actor || !newACL || suppress === 'all') return;
     const settings = getServerSettings().notifications.email;
-    const before = new Set(oldACL?.map((entry) => entry.id));
     for (const { id: ref } of newACL) {
-        if (before.has(ref)) continue;
+        if (oldACL?.some((entry) => entry.id === ref)) continue;
         const reached = accounts.get(ref) ?? [];
         const address = mailAddressOf(ref, reached);
         if (!address) continue;

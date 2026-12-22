@@ -144,7 +144,9 @@ test('a sharing change names the last day an access is open, and the person whos
     };
     const rows = await rowsOf([shared], 'Anna Jansen (deleted)');
 
-    expect(rows[0]).toContain('Anyone with the link can view until 20 Jan 2027 · Anna Jansen (deleted) can now edit');
+    expect(rows[0]).toContain(
+        'Anyone with the link can view until 20 Jan 2027 · Changed Anna Jansen (deleted) to editor',
+    );
 });
 
 test("a comment's preview names the people it mentions, and an emote at the viewer reads you by reference", async () => {

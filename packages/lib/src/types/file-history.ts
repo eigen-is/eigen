@@ -20,8 +20,9 @@ export type SharingChange = {
     // The role a save gave, for each one it added and each one it switched to the other role.
     editors?: Reference[];
     viewers?: Reference[];
-    // General access as it is now. The end is in milliseconds, the midnight after its last day.
-    generalAccess?: { visibility: DriveVisibility; expiresAt: number | null };
+    // Its end as it is now, in milliseconds as the row is stored as JSON. The visibility is set only when the save
+    // changed it, so a save of the end alone does not read as opening the link.
+    generalAccess?: { visibility?: DriveVisibility; expiresAt: number | null };
     editorsCanShare?: boolean;
 };
 
@@ -143,8 +144,7 @@ export function peopleNamedIn(details: FileEvent['details'] | undefined): Refere
     return [];
 }
 
-// A date reads in the viewer's time zone, so only the browser passes lastDayOf. Without it, as in a stored
-// notification, the row says that there is an expiry date and not which.
+// The last day depends on the reader's time zone. Without lastDayOf the row says there is an expiry date and not which.
 type DescribeOpts = ChatPreviewOpts & { lastDayOf?: (expiresAt: number) => string };
 
 // The caller puts the actor in front, and in 'own' the list's title names the item.
@@ -252,8 +252,8 @@ function describeSharingChange(
         [added.filter((ref) => editors.includes(ref)), (names) => `Added ${names} as editor`],
         [added.filter((ref) => viewers.includes(ref)), (names) => `Added ${names} as viewer`],
         [removed, (names) => `Removed ${names}`],
-        [editors.filter((ref) => !added.includes(ref)), (names) => `${names} can now edit`],
-        [viewers.filter((ref) => !added.includes(ref)), (names) => `${names} can now only view`],
+        [editors.filter((ref) => !added.includes(ref)), (names) => `Changed ${names} to editor`],
+        [viewers.filter((ref) => !added.includes(ref)), (names) => `Changed ${names} to viewer`],
     ];
     const parts: string[] = [];
     // First, as a row shows two lines and a long list of names would push it off.
@@ -268,6 +268,10 @@ function describeGeneralAccess(
     { visibility, expiresAt }: NonNullable<SharingChange['generalAccess']>,
     lastDayOf: DescribeOpts['lastDayOf'],
 ): string {
+    if (!visibility) {
+        if (expiresAt === null) return 'Access no longer expires';
+        return lastDayOf ? `Access expires ${lastDayOf(expiresAt)}` : 'Access has an expiry date';
+    }
     if (visibility === 'private') return `General access: ${GENERAL_ACCESS_LABELS.private}`;
     const who = `${GENERAL_ACCESS_LABELS[visibility]} can ${visibility === 'public-write' ? 'edit' : 'view'}`;
     if (expiresAt === null) return who;

@@ -33,7 +33,7 @@ export function ActivityEventList({ path, events, onOpenCard }: ActivityEventLis
     // team in a sharing change or someone a comment mentions.
     const people = useMemo(() => [...new Set(events.flatMap((e) => peopleNamedIn(e.details)))], [events]);
     const named = usePeople(people);
-    const previewOpts = useMemo(
+    const describeOpts = useMemo(
         () => ({
             nameOf: (ref: Reference) => named[ref]?.displayName,
             viewer,
@@ -49,7 +49,7 @@ export function ActivityEventList({ path, events, onOpenCard }: ActivityEventLis
             {events.map((event) => {
                 // A row of the file's own event leaves its name out, because the list's title shows it.
                 const ctx = !isFolder && event.pathId === path.id ? 'own' : 'container';
-                const lines = describeFileEvent(event, ctx, previewOpts);
+                const lines = describeFileEvent(event, ctx, describeOpts);
                 const target = resolveRowTarget(event, path, ctx, onOpenCard);
 
                 return (

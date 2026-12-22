@@ -18,7 +18,7 @@ Click a file or folder to select it. The **Recent activity** block in the detail
 
 For a folder, the list covers everything inside it as well, so you see the activity on a whole project at once.
 
-A sharing line says what changed: who was added or removed, who can now edit or only view, whether the link was opened or closed and until when, and whether editors can share.
+A sharing line says what changed: who was added, removed or given another role, whether the link was opened or closed, when it expires, and a change to **Editors can share**.
 
 ::: grid columns="1"
 ![A folder selected, with who has access and its recent activity beside the list](/data/about/media/drive-still-activity.webp)

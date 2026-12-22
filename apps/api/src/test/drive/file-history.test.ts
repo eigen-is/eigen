@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test }
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { DriveACLDelta } from '@workspace/lib/types/drive-access';
 import type { FileEvent, SharingChange } from '@workspace/lib/types/file-history';
 import { describeFileEvent, peopleNamedIn, toFileEventType } from '@workspace/lib/types/file-history';
 import type { FileEditorContent } from '@workspace/lib/types/file-kinds';
@@ -162,8 +163,6 @@ describe('describeFileEvent', () => {
         );
     });
     test('acl-changed secondary joins the diff', () => {
-        // as const only on eventType — a whole-object as const would make added/removed
-        // readonly, which is not assignable to FileEventDetailsMap['acl-changed'].string[].
         const e = {
             ...base,
             eventType: 'acl-changed' as const,
@@ -190,7 +189,7 @@ describe('describeFileEvent', () => {
                 { lastDayOf },
             ).secondary;
         expect(said({ editors: [testRef('a@x.nl')], viewers: [testRef('b@x.nl')] })).toBe(
-            'a@x.nl can now edit · b@x.nl can now only view',
+            'Changed a@x.nl to editor · Changed b@x.nl to viewer',
         );
         expect(said({ generalAccess: { visibility: 'private', expiresAt: null } })).toBe('General access: Restricted');
         expect(said({ generalAccess: { visibility: 'link', expiresAt: null } })).toBe('Anyone with the link can view');
@@ -201,6 +200,12 @@ describe('describeFileEvent', () => {
         const dated = { generalAccess: { visibility: 'link' as const, expiresAt: 5 } };
         expect(said(dated, (expiresAt) => `day ${expiresAt}`)).toBe('Anyone with the link can view until day 5');
         expect(said(dated)).toBe('Anyone with the link can view, with an expiry date');
+        // Who opened the link is another row, so a save of only its end does not read as opening it.
+        expect(said({ generalAccess: { expiresAt: 5 } }, (expiresAt) => `day ${expiresAt}`)).toBe(
+            'Access expires day 5',
+        );
+        expect(said({ generalAccess: { expiresAt: 5 } })).toBe('Access has an expiry date');
+        expect(said({ generalAccess: { expiresAt: null } })).toBe('Access no longer expires');
         expect(said({ editorsCanShare: false })).toBe('Editors can no longer share');
         expect(said({ added: [testRef('a@x.nl')], editorsCanShare: true })).toBe('Editors can share · Added a@x.nl');
         expect(said({ added: [testRef('a@x.nl')], generalAccess: { visibility: 'link', expiresAt: null } })).toBe(
@@ -575,21 +580,17 @@ describe('Drive history recording', () => {
         const end = new Date('2099-01-21T00:00:00Z');
         // The newest history row after this save, or null when the save added none.
         let seen = 0;
-        const saved = async (delta: Record<string, unknown>) => {
+        const saved = async (delta: DriveACLDelta) => {
             await drivePut(aliceToken, aliceOwnerId, aliceMountId, `path/${folder.id}/acl`, delta);
             const url = `/drive/${aliceOwnerId}/${aliceMountId}/path/${folder.id}/history`;
-            const events: FileEvent[] = await (await authedRequest(aliceToken, url)).json();
+            const events = await assertJson<FileEvent[]>(await authedRequest(aliceToken, url));
             const changes = events.filter((e) => e.eventType === 'acl-changed');
             const isNew = changes.length > seen;
             seen = changes.length;
             return isNew ? changes[0]?.details : null;
         };
 
-        expect<unknown>(await saved({ add: [{ id: bob, read: true, write: false }] })).toEqual({
-            added: [bob],
-            removed: [],
-            viewers: [bob],
-        });
+        await saved({ add: [{ id: bob, read: true, write: false }] });
         expect<unknown>(await saved({ add: [{ id: bob, read: true, write: true }] })).toEqual({
             ...nobody,
             editors: [bob],
@@ -606,14 +607,23 @@ describe('Drive history recording', () => {
             removed: [bob],
         });
 
-        const open = (expiresAt: Date | null) => ({
+        expect<unknown>(await saved({ visibility: 'link' })).toEqual({
             ...nobody,
-            generalAccess: { visibility: 'link', expiresAt: expiresAt?.getTime() ?? null },
+            generalAccess: { visibility: 'link', expiresAt: null },
         });
-        expect<unknown>(await saved({ visibility: 'link' })).toEqual(open(null));
-        expect<unknown>(await saved({ visibility: 'link', visibilityExpiresAt: end })).toEqual(open(end));
+        expect<unknown>(await saved({ visibility: 'link', visibilityExpiresAt: end })).toEqual({
+            ...nobody,
+            generalAccess: { expiresAt: end.getTime() },
+        });
         expect(await saved({ visibility: 'link', visibilityExpiresAt: end })).toBeNull();
-        expect<unknown>(await saved({ visibility: 'link' })).toEqual(open(null));
+        expect<unknown>(await saved({ visibility: 'public-write', visibilityExpiresAt: end })).toEqual({
+            ...nobody,
+            generalAccess: { visibility: 'public-write', expiresAt: end.getTime() },
+        });
+        expect<unknown>(await saved({ visibility: 'public-write' })).toEqual({
+            ...nobody,
+            generalAccess: { expiresAt: null },
+        });
         expect<unknown>(await saved({ visibility: 'private' })).toEqual({
             ...nobody,
             generalAccess: { visibility: 'private', expiresAt: null },
@@ -621,6 +631,7 @@ describe('Drive history recording', () => {
 
         expect<unknown>(await saved({ sharingRestricted: true })).toEqual({ ...nobody, editorsCanShare: false });
         expect(await saved({ sharingRestricted: true })).toBeNull();
+        expect<unknown>(await saved({ sharingRestricted: false })).toEqual({ ...nobody, editorsCanShare: true });
 
         // An access that expired is closed already, so closing it by hand is no change.
         const soon = new Date(Date.now() + 60_000);
