@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2801 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2803 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -774,7 +774,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (546)
+## Types (547)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1057,6 +1057,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SetupStatus` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `SharedCalendar` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `SharedWithMeCalendar` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
+| `SharingChange` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `SSEvent` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventBackup` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventCalendar` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
@@ -1325,7 +1326,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1512)
+## Utilities & constants (1513)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2269,6 +2270,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EXPORT_SUMMARY_HEADER` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `exportFormatsFor` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `findContactByEmail` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
+| `GENERAL_ACCESS_LABELS` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `getEigenDocInfoByMime` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `getEigenDocInfoByType` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `holdsByName` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
