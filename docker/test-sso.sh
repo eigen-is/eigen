@@ -5,8 +5,7 @@
 # through; the check after it proves the domain. Then a person on acme.test signs in through Caddy and authentik's
 # login and comes back as a new member, on the redirect address of that provider, while the shared callback address
 # answers 404. Then the callback refuses a person whose address is off the domain onto Space's login page, which
-# names the reason and loads. Last, authentik keeps the members in step over SCIM, its requests counted by a logging
-# proxy: a new person becomes a member, a second full sync writes nothing, and a person disabled or deleted there is
+# names the reason and loads. Last, authentik keeps the members in step over SCIM, its requests logged by a proxy: a new person becomes a member, a second full sync writes nothing, and a person disabled or deleted there is
 # deactivated here.
 #
 # Usage:
@@ -18,8 +17,7 @@
 #         .env.production lists it in EIGEN_SSO_PRIVATE_ORIGINS, and the API resolves through Unbound only through this
 #         harness's override.
 #
-# Runtime is a few minutes: the install's build, and authentik's first start, which migrates its database. The SCIM
-# probes add well under one.
+# Runtime is a few minutes: the install's build, and authentik's first start, which migrates its database.
 
 set -euo pipefail
 
@@ -27,6 +25,7 @@ set -euo pipefail
 
 AUTHENTIK_IMAGE=ghcr.io/goauthentik/server:2026.8.7
 SSO_DOMAIN=acme.test
+SYNC_ACTOR=authentik.providers.scim.tasks.scim_sync
 CLIENT_ID=eigen-harness
 CLIENT_SECRET="secret-$$"
 MEMBER_PASSWORD="carol-$$"
@@ -84,24 +83,11 @@ authentik() {
         ${3:+-d "$3"} "http://127.0.0.1:$PORT_AUTHENTIK/api/v3$2" | tr -d '\n' | sed 's/": /":/g' || true
 }
 
-# blueprints_applied: whether authentik has applied all its blueprints. Applies one that failed again, and sets
-# BLUEPRINTS to those still missing.
-blueprints_applied() {
-    local list id
-    list=$(authentik GET '/managed/blueprints/?page_size=100' | awk '{ gsub(/\{"pk":/, "\n&"); print }' |
-        grep '"path":"' || true)
-    BLUEPRINTS=$(printf '%s\n' "$list" | grep -v '"status":"successful"' |
-        sed 's/.*"pk":"\([^"]*\)".*"path":"\([^"]*\)".*"status":"\([^"]*\)".*/\1 \2 \3/' || true)
-    for id in $(printf '%s\n' "$BLUEPRINTS" | sed -n 's/ .* error$//p'); do
-        authentik POST "/managed/blueprints/$id/apply/" >/dev/null
-    done
-    [ -n "$list" ] && [ -z "$BLUEPRINTS" ]
-}
-
-# authentik_person <username>: makes that person on $SSO_DOMAIN, in the group SCIM sends; prints authentik's id of them.
+# authentik_person <username>: makes that person on $SSO_DOMAIN, in the group whose people SCIM sends; prints
+# authentik's id of them.
 authentik_person() {
     authentik POST /core/users/ \
-        "{\"username\":\"$1\",\"name\":\"$1\",\"email\":\"$1@$SSO_DOMAIN\",\"path\":\"users\",\"groups\":[\"$GROUP_ID\"]}" |
+        "{\"username\":\"$1\",\"name\":\"$1\",\"email\":\"$1@$SSO_DOMAIN\",\"groups\":[\"$GROUP_ID\"]}" |
         sed -n 's/^{"pk":\([0-9]*\).*/\1/p'
 }
 
@@ -112,39 +98,30 @@ scim_requests() {
         sed -n 's/.*"method":"\([A-Z]*\)".*"uri":"\([^"]*\)".*"status":\([0-9]*\).*/\1 \2 \3/p' || true
 }
 
-# full_sync: runs authentik's full SCIM sync and waits until it is done. Sets SYNCED to the requests it sent.
+# full_sync: runs authentik's full SCIM sync and waits until it is done. Sets SYNCED to the requests that came meanwhile.
 full_sync() {
     local seen
-    # authentik starts full syncs of its own while it applies the blueprint, and skips one that overlaps another.
-    wait_syncs 1
+    # authentik starts full syncs of its own once the provider is there, and skips one that overlaps another.
+    syncs_done
     seen=$(scim_requests | wc -l)
     authentik POST "/tasks/schedules/$SCHEDULE_ID/send/" >/dev/null
-    wait_syncs $((SYNCS + 1))
+    syncs_done
     sleep 2
     SYNCED=$(scim_requests | tail -n "+$((seen + 1))")
 }
 
-# wait_syncs <count>: waits until authentik has run at least that many full syncs and none is waiting or running. Sets
-# SYNCS to how many it has run.
-wait_syncs() {
+# syncs_done: waits until authentik has run a full sync and none is waiting or running.
+syncs_done() {
     local states started=$SECONDS
-    while :; do
-        states=$(authentik GET "/tasks/tasks/?actor_name=$SYNC_ACTOR&page_size=100" | grep -o '"state":"[a-z]*"' || true)
-        SYNCS=$(printf '%s\n' "$states" | grep -c '"done"' || true)
-        if [ "$SYNCS" -ge "$1" ] && ! printf '%s\n' "$states" | grep -qv '"done"'; then return 0; fi
+    until states=$(authentik GET "/tasks/tasks/?actor_name=$SYNC_ACTOR&page_size=100" | grep -o '"state":"[^"]*"') &&
+        ! printf '%s\n' "$states" | grep -qv '"done"'; do
         if [ $((SECONDS - started)) -ge 300 ]; then abort "authentik's full SCIM sync did not finish within 5 minutes"; fi
         sleep 2
     done
 }
 
-# deactivated <email>: waits up to a minute until the owner's user list shows that account as deactivated.
-deactivated() {
-    for _ in $(seq 1 30); do
-        if user_row "$1" | grep -q '"deactivatedAt":[^n]'; then return 0; fi
-        sleep 2
-    done
-    return 1
-}
+# joined <email>: whether that account is a member without a password.
+joined() { user_row "$1" | grep '"role":"member"' | grep -q '"twoFactor":"sso"'; }
 
 # The value of one query parameter of a URL, percent-decoded.
 query_param() {
@@ -169,26 +146,14 @@ header "Installing edge,mail,spam"
 run_setup "$SCRATCH/setup.log" --user "$(id -u):$(id -g)" --yes --domain localhost --mail --mail-domain eigen.test \
     --contact-email admin@eigen.test --no-proxy --no-relay
 
-# authentik reads the blueprint at its first start: the OIDC provider with a strict redirect address, its application,
-# a person on the provider's domain and one off it. SCIM has an application of its own, bound to one group, so it sends
-# only the people a probe puts there, and its group mapping skips every group, as the help article says.
+# What authentik holds: the OIDC provider with a strict redirect address, its application, a person on the provider's
+# domain and one off it. SCIM has an application of its own, bound to one group, so it sends only the people a probe
+# puts there, and its group mapping skips every group.
 cat >"$SCRATCH/authentik-blueprint.yaml" <<EOF
 version: 1
 metadata:
   name: Eigen harness
 entries:
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers: { path: system/providers-oauth2.yaml }
-      required: true
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers: { path: default/flow-default-provider-authorization-implicit-consent.yaml }
-      required: true
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers: { path: default/flow-default-provider-invalidation.yaml }
-      required: true
   - model: authentik_providers_oauth2.oauth2provider
     id: provider
     identifiers: { name: eigen }
@@ -215,10 +180,6 @@ entries:
   - model: authentik_core.user
     identifiers: { username: dave }
     attrs: { name: Dave, email: dave@elsewhere.test, password: $MEMBER_PASSWORD }
-  - model: authentik_blueprints.metaapplyblueprint
-    attrs:
-      identifiers: { path: system/providers-scim.yaml }
-      required: true
   - model: authentik_providers_scim.scimmapping
     id: no-groups
     identifiers: { name: eigen-no-groups }
@@ -244,7 +205,7 @@ entries:
     identifiers: { target: !KeyOf scim-app, order: 0 }
     attrs: { group: !KeyOf people }
 EOF
-# The API logs no requests, so authentik reaches it through a Caddy that does.
+# The API has no access log, so authentik reaches it through a Caddy that does.
 cat >"$SCRATCH/scim-log.Caddyfile" <<EOF
 {
 	auto_https off
@@ -257,7 +218,7 @@ cat >"$SCRATCH/scim-log.Caddyfile" <<EOF
 	reverse_proxy eigen-api:8000
 }
 EOF
-chmod 644 "$SCRATCH/authentik-blueprint.yaml" "$SCRATCH/scim-log.Caddyfile"
+chmod 644 "$SCRATCH/scim-log.Caddyfile"
 cat >>"$INSTALL/docker-compose.override.yml" <<EOF
   authentik-db:
     image: postgres:16-alpine
@@ -275,7 +236,6 @@ cat >>"$INSTALL/docker-compose.override.yml" <<EOF
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__PASSWORD: authentik
       AUTHENTIK_POSTGRESQL__NAME: authentik
-    volumes: ["$SCRATCH/authentik-blueprint.yaml:/blueprints/custom/eigen.yaml:ro"]
     ports: ["127.0.0.1:$PORT_AUTHENTIK:9000"]
     networks: [eigen]
   scim-log:
@@ -296,20 +256,19 @@ if ! create_admin "$SCRATCH/setup.log" "probe-$RUN-password"; then
     abort "the setup link made no $ADMIN_EMAIL who signs in"
 fi
 
-# Its first start migrates its database, then applies its own blueprints and this one in no fixed order: the
-# provider's settings page can answer while the login flow is still missing, and a blueprint fails when it comes before
-# one it needs.
-DISCOVERY="http://authentik:9000/application/o/eigen/.well-known/openid-configuration"
+# Its first start migrates its database, then applies its own blueprints in no fixed order. So ours goes in once the login
+# flow is there, and authentik refuses it whole while a flow or a mapping it names is missing.
 started=$SECONDS
-until blueprints_applied && [ "$(curl -s -o /dev/null -w '%{http_code}' \
-    --connect-to "authentik:9000:127.0.0.1:$PORT_AUTHENTIK" "$DISCOVERY" || true)" = 200 ]; do
+until authentik GET /flows/instances/default-authentication-flow/ | grep -q '"slug":' &&
+    curl -s --max-time 60 -H "Authorization: Bearer $AUTHENTIK_TOKEN" -F "file=@$SCRATCH/authentik-blueprint.yaml" \
+        "http://127.0.0.1:$PORT_AUTHENTIK/api/v3/managed/blueprints/import/" | grep -q '"success": *true'; do
     if [ $((SECONDS - started)) -ge 600 ]; then
         dc logs --tail=30 authentik 2>&1 | sed 's/^/    /' || true
-        abort "authentik did not apply its blueprints within 10 minutes: $BLUEPRINTS"
+        abort "authentik did not take the blueprint within 10 minutes"
     fi
     sleep 3
 done
-ok "authentik is up and applied every blueprint after $((SECONDS - started))s"
+ok "authentik is up and took the blueprint after $((SECONDS - started))s"
 
 ##############################################################################
 header "Probe 1 — the owner adds authentik for $SSO_DOMAIN and proves the domain through Unbound"
@@ -406,34 +365,27 @@ fi
 ##############################################################################
 header "Probe 5 — erin and frank join authentik's group and become members, and a second full sync writes nothing"
 ##############################################################################
-SYNC_ACTOR=authentik.providers.scim.tasks.scim_sync
 SCHEDULE_ID=$(authentik GET "/tasks/schedules/?actor_name=$SYNC_ACTOR" | first_id)
 GROUP_ID=$(authentik GET '/core/groups/?name=eigen-people' | grep -o '"pk":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)
 if [ -z "$SCHEDULE_ID" ] || [ -z "$GROUP_ID" ]; then
     abort "authentik has no full SCIM sync ('$SCHEDULE_ID') or no group eigen-people ('$GROUP_ID')"
 fi
-erin=$(authentik_person erin)
-frank=$(authentik_person frank)
+erin_pk=$(authentik_person erin)
+frank_pk=$(authentik_person frank)
 full_sync
-created=$(scim_requests | grep -c '^POST /scim/v2/Users 201$' || true)
-erin_row=$(user_row "erin@$SSO_DOMAIN")
-frank_row=$(user_row "frank@$SSO_DOMAIN")
-# authentik goes through the logging proxy, so this is the address an operator enters.
+# authentik goes through the logging proxy, so the address an operator enters is checked here.
 public=$(curl -sk --max-time 30 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SCIM_TOKEN" \
     "$BASE/scim/v2/ServiceProviderConfig" || true)
 full_sync
-# authentik sends a new person at once too, so a PUT for an answer it did not like may come before the second sync.
-writes=$({ printf '%s\n' "$SYNCED" | grep -v '^GET '; scim_requests | grep '^PUT '; } || true)
-if [ -z "$erin" ] || [ -z "$frank" ]; then
-    fail "authentik made no erin ('$erin') or no frank ('$frank')"
-elif [ "$created" != 2 ] || [ -z "$frank_row" ]; then
-    fail "the first full sync left $created POSTs answered 201, expected 2: $(scim_requests | tr '\n' ';')"
-elif ! printf '%s' "$erin_row" | grep -q '"role":"member"' || ! printf '%s' "$erin_row" | grep -q '"twoFactor":"sso"'; then
-    fail "the owner's user list shows erin as '$erin_row', expected a member without a password"
+# authentik sends a new person at once too, so a PUT for an
+# answer it did not like may come before the second sync.
+unexpected=$({ printf '%s\n' "$SYNCED" | grep -v '^GET '; scim_requests | grep '^PUT '; } || true)
+if ! joined "erin@$SSO_DOMAIN" || ! joined "frank@$SSO_DOMAIN"; then
+    fail "erin and frank are not both members without a password: $(scim_requests | tr '\n' ';')"
 elif ! printf '%s\n' "$SYNCED" | grep -q '^GET /scim/v2/Users'; then
     fail "the second full sync never reached Eigen: '$SYNCED'"
-elif [ -n "$writes" ]; then
-    fail "authentik sent people again though nothing changed: $writes"
+elif [ -n "$unexpected" ]; then
+    fail "authentik sent people again though nothing changed: $unexpected"
 elif [ "$public" != 200 ]; then
     fail "/eigen/scim/v2/ServiceProviderConfig answered $public through Caddy, expected 200"
 else
@@ -443,20 +395,24 @@ fi
 ##############################################################################
 header "Probe 6 — erin disabled and frank deleted in authentik are deactivated, and no group was written"
 ##############################################################################
-erin_id=$(printf '%s' "$erin_row" | first_id)
-frank_id=$(printf '%s' "$frank_row" | first_id)
-authentik PATCH "/core/users/$erin/" '{"is_active":false}' >/dev/null
-authentik DELETE "/core/users/$frank/" >/dev/null
-if ! deactivated "erin@$SSO_DOMAIN"; then
-    fail "erin is still active: $(scim_requests | tail -n 5 | tr '\n' ';')"
-elif ! deactivated "frank@$SSO_DOMAIN"; then
-    fail "frank is still active, or the account is gone: $(scim_requests | tail -n 5 | tr '\n' ';')"
-elif sleep 2 && ! scim_requests | grep -q "^PUT /scim/v2/Users/$erin_id 200\$"; then
-    fail "authentik sent no PUT for erin: $(scim_requests | tr '\n' ';')"
-elif ! scim_requests | grep -q "^DELETE /scim/v2/Users/$frank_id 204\$"; then
-    fail "authentik sent no DELETE for frank: $(scim_requests | tr '\n' ';')"
-elif scim_requests | grep '/scim/v2/Groups' | grep -qv '^GET '; then
-    fail "authentik wrote a group: $(scim_requests | grep '/scim/v2/Groups' | tr '\n' ';')"
+erin_put="PUT /scim/v2/Users/$(user_row "erin@$SSO_DOMAIN" | first_id) 200"
+frank_delete="DELETE /scim/v2/Users/$(user_row "frank@$SSO_DOMAIN" | first_id) 204"
+authentik PATCH "/core/users/$erin_pk/" '{"is_active":false}' >/dev/null
+authentik DELETE "/core/users/$frank_pk/" >/dev/null
+# Eigen answers either request only once the person is deactivated.
+for _ in $(seq 1 30); do
+    sent=$(scim_requests)
+    if printf '%s\n' "$sent" | grep -qxF "$erin_put" && printf '%s\n' "$sent" | grep -qxF "$frank_delete"; then break; fi
+    sleep 2
+done
+if ! printf '%s\n' "$sent" | grep -qxF "$erin_put" || ! printf '%s\n' "$sent" | grep -qxF "$frank_delete"; then
+    fail "authentik did not send both '$erin_put' and '$frank_delete': $(printf '%s' "$sent" | tr '\n' ';')"
+elif ! user_row "erin@$SSO_DOMAIN" | grep -q '"deactivatedAt":[^n]'; then
+    fail "erin is still active after the PUT"
+elif ! user_row "frank@$SSO_DOMAIN" | grep -q '"deactivatedAt":[^n]'; then
+    fail "frank is still active after the DELETE, or the account is gone"
+elif printf '%s\n' "$sent" | grep '/scim/v2/Groups' | grep -qv '^GET '; then
+    fail "authentik wrote a group: $(printf '%s\n' "$sent" | grep '/scim/v2/Groups' | tr '\n' ';')"
 else
     ok "a PUT deactivated erin and a DELETE deactivated frank, whose account stayed; authentik wrote no group"
 fi
