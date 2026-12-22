@@ -4,6 +4,7 @@
 // after-delete step runs for the ones that went, and the failures go to the dialog's owner, which narrows it to them.
 // When the server refuses all of it, the dialog closes.
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
@@ -22,14 +23,18 @@ const g = globalThis as any;
 
 // The path ids the delete route was asked for, in order. The server refuses `bad`.
 const deleted: string[] = [];
+// Every address the server answered, in order.
+const answered: string[] = [];
 // What the viewer may do in the folder around an item, and the team they are in.
 let folderAccess: { canRead: boolean; canWrite: boolean } | undefined;
 const TEAM = { id: 'Team0123456789abcdefABCDEFghijkl', name: 'Design' };
 beforeEach(() => {
     deleted.length = 0;
+    answered.length = 0;
     folderAccess = undefined;
     g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
         const url = input instanceof Request ? input.url : String(input);
+        answered.push(url);
         if (url.endsWith('/path/projects/permissions'))
             return folderAccess ? Response.json(folderAccess) : new Response('Down', { status: 500 });
         if (url.endsWith('/path/projects'))
@@ -150,7 +155,9 @@ test.each<{ name: string; folder?: typeof READ; team?: boolean; link?: boolean; 
         acl: team ? [direct, { ...direct, id: testRef(`team_${TEAM.id}`) }] : [direct],
     });
     await askAbout(shared);
-    // The folder's answer, then its name.
+    // The dialog asks for the folder's name only once it knows they can read the folder.
+    const reads = ['/my-teams', '/permissions', ...(folder?.canRead ? ['/path/projects'] : [])];
+    await waitUntil(() => reads.every((read) => answered.some((url) => url.endsWith(read))), 'the answers');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('h2')?.textContent).toBe('Remove shared item');
