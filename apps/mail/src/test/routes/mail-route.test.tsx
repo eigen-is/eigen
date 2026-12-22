@@ -433,6 +433,11 @@ const button = (label: string) =>
         (b) => b.textContent === label || b.getAttribute('aria-label') === label,
     );
 
+test('a search for a number keeps its ?q=', async () => {
+    const page = await open(`/${ME}/inbox?q=2026`);
+    expect(page.search()).toEqual({ q: '2026' });
+});
+
 test('Compose from the list opens on a new entry, and X goes back to the list keeping ?q=', async () => {
     const page = await open(`/${ME}/inbox?q=plans`);
     await settle(() => button('Compose')?.click());

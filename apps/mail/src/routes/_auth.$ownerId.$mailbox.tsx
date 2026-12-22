@@ -61,7 +61,8 @@ export const Route = createFileRoute('/_auth/$ownerId/$mailbox')({
         mode: typeof search.mode === 'string' ? search.mode : undefined,
         to: typeof search.to === 'string' ? cleanAddress(search.to) : undefined,
         attach: typeof search.attach === 'string' ? search.attach : undefined,
-        q: typeof search.q === 'string' ? search.q : undefined,
+        // The router reads ?q=2026 as a number.
+        q: search.q === undefined ? undefined : String(search.q),
     }),
 });
 
