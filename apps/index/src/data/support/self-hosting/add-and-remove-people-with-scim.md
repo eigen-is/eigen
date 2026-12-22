@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, sso, scim, authentik, members, deactivate]
 related: [admin/single-sign-on, admin/manage-members]
 order: 117
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 Your organization's login system can keep Eigen's members in step with it over SCIM 2.0. A person it lets into Eigen gets an account before their first sign-in. A person you disable or remove there is locked out of Eigen without an admin clicking **Deactivate**. This works for people whose address is on a domain you [set up for single sign-on](/support/admin/single-sign-on), so do that first.
@@ -69,7 +69,7 @@ authentik treats everyone the application no longer reaches as removed. A wrong 
 ## What changes in Eigen
 
 - **A new person** gets an account with the display name your login system sends. They sign in with **Sign in with SSO**, and their account has no Eigen password.
-- **A person you disable, delete, or take out of the application** is deactivated, as with **Deactivate** in Admin. They are signed out everywhere, and their app passwords stop working. Their files and mail stay. See [Deactivate a member](/support/admin/manage-members#deactivate-a-member).
+- **A person you disable, delete, or take out of the application** is deactivated, as with **Deactivate** in Admin. They are signed out everywhere, and their app passwords stop working. Their files and mail stay. authentik passes on a disable or delete within seconds, but someone you only take out of the application waits for its next full sync, up to four hours later. To lock someone out at once, disable them. See [Deactivate a member](/support/admin/manage-members#deactivate-a-member).
 - **An account you delete in Eigen** comes back as a new, empty account the next time your login system sends a change for that person. To remove someone for good, take them out of the application in your login system first.
 - **Bringing someone back** stays in Admin. Enabling a person again in your login system doesn't reactivate them: an admin [reactivates them](/support/admin/manage-members#deactivate-a-member).
 

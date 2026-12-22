@@ -160,7 +160,7 @@ describe('SCIM', () => {
 
             const answer = await scimJson(await scim('POST', '/Users', sent), 201);
             const created = present(await getUserByEmail(email), 'the new account');
-            expect(answer).toEqual({ ...sent, id: created.id, active: true });
+            expect(answer).toEqual({ ...sent, id: created.id });
             expect(created.email).toBe(email.toLowerCase());
             expect(created.name).toBe('Nia Stub');
             expect(created.emailVerified).toBe(true);
@@ -235,11 +235,7 @@ describe('SCIM', () => {
             const sent = person(kai.email.toUpperCase(), { displayName: 'Someone Else' });
 
             for (let i = 0; i < 2; i++) {
-                expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({
-                    ...sent,
-                    id: kai.id,
-                    active: true,
-                });
+                expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: kai.id });
             }
             const after = present(await getUserById(kai.id), 'kai');
             expect([after.name, after.emailVerified, after.deactivatedAt]).toEqual(['kai', false, null]);
@@ -251,11 +247,7 @@ describe('SCIM', () => {
             const before = securityLogLines().length;
             const sent = person(lea.email, { active: false });
 
-            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({
-                ...sent,
-                id: lea.id,
-                active: false,
-            });
+            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: lea.id });
             const at = present(await getUserById(lea.id), 'lea').deactivatedAt;
             expect(at).toBeInstanceOf(Date);
             expect(await scimJson(await scim('POST', '/Users', sent), 200)).toMatchObject({ active: false });
@@ -275,18 +267,14 @@ describe('SCIM', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('never reactivates: a deactivated account answers with its id and active false, and stays as it was', async () => {
+        test('never reactivates: a deactivated account answers with its id and what it got, and stays as it was', async () => {
             const mo = await member('mo');
             const at = new Date('2026-03-01T09:00:00Z');
             setDeactivatedAt(mo.id, at);
             const before = securityLogLines().length;
             const sent = person(mo.email);
 
-            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({
-                ...sent,
-                id: mo.id,
-                active: false,
-            });
+            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: mo.id });
             expect((await getUserById(mo.id))?.deactivatedAt).toEqual(at);
             expect(linesAbout(before, mo.id)).toEqual([]);
         });
@@ -374,11 +362,7 @@ describe('SCIM', () => {
             // People who leave often lose their address in the login system first.
             const sent = person('', { emails: [], displayName: 'Ivo Renamed', active: false });
 
-            expect(await scimJson(await scim('PUT', `/Users/${ivo.id}`, sent), 200)).toEqual({
-                ...sent,
-                id: ivo.id,
-                active: false,
-            });
+            expect(await scimJson(await scim('PUT', `/Users/${ivo.id}`, sent), 200)).toEqual({ ...sent, id: ivo.id });
             const after = present(await getUserById(ivo.id), 'ivo');
             expect(after.deactivatedAt).toBeInstanceOf(Date);
             expect([after.name, after.email]).toEqual(['ivo', ivo.email]);
@@ -402,24 +386,31 @@ describe('SCIM', () => {
         test('active true with a new name and address answers with what it got and changes nothing', async () => {
             const jo = await member('jo');
             const sent = person(freshAddress('jo-new'), { displayName: 'Jo Renamed' });
-            expect(await scimJson(await scim('PUT', `/Users/${jo.id}`, sent), 200)).toEqual({
-                ...sent,
-                id: jo.id,
-                active: true,
-            });
+            expect(await scimJson(await scim('PUT', `/Users/${jo.id}`, sent), 200)).toEqual({ ...sent, id: jo.id });
             const after = present(await getUserById(jo.id), 'jo');
             expect([after.name, after.email, after.deactivatedAt]).toEqual(['jo', jo.email, null]);
         });
 
-        test('active true on a deactivated account answers active false and writes nothing', async () => {
+        test('active false deactivates in any case and with the schema in front', async () => {
+            for (const name of ['Active', `${USER_SCHEMA}:active`]) {
+                const zoe = await member('zoe');
+                const { active: _, ...sent } = person(zoe.email);
+                const off = { ...sent, [name]: false };
+                expect(await scimJson(await scim('PUT', `/Users/${zoe.id}`, off), 200)).toEqual({ ...off, id: zoe.id });
+                expect({ name, at: (await getUserById(zoe.id))?.deactivatedAt }).toEqual({
+                    name,
+                    at: expect.any(Date),
+                });
+            }
+        });
+
+        test('active true on a deactivated account answers with what it got and writes nothing', async () => {
             const pia = await member('pia');
             const at = new Date('2026-03-01T09:00:00Z');
             setDeactivatedAt(pia.id, at);
             const before = securityLogLines().length;
-            expect(await scimJson(await scim('PUT', `/Users/${pia.id}`, person(pia.email)), 200)).toMatchObject({
-                id: pia.id,
-                active: false,
-            });
+            const sent = person(pia.email);
+            expect(await scimJson(await scim('PUT', `/Users/${pia.id}`, sent), 200)).toEqual({ ...sent, id: pia.id });
             expect((await getUserById(pia.id))?.deactivatedAt).toEqual(at);
             expect(linesAbout(before, pia.id)).toEqual([]);
         });

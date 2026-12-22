@@ -7,7 +7,7 @@
 # answers 404. Then the callback refuses a person whose address is off the domain onto Space's login page, which
 # names the reason and loads. Last, authentik keeps the members in step over SCIM, its requests logged by a proxy: a
 # new person becomes a member, a second full sync writes nothing, and a person disabled or deleted there is deactivated
-# here.
+# here, also soon after an admin's Reactivate.
 #
 # Usage:
 #   ./docker/test-sso.sh
@@ -416,6 +416,36 @@ elif printf '%s\n' "$sent" | grep '/scim/v2/Groups' | grep -qv '^GET '; then
     fail "authentik wrote a group: $(printf '%s\n' "$sent" | grep '/scim/v2/Groups' | tr '\n' ';')"
 else
     ok "a PUT deactivated erin and a DELETE deactivated frank, whose account stayed; authentik wrote no group"
+fi
+
+##############################################################################
+header "Probe 7 — erin enabled again stays deactivated, and a disable after an admin's Reactivate reaches Eigen"
+##############################################################################
+erin_id=$(user_row "erin@$SSO_DOMAIN" | first_id)
+# erin_set <true|false>: sets erin's state in authentik and waits up to a minute for the PUT that brings it.
+erin_set() {
+    local before
+    before=$(scim_requests | grep -cxF "$erin_put" || true)
+    authentik PATCH "/core/users/$erin_pk/" "{\"is_active\":$1}" >/dev/null
+    for _ in $(seq 1 30); do
+        sleep 2
+        if [ "$(scim_requests | grep -cxF "$erin_put" || true)" -gt "$before" ]; then return 0; fi
+    done
+    return 1
+}
+if ! erin_set true; then
+    fail "authentik sent no PUT when erin was enabled again"
+elif ! user_row "erin@$SSO_DOMAIN" | grep -q '"deactivatedAt":[^n]'; then
+    fail "enabling erin in authentik reactivated her in Eigen"
+elif ! api PUT "/settings/user/$erin_id/active" '{"active":true}' | grep -q '"success":true' ||
+    user_row "erin@$SSO_DOMAIN" | grep -q '"deactivatedAt"'; then
+    fail "the admin's Reactivate did not bring erin back"
+elif ! erin_set false; then
+    fail "authentik sent no PUT for erin disabled after Reactivate"
+elif ! user_row "erin@$SSO_DOMAIN" | grep -q '"deactivatedAt":[^n]'; then
+    fail "erin is still active after the second disable"
+else
+    ok "enabling erin left her deactivated, and the disable after Reactivate deactivated her again"
 fi
 
 ##############################################################################
