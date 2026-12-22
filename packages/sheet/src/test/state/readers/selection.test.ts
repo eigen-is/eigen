@@ -90,6 +90,51 @@ describe('the selection reads the book', () => {
         expect(selectedRanges(ctx)).toEqual([selected]);
     });
 
+    // Rows 2 and 3 hidden by hand, row 4 by a filter, and column B hidden.
+    const withHidden = (): Context =>
+        bookContext(
+            workbookOf({
+                rows: [[[1, 2], { hidden: 1 }]],
+                columns: [[[1, 1], { hidden: 1 }]],
+                records: {
+                    filter: { f: { rect: [0, 0, 5, 0] } },
+                    filterColumn: { fc: { filter: 'f', column: 0, rows: [[3, 3]] } },
+                },
+            }),
+        );
+
+    test.each<[string, number[], 'down' | 'right', number, number[]]>([
+        ['down', [0, 0], 'down', 1, [4, 0]],
+        ['up', [4, 0], 'down', -1, [0, 0]],
+        ['right', [0, 0], 'right', 1, [0, 2]],
+        ['left', [0, 2], 'right', -1, [0, 0]],
+    ])(
+        'a move %s steps over the lines hidden by hand and by a filter',
+        (_, [row, column], way, step, [toRow, toColumn]) => {
+            const ctx = withHidden();
+            select(ctx, [row, row], [column, column]);
+            moveHighlightCell(ctx, way, step);
+            expect(ctx.selections?.[0]).toMatchObject({ row_focus: toRow, column_focus: toColumn });
+        },
+    );
+
+    test('a move toward an edge with only hidden lines stays where it is', () => {
+        const ctx = bookContext(
+            workbookOf({
+                rows: [
+                    [[0, 1], { hidden: 1 }],
+                    [[5, GRID_ROWS - 1], { hidden: 1 }],
+                ],
+            }),
+        );
+        select(ctx, [2, 2], [0, 0]);
+        moveHighlightCell(ctx, 'down', -1);
+        expect(ctx.selections?.[0].row).toEqual([2, 2]);
+        select(ctx, [4, 4], [0, 0]);
+        moveHighlightCell(ctx, 'down', 1);
+        expect(ctx.selections?.[0].row).toEqual([4, 4]);
+    });
+
     test('Down onto a merge selects the whole merge with its first cell the focus, and Down again leaves it', () => {
         const ctx = bookContext(workbookOf({ merges: ['A2:B3'] }));
         select(ctx, [0, 0], [0, 0]);
