@@ -1,6 +1,6 @@
 // Counts the mechanical code standards that Biome can't express, over the workspaces, for `bun run check`. A hard
 // zero fails on any hit. A ratcheted count fails when it rises above its allowance in the baseline file: one total,
-// or one allowance per file, as for casts, `!`, a test's clock reads and an API test's sleeps, timeouts and loose
+// or one allowance per file, as for casts, `!`, a test's clock reads and sleeps, and an API test's timeouts and loose
 // asserts, so a new one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that fell, so
 // a cleanup needs no second step. `--verbose` prints each file's counts.
 
@@ -185,17 +185,18 @@ function handDrawnMenuChecks({ path, code }: SourceFile): number {
     return hits;
 }
 
-// The API tests' waits and own deadlines. The harness files that wait for every test are exempt.
 const API_TESTS = 'apps/api/src/test/';
+// The harness files that wait on behalf of every test, exempt from the counts of waits and own deadlines.
 const WAITING_HARNESS = new Set([
-    // eventually() polls for the state a test awaits.
-    'wait-test-helpers.ts',
+    // waitUntil() and eventually() poll for the state a test awaits.
+    'packages/lib/src/test/wait-until.ts',
+    `${API_TESTS}wait-test-helpers.ts`,
     // A spawned API is polled until it listens or exits.
-    'api-process-helpers.ts',
+    `${API_TESTS}api-process-helpers.ts`,
     // The teardown's own deadline names a stuck one, which bun reports as "(unnamed)".
-    'preload.ts',
+    `${API_TESTS}preload.ts`,
     // A benchmark, no test: its timers pace the probes it measures with.
-    'transform-benchmark.ts',
+    `${API_TESTS}transform-benchmark.ts`,
 ]);
 const TEST_WAIT = /\bBun\.sleep\(|\bsetTimeout\(/g;
 // A test, a suite or a hook called by name, up to its first `(`, which for `.each(table)` or `.skipIf(cond)` opens
@@ -205,10 +206,6 @@ const CURRIED_CALL = /\s*(?:\.\s*\w+\s*)*\(/y;
 // An API test file, and the assertions that a wrong value passes as well.
 const API_TEST_FILE = /^apps\/api\/src\/test\/.*\.test\.ts$/;
 const WEAK_ASSERT = /\.(?:toBeDefined|toBeTruthy)\(\)/g;
-
-function inApiTests(path: string): boolean {
-    return path.startsWith(API_TESTS) && !WAITING_HARNESS.has(path.slice(API_TESTS.length));
-}
 
 // The top-level arguments of the call whose `(` sits at `open`, and the index of its `)`. Strings are blank in `code`,
 // so only brackets nest.
@@ -231,7 +228,7 @@ function callArguments(code: string, open: number): { args: string[]; close: num
 // A deadline after the callback: a test or suite's third argument or a hook's second, a number, a name, an expression
 // or an options object with `timeout`. A `setTimeout` inside the callback sits deeper and never counts.
 function testTimeoutArgs({ path, code }: SourceFile): number {
-    if (!inApiTests(path)) return 0;
+    if (!path.startsWith(API_TESTS) || WAITING_HARNESS.has(path)) return 0;
     let hits = 0;
     for (const match of code.matchAll(TEST_CALL)) {
         let call = callArguments(code, match.index + match[0].length - 1);
@@ -460,12 +457,12 @@ const METRICS: readonly Metric[] = [
     },
     {
         id: 'test-wait',
-        label: 'Sleeps and timers in API tests',
+        label: 'Sleeps and timers in tests',
         hardZero: false,
         perFile: true,
         tests: true,
-        count: ({ path, code }) => (inApiTests(path) ? countMatches(code, TEST_WAIT) : 0),
-        fix: 'Wait for the work, not the clock: eventually() or an SSE event, a held gate, a parked fault. See docs/TESTING.md § Every API test meets a seven-point checklist.',
+        count: ({ path, code }) => (WAITING_HARNESS.has(path) ? 0 : countMatches(code, TEST_WAIT)),
+        fix: 'Wait for the work, not the clock: waitUntil() from @workspace/lib/test/wait-until, or in an API test eventually(), an SSE event, a held gate or a parked fault. See docs/CODE-EXAMPLES.md § Standards Gates.',
     },
     {
         id: 'test-timeout-arg',
