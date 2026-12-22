@@ -92,11 +92,13 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
                 title="Delete provider"
                 description={
                     <>
-                        Delete the sign-in provider for <strong>{domain}</strong>? People who signed in through it are
-                        signed out and their SSO logins are deleted. Nobody on {domain} can use SSO until you add the
-                        provider again and verify the domain with a new TXT record, and existing members need an admin
-                        to allow them again. App passwords keep working, and {domain} stays a member domain. Members who
-                        signed in with SSO have no password until an admin sets one.
+                        Delete the sign-in provider for <strong>{domain}</strong>? Members who sign in with SSO are
+                        signed out. They have no Eigen password, so they can't sign in from a browser until an admin
+                        resets it. App passwords keep working, and {domain} stays a member domain.
+                        <span className="mt-2 block">
+                            To use SSO on {domain} again, add the provider again, verify the domain with a new TXT
+                            record, and have an admin allow existing members again.
+                        </span>
                     </>
                 }
                 onConfirm={handleRemove}

@@ -38,7 +38,7 @@ The slot after the last of a counter writes one `cap-reached` line that names th
 
 The counts are one map in the API process, cleared at UTC midnight. Its keys are accounts, a bounded set, times their counters, plus the shared ones and one per configured provider, so it stays as small as the server's accounts.
 
-Admin lines are never capped: an admin route needs a signed-in admin, `./eigen` the server's shell and the setup link its one-time token, so no stranger can flood them. Neither are `password-removed` lines, since each needs a password to remove, and only an admin can set a new one.
+Admin lines are never capped: an admin route needs a signed-in admin, `./eigen` the server's shell and the setup link its one-time token, so no stranger can flood them. Neither are `password-removed` lines, since each needs a password to remove, and no stranger can set a new one.
 
 Accepted: like the rate limits, a restart in a flood allows one more cap's worth that day. Reopen if the log runs as more than one process.
 

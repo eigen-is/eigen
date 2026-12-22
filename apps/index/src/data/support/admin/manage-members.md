@@ -91,7 +91,7 @@ To allow one member, click **Edit** in their detail panel, then **Allow SSO**, a
 
 <div class="eigen-callout">
 
-Before you allow someone, make sure the account is really theirs. SSO lets them into the account as it is. If you're not sure who knows its password, [reset the password](#reset-a-members-password) first, then allow SSO.
+Before you allow someone, make sure the account is really theirs. SSO lets them into everything in the account. If you're not sure who knows its password, [reset the password](#reset-a-members-password) first, then allow SSO.
 
 </div>
 

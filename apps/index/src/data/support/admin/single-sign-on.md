@@ -90,6 +90,6 @@ To change a provider's domain or issuer, delete it and add it again.
 2. In the **Danger zone**, click **Delete provider**.
 3. Read the confirmation and click **Delete**.
 
-Members on the domain keep their accounts, and anyone signed in through the provider is signed out. Someone who signed in with SSO, or who was added without a password, has no Eigen password, so they need an admin to [reset their password](/support/admin/manage-members#reset-a-members-password) before they can sign in from a browser again.
+Members on the domain keep their accounts, and anyone signed in through the provider is signed out. Someone who signs in with SSO, or who was added without a password, has no Eigen password, so they need an admin to [reset their password](/support/admin/manage-members#reset-a-members-password) before they can sign in from a browser again.
 
 If you add the provider again, you verify the domain with a new TXT record, and admins allow existing members again.
