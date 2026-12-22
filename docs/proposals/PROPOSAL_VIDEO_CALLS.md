@@ -11,7 +11,7 @@ How Eigen gets audio and video calls: start a meeting with one click, send its l
 3. **The call lives in Meet's own tab.** New meet starts it right there. During a call, every link to another app opens a new tab, so the call goes on.
 4. **You share a document, not a picture of it.** The real editor opens inside the call for everyone, with the faces floating over it. Sharing it in a call gives nobody access to it.
 5. **A huddle is a Meeting that belongs to a chat.** The chat's tab becomes the call, with the chat beside the faces, and whoever is in the chat walks in.
-6. **Messages are a real Eigen chat.** A huddle uses its own chat. Any other call gets a hidden one that is deleted when the call ends.
+6. **A huddle's messages are its chat, and stay.** In any other call they are gone when it ends. How those are built is [still open](#messages-in-a-call-that-is-not-a-huddle).
 7. **Little is stored.** Meetings are rows in a small `calls.db`. Who is in a call now lives in the media server, never in a database.
 8. **The media layer is not ours to write.** LiveKit, an open-source media server (Apache-2.0), moves the audio and video, under a `calls` Compose profile that setup asks about. Without it Meet is hidden.
 
@@ -96,7 +96,8 @@ Later, **Follow** makes your view go where the presenter's goes, and a click on 
 - **Audio, camera and screen sharing.** A shared screen favours sharp text over smooth motion.
 - **Your devices are remembered.** You join with the microphone on and the camera off, and muted when five or more people are there already. You always see a live level for your own microphone, so "can you hear me?" has an answer on screen.
 - **You can see who is really who.** A colleague shows with their name and photo. A guest account shows its name. A visitor shows the name they typed with "Not signed in" beside it, always.
-- **Messages** work as in Chat, with files, mentions and editing, and someone who comes late sees what was written before. They are gone when the call ends, and the box says so. Only a huddle keeps them. A visitor writes plain text.
+- **Messages** are gone when the call ends, and the box says so. Only a huddle keeps them. Someone who comes late sees what was written before.
+- **Writing takes a login, as in a document.** A guest account writes like everyone else. A visitor talks and listens, and reads "Sign in with a code to write". Signing in loads the page again, so the page offers it before they join too.
 - **Float above other programs.** On Chrome, Edge and Firefox the faces can move to a small window that stays on top of every program. Safari has no such window.
 - **One call at a time in a browser.** Joining a second one asks "Leave your other call and join this one?". Opening the same call in another tab moves it there.
 - **At most 25 people.** No recording, no end-to-end encryption, no phone dial-in, no AI.
@@ -269,18 +270,21 @@ Accepted, because both are rare in the middle of a call:
 - **An API restart** forgets who waits, who was refused or removed, and that knocking was off. People who wait knock again by themselves. Someone who was removed may come back with their old pass, and has to be removed again.
 - **A LiveKit restart** ends every call. The windows ask again and people who may walk in are back in a new call. Passes were for the old one, so everyone else knocks again.
 
-### Messages are a chat in a hidden mount
+### Messages in a call that is not a huddle
 
-A chat is a container in Drive, and its address already names the mount it is in ([STORAGE.md](../STORAGE.md)). So the call's chat is an ordinary one in a mount of its own, `calls`, in the Home that owns the Meeting. The chat's routes, storage, files, live events and components (`ChatRoom`, `useChatRoom`, `ChatMessageList`, `ChatMessageInput`) all work on it as they are. A huddle skips this and shows its own chat with the same panel.
+A huddle shows its own chat, with the panel Chat uses. For every other call there are two ways, and the owner has not picked one.
 
-- **It is made when the first message is written,** so a call in which nobody writes leaves no file.
-- **Everyone signed in who comes in is added to its access list,** quietly: no mail, no notice, and no row in "Shared with me". Whoever is removed from the call is taken off it.
-- **It is deleted when the call ends.** What a crash left behind goes at the next start, once LiveKit has said which calls still run. An API restart in the middle of a call loses nothing.
-- **Nothing else sees the mount:** not Drive, the chat list, search, WebDAV, backups or the storage count.
-- **A visitor** has no account and no proven address, and every message needs an author. The chat has to learn one more kind, a typed name marked "Not signed in", and its read and write routes have to accept the call's own proof instead of a login, for this call's chat only and as long as that person is in the call. This is the largest part and gets its own security review.
-- **The call page needs Eigen's event stream for this,** which today reloads a page after a restore or an update. The page holds that reload until the person leaves. A visitor has no stream, so LiveKit tells their page to read on.
+**Option A: plain messages over LiveKit.** They travel over its data channel, where the server fills in who sent them, and the API keeps them in memory for people who come late. Nothing is stored and nothing has to be cleaned up. It shares only the look with Chat: no files, mentions or editing, and an API restart loses what was written.
 
-**Not tried yet.** Whether a mount can be hidden from everything that walks over them, without a check in each place, decides whether this is the simple way. A small trial comes before it is built on. If it fails, a call's messages are plain text over LiveKit in the same panel, without files, mentions or editing.
+**Option B: a real chat in a hidden, temporary place.** A chat's address already names the mount it is in ([STORAGE.md](../STORAGE.md)). So the call's chat can be an ordinary one in a mount of its own, in the Home that owns the Meeting. The chat's routes, storage, files, live events and components then work on it as they are.
+
+- It is made when the first message is written, and deleted when the call ends. What a crash left behind goes at the next start.
+- Everyone signed in who comes in is added to its access list, without a mail, a notice or a row in "Shared with me". Whoever is removed from the call is taken off it.
+- The call page needs Eigen's event stream for it, which today reloads a page after a restore or an update. The page has to hold that reload until the person leaves.
+
+**What speaks against B.** A file per call was considered before and dropped, because a file brings copy, move, trash, search and WebDAV along, and none of them belongs to a call. Drive, the chat list, search, WebDAV, backups and the storage count all have to leave this mount alone. If each of them needs a check of its own, B is not the simple way. The other reason it was dropped, that cleaning up breaks the link of a meeting planned for later, is gone: the link lives in `calls.db`.
+
+A small trial decides: B when the mount can be hidden in one or two places, and A otherwise.
 
 ### Who is in a call
 
@@ -292,7 +296,7 @@ A ring is kept in memory beside the live calls and goes out the same way. The mi
 
 Moving between Eigen's apps loads a new page, and a call dies with its page. So the call keeps its tab, and everything else goes to another one, as Google Meet does.
 
-- `apps/meet` is a small app served at `/meet/`. A path of its own lets only its pages use the camera and microphone, and keeps `livekit-client` out of every other app. The call page sits outside `_auth`, since visitors open it, and is never reloaded by Eigen during a call ([messages](#messages-are-a-chat-in-a-hidden-mount)).
+- `apps/meet` is a small app served at `/meet/`. A path of its own lets only its pages use the camera and microphone, and keeps `livekit-client` out of every other app. The call page sits outside `_auth`, since visitors open it, and must never be reloaded by Eigen during a call ([messages](#messages-in-a-call-that-is-not-a-huddle)).
 - **A shared document is an `<iframe>` with the document's normal address.** All apps share one origin, which the security headers already allow to frame itself. The faces and the footer are part of Meet's page and lie on top of the frame or beside it.
 - **The document knows it is in a call by the name of its frame.** Meet sets the name, and `AppShell` then leaves out the top bar. The name is there before the first paint and survives a move to another page inside the frame.
 - **The frame is never moved in the page,** since a browser reloads an `<iframe>` that gets another parent. Floating, docking and hiding only change what lies around it, so the editor keeps its place and its undo.
@@ -367,7 +371,6 @@ An operator who says no runs nothing extra. They still download the LiveKit imag
 - **A copy of the chat's members when a huddle starts.** Someone who left the chat could still walk in.
 - **A huddle in a window of its own,** as in Slack. People lose the window.
 - **A lasting chat for every Meeting.** Someone invited to one week of a series could read all the others, someone who dropped in for five minutes would keep a chat, and with a new chat per call the list fills up. Whoever wants to keep the conversation starts the call from a chat.
-- **Messages over LiveKit.** Only the look would be Chat's. Files, editing, mentions and what was written before would be built again or missing. It is the way back if the hidden mount doesn't work.
 - **The call in a small window of its own, with a bar on every page.** It survives every move between apps. But a popup gets lost behind other windows, a page can bring it forward only from the tab that opened it, and the call and the document are never on one screen. The proof of concept had it first.
 - **A shared document opens in everyone's own tab.** No frame is needed, but then everybody has to find both tabs, and the faces are gone while you look at the document.
 - **The call buttons in the top bar, or floating.** At the top they mix with the app's own, and floating they cover text and cells.
@@ -437,9 +440,9 @@ The small teams that built media moved off it. The ones that kept it are funded 
 
 | Step | What | Size |
 |---|---|---|
-| 0 | A trial, thrown away. A chat in a hidden mount. LiveKit in Docker with its published ports on a real server, joined from an office network, a home network, 4G and the network the server itself stands in, and with rootless Docker. In Chrome, Edge, Firefox and Safari, and on an iPhone and an Android phone: join, share a screen, and share a heavy sheet. It decides whether the rest is worth building | S |
+| 0 | A trial, thrown away. A chat in a hidden mount, to choose how messages work. LiveKit in Docker with its published ports on a real server, joined from an office network, a home network, 4G and the network the server itself stands in, and with rootless Docker. In Chrome, Edge, Firefox and Safari, and on an iPhone and an Android phone: join, share a screen, and share a heavy sheet. It decides whether the rest is worth building | S |
 | 1 | The `calls` profile, setup's question, the image and the test in Admin. `apps/meet` with New meet, Create for later, `calls.db`, the three types, visitors who knock, removing someone, audio, camera and screen sharing, the chime for a knock, and a dev server on one address | L |
-| 2 | Messages, for people who are signed in and for visitors | M–L |
+| 2 | Messages | S–M |
 | 3 | Share a document, with the floating and docked faces, and the window above other programs | M |
 | 4 | Huddles in Chat, ringing, missed calls and browser notifications, Call in Contacts, and default devices in Space | M–L |
 | 5 | The calendar: Add call, Plan in Calendar, the live guest check, Join, the meetings on Meet's home, and Insert meeting link in Mail | M |
@@ -447,7 +450,7 @@ The small teams that built media moved off it. The ones that kept it are funded 
 | 7 | Web push | M |
 | 8 | Follow and jump to a cursor, in Slides and Vector first, then Docs, Sheets and Stickies | M |
 
-Step 1 is a useful release by itself. It lets visitors in, so it gets a cold security review of its own, as does step 2: a waiting room is where MiroTalk had its worst hole. Every step brings its help articles.
+Step 1 is a useful release by itself. It lets visitors in, so it gets a cold security review of its own: a waiting room is where MiroTalk had its worst hole. Every step brings its help articles.
 
 ## What needs the owner's yes
 
@@ -458,7 +461,8 @@ Product choices in this proposal that are still open:
 - A new Meeting is Trusted, also on a calendar event, where Restricted is one click away.
 - Any colleague in a call lets people in, and removes who was let in.
 - A call holds at most 25 people, and runs only while a colleague is in it.
-- Messages are gone when the call ends, except in a huddle.
+- Messages are gone when the call ends, except in a huddle, and they are built as option A or B.
+- A visitor talks and listens, and signs in with a code to write.
 - Someone let into a huddle can't read or write in its chat.
 - A huddle in a chat of two rings at once. In a group you ring chosen people, and there is no Ring all.
 - The sound of a ring is on by default.
@@ -469,8 +473,6 @@ Each of these as its own question right before it is built (AGENTS.md Critical R
 
 - **A new database,** `calls.db` in a user's or team's Home, in step 1.
 - **A migration of `calendar.db`** in step 5: the `callId` column on `resources`, with its index.
-- **A visitor as the author of a chat message** in step 2: a new kind of author, and maybe a migration of the chat's `data.db` for the typed name.
-- **Two chat routes without a login** in step 2: read and write in a call's own chat, for a visitor who is in it.
 - **Web push** in step 7: a service worker, a route to subscribe, a migration of `notifications.db`, and either the `web-push` package or our own signing and encryption.
 - **New routes:** ask to be in a call, answer a knock, remove someone, share a document, and make, read, change and delete a Meeting. The first also answers someone without a login. Step 4 adds ringing and declining, and the calls going on.
 - **A new image:** LiveKit server 1.14 or newer, built as `docker/livekit/` under an optional `calls` profile. Go, Apache-2.0.
