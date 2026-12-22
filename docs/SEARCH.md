@@ -18,7 +18,7 @@ FTS5 reads punctuation as operators, so raw input never reaches `MATCH`. `saniti
 
 ## A search ranks ids first and hydrates them after
 
-Every search runs in two passes. Pass 1 is raw SQL: the FTS join ranks by `bm25()` and returns ids only. Pass 2 selects those ids again through Drizzle and restores the rank order from an id-keyed map. The split exists because a raw `sql` result gets no Drizzle column conversion, so a `mode: 'timestamp'` column would not come back as a `Date`.
+Every search runs in two passes. Pass 1 returns ids only: for words it is raw SQL, where the FTS join ranks by `bm25()`, and a mail filter without a word sorts by date. Pass 2 selects those ids again through Drizzle and restores the rank order from an id-keyed map. For words the split exists because a raw `sql` result gets no Drizzle column conversion, so a `mode: 'timestamp'` column would not come back as a `Date`.
 
 ## Mail matches the whole body, a draft only its preview
 
@@ -26,7 +26,7 @@ Every search runs in two passes. Pass 1 is raw SQL: the FTS join ranks by `bm25(
 
 ## A mail filter is part of the ranking query
 
-`MailDB.searchMail` (`apps/api/src/lib/mail/maildb.ts`) puts every filter in the same `WHERE` as the FTS match, before the limit: `from` and `to` are a `LIKE` over the sender and recipient columns, `after` and `before` compare `receivedAt`, the time the list shows, and `hasAttachment` asks for the paperclip. That gives exact recall at any selectivity, with no over-fetched candidate pool, and only the rows that hold the words are read. A filter with no text term ranks by date. It asks for ids first too, so `idx_emails_mailbox_receivedAt` answers a date alone without a message's row: about 10 ms at 100,000 messages, where whole rows took 130. The other filters are not in that index and can read every row in the searched mailboxes.
+`MailDB.searchMail` (`apps/api/src/lib/mail/maildb.ts`) puts every filter in the same `WHERE` as the FTS match, before the limit: `from` and `to` are a `LIKE` over the sender and recipient columns, `after` and `before` compare `receivedAt`, the time the list shows, and `hasAttachment` asks for the paperclip. That gives exact recall at any selectivity, with no over-fetched candidate pool, and only the rows that hold the words are read. The join is a `CROSS JOIN` for that: with a date in one mailbox, SQLite would start from the date index and run the word match again for every message in the range, which held the server for 33 s at 100,000 messages instead of 0.1. A filter with no text term ranks by date. It asks for ids first too, so `idx_emails_mailbox_receivedAt` answers a date alone without a message's row: about 10 ms at 100,000 messages, against 130 for whole rows. The other filters are not in that index and can read every row in the searched mailboxes.
 
 `parseSearchFilters` (`packages/lib/src/core/search/`) reads the filters from the typed text for Mail's search box and the palette alike, so both take the same ones. A date is written year first, since 04/05/2026 is April to some readers and May to others, and what isn't a complete filter stays a word. The browser sends the start of that day as Unix seconds, because only it knows where the reader is.
 

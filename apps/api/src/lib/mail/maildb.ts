@@ -299,13 +299,13 @@ export class MailDB {
                 : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES),
         );
 
-        // Ids only, then the rows. A raw `sql` result gets no Drizzle column-mode conversion, and a date without a word
-        // is answered from the index alone, where whole rows would page through every body.
+        // Ids only, since whole rows would page through every body. CROSS JOIN reads the words first, or SQLite starts
+        // from a date and looks the words up again for every message in its range.
         const ids = match
             ? this.db.all<{ id: string }>(sql`
                 SELECT emails.id AS id
                 FROM emails_fts
-                JOIN emails ON emails.rowid = emails_fts.rowid
+                CROSS JOIN emails ON emails.rowid = emails_fts.rowid
                 WHERE emails_fts MATCH ${match} AND ${and(...conditions)}
                 ORDER BY bm25(emails_fts), emails.receivedAt DESC, emails.id DESC
                 LIMIT ${opts.limit}
