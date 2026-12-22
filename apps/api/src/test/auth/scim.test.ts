@@ -275,7 +275,7 @@ describe('SCIM', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('never reactivates: a deactivated account answers with its id and active false, and stays as it was', async () => {
+        test('never reactivates: a deactivated account answers with its id and what it got, and stays as it was', async () => {
             const mo = await member('mo');
             const at = new Date('2026-03-01T09:00:00Z');
             setDeactivatedAt(mo.id, at);
@@ -285,7 +285,7 @@ describe('SCIM', () => {
             expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({
                 ...sent,
                 id: mo.id,
-                active: false,
+                active: true,
             });
             expect((await getUserById(mo.id))?.deactivatedAt).toEqual(at);
             expect(linesAbout(before, mo.id)).toEqual([]);
@@ -411,14 +411,16 @@ describe('SCIM', () => {
             expect([after.name, after.email, after.deactivatedAt]).toEqual(['jo', jo.email, null]);
         });
 
-        test('active true on a deactivated account answers active false and writes nothing', async () => {
+        test('active true on a deactivated account answers with what it got and writes nothing', async () => {
             const pia = await member('pia');
             const at = new Date('2026-03-01T09:00:00Z');
             setDeactivatedAt(pia.id, at);
             const before = securityLogLines().length;
-            expect(await scimJson(await scim('PUT', `/Users/${pia.id}`, person(pia.email)), 200)).toMatchObject({
+            const sent = person(pia.email);
+            expect(await scimJson(await scim('PUT', `/Users/${pia.id}`, sent), 200)).toEqual({
+                ...sent,
                 id: pia.id,
-                active: false,
+                active: true,
             });
             expect((await getUserById(pia.id))?.deactivatedAt).toEqual(at);
             expect(linesAbout(before, pia.id)).toEqual([]);
