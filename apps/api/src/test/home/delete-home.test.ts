@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync } from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
 import { PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
@@ -12,9 +12,6 @@ import type { TestContext, TestUser } from '../setup';
 import { authedRequest, freshUser, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import { eventually } from '../wait-test-helpers';
-
-// Enough files that a delete of the folder spans many turns of the event loop, few enough to stay fast.
-const FILES = 3_000;
 
 // A deletion moves the home folder and its safety copies out of every reader's way at once, then removes them while
 // the server keeps answering.
@@ -42,14 +39,6 @@ describe('Deleting a home', () => {
         return { user, homeDir: join(TEST_DATA_DIR, 'home', user.id) };
     }
 
-    function filesIn(dir: string): number {
-        try {
-            return readdirSync(dir).length;
-        } catch {
-            return 0;
-        }
-    }
-
     function treeOf(dir: string): string[] {
         return readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort();
     }
@@ -73,30 +62,28 @@ describe('Deleting a home', () => {
         return { removing: () => removing, release, restore: () => gate.mockRestore() };
     }
 
-    test('lets the event loop turn while a large folder goes', async () => {
+    // The removal runs on a thread of its own and can end before the loop's next turn, so it is held rather than raced:
+    // a sync removal never reaches the hold.
+    test('lets the event loop turn while the folder goes', async () => {
         const { user, homeDir } = await homeOnDisk('delete-home-loop');
-        mkdirSync(join(homeDir, 'mail-files'));
-        for (let i = 0; i < FILES; i++) writeFileSync(join(homeDir, 'mail-files', `${i}.eml`), 'x');
 
         const gate = holdFirstRemoval();
         let settled = false;
         const deleting = deleteUserCompletely(user.id).finally(() => {
             settled = true;
         });
+        let removing = '';
         try {
-            const { path: removing } = await eventually(async () => gate.removing(), 'the delete of the home folder');
-            gate.release();
-            const seen: number[] = [];
-            while (!settled) {
-                await eventLoopTurn();
-                seen.push(filesIn(join(removing, 'mail-files')));
-            }
-            expect(seen.some((left) => left > 0 && left < FILES)).toBe(true);
+            removing = (await eventually(async () => gate.removing(), 'the delete of the home folder')).path;
+            await eventLoopTurn();
+            expect(settled).toBe(false);
+            expect(existsSync(removing)).toBe(true);
         } finally {
             gate.release();
             gate.restore();
             await deleting;
         }
+        expect(existsSync(removing)).toBe(false);
         expect(existsSync(homeDir)).toBe(false);
     });
 

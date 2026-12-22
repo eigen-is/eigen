@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import * as fsp from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { BackupJob, BackupLevel, BackupReason } from '@workspace/lib/types/backup';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -32,7 +33,7 @@ import { readServerArchive } from '../../lib/backup/verify-server-archive';
 import { getDataRoot, getServerDataPath, homeDirUnder, PATHS, SERVER_DATABASES } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
-import { ApiError } from '../../lib/core';
+import { ApiError, eventLoopTurn } from '../../lib/core';
 import { clearHomeDeleting, getHome, markHomeDeleting } from '../../lib/home/get-home';
 import * as homeJobs from '../../lib/home/home-jobs';
 import * as homeRelay from '../../lib/home/home-relay';
@@ -402,28 +403,35 @@ describe('Server backup job', () => {
         expect(home?.skipped).toBeUndefined();
     });
 
-    // A staged folder is deleted between its pack and its append, in steps, so a large one never holds every request.
-    test('gives the event loop turns while it deletes a staged folder of hundreds of files', async () => {
+    // A staged folder is deleted between its pack and its append, off the event loop, so a large one never holds
+    // every request. The delete runs on a thread of its own and can end before the loop's next turn, so each one is
+    // held for a turn first: a sync delete never gets there and counts none.
+    test('gives the event loop a turn while it deletes a staged folder', async () => {
         quietRelay();
         const turns = countLoopTurns();
-        const packedAt = new Map<string, number>();
-        const turnsWhileDeleting = new Map<string, number>();
+        const packedAt = new Map<string, { dir: string; turns: number }>();
+        const deletes: { member: string; turned: boolean; deleted: boolean }[] = [];
+        const rm = fsp.rm;
         spies.push(
+            spyOn(fsp, 'rm').mockImplementation(async (target, options) => {
+                await eventLoopTurn();
+                await rm(target, options);
+            }),
             spyOn(archive, 'packFolder').mockImplementation(async (dir, packed, onProgress) => {
                 await packFolder(dir, packed, onProgress);
                 const isServer = basename(packed) === SERVER_ARCHIVE_SERVER_MEMBER;
                 if (!isServer && basename(dir) !== buildHomeFolderName(ctx.alice.user.id)) return;
-                // After the pack, so only the delete meets them.
-                mkdirSync(join(dir, 'clutter'));
-                for (let i = 0; i < 500; i++) writeFileSync(join(dir, 'clutter', `${i}.txt`), 'x');
-                packedAt.set(packed, turns.read());
+                packedAt.set(packed, { dir, turns: turns.read() });
             }),
             spyOn(archive, 'createServerArchiveWriter').mockImplementation(async (archivePath) => {
                 const writer = await createServerArchiveWriter(archivePath);
                 const appendFile = writer.appendFile;
                 writer.appendFile = (name, sourcePath) => {
                     const before = packedAt.get(sourcePath);
-                    if (before !== undefined) turnsWhileDeleting.set(name, turns.read() - before);
+                    if (before) {
+                        const member = name === SERVER_ARCHIVE_SERVER_MEMBER ? 'server' : 'home';
+                        deletes.push({ member, turned: turns.read() > before.turns, deleted: !existsSync(before.dir) });
+                    }
                     return appendFile(name, sourcePath);
                 };
                 return writer;
@@ -435,9 +443,10 @@ describe('Server backup job', () => {
         } finally {
             turns.stop();
         }
-        expect(turnsWhileDeleting.size).toBe(2);
-        expect(turnsWhileDeleting.get(SERVER_ARCHIVE_SERVER_MEMBER)).toBeGreaterThan(0);
-        expect(Math.min(...turnsWhileDeleting.values())).toBeGreaterThan(0);
+        expect(deletes).toEqual([
+            { member: 'server', turned: true, deleted: true },
+            { member: 'home', turned: true, deleted: true },
+        ]);
     });
 
     test('a .env.production replaced under its mount fails the job before it captures a home', async () => {
