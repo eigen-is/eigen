@@ -132,7 +132,8 @@ export function generateAPIs(
         setSearchHighlights: (cells: SearchHighlight[]) =>
             setContext((draftCtx) => setSearchHighlights(draftCtx, cells)),
 
-        revealSearchMatch: (cell: SearchHighlight) => setContext((draftCtx) => revealSearchMatch(draftCtx, cell)),
+        revealSearchMatch: (cell: SearchHighlight) =>
+            setContext((draftCtx, apply) => revealSearchMatch(draftCtx, apply, cell)),
 
         // Gives the keys back to the grid after a control outside it took the focus.
         focusGrid: () => getContext().getRefs().cellInput.current?.focus({ preventScroll: true }),
