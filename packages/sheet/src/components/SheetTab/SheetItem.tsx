@@ -18,7 +18,7 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog } from '../../hooks/useDialog';
-import { cancelNormalSelected, changeSheet, deselectFloatingObject, lastShownSheetRefusal } from '../../state';
+import { lastShownSheetRefusal } from '../../state';
 import {
     colorSheet,
     deleteSheet,
@@ -27,6 +27,7 @@ import {
     moveSheet,
     placeSheet,
     renameSheet,
+    selectSheet,
 } from '../../state/writers/layout';
 
 export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
@@ -185,11 +186,9 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
         />
     );
 
-    const selectSheet = useCallback(() => {
-        setContext((draftCtx) => {
-            changeSheet(draftCtx, id);
-            deselectFloatingObject(draftCtx);
-            cancelNormalSelected(draftCtx);
+    const select = useCallback(() => {
+        setContext((ctx, apply) => {
+            selectSheet(ctx, apply, id);
         });
     }, [setContext, id]);
 
@@ -200,10 +199,10 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                 e.preventDefault();
                 // Space reaching the workbook grid would start editing the focused cell.
                 e.stopPropagation();
-                selectSheet();
+                select();
             }
         },
-        [editing, selectSheet],
+        [editing, select],
     );
 
     return (
@@ -238,14 +237,14 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                 dragOver && 'border-l-2 border-primary',
                 sheet.fields.hide === 1 && 'hidden',
             )}
-            onClick={selectSheet}
+            onClick={select}
             onKeyDown={onRootKeyDown}
             onContextMenu={
                 allowEdit
                     ? (e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          selectSheet();
+                          select();
                           setMenuOpen(true);
                       }
                     : undefined
@@ -276,7 +275,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                             // Select this tab before its menu opens, so every action targets this sheet.
                             onClick={(e) => {
                                 e.stopPropagation();
-                                selectSheet();
+                                select();
                             }}
                             tabIndex={0}
                             aria-label="Sheet options"

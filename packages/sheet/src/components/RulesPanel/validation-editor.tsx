@@ -29,7 +29,6 @@ import {
     cellOptions,
     cellSelection,
     centerCellInView,
-    changeSheet,
     DATE_CONDITION_NAMES,
     misfits,
     newValidationDraft,
@@ -40,6 +39,7 @@ import {
     validationDraft,
     validationRule,
 } from '../../state';
+import { selectSheet } from '../../state/writers/layout';
 import { saveValidation } from '../../state/writers/rules';
 import { OptionsField } from './options-field';
 import { RangeField } from './range-field';
@@ -334,8 +334,8 @@ function MisfitsNotice({ sheetId, made }: MisfitsNoticeProps) {
 
     const { cells, more } = found;
     const showNext = () =>
-        setContext((ctx) => {
-            changeSheet(ctx, sheetId);
+        setContext((ctx, apply) => {
+            if (!selectSheet(ctx, apply, sheetId)) return;
             const { r, c } = nextCell(ctx, cells);
             reachView(ctx, r, c);
             ctx.selections = [cellSelection(ctx, r, c)];
