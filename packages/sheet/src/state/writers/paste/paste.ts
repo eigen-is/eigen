@@ -71,14 +71,7 @@ export function pasteCells(
     if (copyState && copied && html.includes(`data-copy-id="${copyState.id}"`)) {
         if (copyState.cut) pasteCut(ctx, apply, copyState, selection);
         else pasteCopy(ctx, apply, sheet, copied, copyState, selection);
-    } else if (
-        valuesOnly &&
-        copyState &&
-        copied &&
-        !copyState.cut &&
-        text !== '' &&
-        oneLineEnd(text) === oneLineEnd(copyState.text)
-    ) {
+    } else if (valuesOnly && copyState && copied && text !== '' && oneLineEnd(text) === oneLineEnd(copyState.text)) {
         pasteValues(ctx, derive, sheet, copyState, selection);
     } else if (/<table\b/i.test(html)) pasteTable(ctx, apply, sheet, html, selection);
     else if (clipboard.files.length === 1 && file.type.startsWith('image')) onImageFile?.(file);

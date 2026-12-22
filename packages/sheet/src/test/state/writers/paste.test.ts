@@ -576,13 +576,13 @@ describe("a values paste of this tab's copy", () => {
         ]);
     });
 
-    test('a pending cut is typed as its text, and stays pending', () => {
+    test('a pending cut lands its exact values, and stays pending', () => {
         const { ctx, sheet, pasteValues, copyText } = pasting({
             cells: { A1: '=1/3' },
             looks: [['A1', { fa: '0.00' }]],
         });
         pasteValues('C1', copyText(true, 'A1'));
-        expect([sheet().value(0, 2), sheet().value(0, 0), ctx.copyState?.cut]).toEqual([0.33, 1 / 3, true]);
+        expect([sheet().value(0, 2), sheet().value(0, 0), ctx.copyState?.cut]).toEqual([1 / 3, 1 / 3, true]);
     });
 
     test('a read-only grid takes none', () => {
