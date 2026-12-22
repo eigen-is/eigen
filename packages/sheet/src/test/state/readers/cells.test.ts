@@ -62,7 +62,7 @@ describe('links', () => {
 
     test('a link to a sheet follows it by its id', () => {
         const c = ctx();
-        goToLink(c, 0, 0);
+        goToLink(c, () => true, 0, 0);
         expect(c.currentSheetId).toBe('s2');
     });
 

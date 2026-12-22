@@ -63,7 +63,7 @@ describe('a link to a range', () => {
         saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0, originAddress: '' }, 'Fruit list', 'range', 'Data!A2:A4');
 
         edit(ctx, apply);
-        goToLink(ctx, 0, 0);
+        goToLink(ctx, () => true, 0, 0);
 
         expect(sheet('s1').value(0, 3)).toBe('apple,pear,plum');
         expect(ctx.currentSheetId).toBe(target);
@@ -80,6 +80,6 @@ test('a link to a sheet follows its rename', () => {
     const { ctx, apply } = grid();
     saveLink(ctx, apply, { sheetId: 's1', r: 0, c: 0, originAddress: '' }, 'The data', 'sheet', 'Data');
     renameSheet(ctx, apply, 's2', 'Fruit');
-    goToLink(ctx, 0, 0);
+    goToLink(ctx, () => true, 0, 0);
     expect(ctx.currentSheetId).toBe('s2');
 });

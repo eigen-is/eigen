@@ -9,6 +9,7 @@ import { MAX_LINE_SIZE, MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { FieldsOf, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Context } from '../context';
+import { deselectFloatingObject } from '../modules/floating';
 import { getFontSet, getMeasureText } from '../modules/fonts';
 import { normalizeSelection, reshaped } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
@@ -16,6 +17,7 @@ import type { Apply } from '../session';
 import { REFUSED } from '../session';
 import { changeSheet } from '../view';
 import { spansOf } from './lines';
+import { commitEdit } from './typing';
 
 // The least a drag leaves a line, in pixels, and the room a fitted column keeps around its widest text.
 const LEAST_DRAGGED = 10;
@@ -119,10 +121,20 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
 }
 
+// Puts a tab on screen for the person, such as by a click on it. The text being typed is saved first, and a refused
+// one keeps its sheet with the edit open, so no switch loses it. False when the tab is not the one on screen after it.
+export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
+    if (ctx.editingCellPosition.length > 0 && !commitEdit(ctx, apply)) return false;
+    changeSheet(ctx, id);
+    deselectFloatingObject(ctx);
+    return ctx.currentSheetId === id;
+}
+
 // A new blank tab after the last one, named Sheet with the next number past the count of tabs and every Sheet name in
 // any case, which goes on screen at once, as in Excel. One past the most is refused before it shows.
 export function addSheet(ctx: Context, apply: Apply): void {
     if (!ctx.allowEdit) return;
+    if (ctx.editingCellPosition.length > 0 && !commitEdit(ctx, apply)) return;
     const sheets = ctx.book.sheets();
     if (sheets.length >= MAX_SHEETS) {
         ctx.warning = REFUSED['too-many-sheets'];

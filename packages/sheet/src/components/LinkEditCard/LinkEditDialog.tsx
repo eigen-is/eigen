@@ -16,7 +16,6 @@ import type { LinkCardProps, ViewportPoint } from '../../state';
 import {
     badRangeError,
     cardLink,
-    changeSheet,
     computeOverlayRegions,
     freezeOf,
     NO_RANGE_MESSAGE,
@@ -24,6 +23,7 @@ import {
     overlayAnchorToViewport,
     overlayRegionForCell,
 } from '../../state';
+import { selectSheet } from '../../state/writers/layout';
 import { saveLink } from '../../state/writers/looks';
 import { CellRangeDialog, PickRangeButton } from '../CellRangeDialog';
 
@@ -76,8 +76,8 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
     // Select comes back with the picked range, and Cancel or Escape with the draft as it was.
     const pickRange = (before: LinkDraft) => {
         const reopen = (address: string) => {
-            setContext((ctx) => {
-                changeSheet(ctx, link.sheetId);
+            setContext((ctx, apply) => {
+                selectSheet(ctx, apply, link.sheetId);
                 ctx.selections = normalizeSelection(ctx, [{ row: [r, r], column: [c, c] }]);
             });
             showDialog(<LinkEditDialog link={link} draft={{ ...before, address }} />);

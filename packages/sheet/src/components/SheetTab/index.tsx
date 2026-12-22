@@ -12,8 +12,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import { cancelNormalSelected, changeSheet, deselectFloatingObject } from '../../state';
-import { addSheet } from '../../state/writers/layout';
+import { addSheet, selectSheet } from '../../state/writers/layout';
 import { SheetItem } from './SheetItem';
 import { SelectionStats } from './selection-stats';
 
@@ -95,10 +94,8 @@ export function SheetTab() {
                                 ),
                             }))}
                         onChange={(id) =>
-                            setContext((draftCtx) => {
-                                changeSheet(draftCtx, id);
-                                deselectFloatingObject(draftCtx);
-                                cancelNormalSelected(draftCtx);
+                            setContext((ctx, apply) => {
+                                selectSheet(ctx, apply, id);
                             })
                         }
                     />
