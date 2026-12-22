@@ -337,6 +337,41 @@ describe('Redundant ACL filtering', () => {
         expect(childData.acl?.map((entry) => entry.write)).toEqual([true]);
     });
 
+    test('a later change to the sharing keeps an own entry that the folder above grants too', async () => {
+        const { sessionToken, id: aliceId } = ctx.alice.user;
+        const parent = await drivePost(sessionToken, aliceId, aliceMountId, `folder/${aliceRootId}`, {
+            folderName: 'Shared Later Parent',
+        });
+        const child = await drivePost(sessionToken, aliceId, aliceMountId, `folder/${parent.id}`, {
+            folderName: 'Shared First Child',
+        });
+        const setAcl = (pathId: string, delta: Record<string, unknown>) =>
+            drivePut(sessionToken, aliceId, aliceMountId, `path/${pathId}/acl`, delta);
+        const childAcl = async (): Promise<unknown> =>
+            (await driveGet(sessionToken, aliceId, aliceMountId, `path/${child.id}`)).acl;
+        const bob = { id: ctx.bob.user.id, read: true, write: false };
+        const guest = { id: 'share-kept@example.com', read: true, write: false };
+
+        await setAcl(child.id, { add: [{ ...bob, write: true }] });
+        await setAcl(parent.id, { add: [{ ...bob, write: true }] });
+
+        await setAcl(child.id, { add: [guest] });
+        expect(await childAcl()).toEqual([{ ...bob, write: true }, guest]);
+
+        await setAcl(child.id, { add: [bob] });
+        expect(await childAcl()).toEqual([bob, guest]);
+
+        await setAcl(parent.id, { remove: [bob.id] });
+        const res = await authedRequest(
+            ctx.bob.user.sessionToken,
+            `/drive/${aliceId}/${aliceMountId}/path/${child.id}`,
+        );
+        expect(res.status).toBe(200);
+
+        await setAcl(child.id, { remove: [bob.id] });
+        expect(await childAcl()).toEqual([guest]);
+    });
+
     test('team ACL on team-owned path is stripped (team already has access via ownership)', async () => {
         const redundantTeamId = await createTeam(ctx, orgId, 'Redundant ACL Team');
         const tOwner = teamOwnerId(redundantTeamId);

@@ -148,7 +148,7 @@ Anything else, an address included, is `invalid`, which `getHome` answers with 4
 
 ## A team ACL entry resolves through memberships
 
-A team entry is `{ id: 'team_xyz', read: true, write: false }`. `canRead` and `canWrite` parse it and check `getMemberships(userId)` (`apps/api/src/lib/user/user.ts`), which returns `{ orgIds, teamIds }`. `filterRedundantACL()` drops a team entry on a path that team owns. The rest of the model is in [ACL.md](ACL.md).
+A team entry is `{ id: 'team_xyz', read: true, write: false }`. `canRead` and `canWrite` parse it and check `getMemberships(userId)` (`apps/api/src/lib/user/user.ts`), which returns `{ orgIds, teamIds }`. `filterRedundantACL()` leaves out a new team entry on a path that team owns. The rest of the model is in [ACL.md](ACL.md).
 
 ## The Admin app is for org admins and owners
 

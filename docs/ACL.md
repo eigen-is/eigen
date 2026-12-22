@@ -62,7 +62,7 @@ What a signed-in reader may do with a path is one answer: `canRead`, `canWrite`,
 
 ### filterRedundantACL
 
-Strips entries an ancestor's ACL already grants to the same id, and a team entry on a path that same team owns.
+Strips a new entry when an ancestor's ACL already grants it to the same id, or when it names the team that owns the path. An entry the path already holds stays until someone removes it, also when a folder above it now grants the same: the person was given this item, and keeps it when the folder's sharing ends.
 
 ## Key Rules
 

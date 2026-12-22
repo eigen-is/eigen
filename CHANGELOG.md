@@ -48,6 +48,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
 - **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and opening a text file that is gone from Drive says it could not be found instead of showing a blank page
 - **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
+- **Sharing a file in a shared folder** — someone you shared a file with keeps it when you stop sharing its folder. Changing who has access to the file used to drop their own share if the folder gave them the same
 
 ### Security
 
