@@ -1,6 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Y from 'yjs';
 import { compressBlob, decompressBlob } from '../../lib/collab/blob-codec';
@@ -13,6 +12,7 @@ import {
     readYjsStatePayload,
 } from '../../lib/collab/yjs-loader';
 import { ManagedDatabase } from '../../lib/core';
+import { TEST_DATA_DIR } from '../test-env';
 import { present } from '../wait-test-helpers';
 
 // Unit tests for the capture/materialize split. The capture
@@ -27,7 +27,7 @@ const GARBAGE = Buffer.from([0xde, 0xad, 0xbe, 0xef, 0x01, 0x02, 0x03, 0x04, 0x0
 let dbCounter = 0;
 // mkdtemp, not a pid-keyed name: pids recycle, and a recycled pid would reopen a leftover data-N.db
 // whose rows collide with the fixed-id inserts below.
-const testDir = mkdtempSync(join(tmpdir(), 'eigen-yjs-loader-'));
+const testDir = mkdtempSync(join(TEST_DATA_DIR, 'yjs-loader-'));
 
 // A data.db shaped exactly like DbProvider leaves it: one snapshot row whose
 // lastUpdateId points at the consolidation point, plus tail update rows.

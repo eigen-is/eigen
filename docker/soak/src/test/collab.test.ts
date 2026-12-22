@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -147,8 +147,10 @@ const stack: Stack = {
     adminPassword: '',
     s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '', region: '' },
 };
+const dir = mkdtempSync(join(tmpdir(), 'soak-collab-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const client = makeClient({
-    dir: mkdtempSync(join(tmpdir(), 'soak-collab-')),
+    dir,
     stack,
     name: 'u0',
     ip: '198.18.0.10',
