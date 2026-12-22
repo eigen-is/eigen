@@ -88,7 +88,7 @@ export async function stampPeople(
         const address = cleanAddress(row.email);
         const stored = held.get(address);
         if (held.has(address) && (!ref || ref === stored)) return { ...row, email, ref: stored };
-        if (!ref) return { ...row, email, ref: await stampForGuest(email) };
+        if (!ref) return { ...row, email, ref: await stampForGuest(address) };
         const accepted = await acceptStamp(ref, email);
         if (!accepted) throw new ApiError(400, PERSON_REFUSALS.notTheirAddress);
         return { ...row, email, ref: accepted };

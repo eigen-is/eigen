@@ -52,7 +52,7 @@ import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { AccessExpiry, GENERAL_ACCESS, GeneralAccess, lastDayBefore } from './drive-access-list';
+import { AccessExpiry, AccessLabel, GENERAL_ACCESS, GeneralAccess, lastDayBefore } from './drive-access-list';
 
 const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
     value,
@@ -145,8 +145,22 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             .filter(([email, ref]) => email !== myEmail && holders.includes(ref))
             .map(([email]) => email),
     ];
-    // The suggestions also leave out every row shown, and you.
-    const notSuggested = [...listed, ...[...directList, ...inheritedList].map((item) => item.id), myEmail];
+    // The suggestions also leave out a person set to Remove, and you. Someone only a folder gives access is suggested, as
+    // a share of their own outlasts the folder's.
+    const notSuggested = [...listed, ...directList.map((item) => item.id), myEmail];
+
+    // One row per person: what a folder gives someone the item names too is a note on their own row.
+    const inheritedOnly = inheritedList.filter(({ id }) => !directList.some((item) => item.id === id));
+    const alsoFromFolder = (id: Reference) => {
+        const inherited = inheritedList.find((item) => item.id === id);
+        return (
+            inherited && (
+                <>
+                    (also <AccessLabel access={inherited} /> from /{inherited.sourceFolderName})
+                </>
+            )
+        );
+    };
 
     const contactInput = useContactInput({
         listed,
@@ -326,20 +340,21 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 </div>
 
                 {directList.map((access) => (
-                    <div key={access.id} className="flex items-center justify-between">
+                    <div key={access.id} className="flex items-center justify-between gap-3">
                         <UserItem
                             id={`${formId}-${access.id}`}
                             reference={access.id}
+                            label={alsoFromFolder(access.id)}
                             popover={referenceKind(access.id) === 'team'}
                         />
                         {access.owner ? (
-                            <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
+                            <span className="text-xs text-muted-foreground w-28 shrink-0 text-right">Owner</span>
                         ) : (
                             <Select
                                 value={access.read ? (access.write ? 'editor' : 'viewer') : 'remove'}
                                 onValueChange={(value) => handlePermissionChange(access.id, value)}
                             >
-                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="h-7 w-28">
+                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="h-7 w-28 shrink-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -355,15 +370,15 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                     </div>
                 ))}
 
-                {inheritedList.map((access) => (
-                    <div key={access.id} className="flex items-center justify-between">
+                {inheritedOnly.map((access) => (
+                    <div key={access.id} className="flex items-center justify-between gap-3">
                         <UserItem
                             reference={access.id}
                             label={<>(inherited from /{access.sourceFolderName})</>}
                             popover={referenceKind(access.id) === 'team'}
                         />
-                        <span className="text-xs text-muted-foreground w-28 text-right">
-                            {access.write ? 'Editor' : 'Viewer'}
+                        <span className="text-xs text-muted-foreground w-28 shrink-0 text-right">
+                            <AccessLabel access={access} />
                         </span>
                     </div>
                 ))}

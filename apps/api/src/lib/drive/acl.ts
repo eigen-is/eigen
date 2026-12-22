@@ -1,7 +1,7 @@
 // Who may read or write a Drive path, signed in or by its link, decided from the chain of folders above it, and what
 // else that chain says, such as whether the path is in the trash or inside a document. Every access check reads it,
-// such as SharedDrive's before a call it passes on. The helpers that merge a change into an ACL, checking each
-// reference it adds, and trim it before Drive saves it live here too.
+// such as SharedDrive's before a call it passes on. The merge of a change into an ACL, which checks each reference it
+// adds before Drive saves it, lives here too.
 
 import { CONTAINER_CHAT_FOLDER, CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import type { DrivePath, DrivePathType } from '@workspace/lib/types/drive';
@@ -21,7 +21,7 @@ import type {
     DriveVisibility,
 } from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
-import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { ApiError } from '../core';
 import type { TransformPriority } from '../document/transform/runner';
@@ -167,30 +167,4 @@ export async function mergeACLDelta(current: readonly DriveACL[] | null, delta: 
 // The innermost collab container in a root-first chain, or null for a chat on its own.
 export function findContainerFromAncestors(ancestors: readonly DrivePath[]): DrivePath | null {
     return ancestors.findLast((path) => isCollabType(path.type)) ?? null;
-}
-
-// The entries of an ACL worth storing: those neither an ancestor's ACL nor the team that owns the drive grants.
-export function filterRedundantACL(
-    acl: readonly DriveACL[],
-    path: DrivePath,
-    ancestors: readonly DrivePath[],
-): DriveACL[] {
-    const inherited = new Map<string, { read: boolean; write: boolean }>();
-
-    // Breadcrumbs include the path itself; without the skip every entry would cover itself.
-    for (const ancestor of ancestors) {
-        if (ancestor.id === path.id) continue;
-        for (const entry of ancestor.acl ?? []) {
-            if (!inherited.has(entry.id)) inherited.set(entry.id, { read: entry.read, write: entry.write });
-        }
-    }
-
-    const ownerParsed = parseOwnerId(path.ownerId);
-    return acl.filter((entry) => {
-        const entryParsed = parseOwnerId(entry.id);
-        const ownTeam = ownerParsed.type === 'team' && entryParsed.type === 'team' && entryParsed.id === ownerParsed.id;
-        const granted = inherited.get(entry.id);
-        const covered = granted !== undefined && (!entry.read || granted.read) && (!entry.write || granted.write);
-        return !ownTeam && !covered;
-    });
 }

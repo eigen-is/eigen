@@ -50,8 +50,10 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 ## Sharing, teams and accounts
 
 - **A change to General access, its expiry or Editors can share leaves no history line** (S): `Drive.updateACLDelta` (`apps/api/src/lib/drive/drive.ts`) records `acl-changed` only when people are added or removed, so the item's activity never says who opened, closed or dated a link. Record it with the access and date in its details.
-- **Adding someone to a file can drop another person's share** (S): When a folder above the file gives Bob the same access, the next change to the file's sharing deletes his own entry, tells him his access was removed, and leaves him with nothing once the folder is unshared. `Drive.updateACLDelta` (`apps/api/src/lib/drive/drive.ts`) runs `filterRedundantACL` over the whole merged list; filter only the entries being added.
 - **Members on an international mail domain see `xn--` in their own address** (S): On a server whose own mail domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
+- **Someone who left a team can miss the notice of a new share** (S): Leaving keeps their `shared_paths` rows, and an unshare from the team reaches only its members of that moment. When the item is later shared with them by name, `receiveSharedPathChange` (`apps/api/src/lib/drive/shared-with-me.ts`) finds the old row and sends no notice, though the item does show in Shared with me. Clear the rows a person can't read when they leave a team.
+- **The ACL route stores an entry that gives nothing** (XS): An API client that adds an outside address with neither read nor write gets a 200, and the address gets a share mail for a file it can't open. The Share dialog never sends it. Refuse it in `mergeACLDelta` (`apps/api/src/lib/drive/acl.ts`).
+- **A screen reader hears "Team members" and not which team** (XS): For a team that has access only through a folder, the row in Share is a button whose `aria-label` replaces the name (`packages/ui/src/components/user/owner-info-popover.tsx`). Drop the label where the row's own text names the team.
 
 ## Interface
 

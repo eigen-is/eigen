@@ -1,8 +1,8 @@
 // Moving one of your own items to trash asks in a red confirm that names it, and so does one in someone else's drive,
-// saying only its owner can restore it. One shared with you directly is removed from your view instead. When Move to
-// trash gets only part of a selection through, the dialog stays open, the after-delete step runs for the ones that
-// went, and the failures go to the dialog's owner, which narrows it to them. When the server refuses all of it, the
-// dialog closes.
+// saying only its owner can restore it. One shared with you directly loses that share instead, and the confirm says how
+// you can still open it. When Move to trash gets only part of a selection through, the dialog stays open, the
+// after-delete step runs for the ones that went, and the failures go to the dialog's owner, which narrows it to them.
+// When the server refuses all of it, the dialog closes.
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
@@ -22,10 +22,19 @@ const g = globalThis as any;
 
 // The path ids the delete route was asked for, in order. The server refuses `bad`.
 const deleted: string[] = [];
+// What the viewer may do in the folder around an item, and the team they are in.
+let folderAccess: { canRead: boolean; canWrite: boolean } | undefined;
+const TEAM = { id: 'Team0123456789abcdefABCDEFghijkl', name: 'Design' };
 beforeEach(() => {
     deleted.length = 0;
+    folderAccess = undefined;
     g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
         const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith('/path/projects/permissions'))
+            return folderAccess ? Response.json(folderAccess) : new Response('Down', { status: 500 });
+        if (url.endsWith('/path/projects'))
+            return Response.json(drivePath({ id: 'projects', name: 'Projects', mimeType: 'folder', type: 'folder' }));
+        if (url.endsWith('/my-teams')) return Response.json([TEAM]);
         if (!url.endsWith('/path/delete')) return Response.json([]);
         const ids: string[] = JSON.parse(String(init?.body)).ids;
         deleted.push(...ids);
@@ -101,18 +110,51 @@ async function askAbout(path: DrivePath) {
     return [dialog?.querySelector('h2')?.textContent, dialog?.querySelector('p')?.innerHTML];
 }
 
-test('one item shared with you asks to remove it from your view', async () => {
+const ASK = 'Remove your direct access to <strong>plan.txt</strong>?';
+const UNLISTED = 'It will no longer show in Shared with me';
+const MAYBE = 'You can still open it if you have access another way, such as through its folder, a team or a link.';
+const NONE = { canRead: false, canWrite: false };
+const READ = { canRead: true, canWrite: false };
+const WRITE = { canRead: true, canWrite: true };
+
+test.each<{ name: string; folder?: typeof READ; team?: boolean; link?: boolean; says: string }>([
+    {
+        name: 'a folder they edit',
+        folder: WRITE,
+        says: `${UNLISTED}. You can still edit it in the folder <strong>Projects</strong>.`,
+    },
+    {
+        name: 'a folder they view',
+        folder: READ,
+        link: true,
+        says: `${UNLISTED}. You can still view it in the folder <strong>Projects</strong>.`,
+    },
+    {
+        name: 'nothing else',
+        folder: NONE,
+        says: `${UNLISTED}, and you can’t open it anymore. The owner can share it with you again.`,
+    },
+    { name: 'a link', folder: NONE, link: true, says: MAYBE },
+    { name: 'a team, which keeps it in Shared with me', folder: WRITE, team: true, says: MAYBE },
+    { name: 'a folder the server says nothing about', says: MAYBE },
+])('removing a direct share says what is left: $name', async ({ folder, team, link, says }) => {
+    folderAccess = folder;
+    const direct = { id: testRef(ME), read: true, write: false };
     const shared = drivePath({
         id: 'shared',
         name: 'plan.txt',
         mimeType: 'text/plain',
         ownerId: 'user-2',
-        acl: [{ id: testRef(ME), read: true, write: false }],
+        parentId: 'projects',
+        visibility: link ? 'public-read' : 'private',
+        acl: team ? [direct, { ...direct, id: testRef(`team_${TEAM.id}`) }] : [direct],
     });
-    expect(await askAbout(shared)).toEqual([
-        'Remove shared item',
-        'Remove <strong>plan.txt</strong>? This item is shared with you. Removing it only takes away your access, and the owner can share it again.',
-    ]);
+    await askAbout(shared);
+    // The folder's answer, then its name.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('h2')?.textContent).toBe('Remove shared item');
+    expect(dialog?.querySelector('p')?.innerHTML).toBe(`${ASK} ${says}`);
 });
 
 test('one item in someone else’s drive says it goes to their trash', async () => {

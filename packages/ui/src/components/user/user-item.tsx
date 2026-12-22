@@ -54,7 +54,7 @@ export function UserItem({
                             {mailLink ? <MailComposeLink email={resolvedEmail} /> : resolvedEmail}
                         </span>
                     )}
-                    {label && <span className="ml-auto">{label}</span>}
+                    {label && <span className="ml-auto max-w-3/4 shrink-0 truncate">{label}</span>}
                 </div>
             </div>
         </div>
@@ -67,7 +67,7 @@ export function UserItem({
                 name={name}
                 avatar={avatar}
                 email={email}
-                triggerClassName="w-full text-left rounded"
+                triggerClassName="w-full min-w-0 text-left rounded"
             >
                 {row}
             </OwnerInfoPopover>

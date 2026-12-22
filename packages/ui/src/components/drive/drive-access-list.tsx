@@ -157,7 +157,7 @@ function buildSummary(entries: readonly DriveAccessItem[]): string {
     return parts.join(', ');
 }
 
-function AccessLabel({ access }: { access: DriveAccessItem }) {
+export function AccessLabel({ access }: { access: DriveAccessItem }) {
     if (access.write) {
         return <span>Editor</span>;
     }

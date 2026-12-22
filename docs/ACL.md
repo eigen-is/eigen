@@ -60,14 +60,11 @@ Iterates ACL entries for the given permission and asks `isReference(entry.id, ca
 
 What a signed-in reader may do with a path is one answer: `canRead`, `canWrite`, `live` (who gets the collab socket) and `priority` (the transform queue they wait in). `Drive.readerAccess` and the `SharedDrive` pass-through call it, and `getReaderAccess` (`lib/drive/get-drive.ts`) gives the visitor's answer when there is no user. The permissions route, the collab info route and the transform priority all read this one answer, so they can't disagree.
 
-### filterRedundantACL
-
-Strips entries an ancestor's ACL already grants to the same id, and a team entry on a path that same team owns.
-
 ## Key Rules
 
 - **Purely additive**: Read-only on child does NOT downgrade inherited write from parent
 - **No deny**: No `{read: false}` mechanism
+- **A share is stored even when a folder above gives the same**: whoever is named on an item keeps it when the folder's sharing ends, whichever was shared first, and gets the usual notice. Only an entry for the drive's owner, a person or a team, is left out (`Drive.updateACLDelta`). So one person can hold a weaker entry on the item than on the folder, and the Share dialog says so ([§ A person's row in Share also says what a folder gives them](#a-persons-row-in-share-also-says-what-a-folder-gives-them))
 - **An address becomes a reference at the border**: a typed address is a member's id when a member holds it, and stays the address otherwise, as a guest's entry. An address on a member domain that no member holds is refused (`acceptReference`, `apps/api/src/lib/user/references.ts`), so no entry names an own-domain address
 - **Team ACL**: Additive with user ACL
 - **No org-level ACL**: `parseReference` reads an `org_` reference, but the ACL route refuses one and `isReference` matches nobody to it. Org-wide sharing is not implemented; use teams instead
@@ -338,6 +335,8 @@ Accepted: a dialog left open that changes the date sends the access it showed th
 
 Leaving a share is a delete: `SharedDrive.deletePath` checks whether the path's own ACL holds the caller's own reference (`referenceOfUser`: a member's id, a guest's address), the caller isn't an effective owner, and the path is not in the trash. If so, it removes only that entry through `Drive.updateACLDelta`. There is no write check: a read-only recipient can leave, restricted or not, unless the owner trashed the item. `useIsSharedWithMe()` does not look at the trash, so for a trashed item the two sides differ (a known gap). The owner's file and every other recipient are untouched, and the recipient's own home skips the "removed your access" notification for it. Access through a shared folder, a team drive or a team ACL entry is not a direct share: a delete there trashes the owner's copy like any delete, write-gated. The FE mirrors the same test with `useIsSharedWithMe()` so `DriveDeleteItem` can say **Remove shared item** instead of **Move to trash**, and the Drive action runner (`useDriveActionRunner`) confirms every delete in a drive the caller doesn't own (`useIsEffectiveOwnerOf()`).
 
+Accepted: someone outside the owning team who has their own entry on an item in a folder they can edit needs two deletes to trash it, over WebDAV too. The first only leaves the share, as the dialog says, and when a sharer removes that entry they are told "removed your access" while the folder still lets them in. Reopen if people report either.
+
 ### Frontend
 
 `useWritesByName(ownerId, mountId, folderId)` (`packages/lib/src/core/drive/hooks/use-drive-access.ts`) is the server's write by name on the client. It answers a check for each item in or at that folder: an effective owner, or someone a write entry on the item or a folder above it names by reference, as the caller or a team they are in, and in the trash only an effective owner. It reads the folders above from the folder's breadcrumb, and until those load only the item's own entries count. `useCanShare(path)` builds on it and decides what the share dialog renders: write by name, unless sharing is restricted for a non-owner, gets `DriveAccessListEdit`. Everyone else gets the read-only `DriveAccessList`: a guest, a viewer, a link-only editor, a restricted non-owner, and anyone, the owner included, on an item in the trash, whose access stays as it is until the restore. Only effective owners see the dialog's **Editors can share** checkbox (checked = not restricted), and a save sends the flag only when they changed it. Both components sit in `packages/ui/src/components/drive/`.
@@ -347,6 +346,12 @@ Drive's folder browser and a document's File menu pass that check to `browseCapa
 Accepted: the browser works out write by name itself, with the server's `holdsByName`, rather than reading a flag the API serves. It already holds the access lists, a served flag would be a second copy that can go stale, and the server still checks every share, move and mail. Reopen if the rule ever needs data the browser does not hold.
 
 Accepted: the browser is stricter than the server for an entry that grants write without read on a folder above one the person can't read. Their breadcrumb stops below that folder, so **Move to…** and **Share** are hidden though the server would allow them. Handing the browser that folder would show it a folder the person may not read. Reopen if write-only entries become something people make.
+
+### A person's row in Share also says what a folder gives them
+
+For someone who may share, Share has one row per person. Someone only a folder above gives access reads "(inherited from /folder)", and is changed on that folder. Someone the item names itself has a role to pick, and when a folder gives them access too, a note such as "(also Editor from /folder)". An entry set to Viewer or Remove takes nothing away from the folder's grant, so without the note the dialog would say Viewer for someone who can edit. When several folders name one person, the one that gives the most counts. A list that shows people and not entries, such as the details pane, shows each entry's person or team once, with the most it gives (`useDriveAccess`, `packages/lib/src/core/drive/hooks/use-drive-access.ts`). The people field suggests someone only a folder gives access, as a share of their own outlasts the folder's.
+
+Accepted: someone who shares an item but can't read its folder sees no note, since their breadcrumb stops at the item. So a person that folder lets edit can read Viewer there. Reopen if sharers get a role wrong because of it.
 
 ### Design Decisions
 

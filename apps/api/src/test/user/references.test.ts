@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -23,8 +24,6 @@ import { refusal, rejectionOf, statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { createTeam, createTestGuest, createTestUser, freshUser, getTestContext } from '../setup';
 import { present } from '../wait-test-helpers';
-
-const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
 function ids(users: readonly { id: string }[]): string[] {
     return users.map((user) => user.id).sort();
@@ -61,20 +60,23 @@ describe('references', () => {
         });
 
         test('refuses an own-domain address with no member, and says what to do', async () => {
-            expect(await refusal(acceptReference(`nobody-${crypto.randomUUID()}@test.eigen.is`, ['person']))).toEqual({
+            const nobody = `nobody-${crypto.randomUUID()}@test.eigen.is`;
+            expect(await refusal(acceptReference(nobody.toUpperCase(), ['person']))).toEqual({
                 status: 400,
-                message: NO_ACCOUNT,
+                message: `${nobody} ${PERSON_REFUSALS.noAccountYet}`,
             });
         });
 
         test("refuses a former member's address", async () => {
-            expect((await rejectionOf(acceptReference(leaver.email, ['person']))).message).toBe(NO_ACCOUNT);
+            expect((await rejectionOf(acceptReference(leaver.email, ['person']))).message).toBe(
+                `${leaver.email} ${PERSON_REFUSALS.noAccountYet}`,
+            );
         });
 
         test('refuses a role address with a sentence of its own', async () => {
             expect(await refusal(acceptReference('postmaster@test.eigen.is', ['person']))).toEqual({
                 status: 400,
-                message: "This address is reserved for mail and can't be shared with.",
+                message: `postmaster@test.eigen.is ${PERSON_REFUSALS.roleAddress}`,
             });
         });
 
@@ -85,7 +87,7 @@ describe('references', () => {
             getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
             expect(await refusal(acceptReference(address.toUpperCase(), ['person', 'team', 'email']))).toEqual({
                 status: 400,
-                message: "This is a team's address. Pick the team or its members instead.",
+                message: `${address} ${PERSON_REFUSALS.teamAddress}`,
             });
         });
 

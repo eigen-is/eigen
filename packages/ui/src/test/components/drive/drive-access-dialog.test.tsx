@@ -11,6 +11,7 @@ import type {
 } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { MyTeam } from '@workspace/lib/types/settings';
+import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -73,10 +74,11 @@ const team = (id: string): MyTeam => ({
     mailAddress: null,
     mailAliases: [],
 });
-const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
+const NO_ACCOUNT = `new@test.eigen.is ${PERSON_REFUSALS.noAccountYet}`;
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.
 let baseDirectList: DirectAccessItem[] = [];
+let inheritedList: InheritedAccessItem[] = [];
 let isGuest = false;
 let isEffectiveOwner = true;
 let myTeams: MyTeam[] = [];
@@ -107,8 +109,8 @@ mock.module('@workspace/lib/drive', () => ({
         return {
             baseDirectList: base,
             directList: override ?? base,
-            inheritedList: [CAROL],
-            allEntries: [...base, { ...CAROL, inherited: true }],
+            inheritedList,
+            allEntries: [...base, ...inheritedList],
         };
     },
 }));
@@ -181,6 +183,7 @@ beforeEach(() => {
     updateACL.mockImplementation(async () => {});
     onOpenChange.mockClear();
     baseDirectList = [OWNER, ADA, BOB];
+    inheritedList = [CAROL];
     isGuest = false;
     isEffectiveOwner = true;
     breadcrumb = [];
@@ -530,7 +533,7 @@ test('an access request opens with the requester waiting by name, and a deleted 
     requester = ANNA;
     baseDirectList = [OWNER];
     updateACL.mockImplementationOnce(async () => {
-        throw new AppError({ status: 400, error: { status: 400, value: 'No account with this id' } });
+        throw new AppError({ status: 400, error: { status: 400, value: PERSON_REFUSALS.noAccount } });
     });
     await open();
     expect(people()).toContain('Anna Jansen (deleted): Editor');
@@ -540,7 +543,7 @@ test('an access request opens with the requester waiting by name, and a deleted 
     expect(updateACL.mock.calls).toEqual([
         [expect.objectContaining({ add: [{ id: ANNA, read: true, write: true }], remove: [] })],
     ]);
-    expect(fieldError()).toBe('No account with this id');
+    expect(fieldError()).toBe(PERSON_REFUSALS.noAccount);
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
@@ -569,6 +572,35 @@ test("a listed member's address, typed or picked from a personal contact, is ref
     await settle();
     expect(updateACL).not.toHaveBeenCalled();
     expect(people()).toEqual(['Olivia Owner: Owner', 'Mark de Vries: Editor', 'carol@example.com: Viewer']);
+});
+
+test('someone the folder gives access too has one row that says so, whatever is picked for them here', async () => {
+    inheritedList = [
+        CAROL,
+        { ...ADA, write: false, sourceFolderName: 'Archive' },
+        { ...BOB, write: true, sourceFolderName: 'Projects' },
+    ];
+    await open();
+    const rowOf = (id: string) => rows().find((row) => row?.textContent?.includes(id))?.textContent;
+    const others = ['Olivia Owner: Owner', `${ADA.id}: Editor`];
+    expect(people()).toEqual([...others, `${BOB.id}: Viewer`, `${CAROL.id}: Viewer`]);
+    expect(rowOf(ADA.id)).toContain('(also Viewer from /Archive)');
+    expect(rowOf(BOB.id)).toContain('(also Editor from /Projects)');
+    await chooseAccess(BOB.id, 'Remove');
+    expect(people()).toEqual([...others, `${BOB.id}: Remove`, `${CAROL.id}: Viewer`]);
+    expect(rowOf(BOB.id)).toContain('(also Editor from /Projects)');
+});
+
+test('someone with access through the folder alone is suggested, and added to the item itself', async () => {
+    await open();
+    expect(excludedFromSuggestions).not.toContain(CAROL.id);
+    await addByEnter(CAROL.id);
+    expect(people()).toEqual(['Olivia Owner: Owner', `${ADA.id}: Editor`, `${BOB.id}: Viewer`, `${CAROL.id}: Editor`]);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: CAROL.id, read: true, write: true }], remove: [] })],
+    ]);
 });
 
 test('a member set to Remove and typed again by address comes back as their own entry', async () => {

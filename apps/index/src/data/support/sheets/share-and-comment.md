@@ -6,7 +6,7 @@ category: Sharing
 tags: [sheets, sharing, permissions, comments, collaboration]
 related: [sheets/get-started, drive/share-a-file, getting-started/how-sharing-works]
 order: 120
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 A spreadsheet is private to you until you share it. Share it with people, with a team, or with anyone who has the link, and use comments to discuss a cell without changing its data.
@@ -20,7 +20,7 @@ A spreadsheet is private to you until you share it. Share it with people, with a
 
 The same dialog shares with a team, through **Share with team**, or with a link, under **General access**. [Share a file or folder](/support/drive/share-a-file) explains each choice.
 
-Someone shown as "(inherited from /foldername)" has access through the folder the spreadsheet is in. Change their access on that folder in Drive.
+Someone shown as "(inherited from /foldername)" has access through the folder the spreadsheet is in. Change their access on that folder in Drive. Someone you added here as well shows "(also Editor from /foldername)", and has the higher of the two.
 
 To write to everyone who has access, choose **File → Email collaborators**. The message includes a link to the spreadsheet.
 
