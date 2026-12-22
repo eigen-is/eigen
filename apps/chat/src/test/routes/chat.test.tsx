@@ -35,6 +35,8 @@ const permissions: { data: { canRead: boolean; canWrite: boolean } | undefined; 
     data: undefined,
     isLoading: false,
 };
+// Whether the viewer may write in the folder the open room is in.
+const folder = { canWrite: true };
 const message = (id: string, content: string): ChatMessage => ({
     id,
     author: testRef('ada@test.eigen.is'),
@@ -91,7 +93,11 @@ mock.module('@workspace/lib/chat', () => ({
         return { ...room, driveAttachments };
     },
 }));
-mock.module('@workspace/lib/drive', () => ({ ...realDrive, useCheckPermissions: () => permissions }));
+mock.module('@workspace/lib/drive', () => ({
+    ...realDrive,
+    useCheckPermissions: () => permissions,
+    useCanWriteFolder: () => folder.canWrite,
+}));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/chat', () => realChat);
@@ -124,6 +130,7 @@ beforeEach(() => {
     unread.clear();
     permissions.data = { canRead: true, canWrite: true };
     permissions.isLoading = false;
+    folder.canWrite = true;
     sent.length = 0;
 });
 
@@ -181,6 +188,16 @@ test('an unread chat wears the dot and a read one does not', async () => {
         ['Random', true],
         ['Design crit', false],
     ]);
+});
+
+test('a room is renamed only by someone who may write in its folder', async () => {
+    const pencil = () => document.querySelector('.lucide-pencil');
+    await open('/me@test.eigen.is/default/c1');
+    expect(pencil() !== null).toBe(true);
+    await unmount();
+    folder.canWrite = false;
+    await open('/me@test.eigen.is/default/c1');
+    expect(pencil() === null).toBe(true);
 });
 
 test('the index opens the first chat in sidebar order', async () => {

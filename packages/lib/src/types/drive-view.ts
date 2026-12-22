@@ -18,7 +18,7 @@ export type DriveCapabilities = {
     canCreateFolder: boolean;
     // May add to the one folder the view shows, so false in a view that shows none.
     canUpload: boolean;
-    // May write where the listed items sit, as a rename does, and a convert that saves the new document beside its source.
+    // May write where the listed items sit: a rename does, and a convert saves the new document beside its source.
     canWrite: boolean;
     canDelete: boolean;
     canMove: boolean;
