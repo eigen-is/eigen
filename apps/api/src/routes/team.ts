@@ -230,6 +230,13 @@ export const teamRouter = new Elysia({ name: 'team' })
                     changed,
                 });
             }
+            // New storage or an on switch closed the home, and a drive that fails to open is only left out of the next one.
+            if (updated.enabled) {
+                const { drive } = await getTeamHome(params.ownerId);
+                if (!drive.getMounts().some((mount) => mount.id === params.mountId)) {
+                    throw new ApiError(500, "The settings are saved, but the drive can't open");
+                }
+            }
             return mountView(updated);
         },
         {

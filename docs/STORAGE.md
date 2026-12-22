@@ -27,6 +27,8 @@ A Home serves its own owner. Another owner's data goes through `home-relay.ts` (
 
 Once its close begins, a Home refuses a new database (`Home.getLocalDatabase`) and a new mount (`Drive.addMount`) with the same 503 as a late hold (`Home.refuseIfClosing`). The close only closes the parts it holds, so a part opened after it began would stay open with nobody to close it, and the next Home would open the same files a second time. A mount that finishes starting after the close began closes itself instead of joining, and `Drive.destruct` waits for every mount still starting.
 
+A mount that fails to open is left out of its Home, so one broken drive doesn't take the others down. A change to a team drive that closes the Home therefore opens it again in the same request (`routes/team.ts`), and answers an error when the drive isn't there. The new settings stay saved, as the admin needs them to fix the drive.
+
 A restore and a deletion each shut a Home through a set of their own in `get-home.ts`, not one shared shut state. They answer differently, a restore 503 until it is done and a deletion 404 until the owner's row is gone, and they end at different moments, so one entry per owner could not hold both. A restore refuses while a deletion of the same home runs.
 
 Three counts decide what stays open: a Home's holds, a collab document's linger ([COLLAB.md](COLLAB.md#a-document-lingers-after-the-last-unsubscribe)) and a container database's holders ([DATABASE.md](DATABASE.md#a-reader-holds-a-container-database-only-while-it-runs)). One generic lease over all three was weighed and left out: it would put a hold rule on every `getHome` caller and rewrite three close paths that each end differently.

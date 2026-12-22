@@ -64,8 +64,9 @@ export function useUpdateTeamMount(teamId: string) {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        onSuccess: () => invalidateTeamMounts(queryClient, teamId),
         onError: onMutationError,
+        // The server may have saved the settings of a drive that then failed to open.
+        onSettled: () => invalidateTeamMounts(queryClient, teamId),
     });
 }
 

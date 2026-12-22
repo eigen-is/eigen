@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -132,6 +132,25 @@ describe('Changing a team mount', () => {
         expect((await toggle(true)).enabled).toBe(true);
         expect(off.closing).toBe(true);
         expect(await names(await getTeamHome(ownerId), mount.id)).toEqual(['kept.png']);
+    });
+
+    test('a drive that cannot open on its saved settings answers an error, not the settings', async () => {
+        const { ownerId, home } = await newTeam();
+        const mount = await home.addMount({ name: 'Broken', storageType: 'local' });
+        await home.updateMount(mount.id, { enabled: false });
+        const database = join(home.homeDir, PATHS.DRIVE.ROOT, mount.id, PATHS.DRIVE.METADATA_DB);
+        rmSync(database);
+        mkdirSync(database);
+
+        const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/mount/${mount.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: true }),
+        });
+
+        expect(res.status).toBe(500);
+        expect(await res.text()).toContain("The settings are saved, but the drive can't open");
+        expect((await getTeamHome(ownerId)).savedMount(mount.id).enabled).toBe(true);
     });
 
     test('a bucket that fails its check changes nothing and keeps the home', async () => {

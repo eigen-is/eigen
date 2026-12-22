@@ -44,7 +44,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **A large document never syncs on a slow connection** (M): The whole state is one WebSocket message, and y-websocket closes a socket that is silent for 30 s, so a 12.3 MB sheet needs about 0.5 Mbit/s. Splitting messages over 256 KiB worked in a test.
 - **An upload to S3 cannot be aborted** (S–M): A direct PUT has no time limit and holds the path's lock ([STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline)), and it isn't tried again when the bucket refuses. A presigned PUT could be aborted; unchecked on MinIO and Hetzner. A `test.failing` in `storage/upload-queue-stall.test.ts` pins it.
-- **A team drive that can't open on its new settings answers 200 and then goes missing** (S): `TeamHome.updateMount` (`apps/api/src/lib/home/team-home.ts`) answers from the saved settings. Reopen the team's home in the same request, and answer an error when the drive isn't there.
 - **`LocalFilesystem` reads every error as "not there"** (S): A permission error or a broken disk looks like a missing file or an empty folder to every caller (`apps/api/src/lib/core/local-filesystem.ts`). Let only `ENOENT` through, and check the callers.
 - **Exports re-encode every picture each time** (S–M): About 0.1 s per picture, on one of the 4 slots uploads and previews share (`prepareMedia` in `apps/api/src/lib/export/media.ts`). Cache the result beside the preview's.
 
