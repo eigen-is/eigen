@@ -1,19 +1,29 @@
-// The call itself: who knocks on top, the people or a shared screen in the middle, and the buttons at the foot.
+// The call itself, under Eigen's top bar: who knocks, then the people, a shared screen or a shared document with the
+// people over or beside it, and the call's buttons at the foot.
 
+import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { answerKnock, showInCall } from '@workspace/lib/call';
 import type { CallAnswer, CallKnock, CallPlace, KnockAnswer } from '@workspace/lib/types/call';
 import type { DrivePathType } from '@workspace/lib/types/drive';
-import { isChatType } from '@workspace/lib/types/drive';
+import { isChatType, isDocumentType } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
-import { EmptyState } from '@workspace/ui/components/layout/app';
+import { DriveFilePicker } from '@workspace/ui/components/drive/drive-file-picker';
+import { AppShell, EmptyState, useLayout } from '@workspace/ui/components/layout/app';
 import { UserAvatar } from '@workspace/ui/components/user';
 import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
 import { useFloat } from '../lib/use-float';
+import { Route as RootRoute } from '../routes/__root';
+import type { ShareControls } from './call-controls';
 import { CallControls } from './call-controls';
 import { CallTiles } from './call-tiles';
 import { FloatingCall } from './floating-call';
+import type { PeopleView } from './people-panel';
+import { FLOATING, PeoplePanel } from './people-panel';
+import { ReadyCard } from './ready-card';
+import { SharedDocument } from './shared-document';
 
 type InCallProps = {
     place: CallPlace;
@@ -22,13 +32,46 @@ type InCallProps = {
     answer: Extract<CallAnswer, { status: 'come-in' }>;
 };
 
-export function InCall({ place, session, call, answer }: InCallProps) {
-    const { title, type, knocks, showing } = answer;
+export function InCall(props: InCallProps) {
+    return (
+        <AppShell appName="meet" rootRoute={RootRoute}>
+            <CallRoom {...props} />
+        </AppShell>
+    );
+}
+
+function CallRoom({ place, session, call, answer }: InCallProps) {
+    const { user } = useAuth();
+    const isGuest = useIsGuest();
+    const { setDocumentTitle } = useLayout();
+    const { title, type, knocks } = answer;
     const float = useFloat();
+    const [view, setView] = useState<PeopleView>(FLOATING);
+    const [closedDocument, setClosedDocument] = useState<string>();
+    const [picking, setPicking] = useState(false);
+    const [cardClosed, setCardClosed] = useState(false);
     const me = call.people.find((person) => person.isMe);
 
+    // A call that started from a document shows that document until somebody shares another.
+    const shown =
+        answer.showing ??
+        (place.pathId && type && isDocumentType(type) ? { ...place, type, by: '', name: title } : null);
+    const screenShared = call.people.some((person) => person.screen);
+    const documentOpen = shown !== null && shown.pathId !== closedDocument && !screenShared;
+    const barTitle =
+        documentOpen && shown.by ? `${shown.name ?? 'A document'} · ${shown.by} shares` : title || 'Meeting';
+
+    useEffect(() => setDocumentTitle(barTitle), [barTitle, setDocumentTitle]);
+    useKeepCallOnThisPage();
+
+    const mayShare = user !== null && !isGuest;
+    const share: ShareControls = {
+        document: mayShare ? () => setPicking(true) : undefined,
+        stopDocument: answer.showing && answer.showing.by === me?.name ? () => showInCall(place, null) : undefined,
+    };
+
     return (
-        <main className="flex h-dvh flex-col bg-muted/40">
+        <div className="flex min-w-0 flex-1 flex-col bg-muted/40">
             <div className="flex flex-col gap-2 p-3 pb-0 empty:hidden">
                 {call.phase === 'reconnecting' && <Notice>The connection dropped. Reconnecting...</Notice>}
                 {call.deviceProblem && <Notice>{call.deviceProblem}</Notice>}
@@ -37,17 +80,16 @@ export function InCall({ place, session, call, answer }: InCallProps) {
                         Your browser waits for a click before it plays the call.
                     </Notice>
                 )}
-                {showing && (
+                {shown && !documentOpen && !screenShared && (
                     <Notice
                         action={
-                            showing.by === me?.name && (
-                                <Button variant="outline" size="sm" onClick={() => showInCall(place, null)}>
-                                    Stop showing
-                                </Button>
-                            )
+                            <Button variant="outline" size="sm" onClick={() => setClosedDocument(undefined)}>
+                                Back to it
+                            </Button>
                         }
                     >
-                        {showing.by} is showing {showing.name ?? "a document you can't open"}
+                        {shown.by ? `${shown.by} shares ` : ''}
+                        {shown.name ?? 'A document'}
                     </Notice>
                 )}
                 {knocks.map((knock) => (
@@ -62,24 +104,79 @@ export function InCall({ place, session, call, answer }: InCallProps) {
                     />
                 ))}
             </div>
-            {float?.body ? (
-                <>
-                    <EmptyState
-                        message="The call floats in a small window."
-                        action={
-                            <Button variant="outline" onClick={float.toggle}>
-                                Bring it back
-                            </Button>
-                        }
+            <div className="relative flex min-h-0 flex-1">
+                {shown && <SharedDocument shown={shown} hidden={!documentOpen} />}
+                {!documentOpen &&
+                    (float?.body ? (
+                        <EmptyState
+                            message="The call floats in a small window."
+                            action={
+                                <Button variant="outline" onClick={float.toggle}>
+                                    Bring it back
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <CallTiles
+                            place={place}
+                            people={call.people}
+                            ownsPlace={answer.ownsPlace}
+                            letsIn={answer.letsIn}
+                        />
+                    ))}
+                {documentOpen && !float?.body && <PeoplePanel people={call.people} view={view} onChange={setView} />}
+                {float?.body && createPortal(<FloatingCall session={session} call={call} />, float.body)}
+                {place.meetingId && call.people.length === 1 && !shown && !cardClosed && (
+                    <ReadyCard
+                        place={place}
+                        onShareDocument={() => setPicking(true)}
+                        onClose={() => setCardClosed(true)}
                     />
-                    {createPortal(<FloatingCall session={session} call={call} />, float.body)}
-                </>
-            ) : (
-                <CallTiles place={place} people={call.people} ownsPlace={answer.ownsPlace} letsIn={answer.letsIn} />
+                )}
+            </div>
+            <CallControls
+                place={place}
+                session={session}
+                call={call}
+                float={float}
+                share={share}
+                people={documentOpen ? { view, onChange: setView } : undefined}
+                onCloseDocument={documentOpen ? () => setClosedDocument(shown.pathId) : undefined}
+            />
+            {mayShare && (
+                <DriveFilePicker
+                    open={picking}
+                    onOpenChange={setPicking}
+                    title="Share a document"
+                    canPick={(path) => isDocumentType(path.type)}
+                    submitLabel="Share"
+                    onSelect={([path]) => {
+                        if (!path) return;
+                        setClosedDocument(undefined);
+                        void showInCall(place, { ownerId: path.ownerId, mountId: path.mountId, pathId: path.id });
+                    }}
+                />
             )}
-            <CallControls place={place} title={title} session={session} call={call} float={float} />
-        </main>
+        </div>
     );
+}
+
+// The call ends with its page, so every link on it opens a new tab, the app switcher's too, and anything else that
+// would leave the page asks first.
+function useKeepCallOnThisPage(): void {
+    useEffect(() => {
+        const openInNewTab = (event: MouseEvent) => {
+            const link = event.target instanceof Element && event.target.closest('a[href]');
+            if (link) link.setAttribute('target', '_blank');
+        };
+        const askFirst = (event: BeforeUnloadEvent) => event.preventDefault();
+        document.addEventListener('click', openInNewTab, true);
+        window.addEventListener('beforeunload', askFirst);
+        return () => {
+            document.removeEventListener('click', openInNewTab, true);
+            window.removeEventListener('beforeunload', askFirst);
+        };
+    }, []);
 }
 
 function Notice({ children, action }: { children: ReactNode; action?: ReactNode }) {

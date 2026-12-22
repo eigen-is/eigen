@@ -150,8 +150,6 @@ export class CallSession {
     public async leave(): Promise<void> {
         await this.disconnect();
         this.set({ phase: 'left', answer: undefined, people: [], microphone: undefined });
-        // Closes a popup that Talk opened. A tab from a link stays, and says that the call was left.
-        window.close();
     }
 
     public async toggleMicrophone(): Promise<void> {

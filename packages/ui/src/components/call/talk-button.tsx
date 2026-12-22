@@ -2,7 +2,7 @@
 // it shows their faces and reads Join. A guest can join a call but not start one, so without one it hides for them.
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
-import { openCallWindow, useLiveCallAt } from '@workspace/lib/call';
+import { isFramedInCall, openCallWindow, useLiveCallAt } from '@workspace/lib/call';
 import { useCallsEnabled } from '@workspace/lib/public';
 import type { DrivePathRef } from '@workspace/lib/types/drive';
 import { Phone } from 'lucide-react';
@@ -19,7 +19,7 @@ function useTalk({ ownerId, mountId, pathId }: DrivePathRef) {
     const callsEnabled = useCallsEnabled();
     const place = { ownerId, mountId, pathId };
     const people = useLiveCallAt(place)?.people ?? [];
-    if (!callsEnabled || !user || (isGuest && people.length === 0)) return null;
+    if (isFramedInCall() || !callsEnabled || !user || (isGuest && people.length === 0)) return null;
     return { people, label: people.length > 0 ? 'Join' : 'Talk', open: () => openCallWindow(place) };
 }
 

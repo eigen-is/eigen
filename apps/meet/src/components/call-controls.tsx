@@ -1,17 +1,14 @@
-// The buttons at the foot of a call: microphone with a live level, camera, screen, a document to show, the devices, the
-// link, Float and Leave.
+// The buttons at the foot of a call, in its center: microphone with a live level, camera, share, more and Leave.
 
-import { useAuth, useIsGuest } from '@workspace/lib/auth';
-import { callUrl, showInCall } from '@workspace/lib/call';
+import { callUrl } from '@workspace/lib/call';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import type { CallPlace } from '@workspace/lib/types/call';
-import { isDocumentType } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
-import { DriveFilePicker } from '@workspace/ui/components/drive/drive-file-picker';
 import {
     ChoiceMenuItems,
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
@@ -20,108 +17,124 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import type { LocalAudioTrack } from 'livekit-client';
 import { createAudioAnalyser, Room } from 'livekit-client';
 import {
+    EllipsisVertical,
     FileText,
+    FileX,
     Link,
     Mic,
     MicOff,
     MonitorUp,
+    MonitorX,
+    PanelRight,
     PhoneOff,
+    PictureInPicture,
     PictureInPicture2,
-    Settings2,
+    ScreenShare,
+    Users,
     Video,
     VideoOff,
 } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
 import type { Float } from '../lib/use-float';
+import type { PeopleView } from './people-panel';
+import { FLOATING } from './people-panel';
+
+export type ShareControls = { document?: () => void; stopDocument?: () => void };
 
 type CallControlsProps = {
     place: CallPlace;
-    title: string;
     session: CallSession;
     call: CallSnapshot;
     float: Float | null;
+    share: ShareControls;
+    // Only while a document is open, which the people float over or sit beside.
+    people?: { view: PeopleView; onChange: (view: PeopleView) => void };
+    onCloseDocument?: () => void;
 };
 
 const BUTTON = 'size-10 rounded-full';
 
-export function CallControls({ place, title, session, call, float }: CallControlsProps) {
-    const { user } = useAuth();
-    const [showOpen, setShowOpen] = useState(false);
-    const isGuest = useIsGuest();
+export function CallControls({ place, session, call, float, share, people, onCloseDocument }: CallControlsProps) {
     const me = call.people.find((person) => person.isMe);
     const muted = me?.muted ?? true;
 
     return (
-        <footer className="flex items-center gap-2 border-t bg-background px-3 py-2">
-            <p className="min-w-0 flex-1 truncate text-sm font-medium">{title || 'Call'}</p>
-            <div className="relative">
-                <TooltipButton
-                    icon={muted ? MicOff : Mic}
-                    tooltipText={muted ? 'Unmute' : 'Mute'}
-                    variant={muted ? 'ghost' : 'default'}
-                    className={BUTTON}
-                    onClick={() => session.toggleMicrophone()}
-                />
-                {call.microphone && !muted && <Level track={call.microphone} />}
-            </div>
-            <TooltipButton
-                icon={me?.camera ? Video : VideoOff}
-                tooltipText={me?.camera ? 'Turn camera off' : 'Turn camera on'}
-                variant={me?.camera ? 'default' : 'ghost'}
-                className={BUTTON}
-                onClick={() => session.toggleCamera()}
-            />
-            <TooltipButton
-                icon={MonitorUp}
-                tooltipText={me?.screen ? 'Stop sharing your screen' : 'Share your screen'}
-                variant={me?.screen ? 'default' : 'ghost'}
-                className={BUTTON}
-                onClick={() => session.toggleScreen()}
-            />
-            {user && !isGuest && (
-                <>
+        <footer className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t bg-background px-3">
+            <span />
+            <div className="flex items-center gap-2">
+                <div className="relative">
                     <TooltipButton
-                        icon={FileText}
-                        tooltipText="Show a document"
+                        icon={muted ? MicOff : Mic}
+                        tooltipText={muted ? 'Unmute' : 'Mute'}
+                        variant={muted ? 'ghost' : 'default'}
                         className={BUTTON}
-                        onClick={() => setShowOpen(true)}
+                        onClick={() => session.toggleMicrophone()}
                     />
-                    <DriveFilePicker
-                        open={showOpen}
-                        onOpenChange={setShowOpen}
-                        title="Show a document"
-                        canPick={(path) => isDocumentType(path.type)}
-                        submitLabel="Show"
-                        onSelect={([path]) => {
-                            if (!path) return;
-                            const { ownerId, mountId, id: pathId } = path;
-                            void showInCall(place, { ownerId, mountId, pathId });
-                        }}
-                    />
-                </>
-            )}
-            {float && (
+                    {call.microphone && !muted && <Level track={call.microphone} />}
+                </div>
                 <TooltipButton
-                    icon={PictureInPicture2}
-                    tooltipText="Float"
-                    active={float.body !== null}
+                    icon={me?.camera ? Video : VideoOff}
+                    tooltipText={me?.camera ? 'Turn camera off' : 'Turn camera on'}
+                    variant={me?.camera ? 'default' : 'ghost'}
                     className={BUTTON}
-                    onClick={float.toggle}
+                    onClick={() => session.toggleCamera()}
                 />
-            )}
-            <DeviceMenu session={session} />
-            <TooltipButton
-                icon={Link}
-                tooltipText="Copy link"
-                className={BUTTON}
-                onClick={() => copyToClipboard(callUrl(place), 'Link copied')}
-            />
-            <Button variant="destructive" className="rounded-full" onClick={() => session.leave()}>
-                <PhoneOff />
-                Leave
-            </Button>
+                <ShareMenu session={session} sharingScreen={me?.screen !== undefined} share={share} />
+                <MoreMenu
+                    place={place}
+                    session={session}
+                    float={float}
+                    people={people}
+                    onCloseDocument={onCloseDocument}
+                />
+                <Button
+                    variant="destructive"
+                    className="h-10 w-14 rounded-full"
+                    aria-label="Leave"
+                    onClick={() => session.leave()}
+                >
+                    <PhoneOff />
+                </Button>
+            </div>
+            <p className="flex items-center justify-end gap-1.5 text-sm text-muted-foreground">
+                <Users className="size-4" aria-label="People in the call" />
+                {call.people.length}
+            </p>
         </footer>
+    );
+}
+
+type ShareMenuProps = { session: CallSession; sharingScreen: boolean; share: ShareControls };
+
+function ShareMenu({ session, sharingScreen, share }: ShareMenuProps) {
+    const active = sharingScreen || share.stopDocument !== undefined;
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button variant={active ? 'default' : 'ghost'} size="icon" className={BUTTON} aria-label="Share">
+                    <MonitorUp />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top">
+                {share.document && (
+                    <DropdownMenuItem onClick={share.document}>
+                        <FileText />
+                        Share a document
+                    </DropdownMenuItem>
+                )}
+                {share.stopDocument && (
+                    <DropdownMenuItem onClick={share.stopDocument}>
+                        <FileX />
+                        Stop sharing the document
+                    </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => session.toggleScreen()}>
+                    {sharingScreen ? <MonitorX /> : <ScreenShare />}
+                    {sharingScreen ? 'Stop sharing your screen' : 'Share your screen'}
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -131,28 +144,55 @@ const KINDS: { kind: MediaDeviceKind; label: string }[] = [
     { kind: 'audiooutput', label: 'Speaker' },
 ];
 
-function DeviceMenu({ session }: { session: CallSession }) {
+type MoreMenuProps = Pick<CallControlsProps, 'place' | 'session' | 'float' | 'people' | 'onCloseDocument'>;
+
+function MoreMenu({ place, session, float, people, onCloseDocument }: MoreMenuProps) {
     const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
     // Read as the menu opens, since a headset may have been plugged in.
     const read = async (open: boolean) => {
         // Without asking for a permission, which the call itself does.
         if (open) setDevices(await Room.getLocalDevices(undefined, false));
     };
+    const floats = people?.view.kind === 'floating';
 
     return (
         <DropdownMenu onOpenChange={read}>
             <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className={BUTTON} aria-label="Devices">
-                    <Settings2 />
+                <Button variant="ghost" size="icon" className={BUTTON} aria-label="More">
+                    <EllipsisVertical />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-w-80">
-                {KINDS.map(({ kind, label }, i) => {
+            <DropdownMenuContent side="top" className="max-w-80">
+                {people && (
+                    <DropdownMenuItem
+                        onClick={() => people.onChange(floats ? { kind: 'sidebar', right: true } : FLOATING)}
+                    >
+                        {floats ? <PanelRight /> : <PictureInPicture />}
+                        {floats ? 'People in the sidebar' : 'People floating'}
+                    </DropdownMenuItem>
+                )}
+                {onCloseDocument && (
+                    <DropdownMenuItem onClick={onCloseDocument}>
+                        <Users />
+                        Back to the people
+                    </DropdownMenuItem>
+                )}
+                {float && (
+                    <DropdownMenuItem onClick={float.toggle}>
+                        <PictureInPicture2 />
+                        Float above other programs
+                    </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => copyToClipboard(callUrl(place), 'Link copied')}>
+                    <Link />
+                    Copy link
+                </DropdownMenuItem>
+                {KINDS.map(({ kind, label }) => {
                     const found = devices.filter((device) => device.kind === kind && device.deviceId);
                     if (found.length === 0) return null;
                     return (
                         <Fragment key={kind}>
-                            {i > 0 && <DropdownMenuSeparator />}
+                            <DropdownMenuSeparator />
                             <DropdownMenuLabel>{label}</DropdownMenuLabel>
                             <ChoiceMenuItems
                                 value={session.activeDevice(kind) ?? 'default'}

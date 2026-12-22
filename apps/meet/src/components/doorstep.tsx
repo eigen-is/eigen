@@ -2,6 +2,7 @@
 // visitor types a name here, and whoever may not walk in asks to join.
 
 import { useNavigate } from '@tanstack/react-router';
+import { getMeetAppUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { VISITOR_NAME_MAX_LENGTH } from '@workspace/lib/constants/call';
 import { usePublicConfig } from '@workspace/lib/public';
@@ -78,9 +79,7 @@ export function Doorstep({ place, session, call }: DoorstepProps) {
                     title="Leave your other call and join this one?"
                     hint={call.reason ? `You are in the call of ${call.reason}.` : undefined}
                 >
-                    <Button variant="outline" onClick={() => window.close()}>
-                        Stay there
-                    </Button>
+                    <HomeButton />
                     {again('Leave and join', true)}
                 </Step>
             );
@@ -91,7 +90,12 @@ export function Doorstep({ place, session, call }: DoorstepProps) {
                 </Step>
             );
         case 'left':
-            return <Step title="You left the call">{again('Join again')}</Step>;
+            return (
+                <Step title="You left the meeting">
+                    {again('Rejoin')}
+                    {user && <HomeButton />}
+                </Step>
+            );
         case 'ended':
             return (
                 <Step title="You are no longer in this call" hint="It ended, or your access was taken away.">
@@ -119,6 +123,14 @@ function Step({ title, hint, children }: { title: string; hint?: string; childre
             {children && <div className="flex flex-wrap items-center justify-center gap-2">{children}</div>}
             <p className="text-xs text-muted-foreground">{config?.orgName}</p>
         </main>
+    );
+}
+
+function HomeButton() {
+    return (
+        <Button variant="outline" asChild>
+            <a href={getMeetAppUrl()}>Back to Meet</a>
+        </Button>
     );
 }
 

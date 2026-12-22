@@ -2,11 +2,12 @@
 // It owns the layout state that useLayout() hands to the app, such as the app name, the document
 // title and whether the sidebar is open. For a signed-in user it also mounts the command palette
 // and the create dialogs the palette opens. At its foot sit the strips that speak to every app,
-// such as the call this browser is in or the warning of a restart the server announced.
+// such as the warning of a restart the server announced.
 
 import { Outlet } from '@tanstack/react-router';
 import { openMailComposeWith } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
+import { isFramedInCall } from '@workspace/lib/call';
 import { useCommandPalette, useOptionalCommandPalette } from '@workspace/lib/command-palette';
 import { subjectFromPath } from '@workspace/lib/file-subject';
 import { useIsMobile, useIsTablet } from '@workspace/lib/media';
@@ -17,7 +18,6 @@ import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { cn } from '@workspace/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
-import { CallBar } from '../../call/call-bar';
 import { DriveCreateEigenDoc } from '../../drive/drive-create-eigendoc';
 import { DriveCreateFolder } from '../../drive/drive-create-folder';
 import { useOptionalPreview, usePreview } from '../../preview-provider/preview-provider';
@@ -96,7 +96,8 @@ export function AppShell({
     return (
         <LayoutContext.Provider value={layoutValue}>
             <div className="flex flex-col h-dvh">
-                <Topbar rootRoute={rootRoute} />
+                {/* A document shared in a call sits under Meet's own top bar. */}
+                {!isFramedInCall() && <Topbar rootRoute={rootRoute} />}
                 <PaletteRunner mailOwnerId={mailOwnerId} />
                 <div className="flex flex-1 w-full overflow-hidden">
                     {sidebar && !sidebarHidden && <SidebarContainer sidebar={sidebar} />}
@@ -104,7 +105,6 @@ export function AppShell({
                         {children ?? <Outlet />}
                     </main>
                 </div>
-                <CallBar />
                 <RestartBanner />
                 <DemoBanner />
             </div>
