@@ -26,7 +26,9 @@ Every search runs in two passes. Pass 1 is raw SQL: the FTS join ranks by `bm25(
 
 ## A mail filter is part of the ranking query
 
-`MailDB.searchMail` (`apps/api/src/lib/mail/maildb.ts`) puts `from` and `to`, a `LIKE` over the sender and recipient columns, in the same `WHERE` as the FTS match, before the limit. That gives exact recall at any selectivity, with no over-fetched candidate pool, and only the rows that hold the words are read. A filter with no text term reads the messages in the searched mailboxes and ranks by date.
+`MailDB.searchMail` (`apps/api/src/lib/mail/maildb.ts`) puts every filter in the same `WHERE` as the FTS match, before the limit: `from` and `to` are a `LIKE` over the sender and recipient columns, `after` and `before` compare `receivedAt`, the time the list shows, and `hasAttachment` asks for the paperclip. That gives exact recall at any selectivity, with no over-fetched candidate pool, and only the rows that hold the words are read. A filter with no text term ranks by date. It asks for ids first too, so `idx_emails_mailbox_receivedAt` answers a date alone without a message's row: about 10 ms at 100,000 messages, where whole rows took 130. The other filters are not in that index and can read every row in the searched mailboxes.
+
+`parseSearchFilters` (`packages/lib/src/core/search/`) reads the filters from the typed text for Mail's search box and the palette alike, so both take the same ones. A date is written year first, since 04/05/2026 is April to some readers and May to others, and what isn't a complete filter stays a word. The browser sends the start of that day as Unix seconds, because only it knows where the reader is.
 
 Trash and Junk are left out unless the caller names a mailbox. `Mail.search` (`apps/api/src/lib/mail/mail-domain.ts`) canonicalizes the names first, because the filter compares the stored value exactly.
 

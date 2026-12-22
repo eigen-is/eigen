@@ -1,8 +1,9 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { utimesSync } from 'node:fs';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { getHome } from '../../lib/home';
-import { deleteMessages, moveMessages } from '../mail-test-helpers';
+import { deleteMessages, makeEml, moveMessages, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     app,
@@ -334,6 +335,74 @@ describe('Search endpoint', () => {
             ctx.alice.user.sessionToken,
             `/search/${ctx.alice.user.id}?q=anything&from=${encodeURIComponent(longFrom)}`,
         );
+        expect(res.status).toBe(422);
+    });
+});
+
+describe('Mail search by date and attachment', () => {
+    let ctx: TestContext;
+    const BOX = 'Dated';
+    const DEC_1 = Date.UTC(2020, 11, 1) / 1000;
+    const JAN_1 = Date.UTC(2021, 0, 1) / 1000;
+
+    // Received on the seconds around both ends of December, each with a Date header that says otherwise.
+    beforeAll(async () => {
+        ctx = await getTestContext();
+        const { id: ownerId, sessionToken } = ctx.alice.user;
+        // Boots the home first: a Maildir that already exists gets no standard folders.
+        expect((await authedRequest(sessionToken, `/home/${ownerId}/size`)).status).toBe(200);
+        seedMaildirFolder(ownerId, BOX);
+        const seed = (subject: string, receivedAt: number, eml = makeEml(subject)) =>
+            utimesSync(seedMaildirFile(ownerId, BOX, `dated.${receivedAt}`, eml), receivedAt, receivedAt);
+        seed('November report', DEC_1 - 1);
+        seed('First of December', DEC_1);
+        seed(
+            'December report',
+            JAN_1 - 1,
+            makeEml('December report')
+                .replace('text/plain; charset=utf-8', 'multipart/mixed; boundary="b"')
+                .replace(
+                    'Body of December report',
+                    '--b\r\nContent-Type: text/plain\r\n\r\nSee the file\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename="report.pdf"\r\n\r\nPDF\r\n--b--',
+                ),
+        );
+        seed('New year', JAN_1);
+        // Opening the folder indexes what was dropped into it.
+        expect((await authedRequest(sessionToken, `/mail/${ownerId}/mailbox/${BOX}`)).status).toBe(200);
+    });
+
+    test.each([
+        [
+            'after= takes mail from that second on',
+            `after=${DEC_1}&before=${JAN_1}`,
+            ['December report', 'First of December'],
+        ],
+        ['before= leaves out that second', `before=${DEC_1}`, ['November report']],
+        ['a word narrows the range', `q=report&after=${DEC_1}`, ['December report']],
+        ['hasAttachment= finds the message with a file', 'hasAttachment=true', ['December report']],
+        ['every filter must match', `hasAttachment=true&before=${DEC_1}`, []],
+    ])('%s, newest first', async (_, query, subjects) => {
+        const { user } = ctx.alice;
+        const { mail } = await assertJson<SearchResponse>(
+            await authedRequest(
+                user.sessionToken,
+                `/search/${user.id}?sources=mail&mailbox=${BOX}&${query.startsWith('q=') ? query : `q=&${query}`}`,
+            ),
+        );
+        expect(mail.map((h) => h.subject)).toEqual(subjects);
+    });
+
+    test('a date alone searches every folder but Trash and Spam', async () => {
+        const { user } = ctx.alice;
+        const { mail } = await assertJson<SearchResponse>(
+            await authedRequest(user.sessionToken, `/search/${user.id}?sources=mail&q=&after=${DEC_1}&before=${JAN_1}`),
+        );
+        expect(mail.map((h) => h.subject)).toEqual(['December report', 'First of December']);
+    });
+
+    test('a date that is no number is refused', async () => {
+        const { user } = ctx.alice;
+        const res = await authedRequest(user.sessionToken, `/search/${user.id}?q=&after=2020-12-01`);
         expect(res.status).toBe(422);
     });
 });

@@ -18,11 +18,12 @@ import {
     useMailboxes,
     useMailboxesBeingDeleted,
 } from '@workspace/lib/mail';
-import { useSearchQuery } from '@workspace/lib/search';
+import { isSearchQueryEnabled, parseSearchFilters, useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
+import type { SearchQuery } from '@workspace/lib/types/search';
 import { awayReplyState } from '@workspace/lib/types/settings';
 import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
@@ -151,19 +152,15 @@ function MailRoute() {
 
     // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
     // replace the paged list while it runs.
-    const isSearching = searchQuery.trim().length > 0;
-    const {
-        data: searchData,
-        isLoading: isSearchLoading,
-        error: searchError,
-    } = useSearchQuery({
+    const search: SearchQuery = {
+        ...parseSearchFilters(searchQuery),
         ownerId,
-        q: searchQuery,
         sources: ['mail'],
         mailbox,
         limit: 50,
-        enabled: isSearching,
-    });
+    };
+    const isSearching = isSearchQueryEnabled(search);
+    const { data: searchData, isLoading: isSearchLoading, error: searchError } = useSearchQuery(search);
     const listEmails = isSearching ? (searchData?.mail ?? []) : emails;
     const isListLoading = isSearching ? isSearchLoading : isEmailsLoading;
 

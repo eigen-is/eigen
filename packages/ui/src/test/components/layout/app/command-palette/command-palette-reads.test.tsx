@@ -101,13 +101,16 @@ test('opening the palette reads the book once and a typed name shows its contact
     expect(rows).toEqual(['Jan Cardjan@other.org', 'Send mail to jan@other.org']);
 });
 
-test('a mail filter without words lists only the mail it finds', async () => {
-    const { controls, unmount } = await mountPalette();
-    await act(async () => controls.setOpen(true));
-    await waitUntil(() => headings().includes('Recent files'), 'the recent files of an empty box');
-    await act(async () => controls.setInput('from:bob'));
-    await waitUntil(() => headings().includes('Mail'), 'the mail hit');
-    const shown = headings();
-    await unmount();
-    expect(shown).toEqual(['Mail']);
-});
+test.each(['from:bob', 'after:2026-12-01', 'has:attachment'])(
+    '%s without words lists only the mail it finds',
+    async (filter) => {
+        const { controls, unmount } = await mountPalette();
+        await act(async () => controls.setOpen(true));
+        await waitUntil(() => headings().includes('Recent files'), 'the recent files of an empty box');
+        await act(async () => controls.setInput(filter));
+        await waitUntil(() => headings().includes('Mail'), 'the mail hit');
+        const shown = headings();
+        await unmount();
+        expect(shown).toEqual(['Mail']);
+    },
+);

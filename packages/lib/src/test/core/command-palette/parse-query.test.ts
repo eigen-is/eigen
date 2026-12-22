@@ -43,8 +43,9 @@ describe('parseQuery', () => {
         });
     });
 
-    test('a lone from: operator sets the filter and leaves q empty', () => {
+    test('a filter without a word leaves q empty, behind a prefix too', () => {
         expect(parseQuery('from:anna')).toEqual({ from: 'anna', q: '' });
+        expect(parseQuery('file: from:anna')).toEqual({ scope: 'file', from: 'anna', q: '' });
     });
 
     test('to: operator extracts the recipient filter', () => {
@@ -60,6 +61,14 @@ describe('parseQuery', () => {
             from: 'alice@x.com',
             to: 'bob',
             q: 'q3',
+        });
+    });
+
+    test('the filters are read behind a prefix too', () => {
+        expect(parseQuery('mail: has:attachment invoice')).toEqual({
+            scope: 'mail',
+            hasAttachment: true,
+            q: 'invoice',
         });
     });
 

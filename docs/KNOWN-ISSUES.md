@@ -21,7 +21,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Mail
 
-- **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:` or `to:` search without a word scans them all, about 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
+- **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:`, `to:` or `has:attachment` search without a word scans them all, 0.1 to 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
 
 ## Single sign-on
 

@@ -1,18 +1,13 @@
+// The cache keys of the searches, such as mail and files by owner, a document's comments and the help center, and the
+// call that drops an owner's results once a change could alter them.
+
 import type { QueryClient } from '@tanstack/react-query';
+import type { SearchQuery } from '@workspace/lib/types/search';
 
 export const searchKeys = {
     all: ['search'] as const,
     owner: (ownerId: string) => [...searchKeys.all, ownerId] as const,
-    query: (params: {
-        ownerId: string;
-        q: string;
-        sources?: readonly string[];
-        mailbox?: string;
-        from?: string;
-        to?: string;
-        limit?: number;
-        teams?: string;
-    }) =>
+    query: (params: SearchQuery) =>
         [
             ...searchKeys.owner(params.ownerId),
             'q',
@@ -21,6 +16,9 @@ export const searchKeys = {
             params.mailbox ?? null,
             params.from ?? null,
             params.to ?? null,
+            params.after ?? null,
+            params.before ?? null,
+            params.hasAttachment ?? null,
             params.limit ?? null,
             params.teams ?? null,
         ] as const,

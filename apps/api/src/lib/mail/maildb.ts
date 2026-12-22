@@ -8,7 +8,7 @@ import { MAIL_PREVIEW_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import type { SQL } from 'drizzle-orm';
-import { and, count, desc, eq, getTableColumns, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, gte, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { sanitizeFtsQuery } from '../core';
@@ -289,6 +289,9 @@ export class MailDB {
             const needle = `%${opts.to.toLowerCase()}%`;
             conditions.push(sql`lower(${schema.emails.recipientsAll}) LIKE ${needle}`);
         }
+        if (opts.after) conditions.push(gte(schema.emails.receivedAt, opts.after));
+        if (opts.before) conditions.push(lt(schema.emails.receivedAt, opts.before));
+        if (opts.hasAttachment) conditions.push(eq(schema.emails.hasAttachments, true));
         if (!match && conditions.length === 0) return [];
         conditions.push(
             opts.mailboxes && opts.mailboxes.length > 0
@@ -296,29 +299,26 @@ export class MailDB {
                 : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES),
         );
 
-        // from: or to: with no text term has no FTS query to score against, so recency ranks.
-        if (!match) {
-            return this.db
-                .select(SUMMARY)
-                .from(schema.emails)
-                .where(and(...conditions))
-                .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
-                .limit(opts.limit)
-                .all();
-        }
+        // Ids only, then the rows. A raw `sql` result gets no Drizzle column-mode conversion, and a date without a word is
+        // answered from the index alone, where whole rows would page through every body.
+        const ids = match
+            ? this.db.all<{ id: string }>(sql`
+                SELECT emails.id AS id
+                FROM emails_fts
+                JOIN emails ON emails.rowid = emails_fts.rowid
+                WHERE emails_fts MATCH ${match} AND ${and(...conditions)}
+                ORDER BY bm25(emails_fts), emails.receivedAt DESC, emails.id DESC
+                LIMIT ${opts.limit}
+            `)
+            : this.db
+                  .select({ id: schema.emails.id })
+                  .from(schema.emails)
+                  .where(and(...conditions))
+                  .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
+                  .limit(opts.limit)
+                  .all();
 
-        // Ids only: a raw `sql` result gets no Drizzle column-mode conversion, so the rows come in the next query.
-        const ranked = this.db.all<{ id: string }>(sql`
-            SELECT emails.id AS id
-            FROM emails_fts
-            JOIN emails ON emails.rowid = emails_fts.rowid
-            WHERE emails_fts MATCH ${match} AND ${and(...conditions)}
-            ORDER BY bm25(emails_fts), emails.receivedAt DESC, emails.id DESC
-            LIMIT ${opts.limit}
-        `);
-        if (ranked.length === 0) return [];
-
-        const byId = new Map(this.getSummaries(ranked.map((r) => r.id)).map((r) => [r.id, r]));
-        return ranked.map((r) => byId.get(r.id)).filter((r): r is EmailSummary => r !== undefined);
+        const byId = new Map(this.getSummaries(ids.map((r) => r.id)).map((r) => [r.id, r]));
+        return ids.map((r) => byId.get(r.id)).filter((r): r is EmailSummary => r !== undefined);
     }
 }
