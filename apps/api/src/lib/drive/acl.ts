@@ -169,7 +169,8 @@ export function findContainerFromAncestors(ancestors: readonly DrivePath[]): Dri
     return ancestors.findLast((path) => isCollabType(path.type)) ?? null;
 }
 
-// The entries of an ACL worth storing: those neither an ancestor's ACL nor the team that owns the drive grants.
+// The entries of a changed ACL worth storing: those the path already holds, as they must outlast the folder's sharing,
+// and the new ones that neither an ancestor's ACL nor the team that owns the drive grants.
 export function filterRedundantACL(
     acl: readonly DriveACL[],
     path: DrivePath,
@@ -185,8 +186,10 @@ export function filterRedundantACL(
         }
     }
 
+    const held = new Set(path.acl?.map((entry) => entry.id));
     const ownerParsed = parseOwnerId(path.ownerId);
     return acl.filter((entry) => {
+        if (held.has(entry.id)) return true;
         const entryParsed = parseOwnerId(entry.id);
         const ownTeam = ownerParsed.type === 'team' && entryParsed.type === 'team' && entryParsed.id === ownerParsed.id;
         const granted = inherited.get(entry.id);
