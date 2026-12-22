@@ -16,6 +16,7 @@ afterEach(async () => {
     unmount = async () => {};
     mock.restore();
     Reflect.deleteProperty(document, 'execCommand');
+    Reflect.deleteProperty(navigator, 'platform');
 });
 
 async function until(holds: () => boolean) {
@@ -77,12 +78,14 @@ const VALUE = { value: 1 / 3, formula: null, look: { it: 1 } } as const;
 const PASTE = { key: 'v', code: 'KeyV', ctrlKey: true };
 const PASTE_VALUES = { ...PASTE, shiftKey: true };
 
+// Safari's key is a Mac's: on Linux Ctrl with Alt is AltGr, which types a character.
 test.each([
-    ['⇧⌘V', PASTE_VALUES],
-    ["Safari's ⌥⇧⌘V", { ...PASTE_VALUES, altKey: true }],
-])('%s lands the value of the copy as one undo step', async (_, keys) => {
+    ['⇧⌘V', false],
+    ["Safari's ⌥⇧⌘V", true],
+])('%s lands the value of the copy as one undo step', async (_, altKey) => {
     const { batches, c1, key, pasteText, pasted } = await copied();
-    await key(keys);
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+    await key({ ...PASTE_VALUES, ctrlKey: false, metaKey: true, altKey });
     await pasteText();
     await pasted();
     expect(c1()).toEqual(VALUE);
