@@ -14,10 +14,10 @@ type StoreRecipe<C> = (ctx: C, apply: Apply, derive: Derive) => void;
 
 export type Store<C extends Context> = ReturnType<typeof workbookStore<C>>;
 
-// `apply` and `derive` take what a recipe hands the Session: by default every batch lands and an intent goes nowhere.
+// `apply` and `derive` take what a recipe hands the Session: by default every batch lands and an intent counts as sent.
 export function workbookStore<C extends Context>(
     initial: C,
-    { apply = () => true, derive = () => {} }: { apply?: Apply; derive?: Derive } = {},
+    { apply = () => true, derive = () => true }: { apply?: Apply; derive?: Derive } = {},
 ) {
     let context = initial;
     const listeners = new Set<() => void>();

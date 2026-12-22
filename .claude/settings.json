@@ -30,9 +30,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun run lint:fix 2>&1 | tail -15",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/lint-edited-file.sh\"",
             "timeout": 30,
-            "statusMessage": "Running lint:fix..."
+            "statusMessage": "Linting the edited file..."
           }
         ]
       }

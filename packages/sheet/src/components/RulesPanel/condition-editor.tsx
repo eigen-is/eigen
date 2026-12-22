@@ -36,6 +36,7 @@ import {
     RANKING_CONDITIONS,
     rangesText,
     ruleRanges,
+    SCALE_POINT_NAMES,
     selectionText,
     withKind,
 } from '../../state';
@@ -105,8 +106,14 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
     const edit = (change: Partial<ConditionDraft>) => {
         rest.edit(change);
         const next = { ...fields, ...change };
-        const typed = (['value1', 'value2'] as const).filter((name) => next[name] !== held[name]);
-        setPinned(typed.some((name) => next[name].startsWith('=')) ? (pinned ?? ranges) : undefined);
+        const values = (draft: ConditionDraft) => [
+            draft.value1,
+            draft.value2,
+            ...SCALE_POINT_NAMES.map((name) => draft[name].value),
+        ];
+        const before = values(held);
+        const typed = values(next).some((value, at) => value !== before[at] && value.startsWith('='));
+        setPinned(typed ? (pinned ?? ranges) : undefined);
     };
 
     const orderIn = (ctx: Pick<Context, 'book'>) =>
@@ -190,9 +197,7 @@ export function ConditionEditor({ id, rule, ...form }: ConditionEditorProps) {
                     problem={problem?.field === 'value1' && problem.message}
                 />
             )}
-            {kind === 'scale' && (
-                <ScaleField points={fields.points} onChange={(points) => edit({ points })} problem={problem} />
-            )}
+            {kind === 'scale' && <ScaleField draft={fields} onChange={edit} problem={problem} />}
             {kind === 'bar' && <BarField color={fields.barColor} onChange={(barColor) => edit({ barColor })} />}
             {kind !== 'scale' && kind !== 'bar' && (
                 <>

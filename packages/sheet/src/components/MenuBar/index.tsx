@@ -80,6 +80,11 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                         onCut={allowEdit ? () => cutOrCopy(true) : undefined}
                                         onCopy={() => cutOrCopy(false)}
                                         onPaste={allowEdit ? () => pasteFromClipboard(pasteClipboard) : undefined}
+                                        onPasteValues={
+                                            allowEdit
+                                                ? () => pasteFromClipboard(pasteClipboard, { textOnly: true })
+                                                : undefined
+                                        }
                                         onSelectAll={() => setContext(selectAll)}
                                         selectionEmpty={selectionEmpty}
                                     />

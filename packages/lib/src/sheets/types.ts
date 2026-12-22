@@ -211,11 +211,11 @@ export type ConditionalFormatConditionName =
 
 // What a highlight rule gives the cells it styles, in a cell's look keys.
 export type RuleLook = Pick<CellAttrs, 'fc' | 'bg' | 'bl' | 'it' | 'un' | 'cl'>;
-// Where a scale's color stands: the lowest or highest value, a number, a percent of the way from the lowest to the
-// highest, or a percentile of the values. A scale lists its stops lowest first.
-export type ScaleStop = {
+// Where a scale's color stands, its stops listed lowest first. A percent is of the way from the lowest value to the
+// highest, and a string is the stored key of a formula, read at A1 of the rule's sheet.
+export type ScaleStop<Value = number | string> = {
     color: string;
-    at: 'min' | 'max' | { number: number } | { percent: number } | { percentile: number };
+    at: 'min' | 'max' | { number: Value } | { percent: Value } | { percentile: Value };
 };
 
 // What a conditional format does to the cells of its ranges. `stop` keeps the rules before it in order from styling a
@@ -279,6 +279,20 @@ export function freezesRows(frozen: Sheet['frozen']): boolean {
 export function freezesColumns(frozen: Sheet['frozen']): boolean {
     const type = frozen?.type;
     return type === 'column' || type === 'both' || type === 'rangeColumn' || type === 'rangeBoth';
+}
+
+// The value a stop stands at, none for one at the lowest or highest value.
+export function stopValue(at: ScaleStop['at']): number | string | undefined {
+    if (typeof at === 'string') return undefined;
+    if ('number' in at) return at.number;
+    return 'percent' in at ? at.percent : at.percentile;
+}
+
+// The same kind of place at another value; one at the lowest or highest value takes none.
+export function withStopValue<Value>(at: ScaleStop['at'], value: Value): ScaleStop<Value>['at'] {
+    if (typeof at === 'string') return at;
+    if ('number' in at) return { number: value };
+    return 'percent' in at ? { percent: value } : { percentile: value };
 }
 
 export function isValueCondition(value: unknown): value is ValueCondition {

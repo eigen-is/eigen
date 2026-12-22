@@ -11,6 +11,7 @@ export const REDO_ALT_HOTKEY = 'Mod+Y';
 export const CUT_HOTKEY = 'Mod+X';
 export const COPY_HOTKEY = 'Mod+C';
 export const PASTE_HOTKEY = 'Mod+V';
+export const PASTE_VALUES_HOTKEY = 'Mod+Shift+V';
 export const SELECT_ALL_HOTKEY = 'Mod+A';
 export const DUPLICATE_HOTKEY = 'Mod+D';
 export const PRINT_HOTKEY = 'Mod+P';

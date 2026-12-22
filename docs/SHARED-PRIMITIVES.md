@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2796 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2800 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1324,7 +1324,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1508)
+## Utilities & constants (1512)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1380,6 +1380,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
+| `pinReferences` | `@workspace/formula/text` | packages/formula/src/edit/pin.ts |
 | `printA1` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `printStored` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `printXlsx` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
@@ -1830,6 +1831,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ORG_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `parseRgb` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `PASTE_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
+| `PASTE_VALUES_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `PPTX_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
 | `PRINT_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `QUICK_LOOK_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
@@ -2196,7 +2198,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetDefaultRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `stopValue` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `VALUE_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `withStopValue` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `isTeamAddressTaken` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |

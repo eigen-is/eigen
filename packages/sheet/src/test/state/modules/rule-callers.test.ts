@@ -72,7 +72,7 @@ describe('a copy while a rule still answers', () => {
         expect(copy.cellText.split('\n')).toHaveLength(ROWS);
         expect(ctx.warning).toBe(SLOW_RULE_COPY);
         // The whole range in blocks of 64 rows, asked once.
-        expect(asks.map(({ rect }) => rect[0])).toEqual([0, 64, 128, 192, 256, 320, 384]);
+        expect(asks.map(({ rect }) => rect?.[0])).toEqual([0, 64, 128, 192, 256, 320, 384]);
         handleCopy(ctx);
         expect(asks).toHaveLength(7);
         consumePendingCopy();
@@ -157,6 +157,42 @@ describe('a copy once the rule has answered', () => {
         const ranges = [selection([0, 20, 9, 21]), selection([0, 23, 9, 24])];
         handleCopy(bookContext(grid(40), { selections: ranges }));
         expect(consumePendingCopy()).not.toBeNull();
+    });
+});
+
+// A1:A4 between the numbers in C1 and C2.
+const scaled = () =>
+    workbookOf({
+        cells: { A1: 1, A2: 2, A3: 3, A4: 4, C1: 1, C2: 4 },
+        records: {
+            conditionalFormat: {
+                r: {
+                    type: 'colorGradation',
+                    ranges: [[0, 0, 3, 0]],
+                    order: 'a0',
+                    stops: [
+                        { color: '#ffffff', at: { number: '=R1C3' } },
+                        { color: RED, at: { number: '=R2C3' } },
+                    ],
+                },
+            },
+        },
+    });
+
+describe("a copy and a filter by color while a scale's limits are asked", () => {
+    test('go without its colors and say so, and have them once the limits landed', async () => {
+        const workbook = scaled();
+        const ctx = bookContext(workbook, { rules: answeredLater(workbook), selections: [selection([0, 0, 3, 0])] });
+        handleCopy(ctx);
+        expect(consumePendingCopy()?.html).not.toContain(RED);
+        expect(ctx.warning).toBe(SLOW_RULE_COPY);
+        expect(getFilterColumnColors(ctx, 0, 0, 3)).toEqual({ bgColors: [], fcColors: [], late: true });
+        await later();
+        const again = { ...ctx, warning: undefined };
+        handleCopy(again);
+        expect(consumePendingCopy()?.html).toContain(RED);
+        expect(again.warning).toBeUndefined();
+        expect(getFilterColumnColors(ctx, 0, 0, 3).late).toBe(false);
     });
 });
 

@@ -120,7 +120,7 @@ const GESTURES: [string, (grid: Grid) => Promise<void>][] = [
     [
         'a landing of answers',
         async () => {
-            await act(async () => workers.started.at(-1)?.post({ t: 'answers', id: -1, bytes: new Uint8Array() }));
+            await act(async () => workers.started.at(-1)?.post({ t: 'answers', id: -1, answer: null }));
             await settle();
         },
     ],

@@ -31,6 +31,7 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { sameRect } from '@workspace/lib/sheets/rect';
 import type { CellLink, DataValidationRule } from '@workspace/lib/sheets/types';
+import { stopValue, withStopValue } from '@workspace/lib/sheets/types';
 import { mapChartRefs } from '../chart-data';
 
 // How a span meets the grid's end under a line edit: a merge's end moves as a line does, a filter's end on the last
@@ -105,8 +106,8 @@ export class LineMap {
         return after;
     }
 
-    // A rule's formula through the edit, read at `host`: the inverse edit, read at the formula's new host, must give
-    // the old key back. `rule` holds its ranges as the edit leaves them.
+    // A rule's formulas through the edit, read at `host`: the inverse edit, read at their new host, must give the old
+    // keys back. `rule` holds its ranges as the edit leaves them.
     public formula(
         rule: ConditionalFormatRecord,
         sheet: string,
@@ -221,8 +222,8 @@ export function linkAfter(link: CellLink, map: LineMap): CellLink | undefined {
     return after ? { type: 'range', ref: { sheet, rect: after } } : undefined;
 }
 
-// A rule of `sheet`, whose ranges move when its sheet is edited and whose formula follows the lines it names on any
-// sheet. The formula is read at the top-left of the first range the edit leaves, on its first line that stays.
+// A rule of `sheet`, whose ranges move when its sheet is edited and whose formulas follow the lines they name on any
+// sheet. A formula is read at the top-left of the first range the edit leaves, on its first line that stays.
 export function ruleAfter(
     rule: ConditionalFormatRecord,
     map: LineMap,
@@ -280,36 +281,64 @@ function frozenAfter(edit: Edit, frozen: number): number {
     return frozen > 0 && mapSpan(edit, 0, frozen - 1, into) ? into.end + 1 : 0;
 }
 
-// A formula rule with its stored key through an edit, the rule as it came when its key stays, and whether the edit
-// that undoes it gives the old key back. The key is parsed once, and `back` takes the tree `forward` made.
+// A rule with its stored keys through an edit, the rule as it came when they stay, and whether the edit that undoes it
+// gives every old key back. A key is parsed once, and `back` takes the tree `forward` made.
 export function formulaThrough(
     rule: ConditionalFormatRecord,
     forward: (tree: FormulaNode) => FormulaNode,
     back: (tree: FormulaNode) => FormulaNode,
 ): readonly [after: ConditionalFormatRecord, returned: boolean] | 'key-too-long' {
-    const text = ruleFormula(rule);
-    if (text === undefined || rule.type !== 'default') return [rule, true];
-    const tree = parseStored(text);
-    // Text that does not parse reads as an error on every reader, and stays.
-    if ('reason' in tree) return [rule, true];
-    const next = forward(tree);
-    const key = next === tree ? text : storedKey(next);
-    if (typeof key !== 'string') return 'key-too-long';
-    const home = back(next);
-    const returned = (home === next ? key : storedKey(home)) === text;
-    return [key === text ? rule : { ...rule, conditionValue: rule.conditionValue.with(0, key) }, returned];
+    let returned = true;
+    let tooLong = false;
+    const after = withRuleKeys(rule, (text) => {
+        const tree = parseStored(text);
+        // Text that does not parse reads as an error on every reader, and stays.
+        if ('reason' in tree) return text;
+        const next = forward(tree);
+        const key = next === tree ? text : storedKey(next);
+        if (typeof key !== 'string') {
+            tooLong = true;
+            return text;
+        }
+        const home = back(next);
+        returned &&= (home === next ? key : storedKey(home)) === text;
+        return key;
+    });
+    return tooLong ? 'key-too-long' : [after, returned];
 }
 
-// Whether a rule's formula can read a sheet from another one: there it names the sheet by its id, which the stored
+// Whether a rule's formulas can read a sheet from another one: there they name the sheet by its id, which a stored
 // key spells, so a rule that does not is known to stay without a parse.
 export function namesSheet(rule: ConditionalFormatRecord, sheet: string): boolean {
-    return ruleFormula(rule)?.includes(`[${sheet}]!`) === true;
+    return ruleKeys(rule).some((key) => key.includes(`[${sheet}]!`));
 }
 
-function ruleFormula(rule: ConditionalFormatRecord): string | undefined {
-    if (rule.type !== 'default' || rule.conditionName !== 'formula') return undefined;
-    const [text] = rule.conditionValue;
-    return typeof text === 'string' ? text : undefined;
+// The stored keys a rule holds: a formula rule's one, and the limits of a scale that are formulas.
+function ruleKeys(rule: ConditionalFormatRecord): string[] {
+    const held =
+        rule.type === 'colorGradation'
+            ? rule.stops.map(({ at }) => stopValue(at))
+            : rule.type === 'default' && rule.conditionName === 'formula'
+              ? [rule.conditionValue[0]]
+              : [];
+    return held.filter((key) => typeof key === 'string');
+}
+
+// The rule with each of its stored keys mapped, the rule itself when none changes.
+export function withRuleKeys(rule: ConditionalFormatRecord, map: (key: string) => string): ConditionalFormatRecord {
+    if (rule.type === 'colorGradation') {
+        const stops = rule.stops.map((stop) => {
+            const value = stopValue(stop.at);
+            if (typeof value !== 'string') return stop;
+            const key = map(value);
+            return key === value ? stop : { ...stop, at: withStopValue(stop.at, key) };
+        });
+        return stops.every((stop, i) => stop === rule.stops[i]) ? rule : { ...rule, stops };
+    }
+    if (rule.type !== 'default' || rule.conditionName !== 'formula') return rule;
+    const text = String(rule.conditionValue[0]);
+    const key = map(text);
+    return key === text ? rule : { ...rule, conditionValue: rule.conditionValue.with(0, key) };
 }
 
 // A stored key with its tree transformed, or null when the new key is too long to store: the key as it came when the

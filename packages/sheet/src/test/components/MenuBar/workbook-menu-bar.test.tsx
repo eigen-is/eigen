@@ -154,6 +154,7 @@ test('Edit holds the shared rows with their icons, and the Delete submenu its pl
         '+ Cut',
         '+ Copy',
         '+ Paste',
+        '+ Paste values only',
         '—',
         '+ Select all',
         '+ Paint format',

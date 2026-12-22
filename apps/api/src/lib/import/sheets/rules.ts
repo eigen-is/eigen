@@ -3,7 +3,7 @@
 // emits is charged before it is built: the ranges a format or a validation holds, and their text.
 
 import type { SheetFinder } from '@workspace/formula/text';
-import { parseRangeText, toA1 } from '@workspace/formula/text';
+import { parseRangeText, parseStored, pinReferences, storedKey, toA1 } from '@workspace/formula/text';
 import type {
     ConditionalFormatConditionName,
     DataValidationRule,
@@ -64,6 +64,9 @@ type RulesContext = {
 type Unplaced<R> = R extends unknown ? Omit<R, 'order' | 'ranges'> : never;
 type ReadFormat = Unplaced<ConditionalFormatRecord>;
 
+// A color scale as the file has it: each stop's type and value, and the colors beside them.
+type ReadScale = { stops: { type?: string; value: string }[]; colors: XmlElement[] };
+
 type Rules = Pick<SheetContent['records'], 'conditionalFormat' | 'validation'>;
 
 export function readRules(rest: XmlElement | undefined, context: RulesContext): Rules {
@@ -73,6 +76,16 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             .flatMap((list) => xmlChildren(list, SML_NS, 'ext'))
             .flatMap((ext) => xmlChildren(ext, X14_NS, name));
     const elementText = (element: XmlElement | undefined) => (element ? xmlText(element) : undefined);
+    const scaleIn = (rule: XmlElement, ns: string, textOf: (cfvo: XmlElement) => string | undefined): ReadScale => {
+        const scale = xmlChild(rule, ns, 'colorScale');
+        return {
+            stops: (scale ? xmlChildren(scale, ns, 'cfvo') : []).map((cfvo) => ({
+                type: xmlAttr(cfvo, '', 'type'),
+                value: textOf(cfvo)?.trim() ?? '',
+            })),
+            colors: scale ? xmlChildren(scale, ns, 'color') : [],
+        };
+    };
     const written = (formula: string | undefined) => (formula === undefined ? undefined : context.formula(formula));
 
     // The 2007 schema's elements and Excel 2010's, which hold the same rules in their own names; read lazily, as a
@@ -84,6 +97,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             rulesOf: (block: XmlElement) => xmlChildren(block, SML_NS, 'cfRule'),
             formulasOf: (rule: XmlElement) => xmlChildren(rule, SML_NS, 'formula'),
             lookOf: (rule: XmlElement) => context.dxfs[Number(xmlAttr(rule, '', 'dxfId'))],
+            scaleOf: (rule: XmlElement) => scaleIn(rule, SML_NS, (cfvo) => xmlAttr(cfvo, '', 'val')),
         },
         {
             blocks: extensions('conditionalFormattings').flatMap((list) =>
@@ -93,10 +107,11 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             rulesOf: (block: XmlElement) => xmlChildren(block, X14_NS, 'cfRule'),
             formulasOf: (rule: XmlElement) => xmlChildren(rule, XM_NS, 'f'),
             lookOf: (rule: XmlElement) => dxfLook(xmlChild(rule, X14_NS, 'dxf'), context.palette),
+            scaleOf: (rule: XmlElement) => scaleIn(rule, X14_NS, (cfvo) => elementText(xmlChild(cfvo, XM_NS, 'f'))),
         },
     ];
     const formats: { priority: number; ranges: Rect[]; format: ReadFormat }[] = [];
-    for (const { blocks, sqrefOf, rulesOf, formulasOf, lookOf } of formatLists) {
+    for (const { blocks, sqrefOf, rulesOf, formulasOf, lookOf, scaleOf } of formatLists) {
         for (const block of blocks) {
             const rules = rulesOf(block);
             if (rules.length === 0) continue;
@@ -113,13 +128,15 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             }
             for (const rule of rules) {
                 const formulas = formulasOf(rule).map(xmlText);
+                const scale = scaleOf(rule);
+                const texts = [...formulas, ...scale.stops.map(({ value }) => value)];
                 context.charge(
                     0,
-                    formulas.reduce((text, formula) => text + formula.length, 0),
+                    texts.reduce((length, text) => length + text.length, 0),
                 );
                 // A comparison with a date in a 1904 workbook counts from 1904, as its cells' serials did.
                 const days = context.dates.has(cellKey(ranges[0].row[0], ranges[0].column[0])) ? DAYS_1904 : 0;
-                const format = mapCfRule(rule, formulas, lookOf(rule), ranges, context, days);
+                const format = mapCfRule(rule, formulas, scale, lookOf(rule), ranges, context, days);
                 if (format)
                     formats.push({
                         priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10) || 0,
@@ -130,9 +147,8 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             }
         }
     }
-    // In Excel the lowest priority number wins a property two rules set, and in the engine the last rule does, so
-    // the rules come highest number first. Past the rules a sheet may hold, the ones Excel ranks lowest go, and a rule
-    // the book would refuse is left out, as a peer's is.
+    // The lowest priority number wins in Excel and the last rule in the engine, so the highest number comes first, and
+    // past the rules a sheet may hold those go. A rule the book would refuse is left out, as a peer's is.
     formats.sort((a, b) => b.priority - a.priority);
     const conditionalFormat: NonNullable<Rules['conditionalFormat']> = {};
     for (const [i, { ranges, format }] of formats.entries()) {
@@ -260,6 +276,7 @@ const FORMULA_BACKED_CF_TYPES = new Set([
 function mapCfRule(
     rule: XmlElement,
     formulas: string[],
+    scale: ReadScale,
     look: RuleLook | undefined,
     ranges: SingleRange[],
     { palette, key }: RulesContext,
@@ -267,19 +284,21 @@ function mapCfRule(
 ): ReadFormat | undefined {
     const type = xmlAttr(rule, '', 'type') ?? '';
     const flag = (name: string) => isOn(xmlAttr(rule, '', name));
-    if (type === 'colorScale' || type === 'dataBar') {
-        const scale = xmlChild(rule, SML_NS, type);
-        const colors = (scale ? xmlChildren(scale, SML_NS, 'color') : []).map((color) => resolveColor(color, palette));
+    if (type === 'dataBar') {
         // A data bar is solid, as the editor's presets are.
-        if (type === 'dataBar') {
-            const color = colors.find((color) => color !== null);
-            return color ? { type, color } : undefined;
-        }
-        const places = (scale ? xmlChildren(scale, SML_NS, 'cfvo') : []).map(stopPlace);
-        if (places.length !== colors.length || (places.length !== 2 && places.length !== 3)) return undefined;
+        const bar = xmlChild(rule, SML_NS, type);
+        const color = (bar ? xmlChildren(bar, SML_NS, 'color') : [])
+            .map((color) => resolveColor(color, palette))
+            .find((color) => color !== null);
+        return color ? { type, color } : undefined;
+    }
+    if (type === 'colorScale') {
+        const { colors } = scale;
+        if (scale.stops.length !== colors.length || (colors.length !== 2 && colors.length !== 3)) return undefined;
         const stops: ScaleStop[] = [];
-        for (const [index, at] of places.entries()) {
-            const color = colors[index];
+        for (const [index, stop] of scale.stops.entries()) {
+            const color = resolveColor(colors[index], palette);
+            const at = stopPlace(stop, key);
             if (at === undefined || color === null) return undefined;
             stops.push({ color, at });
         }
@@ -366,18 +385,24 @@ function extractSearchText(formula: string | undefined): string | null {
     return match ? match[1].replace(/""/g, '"') : null;
 }
 
-// A scale's stop at the lowest or highest value, or at a number, a percent or a percentile the file writes as one. A
-// stop at a formula's value, or a cell's, has none.
-function stopPlace(cfvo: XmlElement): ScaleStop['at'] | undefined {
-    const type = xmlAttr(cfvo, '', 'type');
+// Where a scale's stop stands: the lowest or highest value, or a number, a percent or a percentile, each a number or a
+// formula. A percent off the scale is left for the book to refuse.
+function stopPlace({ type, value }: ReadScale['stops'][number], key: RulesContext['key']): ScaleStop['at'] | undefined {
     if (type === 'min' || type === 'max') return type;
-    const text = xmlAttr(cfvo, '', 'val')?.trim() ?? '';
-    if (!NUMBER_LITERAL.test(text)) return undefined;
-    const value = Number(text);
-    if (type === 'num') return { number: value };
-    if (value < 0 || value > 100) return undefined;
-    if (type === 'percent') return { percent: value };
-    return type === 'percentile' ? { percentile: value } : undefined;
+    if (type !== 'num' && type !== 'formula' && type !== 'percent' && type !== 'percentile') return undefined;
+    const at = NUMBER_LITERAL.test(value) ? Number(value) : limitKey(value, key);
+    if (at === undefined) return undefined;
+    if (type === 'percent') return { percent: at };
+    return type === 'percentile' ? { percentile: at } : { number: at };
+}
+
+// The stored key of a scale's limit, one value for all its cells: read at A1 with every reference absolute. None for a
+// text that is no formula, whose scale could never be drawn.
+function limitKey(formula: string, key: RulesContext['key']): string | undefined {
+    const tree = parseStored(key(formula, 0, 0) ?? '');
+    if ('reason' in tree) return undefined;
+    const pinned = storedKey(pinReferences(tree));
+    return typeof pinned === 'string' ? pinned : undefined;
 }
 
 // A number as Excel writes one in a validation's bound or a scale's stop, such as 1E-7. Anything beside the number

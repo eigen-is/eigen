@@ -57,7 +57,11 @@ const STATE_AREA = { cell: 'cell', row: 'rowHeader', column: 'columnHeader', cor
 
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
 // opens the shared ContextMenuAnchor at the pointer.
-export function useSheetContextMenu(area: SheetMenuArea) {
+export function useSheetContextMenu(area: SheetMenuArea): {
+    onContextMenu: (e: React.MouseEvent) => void;
+    openAtPoint: (x: number, y: number) => void;
+    anchor: React.ReactNode;
+} {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const contextMenu = useContextMenu<boolean>();
     const refocusCellEditor = useCellEditorRefocus();
@@ -202,7 +206,7 @@ function CornerMenu() {
 
 type RowColType = 'row' | 'column';
 
-// The shared Cut, Copy, Paste rows on the grid's own clipboard handlers. A read-only grid keeps only Copy.
+// The shared clipboard rows on the grid's own clipboard handlers. A read-only grid keeps only Copy.
 function ClipboardItems() {
     const { setContext, pasteClipboard } = useContext(WorkbookContext);
     const allowEdit = useWorkbook((c) => c.allowEdit);
@@ -228,6 +232,7 @@ function ClipboardItems() {
                 })
             }
             onPaste={allowEdit ? () => pasteFromClipboard(pasteClipboard) : undefined}
+            onPasteValues={allowEdit ? () => pasteFromClipboard(pasteClipboard, { textOnly: true }) : undefined}
         />
     );
 }

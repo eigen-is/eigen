@@ -44,6 +44,7 @@ import {
     COPY_ACTION_TABLE_MARKER,
     defaultContext,
     handleGlobalKeyDown,
+    isValuesPaste,
     SHEET_HOTKEYS,
     sheetChartClipboardItem,
 } from '../../state';
@@ -137,6 +138,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const { resolveMediaPath } = useMediaResolver();
         const menuBar = useRef<HTMLDivElement>(null);
         const slot = useRef<HTMLDivElement>(null);
+        // Whether the last key asked for a values paste, as the browser's paste event names no key.
+        const valuesKey = useRef(false);
 
         // The document loads in the worker the grid's mount starts, and loads again in the new Session, and new
         // worker, that a Session hands over in its place.
@@ -155,11 +158,13 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         // One paste of what the clipboard holds, from a paste event or from a menu row that read the clipboard. A
         // read-only grid pastes nothing, so no hook uploads an image that can't land.
         const pasteClipboard = useCallback(
-            (clipboardData: DataTransfer) => {
+            (clipboardData: DataTransfer, valuesOnly: boolean) => {
                 if (!getContext().allowEdit) return;
                 const hooks = hooksRef.current;
                 const toCells = (cells: DataTransfer) =>
-                    setContext((ctx, apply) => pasteCells(ctx, apply, cells, hooks.onPasteImageFile));
+                    setContext((ctx, apply, derive) =>
+                        pasteCells(ctx, apply, derive, cells, valuesOnly, hooks.onPasteImageFile),
+                    );
 
                 // A copy of cells marks its HTML with COPY_ACTION_TABLE_MARKER, and the classifier then reports no
                 // Eigen or SVG content, so the paste goes to the cells, which know their own copy.
@@ -240,6 +245,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (!(e.target instanceof Node && e.currentTarget.contains(e.target))) return;
                 if (slot.current?.contains(e.target)) return;
                 const { nativeEvent } = e;
+                valuesKey.current = isValuesPaste(nativeEvent);
                 // The bar sits inside this div, and its other keys are its own: the Enter or Space that opens one of
                 // its menus would open the cell editor too.
                 if (menuBar.current?.contains(e.target)) return;
@@ -360,7 +366,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     !pickingRange
                 ) {
                     e.preventDefault();
-                    pasteClipboard(e.clipboardData);
+                    pasteClipboard(e.clipboardData, valuesKey.current);
                 }
             },
             [getContext, pasteClipboard, refs],
@@ -412,6 +418,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                                 <li>Cut: {spokenKeys(SHEET_HOTKEYS.cut)}.</li>
                                 <li>Copy: {spokenKeys(SHEET_HOTKEYS.copy)}.</li>
                                 <li>Paste: {spokenKeys(SHEET_HOTKEYS.paste)}.</li>
+                                <li>Paste values only: {spokenKeys(SHEET_HOTKEYS.pasteValues)}.</li>
                                 <li>Undo: {spokenKeys(SHEET_HOTKEYS.undo)}.</li>
                                 <li>Redo: {spokenKeys(SHEET_HOTKEYS.redo)}.</li>
                                 <li>Delete cell content: Delete or Backspace.</li>

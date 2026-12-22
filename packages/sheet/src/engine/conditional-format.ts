@@ -6,10 +6,11 @@
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
 import type { RuleLook, ScaleStop } from '@workspace/lib/sheets';
+import { stopValue, withStopValue } from '@workspace/lib/sheets';
 import type { CellAttrs, ConditionalFormatRecord, DefaultRuleRecord, Rect, Scalar } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './book/handle';
-import { ruleHolds } from './book/handle';
+import { limitNumber, ruleHolds } from './book/handle';
 import { parseCellInput } from './format';
 import type { SingleRange } from './types';
 import { isRealNull } from './validation';
@@ -32,7 +33,8 @@ export function withRuleLook(
     return { ...look, ...ruleLook };
 }
 
-// A formula rule's stored key holds its references as offsets, so a cell asks it with no anchor.
+// A formula rule's stored key holds its references as offsets, so a cell asks it with no anchor. A scale's limit is
+// asked at A1.
 export type ConditionalFormatFormulaEvaluator = (key: string, row: number, column: number) => unknown;
 
 // A formula rule runs at every cell of its ranges `within` the part of the grid its reader reads, since Excel writes a
@@ -105,6 +107,30 @@ function colorBetween(color1: string, color2: string, value1: number, value2: nu
     return `rgb(${r}, ${g}, ${b})`;
 }
 
+type ScaleRecord = Extract<ConditionalFormatRecord, { type: 'colorGradation' }>;
+// A rule whose scale limits are all numbers.
+export type NumberedRule =
+    | Exclude<ConditionalFormatRecord, ScaleRecord>
+    | (Omit<ScaleRecord, 'stops'> & { stops: ScaleStop<number>[] });
+
+// The rule with each limit that is a formula at the number `limitOf` gives for its key, and null when a limit has no
+// number or is a percentile outside 0 to 100. A percent may lie off the scale, as in Excel.
+export function withLimits(
+    rule: Readonly<ConditionalFormatRecord>,
+    limitOf: (key: string) => number | null,
+): Readonly<NumberedRule> | null {
+    if (rule.type !== 'colorGradation') return rule;
+    // Every limit is read before one is refused, so an editor asks its worker for all of them at once.
+    const stops = rule.stops.map(({ color, at }): ScaleStop<number> | null => {
+        if (at === 'min' || at === 'max') return { color, at };
+        const value = stopValue(at);
+        const limit = typeof value === 'string' ? limitOf(value) : value;
+        if (typeof limit !== 'number' || ('percentile' in at && (limit < 0 || limit > 100))) return null;
+        return { color, at: withStopValue(at, limit) };
+    });
+    return stops.every((stop) => stop !== null) ? { ...rule, stops } : null;
+}
+
 // One of a rule's ranges, ready to style its cells: what the rule counts is counted once and held in `style`. A formula
 // rule has its stored key in `formula` and asks every cell, an empty one too; any other only the cells with a value.
 export type RangeStyler = {
@@ -120,7 +146,7 @@ export type RangeStyler = {
 };
 
 // A rule's stylers, one per range in the rule's order, null for a range the rule styles no cell of.
-export function rangeStylers(sheet: Sheet, rule: Readonly<ConditionalFormatRecord>): readonly (RangeStyler | null)[] {
+export function rangeStylers(sheet: Sheet, rule: Readonly<NumberedRule>): readonly (RangeStyler | null)[] {
     if (rule.type === 'default') return rule.ranges.map((range) => defaultStyler(sheet, rule, range));
     // A bar and a scale count over all the rule's ranges together.
     const { ranges } = rule;
@@ -153,10 +179,13 @@ export function styleRange(
     }
 }
 
-// Each cell's look keys and data bar, keyed by `${r}_${c}`. Without `formulas` a formula rule is skipped.
+// Each cell's look keys and data bar, keyed by `${r}_${c}`. Without `formulas` a formula rule is skipped, and so is a
+// scale with a limit that is a formula.
 export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRules): ComputeMap {
     const computeMap: ComputeMap = {};
-    for (const [, rule] of sheet.rules('conditionalFormat')) {
+    for (const [, stored] of sheet.rules('conditionalFormat')) {
+        const rule = withLimits(stored, (key) => (formulas ? limitNumber(formulas.evaluate(key, 0, 0)) : null));
+        if (!rule) continue;
         for (const [at, styler] of rangeStylers(sheet, rule).entries()) {
             if (!styler) continue;
             const range = rule.ranges[at];
@@ -199,8 +228,9 @@ function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): Ra
 }
 
 // A scale's stops stand where their places fall among the counted numbers. A value below the first stop or above the
-// last takes that stop's color, and one between two stops a color between theirs.
-function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly ScaleStop[]): RangeStyler | null {
+// last takes that stop's color, and one between two stops a color between theirs. Places out of order are sorted and the
+// colors stay in theirs, as Excel draws them.
+function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly ScaleStop<number>[]): RangeStyler | null {
     const numbers = numbersIn(sheet, ranges);
     const bounds = extremes(numbers);
     if (!bounds) return null;
@@ -214,6 +244,7 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly Scal
         sorted ??= numbers.toSorted((a, b) => a - b);
         return percentile(sorted, at.percentile);
     });
+    places.sort((a, b) => a - b);
     const colorOf = (n: number): string => {
         if (n <= places[0]) return stops[0].color;
         for (let i = 1; i < stops.length; i += 1) {

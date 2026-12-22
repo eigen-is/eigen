@@ -85,7 +85,7 @@ export function contextFactory({
     // A formula rule is answered at once, by a worker's body that loads the sheets as they stand at the ask.
     const rules = new RuleAnswers((ask) => {
         const body = new BookWorker((message) => {
-            if (message.t === 'answers') rules.land(message.id, message.bytes);
+            if (message.t === 'answers') rules.land(message.id, message.answer);
         });
         body.take({ t: 'load', snapshot: encodeBook(bookContentOf(ctx.sheets ?? [])), entries: [] });
         body.take({ t: 'ask', ...ask });

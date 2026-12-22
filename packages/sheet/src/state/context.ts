@@ -59,7 +59,7 @@ export type Context = {
     computing: boolean;
     // How many steps undo and redo can take.
     steps: readonly [undo: number, redo: number];
-    // What the book's formula rules answered at the cells asked so far: a new object for each version in which answers
+    // What the book's formula rules and scale limits answered so far: a new object for each version in which answers
     // landed or were dropped, so the grid paints again.
     rules: RuleAnswers;
     devicePixelRatio: number;
@@ -125,9 +125,11 @@ export type Context = {
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 
-    // The workbook's last copy or cut of cells. A paste is that copy exactly when the clipboard's table carries its id.
+    // The workbook's last copy or cut of cells. A paste is that copy when the clipboard's table carries its id, and a
+    // values paste when it brings its text.
     copyState?: {
         id: string;
+        text: string;
         cut: boolean;
         dataSheetId: string;
         copyRange: { row: number[]; column: number[] }[];

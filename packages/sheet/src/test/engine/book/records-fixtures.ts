@@ -15,6 +15,7 @@ import type {
     SheetContent,
     SheetFields,
 } from '@workspace/lib/sheets/ops';
+import type { ScaleStop } from '@workspace/lib/sheets/types';
 import type { CellRangeRef, ChartSpec, RangeChartData } from '@workspace/lib/types/chart';
 import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
@@ -126,6 +127,19 @@ export function formulaRule(ranges: Records['conditionalFormat']['ranges'], key:
         conditionValue: [key],
         look: { bg: '#ff0000' },
     };
+}
+
+// A scale from black at `low` to white at `high`.
+export function scaleRule(
+    ranges: Records['conditionalFormat']['ranges'],
+    low: ScaleStop['at'],
+    high: ScaleStop['at'],
+): Records['conditionalFormat'] {
+    const stops: ScaleStop[] = [
+        { color: '#000000', at: low },
+        { color: '#ffffff', at: high },
+    ];
+    return { type: 'colorGradation', ranges, order: 'a0', stops };
 }
 
 export function keyOfRule(rule: Records['conditionalFormat'] | undefined): unknown {

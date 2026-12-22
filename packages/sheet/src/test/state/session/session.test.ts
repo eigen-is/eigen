@@ -23,6 +23,7 @@ import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
 import * as ahead from '../../../state/ahead';
 import type { Context } from '../../../state/context';
+import { handleCopy } from '../../../state/events/copy';
 import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
@@ -34,6 +35,7 @@ import { fill } from '../../../state/writers/blocks';
 import { toggleTickBox } from '../../../state/writers/cells';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
+import { pasteCells } from '../../../state/writers/paste/paste';
 import { insertTickBox } from '../../../state/writers/rules';
 import { typeCell, typedCells } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
@@ -889,6 +891,25 @@ describe('the log', () => {
         expect(logged()).toHaveLength(3);
     });
 
+    test('undo of a paste shows a new book, in an empty column and where a longer one shrinks', () => {
+        const session = Session.load(
+            blankView(),
+            documentOf(encodeBook(workbookOf({ id: 'S', cells: { A1: 1, B1: 5 } }).content())).stored,
+        );
+        const stop = session.run(kept);
+        frames.run();
+        for (const column of [1, 9]) {
+            edit(session, [inputOp('S', { cells: [2, 3].map((row) => [row, column, { v: 7 }]) })]);
+            frames.run();
+            const { book } = session.context();
+            session.undo(false);
+            frames.run();
+            expect(session.context().book).not.toBe(book);
+            expect(session.context().book.sheet('S')?.value(3, column)).toBeNull();
+        }
+        stop();
+    });
+
     test('the edits made while a gesture is held reach the worker with its mark, undo as one step, and one after its release stands alone', () => {
         const { session, stop, worker } = open();
         const x = () => session.context().book.sheet('S')?.records('image').get('i1')?.x;
@@ -1484,6 +1505,7 @@ describe('the load law', () => {
 // The stop of the door a test opened, run after the test even when it threw, so its kept posts reach no later test.
 let opened: (() => void) | undefined;
 afterEach(() => {
+    workers.hold(false);
     opened?.();
     opened = undefined;
 });
@@ -2333,7 +2355,98 @@ describe('the door: an intent', () => {
         expect(shown).toEqual(whole);
     });
 
-    test('while it waits, the tab’s own edits are refused with a notice, and a press and a second intent are ignored', () => {
+    // Copies row 1 from column `first` to `last`, and pastes its values at a row and a column.
+    const copyRow = (session: Session, first: number, last: number) =>
+        session.step((ctx) => {
+            ctx.selections = [{ row: [0, 0], column: [first, last], row_focus: 0, column_focus: first }];
+            handleCopy(ctx);
+        });
+    const pasteValues = (session: Session, row: number, column: number, bottom = row) =>
+        session.step((ctx, apply, derive) => {
+            ctx.selections = [{ row: [row, bottom], column: [column, column], row_focus: row, column_focus: column }];
+            const text = ctx.copyState?.text ?? '';
+            const clipboard = { getData: (type: string) => (type === 'text/plain' ? text : ''), files: [] };
+            pasteCells(ctx, apply, derive, clipboard, true);
+        });
+
+    test('a values paste lands what the worker computed, not what the grid still shows, as one undo step', () => {
+        const { session, sheet, land, document, settle } = door([{ id: 'S', cells: { A1: 5, B1: '=A1*2' } }]);
+        workers.hold(true);
+        copyRow(session, 1, 1);
+        session.step((_, apply) => apply([cell(0, 0, { v: 100 })]));
+        land();
+        expect(sheet().value(0, 1)).toBe(10);
+        pasteValues(session, 0, 2);
+        expect(session.context().selections).toMatchObject([{ row: [0, 0], column: [2, 2] }]);
+        land();
+        expect([sheet().value(0, 2), sheet().formula(0, 2)]).toEqual([200, null]);
+        expect([document.log.length, session.context().steps]).toEqual([2, [2, 0]]);
+        session.undo(false);
+        land();
+        expect(sheet().value(0, 2)).toBeNull();
+        session.undo(true);
+        land();
+        expect(sheet().value(0, 2)).toBe(200);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+    });
+
+    test('a values paste of a formula just typed, with no value yet, lands its value', () => {
+        const { session, sheet, land } = door([{ id: 'S', cells: { A1: 3, C2: 'old', D2: 'old' } }]);
+        workers.hold(true);
+        session.step((_, apply) => apply([cell(0, 1, { f: '=1/RC[-1]' })]));
+        copyRow(session, 0, 1);
+        pasteValues(session, 1, 2);
+        land();
+        expect([sheet().value(1, 2), sheet().value(1, 3)]).toEqual([3, 1 / 3]);
+    });
+
+    test('while a values paste waits, an own edit and a second values paste are refused with a notice', () => {
+        const { session, land, document } = door([{ id: 'S', cells: { A1: 3 } }]);
+        copyRow(session, 0, 1);
+        pasteValues(session, 1, 0);
+        session.step((_, apply) => apply([cell(5, 5, { v: 1 })]));
+        expect(session.context().warning).toBe('Pasting, one moment.');
+        session.step((ctx) => {
+            ctx.warning = undefined;
+        });
+        pasteValues(session, 2, 0);
+        expect(session.context().warning).toBe('Pasting, one moment.');
+        // The refused paste leaves the selection it was made on, one cell wide.
+        expect(session.context().selections).toMatchObject([{ row: [2, 2], column: [0, 0] }]);
+        land();
+        expect(document.log).toHaveLength(1);
+    });
+
+    test('a values paste of more text than a workbook holds is refused as an own batch is, and undo keeps its steps', () => {
+        const cells = { A1: 'a'.repeat(600), A2: 'b'.repeat(600) };
+        const { session, sheet, apply, land, document } = door([{ id: 'S', cells }]);
+        apply(cell(0, 1, { v: 'typed' }));
+        land();
+        session.step((ctx) => {
+            ctx.selections = [{ row: [0, 1], column: [0, 0], row_focus: 0, column_focus: 0 }];
+            handleCopy(ctx);
+        });
+        pasteValues(session, 0, 2, GRID_ROWS - 1);
+        land();
+        expect(session.context().warning).toBe('This edit would give the spreadsheet more text than Eigen can hold.');
+        expect([sheet().value(0, 2), document.log.length, session.context().steps]).toEqual([null, 1, [1, 0]]);
+    });
+
+    test("a peer's edit of the copied cell while a values paste waits goes before it, and every reader ends alike", () => {
+        const { session, sheet, land, document, settle } = door([{ id: 'S', cells: { A1: 3 } }]);
+        copyRow(session, 0, 0);
+        pasteValues(session, 1, 0);
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [cell(0, 0, { v: 'peer' })] });
+        land();
+        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['peer', 3]);
+        expect(document.log.map((entry) => readEntry(entry)?.now === 45_000)).toEqual([true, false]);
+        expect(session.context().steps).toEqual([1, 0]);
+        const { shown, whole } = settle();
+        expect(shown).toEqual(whole);
+    });
+
+    test('while it waits, the tab’s own edits and a second intent are refused with a notice, and a press is ignored', () => {
         const { session, sheet, land, document } = door([{ id: 'S', cells: { A1: 3, A2: 1, A3: 2 } }]);
         session.step((_, _apply, derive) => derive(sort(true)));
         session.step((_, apply) => apply([cell(0, 1, { v: 'typed' })]));

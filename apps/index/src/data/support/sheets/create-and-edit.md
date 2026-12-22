@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, spreadsheet, create, edit, cells, data]
 related: [sheets/get-started, sheets/enter-and-edit-data]
 order: 20
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 Create a spreadsheet in Drive or in Sheets, then select, copy, and paste cells, undo a change, and find what you need. Sheets saves your changes automatically, so there is no **Save** button.
@@ -30,7 +30,11 @@ Hold **Ctrl** (Mac: **⌘**) while you click to add another range. Press **Ctrl+
 
 Press **Ctrl+C** to copy, **Ctrl+X** to cut, and **Ctrl+V** to paste (Mac: **⌘C**, **⌘X**, and **⌘V**). The **Edit** menu has the same commands.
 
-When you paste in the same browser tab, the cells bring their formatting, links, dropdowns, and conditional formatting, and replace what the cells they land on had. Copied cells paste into other apps as rows and columns, for example into a text editor.
+When you paste in the same browser tab, the cells bring their formatting, links, dropdowns, and conditional formatting, and replace what the cells they land on had.
+
+To paste only the values, without formulas or formatting, press **Ctrl+Shift+V** (Mac: **⇧⌘V**, in Safari **⌥⇧⌘V**), or choose **Paste values only** in the **Edit** menu or the right-click menu. The cells you paste into keep their own formatting. Text from another app pastes as plain text this way.
+
+Copied cells paste into other apps as rows and columns, for example into a text editor.
 
 ## Undo and redo
 

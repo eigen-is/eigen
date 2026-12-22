@@ -9,7 +9,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Rules panel in Sheets** — **Format → Conditional formatting** and **Data → Data validation** open a panel beside the grid with every rule on the sheet. Drag on the grid to set a rule's range. The cells show a conditional format while you edit it
 - **Changing conditional formats in Sheets** — click a rule to edit it, also one from an Excel file, and move rules up or down. The top rule wins
 - **Formulas in conditional formatting** — color cells by a formula of your own, such as `=$A1>10`
-- **Text style in conditional formatting** — a rule can make text bold, italic, underlined or struck through, and **Stop if true** keeps the rules below it off its cells. A color scale's colors can stand at a number, a percent or a percentile
+- **Text style in conditional formatting** — a rule can make text bold, italic, underlined or struck through, and **Stop if true** keeps the rules below it off its cells
+- **Color scales in Sheets** — a color can stand at a number, a percent or a percentile, typed or read from a cell with a formula such as `=F1`. Excel files keep such a scale, coming in and going out
+- **Paste values only in Sheets** — Ctrl+Shift+V (Mac: ⇧⌘V, in Safari ⌥⇧⌘V) or the **Edit** or right-click menu pastes the values of copied cells without formulas or formatting. The cells you paste into keep their own look
 - **Drop-down lists in Sheets** — a new drop-down list starts with the values its cells already hold, and each option has its own line. Give an option a color, and its cells show it as a colored pill
 - **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. **Show** takes you to the next one
 - **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right. Excel, Word and PowerPoint charts of this kind come in and go out
