@@ -53,7 +53,7 @@ export function describeLine(line: SecurityLogLine, nameOf: NameOf): string {
         case 'admin':
             return describeAdminAction(line, nameOf);
         case 'password-removed':
-            return `Removed the password and any 2FA of ${nameOf(line.target)}, who signs in with SSO`;
+            return `Removed the password of ${nameOf(line.target)}, who signs in with SSO`;
         case 'cap-reached':
             return `Daily limit of ${line.cap.toLocaleString()} lines reached for ${describeCounted(line)}; no more today`;
         case 'started':

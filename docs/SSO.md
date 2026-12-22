@@ -147,7 +147,7 @@ Each callback whose state was accepted writes a sign-in line to the security log
 
 The page shows a fixed sentence for each code (`ssoErrorMessage`) and never the description beside it, since anyone can write a login link with any code and text in it. `useReturnedSsoError` in `packages/ui/src/hooks/` reads the code once and drops `error` and `error_description` from the address in one replace, so a reload doesn't show it again.
 
-Accepted: any error inside the callback that is not an `APIError` answers with better-auth's raw error page instead of coming back to the page, such as a network failure while the plugin fetches the person's details from the login system, or two first sign-ins for one address that hit the unique email at once. The plugin sends only its own refusals back with a code. Nothing is created, and a second try works. Reopen if people report the raw page.
+Accepted: any error inside the callback that is not an `APIError` answers with better-auth's raw error page instead of coming back to the page, such as a network failure while the plugin fetches the person's details from the login system, or two first sign-ins for one address that hit the unique email at once. The plugin sends only its own refusals back with a code. So does a password removal that fails, which leaves the login linked, the password in place and no line in the security log. Nobody is signed in, and a second try works. Reopen if people report the raw page.
 
 Accepted: signing out ends only Eigen's session, not the login system's, so on a shared computer the next click on **Sign in with SSO** enters as the last person without a prompt. The member's help article tells them to sign out at the login system too. Reopen when RP-initiated logout is wanted.
 

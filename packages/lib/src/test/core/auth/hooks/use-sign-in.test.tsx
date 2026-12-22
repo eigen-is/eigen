@@ -172,7 +172,6 @@ test("an SSO start returns to this page without an old error, and loads the prov
     expect(loaded).toBe('https://login.acme.example/authorize?state=1');
 });
 
-// The start refuses a way back that is not in canonical form, or that keeps a backslash in its query.
 // A second load of the login system's page can sign the person in twice, and the later one finds its state used up.
 test('the client leaves the load of the page an SSO start answers with to the hook', async () => {
     const page = window.location.href;
@@ -194,6 +193,7 @@ test('the client leaves the load of the page an SSO start answers with to the ho
     expect(href).toBe(page);
 });
 
+// The start refuses a way back that is not in canonical form, or that keeps a backslash in its query.
 test('an SSO start sends its way back in canonical form, a backslash in the query percent-encoded', async () => {
     ssoAnswer = async () => ({ data: { url: 'https://login.acme.example/authorize?state=1' }, error: null });
     await startSso({ domain: 'acme.example' }, 'http://LOCALHOST:3000/space/login?redirect=/a\\b c#top');

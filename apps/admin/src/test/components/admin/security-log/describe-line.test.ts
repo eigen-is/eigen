@@ -196,7 +196,7 @@ test('a full counter and a boot say what they are', () => {
 
 test('a password the server removed names the member, and the server as who did it', () => {
     const line: SecurityLogLine = { at, kind: 'password-removed', target: BOB };
-    expect(describeLine(line, nameOf)).toBe('Removed the password and any 2FA of Bob, who signs in with SSO');
+    expect(describeLine(line, nameOf)).toBe('Removed the password of Bob, who signs in with SSO');
     expect(lineActor(line, nameOf)).toBe('Server');
     expect(lineReferences(line)).toEqual([BOB]);
 });
