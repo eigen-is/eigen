@@ -746,6 +746,27 @@ test('a search keeps its rows on screen while it refetches', async () => {
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
 });
 
+test('a search that fills the list says it shows the first 50, and a shorter one does not', async () => {
+    const hits = Array.from({ length: 50 }, (_, i) => email(`h${i}`, 'Prize', new Date('2026-01-05T13:00:00Z')));
+    const listed = () => document.body.textContent?.includes('Showing first 50 results');
+    searchState.hits = hits;
+    // A folder that happens to hold as many is no search.
+    LISTS['full'] = hits;
+    folderList.current = [...MAILBOXES, mailboxRow('full')];
+    await open(`/${ME}/full`);
+    expect(row(0)?.textContent).toContain('Prize');
+    expect(listed()).toBe(false);
+    await typeSearch('prize');
+    await waitUntil(() => listed() === true, 'the line above a full list');
+    await unmount();
+
+    searchState.hits = hits.slice(1);
+    await open(`/${ME}/inbox`);
+    await typeSearch('prize');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to replace the list');
+    expect(listed()).toBe(false);
+});
+
 test('a search that fails says so, and not that it found nothing', async () => {
     searchState.error = new Error('The search is busy');
     await open(`/${ME}/inbox`);

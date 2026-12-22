@@ -299,8 +299,8 @@ export class MailDB {
                 : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES),
         );
 
-        // Ids only, then the rows. A raw `sql` result gets no Drizzle column-mode conversion, and a date without a word is
-        // answered from the index alone, where whole rows would page through every body.
+        // Ids only, then the rows. A raw `sql` result gets no Drizzle column-mode conversion, and a date without a word
+        // is answered from the index alone, where whole rows would page through every body.
         const ids = match
             ? this.db.all<{ id: string }>(sql`
                 SELECT emails.id AS id
