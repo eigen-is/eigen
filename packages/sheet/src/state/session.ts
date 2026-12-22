@@ -421,11 +421,14 @@ export class Session {
             // A load's refusal is why the book shows blank, which the Context says.
             else if (post.refusal && !fresh) this.notice = REFUSED[post.refusal];
             if (dress) this.dress.wear(dress);
+            // A run ends where its column now does, so the rows a shorter column lost are named too.
+            for (const { sheet, column, top, kind, length } of values.runs) {
+                const held = this.view.columnLength(sheet, column);
+                const end = length < held ? held : top + kind.length;
+                if (end > top) cells.push([sheet, [top, column, end - 1, column]]);
+            }
             this.view.land(values);
             this.settled = post.settled;
-            for (const { sheet, column, top, kind } of values.runs) {
-                if (kind.length > 0) cells.push([sheet, [top, column, top + kind.length - 1, column]]);
-            }
             // A sheet's other parts change how its cells look, which lays the view out anew, and its lines where they
             // lie, which moves its cells, as a post of every column does.
             for (const { id } of dress?.sheets ?? []) cells.push([id, WHOLE_GRID]);

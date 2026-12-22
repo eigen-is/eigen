@@ -891,6 +891,25 @@ describe('the log', () => {
         expect(logged()).toHaveLength(3);
     });
 
+    test('undo of a paste shows a new book, in an empty column and where a longer one shrinks', () => {
+        const session = Session.load(
+            blankView(),
+            documentOf(encodeBook(workbookOf({ id: 'S', cells: { A1: 1, B1: 5 } }).content())).stored,
+        );
+        const stop = session.run(kept);
+        frames.run();
+        for (const column of [1, 9]) {
+            edit(session, [inputOp('S', { cells: [2, 3].map((row) => [row, column, { v: 7 }]) })]);
+            frames.run();
+            const { book } = session.context();
+            session.undo(false);
+            frames.run();
+            expect(session.context().book).not.toBe(book);
+            expect(session.context().book.sheet('S')?.value(3, column)).toBeNull();
+        }
+        stop();
+    });
+
     test('the edits made while a gesture is held reach the worker with its mark, undo as one step, and one after its release stands alone', () => {
         const { session, stop, worker } = open();
         const x = () => session.context().book.sheet('S')?.records('image').get('i1')?.x;
