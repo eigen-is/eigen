@@ -10,6 +10,7 @@ import {
     COPY_HOTKEY,
     CUT_HOTKEY,
     PASTE_HOTKEY,
+    PASTE_VALUES_HOTKEY,
     REDO_ALT_HOTKEY,
     REDO_HOTKEY,
     SELECT_ALL_HOTKEY,
@@ -40,6 +41,9 @@ export const SHEET_HOTKEYS = {
     cut: CUT_HOTKEY,
     copy: COPY_HOTKEY,
     paste: PASTE_HOTKEY,
+    pasteValues: PASTE_VALUES_HOTKEY,
+    // Safari's key for the same plain paste.
+    pasteValuesAlt: 'Mod+Alt+Shift+V',
     bold: 'Mod+B',
     italic: 'Mod+I',
     underline: 'Mod+U',
@@ -49,6 +53,11 @@ export const SHEET_HOTKEYS = {
     fillRight: 'Mod+R',
     focusLock: 'Control+Shift+F',
 } as const satisfies Record<string, HotkeyChord>;
+
+// The keys on which the browser pastes the text alone, which the grid takes for the values of its own copy.
+export function isValuesPaste(e: KeyboardEvent): boolean {
+    return matchesKeyboardEvent(e, SHEET_HOTKEYS.pasteValues) || matchesKeyboardEvent(e, SHEET_HOTKEYS.pasteValuesAlt);
+}
 
 const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -71,12 +80,13 @@ function commitAndSelect(ctx: Context, apply: Apply): boolean {
     return true;
 }
 
-// Whether a key changes an editor's text, or only moves or commands: Backspace, Space and Delete do, and so does a
-// key past the system keys that is no function key, NumLock or numpad separator. Of the Ctrl keys only a paste does.
+// Whether a key changes an editor's text: Backspace, Space, Delete, a paste, and a key past the system keys that is no
+// function key, NumLock or numpad separator. Safari's plain paste holds Option, so a paste is asked before the modifiers.
 export function typesIntoEditor(e: KeyboardEvent) {
     const key = e.keyCode;
     if (key === 8 || key === 32 || key === 46) return true;
-    if (e.ctrlKey) return key === 86;
+    if (key === 86 && (e.ctrlKey || e.metaKey)) return true;
+    if (e.ctrlKey) return false;
     return !e.altKey && key > 46 && !(key >= 112 && key <= 123) && key !== 144 && key !== 108;
 }
 
@@ -205,7 +215,7 @@ function handleWithCtrlOrMetaKey(ctx: Context, apply: Apply, e: KeyboardEvent) {
         if (!floatingObjectSelected(ctx)) handleCopy(ctx);
         e.stopPropagation();
         return;
-    } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.paste)) {
+    } else if (matchesKeyboardEvent(e, SHEET_HOTKEYS.paste) || isValuesPaste(e)) {
         // The browser fires its paste next, which the Workbook takes.
         e.stopPropagation();
         return;

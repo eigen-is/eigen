@@ -43,19 +43,25 @@ const selected = (ctx: Context) => ctx.selections?.map(({ row, column }) => [row
 // A grid, and a paste into it of what the clipboard holds.
 function pasting(...specs: SheetSpec[]) {
     const grid = writerGrid(...specs);
-    const paste = (at: string, held: { html?: string; text?: string; files?: File[] }) => {
+    const land = (at: string, held: { html?: string; text?: string; files?: File[] }, valuesOnly: boolean) => {
         select(grid.ctx, at);
         const data: Record<string, string> = { 'text/html': held.html ?? '', 'text/plain': held.text ?? '' };
-        pasteCells(grid.ctx, grid.apply, { getData: (type) => data[type] ?? '', files: held.files ?? [] });
+        const clipboard = { getData: (type: string) => data[type] ?? '', files: held.files ?? [] };
+        pasteCells(grid.ctx, grid.apply, grid.derive, clipboard, valuesOnly);
     };
-    // What a copy, or a cut, of the ranges puts on the clipboard's HTML.
-    const copy = (cut: boolean, ...ranges: string[]) => {
+    const paste = (at: string, held: { html?: string; text?: string; files?: File[] }) => land(at, held, false);
+    // The values paste, whose key or menu row brings the text alone.
+    const pasteValues = (at: string, text: string) => land(at, { text }, true);
+    const pending = (cut: boolean, ranges: string[]) => {
         select(grid.ctx, ...ranges);
         if (cut) handleCut(grid.ctx);
         else handleCopy(grid.ctx);
-        return consumePendingCopy()?.html ?? '';
+        return consumePendingCopy();
     };
-    return { ...grid, paste, copy };
+    // What a copy, or a cut, of the ranges puts on the clipboard's HTML, and what it puts there as plain text.
+    const copy = (cut: boolean, ...ranges: string[]) => pending(cut, ranges)?.html ?? '';
+    const copyText = (cut: boolean, ...ranges: string[]) => pending(cut, ranges)?.plainText ?? '';
+    return { ...grid, paste, pasteValues, copy, copyText };
 }
 
 const link = { type: 'webpage', address: 'https://eigen.is' } as const;
@@ -344,6 +350,246 @@ describe("the rules a paste of this tab's copy carries", () => {
         // The rule lands on every other row, and no two of those join.
         paste(`C1:C${2 * MAX_RULE_RANGES}`, { html: copy(false, 'A1:A2') });
         expect(ctx.warning).toBe('This would split a rule into too many ranges.');
+        expect(batches).toEqual([]);
+    });
+});
+
+// The browser's plain paste, and the menu's Paste values only, leave the text of a copy alone on the clipboard.
+describe("a values paste of this tab's copy", () => {
+    const list = listRule(['a', 'b']);
+    const column = (sheet: Sheet, at: number, rows: number) =>
+        Array.from({ length: rows }, (_, row) => sheet.value(row, at));
+
+    test('lands the full value of a formula, not what it shows, and leaves the look it lands on', () => {
+        const { ctx, sheet, batches, pasteValues, copyText } = pasting({
+            cells: { A1: '=1/3' },
+            looks: [
+                ['A1', { fa: '0.00', bl: 1, bdb: side }],
+                ['C1', { it: 1, bg: '#ff0000' }],
+            ],
+        });
+        const text = copyText(false, 'A1');
+        expect(text).toBe('0.33');
+        pasteValues('C1', text);
+        expect([sheet().value(0, 2), sheet().formula(0, 2)]).toEqual([1 / 3, null]);
+        expect(sheet().look(0, 2)).toEqual({ it: 1, bg: '#ff0000' });
+        expect([batches.length, selected(ctx)]).toEqual([
+            1,
+            [
+                [
+                    [0, 0],
+                    [2, 2],
+                ],
+            ],
+        ]);
+    });
+
+    test('brings no link, rich runs, quote mark, merge or rule of the copy', () => {
+        const { sheet, pasteValues, copyText } = pasting({
+            cells: { A1: { v: 'go', link }, A2: { s: [{ v: 'ri', bl: 1 }, { v: 'ch' }] }, A3: { v: '007', qp: 1 } },
+            merges: ['A1:B1'],
+            records: { validation: { v: { ranges: [[0, 0, 2, 0]], order: 'a0', rule: list } } },
+        });
+        pasteValues('D1', copyText(false, 'A1:B3'));
+        expect([0, 1, 2].map((row) => sheet().content(row, 3))).toEqual([{ v: 'go' }, { v: 'rich' }, { v: '007' }]);
+        expect([sheet().merge(0, 3), sheet().rulesIn('validation', [0, 3, 2, 4])]).toEqual([undefined, []]);
+    });
+
+    test('keeps the rules and the links of the cells it lands on, and their other cells tile as one', () => {
+        const { sheet, pasteValues, copyText } = pasting({
+            cells: { A1: 7, C2: { v: 'go', link } },
+            records: { validation: { v: { ranges: [[0, 2, 3, 2]], order: 'a0', rule: list } } },
+        });
+        pasteValues('C1:C4', copyText(false, 'A1'));
+        expect([0, 1, 2, 3].map((row) => sheet().content(row, 2))).toEqual([
+            { v: 7 },
+            { v: 7, link },
+            { v: 7 },
+            { v: 7 },
+        ]);
+        expect(sheet().records('validation').get('v')?.ranges).toEqual([[0, 2, 3, 2]]);
+    });
+
+    test('an error lands as that error, a text that looks like a formula as text, and an empty cell empties', () => {
+        const { sheet, pasteValues, copyText } = pasting({
+            cells: { A1: '=1/0', A2: { v: '=1+1' }, A4: true, C3: 'old' },
+        });
+        pasteValues('C1', copyText(false, 'A1:A4'));
+        expect([0, 1, 2, 3].map((row) => sheet().content(row, 2))).toEqual([
+            { v: '#DIV/0!', e: 1 },
+            { v: '=1+1' },
+            null,
+            { v: true },
+        ]);
+    });
+
+    test('tiles over a selection that holds the copy a whole number of times', () => {
+        const { sheet, pasteValues, copyText } = pasting({ cells: { A1: '=1+1', A2: 3 }, looks: [['A1', { bl: 1 }]] });
+        pasteValues('C1:D4', copyText(false, 'A1:A2'));
+        expect([column(sheet(), 2, 4), column(sheet(), 3, 4)]).toEqual([
+            [2, 3, 2, 3],
+            [2, 3, 2, 3],
+        ]);
+    });
+
+    test('one value copied from cells of two looks and rules lands as one run', () => {
+        const { batches, pasteValues, copyText } = pasting({
+            cells: { A1: 1, A2: 1 },
+            looks: [['A1', { bl: 1 }]],
+            records: { validation: { v: { ranges: [[0, 0, 0, 0]], order: 'a0', rule: list } } },
+        });
+        pasteValues('C1', copyText(false, 'A1:A2'));
+        expect(batches).toEqual([[{ kind: 'input', sheet: 's1', runs: [[[0, 2, 1, 2], { v: 1 }]] }]]);
+    });
+
+    test('several copied ranges land their values', () => {
+        const { sheet, pasteValues, copyText } = pasting({
+            cells: { A1: 2, B1: '=A1/3', A3: { v: 'go', link }, B3: 5 },
+            looks: [['A1', { bl: 1 }]],
+        });
+        pasteValues('D1', copyText(false, 'A1:B1', 'A3:B3'));
+        expect([column(sheet(), 3, 2), column(sheet(), 4, 2)]).toEqual([
+            [2, 'go'],
+            [2 / 3, 5],
+        ]);
+        expect([sheet().look(0, 3), sheet().content(1, 3)]).toEqual([{}, { v: 'go' }]);
+    });
+
+    test('leaves out the rows a filter leaves out, of the copy and of where it lands', () => {
+        const filter = (at: number): SheetSpec['records'] => ({
+            filter: { [`f${at}`]: { rect: [0, at, 9, at] } },
+            filterColumn: { [`c${at}`]: { filter: `f${at}`, column: at, rows: [[1, 1]] } },
+        });
+        const grid = pasting(
+            { cells: { D2: { v: 'kept', link } }, records: filter(3) },
+            { cells: { A1: 1, A2: 'out', A3: 3, A4: 4 }, records: filter(0) },
+        );
+        grid.ctx.currentSheetId = 's2';
+        const text = grid.copyText(false, 'A1:A4');
+        grid.ctx.currentSheetId = 's1';
+        grid.pasteValues('D1', text);
+        expect(column(grid.sheet(), 3, 4)).toEqual([1, 'kept', 4, null]);
+    });
+
+    test('a merge it covers stays, and only its first cell is written', () => {
+        const { sheet, pasteValues, copyText } = pasting({
+            cells: { A1: 1, A2: 2, A3: 3, B1: 4, B2: 5, B3: 6, E2: { v: 'under', link } },
+            merges: ['D1:E2'],
+        });
+        pasteValues('D1', copyText(false, 'A1:B3'));
+        expect(sheet().merge(1, 4)).toEqual([0, 3, 1, 4]);
+        expect([column(sheet(), 3, 3), column(sheet(), 4, 3)]).toEqual([
+            [1, null, 3],
+            [null, 'under', 6],
+        ]);
+    });
+
+    test('a paste that would cut a merge in two is refused', () => {
+        const { ctx, batches, pasteValues, copyText } = pasting({ cells: { A1: 1 }, merges: ['C1:D1'] });
+        pasteValues('D1', copyText(false, 'A1:A2'));
+        expect([batches, ctx.warning]).toEqual([[], 'This edit would cut merged cells in two.']);
+    });
+
+    test.each([
+        ['a tab', 'a\tb'],
+        ['a line break', 'two\nlines'],
+        ['a leading quote', '"Hi" she said'],
+        ['a carriage return', 'one\r\ntwo'],
+    ])('a cell holding %s is one cell still, with \\r\\n between the lines of the clipboard', (_, held) => {
+        const { sheet, pasteValues, copyText } = pasting({
+            cells: { A1: held, A2: '=1/3' },
+            looks: [['A2', { fa: '0.0' }]],
+        });
+        const text = copyText(false, 'A1:A2').replace(/\r\n?|\n/g, '\r\n');
+        pasteValues('C1', text);
+        expect(column(sheet(), 2, 3)).toEqual([held, 1 / 3, null]);
+    });
+
+    test('another text, a copy of nothing and a copy whose sheet is gone are typed as text', () => {
+        const grid = pasting(
+            { cells: { A1: '=1/3', C1: 'old' }, looks: [['A1', { fa: '0.00' }]] },
+            { id: 'gone', cells: { A1: '=2/3' }, looks: [['A1', { fa: '0.00' }]] },
+        );
+        grid.copy(false, 'A1');
+        grid.pasteValues('B1', '0.34');
+        expect(grid.sheet().value(0, 1)).toBe(0.34);
+        const empty = grid.copyText(false, 'F1');
+        grid.pasteValues('C1', empty);
+        expect([empty, grid.sheet().value(0, 2)]).toEqual(['', 'old']);
+        grid.ctx.currentSheetId = 'gone';
+        const text = grid.copyText(false, 'A1');
+        grid.ctx.currentSheetId = 's1';
+        grid.apply([{ kind: 'sheet', delete: ['gone'] }]);
+        grid.pasteValues('D1', text);
+        expect(grid.sheet().value(0, 3)).toBe(0.67);
+    });
+
+    test.each([
+        ['alone is typed as text', {}, 5],
+        [
+            'beside a file leaves the grid to the file',
+            { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
+            null,
+        ],
+        [
+            "beside another program's table lands that table",
+            { html: '<table><tr><td>theirs</td></tr></table>' },
+            'theirs',
+        ],
+    ])('⌘V of the same text %s, not our cell', (_, beside, landed) => {
+        const { sheet, apply, paste, copyText } = pasting({ cells: { A1: 5 } });
+        const text = copyText(false, 'A1');
+        apply([{ kind: 'input', sheet: 's1', cells: [[0, 0, { v: 9 }]] }]);
+        paste('C1', { text, ...beside });
+        expect(sheet().value(0, 2)).toBe(landed);
+    });
+
+    test('onto rows the filter leaves out lands nothing, and leaves the selection', () => {
+        const { ctx, batches, pasteValues, copyText } = pasting({
+            cells: { A1: 1, B1: 2 },
+            records: {
+                filter: { f: { rect: [0, 3, 9, 3] } },
+                filterColumn: { c: { filter: 'f', column: 3, rows: [[1, 1]] } },
+            },
+        });
+        pasteValues('D2', copyText(false, 'A1:B1'));
+        expect([batches, selected(ctx)]).toEqual([
+            [],
+            [
+                [
+                    [1, 1],
+                    [3, 3],
+                ],
+            ],
+        ]);
+    });
+
+    test('a cell a merge covers in the copy reads as empty', () => {
+        const { sheet, pasteValues, copyText } = pasting({
+            cells: { A1: 1, B1: 'hidden', A2: 'hidden too', B2: 'hidden', A3: 3, D1: 'old', E1: 'old', D2: 'old' },
+            merges: ['A1:B2'],
+        });
+        pasteValues('D1', copyText(false, 'A1:B3'));
+        expect([column(sheet(), 3, 3), column(sheet(), 4, 3)]).toEqual([
+            [1, null, 3],
+            [null, null, null],
+        ]);
+    });
+
+    test('a pending cut lands its exact values, and stays pending', () => {
+        const { ctx, sheet, pasteValues, copyText } = pasting({
+            cells: { A1: '=1/3' },
+            looks: [['A1', { fa: '0.00' }]],
+        });
+        pasteValues('C1', copyText(true, 'A1'));
+        expect([sheet().value(0, 2), sheet().value(0, 0), ctx.copyState?.cut]).toEqual([1 / 3, 1 / 3, true]);
+    });
+
+    test('a read-only grid takes none', () => {
+        const { ctx, batches, pasteValues, copyText } = pasting({ cells: { A1: 1 } });
+        const text = copyText(false, 'A1');
+        ctx.allowEdit = false;
+        pasteValues('C1', text);
         expect(batches).toEqual([]);
     });
 });
@@ -710,10 +956,12 @@ describe('a paste of plain text', () => {
         const file = new File(['x'], 'a.png', { type: 'image/png' });
         const taken: File[] = [];
         select(grid.ctx, 'A1');
-        pasteCells(grid.ctx, grid.apply, { getData: () => '', files: [file] }, (image) => taken.push(image));
+        pasteCells(grid.ctx, grid.apply, grid.derive, { getData: () => '', files: [file] }, false, (image) =>
+            taken.push(image),
+        );
         expect(taken).toEqual([file]);
         select(grid.ctx, 'A1', 'C1');
-        pasteCells(grid.ctx, grid.apply, { getData: () => 'x', files: [] });
+        pasteCells(grid.ctx, grid.apply, grid.derive, { getData: () => 'x', files: [] }, false);
         expect(grid.batches).toEqual([]);
     });
 });

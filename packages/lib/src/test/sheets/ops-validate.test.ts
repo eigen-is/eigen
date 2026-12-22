@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS, LAST_SERIAL } from '@workspace/formula/text';
+import { GRID_COLUMNS, GRID_ROWS, LAST_SERIAL, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { FLAT_CHART_LOOK } from '../../charts';
 import { MAX_CHART_SPEC_BYTES } from '../../charts/limits';
 import { isRecord } from '../../core/guards';
@@ -130,6 +130,17 @@ const FORMATS: [string, object][] = [
             ],
         },
     ],
+    [
+        'a scale of three limits that are formulas',
+        {
+            type: 'colorGradation',
+            stops: [
+                { color: '#f8696b', at: { number: '=[s2]!R34C2' } },
+                { color: '#ffeb84', at: { percentile: '=R1C6*10' } },
+                { color: '#63be7b', at: { percent: '=R1C6' } },
+            ],
+        },
+    ],
 ];
 const SCALE = {
     type: 'colorGradation',
@@ -159,6 +170,8 @@ const REFUSED_FORMATS: [string, object][] = [
     ['a stop at a percent past 100', stop({ percent: 101 })],
     ['a stop at a percentile below 0', stop({ percentile: -1 })],
     ['a stop at a number that is text', stop({ number: '5' })],
+    ['a stop at a percent that is text', stop({ percent: '50%' })],
+    ['a stop at a formula past the stored bound', stop({ number: `=${'1'.repeat(MAX_STORED_LENGTH)}` })],
     ['a stop at two places', stop({ number: 5, percent: 5 })],
 ];
 const LINKS: [string, object][] = [

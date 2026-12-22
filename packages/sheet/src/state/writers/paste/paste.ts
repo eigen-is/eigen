@@ -1,8 +1,8 @@
 // The paste into the grid, as one batch: the cells this tab copied, with their formulas, looks, merges and rules,
-// tiled over a selection that holds the copy a whole number of times; a cut, which moves its cells; a table another
-// program wrote, with its looks, merges and row heights; or plain text, tabs between columns and lines between rows,
-// each cell read as typed. An image file goes to the host's insert. A paste lands on every row but those the filter
-// leaves out, replaces the merges it covers whole, and is refused before it is written where it would cut one in two.
+// tiled over a selection that holds the copy a whole number of times, or their values alone, which the worker reads; a
+// cut, which moves its cells; a table another program wrote, with its looks and merges; or plain text, each cell read as
+// typed. An image file goes to the host's insert. A paste lands on every row but those the filter leaves out, and is
+// refused before it is written where it would cut a merge in two.
 
 import { isError } from '@workspace/formula/format';
 import { parseTsv } from '@workspace/lib/clipboard';
@@ -25,6 +25,7 @@ import {
     blockLooks,
     blockRules,
     filteredRows,
+    MAX_LISTED_CELLS,
     replacingMerges,
     ruleKindsNear,
     runsOutside,
@@ -35,7 +36,7 @@ import type { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../context';
 import { carriedLines } from '../../modules/carry';
 import { normalizeSelection } from '../../modules/selection';
-import type { Apply } from '../../session';
+import type { Apply, Derive } from '../../session';
 import { NOTICES } from '../../session';
 import type { Selection } from '../../types';
 import { moveCells, refused } from '../cells';
@@ -47,26 +48,34 @@ type Clipboard = { getData: (type: string) => string; files: ArrayLike<File> };
 
 type CopyState = NonNullable<Context['copyState']>;
 
-// The fewest characters a typed cell takes in a batch, an emptied one in the first row and column.
-const LEAST_CELL_JSON = '[0,0,null],'.length;
+const oneLineEnd = (text: string) => text.replace(/\r\n?/g, '\n');
 
-// The one paste of the grid, into one selected range. It is this tab's own copy only when the clipboard's table carries
-// its id and the sheet it was copied from is still there.
-export function pasteCells(ctx: Context, apply: Apply, clipboard: Clipboard, onImageFile?: (file: File) => void) {
+// The one paste of the grid, into one selected range. The clipboard's table names this tab's own copy by its id. A
+// values paste brings only text, so it is our copy when it brings the copy's text.
+export function pasteCells(
+    ctx: Context,
+    apply: Apply,
+    derive: Derive,
+    clipboard: Clipboard,
+    valuesOnly: boolean,
+    onImageFile?: (file: File) => void,
+) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.length === 1 ? ctx.selections[0] : undefined;
     if (!sheet || !selection || !ctx.allowEdit) return;
     const html = clipboard.getData('text/html');
+    const text = clipboard.getData('text/plain');
     const { copyState } = ctx;
-    const copied =
-        copyState && html.includes(`data-copy-id="${copyState.id}"`) && ctx.book.sheet(copyState.dataSheetId);
+    const copied = copyState && ctx.book.sheet(copyState.dataSheetId);
     const [file] = Array.from(clipboard.files);
-    if (copyState && copied) {
+    if (copyState && copied && html.includes(`data-copy-id="${copyState.id}"`)) {
         if (copyState.cut) pasteCut(ctx, apply, copyState, selection);
         else pasteCopy(ctx, apply, sheet, copied, copyState, selection);
+    } else if (valuesOnly && copyState && copied && text !== '' && oneLineEnd(text) === oneLineEnd(copyState.text)) {
+        pasteValues(ctx, derive, sheet, copyState, selection);
     } else if (/<table\b/i.test(html)) pasteTable(ctx, apply, sheet, html, selection);
     else if (clipboard.files.length === 1 && file.type.startsWith('image')) onImageFile?.(file);
-    else pasteText(ctx, apply, sheet, clipboard.getData('text/plain'), selection);
+    else pasteText(ctx, apply, sheet, text, selection);
 }
 
 // A cut lands once, as a move, and is over: the clipboard still holds its cells, and a next paste lands them as a table.
@@ -86,12 +95,11 @@ function pasteCut(
     select(ctx, [top, left, top + from[2] - from[0], left + from[3] - from[1]]);
 }
 
-// The copy lands its live cells and their rules, once or tiled, each formula as its stored key, which names its cells
-// by distance, so it reads the cells beside where it lands. A copy of several ranges lands the values of its formulas.
-function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copyState: CopyState, at: Selection) {
-    const ranges = copyState.copyRange;
-    const lines = carriedLines(ctx, copied.id, ranges);
-    if (!lines || lines.rows.length === 0) return;
+// The lines a copy carries and the range they land on, tiled over a selection that holds them a whole number of times.
+// None, with a notice, where they can't be copied or can't land.
+function placeCopy(ctx: Context, sheet: Sheet, { dataSheetId, copyRange }: CopyState, at: Selection) {
+    const lines = carriedLines(ctx, dataSheetId, copyRange);
+    if (!lines || lines.rows.length === 0) return undefined;
     const { rows, columns } = lines;
     const [top, bottom] = at.row;
     const [left, right] = at.column;
@@ -99,7 +107,27 @@ function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copy
     const target: Rect = tiled
         ? [top, left, bottom, right]
         : [top, left, top + rows.length - 1, left + columns.length - 1];
-    if (refused(ctx, sheet, target)) return;
+    return refused(ctx, sheet, target) ? undefined : { rows, columns, target };
+}
+
+// The grid may still show old values, so the worker reads the ones to land. As in `land`, a target the filter leaves
+// out whole lands nothing.
+function pasteValues(ctx: Context, derive: Derive, sheet: Sheet, copyState: CopyState, at: Selection) {
+    const placed = placeCopy(ctx, sheet, copyState, at);
+    if (!placed) return;
+    const { target } = placed;
+    if (runsOutside(target[0], target[2], filteredRows(sheet)).length === 0) return;
+    if (derive({ kind: 'values', sheet: sheet.id, from: copyState.dataSheetId, ...placed })) select(ctx, target);
+}
+
+// The copy lands its live cells and their rules, once or tiled, each formula as its stored key, which names its cells
+// by distance, so it reads the cells beside where it lands. A copy of several ranges lands the values of its formulas.
+function pasteCopy(ctx: Context, apply: Apply, sheet: Sheet, copied: Sheet, copyState: CopyState, at: Selection) {
+    const ranges = copyState.copyRange;
+    const placed = placeCopy(ctx, sheet, copyState, at);
+    if (!placed) return;
+    const { rows, columns, target } = placed;
+    const [top, left] = target;
     const values = ranges.length > 1;
     const read = (row: number, column: number): CellContent | null => {
         const held = copied.content(row, column);
@@ -257,7 +285,7 @@ function pasteText(ctx: Context, apply: Apply, sheet: Sheet, text: string, at: S
         return;
     }
     const rows = parseTsv(text);
-    if (rows.reduce((count, row) => count + row.length, 0) * LEAST_CELL_JSON > MAX_BATCH_JSON) {
+    if (rows.reduce((count, row) => count + row.length, 0) > MAX_LISTED_CELLS) {
         ctx.warning = NOTICES['too-large'];
         return;
     }

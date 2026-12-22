@@ -79,6 +79,7 @@ test('the Edit menu shows each shortcut the grid answers to', async () => {
                 ['Cut', 'Mod+X'],
                 ['Copy', 'Mod+C'],
                 ['Paste', 'Mod+V'],
+                ['Paste values only', 'Mod+Shift+V'],
                 ['Select all', 'Mod+A'],
                 ['Find', 'Mod+F'],
                 ['Find and replace', 'Mod+Shift+H'],

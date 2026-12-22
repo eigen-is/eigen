@@ -41,8 +41,9 @@ export type BookDocument = {
 // One edit of a step, as a batch of ops: the Session logs it and shows it, and answers false when it refused the batch,
 // for a writer to keep what the person typed. A step applies once at most.
 export type Apply = (ops: Op[]) => boolean;
-// One edit of a step the worker builds over the computed book, such as a sort, instead of an apply.
-export type Derive = (intent: Intent) => void;
+// One edit of a step the worker builds over the computed book, such as a sort, instead of an apply. It answers whether
+// the intent was sent, as the worker may still refuse what it builds.
+export type Derive = (intent: Intent) => boolean;
 // A step's change of the Context: the recipe writes its own copy, assigning each field it changes a new value.
 export type Recipe = (ctx: Context, apply: Apply, derive: Derive) => void;
 
@@ -64,6 +65,7 @@ export const NOTICES: Record<Notice, string> = {
 const BUSY: Record<Waiting['kind'], string> = {
     undo: 'Undoing, one moment.',
     sort: 'Sorting, one moment.',
+    values: 'Pasting, one moment.',
     lines: 'Updating rows and columns, one moment.',
 };
 
@@ -137,7 +139,7 @@ export class Session {
     private taken = 0;
     // The tab's own batches the worker has not answered, each under `sent` at its message.
     private pending: { n: number; ops: Op[] }[] = [];
-    // While one waits the tab's own edits are refused, and a press or an intent is ignored.
+    // While one waits the tab's own edits and intents are refused, and a press is ignored.
     private waiting: Waiting | undefined;
     // The gesture held now, if any, and the number of gestures begun.
     private gesture: number | undefined;
@@ -232,7 +234,7 @@ export class Session {
             },
             (intent) => {
                 once();
-                this.derive(ctx, intent);
+                return this.derive(ctx, intent);
             },
         );
         // A notice the posts at the head brought, which the step wrote over, shows in the frame after the step's warning.
@@ -267,17 +269,21 @@ export class Session {
     };
 
     // The step's intent, sent for the worker to build its edit at its turn, which a read-only grid ignores.
-    private derive(ctx: Context, intent: Intent): void {
-        if (!ctx.allowEdit || this.g === undefined || this.waiting) return;
+    private derive(ctx: Context, intent: Intent): boolean {
+        if (!ctx.allowEdit || this.g === undefined) return false;
+        if (this.waiting) {
+            ctx.warning = BUSY[this.waiting.kind];
+            return false;
+        }
         this.sent += 1;
         this.waiting = { n: this.sent, kind: intent.kind };
         this.send({ t: 'derive', intent, ...stamp() });
         ctx.computing = true;
+        return true;
     }
 
-    // The step's edit, one batch at the end of the log, shown at once. A batch that would leave the copy past what a
-    // book may weigh midway is refused here, before the copy holds gigabytes, and so is one no reader of the log
-    // would read as it reads it.
+    // The step's edit, one batch at the end of the log. One past what a book may weigh midway is refused before the
+    // copy holds gigabytes, and so is one the log's readers would read as none.
     private apply(ctx: Context, ops: Op[]): boolean {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return false;
@@ -395,8 +401,8 @@ export class Session {
         let landed = false;
         let answers = false;
         for (const post of this.posts.splice(0)) {
-            if (post.t === 'answers') {
-                this.rules.land(post.id, post.bytes);
+            if (post.t !== 'book') {
+                this.rules.land(post.id, post.answer);
                 answers = true;
                 continue;
             }
@@ -415,11 +421,14 @@ export class Session {
             // A load's refusal is why the book shows blank, which the Context says.
             else if (post.refusal && !fresh) this.notice = REFUSED[post.refusal];
             if (dress) this.dress.wear(dress);
+            // A run ends where its column now does, so the rows a shorter column lost are named too.
+            for (const { sheet, column, top, kind, length } of values.runs) {
+                const held = this.view.columnLength(sheet, column);
+                const end = length < held ? held : top + kind.length;
+                if (end > top) cells.push([sheet, [top, column, end - 1, column]]);
+            }
             this.view.land(values);
             this.settled = post.settled;
-            for (const { sheet, column, top, kind } of values.runs) {
-                if (kind.length > 0) cells.push([sheet, [top, column, top + kind.length - 1, column]]);
-            }
             // A sheet's other parts change how its cells look, which lays the view out anew, and its lines where they
             // lie, which moves its cells, as a post of every column does.
             for (const { id } of dress?.sheets ?? []) cells.push([id, WHOLE_GRID]);

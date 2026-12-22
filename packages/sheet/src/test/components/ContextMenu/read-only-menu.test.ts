@@ -64,7 +64,7 @@ async function openMenu(area: SheetMenuArea, allowEdit: boolean) {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
     const menu = [...document.querySelectorAll('[role="menu"]')].at(-1);
     const rows = [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].map((row) =>
-        row.textContent?.replace(/(⌘|Ctrl\+).*$/, '').trim(),
+        row.textContent?.replace(/(⇧?⌘|Ctrl\+).*$/, '').trim(),
     );
     const last = dialog.context().selections?.at(-1);
     return { rows, selected: [last?.row, last?.column] };
@@ -104,7 +104,7 @@ describe('a read-only grid', () => {
 describe('a grid that edits', () => {
     test('the corner opens the clipboard rows alone', async () => {
         const { rows } = await openMenu('corner', true);
-        expect(rows).toEqual(['Cut', 'Copy', 'Paste']);
+        expect(rows).toEqual(['Cut', 'Copy', 'Paste', 'Paste values only']);
     });
 
     test('a cell opens the clipboard, the inserts, the deletes and the card', async () => {

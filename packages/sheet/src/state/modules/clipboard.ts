@@ -67,8 +67,7 @@ export function copyChart(
 }
 
 // A copy or a cut of the selection, hidden cells too, as a paste in this tab would land them. The Eigen text item holds
-// the text unquoted, since a consumer reads it as text rather than as TSV. A formula rule whose answers are still on
-// their way leaves the colors of those cells out, and the copy says so.
+// the text unquoted, since a consumer reads it as text rather than as TSV.
 export function copy(ctx: Context, cut = false) {
     const ranges = ctx.selections ?? [];
     const sheetId = ctx.currentSheetId;
@@ -128,11 +127,12 @@ export function copy(ctx: Context, cut = false) {
     const id = crypto.randomUUID();
     const copyRange = ranges.map(({ row, column }) => ({ row, column }));
     ctx.formulaRangeSelections = copyRange;
+    const plainText = cellsToTsv(text);
     // The engine's own clipboard: the copied ranges, which a paste in this tab reads back from the live cells.
-    ctx.copyState = { id, cut, dataSheetId: sheetId, copyRange };
+    ctx.copyState = { id, text: plainText, cut, dataSheetId: sheetId, copyRange };
     pending = {
         html: `<table data-type="${COPY_ACTION_TABLE_MARKER}" data-copy-id="${id}">${colgroup}${body}</table>`,
-        plainText: cellsToTsv(text),
+        plainText,
         cellText: text.map((row) => row.join('\t')).join('\n'),
     };
     if (read.late) ctx.warning = SLOW_RULE_COPY;

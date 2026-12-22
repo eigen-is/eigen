@@ -9,7 +9,7 @@ import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { textOf } from '../../../engine/book/extras';
 import type { Sheet } from '../../../engine/book/handle';
-import { cellsOf } from '../../../engine/book/handle';
+import { cellsOf, limitNumber } from '../../../engine/book/handle';
 import { Workbook } from '../../../engine/book/workbook';
 import { reader, workbookOf } from '../../book';
 import { batchOf, randomBookContent, randomRecordOp } from './batches';
@@ -721,4 +721,15 @@ describe('engine/book/handle — a line before the grid', () => {
     });
 });
 
-describe('engine/book/handle — an ask', () => {});
+describe('engine/book/handle — an ask', () => {
+    test.each<[string, unknown, number | null]>([
+        ['a number', 7, 7],
+        ['a blank cell as 0', null, 0],
+        ['a text as none', 'text', null],
+        ['a text that reads as a number as none', '4', null],
+        ['a boolean as none', true, null],
+        ['an error as none', { text: '#N/A' }, null],
+    ])("reads %s for a color scale's limit", (_name, answer, limit) => {
+        expect(limitNumber(answer)).toBe(limit);
+    });
+});

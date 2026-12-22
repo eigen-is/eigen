@@ -123,6 +123,7 @@ test("a cell's right-click menu puts Delete row and Delete column last, alone an
         'Cut',
         'Copy',
         'Paste',
+        'Paste values only',
         '—',
         'Insert 1 row above',
         'Insert 1 column to the left',

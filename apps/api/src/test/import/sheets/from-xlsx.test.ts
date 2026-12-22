@@ -1288,6 +1288,31 @@ describe("the reader's defined names", () => {
         expect(workbook.engine.valueOf('sheet-0', 0, 1)).toBe(30);
     });
 
+    test("a color scale's limit reads the cell its name names", () => {
+        const after =
+            '<conditionalFormatting sqref="B1:B3"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="num" val="Red"/><cfvo type="num" val="Red*2"/><color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule></conditionalFormatting>';
+        const { sheets, warnings } = importedBook(
+            xlsxFixture({
+                sheets: [
+                    { name: 'Screen', after },
+                    { name: 'Param', data: rowsXml([['B34', 5]]) },
+                ],
+                definedNames: '<definedName name="Red">Param!$B$34</definedName>',
+            }),
+        );
+        expect(ruleList(sheets[0].records.conditionalFormat)).toEqual([
+            {
+                type: 'colorGradation',
+                ranges: [[0, 1, 2, 1]],
+                stops: [
+                    { color: '#F8696B', at: { number: '=[sheet-1]!R34C2' } },
+                    { color: '#63BE7B', at: { number: '=[sheet-1]!R34C2*2' } },
+                ],
+            },
+        ]);
+        expect(warnings).toEqual([]);
+    });
+
     test('a name into another workbook stays as written and counts', () => {
         const { sheets, warnings } = book();
         expect(formulaAt(sheets[0], 'B2', sheets)).toBe('=[1]Prices!Cost+External');

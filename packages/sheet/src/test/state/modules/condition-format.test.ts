@@ -303,3 +303,111 @@ describe('state/condition-format — the rule an editor still holds', () => {
         expect(asks).toEqual([{ id: 1, sheet: 's1', formula: '=RC>1', rect: A1_TO_A3 }]);
     });
 });
+
+describe("state/condition-format — a scale's limits that are formulas", () => {
+    // A1:A3 holds 1, 2 and 3, colored from red at Sheet2!A1 to green at Sheet2!A2.
+    const [LOW, HIGH] = ['=[s2]!R1C1', '=[s2]!R2C1'];
+    const limited: Extract<ConditionalFormatRecord, { type: 'colorGradation' }> = {
+        type: 'colorGradation',
+        ranges: [A1_TO_A3],
+        order: 'a0',
+        stops: [
+            { color: RED, at: { number: LOW } },
+            { color: GREEN, at: { number: HIGH } },
+        ],
+    };
+    const HALF = 'rgb(128, 128, 0)';
+    const waiting = () => {
+        const asks: RuleAsk[] = [];
+        const rules = new RuleAnswers((ask) => asks.push(ask));
+        const cells = { A1: 1, A2: 2, A3: 3 };
+        const workbook = workbookOf(
+            { cells, records: { conditionalFormat: { limited } } },
+            { cells: { A1: 1, A2: 3 } },
+        );
+        const ctx = bookContext(workbook, { rules });
+        const paint = () => {
+            const read = { late: false };
+            const map = conditionalStyles(ctx, [[0, 0, 9, 9]], read);
+            return { colors: [0, 1, 2].map((r) => map[`${r}_0`]?.bg), late: read.late };
+        };
+        return { asks, ctx, rules, workbook, paint };
+    };
+
+    it('asks the worker for each limit once, and paints once both answered', () => {
+        const { asks, rules, paint } = waiting();
+        const none = [undefined, undefined, undefined];
+        expect(paint()).toEqual({ colors: none, late: true });
+        expect(asks).toEqual([
+            { id: 1, sheet: 's1', formula: LOW },
+            { id: 2, sheet: 's1', formula: HIGH },
+        ]);
+        rules.land(1, 1);
+        expect(paint()).toEqual({ colors: none, late: true });
+        rules.land(2, 3);
+        expect(paint()).toEqual({ colors: [RED, HALF, GREEN], late: false });
+        expect(asks).toHaveLength(2);
+    });
+
+    it('follows a limit cell that changes on another sheet, its last colors kept until the answer lands', () => {
+        const { asks, ctx, rules, paint } = waiting();
+        paint();
+        rules.land(1, 1);
+        rules.land(2, 3);
+        paint();
+        settleView(ctx, [['s2', [1, 0, 1, 0]]], false);
+        expect(paint()).toEqual({ colors: [RED, HALF, GREEN], late: true });
+        expect(asks.map(({ id }) => id)).toEqual([1, 2, 3, 4]);
+        rules.land(3, 1);
+        rules.land(4, 2);
+        expect(paint()).toEqual({ colors: [RED, GREEN, GREEN], late: false });
+        settleView(ctx, [['s2', [1, 0, 1, 0]]], false);
+        paint();
+        rules.land(5, 1);
+        rules.land(6, 3);
+        expect(paint()).toEqual({ colors: [RED, HALF, GREEN], late: false });
+    });
+
+    it('counts a changed cell of its range at the limits held', () => {
+        const { ctx, rules, workbook, paint } = waiting();
+        paint();
+        rules.land(1, 1);
+        rules.land(2, 3);
+        paint();
+        applyOps(workbook, [{ kind: 'input', sheet: 's1', cells: [[2, 0, { v: 2 }]] }]);
+        settleView(ctx, [['s1', [2, 0, 2, 0]]], false);
+        expect(paint().colors).toEqual([RED, HALF, HALF]);
+    });
+
+    it('goes undrawn while a limit has no number, and comes back with one', () => {
+        const { ctx, rules, paint } = waiting();
+        paint();
+        rules.land(1, 1);
+        rules.land(2, null);
+        expect(paint()).toEqual({ colors: [undefined, undefined, undefined], late: false });
+        settleView(ctx, [['s2', [1, 0, 1, 0]]], false);
+        paint();
+        rules.land(3, 1);
+        rules.land(4, 3);
+        expect(paint()).toEqual({ colors: [RED, HALF, GREEN], late: false });
+    });
+
+    it('asks again after a version that may have moved cells, and drops the answers on their way', () => {
+        const { asks, ctx, rules, paint } = waiting();
+        paint();
+        settleView(ctx, 'all', true);
+        rules.land(1, 1);
+        rules.land(2, 3);
+        expect(paint()).toEqual({ colors: [undefined, undefined, undefined], late: true });
+        expect(asks).toHaveLength(4);
+    });
+
+    it('is answered by the worker as the cells say, for the rule an editor still holds too', () => {
+        const { workbook } = waiting();
+        const ctx = bookContext(workbook);
+        expect(fills(ctx)).toEqual({ '0_0': RED, '1_0': HALF, '2_0': GREEN });
+        const stops = [limited.stops[0], { color: BLUE, at: { number: HIGH } }];
+        ctx.draftRule = draftOf('limited', { ...limited, stops });
+        expect(fills(ctx)).toEqual({ '0_0': RED, '1_0': 'rgb(128, 0, 128)', '2_0': BLUE });
+    });
+});

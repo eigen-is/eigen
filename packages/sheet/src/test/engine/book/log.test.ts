@@ -21,6 +21,7 @@ import { reader, workbookOf } from '../../book';
 import { listRule } from '../../state/factories/validations';
 import { linesOp, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
+import { scaleRule } from './records-fixtures';
 
 let seed = 0;
 // A batch's text as a tab stores it: each with a clock of its own.
@@ -510,6 +511,24 @@ describe('undo and redo', () => {
         tab.end(true, typed([7, 0], 'mine'));
         tab.take(tab.entries.length - 1, false, textOf(typed([8, 8], 'late')));
         expect(tab.value(7, 0)).toBe('mine');
+        tab.same();
+    });
+
+    test("a peer's rows shift the limits of a scale a step puts back", () => {
+        const scale = (high: string) => scaleRule([[0, 0, 2, 0]], { number: '=R2C6' }, { number: high });
+        const tab = tabOf({ id: 'S', records: { conditionalFormat: { r: scale('=[T]!R4C2') } } }, { id: 'T' });
+        const held = () => tab.book.records.records('S', 'conditionalFormat').get('r');
+        tab.end(true, {
+            kind: 'record',
+            sheet: 'S',
+            type: 'conditionalFormat',
+            id: 'r',
+            set: scale('=R9C9'),
+            whole: 1,
+        });
+        tab.end(false, { kind: 'lines', sheet: 'T', rows: true, insert: true, spans: [[0, 1]] });
+        tab.press();
+        expect(held()).toEqual(scale('=[T]!R6C2'));
         tab.same();
     });
 

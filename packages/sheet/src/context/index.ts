@@ -32,7 +32,7 @@ const WorkbookContext = React.createContext<{
     refs: RefValues;
     handleUndo: () => void;
     handleRedo: () => void;
-    pasteClipboard: (clipboardData: DataTransfer) => void;
+    pasteClipboard: (clipboardData: DataTransfer, valuesOnly: boolean) => void;
 }>({
     subscribe: () => () => {},
     getContext: () => defaultWorkbook,

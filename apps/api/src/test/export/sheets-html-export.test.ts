@@ -555,6 +555,31 @@ describe('Sheets HTML export — conditional formatting', () => {
         expect(out.css).toContain('color:#ffffff');
     });
 
+    test('a color scale reads its limits from the cells they name, and goes undrawn while one holds text', () => {
+        const drawn = (high: Scalar) =>
+            renderSheetsHtml(
+                bookOf(
+                    {
+                        cells: { A1: 10, A2: 15, A3: 20 },
+                        records: rulesOf({
+                            type: 'colorGradation',
+                            ranges: [[0, 0, 2, 0]],
+                            stops: [
+                                { color: '#000000', at: { number: '=[s2]!R1C1' } },
+                                { color: '#ffffff', at: { number: '=[s2]!R2C1' } },
+                            ],
+                        }),
+                    },
+                    { cells: { A1: 10, A2: high } },
+                ),
+                NO_MEDIA,
+                'screen',
+            ).css;
+        for (const color of ['#000000', 'rgb(128, 128, 128)', '#ffffff'])
+            expect(drawn(20)).toContain(`background:${color}`);
+        expect(drawn('soon')).not.toContain('background:#000000');
+    });
+
     test('formula rule with absolute refs uses the anchor value for every target cell', () => {
         // `$A$1>10`: A1 is fixed, so all four cells evaluate the same condition (A1=15 > 10).
         const out = renderSheetsHtml(

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { DataValidationRule, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { Run, SheetRef } from '@workspace/lib/sheets/ops';
+import type { ConditionalFormatRecord, Run, SheetRef } from '@workspace/lib/sheets/ops';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { loadBook } from '@workspace/sheet/engine';
@@ -95,6 +95,39 @@ describe('an xlsx export read back by the import', () => {
             { ranges: [[0, 2, 9, 2]], rule: { type: 'list', source: { ...source, sheet: data.id } } },
         ]);
         expect(linksOf(sheet)).toEqual({ '0_1': { type: 'range', ref: { sheet: data.id, rect: [0, 0, 1, 1] } } });
+    });
+
+    test("keeps a scale's limits that are cells, on its sheet and on another", () => {
+        const scale = (at: ScaleStop['at'], order: string): ConditionalFormatRecord => ({
+            type: 'colorGradation',
+            ranges: [[3, 1, 4, 2]],
+            order,
+            stops: [
+                { color: '#F8696B', at },
+                { color: '#63BE7B', at: 'max' },
+            ],
+        });
+        const book = (data: string) =>
+            bookOf(
+                {
+                    records: {
+                        conditionalFormat: {
+                            a: scale({ number: `=[${data}]!R34C2` }, 'a0'),
+                            b: scale({ percent: '=R1C6*10' }, 'a1'),
+                            c: scale({ percentile: `=MAX([${data}]!C1:C1)` }, 'a2'),
+                        },
+                    },
+                },
+                { name: 'Q1 data', cells: { B34: 2 } },
+            );
+        const [sheet, data] = importedSheets(exportXlsx(book('s2')));
+        expect(
+            ruleList(sheet.records.conditionalFormat).map((rule) => rule.type === 'colorGradation' && rule.stops[0].at),
+        ).toEqual([
+            { number: `=[${data.id}]!R34C2` },
+            { percent: '=R1C6*10' },
+            { percentile: `=MAX([${data.id}]!C1:C1)` },
+        ]);
     });
 
     test('keeps the values under a merge, so a formula reading one computes the same', async () => {

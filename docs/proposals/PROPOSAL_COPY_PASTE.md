@@ -57,7 +57,7 @@ None of them needs a new item kind to be useful: text and the standard file form
 ## 5. Smaller polish (after 1.0)
 
 - **Cut across tabs copies.** Docs and the canvas delete on cut, so a paste anywhere carries the content. A sheets cut moves the cells only when pasted in the same tab (`copyState.cut`, landed by `pasteCut` in `state/writers/paste/paste.ts`); in another tab it acts as a copy and says nothing. SHEETS-TODO's Q8 recommends keeping that and saying so. No cross-tab bus is needed.
-- **Paste special in Sheets**: values only, formats only. Sheets has neither today.
+- **Paste formats only in Sheets**: Sheets pastes values alone within a tab ([CLIPBOARD.md](../CLIPBOARD.md#sheets-serves-its-own-copies-from-memory)), but not formats alone.
 - **Docs: Edit › Paste without formatting**, a row in [DOCS-TODO.md § After 1.0](../DOCS-TODO.md#after-10). Reading the clipboard from a menu asks the browser's permission, and the owner chose to wait.
 - **An image URL pasted alone becomes an image** in Docs and on the canvas. The browser can rarely fetch it, since few sites allow cross-origin reads, so this needs the server-side fetch route that [DOCS-TODO.md](../DOCS-TODO.md#features)'s row on figures with an external `src` already asks for, and the owner's yes.
 - **A canvas copy pastes nothing into mail compose**, a row in [CANVAS-TODO.md](../CANVAS-TODO.md).
