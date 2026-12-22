@@ -55,6 +55,12 @@ describe("prose css — Docs' own rules", () => {
         expect(PROSE_CSS).not.toMatch(/\.(eigen-prose|tiptap) (ul|ol)[^{]*\{[^}]*flow-root;/);
     });
 
+    // Docs takes the top margin off a list's first item, whose first child is the checkbox of a task.
+    test("a task's checkbox keeps its place beside the text in the first item too", () => {
+        expect(proseValue('.eigen-doc li:first-child > :first-child', 'margin-top')).toBe('0');
+        expect(proseValue('ul[data-type="taskList"] li > label', 'padding-top')).toBe('0.3em');
+    });
+
     // In an editor you can type in, a press on an entry selects the table of contents, so it shows no underline there.
     test('a table of contents entry underlines on hover outside an editable editor only', () => {
         const selector =

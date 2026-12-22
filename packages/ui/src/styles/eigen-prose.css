@@ -749,7 +749,8 @@ ul[data-type="taskList"] li > label {
     display: flex;
     align-items: center;
     flex-shrink: 0;
-    margin-top: 0.3em;
+    /* Padding, since Docs takes the top margin off the first child of a list's first item, which is this label. */
+    padding-top: 0.3em;
     user-select: none;
 }
 
