@@ -85,6 +85,7 @@ import { HintPill } from '../hint-pill';
 import { readImageSize, readImageSizeFromUrl } from '../media/read-image-size';
 import { pressClosesMenu } from '../menubar';
 import { ObjectTransform } from '../transform/object-transform';
+import { CropOverlay } from './crop-overlay';
 import { pointerCursor } from './cursor';
 import { ElementLayer } from './element-layer';
 import { EmptyOutlines } from './empty-outline';
@@ -101,6 +102,8 @@ import type { CanvasDoc } from './hooks/use-canvas-doc';
 import { useCanvasKeyboard } from './hooks/use-canvas-keyboard';
 import type { CanvasPeerState, PublishCursor } from './hooks/use-canvas-presence';
 import { peerOnFrame } from './hooks/use-canvas-presence';
+import type { ElementPreview } from './hooks/use-crop-mode';
+import { useCropMode } from './hooks/use-crop-mode';
 import { useImageActions } from './hooks/use-image-actions';
 import { hitTestTopmost, marqueeSelect } from './hooks/use-selection';
 import { useSpaceHeld } from './hooks/use-space-held';
@@ -198,6 +201,9 @@ type CanvasEditorProps = {
     toggle: (id: string) => void;
     // The aspect lock, shared with the panel's checkbox. While it is on, a resize keeps the aspect and Shift frees it.
     aspectLocked: boolean;
+    // The picture in crop mode, shared with the panel's Crop image button.
+    croppingId: string | null;
+    setCroppingId: (id: string | null) => void;
     // Awareness: doc.provider drives the CursorLayer's own subscription, and publishCursor sends the local pointer's
     // scene position, throttled downstream.
     publishCursor: PublishCursor;
@@ -240,6 +246,8 @@ export function CanvasEditor({
     setSelectedIds,
     toggle,
     aspectLocked,
+    croppingId,
+    setCroppingId,
     publishCursor,
     canvasRef,
     onTextEditingChange,
@@ -313,7 +321,7 @@ export function CanvasEditor({
     // The toolbar's Add image copies a Drive pick into the media folder first. mutateAsync is stable.
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, mountId);
 
-    const [previews, setPreviews] = useState<Record<string, Box>>({});
+    const [previews, setPreviews] = useState<Record<string, ElementPreview>>({});
     const [creating, setCreating] = useState<CreatingState | null>(null);
     // The marquee carries its mode so the render can show it: solid when it selects what it contains, dashed when it
     // selects what it touches.
@@ -364,6 +372,22 @@ export function CanvasEditor({
         [viewport, elements, frameId],
     );
     const ordered = useMemo(() => orderByFractionalIndex(visibleElements), [visibleElements]);
+    const selectedElements = useMemo(() => ordered.filter((el) => selectedIds.includes(el.id)), [ordered, selectedIds]);
+
+    const { cropping, startCrop, endCrop, cropDraftOf, nudgeCrop, onCropTransform, onCropCommit } = useCropMode({
+        croppingId,
+        setCroppingId,
+        canEdit,
+        selectedElements,
+        setSelectedIds,
+        tool,
+        setTool,
+        setPreviews,
+        updateElement,
+        undoManager,
+    });
+    const croppingRef = useRef(false);
+    croppingRef.current = cropping;
 
     // The corner is a zero-size box, so boxToStyle maps it to the screen point at render time.
     const commentedElements = useMemo(
@@ -470,7 +494,7 @@ export function CanvasEditor({
             if (isLinearElement(el) && (p.width !== el.width || p.height !== el.height)) {
                 out = { ...el, ...resizeLinear(el, p), angle: p.angle };
             } else {
-                out = { ...el, x: p.x, y: p.y, width: p.width, height: p.height, angle: p.angle };
+                out = { ...el, ...p };
             }
         } else if (previewById && el.type === 'arrow') {
             const follow = followArrowPreview(el, previews, previewById);
@@ -500,27 +524,31 @@ export function CanvasEditor({
         onInsertImage,
         containerRef,
         onEdit: (el) => editElement(el),
+        nudgeCrop: cropping ? nudgeCrop : undefined,
     });
 
-    // The viewport freezes while a text editor is open, through the gestures' latch, because a pan or zoom would move
-    // the page away from the editor over it. The host hears of the session too, so its menus grey what the keys skip.
+    // The host hears of a text session, so its menus grey what the keys skip. The viewport freezes for as long as one or
+    // crop mode is open, through the gestures' latch, because a pan or zoom would move the page away from under it.
     useEffect(() => {
         if (!textEditing) return;
-        frozenRef.current = true;
         onTextEditingChange(true);
+        return () => onTextEditingChange(false);
+    }, [textEditing, onTextEditingChange]);
+    useEffect(() => {
+        if (!textEditing && !cropping) return;
+        frozenRef.current = true;
         return () => {
             frozenRef.current = false;
-            onTextEditingChange(false);
         };
-    }, [textEditing, frozenRef, onTextEditingChange]);
+    }, [textEditing, cropping, frozenRef]);
 
     // Safety net: any pointerup ends the freeze and drops leftover previews, because ObjectTransform's Escape and a
     // press that never moved fire no onCommit. A blur can swallow the pointerup, so it finishes a live gesture first.
     useEffect(() => {
         const clear = () => {
-            // An open text session owns the freeze until it ends: the opening click's pointerup and every caret click
-            // must not lift it.
-            if (editingRef.current || richTextEditRef.current) return;
+            // An open text session or crop mode owns the freeze until it ends: the opening click's pointerup and every
+            // click inside it must not lift it.
+            if (editingRef.current || richTextEditRef.current || croppingRef.current) return;
             frozenRef.current = false;
             transformStartedRef.current = false;
             setPreviews((p) => (Object.keys(p).length ? {} : p));
@@ -529,8 +557,8 @@ export function CanvasEditor({
         };
         const onBlur = () => {
             // The textarea's own onBlur commits a label session, and a rich-text session ends on its own click-away or
-            // Escape. Neither may lose the freeze here.
-            if (editingRef.current || richTextEditRef.current) return;
+            // Escape. Neither may lose the freeze here, nor may crop mode.
+            if (editingRef.current || richTextEditRef.current || croppingRef.current) return;
             finishRef.current();
             touchResetRef.current();
             clear();
@@ -581,7 +609,8 @@ export function CanvasEditor({
                 } else {
                     setPanning(false);
                 }
-            } else if (s.hasSelection) setSelectedIds([]);
+            } else if (croppingRef.current) setCroppingId(null);
+            else if (s.hasSelection) setSelectedIds([]);
             else if (s.tool !== 'select') setTool('select');
             else return;
             // Used, so a detail column beside the canvas closes only on an Escape with nothing left to cancel.
@@ -589,7 +618,7 @@ export function CanvasEditor({
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-    }, [frozenRef, setTool, setSelectedIds, dialogOpen, focusInDetail]);
+    }, [frozenRef, setTool, setSelectedIds, setCroppingId, dialogOpen, focusInDetail]);
 
     // Opens the label editor on an arrow's label, the one plain-text editor on the canvas. arrowLabelEditing shapes the
     // session, and the canvas only selects and opens.
@@ -919,8 +948,14 @@ export function CanvasEditor({
     const mayEdit = () => canEdit && tool === 'select' && !textEditing && !frozenRef.current;
 
     const editElement = (el: VectorElement) => {
+        // Enter opens crop mode as a double-click does, and closes it again.
+        if (cropping) {
+            endCrop();
+            return true;
+        }
         if (!mayEdit()) return false;
         if (el.type === 'arrow') return openEditArrowLabel(el);
+        if (el.type === 'image') return startCrop(el);
         if (ELEMENT_KIND_UI[el.type].EditDialog) {
             setEditDialogId(el.id);
             return true;
@@ -974,9 +1009,12 @@ export function CanvasEditor({
         objectContextMenu.handleContextMenu(e, hitId);
     };
 
-    const selectedElements = useMemo(() => ordered.filter((el) => selectedIds.includes(el.id)), [ordered, selectedIds]);
-    const imageActions = useImageActions(selectedElements, (patch) =>
-        sealed(undoManager, () => updateElements(selectedElements.map((el) => ({ id: el.id, fields: patch(el) })))),
+    const imageActions = useImageActions(
+        selectedElements,
+        (patch) =>
+            sealed(undoManager, () => updateElements(selectedElements.map((el) => ({ id: el.id, fields: patch(el) })))),
+        croppingId,
+        setCroppingId,
     );
     const onMenuArrange = (op: ZOp) => applyZOrder(op, visibleElements, selectedIds, reorderElements, undoManager);
     // A comment is raised on the right-clicked element, not on the selection: a card anchors to one element.
@@ -1024,9 +1062,10 @@ export function CanvasEditor({
         if (touch.onPointerDown(e)) return;
         // A press that closes an open menu, such as File, only closes it.
         if (closesMenu) return;
-        // The open text editor stops its own presses, so a press that reaches the container lands outside it and ends
-        // the session. The next click selects or draws.
+        // The open text editor and the crop overlay stop their own presses, so a press that reaches the container lands
+        // outside and ends the session. The next click selects or draws.
         if (richTextEditRef.current) closeRichText();
+        if (cropping) endCrop();
         // The surface is select-none, so a run selected elsewhere would survive this click and keep ⌘C and ⌘X from the
         // element it selects.
         dropOutsideTextSelection(containerRef.current);
@@ -1314,11 +1353,19 @@ export function CanvasEditor({
         (single.type === 'line' || single.type === 'arrow') &&
         ((single.type === 'arrow' && single.elbow) || parsePoints(single.points).length <= 2);
     // The chrome hides during a create or marquee drag, so the grips don't flicker, during a vertex drag, so no stale
-    // box lingers over the reshaped draft, and while a text editor is open. A move keeps it.
-    const showChrome = !creating && !marquee && !textEditing && !drawing.active && !drawing.hiddenId;
+    // box lingers over the reshaped draft, and while a text editor or crop mode is open. A move keeps it.
+    const showChrome = !creating && !marquee && !textEditing && !cropping && !drawing.active && !drawing.hiddenId;
     const showTransform = showChrome && canEdit && single !== null && !singleDotsOnly;
 
-    const cursor = pointerCursor({ panning, panMode, tool, hoveringSelectable });
+    const cropDraft = single && cropping ? cropDraftOf(single) : null;
+
+    const cursor = pointerCursor({
+        panning,
+        panMode,
+        tool,
+        // A press outside the picture only ends crop mode, so nothing there looks movable.
+        hoveringSelectable: hoveringSelectable && !cropping,
+    });
     // The scene paints the infinite canvas's background. A frame paints its own, and the surface around it stays the
     // app's, so a letterboxed page reads as a page.
     const background = viewport === 'infinite' && !isTransparentColor(meta.background) ? meta.background : undefined;
@@ -1522,6 +1569,21 @@ export function CanvasEditor({
                                 updateElement(single.id, fields);
                                 undoManager?.stopCapturing(); // the trailing seal
                             }
+                            setPreviews({});
+                            setSnapLines([]);
+                        }}
+                    />
+                )}
+                {cropDraft && (
+                    <CropOverlay
+                        {...cropDraft}
+                        boxToStyle={boxToStyle}
+                        screenDeltaToScene={screenDeltaToScene}
+                        minSize={MIN_ELEMENT_SIZE}
+                        snapBox={resizeSnapBox}
+                        onTransform={onCropTransform}
+                        onCommit={onCropCommit}
+                        onGestureEnd={() => {
                             setPreviews({});
                             setSnapLines([]);
                         }}

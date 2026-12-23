@@ -1,6 +1,6 @@
-// Flip and Reset image on canvas pictures, from the right-click menu and the panel's Image section, over a real doc:
-// one picture, several, a selection with something else in it, and each command one undo step. Reset waits for the
-// picture's own size.
+// Crop, Flip and Reset image on canvas pictures, from the right-click menu and the panel's Image section, over a real
+// doc: one picture, several, a selection with something else in it, and each command one undo step. Crop mode's ways in
+// and out, its drags and its arrow keys are here too. Reset, and a crop of a fitted picture, wait for the picture's size.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
 import { clickRow, menuRows } from '../../../menu-rows';
@@ -17,6 +17,7 @@ const { generateNKeysBetween, readVectorFromDoc, VECTOR_STYLE_DEFAULTS, writeEle
     '@workspace/lib/vector'
 );
 const { drivePath } = await import('../../../drive-path');
+type VectorTool = import('../../../../components/vector').VectorTool;
 type NewVectorElement = import('@workspace/lib/vector').NewVectorElement;
 type UseCollabDocOptions = Parameters<typeof realCollab.useCollabDoc>[0];
 
@@ -108,11 +109,17 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 let container: HTMLElement;
+let setSelection = (_ids: string[]) => {};
+let pickTool = (_tool: VectorTool) => {};
 
 async function select(ids: string[], canEdit = true) {
     function Host() {
         const canvas = useCanvasDoc('owner', 'mount', 'drawing', VECTOR_STYLE_DEFAULTS);
         const [selectedIds, setSelectedIds] = useState(ids);
+        const [croppingId, setCroppingId] = useState<string | null>(null);
+        const [tool, setTool] = useState<VectorTool>('select');
+        setSelection = setSelectedIds;
+        pickTool = setTool;
         return createElement(
             Fragment,
             null,
@@ -121,8 +128,8 @@ async function select(ids: string[], canEdit = true) {
                 doc: canvas,
                 viewport: 'infinite',
                 styleDefaults: VECTOR_STYLE_DEFAULTS,
-                tool: 'select',
-                setTool: () => {},
+                tool,
+                setTool,
                 toolLocked: false,
                 setToolLocked: () => {},
                 canEdit,
@@ -133,6 +140,8 @@ async function select(ids: string[], canEdit = true) {
                 setSelectedIds,
                 toggle: () => {},
                 aspectLocked: false,
+                croppingId,
+                setCroppingId,
                 publishCursor: () => {},
                 canvasRef: { current: null },
                 onTextEditingChange: () => {},
@@ -147,6 +156,8 @@ async function select(ids: string[], canEdit = true) {
                     setSelectedIds,
                     undoManager,
                     aspectLocked: false,
+                    croppingId,
+                    setCroppingId,
                     onAspectLockChange: () => {},
                 }),
         );
@@ -283,7 +294,7 @@ test('Reset image comes on once the picture has loaded', async () => {
     expect(panelButton('Reset image')?.disabled).toBe(false);
 });
 
-const IMAGE_ROWS = ['Flip horizontally', 'Flip vertically', 'Reset image'];
+const IMAGE_ROWS = ['Crop image', 'Flip horizontally', 'Flip vertically', 'Reset image'];
 
 test('the menu has the picture rows as one group before Order', async () => {
     await select(['wide', 'tall']);
@@ -309,4 +320,243 @@ test("a viewer's menu has no picture rows", async () => {
     await select([], false);
     await rightClick('wide');
     expect(menuRows()).toEqual(['Download original image']);
+});
+
+// happy-dom has no pointer capture.
+Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
+
+const overlay = () => container.querySelector('[data-crop-overlay]');
+const HANDLES = ['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'];
+const handle = (name: string) => container.querySelectorAll('.eigen-crop-handle')[HANDLES.indexOf(name)];
+const pointer = (type: string, target: EventTarget | null, clientX: number, clientY: number) =>
+    act(async () => {
+        target?.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY }),
+        );
+    });
+async function drag(target: Element | null, dx: number, dy: number, drop = true) {
+    await pointer('pointerdown', target, 0, 0);
+    await pointer('pointermove', document, dx, dy);
+    if (drop) await pointer('pointerup', document, dx, dy);
+}
+const press = (key: string, init: KeyboardEventInit = {}) =>
+    act(async () => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    });
+const doubleClick = (id: string) =>
+    act(async () => {
+        const at = ELEMENTS.find((el) => el.id === id);
+        container
+            .querySelector('.origin-top-left')
+            ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: (at?.x ?? 0) + 100, clientY: 80 }));
+    });
+const stored = (id: string) => {
+    const el = readVectorFromDoc(doc).elements.find((entry) => entry.id === id);
+    if (el?.type !== 'image') throw new Error(`${id} is no picture`);
+    const { x, y, width, height, crop, objectFit } = el;
+    return { x, y, width, height, crop, objectFit };
+};
+const change = (id: string, fields: Record<string, unknown>) =>
+    act(async () =>
+        doc.transact(() => {
+            const el = doc.getMap('elements').get(id);
+            if (el instanceof Y.Map) for (const [key, value] of Object.entries(fields)) el.set(key, value);
+        }, 'peer'),
+    );
+
+const WAYS_IN: [string, () => Promise<unknown>][] = [
+    ['a double-click', () => doubleClick('whole')],
+    ['Enter', () => press('Enter')],
+    [
+        'the right-click menu',
+        async () => {
+            await rightClick('whole');
+            await clickRow('Crop image');
+        },
+    ],
+    ['the panel', async () => act(async () => panelButton('Crop image')?.click())],
+];
+const WAYS_OUT: [string, () => Promise<unknown>][] = [
+    ['Escape', () => press('Escape')],
+    ['Enter', () => press('Enter')],
+    ['a press outside the picture', () => pointer('pointerdown', container.querySelector('.origin-top-left'), 5, 900)],
+    ['another selection', () => act(async () => setSelection(['wide']))],
+    ['another tool', () => act(async () => pickTool('rectangle'))],
+    ['the panel', async () => act(async () => panelButton('Crop image')?.click())],
+    ["a peer's delete", () => act(async () => doc.transact(() => doc.getMap('elements').delete('whole'), 'peer'))],
+];
+
+describe('crop mode', () => {
+    test.each(WAYS_IN)('opens with %s and writes nothing', async (_, open) => {
+        const before = stored('whole');
+        await select(['whole']);
+        await open();
+        expect(overlay()).not.toBeNull();
+        expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('true');
+        await press('Escape');
+        expect(overlay()).toBeNull();
+        expect(stored('whole')).toEqual(before);
+        expect(undoManager.undoStack).toHaveLength(0);
+    });
+
+    test.each(WAYS_OUT)('closes with %s', async (_, close) => {
+        await select(['whole']);
+        await doubleClick('whole');
+        expect(overlay()).not.toBeNull();
+        await close();
+        expect(overlay()).toBeNull();
+        expect(undoManager.undoStack).toHaveLength(0);
+    });
+
+    test('Escape closes it before it deselects', async () => {
+        await select(['wide']);
+        await doubleClick('wide');
+        await press('Escape');
+        expect(panelButton('Crop image')).toBeDefined();
+        await press('Escape');
+        expect(panelButton('Crop image')).toBeUndefined();
+    });
+
+    test.each([
+        ['two pictures', ['wide', 'tall'], true],
+        ['a picture whose file is gone', ['gone'], true],
+        ['a fitted picture whose size is still loading', ['fitted-slow'], true],
+        ['a cropped picture whose size is still loading', ['slow'], false],
+    ])('the button for %s', async (_, ids, disabled) => {
+        if (ids[0] === 'fitted-slow') await change('slow', { crop: '', objectFit: 'contain' });
+        await select(ids.map((id) => (id === 'fitted-slow' ? 'slow' : id)));
+        expect(panelButton('Crop image')?.disabled).toBe(disabled);
+    });
+
+    test('a double-click on a fitted picture opens it once its size is known', async () => {
+        await change('slow', { crop: '', objectFit: 'contain' });
+        await select(['slow']);
+        await doubleClick('slow');
+        expect(overlay()).toBeNull();
+        await act(async () => arriveSlow());
+        expect(overlay()).not.toBeNull();
+    });
+
+    test('a picture whose file is gone does not open, nor does one a viewer double-clicks', async () => {
+        await select(['gone']);
+        await doubleClick('gone');
+        expect(overlay()).toBeNull();
+        await unmount();
+        await select([], false);
+        await doubleClick('wide');
+        expect(overlay()).toBeNull();
+    });
+
+    // The whole picture is 400 × 160 around its 200 × 160 frame. It is flipped vertically.
+    test('each drop is one write and one undo step, and undo stays in crop mode', async () => {
+        const before = stored('tall');
+        await select(['tall']);
+        await doubleClick('tall');
+        await drag(handle('e'), 60, 0);
+        expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
+        await drag(overlay(), 40, 0);
+        expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.15 0 0.2 0' });
+        expect(undoManager.undoStack).toHaveLength(2);
+        await act(async () => undoManager.undo());
+        expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
+        await act(async () => undoManager.undo());
+        expect(stored('tall')).toEqual(before);
+        expect(overlay()).not.toBeNull();
+    });
+
+    test('a handle dragged to the edge of the picture snaps, and a whole picture stores no crop', async () => {
+        await select(['tall']);
+        await doubleClick('tall');
+        await drag(handle('w'), -96, 0);
+        await drag(handle('e'), 104, 0);
+        expect(stored('tall')).toEqual({ x: 200, y: 0, width: 400, height: 160, crop: '', objectFit: 'fill' });
+    });
+
+    test('Shift on a corner keeps the shape of the frame', async () => {
+        await select(['tall']);
+        await doubleClick('tall');
+        await pointer('pointerdown', handle('se'), 0, 0);
+        await act(async () => {
+            const at = { pointerId: 1, clientX: -50, clientY: 0, shiftKey: true };
+            document.dispatchEvent(new PointerEvent('pointermove', at));
+            document.dispatchEvent(new PointerEvent('pointerup', at));
+        });
+        expect(stored('tall')).toMatchObject({ width: 150, height: 120 });
+    });
+
+    // 400 × 100 in a 200 × 160 box: drawn 200 × 50, so 55 is empty above and below.
+    test('the first change of a fitted picture starts from how it is drawn', async () => {
+        await select(['whole']);
+        await doubleClick('whole');
+        await drag(handle('s'), 0, -55);
+        expect(stored('whole')).toEqual({
+            x: 600,
+            y: 0,
+            width: 200,
+            height: 105,
+            crop: '0 -1.1 0 0',
+            objectFit: 'fill',
+        });
+        await act(async () => undoManager.undo());
+        expect(stored('whole')).toMatchObject({ height: 160, crop: '', objectFit: 'contain' });
+    });
+
+    test('a drag of a fitted picture that snaps back writes nothing', async () => {
+        await select(['whole']);
+        await doubleClick('whole');
+        await drag(overlay(), 6, 0);
+        expect(undoManager.undoStack).toHaveLength(0);
+        expect(stored('whole').objectFit).toBe('contain');
+    });
+
+    test('a drag shows on the picture before it is stored, and Escape takes back that drag only', async () => {
+        await select(['tall']);
+        await doubleClick('tall');
+        const layer = () => container.querySelector('[data-element-id="tall"]')?.innerHTML;
+        const [drawn, before] = [layer(), stored('tall')];
+        await drag(overlay(), 40, 0, false);
+        expect(layer()).not.toBe(drawn);
+        expect(stored('tall')).toEqual(before);
+        await press('Escape');
+        expect(layer()).toBe(drawn);
+        await pointer('pointerup', document, 40, 0);
+        expect(stored('tall')).toEqual(before);
+        expect(overlay()).not.toBeNull();
+    });
+
+    test('arrow keys move the picture under its frame, a run of them one undo step', async () => {
+        const before = stored('tall');
+        await select(['tall']);
+        await doubleClick('tall');
+        await press('ArrowRight');
+        await press('ArrowRight', { shiftKey: true });
+        await press('ArrowUp');
+        expect(stored('tall')).toEqual({ ...before, crop: '0.235 -0.00625 0.265 0.00625' });
+        expect(undoManager.undoStack).toHaveLength(1);
+        await press('Escape');
+        await press('ArrowRight');
+        expect(stored('tall').x).toBe(before.x + 1);
+    });
+
+    test("a peer's move is followed, and a peer's delete ends a drag without a write", async () => {
+        await select(['tall']);
+        await doubleClick('tall');
+        await change('tall', { x: 340 });
+        await drag(handle('e'), 60, 0);
+        expect(stored('tall')).toMatchObject({ x: 340, width: 260 });
+        await drag(handle('e'), 20, 0, false);
+        await act(async () => doc.transact(() => doc.getMap('elements').delete('tall'), 'peer'));
+        await pointer('pointerup', document, 20, 0);
+        expect(overlay()).toBeNull();
+        expect(doc.getMap('elements').has('tall')).toBe(false);
+        expect(undoManager.undoStack).toHaveLength(1);
+    });
+
+    test('Delete deletes the picture', async () => {
+        await select(['tall']);
+        await doubleClick('tall');
+        await press('Delete');
+        expect(doc.getMap('elements').has('tall')).toBe(false);
+        expect(overlay()).toBeNull();
+    });
 });

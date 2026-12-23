@@ -135,6 +135,8 @@ async function render(canEdit: boolean, selected: string[] = []) {
             setSelectedIds,
             toggle: () => {},
             aspectLocked: false,
+            croppingId: null,
+            setCroppingId: () => {},
             publishCursor: () => {},
             canvasRef,
             onTextEditingChange: () => {},
@@ -173,7 +175,15 @@ async function pick(label: string) {
 }
 
 const EDIT_ROWS = ['Cut', 'Copy', 'Paste', '—', 'Duplicate', '—', 'Order', '—'];
-const IMAGE_EDIT_ROWS = EDIT_ROWS.toSpliced(6, 0, 'Flip horizontally', 'Flip vertically', 'Reset image', '—');
+const IMAGE_EDIT_ROWS = EDIT_ROWS.toSpliced(
+    6,
+    0,
+    'Crop image',
+    'Flip horizontally',
+    'Flip vertically',
+    'Reset image',
+    '—',
+);
 
 test("a writer's menu on a shape downloads it as an image", async () => {
     await render(true);

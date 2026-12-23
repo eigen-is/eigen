@@ -88,6 +88,8 @@ async function openAMinute(canEdit: boolean): Promise<number> {
             setSelectedIds: () => {},
             toggle: () => {},
             aspectLocked: false,
+            croppingId: null,
+            setCroppingId: () => {},
             publishCursor: () => {},
             canvasRef: { current: null },
             onTextEditingChange: () => {},

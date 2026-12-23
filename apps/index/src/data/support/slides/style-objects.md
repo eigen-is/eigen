@@ -51,10 +51,11 @@ Shows for a text box and for a shape that holds text. The box or shape behind th
 
 ## Image
 
-Mirrors a picture and sets how it sits in its box.
+Crops or mirrors a picture and sets how it sits in its box.
 
 | Control | What it does |
 |---|---|
+| **Crop image** | Lets you choose which part of the picture shows. Click it again when you're done |
 | **Flip** | Mirrors the picture horizontally or vertically |
 | **Fit** | Fits the whole picture inside the box |
 | **Fill** | Fills the box, cropping the overflow |

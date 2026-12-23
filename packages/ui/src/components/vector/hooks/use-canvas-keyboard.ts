@@ -36,6 +36,8 @@ type CanvasKeyboardParams = {
     containerRef: RefObject<HTMLElement | null>;
     // What a double-click on the sole selected element does, and whether it did anything.
     onEdit: (el: VectorElement) => boolean;
+    // In crop mode an arrow key moves the picture under its frame: the fields that writes. Absent outside it.
+    nudgeCrop?: (dx: number, dy: number) => VectorElementPatch;
 };
 
 // Excalidraw's keys for its image tool and its tool lock; the toolbar shows them beside their rows.
@@ -79,7 +81,7 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
         const byId = new Map(elements.map((el) => [el.id, el]));
         const patches = selectedIds.flatMap((id) => {
             const el = byId.get(id);
-            return el ? [{ id, fields: { x: el.x + dx, y: el.y + dy } }] : [];
+            return el ? [{ id, fields: params.nudgeCrop?.(dx, dy) ?? { x: el.x + dx, y: el.y + dy } }] : [];
         });
         if (!patches.length) return;
         burst.begin();

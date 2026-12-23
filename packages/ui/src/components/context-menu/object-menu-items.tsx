@@ -1,6 +1,6 @@
 // The object menus' and Edit menus' shared rows, one set of labels and order for every host (the writes stay
-// host-side), plus the rows of a picture: its flips and reset, and the download of its original file or of the image the
-// browser draws of a chart or a selection.
+// host-side), plus the rows of a picture: its crop, flips and reset, and the download of its original file or of the
+// image the browser draws of a chart or a selection.
 
 import {
     COPY_HOTKEY,
@@ -23,6 +23,7 @@ import {
     ClipboardType,
     Copy,
     CopyPlus,
+    Crop,
     Download,
     FlipHorizontal,
     FlipVertical,
@@ -141,15 +142,22 @@ export function ClipboardMenuItems({
 }
 
 export type ImageActions = {
+    // Starts crop mode, or ends it.
+    onCrop: () => void;
+    // Only one picture at a time, once it is drawn and, if it is fitted into its box, its own size is known.
+    canCrop: boolean;
     onFlip: (axis: FlipAxis) => void;
     onReset: () => void;
     // False without a crop to take off, and while the picture's own size isn't known.
     canReset: boolean;
 };
 
-export function ImageMenuItems({ onFlip, onReset, canReset }: ImageActions) {
+export function ImageMenuItems({ onCrop, canCrop, onFlip, onReset, canReset }: ImageActions) {
     return (
         <>
+            <DropdownMenuItem onClick={onCrop} disabled={!canCrop}>
+                <Crop className="h-4 w-4" /> Crop image
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onFlip('horizontal')}>
                 <FlipHorizontal className="h-4 w-4" /> Flip horizontally
             </DropdownMenuItem>

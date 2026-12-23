@@ -171,6 +171,8 @@ describe('ChartPanelSection', () => {
             onChange: (fields: Record<string, unknown>) => writes.push(fields),
             onChangeEach: () => {},
             onReplace: (shapes: unknown[]) => replaced.push(shapes),
+            croppingId: null,
+            setCroppingId: () => {},
         });
         const container = await render(
             beginGesture ? createElement(PropertyGestureContext.Provider, { value: beginGesture }, panel) : panel,
@@ -205,6 +207,8 @@ describe('ChartPanelSection', () => {
                 onChange: () => {},
                 onChangeEach: () => {},
                 onReplace: () => {},
+                croppingId: null,
+                setCroppingId: () => {},
             });
         }
         const container = await render(createElement(Panel));
@@ -363,6 +367,8 @@ test('a font picked in the panel is one write of the spec and one undo step', as
             }),
         onChangeEach: () => {},
         onReplace: () => {},
+        croppingId: null,
+        setCroppingId: () => {},
     });
     const container = await render(
         createElement(PropertyGestureContext.Provider, { value: () => holdCapture(undoManager) }, panel),
@@ -398,6 +404,8 @@ test('a typed chart title through the panel is one undo step', async () => {
             }),
         onChangeEach: () => {},
         onReplace: () => {},
+        croppingId: null,
+        setCroppingId: () => {},
     });
     const container = await render(
         createElement(PropertyGestureContext.Provider, { value: () => holdCapture(undoManager) }, panel),
@@ -435,6 +443,8 @@ describe('two peers on one chart, through the panel and the canvas writer', () =
                 setSelectedIds: () => {},
                 undoManager: canvas.undoManager,
                 aspectLocked: false,
+                croppingId: null,
+                setCroppingId: () => {},
                 onAspectLockChange: () => {},
             });
         }

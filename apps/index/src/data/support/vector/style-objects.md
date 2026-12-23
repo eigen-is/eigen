@@ -53,6 +53,7 @@ Shown only for image objects.
 
 | Control | What it does |
 |---|---|
+| **Crop image** | Lets you choose which part of the picture shows. Click it again when you're done |
 | **Flip** | Mirrors the picture horizontally or vertically |
 | **Fit** | How the picture fills its box: **Stretch**, **Fit**, or **Fill** |
 | **Reset image** | Takes a crop off and gives the picture its own proportions back |

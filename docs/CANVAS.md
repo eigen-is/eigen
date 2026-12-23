@@ -102,13 +102,23 @@ The outline is the outer contour, the subpath with the largest area, with every 
 
 A picture's box is its frame: position, size, border, corners, snapping and arrows follow it, cropped or not. `crop` says which part of the source fills that box, in the picture's own unflipped space, and a negative side is empty space past that edge. It is Office's own form, so a PowerPoint crop comes in and goes out unchanged, and drawing it needs no source size: `cropPlacement` gives the whole picture's box as shares of the frame. Every surface keeps one order: place the whole picture, clip it to the frame, mirror it about the frame's middle for `flipH` and `flipV`, then turn. The border is drawn after the mirror, so a sketched border keeps its strokes.
 
-A crop already says what fills the box, so while there is one `objectFit` is not read. The two never both apply: whatever writes a crop writes `objectFit: 'fill'` with it, and picking a fit in the panel writes an empty `crop` with it. The Fit row shows Cropped meanwhile, which is a state and no fit a user can pick.
+A crop already says what fills the box, so while there is one `objectFit` is not read. The two never both apply: whatever writes a crop writes `objectFit: 'fill'` with it, so a crop dragged back to the whole picture draws the same, and picking a fit in the panel writes an empty `crop` with it. The Fit row shows Cropped meanwhile, which is a state and no fit a user can pick.
 
 A flip mirrors what the user sees, and the turn is drawn after the mirror, so `flipImage` (`image-flip.ts`) toggles the flag and also negates the angle: a picture turned 30° flips to 330°. The flag alone would mirror along the picture's own tilted axis. After a turn the flags say little about what is on screen, so Flip is two plain buttons, never a pressed state, and several pictures flip each in its own box.
 
 Reset image takes the crop off and keeps the width, the middle, the flips and the turn. The height then has to come from the source's own ratio, which no document stores, so the browser reads it from the picture (`useImageSizes`). Reset is disabled until every cropped picture in the selection has a size, so it never resets half of them, and stays so for a file that is gone. The menu and the panel share one set of actions, `useImageActions`, and show them only when the whole selection is pictures.
 
 `parseCrop` takes only the text `serializeCrop` writes, so any other spelling, a crop that leaves nothing and one past the bounds read as no crop. A crop hides and never deletes: the source file stays whole, and anyone who can open the document, a visitor on a public link too, can fetch it.
+
+Accepted: a crop by one person and a resize by another at the same moment merge field by field, so the picture can come out squashed. It is rare, and one drag repairs it. Reopen if users report it.
+
+## Crop mode moves the frame or the picture, and the crop follows
+
+Crop mode shows two boxes, the frame and the whole picture. A black handle moves the frame while the picture holds still on screen, and a drag on the picture or an arrow key moves the picture under a still frame. The stored crop follows from the two (`applyCropChange`, `crop-mode.ts`), along the frame's own turned axes and on the picture as seen, after its flips. The frame comes first: a host fits or rounds it, and the crop is worked out from that frame, so the picture never slips. A move of the picture takes the same rounded step off both sides, so it keeps its size however often it moves. Each answer stays inside the bounds a stored crop has, so a drag stops there instead of being refused.
+
+`CropOverlay` (`crop-overlay.tsx`) draws the picture's cut-off part, faded, and the handles, which are `ObjectTransform`'s in another look. It is controlled, and takes no focus and no keys. The element's own layer keeps drawing what the frame shows, from the canvas's preview, so its border, corners and opacity are the real ones, and an element in front of the picture stays in front.
+
+The mode is one id, `croppingId`, which the app holds beside the selection, because the panel's button and the canvas both start and end it. It lasts while that picture is the one selected and drawn, so another selection, another slide and a peer's delete end it with no code of their own (`useCropMode`). Every drop is one write and one undo step, and leaving writes nothing, so there is nothing to confirm or cancel. A picture on a fit starts from the crop that draws it the same (`drawnCrop`), which needs its own size and is stored only with the first change. The viewport is frozen meanwhile, as in a text session, but the canvas's keys stay on: ⌘Z takes back one drop, and Delete deletes the picture.
 
 ## Capabilities are asked of the element
 
@@ -212,7 +222,7 @@ Fixups that must never be undone write under a non-null origin, which the UndoMa
 
 Double-click, or Enter on the one selected element, opens the text of any element with the `text` capability in the editor, inside the element's own layer, over its painted fill and border (`RichTextInPlaceEditor`, `kinds/rich-text.tsx`, mounted by `canvas-editor.tsx`). The editor is not a per-kind field of `ELEMENT_KIND_UI`: a shape and a text box share it. Each change writes `html` straight through, unsealed, so the session is one undo step and peers see it live. On exit an empty text box that paints nothing is deleted, sealed first. An empty shape stays, painted or not. `closeRichText` asks `isTextBox` for that, or a shape drawn and left empty would vanish. Otherwise the delete would merge into the last keystroke, and whether it is its own step would depend on how fast the user clicked away.
 
-Enter does what a double-click on the element does, so it also opens an arrow's label and a chart's data dialog. `useCanvasKeyboard` acts, and takes the key, only for a sole selection and only when focus is on the canvas or the page, so a focused button or rail thumbnail keeps its own Enter.
+Enter does what a double-click on the element does, so it also opens an arrow's label, a chart's data dialog and a picture's crop mode, which it closes too. `useCanvasKeyboard` acts, and takes the key, only for a sole selection and only when focus is on the canvas or the page, so a focused button or rail thumbnail keeps its own Enter.
 
 During a text session the canvas keymap is disabled, because `ignoreInputs` does not cover ProseMirror. It is off while the focus sits in the comments column too, which has no focus trap, so Delete there or ⌘Z in a reply box leaves the canvas alone. The viewport freezes so the editor stays on its element.
 
@@ -222,7 +232,7 @@ A text box's height only grows (`textBoxFitHeight`): the stored height is the us
 
 ## Escape is layered per host, on purpose
 
-On the canvas Escape goes to the innermost active mode: rich-text editing, then a mid-gesture cancel, then deselect, then the select tool. The text editor stops propagation. `ObjectTransform` claims a resize in the capture phase. The canvas' bubble-phase listener handles the rest, and calls `preventDefault` on an Escape it used, so the comments column beside it, which hears Escape last, closes only on one with nothing left to cancel. Slides adds present mode as the outer layer. Don't extract a shared Escape router: the per-host phase ordering is what makes the innermost mode win.
+On the canvas Escape goes to the innermost active mode: rich-text editing, then a mid-gesture cancel, then crop mode, then deselect, then the select tool. The text editor stops propagation. `ObjectTransform` claims a resize in the capture phase. The canvas' bubble-phase listener handles the rest, and calls `preventDefault` on an Escape it used, so the comments column beside it, which hears Escape last, closes only on one with nothing left to cancel. Slides adds present mode as the outer layer. Don't extract a shared Escape router: the per-host phase ordering is what makes the innermost mode win.
 
 ## Touch policy lives beside the canvas
 

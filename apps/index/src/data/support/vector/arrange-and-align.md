@@ -63,7 +63,7 @@ To see the whole picture again after a crop, choose **Reset image**. The image k
 
 ## The right-click menu
 
-Right-click an object for **Cut**, **Copy**, **Paste**, **Duplicate**, **Order**, **Add comment**, and **Delete**, and on an image the flips and **Reset image**.
+Right-click an object for **Cut**, **Copy**, **Paste**, **Duplicate**, **Order**, **Add comment**, and **Delete**, and on an image **Crop image**, the flips, and **Reset image**.
 
 To save part of a drawing as a picture, select it, right-click, and choose **Download image**. It saves the selection as an SVG picture with a transparent background. On an image, **Download original image** saves the image file at its full size.
 

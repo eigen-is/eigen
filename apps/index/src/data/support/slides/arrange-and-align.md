@@ -53,7 +53,7 @@ To see the whole picture again after a crop, choose **Reset image**. The image k
 
 ## The right-click menu
 
-Right-click an object for **Cut**, **Copy**, **Paste**, **Duplicate**, **Order**, **Add comment**, and **Delete**, and on an image the flips and **Reset image**. **Download image** saves the selection as an SVG picture, and on an image, **Download original image** saves the image file itself.
+Right-click an object for **Cut**, **Copy**, **Paste**, **Duplicate**, **Order**, **Add comment**, and **Delete**, and on an image **Crop image**, the flips, and **Reset image**. **Download image** saves the selection as an SVG picture, and on an image, **Download original image** saves the image file itself.
 
 Right-click an empty spot on the slide for **Paste** and the slide commands, such as **New slide below** and **Duplicate slide**.
 

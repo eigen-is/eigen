@@ -58,6 +58,8 @@ test('a label size typed is one undo step that writes the size alone', async () 
                     scene: new Map<string, VectorElement>([[arrow.id, arrow]]),
                     onChange: () => {},
                     onReplace: () => {},
+                    croppingId: null,
+                    setCroppingId: () => {},
                     onChangeEach: (patch: (el: VectorElement) => Record<string, unknown>) =>
                         sealed(undoManager, () => {
                             for (const [field, v] of Object.entries(patch(arrow))) element.set(field, v);

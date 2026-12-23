@@ -32,6 +32,18 @@ const RESIZE_HANDLES = [
     { mode: 'resize-e', position: 'top-1/2 -right-2.5 -translate-y-1/2', cursorIndex: 2, side: true },
 ] as const;
 
+// The same handles on the frame of a crop: a black bracket or bar on the frame's own edge.
+const CROP_HANDLES = {
+    'resize-nw': '-top-px -left-px size-5 border-t-4 border-l-4',
+    'resize-ne': '-top-px -right-px size-5 border-t-4 border-r-4',
+    'resize-sw': '-bottom-px -left-px size-5 border-b-4 border-l-4',
+    'resize-se': '-bottom-px -right-px size-5 border-r-4 border-b-4',
+    'resize-n': '-top-px left-1/2 h-3 w-6 -translate-x-1/2 border-t-4',
+    'resize-s': '-bottom-px left-1/2 h-3 w-6 -translate-x-1/2 border-b-4',
+    'resize-w': 'top-1/2 -left-px h-6 w-3 -translate-y-1/2 border-l-4',
+    'resize-e': 'top-1/2 -right-px h-6 w-3 -translate-y-1/2 border-r-4',
+} as const;
+
 // Below this on-screen size the 12px grips swallow the element, so the 4 side grips hide and
 // only the corners remain.
 const SIDE_GRIP_MIN_SCREEN_PX = 40;
@@ -65,6 +77,8 @@ export type ObjectTransformProps = {
     // Shift meaning (aspect-locked by default, Shift frees it) — Excalidraw's image feel; sides stay
     // single-axis. Default 'free' leaves every existing host unchanged.
     resizeMode?: 'free' | 'aspect' | 'aspect-default';
+    // 'crop' draws the frame of a picture being cropped: black handles on its edge instead of the ring and its grips.
+    look?: 'object' | 'crop';
     // Scene-unit resize floor (the canvas passes ~1). Defaults to 1.
     minSize?: number;
     // Optional resize-time box snapping (the canvas' edge/center guides). Applied on the RESIZE path
@@ -97,6 +111,7 @@ export function ObjectTransform({
     screenDeltaToScene,
     showRotate,
     resizeMode = 'free',
+    look = 'object',
     minSize = DEFAULT_MIN_SIZE,
     snapBox,
     formatSize = defaultFormatSize,
@@ -318,7 +333,10 @@ export function ObjectTransform({
     return (
         <div
             ref={ringRef}
-            className="absolute pointer-events-none eigen-selection-ring"
+            className={cn(
+                'absolute pointer-events-none',
+                look === 'crop' ? 'eigen-crop-frame' : 'eigen-selection-ring',
+            )}
             style={{
                 ...boxToStyle(box),
                 transform: box.angle ? `rotate(${box.angle}deg)` : undefined,
@@ -329,7 +347,12 @@ export function ObjectTransform({
                 side && (resizeMode === 'aspect' || !showSides) ? null : (
                     <div
                         key={mode}
-                        className={cn('eigen-selection-handle pointer-events-auto touch-none', position)}
+                        className={cn(
+                            'pointer-events-auto touch-none',
+                            look === 'crop'
+                                ? cn('eigen-crop-handle', CROP_HANDLES[mode])
+                                : cn('eigen-selection-handle', position),
+                        )}
                         style={{ cursor: cursorFor(cursorIndex, box.angle) }}
                         onPointerDown={(e) => startResize(e, mode)}
                     />
