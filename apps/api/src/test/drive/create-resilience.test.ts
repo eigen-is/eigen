@@ -16,7 +16,7 @@ import { seedFile } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { collectSSE, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
-import { eventually, findOrFail } from '../wait-test-helpers';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
 // surviving row occupies the name and 503s on every later open. A failed upload leaves no temp behind.
@@ -77,8 +77,8 @@ describe('Drive.create is atomic under degraded storage', () => {
 
     test('a card chat whose comment index is unreachable leaves no chat row and retries cleanly', async () => {
         const board = await drive.create(MOUNT_ID, rootId, 'Board', 'stickies', user);
-        const chatFolder = (await mount.getChildByName(board.id, 'chat'))!;
-        const commentsDb = (await mount.getChildByName(board.id, 'comments.db'))!;
+        const chatFolder = present(await mount.getChildByName(board.id, 'chat'), 'the chat folder');
+        const commentsDb = present(await mount.getChildByName(board.id, 'comments.db'), 'the comments.db');
         await settleContainer(mount, board.id);
 
         // The chat's own data.db provisions fine; only the GET of the board's comment index fails,
@@ -101,7 +101,7 @@ describe('Drive.create is atomic under degraded storage', () => {
 
     test('a data.db row whose storage object is gone 410s on open, and an empty one 503s (mustExist stays strict)', async () => {
         const doc = await drive.create(MOUNT_ID, rootId, 'Vanishing', 'doc', user);
-        const dataDb = (await mount.getChildByName(doc.id, 'data.db'))!;
+        const dataDb = present(await mount.getChildByName(doc.id, 'data.db'), 'the data.db');
         await settleContainer(mount, doc.id);
         const key = await mount.getStorageKey(dataDb.id);
 
@@ -119,14 +119,14 @@ describe('Drive.create is atomic under degraded storage', () => {
         const settings = await home.settings.set({
             mounts: { 'local-gone': { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Local' } },
         });
-        await drive.addMount(createMountConfig('local-gone', settings.mounts!['local-gone']));
+        await drive.addMount(createMountConfig('local-gone', present(settings.mounts, 'the mounts')['local-gone']));
         const localMount = findOrFail(drive.getMounts(), (m) => m.id === 'local-gone');
         const localRoot = await localMount.getRootFolder();
         const doc = await drive.create('local-gone', localRoot.id, 'Vanishing', 'doc', user);
         // The mount stays in the shared home, so the broken document goes, or a later backup of every
         // home in this process reports it.
         try {
-            const dataDb = (await localMount.getChildByName(doc.id, 'data.db'))!;
+            const dataDb = present(await localMount.getChildByName(doc.id, 'data.db'), 'the data.db');
             await settleContainer(localMount, doc.id);
 
             rmSync(join(localMount.dataDir, await localMount.getStorageKey(dataDb.id)));
@@ -149,8 +149,9 @@ describe('Version restore under degraded storage', () => {
         fault.failNextWrites = 1;
         const saved = await drive.saveVersion(MOUNT_ID, doc.id);
         await eventually(() => fault.failNextWrites === 0, 'the failed write');
-        const versions = (await mount.getChildByName(doc.id, VERSIONS_FOLDER_NAME))!;
-        const versionKey = await mount.getStorageKey((await mount.getChildByName(versions.id, saved.name))!.id);
+        const versions = present(await mount.getChildByName(doc.id, VERSIONS_FOLDER_NAME), 'the versions folder');
+        const version = present(await mount.getChildByName(versions.id, saved.name), 'the saved version');
+        const versionKey = await mount.getStorageKey(version.id);
         expect(await fault.inner.exists(versionKey)).toBe(false);
 
         const document = await drive.getCollabDocument(MOUNT_ID, doc.id);
@@ -177,7 +178,7 @@ describe('Version restore under degraded storage', () => {
         // The retry lands and unlinks the staged copy after downloadToTemp picked it.
         const replaceTempFrom = tempFiles.replaceTempFrom;
         const spy = spyOn(tempFiles, 'replaceTempFrom').mockImplementationOnce(async (mount, tempId, source) => {
-            await mount.uploadQueue!.drain({ flushNow: true });
+            await present(mount.uploadQueue, 'the upload queue').drain({ flushNow: true });
             return replaceTempFrom(mount, tempId, source);
         });
         try {
@@ -193,17 +194,24 @@ describe('Version restore under degraded storage', () => {
 });
 
 describe('Drive.uploadFiles under degraded storage', () => {
-    test('a failed PUT leaves no temp file behind, of any file in the request', async () => {
+    // More files than land at once, so some still wait when the PUT fails.
+    test('one failed PUT of many files answers its error, lands the others and leaves no temp file', async () => {
+        const names = Array.from({ length: 100 }, (_, i) => `${i}.txt`);
         const form = new FormData();
-        form.append('file', new File(['a'], 'first.txt'));
-        form.append('file', new File(['b'], 'second.txt'));
+        for (const name of names) form.append('file', new File([name], name));
         const request = new Request('http://localhost/upload', { method: 'POST', body: form });
+        const folderId = await mount.createFolder(rootId, 'Many files');
         const before = new Set(readdirSync(mount.tmpDir));
 
         fault.failNextWrites = 1;
-        expect((await rejectionOf(drive.uploadFiles(MOUNT_ID, rootId, request, 1024, user))).message).toBe(
+        expect((await rejectionOf(drive.uploadFiles(MOUNT_ID, folderId, request, 1024, user))).message).toBe(
             'injected upload failure (503)',
         );
+        const landed = (await drive.getFolderContents(MOUNT_ID, folderId)).map(({ name }) => name);
+        expect(landed).toHaveLength(names.length - 1);
+        expect(new Set(landed).isSubsetOf(new Set(names))).toBe(true);
+        // The thumbnail job removes the temp file of an upload that landed.
+        await mount.backgroundDone();
         expect(readdirSync(mount.tmpDir).filter((entry) => !before.has(entry))).toEqual([]);
     });
 });

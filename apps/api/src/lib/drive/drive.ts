@@ -44,13 +44,14 @@ import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
+import { Semaphore } from '../../utils/semaphore';
 import { describeError } from '../backup/errors';
 import { ChatRoom } from '../chat';
 import { CollabDocument } from '../collab/collab-document';
 import { enforceMaxUploadSize, getMountRoom } from '../config/enforcement';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, cleanMediaType, computeEtag, insufficientStorage, storageGone } from '../core';
+import { ApiError, cleanMediaType, computeEtag, eventLoopTurn, insufficientStorage, storageGone } from '../core';
 import type { Home } from '../home';
 import type { DatabaseHold, RemovedFile } from '../mount';
 import { createMountConfig, DEFAULT_MOUNT_ID, Mount, REMOVE_OBJECTS_BATCH } from '../mount';
@@ -126,6 +127,9 @@ export type CopyBudget = { room?: number; spent: number };
 type ChangedPath = { path: DrivePath; chain: readonly DrivePath[] };
 
 const UNKNOWN_TYPE = 'application/octet-stream';
+
+// The files of one upload that land at once. On S3 each waits for the network, so fewer would slow down a big upload.
+const COMMITS_AT_ONCE = 32;
 
 // The UTC day the owner last heard of each drive that can't open, by the alert's tag. A home reopens many times a day.
 const alertedOn = new Map<string, string>();
@@ -440,19 +444,23 @@ export class Drive {
         await this.personParent(mount, parentId, DRIVE_TYPE_FILE);
 
         const streamed = await streamFilesToTemp(mount, request, maxSize);
-        // All files land at once, each under a free name of its own.
+        // Without the turn, a storage that answers at once would let every file run in one go, and nobody else gets
+        // an answer meanwhile.
+        const slots = new Semaphore(COMMITS_AT_ONCE);
         const settled = await Promise.allSettled(
             streamed.map((file) =>
-                commitFromTemp(this, mount, file.tempId, () =>
-                    finalizeUpload(this, mount, {
-                        parentId,
-                        name: file.fileName,
-                        mimeType: file.mimeType,
-                        size: file.size,
-                        hash: file.hash,
-                        tempId: file.tempId,
-                        user,
-                    }),
+                slots.run(() =>
+                    commitFromTemp(this, mount, file.tempId, () =>
+                        finalizeUpload(this, mount, {
+                            parentId,
+                            name: file.fileName,
+                            mimeType: file.mimeType,
+                            size: file.size,
+                            hash: file.hash,
+                            tempId: file.tempId,
+                            user,
+                        }),
+                    ).finally(eventLoopTurn),
                 ),
             ),
         );
