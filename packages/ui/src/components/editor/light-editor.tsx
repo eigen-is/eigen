@@ -82,6 +82,7 @@ export function LightEditor({
                 class: cn(proseStyle && 'eigen-prose', 'outline-none', className),
                 ...(placeholder ? { 'data-placeholder': placeholder } : {}),
                 ...(labelledBy ? { 'aria-labelledby': labelledBy } : {}),
+                ...(errorId ? { 'aria-invalid': 'true', 'aria-describedby': errorId } : {}),
             },
             // No equation node either: a pasted equation reads as its linear text.
             transformPastedHTML: mathAsText,
@@ -99,21 +100,10 @@ export function LightEditor({
         },
     });
 
-    // The attributes above are read once, so a message that comes and goes marks the editable element itself.
-    useEffect(() => {
-        const { dom } = editor.view;
-        if (errorId) {
-            dom.setAttribute('aria-invalid', 'true');
-            dom.setAttribute('aria-describedby', errorId);
-        } else {
-            dom.removeAttribute('aria-invalid');
-            dom.removeAttribute('aria-describedby');
-        }
-    }, [editor, errorId]);
-
     const readyFiredRef = useRef(false);
     useEffect(() => {
-        if (readyFiredRef.current) return;
+        // When React shows a rendered editor late, as after a lazy load, Tiptap has destroyed it and makes another.
+        if (readyFiredRef.current || editor.isDestroyed) return;
         readyFiredRef.current = true;
         onReady?.({ editor, html: trimEmptyEdges(editor.getHTML()), text: lightEditorText(editor.state.doc) });
     }, [editor, onReady]);

@@ -11,14 +11,16 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import { truncateText } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
-import { LightEditor } from '@workspace/ui/components/editor/light-editor';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { useFormSubmitted } from '@workspace/ui/components/form-shell';
+import { focusFirstField, useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { useId, useState } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { LoadingState } from '../layout/app/loading-state';
+
+// Tiptap is large, and in Drive only this dialog needs it.
+const LightEditor = lazy(() => import('../editor/light-editor').then((m) => ({ default: m.LightEditor })));
 
 type DriveEmailCollaboratorsProps = {
     path: DrivePath;
@@ -28,7 +30,16 @@ type DriveEmailCollaboratorsProps = {
 
 export function DriveEmailCollaborators({ path, open, onOpenChange }: DriveEmailCollaboratorsProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title="Email collaborators">
+        <FormDialog
+            open={open}
+            onOpenChange={onOpenChange}
+            title="Email collaborators"
+            // By default a lone text field is selected, which the subject is until the message editor has loaded.
+            onOpenAutoFocus={(event) => {
+                const form = event.target instanceof Element ? event.target.querySelector('form') : null;
+                if (form && focusFirstField(form)) event.preventDefault();
+            }}
+        >
             <EmailCollaboratorsBody path={path} />
         </FormDialog>
     );
@@ -143,18 +154,22 @@ function MessageField({
         <Field>
             <FieldLabel id={labelId}>Message</FieldLabel>
             <div className="max-h-[40vh] overflow-y-auto rounded-md border has-[[aria-invalid=true]]:border-destructive">
-                <LightEditor
-                    content={content}
-                    onChange={onChange}
-                    onChangeText={onChangeText}
-                    onReady={({ text }) => onReady(text)}
-                    labelledBy={labelId}
-                    errorId={error ? errorId : undefined}
-                    submitOnModEnter
-                    placeholder="Write a message..."
-                    className="px-3 py-2"
-                    containerClassName="min-h-[180px] flex flex-col"
-                />
+                <div className="min-h-[180px] flex flex-col">
+                    <Suspense fallback={<LoadingState />}>
+                        <LightEditor
+                            content={content}
+                            onChange={onChange}
+                            onChangeText={onChangeText}
+                            onReady={({ text }) => onReady(text)}
+                            labelledBy={labelId}
+                            errorId={error ? errorId : undefined}
+                            submitOnModEnter
+                            placeholder="Write a message..."
+                            className="px-3 py-2"
+                            containerClassName="flex-1 flex flex-col"
+                        />
+                    </Suspense>
+                </div>
             </div>
             <div className="flex justify-between gap-2 text-xs">
                 {error ? <FieldError id={errorId}>{error}</FieldError> : <span />}

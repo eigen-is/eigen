@@ -44,6 +44,8 @@ afterAll(() => {
 
 const { act, createElement, useState } = await import('react');
 const { DriveEmailCollaborators } = await import('../../../components/drive/drive-email-collaborators');
+// The dialog loads its editor on the first open. Loaded here, it is there within that open's settle.
+await import('../../../components/editor/light-editor');
 
 const onOpenChange = mock((_open: boolean) => {});
 let unmount = async () => {};
