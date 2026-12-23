@@ -1,7 +1,7 @@
 // iMIP, the way calendar invitations travel by email. Calendar saves, such as an organizer inviting guests or a guest
 // answering, mail through it: an invitation, a cancellation or an RSVP reply, with the calendar file attached. Mail,
 // such as delivery, hands it each calendar part that arrives, acted on only when our MTA verified the sender, only
-// when it is for the recipient and only for a message's first events.
+// when it is for the recipient and only for a message's first event.
 
 import { formatEventWhen, isAttendee, normalizeTimezone, rruleToText } from '@workspace/lib/calendar/calendar-utils';
 import { escapeHtml } from '@workspace/lib/html';
