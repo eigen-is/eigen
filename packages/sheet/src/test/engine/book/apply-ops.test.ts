@@ -558,7 +558,7 @@ describe('engine/book/apply-ops — the laws over random books and random batche
         expect(bytes(takenBack)).toBe(bytes(replayed));
     });
 
-    test.each(seedChunks(300, 30))('LAW 1, LAW 2, law 6 and law 8, seeds %i to %i', (first, last) => {
+    test.each(seedChunks(300, 25))('LAW 1, LAW 2, law 6 and law 8, seeds %i to %i', (first, last) => {
         for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
             const content = randomBookContent(random);

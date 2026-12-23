@@ -1037,6 +1037,11 @@ describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books a
                 const alone = new Workbook(decoded(step.before));
                 const inverses = step.batch.ops.map((op) => {
                     drawn.count(`${op.kind} landed`);
+                    if (
+                        op.kind === 'input' &&
+                        op.cells?.some(([row, column]) => row > END - 2 || column > LAST_COLUMN - 3)
+                    )
+                        drawn.count('input on the last lines');
                     if (op.kind === 'lines' && reachesUnder(alone, op)) drawn.count('filter to the end');
                     const inverse = applyOps(alone, [op]);
                     if (op.kind === 'lines' && inverse.length > 0) expectLinesInverse(op, inverse);
@@ -1081,6 +1086,7 @@ describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books a
 
     test('the seeds above drew every case', () => {
         const floors = {
+            'input on the last lines': 10,
             'at the end': 59,
             'column delete': 81,
             'column insert': 46,

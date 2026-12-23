@@ -563,7 +563,15 @@ describe('engine/book/apply-move — the laws over random books and batches of m
                 }
                 drawn.count(step.refused ? `refused ${step.refused}` : 'landed');
                 if (step.refused) continue;
-                for (const op of step.batch.ops) drawn.count(`${op.kind} landed`);
+                for (const op of step.batch.ops) {
+                    drawn.count(`${op.kind} landed`);
+                    // The formulas that read where blocks land stand right of every other listed cell.
+                    if (
+                        op.kind === 'input' &&
+                        op.cells?.every(([, column, cell]) => column >= 12 && cell?.f !== undefined)
+                    )
+                        drawn.count('formulas that read where blocks land');
+                }
                 const [op, ...more] = step.batch.ops;
                 if (op.kind === 'move' && more.length === 0 && step.inverse.length > 0)
                     for (const part of partsOf(step.model, op, step.inverse)) drawn.count(part);
@@ -573,6 +581,7 @@ describe('engine/book/apply-move — the laws over random books and batches of m
 
     test('the seeds above drew every case', () => {
         const floors = {
+            'formulas that read where blocks land': 98,
             across: 140,
             apart: 431,
             'chart across': 7,
