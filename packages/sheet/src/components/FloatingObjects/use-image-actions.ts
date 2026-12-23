@@ -8,7 +8,7 @@ import { useLayout } from '@workspace/ui/components/layout/app';
 import { useImageSizes } from '@workspace/ui/hooks/use-image-sizes';
 import { useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import { activeFloating, toggleCropping } from '../../state';
+import { activeFloating, refocusFloatingObject, toggleCropping } from '../../state';
 import { flipFloatingImage, resetFloatingImage } from '../../state/writers/objects';
 
 type SelectedImageActions = ImageActions & {
@@ -32,8 +32,17 @@ export function useSelectedImageActions(): SelectedImageActions | undefined {
         cropSrc: cropping && !isMobile ? src : undefined,
         canCrop: src !== undefined,
         onCrop: isMobile ? undefined : () => setContext(toggleCropping),
-        onFlip: (axis) => setContext((ctx, apply) => flipFloatingImage(ctx, apply, id, axis)),
+        onFlip: (axis) =>
+            setContext((ctx, apply) => {
+                flipFloatingImage(ctx, apply, id, axis);
+                refocusFloatingObject(ctx);
+            }),
         canReset: !!image.crop && !!size,
-        onReset: () => size && setContext((ctx, apply) => resetFloatingImage(ctx, apply, id, size)),
+        onReset: () =>
+            size &&
+            setContext((ctx, apply) => {
+                resetFloatingImage(ctx, apply, id, size);
+                refocusFloatingObject(ctx);
+            }),
     };
 }

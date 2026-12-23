@@ -400,6 +400,15 @@ describe('crop mode', () => {
         expect(content().parentElement?.getAttribute('data-active')).toBe('true');
     });
 
+    test("a peer's flip leaves the focus where it is", async () => {
+        const { open, peer, record } = await mount();
+        await open();
+        panelButton('Flip vertically')?.focus();
+        await peer([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1', set: { flipH: 1 } }]);
+        expect(record()?.flipH).toBe(1);
+        expect(document.activeElement).toBe(panelButton('Flip vertically') ?? null);
+    });
+
     test('a press on the picture or a handle takes the keys back from the panel', async () => {
         const { open, record } = await mount();
         await open();

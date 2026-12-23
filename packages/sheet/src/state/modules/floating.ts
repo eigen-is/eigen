@@ -36,6 +36,11 @@ export function activeFloating(ctx: Pick<Context, 'activeObject' | 'book' | 'cur
     };
 }
 
+// Gives the keys back to the selected object after a button outside the grid took the focus.
+export function refocusFloatingObject(ctx: Context) {
+    if (ctx.activeObject) ctx.activeObject = { ...ctx.activeObject };
+}
+
 // Starts or ends the crop of the selected image.
 export function toggleCropping(ctx: Context) {
     if (ctx.activeObject) ctx.activeObject = { ...ctx.activeObject, cropping: !ctx.activeObject.cropping };
