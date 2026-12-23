@@ -5,7 +5,7 @@
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
 import type { Box, CropChange, CropDraft } from '@workspace/lib/vector';
-import { NUDGE_STEP, NUDGE_STEP_LARGE, serializeCrop } from '@workspace/lib/vector';
+import { ARROW_KEYS, NUDGE_STEP, NUDGE_STEP_LARGE, serializeCrop } from '@workspace/lib/vector';
 import { CropOverlay } from '@workspace/ui/components/transform/crop-overlay';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
 import type { useLongPress } from '@workspace/ui/hooks/use-long-press';
@@ -19,13 +19,6 @@ import { cropFloatingImage, deleteFloatingObject, updateFloatingBox } from '../.
 
 // Resize floors (scene px === screen px; the grid is unzoomed).
 const MIN_SIZE = { image: 20, chart: 40 };
-
-const ARROWS: Partial<Record<string, readonly [dx: number, dy: number]>> = {
-    ArrowLeft: [-1, 0],
-    ArrowRight: [1, 0],
-    ArrowUp: [0, -1],
-    ArrowDown: [0, 1],
-};
 
 // Every frame and the ring share one level, so DOM order is paint order.
 const FRAME_Z = 19;
@@ -72,9 +65,10 @@ export function FloatingObjectFrame({
     const cropping = cropSrc !== undefined;
 
     // The selected object holds the focus, so its keydown sees Escape and Delete before the grid's would. It takes the
-    // focus again as a crop starts or ends, which the panel's button does too.
+    // focus again as a crop starts or ends and as the image is flipped or reset, which the panel's buttons do too.
     const container = useRef<HTMLDivElement>(null);
-    const keysFor = active && (cropping ? 'crop' : 'object');
+    const { crop: cut, flipH, flipV } = item.kind === 'image' ? item.object : {};
+    const keysFor = active && [cropping, cut, flipH, flipV].join();
     useEffect(() => {
         if (keysFor) container.current?.focus({ preventScroll: true });
     }, [keysFor]);
@@ -127,7 +121,7 @@ export function FloatingObjectFrame({
         setContext((ctx, apply) => cropFloatingImage(ctx, apply, id, change, start));
 
     const onKeyDown = (e: React.KeyboardEvent) => {
-        const arrow = cropping && ARROWS[e.key];
+        const arrow = cropping && ARROW_KEYS.find(([key]) => key === e.key);
         if (e.key === 'Delete' || e.key === 'Backspace') {
             setContext((ctx, apply) => deleteFloatingObject(ctx, apply, ref));
         } else if (e.key === 'Enter' && onCrop) {
@@ -136,9 +130,13 @@ export function FloatingObjectFrame({
             if (cropping) onCrop?.();
             else setContext(deselectFloatingObject);
         } else if (arrow) {
-            const step = e.shiftKey ? NUDGE_STEP_LARGE : NUDGE_STEP;
-            beginNudge();
-            crop({ kind: 'photo', dx: arrow[0] * step, dy: arrow[1] * step });
+            // With another modifier it is no nudge, and it must not move the cell under the picture either.
+            if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+                const [, x, y] = arrow;
+                const step = e.shiftKey ? NUDGE_STEP_LARGE : NUDGE_STEP;
+                beginNudge();
+                crop({ kind: 'photo', dx: x * step, dy: y * step });
+            }
         } else {
             // A letter would open the cell under the picture.
             if (cropping && !e.metaKey && !e.ctrlKey) e.stopPropagation();

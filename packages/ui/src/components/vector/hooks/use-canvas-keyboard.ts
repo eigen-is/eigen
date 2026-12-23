@@ -6,7 +6,7 @@ import { useHotkeys } from '@tanstack/react-hotkeys';
 import { useYjsUndoHotkeys } from '@workspace/lib/collab';
 import { DUPLICATE_HOTKEY, SELECT_ALL_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { VectorElement, VectorElementPatch, ZOp } from '@workspace/lib/vector';
-import { NUDGE_STEP, NUDGE_STEP_LARGE } from '@workspace/lib/vector';
+import { ARROW_KEYS, NUDGE_STEP, NUDGE_STEP_LARGE } from '@workspace/lib/vector';
 import { holdCapture } from '@workspace/ui/components/properties-panel';
 import type { RefObject } from 'react';
 import { useCallback } from 'react';
@@ -110,11 +110,17 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
                 callback: edit,
                 options: { enabled: enabledOnSelection, preventDefault: false, stopPropagation: false },
             },
-            ...NUDGES.map(([hotkey, dx, dy]) => ({
-                hotkey,
-                callback: () => nudge(dx, dy),
-                options: { enabled: enabledOnSelection },
-            })),
+            ...ARROW_KEYS.flatMap(([key, x, y]) => {
+                const options = { enabled: enabledOnSelection };
+                return [
+                    { hotkey: key, callback: () => nudge(x * NUDGE_STEP, y * NUDGE_STEP), options },
+                    {
+                        hotkey: `Shift+${key}` as const,
+                        callback: () => nudge(x * NUDGE_STEP_LARGE, y * NUDGE_STEP_LARGE),
+                        options,
+                    },
+                ];
+            }),
         ],
         { enabled },
     );
@@ -123,14 +129,3 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
         applyZOrder(op, elements, selectedIds, params.reorderElements, undoManager),
     );
 }
-
-const NUDGES = [
-    ['ArrowLeft', -NUDGE_STEP, 0],
-    ['ArrowRight', NUDGE_STEP, 0],
-    ['ArrowUp', 0, -NUDGE_STEP],
-    ['ArrowDown', 0, NUDGE_STEP],
-    ['Shift+ArrowLeft', -NUDGE_STEP_LARGE, 0],
-    ['Shift+ArrowRight', NUDGE_STEP_LARGE, 0],
-    ['Shift+ArrowUp', 0, -NUDGE_STEP_LARGE],
-    ['Shift+ArrowDown', 0, NUDGE_STEP_LARGE],
-] as const;

@@ -386,6 +386,20 @@ describe('crop mode', () => {
         expect(record()).toEqual(before);
     });
 
+    test('a flip and a reset from the panel leave the keys on the image', async () => {
+        const { open, record, content } = await mount();
+        await open();
+        for (const label of ['Flip horizontally', 'Flip vertically', 'Reset image']) {
+            await clickPanel(label);
+            const crop = record()?.crop;
+            await key('ArrowRight');
+            expect(record()?.crop).not.toBe(crop);
+        }
+        await key('Escape');
+        expect(cropOverlay()).toBeNull();
+        expect(content().parentElement?.getAttribute('data-active')).toBe('true');
+    });
+
     test('a press on the picture or a handle takes the keys back from the panel', async () => {
         const { open, record } = await mount();
         await open();
@@ -397,6 +411,17 @@ describe('crop mode', () => {
             await key('ArrowRight');
             expect(record()?.crop).not.toBe(crop);
         }
+    });
+
+    test('an arrow with another modifier than Shift does nothing', async () => {
+        const { open, batches, container } = await mount();
+        await open();
+        const selectedCell = () => container.querySelector('.whitespace-nowrap[dir="ltr"]')?.textContent;
+        expect(selectedCell()).toBe('A1');
+        for (const init of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) await key('ArrowRight', init);
+        expect(batches()).toEqual([]);
+        expect(selectedCell()).toBe('A1');
+        expect(cropOverlay()).not.toBeNull();
     });
 
     test('a handle keeps the smallest side an image may have', async () => {

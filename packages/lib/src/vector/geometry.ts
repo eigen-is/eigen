@@ -24,6 +24,13 @@ export const ORIGIN: Point = { x: 0, y: 0 };
 // reads them here, so the keymaps match.
 export const NUDGE_STEP = 1;
 export const NUDGE_STEP_LARGE = 5;
+// Each arrow key with its direction, x and then y.
+export const ARROW_KEYS = [
+    ['ArrowLeft', -1, 0],
+    ['ArrowRight', 1, 0],
+    ['ArrowUp', 0, -1],
+    ['ArrowDown', 0, 1],
+] as const;
 // How far a duplicate or a paste lands from its source.
 export const DUPLICATE_OFFSET = 10;
 // How far each image of a multi-image drop or paste lands from the one before. Images arrive at their natural
