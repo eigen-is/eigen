@@ -1,18 +1,37 @@
-import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
-import { user as userTable } from '../../../auth-schema';
+import { account, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { addTeamAlias, setTeamAddress } from '../../lib/team/set-team-address';
+import type { User } from '../../lib/user';
 import { getOrgRole, getUserByEmail, getUserById } from '../../lib/user';
+import { createMember } from '../../lib/user/member';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { app, assertJson, createTeam, createTestUser, freshUser, getTestContext, newDomain } from '../setup';
-import { loginsOf, registerProvider, setDeactivatedAt, setDomainVerified, setOrgRole } from '../sso-test-helpers';
+import {
+    app,
+    assertJson,
+    createTeam,
+    createTestUser,
+    extractSessionToken,
+    freshUser,
+    getTestContext,
+    newDomain,
+} from '../setup';
+import {
+    loginsOf,
+    registerProvider,
+    setDeactivatedAt,
+    setDomainVerified,
+    setOrgRole,
+    signInAs,
+    startLoginSystem,
+} from '../sso-test-helpers';
 import { present } from '../wait-test-helpers';
 
 const TOKEN = 'scim-test-token';
@@ -40,7 +59,9 @@ async function scimJson(res: Response, status: number): Promise<Record<string, u
 describe('SCIM', () => {
     restoreEnvAfterEach(['EIGEN_SCIM_TOKEN', 'MAIL_DOMAIN']);
     let ctx: TestContext;
+    let stub: ReturnType<typeof Bun.serve>;
     let domain: string;
+    let providerId: string;
 
     // A person as authentik's SCIM provider sends them, with keys Eigen never reads.
     function person(email: string, extra: object = {}): Record<string, unknown> {
@@ -71,17 +92,34 @@ describe('SCIM', () => {
         return createTestUser(freshAddress(local), 'testpassword123', local);
     }
 
+    // A member the login system made an account for, who never signed in.
+    async function provisioned(local: string): Promise<User> {
+        const email = freshAddress(local);
+        await scimJson(await scim('POST', '/Users', person(email)), 201);
+        return present(await getUserByEmail(email), local);
+    }
+
+    // The cookie of a browser in which the person at that address signed in by SSO.
+    async function signedInBySso(email: string): Promise<Headers> {
+        const res = await signInAs(providerId, { sub: crypto.randomUUID(), email });
+        return new Headers({ cookie: `better-auth.session_token=${extractSessionToken(res.headers)}` });
+    }
+
     function linesAbout(before: number, userId: string): Record<string, unknown>[] {
         return securityLogLinesSince(before, { kind: 'admin', target: userId });
     }
 
     beforeAll(async () => {
+        stub = startLoginSystem();
         ctx = await getTestContext();
         domain = newDomain();
-        const { providerId } = await registerProvider(ctx.alice.user.sessionToken, crypto.randomUUID(), domain);
+        providerId = crypto.randomUUID();
+        await registerProvider(ctx.alice.user.sessionToken, providerId, domain);
         setDomainVerified(providerId, true);
         await updateServerConfig({ memberDomains: { [domain]: true } });
     });
+
+    afterAll(() => stub.stop(true));
 
     beforeEach(() => {
         process.env['EIGEN_SCIM_TOKEN'] = TOKEN;
@@ -383,7 +421,7 @@ describe('SCIM', () => {
             expect(linesAbout(before, uma.id)).toEqual([]);
         });
 
-        test('active true with a new name and address answers with what it got and changes nothing', async () => {
+        test('active true with a new name and address, for someone who signed in before, answers with what it got and changes nothing', async () => {
             const jo = await member('jo');
             const sent = person(freshAddress('jo-new'), { displayName: 'Jo Renamed' });
             expect(await scimJson(await scim('PUT', `/Users/${jo.id}`, sent), 200)).toEqual({ ...sent, id: jo.id });
@@ -413,6 +451,122 @@ describe('SCIM', () => {
             expect(await scimJson(await scim('PUT', `/Users/${pia.id}`, sent), 200)).toEqual({ ...sent, id: pia.id });
             expect((await getUserById(pia.id))?.deactivatedAt).toEqual(at);
             expect(linesAbout(before, pia.id)).toEqual([]);
+        });
+    });
+
+    describe('PUT /Users/:id with a new address', () => {
+        const moved = {
+            schemas: [ERROR_SCHEMA],
+            status: '404',
+            detail: 'Nobody signed in to this account yet, so POST the person at the new address',
+        };
+
+        test('before the first sign-in is a 404, so the login system links the account its person will use and can end it', async () => {
+            const first = await provisioned('nia');
+            const email = freshAddress('nia-new');
+            const sent = person(email);
+            expect(await scimJson(await scim('PUT', `/Users/${first.id}`, sent), 404)).toEqual(moved);
+
+            const answer = await scimJson(await scim('POST', '/Users', sent), 201);
+            const second = present(await getUserByEmail(email), 'the account at the new address');
+            expect(answer).toEqual({ ...sent, id: second.id });
+            const headers = await signedInBySso(email);
+            expect((await auth.api.getSession({ headers }))?.user.id).toBe(second.id);
+
+            await scimJson(await scim('PUT', `/Users/${second.id}`, { ...sent, active: false }), 200);
+            expect(await auth.api.getSession({ headers })).toBeNull();
+            expect((await getUserById(second.id))?.deactivatedAt).toBeInstanceOf(Date);
+            const left = present(await getUserById(first.id), 'the first account');
+            expect([left.email, left.deactivatedAt]).toEqual([first.email, null]);
+        });
+
+        test('is a 404 each time, and a change back links the first account again', async () => {
+            const first = await provisioned('ria');
+            const away = person(freshAddress('ria-new'));
+            for (let i = 0; i < 2; i++) await scimJson(await scim('PUT', `/Users/${first.id}`, away), 404);
+            const second = await scimJson(await scim('POST', '/Users', away), 201);
+
+            const back = person(first.email);
+            await scimJson(await scim('PUT', `/Users/${second['id']}`, back), 404);
+            expect(await scimJson(await scim('POST', '/Users', back), 200)).toEqual({ ...back, id: first.id });
+        });
+
+        test('is a 404 for a deactivated account nobody signed in to, which stays deactivated', async () => {
+            const { id } = await provisioned('sil');
+            const at = new Date('2026-03-01T09:00:00Z');
+            setDeactivatedAt(id, at);
+            await scimJson(await scim('PUT', `/Users/${id}`, person(freshAddress('sil-new'))), 404);
+            expect((await getUserById(id))?.deactivatedAt).toEqual(at);
+        });
+
+        test('and active false is a 404 too once the person signed in at the new address, so the POST ends that account', async () => {
+            const first = await provisioned('noa');
+            const email = freshAddress('noa-new');
+            const headers = await signedInBySso(email);
+            const second = present(await getUserByEmail(email), 'the account the sign-in made');
+            const sent = person(email, { active: false });
+
+            expect(await scimJson(await scim('PUT', `/Users/${first.id}`, sent), 404)).toEqual(moved);
+            expect((await getUserById(first.id))?.deactivatedAt).toBeInstanceOf(Date);
+            expect((await auth.api.getSession({ headers }))?.user.id).toBe(second.id);
+
+            expect(await scimJson(await scim('POST', '/Users', sent), 200)).toEqual({ ...sent, id: second.id });
+            expect((await getUserById(second.id))?.deactivatedAt).toBeInstanceOf(Date);
+            expect(await auth.api.getSession({ headers })).toBeNull();
+        });
+
+        test('and active false deactivates an account nobody signed in to', async () => {
+            const { id } = await provisioned('tia');
+            const sent = person(freshAddress('tia-new'), { active: false });
+            expect(await scimJson(await scim('PUT', `/Users/${id}`, sent), 200)).toEqual({ ...sent, id });
+            expect((await getUserById(id))?.deactivatedAt).toBeInstanceOf(Date);
+        });
+
+        test('keeps the link of an account with a way in or a past sign-in', async () => {
+            const invited = await createMember({
+                name: 'Password nobody used',
+                email: freshAddress('ulf'),
+                password: 'testpassword123',
+            });
+            const unlinked = await provisioned('vera');
+            await signedInBySso(unlinked.email);
+            // As removing the provider leaves them.
+            getAuthDrizzleDb().delete(account).where(eq(account.userId, unlinked.id)).run();
+
+            for (const { id, name, email } of [invited, unlinked]) {
+                const sent = person(freshAddress('new'));
+                expect({ name, answer: await scimJson(await scim('PUT', `/Users/${id}`, sent), 200) }).toEqual({
+                    name,
+                    answer: { ...sent, id },
+                });
+                const after = present(await getUserById(id), name);
+                expect([after.email, after.deactivatedAt]).toEqual([email, null]);
+            }
+        });
+
+        test('keeps the link when the address is the same in another case, missing, or one a POST would refuse', async () => {
+            process.env['MAIL_DOMAIN'] = domain;
+            const teamId = await createTeam(ctx, getPublicConfig().orgId, `SCIM Team ${crypto.randomUUID()}`);
+            const team = freshAddress('desk');
+            await setTeamAddress(teamId, { address: team, mailbox: true, internalOnly: false });
+            const admin = await member('ada');
+            setOrgRole(admin.id, 'admin');
+            const { id, email } = await provisioned('wes');
+
+            for (const address of [
+                email.toUpperCase(),
+                undefined,
+                `wes@other-${crypto.randomUUID()}.com`,
+                team,
+                `webmaster@${domain}`,
+                admin.email,
+            ]) {
+                const sent = person(email, { emails: address ? [{ value: address, primary: true }] : [] });
+                const res = await scim('PUT', `/Users/${id}`, sent);
+                expect({ address, answer: await scimJson(res, 200) }).toEqual({ address, answer: { ...sent, id } });
+            }
+            const after = present(await getUserById(id), 'wes');
+            expect([after.email, after.deactivatedAt]).toEqual([email, null]);
         });
     });
 
