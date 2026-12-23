@@ -12,6 +12,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { timeSync } from '../../utils/timing';
 import { PATHS } from '../config/paths';
 import { ApiError } from '../core/errors';
+import { isGone } from '../core/local-filesystem';
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
 import { eventLoopTurn } from '../core/stream';
 import { MOUNT_DB_CONFIG } from '../mount/db-config';
@@ -187,7 +188,7 @@ export function redateTrash(homeDir: string, mountIds: readonly string[], now: n
 // The mounts a home folder holds, by their folders, for a check with no manifest to name them.
 export function mountIdsIn(homeDir: string): string[] {
     const mountsDir = path.join(homeDir, PATHS.DRIVE.ROOT);
-    if (!fs.existsSync(mountsDir)) return [];
+    if (isGone(mountsDir)) return [];
     return fs
         .readdirSync(mountsDir, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())

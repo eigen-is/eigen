@@ -22,6 +22,7 @@ import { evictHome, getHome } from '../../lib/home/get-home';
 import { createTeam, createTestUser, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
+import { newDataRoot, onDataRoot } from '../update-pass-test-helpers';
 
 describe('Backup enumerateHomes', () => {
     const stamp = Date.now();
@@ -110,6 +111,15 @@ describe('Backup enumerateHomes', () => {
 
         await whileUnreadable(join(folder, PATHS.SETTINGS), 'folder', async () => {
             expect(readHomeMounts(folder)).toBeNull();
+        });
+    });
+
+    testUnlessRoot('a homes folder it cannot read is an error, not a server without orphans', async () => {
+        const root = newDataRoot('enumerate-unreadable');
+        mkdirSync(join(root, 'home'));
+        const users = getServerDataPath(SERVER_DATABASES.users);
+        await whileUnreadable(join(root, 'home'), 'folder', async () => {
+            await onDataRoot(root, () => expect(() => enumerateHomes(users)).toThrow('EACCES'));
         });
     });
 

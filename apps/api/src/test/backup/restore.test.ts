@@ -88,6 +88,7 @@ import {
     TEST_PNG_BYTES,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { ageMountToV9, ageMountToV11, ageNotificationsToV2 } from '../update-pass-test-helpers';
 import { countLoopTurns, present } from '../wait-test-helpers';
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
@@ -1927,6 +1928,43 @@ describe('Backup restore of one home judges, then takes the home', () => {
         rmSync(join(getBackupsDir(), artifact), { force: true });
         removeSafetyCopies(user.id);
     });
+
+    testUnlessRoot(
+        'a home folder it cannot read goes aside like any other, and comes back when the install fails',
+        async () => {
+            const artifact = await backup(user.id, new Date(Date.now() + 75_000));
+            await evictHome(user.id);
+            const homeDir = join(TEST_DATA_DIR, 'home', user.id);
+            const FAILED = new Error('failed by the test');
+            await whileUnreadable(homeDir, 'folder', async () => {
+                const link = nodeFs.readlinkSync(homeDir);
+                const rename = nodeFs.renameSync;
+                let failed = false;
+                const spy = spyOn(nodeFs, 'renameSync').mockImplementation((from, to) => {
+                    if (!failed && to === homeDir) {
+                        failed = true;
+                        throw FAILED;
+                    }
+                    rename(from, to);
+                });
+                try {
+                    expect(
+                        await rejectionOf(restoreHome(artifact, user.id, `restore-locked-${crypto.randomUUID()}`)),
+                    ).toBe(FAILED);
+                } finally {
+                    spy.mockRestore();
+                }
+                expect(nodeFs.readlinkSync(homeDir)).toBe(link);
+
+                await restoreHome(artifact, user.id, `restore-locked-${crypto.randomUUID()}`);
+
+                const [copy] = safetyCopies(user.id, PRE_RESTORE_SUFFIX);
+                expect(nodeFs.readlinkSync(join(TEST_DATA_DIR, 'home', copy))).toBe(link);
+            });
+            rmSync(join(getBackupsDir(), artifact), { force: true });
+            removeSafetyCopies(user.id);
+        },
+    );
 
     test('a trash that cannot be dated refuses the restore before the home is taken', async () => {
         const artifact = await backup(user.id, new Date(Date.now() + 90_000));
