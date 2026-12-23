@@ -1,0 +1,52 @@
+diff --git a/dist/es5/rrule.js b/dist/es5/rrule.js
+index b671aaad592beda14cd0a778fe25b412a0effd89..8a2a0505de6ffe046b5447e817ee2a8c45716d8c 100644
+--- a/dist/es5/rrule.js
++++ b/dist/es5/rrule.js
+@@ -2982,6 +2982,9 @@ function iter(iterResult, options) {
+     if (count === 0 || interval === 0) {
+         return emitResult(iterResult);
+     }
++    // Patched (Eigen, patches/): the last moment a date counts. A tzid moves each date after this, so it sets none.
++    var ends = options.tzid ? [] : [until, iterResult.maxDate].filter(Boolean).map(Number);
++    var last = Math.min.apply(null, ends);
+     var counterDate = DateTime.fromDate(dtstart);
+     var ii = new iterinfo(options);
+     ii.rebuild(counterDate.year, counterDate.month);
+@@ -3046,6 +3049,11 @@ function iter(iterResult, options) {
+         if (counterDate.year > MAXYEAR) {
+             return emitResult(iterResult);
+         }
++        // Patched (Eigen, patches/): stop at the end of the asked window too, not only on a date found past it. A step
++        // begins on the first day of its year or month, or on its own day.
++        if (Date.UTC(counterDate.year, freq === 0 ? 0 : counterDate.month - 1, freq <= 1 ? 1 : counterDate.day) > last) {
++            return emitResult(iterResult);
++        }
+         if (!freqIsDailyOrGreater(freq)) {
+             timeset = ii.gettimeset(freq)(counterDate.hour, counterDate.minute, counterDate.second, 0);
+         }
+diff --git a/dist/esm/iter/index.js b/dist/esm/iter/index.js
+index 2dbadcf4a4810ad5882162ad49815b1dffae61fa..9340f0dfe45d509a9563ccc1eb51cb64388bd0d4 100644
+--- a/dist/esm/iter/index.js
++++ b/dist/esm/iter/index.js
+@@ -13,6 +13,9 @@ export function iter(iterResult, options) {
+     if (count === 0 || interval === 0) {
+         return emitResult(iterResult);
+     }
++    // Patched (Eigen, patches/): the last moment a date counts. A tzid moves each date after this, so it sets none.
++    var ends = options.tzid ? [] : [until, iterResult.maxDate].filter(Boolean).map(Number);
++    var last = Math.min.apply(null, ends);
+     var counterDate = DateTime.fromDate(dtstart);
+     var ii = new Iterinfo(options);
+     ii.rebuild(counterDate.year, counterDate.month);
+@@ -77,6 +80,11 @@ export function iter(iterResult, options) {
+         if (counterDate.year > MAXYEAR) {
+             return emitResult(iterResult);
+         }
++        // Patched (Eigen, patches/): stop at the end of the asked window too, not only on a date found past it. A step
++        // begins on the first day of its year or month, or on its own day.
++        if (Date.UTC(counterDate.year, freq === 0 ? 0 : counterDate.month - 1, freq <= 1 ? 1 : counterDate.day) > last) {
++            return emitResult(iterResult);
++        }
+         if (!freqIsDailyOrGreater(freq)) {
+             timeset = ii.gettimeset(freq)(counterDate.hour, counterDate.minute, counterDate.second, 0);
+         }

@@ -631,7 +631,7 @@ async function rsvpForOccurrence(
         // the guest restores starts from the series. No answer makes a date the rule doesn't yield one.
         const own = held?.status === 'cancelled' ? null : held;
         if (held && !own && !restoreCancelled) return null;
-        if (!held && !ruleYields(parent.rrule, parent.startTime, parent.timezone, [key]).yields(key)) return null;
+        if (!held && !ruleYields(parent.rrule, parent.startTime, parent.timezone, [key])(key)) return null;
         // Only a recorded guest may answer. The occurrence's own list counts, because someone can be invited to
         // one occurrence only.
         const invitees = (own ?? parent).data?.attendees ?? [];

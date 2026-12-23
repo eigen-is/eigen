@@ -397,7 +397,7 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
         ]);
     });
 
-    test('a key far past what the walk reaches counts as a date of the rule', async () => {
+    test('an edited date 250 years on moves with its series', async () => {
         const o = await organizer();
         const body = [
             'BEGIN:VCALENDAR',
@@ -414,9 +414,9 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
             'BEGIN:VEVENT',
             'UID:far@eigen',
             'DTSTAMP:20261201T000000Z',
-            'RECURRENCE-ID:99981231T100000Z',
-            'DTSTART:99981231T100000Z',
-            'DTEND:99981231T110000Z',
+            'RECURRENCE-ID:21500105T100000Z',
+            'DTSTART:21500105T100000Z',
+            'DTEND:21500105T110000Z',
             'SUMMARY:Far',
             'END:VEVENT',
             'END:VCALENDAR',
@@ -427,8 +427,8 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
         await moveSeries(o, master, later(master, HOUR));
         expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'DTSTART')).toEqual([
             'DTSTART:19000101T110000Z',
-            'RECURRENCE-ID:99981231T110000Z',
-            'DTSTART:99981231T110000Z',
+            'RECURRENCE-ID:21500105T110000Z',
+            'DTSTART:21500105T110000Z',
         ]);
     });
 
