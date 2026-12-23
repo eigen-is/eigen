@@ -33,10 +33,10 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Video meetings | 18 | 0 | 0 | 18 | 0 |
 | Chat | 24 | 9 | 5 | 10 | 0 |
 | AI | 4 | 0 | 0 | 4 | 0 |
-| Platforms | 15 | 4 | 5 | 6 | 0 |
+| Platforms | 15 | 5 | 4 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **92** | **35** | **97** | **4** |
+| **Total** | **228** | **93** | **34** | **97** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -61,7 +61,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 | Pack | What it brings | Checklist rows |
 |---|---|---|
 | [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
-| [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, aliases for a person, forwarding and rules, conversation view, Autoconfig and Autodiscover | 9, 20, 59, 62 to 64, 67, 74, 75, 217, 218 |
+| [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, aliases for a person, forwarding and rules, conversation view | 9, 20, 59, 62 to 64, 67, 74, 75 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
 
@@ -78,7 +78,7 @@ These gaps still have no proposal and no roadmap row:
 
 Not every gap is worth closing. The checklist measures Google Workspace parity, and part of it is not what Eigen is for. The gaps fall in four groups.
 
-- **Small fixes every organisation expects.** Each is a small unit, and most build on what exists: every other week and reminders in Calendar, forgot password by mail, CSV in Sheets, and Autoconfig on the mail domain. They are spread over the packs and P1 so each lands with its domain.
+- **Small fixes every organisation expects.** Each is a small unit, and most build on what exists: every other week and reminders in Calendar, forgot password by mail, and CSV in Sheets. They are spread over the packs and P1 so each lands with its domain.
 - **What blocks an organisation of 80 people.** Spam filtering, aliases and team addresses, forwarding, a view-and-comment role, handing over a leaver's files, and public links, which users ask for more than anything else. These are the larger rows of the packs and P1.
 - **Connect, don't build.** Video is a link to a Jitsi or BigBlueButton server the admin names (calendar pack). AI is phase 2 of [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md): the user's own assistant works on their data over MCP, under their rights, and Eigen sends nothing to a provider it chose. Notifications on desktop and phone come from a service worker with web push, not from native apps.
 - **Say no out loud.** Native desktop and mobile apps, ISO certification, failover, end-to-end encryption, booking pages, custom emoji, live transcription and password expiry. The supplier rows are not a code question: who stands behind Eigen, a hosting partner or funding, decides them.
@@ -374,8 +374,8 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 214 | Mail in Outlook, Apple Mail and Thunderbird | Yes | Standard IMAP and SMTP. The help center covers Thunderbird and Apple Mail; Outlook is untested | |
 | 215 | Calendar in Outlook, Apple Calendar and Thunderbird | Partly | Apple Calendar and Thunderbird. Outlook has no CalDAV, so only .ics files work there | None |
 | 216 | Contacts in Outlook, Apple Contacts and Thunderbird | Partly | Apple Contacts and DAVx5 are documented; Thunderbird works without a guide. Outlook has no CardDAV, so only .vcf files | None |
-| 217 | Automatic mail setup through Autoconfig | Partly | Caddy serves the Autoconfig file on the web domain only, so it fails when the mail domain differs | [Mail pack](ROADMAP.md#mail-pack) |
-| 218 | Automatic setup in Outlook through Autodiscover | No | | [Mail pack](ROADMAP.md#mail-pack) |
+| 217 | Automatic mail setup through Autoconfig | Yes | Caddy serves the settings on the web address and on `autoconfig.` before the mail domain | |
+| 218 | Automatic setup in Outlook through Autodiscover | No | Left out on purpose: Outlook does not use Autodiscover to set up an IMAP account | None |
 
 ## Migration
 

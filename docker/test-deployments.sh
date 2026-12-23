@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Installs each deployment shape (Caddy or eigen-static, with mail or without, mail without the spam filter, a custom
 # subnet) by rerunning ./eigen setup on one install, from a docker:cli container that has no Bun. Per shape: the landing
-# page and each app's own bundle, /eigen/health, the WebSocket upgrade and the mail ports; without mail, a share
-# notification through a Mailpit relay, a document that syncs over its collab WebSocket through the web server, the
-# internal API routes it refuses and the files it lets a cache keep.
+# page and each app's own bundle, /eigen/health, the WebSocket upgrade and the mail ports; with mail, the settings a
+# mail app looks up; without mail, a share notification through a Mailpit relay, a document that syncs over its collab
+# WebSocket through the web server, the internal API routes it refuses and the files it lets a cache keep.
 #
 # Usage:  ./docker/test-deployments.sh
 # Needs:  docker, curl, nc, openssl, git.
@@ -12,13 +12,13 @@ set -euo pipefail
 
 . "$(dirname "$0")/probe-lib.sh"
 
-ADMIN_EMAIL=alice@eigen.test
+ADMIN_EMAIL=alice@eigen.localhost
 PASSWORD="probe-$$"
 
 bring_up() {
     log "→ ./eigen setup $*"
-    run_setup "$SCRATCH/setup.log" --user "$(id -u):$(id -g)" --yes --domain localhost --mail-domain eigen.test \
-        --contact-email admin@eigen.test "$@"
+    run_setup "$SCRATCH/setup.log" --user "$(id -u):$(id -g)" --yes --domain localhost --mail-domain eigen.localhost \
+        --contact-email admin@eigen.localhost "$@"
 }
 
 tear_down() {
@@ -63,21 +63,21 @@ admin() {
 probe_share_mail() {
     local code folder_id id message=''
     code=$(call POST /settings/users \
-        "{\"name\":\"Bea User\",\"email\":\"bea@eigen.test\",\"password\":\"$PASSWORD\",\"role\":\"member\"}")
-    if [ "$code" != 200 ]; then fail "creating bea@eigen.test in Admin → $code"; return; fi
+        "{\"name\":\"Bea User\",\"email\":\"bea@eigen.localhost\",\"password\":\"$PASSWORD\",\"role\":\"member\"}")
+    if [ "$code" != 200 ]; then fail "creating bea@eigen.localhost in Admin → $code"; return; fi
     code=$(call PUT /settings/server '{"notifications":{"email":{"userOnAclAdd":true}}}')
     if [ "$code" != 200 ]; then fail "turning on share mail for users → $code"; return; fi
     call GET "/drive/$ADMIN_ID/default/root" >/dev/null
     code=$(call POST "/drive/$ADMIN_ID/default/folder/$(body_id)" '{"folderName":"For Bea"}')
     folder_id=$(body_id)
     if [ "$code" != 200 ]; then fail "creating a folder to share → $code"; return; fi
-    code=$(call PUT "/drive/$ADMIN_ID/default/path/$folder_id/acl" '{"add":[{"id":"bea@eigen.test","read":true,"write":false}]}')
-    if [ "$code" != 200 ]; then fail "sharing the folder with bea@eigen.test → $code"; return; fi
+    code=$(call PUT "/drive/$ADMIN_ID/default/path/$folder_id/acl" '{"add":[{"id":"bea@eigen.localhost","read":true,"write":false}]}')
+    if [ "$code" != 200 ]; then fail "sharing the folder with bea@eigen.localhost → $code"; return; fi
     ok "the admin shares a folder with a user made in Admin"
 
     # The notification leaves after the share answers.
     for _ in $(seq 1 30); do
-        id=$(curl -s "http://127.0.0.1:$PORT_MAILPIT/api/v1/search?query=to:bea@eigen.test" |
+        id=$(curl -s "http://127.0.0.1:$PORT_MAILPIT/api/v1/search?query=to:bea@eigen.localhost" |
             grep -o '"ID":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)
         if [ -n "$id" ]; then
             message=$(curl -s "http://127.0.0.1:$PORT_MAILPIT/api/v1/message/$id" || true)
@@ -86,10 +86,10 @@ probe_share_mail() {
         sleep 1
     done
     if [ -z "$message" ]; then
-        fail "Mailpit received no share notification for bea@eigen.test"
-    elif printf '%s' "$message" | grep -q '"From":{"Name":"Alice via Probe","Address":"noreply@eigen.test"}' &&
-        printf '%s' "$message" | grep -q '"ReplyTo":\[{"Name":"Alice","Address":"alice@eigen.test"}\]'; then
-        ok "the share mail is From \"Alice via Probe\" <noreply@eigen.test>, Reply-To alice@eigen.test"
+        fail "Mailpit received no share notification for bea@eigen.localhost"
+    elif printf '%s' "$message" | grep -q '"From":{"Name":"Alice via Probe","Address":"noreply@eigen.localhost"}' &&
+        printf '%s' "$message" | grep -q '"ReplyTo":\[{"Name":"Alice","Address":"alice@eigen.localhost"}\]'; then
+        ok "the share mail is From \"Alice via Probe\" <noreply@eigen.localhost>, Reply-To alice@eigen.localhost"
     else
         fail "share mail sender: $(printf '%s' "$message" | grep -o '"From":{[^}]*}') $(printf '%s' "$message" | grep -o '"ReplyTo":\[[^]]*\]')"
     fi
@@ -137,6 +137,25 @@ probe_cache() {
     fi
 }
 
+# Caddy serves the mail settings on the web address and on autoconfig.<mail domain>, where every other path is a 404.
+probe_autoconfig_site() {
+    local host="autoconfig.${ADMIN_EMAIL#*@}" path code
+    local origin="https://$host:$PORT_HTTPS" resolve=(--resolve "$host:$PORT_HTTPS:127.0.0.1")
+    for path in /mail/config-v1.1.xml /.well-known/autoconfig/mail/config-v1.1.xml /.well-known/client-autoconfig.xml; do
+        probe_autoconfig "$BASE_HTTPS$path"
+        probe_autoconfig "$origin$path?emailaddress=$ADMIN_EMAIL" "${resolve[@]}"
+    done
+    probe "/mail/inbox" "$BASE_HTTPS/mail/inbox" 200 '"/mail/assets/'
+    for path in / /mail/ /eigen/health; do
+        code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "${resolve[@]}" "$origin$path" || echo 000)
+        if [ "$code" = 404 ]; then
+            ok "$host$path → 404"
+        else
+            fail "$host$path → $code, expected 404"
+        fi
+    done
+}
+
 scratch_init deploy
 new_install "eigentestdeploy$$"
 write_override --mailpit
@@ -148,6 +167,7 @@ header "Scenario A — edge,mail,spam   (bundled Caddy + mail trio + spam filter
 ##############################################################################
 bring_up --mail --no-proxy --no-relay
 probe_site "$BASE_HTTPS"
+probe_autoconfig_site
 probe_smtp postfix "$PORT_SMTP"
 probe_dnssec
 probe_imaps dovecot "$PORT_IMAPS"
@@ -171,6 +191,8 @@ else
     fail "postfix smtpd_milters without the spam filter: '$milters'"
 fi
 probe_site "$BASE_HTTP"
+probe_autoconfig "$BASE_HTTP/mail/config-v1.1.xml"
+probe "/mail/inbox" "$BASE_HTTP/mail/inbox" 200 '"/mail/assets/'
 probe_smtp postfix "$PORT_SMTP"
 probe_imaps dovecot "$PORT_IMAPS"
 tear_down
