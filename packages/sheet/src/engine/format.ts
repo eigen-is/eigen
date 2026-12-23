@@ -8,7 +8,7 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import numeral from 'numeral';
 import type { Literal } from './book/handle';
 import type { CellType } from './types';
-import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum } from './validation';
+import { isdatetime, isPlainNumber, isRealNum } from './validation';
 
 const DAY_MS = 86_400_000;
 // Excel serial 1 is 1900-01-01, and serial 60 is the 1900-02-29 that never existed
@@ -117,9 +117,6 @@ export function parseCellInput(value: string | number | boolean): [string, CellT
     } else if (ERROR_LITERALS.includes(text)) {
         m = text;
         ct = { fa: 'General', t: 'e' };
-    } else if (ID_CARD_NUMBER.test(text)) {
-        m = text;
-        ct = { fa: '@', t: 's' };
     } else if (
         isRealNum(value) &&
         Number.isFinite(magnitude) &&
