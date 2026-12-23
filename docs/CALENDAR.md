@@ -27,7 +27,7 @@ The sections run in this order: how an event is stored and written, time zones, 
 
 A resource row holds the bytes a client wrote, `VALARM` details and unknown properties included, and the SHA-256 of those bytes is its etag. A CalDAV GET serves them back verbatim ([CALDAV.md](CALDAV.md#get-serves-the-stored-bytes-and-put-answers-an-etag-only-for-bytes-it-kept)). How a resource and a calendar are named is in [CALDAV.md](CALDAV.md#eigen-names-what-it-creates-and-keeps-a-clients-name-as-written). The `events` rows, `uid`, `etag` and `hasUnindexedRecurrence` are projected from the bytes each time a resource is written.
 
-`visibility` (`public` or `private`) and `availability` (`busy` or `free`) hold only what Eigen acts on. They are columns because every read of a shared calendar asks for them and must not search the stored text, and text enums like `status`, not booleans, so another value needs no new column. Every `CLASS` but `PUBLIC` reads as private, on an edited date its series' too, and only `TRANSP:TRANSPARENT` reads as free, on the VEVENT that states it. The file keeps the client's own spelling, such as `CONFIDENTIAL`.
+`visibility` (`public` or `private`) and `availability` (`busy` or `free`) hold only what Eigen acts on. They are columns because every read of a shared calendar asks for them and must not search the stored text, and text enums like `status`, not booleans, so another value needs no new column. Every `CLASS` but `PUBLIC` reads as private, and only `TRANSP:TRANSPARENT` as free ([§ Private is for a series](#private-is-for-a-series-and-free-can-be-one-dates)). The file keeps the client's own spelling, such as `CONFIDENTIAL`.
 
 Some facts no VCALENDAR can hold live only in the database: a calendar's name, color, visibility, default flag, `shares`, `ctag` and `syncGen`, the `resource_tombstones` a sync delta reports as removals, and the recipient-side `shared_calendars` (`schema.ts`, [DATABASE.md](DATABASE.md)). Because the events themselves live in these rows, the database runs synchronous FULL ([DATABASE.md § Every database names its durability class](DATABASE.md#every-database-names-its-durability-class)).
 
@@ -309,10 +309,10 @@ Creating, changing and deleting a team calendar takes an org admin or the owner 
 | Permission | A public event | A private event |
 |---|---|---|
 | The owner, or `write` | Whole | Whole |
-| `read` | Whole | A block |
-| `free-busy` | A block | A block |
+| `read` | Whole | One block per date, or nothing when it is free or cancelled |
+| `free-busy` | The same blocks | The same blocks |
 
-A block (`FreeBusyBlock`) is a start, an end, all-day and a status, and names no event. A private event is so what a Free/busy share already gets, for one event, and the browser draws both as "Busy". Who may write sees everything, so nobody moves or overwrites an event they can't read. A free event takes up no time, so it is no block, and one that is private and free doesn't show to a `read` caller at all. A cancelled one is no block either, so its existence doesn't leak.
+A block (`FreeBusyBlock`) is a start, an end, all-day and a status, and names no event. The browser draws it as "Busy". Who may write sees everything, so nobody moves or overwrites an event they can't read. A free event takes up no time, so it is no block, and neither is a cancelled one, so its existence doesn't leak.
 
 A single event is a 403 for a `free-busy` caller, and a private one is the 404 of a missing event for a `read` caller. An export hands out whole files, so for a `read` caller it leaves out each file with a private date, the public dates of that series included, and such a file asked for by id is the same 404.
 
@@ -322,11 +322,11 @@ Accepted: someone who made a private event on a calendar and later lost write ac
 
 ## Private is for a series, and free can be one date's
 
-A date is private by its own `CLASS` or its series', so no edited date of a private series shows because its own VEVENT lacks the line, and one private date hides itself alone. The web app sets Private for a series, as Google does: a changed Private leaves **This event** out of the scope question, as a changed rule does. A date that another app marked private apart keeps its mark. Free is read from each VEVENT alone, so the web app offers it at every scope.
+A date is private by its own `CLASS` or its series', so no edited date of a private series shows because its own VEVENT lacks the line, and one private date hides itself alone. The web app sets Private for a series, as Google does: a changed Private leaves **This event** out of the scope question, as a changed rule does. A date that another app marked private apart keeps its mark until someone changes Private on that date. Free is read from each VEVENT alone, so the web app offers it at every scope.
 
-A save sends a mark only when the user changed it, so `CONFIDENTIAL` survives an edit of the title. A mark changed for a series reaches its edited dates by the rule a title follows (`followMaster`, `ical-component.ts`): only the dates that held the series' old value take the new one. In the New event form an all-day event starts as Free, as in Google and Outlook, and a create that names neither mark is public and busy.
+A save sends a mark only when the user changed it, so `CONFIDENTIAL` survives an edit of the title. A mark changed for a series reaches its edited dates by the rule a title follows (`followMaster`, `ical-component.ts`): only the dates that held the series' old value take the new one. In the New event form an all-day event starts as Free, and a create that names neither mark is public and busy.
 
-Guests hear that an event became private, or public again, so that their copies can hide too. They hear nothing of Free alone, and the save then asks no send question, unless it is for this and the following dates: that starts a new series, which invites them again.
+Guests hear a change to Private. A private message hides their copies; a public one leaves them as they are. They hear nothing of Free alone, and the save then asks no send question, unless it is for this and the following dates: that starts a new series, which invites them again.
 
 Accepted: a series made private and later public opens a date that was private apart, since both then hold the same value and nothing tells them apart. Remembering it would take a stamp for each date. Reopen if someone loses a private date this way.
 
@@ -386,15 +386,23 @@ Only a trusted transport sets the link: the relay envelope, or a verified iMIP s
 
 On a linked copy, a save keeps changes to reminders, color, Private and Free and drops the rest (`guestPatch`, `events.ts`), on one date or on all, and a move to another owner's calendar keeps the same ones. The edit dialog disables the other fields (`detailsDisabled`), so a save never drops them silently. The calendar select stays live, because moving the copy to another calendar is allowed. The dialog saves Private for the whole copy without a question and offers Free for this event or all, and no guest or organizer hears of either.
 
-**A message can hide a copy and never opens one.** A new copy takes both marks from the invitation, by relay and by mail. After that a private message makes the copy private, one that isn't leaves the guest's mark alone, and no message changes Free. When a series replaces a copy of single dates, one private date hides the whole copy, because a date the series lists no exception for shows through its master.
+**A message can hide a copy and never opens one.** A new copy takes both marks from the invitation, by relay and by mail. After that a private message makes the copy private, one that isn't leaves the guest's mark alone, and no message changes Free. When a series replaces a copy of single dates, one private date hides the whole copy, because a date the series lists no exception for shows through its master, while Free stays on the dates that had it. One more single date is private when the guest hid another date of that copy, and free only when its own message says so.
+
+**A split takes the guest's marks along.** The later half of a split has a new UID, so a guest's Home files a new copy, which would be open again. So the relayed message names the series it was split from (`splitFrom` on `InvitationLink`), and `fileNewInvitation` looks that copy up by event id and organizer, as every lookup by link does, and starts the new copy with its reminders, color, Private and Free. One private date of the old copy hides the whole new one. `tellAll` (`events.ts`) sends the new series before the old one's change, because that change can cancel the last date a guest of single dates holds, and their copy with it.
+
+A mailed answer leaves out `CLASS` and `TRANSP` (`shapeForImip`, `ical-component.ts`), since on a copy both are the guest's own.
 
 Accepted: a redelivered private message, or the organizer's next one, hides a copy the guest opened. Keeping it open would take a stamp for the guest's choice, and hiding too much is the safe side. Reopen if guests report copies that keep turning private.
 
 Accepted: a copy filed without the `CLASS` its organizer sent, as Eigen filed them before it read that line, stays open until the organizer's next private message, since nothing in the copy says it was private. Reopen if a colleague reads such an event.
 
-Accepted: a copy that started as Free stays Free when the organizer gives the all-day event a time, because the mark is the guest's by then. Reopen if guests are booked over such a meeting.
+Accepted: Free follows no later message, so a copy that started as Free stays Free when the organizer gives the all-day event a time, and a date the organizer cancels and later restores comes back with the series' Free. Reopen if guests are booked over such a meeting.
 
-Accepted: a date the organizer cancels and later restores loses the marks the guest gave it, since an `EXDATE` holds none. It comes back with the message's `CLASS` and the series' Free. Reopen if a restored date shows what a guest had hidden.
+Accepted: a guest's mark on one date goes with that date's override, when the organizer's new time, length or rule drops it or when they cancel the date. Reopen if such a date shows what a guest had hidden.
+
+Accepted: Private and Free picked together on an invited series apply to every date without a question, because Private is for the whole series. Reopen if guests free a series they meant to free for one date.
+
+Accepted: a copy filed anew has none of the guest's marks, such as after the organizer moved the event to another owner's calendar, after the guest deleted the copy or was removed and added again, and after a split that reaches the guest by mail, whose file names no older series. Reopen if a colleague reads an event a guest had hidden.
 
 Accepted: a guest's device that marks one date the copy holds no VEVENT for changes nothing, as with that date's alarms ([CALDAV.md](CALDAV.md#a-put-is-judged-inside-the-write-lock)). Reopen if guests mark single dates from a phone.
 
@@ -446,6 +454,8 @@ Accepted: an outside guest's answer to such an event lands in that member's own 
 
 A message names the address the mailbox has now, while the file keeps what it was written with. Turning the mailbox off leaves the team as the organizer of its events with no address to write from: members who are guests still get every change in their copies, and an outside guest gets no update and no cancellation, which only the server log tells (`withTodaysAddress`). Admin warns of it before the save. An answer that arrives while the team's calendar is off stays a mail in the mailbox and is not applied later.
 
+Accepted: every member who reads the team's mailbox sees the guests' answers there, with the title of a private event in the subject. The mailbox has one reader list, and hiding an answer from it would hide it from those who act on it. Reopen if teams keep private events with outside guests.
+
 Accepted: after the team's address changes, a guest's calendar app may show the next update as a new event, since it comes from an organizer it doesn't know. An answer to the old address still arrives, because that address stays with the team as an alias. Reopen if teams change addresses often.
 
 Accepted: a team organizes as its main address only, so an invitation a mail app sends itself from an alias is plain mail to Eigen, and a guest's answer to that alias updates nothing. Reopen if teams invite from mail apps.
@@ -456,7 +466,7 @@ A guest holds one linked series, and an override on it inherits the series' link
 
 Every override stores its whole guest list, on the organizer's side as on a guest's copy, because RFC 5546 clients read an override's `ATTENDEE` lines as its whole guest list. So every reader takes a date's own list: "This event" sends the date's list as shown, a guest's answer for one date writes the series' list with that answer onto the date, and a date whose list is emptied has no guests, who get a CANCEL for it. A date still follows the series, as in Google and Outlook: a guest the organizer adds to or drops from the series joins or leaves every date's list in the same write (`followMaster`, `ical-component.ts`), and a guest's answer for the whole series is their answer on every date (`updateAttendeeStatus`, `invitations.ts`). A series-wide edit of the title, description or location reaches each override that still carried the old value, on the organizer's side and the guests'. What the same write settles on a date itself does not follow: a guest list or field the date's own edit states, or a date the write replaces, cancels or drops.
 
-Every message about a series carries every override and every cancelled date, or a copy would show a moved date at its old slot. `invitationRequest` builds it per Eigen guest, so an override whose list leaves that guest out travels to them as cancelled. Mailed guests share one file, so such an override still reaches a mailed guest live. That is accepted: it takes an outside guest taken off one date of a series they stay on.
+Every message about a series carries every override and every cancelled date, or a copy would show a moved date at its old slot. `invitationRequest` builds it per Eigen guest, so an override whose list leaves that guest out travels to them as cancelled. Mailed guests share one file, so such an override still reaches a mailed guest live, a private date's text included. That is accepted: it takes an outside guest taken off one date of a series they stay on, and only another app can make one date private.
 
 ## A guest answers and deletes at a scope
 

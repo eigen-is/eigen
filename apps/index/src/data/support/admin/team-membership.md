@@ -12,7 +12,7 @@ A team is a named group of members on your Eigen server. When someone shares som
 
 ## What a team gets
 
-- **A team calendar**, which appears in Calendar for every member once an admin turns it on. The admin chooses what members can do: **Can edit** (add and edit events, and see private ones), **Can view** (see all events, with a private one only as "Busy"), or **Free/busy** (see only when the team is busy).
+- **A team calendar**, which appears in Calendar for every member once an admin turns it on. The admin chooses what members can do: **Can edit** (add and edit events, and see private ones), **Can view** (see all events, with a private one only as "Busy", and not at all if it is also free), or **Free/busy** (see only when the team is busy).
 - **A team Drive**, storage the team owns. It appears in the sidebar of Drive under **Team drives**, and every member can work in it.
 - **An email address**, if an admin sets one up. Mail to it reaches each member as a copy, or lands in a [team mailbox](/support/mail/team-mailbox) the members share.
 - **Quota overrides**, higher storage limits for its members than the server defaults. A member of several teams gets the highest.

@@ -16,7 +16,7 @@ A calendar in Eigen is private to you until you share it. Share it with people o
 2. In the **Sharing** section, type a name or email address and pick the person.
 3. They appear under **People with access** with **Can view**. To change that, pick from the dropdown next to their name:
    - **Can edit**: they can create, change and delete events on this calendar, and see the details of all of them, private ones included.
-   - **Can view**: they see the details of every event except private ones. A private event shows as "Busy" with its time.
+   - **Can view**: they see the details of every event except private ones. A private event shows only as "Busy" with its time, and not at all if it is also free.
    - **Free/busy**: they see only when you are busy.
 4. Click **Save**.
 

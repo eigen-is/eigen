@@ -34,7 +34,7 @@ People you share your calendar with can see your invitations too. To hide the de
 
 This changes only the event in your own calendar, and the organizer isn't told. For a repeating event, **Private** covers the whole series, and for **Free** Calendar asks whether you mean **This event** or **All events in series**.
 
-An invitation the organizer made private is private in your calendar from the start. If you open it up, their next update can make it private again.
+An invitation the organizer made private is private in your calendar from the start. If you set it back to **Default visibility**, their next update can make it private again.
 
 ## Invitations from outside Eigen
 

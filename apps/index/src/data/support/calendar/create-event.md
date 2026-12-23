@@ -47,7 +47,7 @@ The last row of the **New event** and **Edit event** dialogs has two dropdowns. 
 - **Default visibility** or **Private**. With **Private**, only the guests and people who can edit the calendar see the details. Someone with **Can view** sees "Busy" and the time.
 - **Busy** or **Free**. A **Free** event doesn't take up your time, so people with **Free/busy** don't see it at all.
 
-An all-day event starts as **Free**, also when you tick **All day** on an event you already have, so people who only see your busy times see nothing on that day. Pick **Busy** for a day off or a trip they should know about. An event that is both **Private** and **Free** doesn't show to people with **Can view** either.
+A new all-day event you make in Eigen starts as **Free**, and ticking **All day** sets **Free** unless you picked yourself. So people who only see your busy times see nothing on that day. Pick **Busy** for a day off or a trip they should know about. An event that is both **Private** and **Free** doesn't show to people with **Can view** either.
 
 Your choice shows in the event's details as **Private** or **Free**. An event marked private or free in another calendar app, such as an invitation from Outlook or an event from your phone, counts the same way.
 
