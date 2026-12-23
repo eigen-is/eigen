@@ -27,7 +27,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Interface
 
-- **The number boxes in a side panel have no name** (S): A screen reader reads X, Y, W, H and Angle in Slides, Vector and Sheets' floating objects, and a picture's or text box's numbers in Docs, as a bare number, because `PropertyRow`'s label is not tied to its field. Pass the row's label on to `PropertyNumberInput` and Docs' `FigureField`, and spell out short ones such as "Horiz.".
 - **Cancel or Save on a page's edit form drops the focus** (S): Team settings and a user's page in Admin take away the button that had the focus, so a keyboard user starts over at the top. FORMS.md promises it goes back to what opened the form. `useFocusReturn` does this through `data-focus-key`, which the Edit button in Team settings lacks.
 
 ## Code and tests

@@ -22,6 +22,7 @@ export function FontPicker({ value, onChange, className, onCloseAutoFocus }: Fon
                 <Button
                     variant="ghost"
                     size="sm"
+                    aria-label={`Font: ${value}`}
                     className={className ?? 'h-8 px-2 gap-1'}
                     onMouseDown={(e) => e.preventDefault()}
                 >

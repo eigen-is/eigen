@@ -28,7 +28,6 @@ function renderSlider(value: number) {
         onChange: () => {},
         min: 0,
         max: 100,
-        'aria-label': 'Opacity',
     });
     act(() => root.render(createElement(PropertyGestureContext.Provider, { value: beginGesture }, slider)));
     return { host, container, unmount: () => act(() => root.unmount()) };

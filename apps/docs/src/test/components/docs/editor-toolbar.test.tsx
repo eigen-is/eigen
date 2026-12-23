@@ -204,7 +204,15 @@ async function openSubmenu(label: string) {
     });
 }
 
-const SHORT_ROW = ['Normal text', 'Inter', 'Decrease font size', 'Increase font size', 'Bold', 'Italic', 'Underline'];
+const SHORT_ROW = [
+    'Normal text',
+    'Font: Inter',
+    'Decrease font size',
+    'Increase font size',
+    'Bold',
+    'Italic',
+    'Underline',
+];
 const MIDDLE_ROW = [...SHORT_ROW, 'Text color', 'Highlight color', 'Add link', 'Insert image'];
 const CLEAR_FORMATTING = `Clear formatting${hotkeyLabel('Mod+\\')}`;
 const FULL_ROW = [...MIDDLE_ROW, 'Align', 'Bulleted list', 'Numbered list', 'Checklist', 'Clear formatting'];

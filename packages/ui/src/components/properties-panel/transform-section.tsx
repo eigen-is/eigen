@@ -60,10 +60,10 @@ export function TransformSection({
                 <PropertyRow label="Y" compact>
                     <MergedNumberInput value={y} onChange={(v) => onChange({ y: v })} step={1} disabled={disabled} />
                 </PropertyRow>
-                <PropertyRow label="W" compact>
+                <PropertyRow label="W" aria-label="Width" compact>
                     <MergedNumberInput value={width} onChange={changeWidth} step={1} min={1} disabled={disabled} />
                 </PropertyRow>
-                <PropertyRow label="H" compact>
+                <PropertyRow label="H" aria-label="Height" compact>
                     <MergedNumberInput value={height} onChange={changeHeight} step={1} min={1} disabled={disabled} />
                 </PropertyRow>
             </div>

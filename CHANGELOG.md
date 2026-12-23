@@ -52,7 +52,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first, and Share shows what the folder gives them too
 - **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too
-- **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name instead of "Team members"
+- **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name instead of "Team members", and the fields for size, position and spacing in the side panels of Docs, Sheets, Slides and Vector say what they set instead of only a number
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
 - **Editing events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. Saving an event you didn't change no longer asks which dates to change or whether to mail the guests
 

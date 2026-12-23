@@ -134,7 +134,12 @@ export function RichTextPanelSection({ elements, slideWidth, onChange, onChangeE
                     slideWidth={slideWidth}
                     onChange={(size) => onChangeEach((el) => (isTextual(el) ? { fontSize: size(el.fontSize) } : {}))}
                 />
-                <ColorRow label="Color" value={color} onChange={(c) => onChange({ color: c })} />
+                <ColorRow
+                    label="Color"
+                    aria-label="Text color"
+                    value={color}
+                    onChange={(c) => onChange({ color: c })}
+                />
                 <PropertyRow label="Style">
                     <div className="flex items-center gap-1">
                         <PropertyToggle
@@ -214,7 +219,7 @@ export function RichTextPanelSection({ elements, slideWidth, onChange, onChangeE
             </PropertySection>
 
             <PropertySection title="Spacing">
-                <PropertyRow label="Letter">
+                <PropertyRow label="Letter" aria-label="Letter spacing">
                     <MergedNumberInput
                         value={letterSpacing}
                         onChange={(v) =>
@@ -225,7 +230,7 @@ export function RichTextPanelSection({ elements, slideWidth, onChange, onChangeE
                         max={shownSpacing(50)}
                     />
                 </PropertyRow>
-                <PropertyRow label="Line">
+                <PropertyRow label="Line" aria-label="Line height">
                     <MergedNumberInput
                         value={lineHeight}
                         onChange={(v) => onChange({ lineHeight: v })}

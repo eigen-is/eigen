@@ -1105,6 +1105,8 @@ describe('a combo in the chart editor', () => {
         const editor = await mount(styled(sampleChartSpec('combo'), { 's-3': { yAxis: 'y2' } }));
         const nameOf = (label: string, section: string) =>
             editor.row(label, section).querySelector('[aria-label]')?.getAttribute('aria-label');
+        expect(nameOf('Title', 'Chart')).toBe('Chart title');
+        expect(nameOf('Title', 'Right vertical axis')).toBe('Right vertical axis: Title');
         expect(nameOf('Min', 'Vertical axis')).toBe('Vertical axis: Min');
         expect(nameOf('Max', 'Right vertical axis')).toBe('Right vertical axis: Max');
         expect(nameOf('Width', 'Series')).toBe('Series width');
