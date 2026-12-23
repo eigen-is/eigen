@@ -1,11 +1,14 @@
-// The Repeat select in the event form: presets built from the start date, such as weekly on its weekday, and any
-// other rule shown as a sentence. The form owns the rule and the zone its last date reads in.
+// The Repeat select in the event form: presets built from the start date, such as weekly on its weekday, any other
+// rule shown as a sentence, and Custom…, which opens the dialog that makes one. The form owns the rule and the zone its
+// last date reads in.
 
 import { nthWeekdayOfMonth, rruleToText } from '@workspace/lib/calendar';
 import { formatMonth } from '@workspace/lib/date';
 import { OptionSelect } from '@workspace/ui/components/option-select';
-import type { Options } from 'rrule';
+import { useState } from 'react';
 import { Frequency, RRule } from 'rrule';
+import { CustomRecurrenceDialog } from './custom-recurrence-dialog';
+import { DAY_NAMES, monthlyOption, ruleString, weekdayOf } from './recurrence-rule';
 
 type RecurrencePickerProps = {
     value: string | null;
@@ -15,35 +18,36 @@ type RecurrencePickerProps = {
     disabled?: boolean;
 };
 
-const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const NONE = 'none';
+const CUSTOM = 'custom';
 
 export function RecurrencePicker({ value, onChange, startDate, timezone, disabled }: RecurrencePickerProps) {
-    const weekdayIndex = getWeekdayIndex(startDate);
-    const nth = nthWeekdayOfMonth(startDate.getDate());
-    const dayName = DAY_NAMES[weekdayIndex];
-    const monthName = formatMonth(startDate, 'long');
+    const [dialogOpen, setDialogOpen] = useState(false);
+    // The custom rule a later pick replaced, so it can be picked back.
+    const [replaced, setReplaced] = useState<string>();
+    const weekday = weekdayOf(startDate);
     const dayOfMonth = startDate.getDate();
+    const monthly = monthlyOption(weekday.nth(nthWeekdayOfMonth(dayOfMonth)));
 
-    const byDay = [RRule.MO, RRule.TU, RRule.WE, RRule.TH, RRule.FR, RRule.SA, RRule.SU][weekdayIndex];
     const presets = [
         {
             label: 'Does not repeat',
-            value: 'none',
+            value: NONE,
         },
         {
             label: 'Daily',
             value: ruleString({ freq: Frequency.DAILY }),
         },
         {
-            label: `Weekly on ${dayName}`,
-            value: ruleString({ freq: Frequency.WEEKLY, byweekday: [byDay] }),
+            label: `Weekly on ${DAY_NAMES[weekday.weekday]}`,
+            value: ruleString({ freq: Frequency.WEEKLY, byweekday: [weekday] }),
         },
         {
-            label: `Monthly on the ${getOrdinal(nth)} ${dayName}`,
-            value: ruleString({ freq: Frequency.MONTHLY, byweekday: [byDay.nth(nth)] }),
+            label: monthly.label,
+            value: `${ruleString({ freq: Frequency.MONTHLY })};${monthly.value}`,
         },
         {
-            label: `Annually on ${dayOfMonth} ${monthName}`,
+            label: `Annually on ${dayOfMonth} ${formatMonth(startDate, 'long')}`,
             value: ruleString({
                 freq: Frequency.YEARLY,
                 bymonth: [startDate.getMonth() + 1],
@@ -59,37 +63,41 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
         },
     ];
 
-    const current = value || 'none';
-    const custom = { label: `Custom: ${rruleToText(value, timezone)}`, value: current };
+    const current = value || NONE;
+    const isPreset = (rule: string) => presets.some((preset) => preset.value === rule);
+    const custom = isPreset(current) ? replaced : current;
+    const pick = (rule: string) => {
+        setReplaced(custom);
+        onChange(rule === NONE ? null : rule);
+    };
 
     return (
-        <OptionSelect
-            aria-label="Repeat"
-            value={current}
-            onChange={(rule) => onChange(rule === 'none' ? null : rule)}
-            options={presets.some((preset) => preset.value === current) ? presets : [...presets, custom]}
-            disabled={disabled}
-            // A custom rule reads as a sentence, such as "every year on the 1st, 2nd …", so the trigger has to shrink.
-            className="min-w-0"
-        />
+        <>
+            <OptionSelect
+                aria-label="Repeat"
+                value={current}
+                onChange={(picked) => (picked === CUSTOM ? setDialogOpen(true) : pick(picked))}
+                options={[
+                    ...presets,
+                    // A new start date can make a preset of the rule that was replaced.
+                    ...(custom && !isPreset(custom)
+                        ? [{ label: `Custom: ${rruleToText(custom, timezone)}`, value: custom }]
+                        : []),
+                    { label: 'Custom…', value: CUSTOM },
+                ]}
+                disabled={disabled}
+                // A custom rule reads as a sentence, such as "every year on the 1st, 2nd …", so the trigger has to
+                // shrink.
+                className="min-w-0"
+            />
+            <CustomRecurrenceDialog
+                open={dialogOpen}
+                onOpenChange={setDialogOpen}
+                value={value}
+                startDate={startDate}
+                timezone={timezone}
+                onDone={pick}
+            />
+        </>
     );
-}
-
-function getWeekdayIndex(date: Date): number {
-    const day = date.getDay();
-    return day === 0 ? 6 : day - 1;
-}
-
-// A saved rule comes back as the server's iCal reader prints it, with no "RRULE:" prefix, so a preset is written that
-// way too and a saved rule finds its preset by plain comparison.
-function ruleString(options: Partial<Options>): string {
-    return RRule.optionsToString(options).replace(/^RRULE:/, '');
-}
-
-function getOrdinal(n: number): string {
-    if (n === 1) return 'first';
-    if (n === 2) return 'second';
-    if (n === 3) return 'third';
-    if (n === 4) return 'fourth';
-    return 'last';
 }

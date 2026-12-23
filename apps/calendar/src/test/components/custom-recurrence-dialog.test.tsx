@@ -1,0 +1,158 @@
+// The Custom recurrence dialog keeps the dialog contract and says Done. It opens on the rule it is given, or weekly on
+// the start's weekday, and hands on the rule its fields say. A Done with nothing changed hands on the rule as it was.
+// Only the end that is picked is checked, and one nobody typed follows the unit.
+import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { pickOption } from '../pick-option';
+
+installHappyDom();
+
+const { act, createElement, useState } = await import('react');
+const { CustomRecurrenceDialog } = await import('../../components/custom-recurrence-dialog');
+
+const onDone = mock((_rrule: string) => {});
+let unmount = async () => {};
+afterEach(() => unmount());
+beforeEach(() => onDone.mockClear());
+
+// A Thursday, the fourth of its month.
+const THURSDAY = new Date(2026, 11, 24);
+
+function Harness({ value, startDate }: { value: string | null; startDate: Date }) {
+    const [open, onOpenChange] = useState(true);
+    return createElement(CustomRecurrenceDialog, {
+        open,
+        onOpenChange,
+        value,
+        startDate,
+        timezone: 'Europe/Amsterdam',
+        onDone,
+    });
+}
+
+async function open(value: string | null = null, startDate = THURSDAY) {
+    ({ unmount } = await renderInDocument(createElement(Harness, { value, startDate })));
+}
+
+const click = (label: string) => act(async () => field(label).click());
+const buttonNamed = (label: string) =>
+    [...document.querySelectorAll('button')].find((button) => button.textContent === label);
+const done = () => act(async () => buttonNamed('Done')?.click());
+const box = (label: string) => {
+    const element = field(label);
+    if (!(element instanceof HTMLInputElement)) throw new Error(`${label} is no input`);
+    return element;
+};
+const errors = () => [...document.querySelectorAll('[data-slot="field-error"]')].map((error) => error.textContent);
+const pressedDays = () =>
+    [...document.querySelectorAll('[role="dialog"] [aria-pressed="true"]')].map((day) => day.getAttribute('title'));
+
+test('the custom repeat keeps the dialog contract', async () => {
+    await expectFormContract({
+        kind: 'dialog',
+        render: () => createElement(Harness, { value: null, startDate: THURSDAY }),
+        submitLabel: 'Done',
+        firstField: 'Repeat every',
+        onSubmit: onDone,
+        makeChanged: () => type('Repeat every', '2'),
+        makeInvalid: () => type('Repeat every', ''),
+        invalidField: 'Repeat every',
+        savesAtOnce: true,
+    });
+});
+
+test('with no rule it opens weekly on the weekday of the start, and Done picks that', async () => {
+    await open();
+    expect(box('Repeat every').value).toBe('1');
+    expect(field('Unit').textContent).toBe('week');
+    expect(pressedDays()).toEqual(['Thursday']);
+    expect(field('Never').getAttribute('aria-checked')).toBe('true');
+    await done();
+    expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;BYDAY=TH']]);
+});
+
+test('Done with nothing changed keeps a rule the dialog cannot show whole', async () => {
+    const rule = 'WKST=SU;FREQ=MONTHLY;BYDAY=TH;BYSETPOS=2';
+    await open(rule);
+    await done();
+    expect(onDone.mock.calls).toEqual([[rule]]);
+});
+
+test('the fields make the rule', async () => {
+    await open();
+    await type('Repeat every', '2');
+    expect(field('Unit').textContent).toBe('weeks');
+    await click('Monday');
+    await click('After');
+    await type('Occurrences', '6');
+    await done();
+    expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;COUNT=6']]);
+});
+
+test('a month offers its days, and shows no weekdays', async () => {
+    await open('FREQ=MONTHLY;BYMONTHDAY=20');
+    expect(field('Repeat on').textContent).toBe('Monthly on day 20');
+    expect(pressedDays()).toEqual([]);
+    await pickOption('Repeat on', 'Monthly on the fourth Thursday');
+    await done();
+    expect(onDone.mock.calls).toEqual([['FREQ=MONTHLY;BYDAY=+4TH']]);
+});
+
+test('no weekday picked says so after Done, and the first day has the focus', async () => {
+    await open();
+    await click('Thursday');
+    expect(errors()).toEqual([]);
+    await done();
+    expect(errors()).toEqual(['Pick at least one day']);
+    expect(document.activeElement?.getAttribute('title')).toBe('Monday');
+    expect(onDone).not.toHaveBeenCalled();
+    await pickOption('Unit', 'day');
+    await done();
+    expect(onDone.mock.calls).toEqual([['FREQ=DAILY']]);
+});
+
+test('an end follows the unit until one is typed, and waits for its radio', async () => {
+    await open();
+    expect([box('End date').disabled, box('Occurrences').disabled]).toEqual([true, true]);
+    expect([box('End date').value, box('Occurrences').value]).toEqual(['2027-03-25', '13']);
+    await pickOption('Unit', 'year');
+    expect([box('End date').value, box('Occurrences').value]).toEqual(['2031-12-24', '5']);
+    await click('After');
+    expect([box('End date').disabled, box('Occurrences').disabled]).toEqual([true, false]);
+    await type('Occurrences', '8');
+    await pickOption('Unit', 'day');
+    expect([box('End date').value, box('Occurrences').value]).toEqual(['2027-01-23', '8']);
+});
+
+test('a last day before the first date of the rule is refused at once, and a missing one after Done', async () => {
+    await open();
+    await click('Thursday');
+    await click('Monday');
+    await click('On');
+    await type('End date', '2026-12-27');
+    expect(errors()).toEqual(['Pick 28 Dec 2026 or later']);
+    await done();
+    expect(document.activeElement === box('End date')).toBe(true);
+    await type('End date', '');
+    expect(errors()).toEqual(['Pick a date']);
+    expect(onDone).not.toHaveBeenCalled();
+    await type('End date', '2026-12-28');
+    expect(errors()).toEqual([]);
+    await done();
+    expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;BYDAY=MO;UNTIL=20261228']]);
+});
+
+test('a number of occurrences that does not fit is refused, but not under Never', async () => {
+    await open();
+    await click('After');
+    await type('Occurrences', '3651');
+    expect(errors()).toEqual(['Use a whole number from 1 to 3,650']);
+    await done();
+    expect(onDone).not.toHaveBeenCalled();
+    await click('Never');
+    expect(errors()).toEqual([]);
+    await done();
+    expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;BYDAY=TH']]);
+});
