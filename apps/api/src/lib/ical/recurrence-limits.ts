@@ -32,7 +32,8 @@ export function isSubDailyRrule(rrule: string): boolean {
 
 // The years a repeating event may start in. Nothing repeats past the last of them.
 const MIN_RECURRENCE_START = Date.UTC(1900, 0, 1);
-export const MAX_RECURRENCE_START = Date.UTC(2200, 0, 1);
+const LAST_YEAR = 2200;
+export const MAX_RECURRENCE_START = Date.UTC(LAST_YEAR, 0, 1);
 
 // Negated so an Invalid Date (NaN) also counts as out of range.
 export function isOutOfRangeRecurrenceStart(startTime: Date): boolean {
@@ -40,7 +41,6 @@ export function isOutOfRangeRecurrenceStart(startTime: Date): boolean {
     return !(t >= MIN_RECURRENCE_START && t <= MAX_RECURRENCE_START);
 }
 
-const RRULE_LAST_YEAR = 9999;
 // The rarest date, a 29 February on a given weekday, comes back within 40 years, 2100 included.
 const LONGEST_GAP_YEARS = 40;
 
@@ -58,7 +58,7 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
         const options = RRule.parseString(rrule);
         if (isSubDaily(options) || !endsInReach(options, dtstart)) return false;
         const last = dtstart.getUTCFullYear() + LONGEST_GAP_YEARS * (options.interval ?? 1);
-        const until = inYear(dtstart, Math.min(last, RRULE_LAST_YEAR));
+        const until = inYear(dtstart, Math.min(last, LAST_YEAR));
         return new RRule({ ...options, dtstart, count: null, until }, true).after(dtstart, true) !== null;
     } catch {
         return false;

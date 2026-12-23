@@ -122,6 +122,12 @@ describe('isExpandableRrule', () => {
         expect(isExpandableRrule(rrule, new Date('1990-01-01T09:00:00Z'))).toBe(expected);
     });
 
+    test('a rule that waits 40 years for its first date expands, and one that waits past 2200 does not', () => {
+        const rrule = (interval: number) => `FREQ=YEARLY;INTERVAL=${interval};BYMONTH=2;BYMONTHDAY=29;BYDAY=MO`;
+        expect(isExpandableRrule(rrule(1), new Date('2072-03-01T09:00:00Z'))).toBe(true);
+        expect(isExpandableRrule(rrule(7), new Date('2026-01-01T09:00:00Z'))).toBe(false);
+    });
+
     test('a start out of range does not', () => {
         expect(isExpandableRrule('FREQ=DAILY', new Date('1000-01-01T00:00:00Z'))).toBe(false);
     });
