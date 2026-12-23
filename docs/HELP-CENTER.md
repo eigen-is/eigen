@@ -56,9 +56,13 @@ On the client, `mountReactApp` picks `hydrateRoot` when the container already ha
 
 Each page also gets its `<title>`, description and OG tags, and an article page gets a minimal `Article` JSON-LD block. The dehydration script differs per page, so `withInlineScriptHashes` (`vite.security-headers.ts` at the repo root) writes that page's script hashes into its CSP meta. It hashes each script as the browser parses it, NUL as U+FFFD and CR or CRLF as LF, because TanStack's dehydration writes NUL into match ids and a hash of the raw text would block the script.
 
-## The canonical URL and the sitemap need `DOMAIN`
+## The canonical URL needs `DOMAIN` at build time, the sitemap doesn't
 
-The prerender builds absolute URLs from the `DOMAIN` environment variable. Without it a page gets no `og:url` or `<link rel="canonical">`, and no `dist/index/sitemap.xml` is written. With it the sitemap lists every route, with `<lastmod>` from `updated` or the post's date.
+The prerender builds absolute URLs from the `DOMAIN` environment variable. Without it, as in the published image, a page gets no `og:url` or `<link rel="canonical">`.
+
+`sitemap.xml` lists every route, with `<lastmod>` from `updated` or the post's date, and `public/robots.txt` points to it. Both hold `{{env "DOMAIN"}}`, which Caddy's `templates` fills in when it serves them (`docker/caddy/site.Caddyfile`), so one image names the right domain on every server.
+
+`robots.txt` has no `Disallow` for the apps on purpose. They send `X-Robots-Tag: noindex`, and a crawler that may not fetch a page never reads that header, so a shared link could still be listed by its bare address.
 
 ## The first client render must match the server render
 

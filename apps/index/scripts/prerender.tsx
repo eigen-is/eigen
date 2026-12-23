@@ -1,8 +1,7 @@
 // Turns the built single-page shell into a static page for every public route, such as the landing page, the blog
 // and each post, the Support pages, the About pages and the changelog. Each page gets its own title, description and
 // metadata, and the markup the route renders, which the browser then hydrates in place. It runs after the Vite
-// build. A second landing page, as a demo server shows it, comes with it, and a sitemap when the server's domain is
-// known.
+// build. A second landing page, as a demo server shows it, comes with it, and a sitemap of every page.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,7 +41,7 @@ type PageMeta = {
     image?: string;
 };
 type ArticleRef = { collection: 'blog' | 'support' | 'about'; slug: string };
-// `canonical` overrides only the page's <link rel="canonical">, not its og:url or its sitemap entry.
+// `canonical` overrides only the page's <link rel="canonical">, not its og:url.
 type PrerenderRoute = { path: string; meta: PageMeta; article?: ArticleRef; canonical?: string };
 
 function routes(shellDescription: string): PrerenderRoute[] {
@@ -190,13 +189,12 @@ function outFile(path: string): string {
     return join(dir, 'index.html');
 }
 
+// A published image serves any domain, so Caddy fills in the server's own when it answers.
 function sitemap(routeList: PrerenderRoute[]): string {
     const urls = routeList
-        .flatMap((r) => {
-            if (!r.meta.url) return [];
-            const loc = escapeXml(r.meta.url);
+        .map((r) => {
             const lastmod = r.meta.updated ? `<lastmod>${escapeXml(r.meta.updated)}</lastmod>` : '';
-            return [`  <url><loc>${loc}</loc>${lastmod}</url>`];
+            return `  <url><loc>https://{{env "DOMAIN"}}${escapeXml(r.path)}</loc>${lastmod}</url>`;
         })
         .join('\n');
     return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
@@ -254,8 +252,8 @@ async function main() {
             if (route.path === '/') writeFileSync(join(DIST, 'demo.html'), await prerenderPage(route, true));
             console.log(`Prerendered ${route.path}`);
         }
-        if (PUBLIC_ORIGIN) writeFileSync(join(DIST, 'sitemap.xml'), sitemap(all));
-        console.log(`Prerender complete: ${all.length} routes${PUBLIC_ORIGIN ? ' + sitemap.xml' : ''}`);
+        writeFileSync(join(DIST, 'sitemap.xml'), sitemap(all));
+        console.log(`Prerender complete: ${all.length} routes + sitemap.xml`);
     } finally {
         await vite.close();
     }

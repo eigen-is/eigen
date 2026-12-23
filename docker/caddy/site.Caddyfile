@@ -108,6 +108,16 @@
     import app space
     import app admin
 
+    # Both files name the server's own domain, which a published image can't know when it is built.
+    @crawler_files path /robots.txt /sitemap.xml
+    handle @crawler_files {
+        root * /www/index
+        templates {
+            mime text/plain text/xml application/xml
+        }
+        file_server
+    }
+
     # The public site (fallback): every prerendered route has its own index.html with its own OG tags
     handle {
         root * /www/index
