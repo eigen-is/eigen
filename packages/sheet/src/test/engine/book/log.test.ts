@@ -633,12 +633,15 @@ describe('the undo law', () => {
                 let live = new Set<string>();
                 // Some own edits are made in a held gesture, which a new one now and then replaces.
                 let gesture = 0;
+                // The value the tab typed last, and where.
+                let own: { v: string; row: number } | undefined;
                 for (let move = 0; move < 40; move += 1) {
                     const roll = random();
                     const cell: [number, number] = [pick(8), pick(COLUMNS)];
                     const lines = () => linesOp(true, random() < 0.5, pick(8), 1 + pick(2));
                     if (random() < 0.2) gesture += 1;
                     if (roll < 0.7) {
+                        if (roll < 0.3) own = { v: `o${run}.${move}`, row: cell[0] };
                         if (roll < 0.15) {
                             tab.joins(gesture, typed(cell, `o${run}.${move}`));
                             drawn.count('own cell in a gesture');
@@ -649,7 +652,10 @@ describe('the undo law', () => {
                             tab.end(true, lines());
                             drawn.count('own lines');
                         } else if (roll < 0.6) {
-                            tab.end(false, typed(cell, `p${run}.${move}`));
+                            // Now and then over the tab's last value, which lines may have moved.
+                            const over = own && random() < 0.3 ? held(tab, new Set([own.v])).get(own.v) : undefined;
+                            if (over) drawn.count(over[0] === own?.row ? 'peer over own' : 'peer over own that moved');
+                            tab.end(false, typed(over ?? cell, `p${run}.${move}`));
                             live.add(`p${run}.${move}`);
                             drawn.count('peer cell');
                         } else {
@@ -684,21 +690,23 @@ describe('the undo law', () => {
 
     test('the seeds above drew every case', () => {
         const floors = {
-            'own cell in a gesture': 225,
-            'own cell': 224,
-            'own lines': 79,
-            'peer cell': 376,
-            'peer lines': 148,
-            'peer value past a press of cells': 948,
-            'peer value past a press of lines': 69,
-            'redo of cells': 38,
+            'own cell in a gesture': 230,
+            'own cell': 213,
+            'own lines': 70,
+            'peer cell': 391,
+            'peer lines': 146,
+            'peer over own that moved': 7,
+            'peer over own': 58,
+            'peer value past a press of cells': 754,
+            'peer value past a press of lines': 63,
+            'redo of cells': 32,
             'redo of lines': 3,
-            'redo of nothing': 128,
-            'redo-lost': 3,
-            'undo of cells': 194,
-            'undo of lines': 19,
-            'undo of nothing': 35,
-            'undo-lost': 25,
+            'redo of nothing': 132,
+            'redo-lost': 1,
+            'undo of cells': 175,
+            'undo of lines': 16,
+            'undo of nothing': 34,
+            'undo-lost': 54,
         };
         expect(drawn.short(floors)).toEqual([]);
     });
