@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2822 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2829 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (349)
+## Components (351)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -148,6 +148,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ExportProgressDialog` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/use-document-export.tsx |
 | `FileImportPicker` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/file-import-picker.tsx |
 | `GeneralAccess` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
+| `GeneralAccessRole` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
+| `OpenAccessRow` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `ProgressDialog` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/progress-dialog.tsx |
 | `SaveToDrivePicker` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/save-to-drive-picker.tsx |
 | `ChoiceMenuItems` | `@workspace/ui/components/dropdown-menu` | packages/ui/src/components/dropdown-menu.tsx |
@@ -775,7 +777,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (550)
+## Types (552)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -988,6 +990,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FileEventDetailsMap` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `FileEventRecord` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `FileEventType` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
+| `FolderAccess` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `FreeBusyBlock` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `HeldRestartNotice` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `HelpSearchDoc` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
@@ -1020,6 +1023,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NotificationPath` | `@workspace/lib/types` | packages/lib/src/types/notification.ts |
 | `NotificationPersistInput` | `@workspace/lib/types` | packages/lib/src/types/notification.ts |
 | `NotificationType` | `@workspace/lib/types` | packages/lib/src/types/notification.ts |
+| `OpenAccess` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `Organizer` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `OrgMember` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
 | `OrgRole` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
@@ -1330,7 +1334,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1528)
+## Utilities & constants (1531)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2307,6 +2311,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isDocumentType` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `isEmailDraft` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `isEmlFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
+| `isExactName` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `isFolderType` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `isIcsFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isIcsMime` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
@@ -2353,6 +2358,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VCARD_ACCEPT` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `VCARD_MIMES` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `withEigenExtension` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
+| `WORD_GAP` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `BACKUP_JOB_STATES` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_KINDS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_LEVELS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
@@ -2757,6 +2763,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EIGEN_DOC_APP_CONFIGS` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `eigenDocEditorValidateSearch` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `eigenDocSharedTitle` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
+| `FOLDERS_FAILED_NOTE` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `GENERAL_ACCESS` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `getFileIcon` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/file-presentation.tsx |
 | `lastDayBefore` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |

@@ -8,7 +8,8 @@ import type { LucideIcon } from 'lucide-react';
 export type OptionSelectProps<T extends string | number> = {
     value: T | undefined;
     onChange: (value: T) => void;
-    options: readonly { value: T; label: string; icon?: LucideIcon; disabled?: boolean }[];
+    // A shortLabel stands in for the label once the option is picked and the list is closed.
+    options: readonly { value: T; label: string; shortLabel?: string; icon?: LucideIcon; disabled?: boolean }[];
     // Shown while the value is undefined.
     placeholder?: string;
     disabled?: boolean;
@@ -26,6 +27,7 @@ export function OptionSelect<T extends string | number>({
     disabled,
     ...trigger
 }: OptionSelectProps<T>) {
+    const shortLabel = options.find((option) => option.value === value)?.shortLabel;
     return (
         <Select
             // Radix shows the placeholder for '', and undefined would make the select uncontrolled.
@@ -37,7 +39,7 @@ export function OptionSelect<T extends string | number>({
             disabled={disabled}
         >
             <SelectTrigger {...trigger}>
-                <SelectValue placeholder={placeholder} />
+                <SelectValue placeholder={placeholder}>{shortLabel && <span>{shortLabel}</span>}</SelectValue>
             </SelectTrigger>
             <SelectContent>
                 {options.map(({ value: option, label, icon: Icon, disabled: unavailable }) => (

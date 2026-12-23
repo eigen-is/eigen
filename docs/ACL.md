@@ -94,6 +94,8 @@ Reopen if a server turns out to hold such grants: the read checks could then ign
 
 `public-read` and `public-write` need a session: every route that serves them asks for one, so they never reach a visitor.
 
+A folder's visibility also counts for everything inside it, so an item whose own value is `private` can still be open. The Share dialog and the lists therefore name the folder that opens it ([§ General access in Share also says what a folder gives](#general-access-in-share-also-says-what-a-folder-gives)).
+
 ## An end date closes General access as the row is read
 
 Every value but `private` can carry an end date, which whoever may change sharing sets in the Share dialog. It is the `visibilityExpiresAt` column on `paths` (`metadata.db` v16), in Unix seconds like every other `paths` timestamp. The dialog stores the moment the chosen last day ends, the local midnight that starts the next day, so the server compares two moments and needs no time zone. There is no date by default, and none on a person's entry.
@@ -146,7 +148,7 @@ Accepted: every signed-in reader gets the access lists of what they can read, in
 
 **`Drive.updateACLDelta` is the one place that refuses a new link**: 403 while public links are off, and 400 on anything but a file, a folder or a collab document (`canHaveLink`). A path that already has `link` saves as before, so its people can still be changed, or the link closed, while the switch is off. An ended link counts as new there, as its `DrivePath` reads `private`. Who may turn a link on is who may make any sharing change: write by name, and the owner when sharing is restricted ([Re-Share Prevention](#re-share-prevention)).
 
-Accepted: the read-only `DriveAccessList`, in the details pane and a viewer's Share dialog, names the stored value without reading the switch, so it says "No sign-in needed" for a public item while public links are off. Reopen if a viewer acts on it.
+The browser reads the same switch from `GET /p/config`. While it is off, the details pane, a viewer's Share dialog and the **Shared with** column count no link, so an item with nothing else reads Restricted there. The dialog of someone who may change it still shows the item's own link, with a note that it opens nothing, so they can close it.
 
 ## A route answers a visitor only when it says linkAuth
 
@@ -351,7 +353,21 @@ Accepted: the browser is stricter than the server for an entry that grants write
 
 For someone who may share, Share has one row per person. Someone only a folder above gives access reads "(inherited from /folder)", and is changed on that folder. Someone the item names itself has a role to pick, and when a folder gives them access too, a note such as "(also Editor from /folder)". An entry set to Viewer or Remove takes nothing away from the folder's grant, so without the note the dialog would say Viewer for someone who can edit. When several folders name one person, the one that gives the most counts. A list that shows people and not entries, such as the details pane, shows each entry's person or team once, with the most it gives (`useDriveAccess`, `packages/lib/src/core/drive/hooks/use-drive-access.ts`). The people field suggests someone only a folder gives access, as a share of their own outlasts the folder's.
 
-Accepted: someone who shares an item but can't read its folder sees no note, since their breadcrumb stops at the item. So a person that folder lets edit can read Viewer there. Reopen if sharers get a role wrong because of it.
+Accepted: someone who shares an item but can't read its folder sees no note, since the folder's breadcrumb comes back empty for them. So a person that folder lets edit can read Viewer there. Reopen if sharers get a role wrong because of it.
+
+### General access in Share also says what a folder gives
+
+An item inside a folder anyone can open with the link is open too, whatever its own General access says. If Share said Restricted there, its owner would think the item is closed. So `useDriveAccess` also collects the General access of every folder above the item, and the dialog, the read-only list and the **Shared with** column all read that one answer. It only changes what they say. The server's check and what a Save sends stay the item's own.
+
+- **In the dialog of someone who may share**, an item with no access of its own shows the folder's, such as "Anyone with the link" with "No sign-in needed · (inherited from /Projects)" under it. The picker names it, and its menu offers "Same as /Projects" in place of Restricted, because picking Restricted would not close the item. It is changed on that folder. Each further folder access, and every one when the item has an access of its own, is a row under it with its role, its folder and its end date, since closing the item's own leaves the folder's.
+- **In the read-only list**, each access that opens the item has the same kind of row, and Restricted shows only when there is none.
+- **In the Shared with column**, the icon is that of the widest access. A flat list, such as **Shared by me**, has no folder chain, so its column shows only what each item gives itself.
+
+**An access that another one covers is left out**: one that lets the same people do the same, or more, for as long. A folder's link that ends next week stays beside a signed-in access with no end, as each lets in someone the other doesn't. The dialog compares only the folders with each other, so its rows also name a folder that gives the same as the item's own access.
+
+On a chat a folder's link reads as "Anyone signed in with the link", because no visitor opens a chat ([§ A public link opens a path to anyone without a login](#a-public-link-opens-a-path-to-anyone-without-a-login)).
+
+Nothing says Restricted before the folders are known, which the parent's breadcrumb tells ([LAYOUT.md](LAYOUT.md#what-is-above-an-item-is-read-from-its-folders-breadcrumb)): the row stays empty while it loads. When it fails to load, the row says Restricted with "Couldn't load what the folders above give" under it. An open folder is one every signed-in reader can read, so it is always in their breadcrumb, also when they can't read a closed folder further up. An empty breadcrumb, such as for someone who was shared one file and not its folder, is therefore a real answer: no folder opens the item.
 
 ### Design Decisions
 
@@ -367,7 +383,7 @@ Integration tests: `apps/api/src/test/acl/acl-bubbling.test.ts`, `apps/api/src/t
 
 ## What we could add next
 
-- **Shared by me** could list an item whose only sharing is its General access, and a child of a public folder could say in its own dialog that the link covers it ([DRIVE-TODO.md](DRIVE-TODO.md)).
+- **Shared by me** could list an item whose only sharing is its General access ([DRIVE-TODO.md](DRIVE-TODO.md)).
 - A visitor on a public link could stop receiving each comment card's text and author ([COMMENTS.md § What we could add next](COMMENTS.md#what-we-could-add-next)).
 
 See: [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md) for team ACL details, [CHAT.md](CHAT.md) for the chat system, [SERVER-SETTINGS.md](SERVER-SETTINGS.md) for the email-notification settings, [SCALABILITY.md](SCALABILITY.md) for the home relay, [GUEST-ACCESS.md](GUEST-ACCESS.md) for guests and the share registry, [COLLAB.md](COLLAB.md) for live collab sockets

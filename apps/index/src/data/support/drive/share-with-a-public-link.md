@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, public-link]
 related: [drive/share-a-file, getting-started/how-sharing-works, admin/guests]
 order: 25
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 A public link lets anyone who has it view a file, a folder or a document, without an account and without signing in. Use it for a link on a website, in a newsletter or in a group chat, where you can't name the readers.
@@ -30,7 +30,7 @@ The link is the same address you see in the browser when you open the item, and 
 
 <div class="eigen-callout">
 
-A public folder opens everything inside it, its subfolders included, even a file whose own **Share** dialog says **Restricted**. Moving an item out of the folder closes the link for it.
+A public folder opens everything inside it, its subfolders included. The **Share** dialog of an item in it names the folder, such as "(inherited from /foldername)". Moving an item out of the folder closes the folder's link for it.
 
 </div>
 

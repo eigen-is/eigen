@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, collaboration]
 related: [drive/get-started]
 order: 20
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 Everything in Drive is private to you until you share it. Share a file or folder with people, with a team, or with anyone who has the link, and choose whether they can view it or also change it.
@@ -37,6 +37,8 @@ Under **General access**, a file starts as **Restricted**: only the people you a
 
 - **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
 - **Anyone with the link**: anyone who has the link can view it, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
+
+In a folder that is open to everyone with the link, a file starts with what the folder gives instead of **Restricted**. The line under it shows "(inherited from /foldername)". When you pick a choice for the file itself, the folder's stays in a row below it. To change what the folder gives, share the folder differently.
 
 Click **Copy link**, then **Save**, and send the link to whoever you like.
 
