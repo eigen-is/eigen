@@ -140,17 +140,7 @@ export async function readStorageFile(
 
 // The temp path must be new or empty, as Bun's writer never truncates, and a failure leaves the partial file for the
 // caller to remove. A StorageFile read carries the storage idle deadline; a request body is the client's to pace.
-export function writeTempWithHash(
-    tempPath: string,
-    data: StorageFile,
-    opts: { maxBytes?: number; signal?: AbortSignal },
-): Promise<{ size: number; hash: string }>;
-export function writeTempWithHash(tempPath: string, data: FileBytes): Promise<{ size: number; hash: string }>;
-export async function writeTempWithHash(
-    tempPath: string,
-    data: FileBytes,
-    opts: { maxBytes?: number; signal?: AbortSignal } = {},
-): Promise<{ size: number; hash: string }> {
+export async function writeTempWithHash(tempPath: string, data: FileBytes): Promise<{ size: number; hash: string }> {
     const hasher = new Bun.CryptoHasher('sha256');
 
     if (data instanceof Uint8Array) {
@@ -163,7 +153,7 @@ export async function writeTempWithHash(
     let size = 0;
     try {
         const source = data instanceof ReadableStream ? readChunks(data) : data;
-        const chunks = Symbol.asyncIterator in source ? source : await openStorageFile(source, opts);
+        const chunks = Symbol.asyncIterator in source ? source : await openStorageFile(source);
         for await (const chunk of chunks) {
             size += chunk.byteLength;
             hasher.update(chunk);
