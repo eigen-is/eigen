@@ -17,7 +17,7 @@ const DOLLAR = '[$$-409]#,##0.00';
 
 // A1:A2 are days, A3 a day with a time, A4 a time and A5 one with seconds; B1 euros, B2 dollars, B3 a percent, B4 a
 // grouped number and B5 a day in another format; C1 is plain, C2:C4 wear a format that says nothing. D is a header
-// over euros, F:H a table with days in G and euros in H.
+// over euros, F:H a table with days in G and euros in H. J is a day over plain numbers, K one over euros.
 const SHEET: SheetSpec = {
     looks: [
         ['A1:A2', { fa: DAY }],
@@ -35,6 +35,9 @@ const SHEET: SheetSpec = {
         ['D2:D9', { fa: EURO }],
         ['G2:G9', { fa: DAY }],
         ['H2:H9', { fa: EURO }],
+        ['J1:K1', { fa: DAY }],
+        ['K2:K9', { fa: EURO }],
+        ['L1:L9', { fa: '0' }],
     ],
 };
 const OTHER: SheetSpec = { name: 'Data', looks: [['A1', { fa: 'd MMM yyyy' }]] };
@@ -65,6 +68,17 @@ describe('formulaFormat', () => {
         ['=SUM(D:D)', EURO],
         ['=SUM(2:2)', DAY],
         ['=SUM(C:D)', EURO],
+        // A day in the first row alone of a taller range is a header, and any other format there counts.
+        ['=MAX(J:J)', 'General'],
+        ['=SUMIF(A:A,"Rent",J:J)', 'General'],
+        ['=SUMIF(A:A,"Rent",K1:K9)', EURO],
+        ['=VLOOKUP("Rent",I:K,2,FALSE)', 'General'],
+        ['=VLOOKUP("Rent",I:K,3,FALSE)', EURO],
+        ['=MAX(A2:A3)', DAY_TIME],
+        ['=MAX(J1)', DAY],
+        ['=MAX(J1:K1)', DAY],
+        ['=MAX(B1:B9)', EURO],
+        ['=MAX(B3:B9)', '0%'],
         // Sums and differences.
         ['=A1+30', DAY],
         ['=30+A1', DAY],
@@ -80,6 +94,10 @@ describe('formulaFormat', () => {
         ['=A4+A4+A4', '[h]:mm'],
         ['=A4-A5', '[h]:mm:ss'],
         ['=A4+0.5', 'h:mm'],
+        ['=A4-8/24', '[h]:mm'],
+        ['=A5-C1', '[h]:mm:ss'],
+        ['=A4-A1', DATE_TIME],
+        ['=1-A4', 'h:mm'],
         ['=B1+B2', EURO],
         ['=B2+B1', DOLLAR],
         ['=B4+1', '#,##0'],
@@ -137,6 +155,10 @@ describe('formulaFormat', () => {
         ['=ROUND(B1/3,2)', EURO],
         ['=ROUND()', 'General'],
         ['=ABS(-B1)', EURO],
+        ['=LARGE(B1:B2,1)', EURO],
+        ['=SMALL(A4:A5,1)', 'h:mm'],
+        ['=MAXIFS(A4:A5,B4:B5,">0")', 'h:mm'],
+        ['=MINIFS(D1:D9,A1:A9,">0")', EURO],
         ['=COUNT(A1:A2)', 'General'],
         ['=YEAR(A1)', 'General'],
         ['=SUMIF(A1:A2,">0",B1:B2)', EURO],
@@ -151,6 +173,10 @@ describe('formulaFormat', () => {
         ['=IF(C1,B1,B2)', 'General'],
         ['=IF(C1,A1,C1)', 'General'],
         ['=IF(C1,C1,A1)', 'General'],
+        ['=IF(C1,L1,C1)', 'General'],
+        ['=IF(C1,C1,L1)', 'General'],
+        ['=IF(C1,A1,NA())', DAY],
+        ['=NA()', 'General'],
         ['=IF(C1,A1,"")', DAY],
         ['=IF(C1,-1,A1)', DAY],
         ['=IF(C1,,A1)', DAY],
@@ -165,6 +191,9 @@ describe('formulaFormat', () => {
         ['=INDEX(F1:H9,3)', 'General'],
         ['=INDEX(F1:H9,3,0)', 'General'],
         ['=INDEX(F1:F9,3,2)', 'General'],
+        ['=INDEX(H1:I9,3,0)', 'General'],
+        ['=INDEX(A1:C9,3,0)', 'General'],
+        ['=INDEX(F1:H9,3,2.5)', DAY],
         ['=VLOOKUP(C1,F1:H9,2,FALSE)', DAY],
         ['=VLOOKUP(C1,H9:F1,3,FALSE)', EURO],
         ['=VLOOKUP(C1,F:H,3,FALSE)', EURO],
@@ -180,8 +209,8 @@ describe('formulaFormat', () => {
     test('the functions the engine computes that give a format are these', () => {
         const names = [...FUNCTION_ARITY.keys()].filter((name) => formatOf(`=${name}(A1,A1,A1)`) !== 'General');
         expect(names.join(' ')).toBe(
-            'ABS AVERAGE DATE EDATE EOMONTH IF IFERROR IFNA INDEX MAX MEDIAN MIN NOW ROUND ROUNDDOWN ROUNDUP SUM SUMIF ' +
-                'SUMIFS TIME TODAY VLOOKUP WORKDAY WORKDAY.INTL XLOOKUP',
+            'ABS AVERAGE DATE EDATE EOMONTH IF IFERROR IFNA INDEX LARGE MAX MAXIFS MEDIAN MIN MINIFS NOW ROUND ' +
+                'ROUNDDOWN ROUNDUP SMALL SUM SUMIF SUMIFS TIME TODAY VLOOKUP WORKDAY WORKDAY.INTL XLOOKUP',
         );
     });
 

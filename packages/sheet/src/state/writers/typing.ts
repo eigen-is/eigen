@@ -86,9 +86,9 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     }
     const formats: FormatOp[] = [];
     if (fa !== undefined) formats.push(formatOp(sheet, [[row, column, row, column]], fa));
-    const fit =
-        content?.f === undefined &&
-        rowFit(ctx, sheet, row, [[column, { value: content?.v ?? display, display, look, runs: content?.s }]]);
+    const value = content?.v ?? display;
+    const parts = { value, display: numberDisplay(value, fa ?? look.fa), look, runs: content?.s };
+    const fit = content?.f === undefined && rowFit(ctx, sheet, row, [[column, parts]]);
     if (fit) formats.push(fit);
     const input: InputOp = { kind: 'input', sheet: sheet.id, cells: [[row, column, null]] };
     if (content) {
@@ -99,7 +99,8 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     return apply([...formats, input]);
 }
 
-// What a cell holds once a text is typed into it, what it then shows, and its new number format where that changes.
+// What a cell holds once a text is typed into it, the text a rule on the cell reads, and its new number format where that
+// changes. A list's 5 is the 5 typed, also in a cell that shows it as 5.00.
 type Typed = { content: CellContent | null; display: string; fa?: string };
 
 // What a typed text makes of a cell, or why it is refused. A cell in the text format holds a formula as text, as Excel
@@ -149,7 +150,7 @@ function typedValue(book: Book, sheet: Sheet, row: number, column: number, typed
     const { v: value } = content;
     const held = sheet.look(row, column).fa ?? 'General';
     const fa = typeof value === 'number' ? formatAfter(held, brought) : held;
-    const display = numberDisplay(value, fa);
+    const display = numberDisplay(value, brought);
     const rule = typeof value === 'string' ? undefined : sheet.validation(row, column)?.rule;
     if (
         rule &&

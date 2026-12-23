@@ -1,8 +1,8 @@
-// Text read as a number, the way a person could type one into a cell: a plain or decorated number, a fraction, a
-// date or a time, in one fixed notation (a point for decimals, a comma between thousands, the month before the
-// day). Whatever coerces text, such as an operator or a criterion, does it through parseNumber, so what coerces is
-// what could have been typed, and parseDateTime reads only the dates and times. It reads character codes and never
-// asks the host: no Date and no clock, so the year of a date without one is given, or such a date is no date.
+// Text read as a number, the way a person could write one: a plain or decorated number, a fraction, a date or a time,
+// in one fixed notation (a point for decimals, a comma between thousands, the month before the day). Whatever coerces
+// text, such as an operator or a criterion, does it through parseNumber, and parseDateTime reads only the dates and
+// times. A typed cell reads its numbers here too but lets fewer texts through: 1/2/2026, 4 PM and 1 1/2 are numbers to
+// a formula and text in a cell. No Date and no clock is asked, so the year of a date without one is given, or it is none.
 
 import {
     COLON,

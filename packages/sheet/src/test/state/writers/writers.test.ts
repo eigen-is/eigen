@@ -172,6 +172,14 @@ describe('typeCell', () => {
         expect(sheet().value(3, 0)).toBe('7');
     });
 
+    test('the number a formula shows, typed over it, takes its place', () => {
+        // A2 reads another file, so it holds the value it came with.
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: '=3+4', A2: { f: "='[1]Rates'!R1C1", v: 7 } } });
+        expect(sheet().value(1, 0)).toBe(7);
+        for (const row of [0, 1]) typeCell(ctx, apply, row, 0, '7');
+        expect([sheet().content(0, 0), sheet().content(1, 0)]).toEqual([{ v: 7 }, { v: 7 }]);
+    });
+
     test('a cell in the text format holds what was typed as text, a formula too, and nothing empties it', () => {
         const { ctx, apply, sheet, batches } = grid({ id: 'S', looks: [['A1:A2', { fa: '@' }]] });
         typeCell(ctx, apply, 0, 0, '12');
@@ -240,16 +248,26 @@ describe('typeCell', () => {
     test('a date format the old formula gave leaves with it, one a person chose stays, and so does a currency', () => {
         const { ctx, apply, sheet } = grid({
             id: 'S',
-            cells: { A1: 46026, B1: 5, C1: '=TODAY()', C2: '=TODAY()', C3: '=TODAY()', C4: '=TODAY()', C5: '=B1*2' },
+            cells: {
+                A1: 46026,
+                B1: 5,
+                C1: '=TODAY()',
+                C2: '=TODAY()',
+                C3: '=TODAY()',
+                C4: '=TODAY()',
+                C5: '=B1*2',
+                C6: '=TIME(1,30,0)',
+            },
             looks: [
                 ['A1', { fa: 'yyyy-MM-dd' }],
                 ['B1', { fa: '€#,##0.00' }],
                 ['C1:C3', { fa: 'dd/MM/yyyy' }],
                 ['C4', { fa: 'd MMM yyyy' }],
                 ['C5', { fa: '€#,##0.00' }],
+                ['C6', { fa: 'HH:mm:ss' }],
             ],
         });
-        const typed = ['=TODAY()-A1', '=B1+1', '7', '=1+1', '=1+1'];
+        const typed = ['=TODAY()-A1', '=B1+1', '7', '=1+1', '=1+1', '=1+1'];
         for (const [row, text] of typed.entries()) typeCell(ctx, apply, row, 2, text);
         expect(typed.map((_, row) => sheet().look(row, 2).fa)).toEqual([
             undefined,
@@ -257,6 +275,7 @@ describe('typeCell', () => {
             undefined,
             'd MMM yyyy',
             '€#,##0.00',
+            undefined,
         ]);
     });
 
@@ -371,6 +390,23 @@ describe('typeCell', () => {
         expect(typeCell(ctx, apply, 0, 3, '1,234')).toBe(false);
     });
 
+    test('a number picked from a list stays a number, whatever format its cell shows it in', () => {
+        const rule = { ...listRule(['1', '1000', '5%']), reject: 1 as const };
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            looks: [['A1:A3', { fa: '0.00' }]],
+            records: { validation: { l: { ranges: [[0, 0, 9, 0]], order: 'a0', rule } } },
+        });
+        for (const [row, typed] of ['1', '1000', '5%'].entries()) {
+            expect(typeCell(ctx, apply, row, 0, typed)).toBe(true);
+        }
+        expect([0, 1, 2].map((row) => [sheet().value(row, 0), sheet().display(row, 0)])).toEqual([
+            [1, '1.00'],
+            [1000, '1000.00'],
+            [0.05, '5%'],
+        ]);
+    });
+
     test('a rule that only warns lets invalid input in', () => {
         const { ctx, apply, sheet } = grid({
             id: 'S',
@@ -476,6 +512,17 @@ describe('typeCell', () => {
         });
 
         // As Excel fits a row no one sized by hand.
+        test('a rotated number fits its row as the cell shows it', () => {
+            const rotated = (fa: string): SheetSpec => ({ id: 'S', looks: [['A1', { rt: 90, fa }]] });
+            const [short, long] = ['0', '0.0000000000'].map((fa) => {
+                const { ctx, apply, sheet } = grid(rotated(fa));
+                measuring(ctx);
+                typeCell(ctx, apply, 0, 0, '5');
+                return sheet().row(0).size ?? 0;
+            });
+            expect(long).toBeGreaterThan(short + 50);
+        });
+
         test('a row fitted before shrinks to its tallest cell, the default at least, and one sized by hand or hidden stays', () => {
             const { ctx, apply, sheet } = grid({
                 id: 'S',

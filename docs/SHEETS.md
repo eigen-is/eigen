@@ -138,15 +138,17 @@ These stay text, as a wrong guess changes what the person typed:
 
 - A month that touches its day, or has a hyphen or a slash before a number that may be a day or a year: `MAR1`, `SEP-12`, `Jun-24`. They are codes, or June 2024. Google and Excel make each a day of this year.
 - An all-digit date that is not year first, such as `5/1/2026`, as nothing says which number is the month ([SHEETS-TODO.md, Q13](SHEETS-TODO.md#q13-should-a-typed-512026-become-a-date-and-in-which-order)).
+- A date before 1900, as in Excel: `15 Jun 1850`, `1850-06-15`. A smaller number of four digits is a part of a code more often than a year, as in `1234-5-6` and `DEC1000`.
+- A day the month does not have: `31 Jun 2024`, and `Feb 29` typed in 2029, which the engine reads as February 2029.
 - What a formula reads but a person may mean otherwise: `1/2`, `1 1/2`, `4 PM`. A ratio such as `16:9` is one too, as a time needs two digits for its minutes.
 
 The year of a date without one comes from the caller, since only typing and a filter's Apply happen once. A conditional format's date runs on every reader, at any time, so it gets no year and such a text is no date there.
 
-**In a cell that has a format, the kind of number decides** (`formatAfter`). The kinds are a date, a time, a percent and any other number (`formatKind` in `@workspace/formula/format`). A number of the cell's own kind keeps the cell's format, so €5 in a `0.00` cell shows 5.00, but another currency than the cell's replaces it. A number of another kind brings its own format, and a plain 7 typed over a date clears the format, as in Google Sheets, where Excel shows 7 January 1900. A plain number in a percent cell keeps the percent. A cell in the text format keeps everything as text.
+**In a cell that has a format, the kind of number decides** (`formatAfter`). The kinds are a date, a time, a percent and any other number (`formatKind` in `@workspace/formula/format`). A number of the cell's own kind keeps the cell's format, so €5 in a `0.00` cell shows 5.00, but another currency than the cell's replaces it, and so does a duration in a time of day, as `h:mm` would show `40:00` as 16:00. A number of another kind brings its own format, and a plain 7 typed over a date clears the format, as in Google Sheets, where Excel shows 7 January 1900. A plain number in a percent cell keeps the percent. A cell in the text format keeps everything as text.
 
 **A number's own text typed back is no edit.** The editor can open with less than the number, such as `12%` for 12.345%, and Enter would store the shorter one. So `typeCell` writes nothing when the text is the one the editor opens with (`cellEditText` in `state/modules/cell-editor.ts`). That text must also read back: a date opens as the cell shows it where that reads as the same day, and else year first, so a cell in the menu's Date, `dd/MM/yyyy`, opens as `2008-09-26`.
 
-**A rule that names the text keeps the text.** Where a validation rule accepts the typed text but not the number it reads as, the cell holds the text: `€5` or `05` picked from a list that has it as an option, or a tick box's own value. A rule on the length names no text, so it checks the number.
+**A rule that names the text keeps the text.** Where a validation rule accepts the typed text but not the number it reads as, the cell holds the text: `€5` or `05` picked from a list that has it as an option, or a tick box's own value. The number is compared as the typed text's own format shows it, not the cell's, so a 5 picked in a `0.00` cell stays the number 5. A rule on the length names no text, so it checks the number.
 
 `packages/sheet/src/test/engine/format.test.ts` lists what is read and what stays text.
 
@@ -161,16 +163,16 @@ A cell with a format of its own keeps it. One exception takes away Excel's own d
 What a formula gives is a small table in the code: a reference its cell's format, a sum the first operand's that has one, a day minus a day a plain number, and a function its own rule or none. Five rules differ from Google, Excel or both on purpose:
 
 - **Only a currency lives through `*` and `/`.** Both apps keep a time too, so `=(B2-A2)*24`, the hours between two times, shows 6:00 there for an hour and a quarter. Eigen shows 1.25.
-- **Times added or subtracted make a duration**, `[h]:mm`, or 40 hours would show as 16:00, as they do in both apps.
-- **A range gives the first format in it.** Both apps read only its top-left cell, so a header makes `=SUM(B:B)` plain. The search stops after 100 runs of one look, so a formula over whole columns stays cheap to type.
+- **Times added or subtracted make a duration**, `[h]:mm`, or 40 hours would show as 16:00, as they do in both apps. So does a time less a number, such as `=D1-8/24` for the hours over eight.
+- **A range gives the first format in it.** Both apps read only its top-left cell, so a header makes `=SUM(B:B)` plain. A date in the first row alone of a taller range is a header too, or `Jan 2026` over plain amounts would make `=MAX(B:B)` a date. Another format there counts. The search stops after 100 runs of one look, so a formula over whole columns stays cheap to type.
 - **`IFERROR`, `IFNA`, `SUMIF`, `SUMIFS` and `ABS` pass a format on**, where both apps show a plain number.
-- **`IF` and the lookups `INDEX`, `VLOOKUP` and `XLOOKUP` pass one on**, as in Google and not in Excel. The two branches of an `IF` must show the same kind of number, and a lookup's column must be a literal number or the only one, since no value is read.
+- **`IF` and the lookups `INDEX`, `VLOOKUP` and `XLOOKUP` pass one on**, as in Google and not in Excel. The two branches of an `IF` must show the same kind of number, and a plain one makes the result plain. A lookup's column must be a literal number or the only one, since no value is read.
 
 `packages/sheet/src/test/engine/formula-format.test.ts` lists every rule.
 
 Accepted: a formula typed before its inputs have a format stays plain until it is typed again, as in Excel, and so does one pasted as text together with its inputs, as it reads the formats from before the paste. Following them live is the derived design. Reopen if people keep formatting such cells by hand.
 
-Accepted: a literal has no say in a branch, so `=IF(A1>0,B1,0)` over a date in B1 shows the 0 as 30/12/1899. Giving a literal a say would make `=IF(A1>0,B1,"")`, the common form, plain. Reopen if people meet that date.
+Accepted: a literal has no say in a branch, nor has `NA()`, so `=IF(A1>0,B1,0)` over a date in B1 shows the 0 as 30/12/1899. Giving a literal a say would make `=IF(A1>0,B1,"")`, the common form, plain. Reopen if people meet that date.
 
 ## Each cell's look holds its own border sides
 

@@ -50,6 +50,7 @@ describe('engine/format — parseCellInput', () => {
         ['1,000', 1000, '#,##0', '1,000'],
         ['1,000,000.50', 1000000.5, '#,##0.00', '1,000,000.50'],
         ['-1,000.5', -1000.5, '#,##0.0', '-1,000.5'],
+        ['1,000.12345678901', 1000.12345678901, '#,##0.000000000', '1,000.123456789'],
         ['25%', 0.25, '0%', '25%'],
         ['12.5%', 0.125, '0.0%', '12.5%'],
         ['1.%', 0.01, '0%', '1%'],
@@ -90,6 +91,8 @@ describe('engine/format — parseCellInput', () => {
         ['a month with no day apart from it', ['MAR1', '1MAR', 'JUN24', 'SEP-12', 'Jun-24', 'Jun/24', 'Jun', '12Dec3']],
         ['a day or a month in other words', ['15 juni 2024', 'Sat 15 Jun 2024', '15th June 2024', '15 Jun. 2024']],
         ['a year of one or three digits', ['12 Dec 3', '15 Jun 024', '2024 Jun 015 x']],
+        ['a year before 1900', ['15 Jun 1850', '1850-06-15', '1899-12-31', '0024-01-05', 'June 1024']],
+        ['a code that ends or starts as a date', ['1234-5-6', '0815-1-2', 'DEC1000', '12DEC1000']],
         ['no time of a day', ['1:60', '13:00 PM', '25:00 PM', '2020-01-01 24:00', '2020-01-01 1:60', '4:5:6']],
         ['half of a time', ['2020-01-01 AM', '2020/1/1PM', '15 Jun 2024 14']],
         ['a resident ID', ['110101199003078888']],
@@ -102,7 +105,7 @@ describe('engine/format — parseCellInput', () => {
         ['2020-02-29', 43890, 'yyyy-MM-dd', '2020-02-29'],
         ['2020/1/5', 43835, 'yyyy-MM-dd', '2020-01-05'],
         ['1900-01-15', 16, 'yyyy-MM-dd', '1900-01-15'],
-        ['1850-06-15', -18095, 'yyyy-MM-dd', '1850-06-15'],
+        ['1900-01-01', 2, 'yyyy-MM-dd', '1900-01-01'],
         ['15 Jun 2024', 45458, 'd MMM yyyy', '15 Jun 2024'],
         ['5 JUNE 2024', 45448, 'd MMMM yyyy', '5 June 2024'],
         ['05-jun-24', 45448, 'dd-MMM-yy', '05-Jun-24'],
@@ -132,6 +135,15 @@ describe('engine/format — parseCellInput', () => {
         expect(read).toEqual({ value, fa });
         expect(numberDisplay(read.value, fa)).toBe(shown);
         expect(parseCellInput(shown, 2026).value).toBe(value);
+    });
+
+    test('a day February has not in a year is text in any year', () => {
+        expect(parseCellInput('Feb 29', 2028)).toEqual({ value: 46812, fa: 'MMM d' });
+        // The engine reads both as the first of the month, in 2029 and in 1930.
+        expect([parseCellInput('Feb 29', 2029), parseCellInput('Feb 30', 1930)]).toEqual([
+            { value: 'Feb 29' },
+            { value: 'Feb 30' },
+        ]);
     });
 
     test('a date without a year is text where no year is given', () => {
@@ -180,6 +192,11 @@ describe('engine/format — formatAfter, the format a cell has once a number is 
         ['0.00%', '0%', '0.00%'],
         ['dd/MM/yyyy', 'yyyy-MM-dd h:mm', 'dd/MM/yyyy'],
         ['HH:mm:ss', 'h:mm AM/PM', 'HH:mm:ss'],
+        // Hours past a day do not show in a time of day.
+        ['h:mm', '[h]:mm', '[h]:mm'],
+        ['[h]:mm:ss', '[h]:mm', '[h]:mm:ss'],
+        ['[mm]:ss', '[h]:mm', '[mm]:ss'],
+        ['[h]:mm', 'h:mm', '[h]:mm'],
         // Another kind takes the cell, but a plain amount in a percent.
         ['0.00', '0%', '0%'],
         ['€#,##0.00', 'yyyy-MM-dd', 'yyyy-MM-dd'],

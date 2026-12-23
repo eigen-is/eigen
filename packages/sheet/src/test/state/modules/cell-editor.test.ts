@@ -220,6 +220,7 @@ test.each([
     ['d MMM', 45458, '2024-06-15'],
     ['MMMM yyyy', 45458, '2024-06-15'],
     ['HH:mm:ss', 0.5, '12:00:00'],
+    ['h:mm', 45458.75, '18:00'],
     ['[h]:mm', 40 / 24, '40:00'],
     ['[h]:mm', -0.25, '1899-12-29 18:00:00'],
 ])('a date or time in %p opens as text that reads back: %p as %p', (fa, value, text) => {

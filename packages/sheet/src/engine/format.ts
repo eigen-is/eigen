@@ -79,6 +79,12 @@ const WRITTEN =
 // A day and a month alone. One that touches its day or a mark before it, such as MAR1 or JUN-24, is a code.
 const YEARLESS = /^(?:\d\d?[ /-]+[a-z]+|[a-z]+ +\d\d?)$/i;
 
+// A year of four digits before this one is a part of a code, such as 1234-5-6, as Excel has no such dates.
+const FIRST_YEAR = 1900;
+
+// Hours, minutes or seconds that count on past a day, an hour or a minute, as in [h]:mm.
+const ELAPSED = /\[(?:h+|m+|s+)\]/i;
+
 // The no-break spaces that text copied from a web page has where a person types a space, as in 5 €.
 const NO_BREAK_SPACE = /[\u00a0\u202f]/g;
 
@@ -105,8 +111,9 @@ function readDate(typed: string, year: number | undefined): { value: number; fa:
     const yearless = YEARLESS.test(date);
     // The engine reads AM and PM only after a space.
     const value = parseDateTime(typed.replace(/\s?([AP]M)$/i, ' $1'), yearless ? year : undefined);
-    // It also reads Feb 30 as February 1930, a day of no year here.
-    if (value === undefined || (yearless && serialDate(Math.floor(value)).year !== year)) return undefined;
+    if (value === undefined || Number(/\d{4}/.exec(date)?.[0] ?? FIRST_YEAR) < FIRST_YEAR) return undefined;
+    // It also reads Feb 30 as 1 February 1930, another day than the text names.
+    if (yearless && serialDate(Math.floor(value)).day !== Number(/\d+/.exec(date)?.[0])) return undefined;
     const time = clock && `${elapsed ? '[h]' : 'h'}:mm${clock[2] ? ':ss' : ''}${clock[3] ? ' AM/PM' : ''}`;
     return { value, fa: [date && dateFormat(date), time].filter(Boolean).join(' ') };
 }
@@ -142,11 +149,12 @@ function amountFormat([, before, whole, fraction = '', behind]: RegExpExecArray)
 }
 
 // The number format a cell has once a number is typed into it: its own where that shows the kind of number typed, else
-// the one the number brings.
+// the one the number brings. A time of day shows no duration, as 40:00 would be 16:00.
 export function formatAfter(held: string, brought = 'General'): string {
     if (held === 'General') return brought;
     const kind = formatKind(held);
     const typed = formatKind(brought);
+    if (ELAPSED.test(brought) && !ELAPSED.test(held)) return brought;
     const own = currencyOf(held);
     const currency = currencyOf(brought);
     if (kind === typed) return own && currency && !own.includes(currency) ? brought : held;

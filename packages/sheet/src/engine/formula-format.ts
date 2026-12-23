@@ -91,11 +91,11 @@ function sumFormat(op: number, left: string, right: string): string {
     const times = kinds.filter((kind) => kind === 'time').length;
     if (days === 2 && op === Token.Minus) return PLAIN;
     if (days === 1 && times === 1) return DATE_TIME_FORMAT;
-    if (times === 2) return durationFormat(left, right);
+    if (times === 2 || (kinds[0] === 'time' && op === Token.Minus)) return durationFormat(left, right);
     return left === PLAIN ? right : left;
 }
 
-// Times together can pass a day, which a time of day would show as 16:00 for 40 hours.
+// Times together can pass a day, and a time less another is no time of day, so [h] shows 40 hours, not 16:00.
 function durationFormat(...times: string[]): string {
     return times.some((fa) => /s/i.test(fa)) ? '[h]:mm:ss' : '[h]:mm';
 }
@@ -128,6 +128,10 @@ function callFormat({ text: name, children }: FormulaNode, host: Host): string |
         case 'MIN':
         case 'MAX':
             return firstFormat(children, host);
+        case 'MAXIFS':
+        case 'MINIFS':
+        case 'LARGE':
+        case 'SMALL':
         case 'ROUND':
         case 'ROUNDUP':
         case 'ROUNDDOWN':
@@ -144,6 +148,8 @@ function callFormat({ text: name, children }: FormulaNode, host: Host): string |
             return columnFormat(children[1], children[2], host);
         case 'XLOOKUP':
             return argument(2);
+        case 'NA':
+            return undefined;
         default:
             return PLAIN;
     }
@@ -161,9 +167,10 @@ function totalFormat(format = PLAIN): string {
     return formatKind(format) === 'time' ? durationFormat(format) : format;
 }
 
-// Either branch may be the result, so both must show the same kind of number.
+// Either branch may be the result, so both must show the same kind of number, and a plain one shows in no format.
 function branchFormat(one: string | undefined, other: string | undefined): string | undefined {
     if (one === undefined || other === undefined) return one ?? other;
+    if (other === PLAIN) return PLAIN;
     return formatKind(one) === formatKind(other) && currencyOf(one) === currencyOf(other) ? one : PLAIN;
 }
 
@@ -173,16 +180,21 @@ function columnFormat(table: FormulaNode | undefined, column: FormulaNode | unde
     if (!area) return PLAIN;
     const [top, left, bottom, right] = area.rect;
     const only = left === right ? 1 : 0;
-    const at = left - 1 + (column?.kind === NodeKind.Number ? Math.trunc(column.value) : only);
+    const at = left - 1 + (column?.kind === NodeKind.Number ? column.value : only);
     return at < left || at > right ? PLAIN : areaFormat({ sheet: area.sheet, rect: [top, at, bottom, at] });
 }
 
-// The first format in a range, so a header above the numbers hides nothing.
+// The first format in a range, so a header above the numbers hides nothing. A date in the first row alone, such as
+// Jan 2026 above amounts, is a header too.
 function areaFormat(area: Area | undefined): string {
     if (!area) return PLAIN;
+    const [top, , bottom] = area.rect;
     let spans = 0;
-    for (const { look } of area.sheet.lookSpans(area.rect)) {
-        if (look.fa !== undefined && !SILENT.includes(look.fa)) return look.fa;
+    for (const { r1, look } of area.sheet.lookSpans(area.rect)) {
+        const header = r1 === top && top < bottom;
+        if (look.fa !== undefined && !SILENT.includes(look.fa) && !(header && formatKind(look.fa) === 'date')) {
+            return look.fa;
+        }
         spans += 1;
         if (spans === MOST_SPANS) break;
     }
