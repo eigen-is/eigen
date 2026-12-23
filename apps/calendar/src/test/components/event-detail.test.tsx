@@ -188,6 +188,12 @@ const invitedUnder = (organizer: string, invitation: boolean): CalendarEventOccu
     },
 });
 
+// An answer goes to the viewer's own copy, and a colleague's calendar shows the colleague's.
+test("a colleague's copy of an invitation I am a guest of offers no replies", async () => {
+    await open({ ...invitedUnder('boss@else.test', true), calendarId: 'team' }, readOnly);
+    expect(button('Accept')).toBeUndefined();
+});
+
 test('an invitation offers its replies and no edit of its details, and my own event the reverse', async () => {
     await open(invitedUnder(session.user.email, true));
     expect(button('Accept')).toBeDefined();

@@ -196,7 +196,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                         )
                     }
                 >
-                    {event.invitation && myAttendeeStatus && (
+                    {!sharedCalendar && event.invitation && myAttendeeStatus && (
                         <DetailSection label="RSVP">
                             <div className="flex gap-2">
                                 {RSVP_CHOICES.map(({ status, icon: Icon, label }) => (
