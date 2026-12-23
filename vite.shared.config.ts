@@ -1,6 +1,7 @@
 // The Vite config of every web app: each app's own config calls createAppConfig with its name, which sets the app's base
-// path, dev port and build folder and adds the plugins all apps share, such as the security headers in each app's HTML
-// and the React Compiler. Scripts that start a dev stack of their own read the ports from APP_PORTS.
+// path, dev port and build folder and adds the plugins all apps share, such as the security headers in each app's HTML,
+// what a built page loads beside its scripts, and the React Compiler. Scripts that start a dev stack of their own read
+// the ports from APP_PORTS.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -45,6 +46,7 @@ export function createAppConfig(appName: string) {
             appUrlsPlugin(),
             webAppMetadataPlugin(),
             securityAndThemePlugin(),
+            appName !== 'index' && preloadPlugin(),
             tanstackRouter({
                 target: 'react',
                 autoCodeSplitting: true,
@@ -137,6 +139,36 @@ function webAppMetadataPlugin(): Plugin {
     <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
 </head>`,
             );
+        },
+    };
+}
+
+// Every app asks for the session and the server's config before it draws, and draws its first text in Inter, so its page
+// starts all three beside its scripts. Only a build: in dev the scripts take seconds, and the browser warns about a
+// preload nothing has used yet.
+function preloadPlugin(): Plugin {
+    let apiHost = '';
+    let base = '';
+    return {
+        name: 'eigen-preload',
+        apply: 'build',
+        configResolved(config) {
+            apiHost = config.env.VITE_API_HOST ?? '';
+            base = config.base;
+        },
+        transformIndexHtml(_, { bundle = {} }) {
+            const fonts = Object.values(bundle).filter(
+                (file) => file.type === 'asset' && file.names.includes('Inter-Variable.latin.woff2'),
+            );
+            return [
+                ...['auth/get-session', 'p/config'].map((read) => ({
+                    as: 'fetch',
+                    href: `${apiHost}/${read}`,
+                    crossorigin: 'use-credentials',
+                })),
+                // Fonts load in anonymous CORS mode, and a preload in any other is fetched a second time.
+                ...fonts.map(({ fileName }) => ({ as: 'font', href: `${base}${fileName}`, crossorigin: 'anonymous' })),
+            ].map((attrs) => ({ tag: 'link', attrs: { rel: 'preload', ...attrs }, injectTo: 'head' }));
         },
     };
 }

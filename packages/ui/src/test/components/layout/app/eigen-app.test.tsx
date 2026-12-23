@@ -8,7 +8,7 @@ import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
 
-// The server is out of reach here: the session and the event stream are the two things EigenApp would ask it for.
+// The server is out of reach here, so the session and the event stream answer from the test.
 const session = { user: { id: 'owner-1' } };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({

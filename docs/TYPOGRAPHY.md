@@ -17,6 +17,8 @@ A fallback face is one no user picks: it draws the characters the text faces lac
 
 The files are Vite assets, so they are hashed and cached like any other. Nothing loads from a font CDN: a self-hosted server makes no request to a third party to render text. Every face uses `font-display: swap`, so text shows at once in the fallback and swaps when the font arrives.
 
+The upright Latin slice of Inter draws the interface of every app, so a built page of an app preloads it beside its scripts (`preloadPlugin` in `vite.shared.config.ts`, [LAYOUT.md](LAYOUT.md#every-app-is-eigenapp-around-appshell)). Without the preload the browser finds it only once text is drawn, and all text moved a few pixels right after the page appeared. No other slice is preloaded: a doc or a canvas in another font still swaps when its own arrives, since the page can't know which one the document names. The website preloads none.
+
 The text faces and the Noto faces are licensed under the SIL Open Font License (OFL 1.1), and New Computer Modern Math under the GUST Font License. Each license asks that it travels with the font, so each font folder carries its `OFL.txt` or `GUST-FONT-LICENSE.txt`, and the /licenses page of the index app lists every font.
 
 ## Four fallback faces draw what the text faces lack
