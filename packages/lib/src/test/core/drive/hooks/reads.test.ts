@@ -69,12 +69,18 @@ const folder: { listing: { id: string; name: string }[]; fetches: number; failin
     fetches: 0,
     failing: false,
 };
+// How often the transform runner still refuses a text preview.
+let busyAnswers = 0;
 g.fetch = async (input: string | URL | Request) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.includes('/folder/')) {
         folder.fetches++;
         if (folder.failing) return Response.json({ message: 'unavailable' }, { status: 503 });
         return Response.json(folder.listing);
+    }
+    if (url.includes('text-preview')) {
+        if (busyAnswers-- > 0) return Response.json({ message: 'busy' }, { status: 503 });
+        return Response.json({ mode: 'eigendoc', body: '<p>Engine notes</p>' });
     }
     if (url.includes('eml-preview')) return Response.json(emlPayload);
     if (url.includes('ics-preview')) return Response.json(icsPayload);
@@ -94,7 +100,7 @@ async function settled<T extends { data: unknown }>(useHook: () => T): Promise<T
     }
     const container = document.createElement('div');
     const root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
     await act(async () => {
         root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness, null)));
     });
@@ -109,6 +115,15 @@ async function settled<T extends { data: unknown }>(useHook: () => T): Promise<T
     await act(() => root.unmount());
     return latest;
 }
+
+describe('useTextPreview', () => {
+    test('a preview refused while the server is busy comes after all', async () => {
+        const { useTextPreview } = await import('../../../../core/drive/hooks/reads');
+        busyAnswers = 3;
+        const result = await settled(() => useTextPreview('owner-1', 'm1', 'p1', new Date(1), true));
+        expect(result.data?.body).toBe('<p>Engine notes</p>');
+    });
+});
 
 describe('useVCardPreview', () => {
     test('serves a card birthday as the date-only string it is, never a Date', async () => {

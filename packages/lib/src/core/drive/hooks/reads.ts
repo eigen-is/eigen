@@ -240,6 +240,7 @@ export function useTextPreview(
         // The server may answer with the previous version's preview while it builds the new one, so a short
         // window lets the next focus or remount fetch the fresh copy.
         staleTime: STALE_TIME.THIRTY_SECONDS,
+        retry: retryWhenTransformBusy,
     });
 }
 
