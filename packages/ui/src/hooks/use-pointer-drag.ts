@@ -1,7 +1,7 @@
 // The pointer-drag lifecycle for placing and resizing on a surface, such as a canvas handle's dot. One gesture
 // at a time under pointer capture, a travel threshold before the first move counts, Escape to cancel, and every
-// document listener torn down by one AbortController: on release, on Escape or a cancelled pointer, and on unmount
-// if the host goes mid-drag. The caller keeps its own move, end and cancel bodies. It filters pointer types and
+// document listener torn down by one AbortController: on release, when the window loses the focus, on Escape or a
+// cancelled pointer, and on unmount if the host goes mid-drag. The caller keeps its own move, end and cancel bodies. It filters pointer types and
 // buttons itself, since the hook prevents and stops the press at once.
 
 import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
@@ -51,10 +51,12 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
             }
             move(me);
         };
-        const onUp = (pe: PointerEvent) => {
-            if (pe.pointerId !== pointerId) return;
+        const finish = () => {
             release();
             end();
+        };
+        const onUp = (pe: PointerEvent) => {
+            if (pe.pointerId === pointerId) finish();
         };
         const onCancel = (pe: PointerEvent) => {
             if (pe.pointerId !== pointerId) return;
@@ -72,5 +74,7 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
         document.addEventListener('pointerup', onUp, { signal });
         document.addEventListener('pointercancel', onCancel, { signal });
         document.addEventListener('keydown', onKey, { signal, capture: true });
+        // Browsers can drop the pointerup when the window loses the focus, such as on Alt+Tab.
+        window.addEventListener('blur', finish, { signal });
     };
 }
