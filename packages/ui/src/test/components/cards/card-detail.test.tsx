@@ -1,8 +1,10 @@
 // CardDetail hands any host the parts of an opened card, with no dialog around it: the title, whether it is deleted,
 // its actions, its body, and the edit form only while the host edits. The host's Edit action opens the form and the
 // form's Cancel closes it, through the host's own editing state. With no card open it hands null, so a frame that
-// stays, such as a column over its list, keeps its place.
+// stays, such as a column over its list, keeps its place. The thread hears from the comment's index row whether it has
+// replies, and without a row it has none.
 import { afterAll, expect, mock, test } from 'bun:test';
+import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { ReactNode } from 'react';
 import type { CardDetailParts } from '../../../components/cards/card-detail';
@@ -15,9 +17,10 @@ const { act, createElement, useState } = await import('react');
 const realAuth = await import('@workspace/lib/auth');
 const realThread = { ...(await import('../../../components/comments/comment-thread')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
-// The thread's chat room fetches, so it shows only the card above it.
+// The thread's chat room fetches, so it shows only the card above it, and whether it was told of replies.
 mock.module('../../../components/comments/comment-thread', () => ({
-    CommentThread: ({ lead }: { lead: ReactNode }) => createElement('div', null, lead),
+    CommentThread: ({ lead, hasReplies }: { lead: ReactNode; hasReplies: boolean }) =>
+        createElement('div', { 'data-has-replies': hasReplies }, lead),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -35,17 +38,31 @@ const card: CommentCard = {
     chatName: 'audit.eigenchat',
 };
 
+const row: CommentEntry = {
+    chatName: card.chatName,
+    status: 'open',
+    resolvedBy: null,
+    resolvedAt: null,
+    lastAuthor: null,
+    lastActivityAt: null,
+    messageCount: 0,
+    createdAt: new Date('2026-11-25T09:00:00Z'),
+    assignee: null,
+    title: null,
+};
+
 // The parts as the host last got them.
 let parts: CardDetailParts | null | undefined;
 
 // A host with no dialog: it lays the parts out in plain sections.
-function Host({ deleted = false, open = true }: { deleted?: boolean; open?: boolean }) {
+function Host({ deleted = false, open = true, entry }: { deleted?: boolean; open?: boolean; entry?: CommentEntry }) {
     const [editing, setEditing] = useState(false);
     return createElement(
         PreviewProvider,
         null,
         createElement(CardDetail, {
             card: open ? card : null,
+            entry,
             ownerId: 'owner-1',
             mountId: 'm1',
             pathId: 'board-1',
@@ -107,6 +124,17 @@ test('a deleted card hands the deleted state, with nothing that acts', async () 
     expect([parts?.title, parts?.deleted, parts?.editForm]).toEqual(['Audit card', true, null]);
     expect(part('body')?.textContent).toContain('This comment was deleted');
     expect(document.querySelectorAll('button').length).toBe(0);
+    await unmount();
+});
+
+test.each([
+    ['no index row', undefined, 'false'],
+    ['a row that counts no reply', 0, 'false'],
+    ['a row that counts replies', 2, 'true'],
+])('with %s, the thread is told whether it has replies', async (_row, messageCount, told) => {
+    const entry = messageCount === undefined ? undefined : { ...row, messageCount };
+    const { unmount } = await renderInDocument(createElement(Host, { entry }));
+    expect(document.querySelector('[data-has-replies]')?.getAttribute('data-has-replies')).toBe(told);
     await unmount();
 });
 
