@@ -186,7 +186,8 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
     )
 
     // --- Events ---
-    // Aggregates the owner's own calendars only: cross-user shared events come from the calId-scoped route below.
+    // Every calendar of the caller's own Home. A calendar of a team or another person has its own share, so its events
+    // come from the calId-scoped route below.
     .get(
         '/calendar/:ownerId/event-range/:from/:to',
         async ({ params, user }): Promise<EventInRange[]> => {

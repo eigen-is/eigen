@@ -304,7 +304,11 @@ describe('Team calendar administration', () => {
 
         // The events of that calendar stay on membership plus share: administering is not reading.
         const from = Date.parse('2026-01-01') / 1000;
-        const res = await call(alice, 'GET', `/calendar/${owner}/event-range/${from}/${from + 86400}`);
+        const res = await call(
+            alice,
+            'GET',
+            `${calendarsUrl(owner)}/${calendarId}/event-range/${from}/${from + 86400}`,
+        );
         expect(res.status).toBe(403);
     });
 

@@ -1,12 +1,12 @@
-// The way a calendar route gets at a Calendar. resolveCalendar gives the caller their own or their team's, and
-// variants such as resolveTransferCalendar add the rule of one kind of route. checkCalendarAccess opens the calendar
+// The way a calendar route gets at a Calendar. resolveCalendar gives the caller their own, and variants
+// such as resolveTransferCalendar add the rule of one kind of route. checkCalendarAccess opens the calendar
 // of the owner in the URL, as a Drive route opens that owner's drive, with the permission the caller has on it.
 // routedCalendar opens it with no check on the caller. syncTeamCalendars brings the caller's list of calendars
 // shared with them up to date.
 
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { CalendarShare, SharedCalendar } from '@workspace/lib/types/calendar';
-import { requireSelf, requireSelfOrMember, requireTeamAdmin } from '../auth/access';
+import { requireSelf, requireTeamAdmin } from '../auth/access';
 import { homeFolderExists } from '../config/paths';
 import { ApiError } from '../core';
 import { callerOf } from '../drive/acl';
@@ -17,7 +17,7 @@ import { getMemberships, getOwnerExists } from '../user';
 import type { Calendar } from './calendar';
 
 export async function resolveCalendar(user: User, ownerId: string): Promise<Calendar> {
-    await requireSelfOrMember(ownerId, user.id);
+    requireSelf(ownerId, user.id);
     return (await getHome(ownerId)).calendar;
 }
 

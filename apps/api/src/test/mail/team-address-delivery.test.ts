@@ -505,8 +505,13 @@ describe('Calendar mail to a team mailbox', () => {
 
         const from = Date.UTC(2026, 3, 14) / 1000;
         const to = Date.UTC(2026, 3, 16) / 1000;
-        const range = await call(ctx.alice.user, 'GET', `/calendar/${teamOwnerId(teamId)}/event-range/${from}/${to}`);
-        const uids = (await assertJson<CalendarEvent[]>(range)).map((found) => found.uid);
+        // An invitation would land in the team's default calendar, and its own event is in another.
+        const calendars = `/calendar/${teamOwnerId(teamId)}/calendars`;
+        const uids: string[] = [];
+        for (const { id } of await assertJson<CalendarItem[]>(await call(ctx.alice.user, 'GET', calendars))) {
+            const range = await call(ctx.alice.user, 'GET', `${calendars}/${id}/event-range/${from}/${to}`);
+            uids.push(...(await assertJson<CalendarEvent[]>(range)).map((found) => found.uid));
+        }
         expect(uids).toContain(event.uid);
         expect(uids).not.toContain(uid);
 
