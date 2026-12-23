@@ -1,12 +1,12 @@
 // The types the canvas painter's passes share: the Context fields it paints from, the pass itself, which drawMain
-// builds once per pane, the cells it collects, and the map of text that spills into empty neighbors. The painter takes
-// no other field, so one it reads is on a list here: a new value of a field of the first draws the grid whole, while
-// what changed in the cells and in the rule answers comes with each version, as rectangles.
+// builds for each pane or part of one, and the map of text that spills into empty neighbors. A new value of a field in
+// WHOLE_KEYS draws the grid whole. The painter reads the book and the rule answers beside them, whose changes come with
+// each version, as rectangles.
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import type { LookSpan } from '../../engine/book/bands';
 import type { Sheet } from '../../engine/book/handle';
-import type { ComputeMap } from '../../engine/conditional-format';
+import type { CellFormatStyle } from '../../engine/conditional-format';
 import type { Context } from '../context';
 import type { DataValidationRule } from '../types';
 
@@ -48,7 +48,6 @@ export type RenderPass = {
     rowEnd: number;
     colStart: number;
     colEnd: number;
-    cfCompute: ComputeMap;
     // The looks of the view: the spans that tile it, read once a pass, which the borders walk, and a cell's look in
     // view laid out from them.
     lookSpans: readonly LookSpan<Readonly<CellAttrs>>[];
@@ -58,6 +57,8 @@ export type RenderPass = {
     mergeAt: (r: number, c: number) => Rect | undefined;
     validationAt: (r: number, c: number) => DataValidationRule | undefined;
     commentAt: (r: number, c: number) => string | undefined;
+    // What the conditional formats give a cell, one outside the view too.
+    ruledAt: (r: number, c: number) => Readonly<CellFormatStyle> | undefined;
     cellOverflowMap: CellOverflowMap;
     drawGridLines: boolean;
     // rgbToHex, which reads each color once a pass, as cells share their colors.

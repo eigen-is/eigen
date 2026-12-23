@@ -11,9 +11,6 @@ import { countsRanges } from '../../engine/conditional-format';
 import { mainVisibleRange } from './geometry';
 import type { Painted } from './types';
 
-// How far a row's thickest border reaches into the rows beside it, in CSS pixels.
-const BORDER_REACH = 2;
-
 // The rows whose cells may look different after the change, wherever they lie on the sheet.
 export function changedRows(ctx: Painted, changed: ChangedCells): Span[] {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
@@ -31,22 +28,15 @@ export function changedRows(ctx: Painted, changed: ChangedCells): Span[] {
     return joinedSpans(stale.map(rowsOf));
 }
 
-// The rows to draw again in a pane that shows `height` pixels of the sheet from `top`: the changed ones and the rows
-// their borders reach into, each with all of its merge, so no box to repaint cuts through a text.
+// The rows to draw again in a pane that shows `height` pixels of the sheet from `top`: the changed ones in the grid,
+// each with the whole of every merge that shows there.
 export function staleRows(ctx: Painted, changed: readonly Span[], top: number, height: number): Span[] {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const { visibledatarow: edges, visibledatacolumn } = ctx;
     if (!sheet || changed.length === 0) return [];
     const { start, end } = mainVisibleRange(edges, top, height);
     const merges = sheet.mergesIn([start, 0, end, visibledatacolumn.length - 1]).map(rowsOf);
-    const beside = ([first, last]: Span): Span => {
-        const y0 = (edges[first - 1] ?? 0) - BORDER_REACH;
-        const y1 = edges[Math.min(last, edges.length - 1)] + BORDER_REACH;
-        const rows = mainVisibleRange(edges, y0, y1 - y0);
-        return [rows.start, rows.end];
-    };
-    const inGrid = withMerges(changed, merges).filter(([first]) => first < edges.length);
-    return withMerges(inGrid.map(beside), merges).filter(([first, last]) => first <= end && last >= start);
+    return withMerges(changed, merges).filter(([first]) => first < edges.length);
 }
 
 function rowsOf([top, , bottom]: Rect): Span {

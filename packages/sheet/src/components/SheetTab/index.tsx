@@ -42,8 +42,8 @@ export function SheetTab() {
         });
     };
 
-    // The buttons show while the tabs overflow the strip: the strip resizes with the window and the stats beside it, and
-    // a tab with its name. A new observer measures at once, so there is one per list of tabs, not one per edit.
+    // The scroll buttons show while the tabs overflow the strip, which resizes with the stats beside it, and a tab with
+    // its name. A new observer measures at once, so there is one per list of tabs, not one per edit.
     // biome-ignore lint/correctness/useExhaustiveDependencies: another list of sheets has tab elements not yet observed
     useEffect(() => {
         const container = tabContainerRef.current;

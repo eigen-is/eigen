@@ -6,19 +6,20 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { RenderPass } from './types';
 
+// What a cell with no fill shows.
+export const PAPER = '#ffffff';
+
 export function fillCells(pass: RenderPass) {
-    const { lookSpans, cfCompute, rowStart, rowEnd, colStart, colEnd } = pass;
+    const { lookSpans, ruledAt, rowStart, rowEnd, colStart, colEnd } = pass;
     for (const { r0, c0, r1, c1, look } of lookSpans) {
         if (look.bg) fillRange(pass, [r0, c0, r1, c1], look.bg);
     }
     for (let r = rowStart; r <= rowEnd; r += 1) {
-        const row = cfCompute[r];
-        if (!row) continue;
         // Neighbors of one color are one rectangle, as a rule that colors a whole row gives.
         let from = colStart;
         let color: string | undefined;
         for (let c = colStart; c <= colEnd; c += 1) {
-            const next = row[c]?.bg;
+            const next = ruledAt(r, c)?.bg;
             if (next === color) continue;
             if (color) fillRange(pass, [r, from, r, c - 1], color);
             from = c;

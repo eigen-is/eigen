@@ -371,7 +371,7 @@ describe('engine/conditional-format — a cell drawn with its rules', () => {
     test("keeps the cell's own bold under a rule that only colors, and is the cell's look with no rule", () => {
         const look: CellAttrs = { bl: 1, fc: '#111111' };
         expect(withRuleLook(look, { bg: '#ff0000' })).toEqual({ bl: 1, fc: '#111111', bg: '#ff0000' });
-        expect(withRuleLook(look, null)).toBe(look);
+        expect(withRuleLook(look, undefined)).toBe(look);
     });
 
     test("leaves a data bar out of the cell's look", () => {

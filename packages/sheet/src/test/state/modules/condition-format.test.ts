@@ -323,7 +323,7 @@ describe('state/condition-format — the rule an editor still holds', () => {
         const ctx = bookContext(workbook, { rules: new RuleAnswers((ask) => asks.push(ask)) });
         const sheet = ctx.book.sheet('s1');
         if (!sheet) throw new Error('no sheet');
-        for (const rect of paintedFrom(sheet, [top, left, bottom, right])) askRules(ctx, rect);
+        for (const rect of paintedFrom(sheet, [top, left, bottom, right], 999)) askRules(ctx, rect);
         expect(asks.some(({ rect }) => rect && rect[0] <= row && row <= rect[2])).toBe(true);
     });
 });

@@ -26,7 +26,7 @@ export type ComputeMap = ((Readonly<CellFormatStyle> | undefined)[] | undefined)
 // A cell's look with its rules' over it, which the canvas and the HTML export draw: each key a rule sets wins.
 export function withRuleLook(
     look: Readonly<CellAttrs>,
-    style: Readonly<CellFormatStyle> | null | undefined,
+    style: Readonly<CellFormatStyle> | undefined,
 ): Readonly<CellAttrs> {
     if (!style) return look;
     const { dataBar: _, ...ruleLook } = style;
@@ -287,6 +287,11 @@ function isCounted({ at }: ScaleStop): boolean {
     return typeof at === 'string' || !('number' in at);
 }
 
+// The stored key of a rule whose condition is a formula, which its answers are asked and held by.
+export function formulaKey({ conditionValue }: Readonly<DefaultRuleRecord>): string {
+    return String(conditionValue[0]);
+}
+
 // Whether the rule styles a cell by the other cells of its ranges too, such as their largest value or their average.
 export function countsRanges(rule: Readonly<ConditionalFormatRecord>): boolean {
     if (rule.type === 'dataBar') return true;
@@ -300,7 +305,17 @@ export function countsRanges(rule: Readonly<ConditionalFormatRecord>): boolean {
         case 'last10':
         case 'last10_percent':
             return true;
-        default:
+        case 'greaterThan':
+        case 'greaterThanOrEqual':
+        case 'lessThan':
+        case 'lessThanOrEqual':
+        case 'equal':
+        case 'notEqual':
+        case 'textContains':
+        case 'between':
+        case 'notBetween':
+        case 'occurrenceDate':
+        case 'formula':
             return false;
     }
 }
@@ -378,7 +393,7 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             return where((v) => winners.has(Number(v)));
         }
         case 'formula': {
-            const formula = String(first);
+            const formula = formulaKey(rule);
             return {
                 formula,
                 stop,

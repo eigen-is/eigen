@@ -1,8 +1,9 @@
 // One frame of the sheet canvas: the panes of cells, the row and column headers and the freeze lines, painted in one
 // order. drawFrame paints a frame whole, as after a resize or a new column width. patchFrame keeps the pixels of the
 // frame before, moved where a pane scrolled, and repaints the rest: what came into view, with a thin band at the pane's
-// ends, and the rows an edit changed. Both give the same picture: every painter places the sheet by a plain offset,
-// each pane of cells is clipped to its own rect, and a part is painted on a spare canvas, where no clip cuts it.
+// ends, and the rows an edit changed. Both give the same picture, but for a few antialiased edges, such as a data
+// bar's: every painter places the sheet by a plain offset, each pane of cells is clipped to its own rect, and a part is
+// painted on a spare canvas, where no clip cuts it.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
@@ -10,6 +11,8 @@ import type { ChangedCells } from '../../engine/book/value-view';
 import { Canvas } from '../canvas';
 import { askRules } from '../modules/condition-format';
 import type { Freeze } from '../types';
+import type { Box } from './boxes';
+import { coveredPixels, intersect, join, shrink, subtract, translate, wholePixels } from './boxes';
 import { canvasColors } from './colors';
 import { mainVisibleRange } from './geometry';
 import { paintedFrom } from './overflow';
@@ -18,12 +21,8 @@ import type { Painted } from './types';
 
 export type ScrollPos = { scrollLeft: number; scrollTop: number };
 
-// A rect on the canvas, end exclusive. A layer's boxes are in CSS pixels; what a patch moves and repaints
-// is in device pixels, so it lands on whole pixels.
-export type Box = { x0: number; y0: number; x1: number; y1: number };
-
-// One painter call over `box`, showing the sheet from `left` and `top`. `paint` is where its pixels land, since the
-// painters draw one pixel above and left of `box` and a header stops one pixel short of the cells.
+// One painter call over `box`, showing the sheet from `left` and `top`. Its pixels land in `paint`: the painters draw a
+// pixel above and left of `box`, and a header stops a pixel short of the cells.
 type Layer = {
     kind: 'cells' | 'columnHeader' | 'rowHeader';
     box: Box;
@@ -46,6 +45,9 @@ const EDGE = 4;
 // as XFD can be wider than its column, so the headers reach further. In CSS pixels.
 const MARGIN = 8;
 const HEADER_MARGIN = 32;
+
+// How far a row's thickest border reaches into the rows beside it, in CSS pixels.
+const BORDER_REACH = 2;
 
 export function drawFrame(canvas: HTMLCanvasElement, ctx: Painted, scroll: ScrollPos, freeze: Freeze | undefined) {
     const renderCtx = canvas.getContext('2d');
@@ -80,7 +82,7 @@ export function patchFrame(
         spare.width = canvas.width;
         spare.height = canvas.height;
     }
-    // The painters read the theme off the canvas they draw on, once per draw, and the spare one has no styles.
+    // The painters read the theme off the canvas they draw on, and the spare one, in no page, has none: this keeps it.
     canvasColors(canvas);
     const painter = new Canvas(spare, ctx);
     const layers = frameLayers(ctx, to, freeze);
@@ -96,15 +98,15 @@ export function patchFrame(
             const rows = mainVisibleRange(ctx.visibledatarow, top, box.y1 - box.y0);
             const columns = mainVisibleRange(ctx.visibledatacolumn, left, box.x1 - box.x0);
             const window: Rect = [rows.start, columns.start, rows.end, columns.end];
-            for (const rect of paintedFrom(sheet, window)) askRules(ctx, rect);
+            const lastColumn = ctx.visibledatacolumn.length - 1;
+            for (const rect of paintedFrom(sheet, window, lastColumn)) askRules(ctx, rect);
         }
     }
     return true;
 }
 
 // The copies and repaints that patch a canvas of `width` by `height` device pixels, or undefined when the frame must be
-// drawn whole: the scroll moved by part of a device pixel or by more than half the canvas, or the change takes most of
-// the rows in view.
+// drawn whole.
 export function planPatch(
     ctx: Painted,
     freeze: Freeze | undefined,
@@ -152,8 +154,8 @@ export function planPatch(
         if (kind !== 'rowHeader') continue;
         const y = (sheetY: number) => Math.min(Math.max(paint.y0 + sheetY - top, paint.y0), paint.y1);
         for (const [first, last] of staleRows(ctx, rows, top, box.y1 - box.y0)) {
-            const y0 = y(ctx.visibledatarow[first - 1] ?? 0);
-            const y1 = y(ctx.visibledatarow[last]);
+            const y0 = y((ctx.visibledatarow[first - 1] ?? 0) - BORDER_REACH);
+            const y1 = y((ctx.visibledatarow[last] ?? Infinity) + BORDER_REACH);
             const row = intersect(coveredPixels({ x0: paint.x1, y0, x1: width / dpr, y1 }, dpr), bounds);
             if (!row) continue;
             join(patch.stale, row);
@@ -297,9 +299,8 @@ function copyBox(
     renderCtx.restore();
 }
 
-// Paints `box`, in device pixels, as drawFrame would. Each layer is drawn a margin past the box, so what it draws
-// differently at the ends of a partial paint falls outside it. Nothing is clipped to the box: the browser shades a line
-// or a letter that a clip cuts in another way, and a line along the clip's edge even lands a little outside it.
+// Paints `box`, in device pixels, as drawFrame would: each layer a margin past it, as a painter's ends look different,
+// and unclipped, as the browser shades a letter or a line that a clip cuts in another way.
 function repaint(
     painter: Canvas,
     renderCtx: CanvasRenderingContext2D,
@@ -325,85 +326,4 @@ function repaint(
 
 function isWholePixel(n: number) {
     return Math.abs(n - Math.round(n)) < 1e-3;
-}
-
-// The device pixels a CSS box touches, and those it covers whole. They differ only at a fractional pixel
-// ratio, where two boxes that meet share a pixel.
-function coveredPixels(box: Box, dpr: number): Box {
-    return {
-        x0: Math.floor(box.x0 * dpr),
-        y0: Math.floor(box.y0 * dpr),
-        x1: Math.ceil(box.x1 * dpr),
-        y1: Math.ceil(box.y1 * dpr),
-    };
-}
-
-function wholePixels(box: Box, dpr: number): Box {
-    return {
-        x0: Math.ceil(box.x0 * dpr),
-        y0: Math.ceil(box.y0 * dpr),
-        x1: Math.floor(box.x1 * dpr),
-        y1: Math.floor(box.y1 * dpr),
-    };
-}
-
-function intersect(a: Box, b: Box): Box | undefined {
-    const box = {
-        x0: Math.max(a.x0, b.x0),
-        y0: Math.max(a.y0, b.y0),
-        x1: Math.min(a.x1, b.x1),
-        y1: Math.min(a.y1, b.y1),
-    };
-    return box.x0 < box.x1 && box.y0 < box.y1 ? box : undefined;
-}
-
-// Adds a box, as one with a box it lies against along a whole side, such as a header's strip beside the cells': each
-// box costs a paint of its margin and a copy. Two panes that share a line of pixels list it twice, which is one too.
-function join(boxes: Box[], box: Box) {
-    const at = boxes.findIndex(
-        (other) =>
-            (other.y0 === box.y0 && other.y1 === box.y1 && other.x0 <= box.x1 && box.x0 <= other.x1) ||
-            (other.x0 === box.x0 && other.x1 === box.x1 && other.y0 <= box.y1 && box.y0 <= other.y1),
-    );
-    if (at < 0) {
-        boxes.push(box);
-        return;
-    }
-    const [other] = boxes.splice(at, 1);
-    join(boxes, {
-        x0: Math.min(other.x0, box.x0),
-        y0: Math.min(other.y0, box.y0),
-        x1: Math.max(other.x1, box.x1),
-        y1: Math.max(other.y1, box.y1),
-    });
-}
-
-function translate(box: Box, x: number, y: number): Box {
-    return { x0: box.x0 + x, y0: box.y0 + y, x1: box.x1 + x, y1: box.y1 + y };
-}
-
-// Shrinks a box by `byX` at its left and right and `byY` at its top and bottom, except on a side that lies
-// on the canvas edge: a pane runs on past it, so its pixels there are like those in its middle.
-function shrink(box: Box, byX: number, byY: number, bounds: Box): Box | undefined {
-    return intersect(
-        {
-            x0: box.x0 <= bounds.x0 ? box.x0 : box.x0 + byX,
-            y0: box.y0 <= bounds.y0 ? box.y0 : box.y0 + byY,
-            x1: box.x1 >= bounds.x1 ? box.x1 : box.x1 - byX,
-            y1: box.y1 >= bounds.y1 ? box.y1 : box.y1 - byY,
-        },
-        bounds,
-    );
-}
-
-// The parts of `outer` that `hole` leaves, as up to four boxes: above, below, left and right of it.
-function subtract(outer: Box, hole: Box | undefined): Box[] {
-    if (!hole) return [outer];
-    const parts = [
-        { x0: outer.x0, y0: outer.y0, x1: outer.x1, y1: hole.y0 },
-        { x0: outer.x0, y0: hole.y1, x1: outer.x1, y1: outer.y1 },
-        { x0: outer.x0, y0: hole.y0, x1: hole.x0, y1: hole.y1 },
-        { x0: hole.x1, y0: hole.y0, x1: outer.x1, y1: hole.y1 },
-    ];
-    return parts.filter((part) => part.x0 < part.x1 && part.y0 < part.y1);
 }

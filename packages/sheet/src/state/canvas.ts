@@ -3,18 +3,18 @@
 // with its own offsets.
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
-import { covers, meets } from '@workspace/lib/sheets/rect';
+import { covers } from '@workspace/lib/sheets/rect';
 import { memoize } from 'es-toolkit';
-import { conditionalStyles } from './modules/condition-format';
+import { checkCF, conditionalStyles } from './modules/condition-format';
 import { defaultFont } from './modules/fonts';
 import { drawCellBorders } from './render/borders';
 import { canvasColors } from './render/colors';
-import { fillCells } from './render/fills';
+import { fillCells, PAPER } from './render/fills';
 import { drawFilterUI } from './render/filter-ui';
 import { mainVisibleRange } from './render/geometry';
 import { drawColumnHeader, drawRowHeader } from './render/headers';
 import { inViewLookup } from './render/in-view';
-import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS } from './render/overflow';
+import { computeCellOverflowMap, overflowReach } from './render/overflow';
 import { renderCells } from './render/phases';
 import type { Painted, RenderPass } from './render/types';
 import { rgbToHex } from './utils';
@@ -79,7 +79,7 @@ export class Canvas {
         const lastRowBottom = this.sheetCtx.visibledatarow[rowEnd];
         const lastColRight = this.sheetCtx.visibledatacolumn[colEnd];
 
-        renderCtx.fillStyle = '#ffffff';
+        renderCtx.fillStyle = PAPER;
         renderCtx.fillRect(offsetLeft - 1, offsetTop - 1, lastColRight - scrollWidth, lastRowBottom - scrollHeight);
         renderCtx.font = defaultFont();
         renderCtx.fillStyle = canvasColors(this.canvasElement).cellText;
@@ -87,12 +87,7 @@ export class Canvas {
         // The records over the window, read once: the text overflow reads merges and rules past its sides too.
         const window: Rect = [rowStart, colStart, rowEnd, colEnd];
         const lastColumn = this.sheetCtx.visibledatacolumn.length - 1;
-        const reach: Rect = [
-            rowStart,
-            Math.max(0, colStart - OVERFLOW_REACH_COLUMNS),
-            rowEnd,
-            Math.min(lastColumn, colEnd + OVERFLOW_REACH_COLUMNS),
-        ];
+        const reach = overflowReach(window, lastColumn);
         // The overflow walks the merges along its reach as a list; the cells in view ask of one through the grid.
         const merges = sheet.mergesIn(reach);
         const mergeAt = inViewLookup(
@@ -122,18 +117,22 @@ export class Canvas {
             }
         }
         const lookAt = (r: number, c: number) => looks[(r - rowStart) * width + c - colStart];
-        const lookups = { sheetCtx: this.sheetCtx, sheet, renderCtx, mergeAt, validationAt, lookSpans, lookAt };
-        const cellOverflowMap = computeCellOverflowMap(lookups, merges, colStart, colEnd, rowStart, rowEnd);
-        // The rules style the window and the cells outside it that paint into it: a merge's first cell, and a cell
-        // whose text spills in.
-        const styled: Rect[] = [window];
-        const outside = (row: number, column: number) => {
-            if (!covers(window, row, column)) styled.push([row, column, row, column]);
+        // The window's styles come at once. The few cells outside it that paint into it, such as a merge's first cell or
+        // one whose text spills in, are asked one by one.
+        const stylesIn = (rect: Rect) => conditionalStyles(this.sheetCtx, [rect], undefined, this.sheetCtx.draftRule);
+        const styles = stylesIn(window);
+        const ruledAt = (r: number, c: number) => checkCF(r, c, covers(window, r, c) ? styles : stylesIn([r, c, r, c]));
+        const lookups = {
+            sheetCtx: this.sheetCtx,
+            sheet,
+            renderCtx,
+            mergeAt,
+            validationAt,
+            ruledAt,
+            lookSpans,
+            lookAt,
         };
-        for (const merge of merges) if (meets(merge, window)) outside(merge[0], merge[1]);
-        for (const [row, spans] of Object.entries(cellOverflowMap)) {
-            for (const { source } of spans ?? []) outside(Number(row), source);
-        }
+        const cellOverflowMap = computeCellOverflowMap(lookups, merges, colStart, colEnd, rowStart, rowEnd);
 
         const pass: RenderPass = {
             ...lookups,
@@ -148,7 +147,6 @@ export class Canvas {
             rowEnd,
             colStart,
             colEnd,
-            cfCompute: conditionalStyles(this.sheetCtx, styled, undefined, this.sheetCtx.draftRule),
             commentAt,
             cellOverflowMap,
             drawGridLines: this.sheetCtx.showGridLines,

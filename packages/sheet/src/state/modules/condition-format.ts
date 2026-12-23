@@ -10,7 +10,7 @@ import { intersect, meets } from '@workspace/lib/sheets/rect';
 import { isEqual } from 'es-toolkit';
 import type { Sheet } from '../../engine/book/handle';
 import type { CellFormatStyle, ComputeMap, NumberedRule, RangeStyler } from '../../engine/conditional-format';
-import { rangeStylers, styleRange, withLimits } from '../../engine/conditional-format';
+import { formulaKey, rangeStylers, styleRange, withLimits } from '../../engine/conditional-format';
 import type { Context, RuleView } from '../context';
 import type { Changed } from '../view';
 
@@ -71,8 +71,7 @@ export function askRules(ctx: RuleView, rect: Rect): void {
         if (rule.type !== 'default' || rule.conditionName !== 'formula') continue;
         for (const range of ranges) {
             const part = intersect(range, rect);
-            const formula = String(rule.conditionValue[0]);
-            if (part) ctx.rules.blocks(ctx.currentSheetId, range, part, formula, undefined);
+            if (part) ctx.rules.blocks(ctx.currentSheetId, range, part, formulaKey(rule), undefined);
         }
     }
 }

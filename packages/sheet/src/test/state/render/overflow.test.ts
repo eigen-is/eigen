@@ -6,6 +6,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { CellAttrs, Scalar } from '@workspace/lib/sheets/ops';
+import { checkCF, conditionalStyles } from '../../../state/modules/condition-format';
 import { clearMeasureTextCache } from '../../../state/modules/fonts';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS, overflowAt } from '../../../state/render/overflow';
 import type { SheetSpec } from '../../book';
@@ -52,7 +53,9 @@ function passOf(cells: Cells, { row = 0, count = 10, width = wide, more = {} as 
         },
     };
     const renderCtx = canvas as unknown as CanvasRenderingContext2D;
-    return { sheet, pass: { sheetCtx, sheet, validationAt: () => undefined, renderCtx } };
+    const styles = conditionalStyles(sheetCtx, [[0, 0, 9, count - 1]]);
+    const ruledAt = (r: number, c: number) => checkCF(r, c, styles);
+    return { sheet, pass: { sheetCtx, sheet, validationAt: () => undefined, ruledAt, renderCtx } };
 }
 
 // The spans of the cells' row, the view from colStart to colEnd.
