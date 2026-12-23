@@ -165,15 +165,20 @@ class PixelContext {
         const half = this.lineWidth / 2;
         for (const [at, [x1, y1]] of line.entries()) {
             const [x0, y0] = line[at - 1] ?? [x1, y1];
-            if ((x0 !== x1) === (y0 !== y1)) continue;
-            const [padX, padY] = x0 === x1 ? [half, 0] : [0, half];
+            const length = Math.hypot(x1 - x0, y1 - y0);
+            if (length === 0) continue;
+            // A line has no width along itself, and a slanted one fills only part of the rectangle around it.
+            const [padX, padY] = [y0 === y1 ? 0 : half, x0 === x1 ? 0 : half];
             const area = {
                 x0: Math.min(x0, x1) - padX,
                 y0: Math.min(y0, y1) - padY,
                 x1: Math.max(x0, x1) + padX,
                 y1: Math.max(y0, y1) + padY,
             };
-            this.paint(area, () => this.strokeStyle);
+            this.paint(area, (x, y, held) => {
+                const away = Math.abs((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)) / length;
+                return away <= half ? this.strokeStyle : held;
+            });
         }
     }
 
