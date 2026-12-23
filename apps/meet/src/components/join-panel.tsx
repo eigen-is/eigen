@@ -35,7 +35,7 @@ export function JoinPanel({ call, visitorName, onJoin }: JoinPanelProps) {
     return (
         <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center lg:w-80">
             <div className="flex flex-col items-center gap-3" role="status">
-                <h1 className="text-2xl">
+                <h1 className="eigen-heading">
                     {phase === 'busy' ? 'Leave your other call and join this one?' : 'Ready to join?'}
                 </h1>
                 {people && people.length > 0 && (
@@ -77,7 +77,7 @@ export function JoinPanel({ call, visitorName, onJoin }: JoinPanelProps) {
                             />
                         </>
                     )}
-                    <Button type="submit" pending={pending} className="h-12 min-w-48 rounded-full px-8 text-base">
+                    <Button type="submit" pending={pending} className="min-w-48">
                         {joinLabel(call)}
                     </Button>
                 </FormShell>

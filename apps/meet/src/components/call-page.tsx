@@ -1,9 +1,8 @@
-// The page of one Meeting's call: "Ready to join?", then the call, then the page after it. It lives outside the login,
-// since visitors open it too.
+// The page of one Meeting's call: "Ready to join?", then the call, then the page after it.
 
 import { useAuth } from '@workspace/lib/auth';
 import type { MeetingRef } from '@workspace/lib/types/call';
-import { LoadingState } from '@workspace/ui/components/layout/app';
+import { LoadingState, useLayout } from '@workspace/ui/components/layout/app';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CallSession } from '../lib/call-session';
 import { AfterCall } from './after-call';
@@ -14,12 +13,14 @@ export function CallPage({ meeting }: { meeting: MeetingRef }) {
     const { user } = useAuth();
     const [session] = useState(() => new CallSession(meeting, user !== null));
     const call = useSyncExternalStore(session.subscribe, session.getSnapshot);
-    const title = call.answer?.title || call.ready?.call?.title || 'Call';
+    const { setDocumentTitle } = useLayout();
+    // The call itself names what it shows in the top bar.
+    const title = call.answer ? undefined : (call.ready?.call?.title ?? '');
 
     useEffect(() => session.start(), [session]);
     useEffect(() => {
-        document.title = title;
-    }, [title]);
+        if (title !== undefined) setDocumentTitle(title);
+    }, [title, setDocumentTitle]);
 
     switch (call.phase) {
         case 'left':
@@ -35,11 +36,7 @@ export function CallPage({ meeting }: { meeting: MeetingRef }) {
         case 'asking':
         case 'connecting':
             if (!call.lobby) {
-                return (
-                    <div className="flex h-dvh">
-                        <LoadingState message={call.problem ?? 'Joining the call...'} />
-                    </div>
-                );
+                return <LoadingState message={call.problem ?? 'Joining the call...'} />;
             }
     }
     return <Lobby session={session} call={call} />;

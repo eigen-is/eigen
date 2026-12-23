@@ -38,7 +38,7 @@ export function DeviceMenus({ session, call }: { session: CallSession; call: Cal
                         key={kind}
                         aria-label={label}
                         placeholder={label}
-                        className="w-full min-w-0 rounded-full sm:flex-1"
+                        className="w-full min-w-0 sm:flex-1"
                         disabled={found.length === 0}
                         value={used?.deviceId}
                         options={found.map((device) => ({ value: device.deviceId, label: device.label, icon }))}

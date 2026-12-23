@@ -57,26 +57,26 @@ How Eigen gets audio and video calls: start a meeting with one click, send its l
 
 ## What the user sees
 
-The owner asked on 23 December 2026 that these screens copy Google Meet: the same parts, places and words, built from Eigen's own components, colors and themes. What Google has and Eigen doesn't is left out, such as notes by an AI and backgrounds.
+The owner asked on 23 December 2026 that these screens copy Google Meet: the same parts and words, built from Eigen's own components, shapes, colors and layout. Where the two differ, Eigen's other apps win, so New is in the sidebar and no field or button is a pill. Only the round microphone and camera buttons are Google's. What Google has and Eigen doesn't is left out, such as notes by an AI and backgrounds.
 
 ### Meet's home
 
-No sidebar. In a row at the top stand a field **Enter a meeting link** with **Join** in it, and the button **New** beside it. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. Join stays disabled while the field is empty, as in Google Meet. **New** opens a menu:
+The sidebar holds **New**, as in every app. At the top of the page stands a field **Enter a meeting link** with **Join** in it. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. Join stays disabled while the field is empty, as in Google Meet. **New** opens a menu:
 
 - **Create a meeting for later** makes a Meeting and shows its link in a dialog, "Here's your joining information", with **Copy link**. Nobody is in it yet. The link works whenever you want.
 - **Start an instant meeting** makes a Meeting and takes you into its call at once, in the same tab.
 - **Schedule in Calendar** opens a new event that already has a call. It comes with [the calendar](#meetings-in-the-calendar).
 
-Below the row stand the meetings from your calendar, today's first, each with Join. The page doesn't list calls that are going on, past calls or Meetings without an event. You come back to one of those through its link, as in Google Meet.
+Below the field stand the meetings from your calendar, today's first, each with Join. Without any, the page shows the same sentence as an empty folder in Drive. The page doesn't list calls that are going on, past calls or Meetings without an event. You come back to one of those through its link, as in Google Meet.
 
 ### Ready to join?
 
-Every link opens this screen first. Only an instant meeting skips it, since its maker just asked to start. The tab remembers that once, and the link never says it. Nobody in the call sees or hears you here.
+Eigen's top bar stands over this screen, the call and the page after it. Every link opens this screen first. Only an instant meeting skips it, since its maker just asked to start. The tab remembers that once, and the link never says it. Nobody in the call sees or hears you here.
 
 - **Left, your own picture:** a large preview of your camera with your name at its top, and the microphone and camera buttons on it at the bottom, with the live level of your microphone. Both start on, as in Google Meet, and you join as you set them. Under the preview stand three menus: microphone, speaker and camera.
 - **Right, the call:** "Ready to join?", the faces and names of who is in the call, or "No one else is here", and one large button. Only a colleague sees who is there, since nobody in the call can see who looks. It reads **Join now** for whoever walks in, **Ask to join** for whoever knocks, and **Switch here** when you are in this call in another tab or on another device. A new visitor to an Open meeting reads Ask to join too, since the server knows them only once they gave a name, and walks in as they click.
 - **Someone who has to knock** learns nothing of the call before they are in: not its title and not who is there.
-- **A visitor** types their name above the button, and finds **Sign in** at the top right, where everyone else sees their own name and address.
+- **A visitor** types their name above the button, and finds **Log in** at the right of the top bar, where everyone else has their account.
 - **While you wait** to be let in, or for the call to start, your preview stays and the right side says what you wait for. Once you are let in, you join at once. The page has one microphone and one camera, which this screen and the call share, so what you set in one is what the other shows. Both are turned off when you leave, are refused or close the page.
 - **When the browser blocks the camera or the microphone,** the preview says so and you can still join.
 

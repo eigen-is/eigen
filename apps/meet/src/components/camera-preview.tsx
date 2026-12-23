@@ -17,12 +17,12 @@ export function CameraPreview({ name, session, call }: CameraPreviewProps) {
     return (
         <section
             aria-label="Your camera"
-            className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border bg-muted"
+            className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-muted"
         >
             {camera.track ? (
                 <Video track={camera.track} className="absolute inset-0 size-full -scale-x-100 object-cover" />
             ) : (
-                <p className="text-lg text-muted-foreground">{camera.on ? 'Camera is starting' : 'Camera is off'}</p>
+                <p className="text-muted-foreground">{camera.on ? 'Camera is starting' : 'Camera is off'}</p>
             )}
             {name && (
                 <p className="absolute top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-md bg-background/85 px-2 py-0.5 text-sm">

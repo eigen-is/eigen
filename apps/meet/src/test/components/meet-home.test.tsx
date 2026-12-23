@@ -32,7 +32,7 @@ afterAll(() => {
 });
 
 const { act } = await import('react');
-const { MeetHome } = await import('../../components/meet-home');
+const { MeetHome, MeetSidebar } = await import('../../components/meet-home');
 const { takeInstantMark } = await import('../../lib/visitor');
 
 beforeEach(() => {
@@ -45,7 +45,8 @@ afterEach(() => sessionStorage.clear());
 const WRONG = "That isn't a link of a meeting on this server.";
 const text = () => document.body.textContent ?? '';
 const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label);
-const home = () => renderInDocument(<MeetHome ownerId="anna" />);
+const home = () => renderInDocument(<MeetHome />);
+const sidebar = () => renderInDocument(<MeetSidebar ownerId="anna" condensed={false} />);
 
 async function join(link: string) {
     await home();
@@ -91,7 +92,7 @@ test('the link field keeps the rules of every form', async () => {
         kind: 'page',
         noDraft: true,
         savesAtOnce: true,
-        render: () => <MeetHome ownerId="anna" />,
+        render: () => <MeetHome />,
         submitLabel: 'Join',
         firstField: 'Enter a meeting link',
         onSubmit: openCall,
@@ -116,7 +117,7 @@ async function pickFromNew(label: string) {
 
 test('New stays closed while a meeting is being made', async () => {
     createMeeting.isPending = true;
-    await home();
+    await sidebar();
     // Its spinner has a text of its own.
     const trigger = document.querySelector<HTMLElement>('button[aria-busy]');
     if (!trigger) throw new Error('no New button');
@@ -125,7 +126,7 @@ test('New stays closed while a meeting is being made', async () => {
 });
 
 test('a meeting for later shows its link and opens nothing', async () => {
-    await home();
+    await sidebar();
     await pickFromNew('Create a meeting for later');
     await waitUntil(() => text().includes("Here's your joining information"), 'the dialog');
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('localhost:3000/meet/anna/new');
@@ -134,7 +135,7 @@ test('a meeting for later shows its link and opens nothing', async () => {
 });
 
 test('an instant meeting opens at once, and only the tab knows that it is one', async () => {
-    await home();
+    await sidebar();
     await pickFromNew('Start an instant meeting');
     const meeting = { ownerId: 'anna', meetingId: 'new' };
     expect(openCall.mock.calls).toEqual([[meeting]]);

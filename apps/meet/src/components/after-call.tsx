@@ -4,6 +4,7 @@
 import { getMeetAppUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { Button } from '@workspace/ui/components/button';
+import { Column, ColumnLayout } from '@workspace/ui/components/layout/app';
 import { useEffect, useState } from 'react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
 import { SignInButton } from './sign-in-button';
@@ -22,26 +23,30 @@ export function AfterCall({ session, phase }: { session: CallSession; phase: Aft
     const { user } = useAuth();
     const { title, hint } = TEXTS[phase];
     return (
-        <main className="flex h-dvh flex-col items-center justify-center gap-8 p-6 text-center">
-            {phase === 'left' && user && <Countdown />}
-            <div className="space-y-2" role="status">
-                <h1 className="text-3xl">{title}</h1>
-                {hint && <p className="text-muted-foreground">{hint}</p>}
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-                {phase === 'sign-in' && <SignInButton />}
-                {phase !== 'sign-in' && phase !== 'refused' && (
-                    <Button variant="outline" onClick={() => session.look()}>
-                        Rejoin
-                    </Button>
-                )}
-                {user && (
-                    <Button asChild>
-                        <a href={getMeetAppUrl()}>Return to home screen</a>
-                    </Button>
-                )}
-            </div>
-        </main>
+        <ColumnLayout>
+            <Column id="after" width="flex">
+                <div className="relative flex h-full flex-col items-center justify-center gap-8 p-6 text-center">
+                    {phase === 'left' && user && <Countdown />}
+                    <div className="space-y-2" role="status">
+                        <h1 className="eigen-heading">{title}</h1>
+                        {hint && <p className="text-muted-foreground">{hint}</p>}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                        {phase === 'sign-in' && <SignInButton />}
+                        {phase !== 'sign-in' && phase !== 'refused' && (
+                            <Button variant="outline" onClick={() => session.look()}>
+                                Rejoin
+                            </Button>
+                        )}
+                        {user && (
+                            <Button asChild>
+                                <a href={getMeetAppUrl()}>Return to home screen</a>
+                            </Button>
+                        )}
+                    </div>
+                </div>
+            </Column>
+        </ColumnLayout>
     );
 }
 
@@ -60,7 +65,7 @@ function Countdown() {
         return () => clearTimeout(timer);
     }, [left]);
     return (
-        <p className="absolute top-4 left-4 flex items-center gap-3 text-sm">
+        <p className="app-gutter absolute top-0 left-0 flex items-center gap-3 text-sm">
             <span className="relative flex size-10 items-center justify-center">
                 <svg viewBox="0 0 40 40" className="absolute inset-0 -rotate-90" aria-hidden="true">
                     <circle cx="20" cy="20" r={RADIUS} fill="none" strokeWidth="3" className="stroke-muted" />

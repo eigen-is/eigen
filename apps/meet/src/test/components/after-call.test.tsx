@@ -52,7 +52,7 @@ async function pass(seconds: number) {
 }
 
 const text = () => document.body.textContent ?? '';
-const actions = () => [...document.querySelectorAll('main button, main a')].map((action) => action.textContent);
+const actions = () => [...document.querySelectorAll('button, a')].map((action) => action.textContent);
 
 test('after a minute the page goes back to the home screen', async () => {
     await after('left', { id: 'anna', name: 'Anna' });

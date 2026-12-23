@@ -1,5 +1,5 @@
-// Meet's start page: a field for the link of a meeting, and New, which makes a meeting for now or for later. A meeting
-// for now opens at once, and one for later shows its link to send.
+// Meet's start page: a field for the link of a meeting, and New in the sidebar, which makes a meeting for now or for
+// later. A meeting for now opens at once, and one for later shows its link to send.
 
 import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';
 import { copyToClipboard } from '@workspace/lib/clipboard';
@@ -14,14 +14,32 @@ import {
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { InputGroupButton } from '@workspace/ui/components/input-group';
-import { EmptyState } from '@workspace/ui/components/layout/app';
+import { Column, ColumnLayout, EmptyState } from '@workspace/ui/components/layout/app';
+import { SidebarBody, SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar';
+import type { SidebarProps } from '@workspace/ui/components/layout/sidebar/sidebar-container';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import { Copy, Keyboard, Link, Plus, VideoIcon } from 'lucide-react';
+import { Copy, Keyboard, Link, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { markInstant } from '../lib/visitor';
 
-export function MeetHome({ ownerId }: { ownerId: string }) {
+export function MeetHome() {
+    return (
+        <ColumnLayout>
+            <Column id="meetings" width="flex" onBack="sidebar">
+                <div className="flex h-full flex-col overflow-y-auto">
+                    {/* On one line with New in the sidebar. */}
+                    <div className="app-gutter-x pt-[calc((var(--app-toolbar-h)-2.25rem)/2)]">
+                        <JoinByLink />
+                    </div>
+                    <EmptyState hint="Use the “New” button to start a meeting." />
+                </div>
+            </Column>
+        </ColumnLayout>
+    );
+}
+
+export function MeetSidebar({ ownerId, condensed }: SidebarProps & { ownerId: string }) {
     const createMeeting = useCreateMeeting(ownerId);
     const later = useDialogValue<MeetingRef>();
     const create = (use: (meeting: MeetingRef) => void) =>
@@ -31,41 +49,32 @@ export function MeetHome({ ownerId }: { ownerId: string }) {
         );
 
     return (
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-2xl items-start gap-2 p-4">
-                <JoinByLink />
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild disabled={createMeeting.isPending}>
-                        <Button className="h-10 rounded-full" pending={createMeeting.isPending}>
-                            {!createMeeting.isPending && <VideoIcon />}
-                            New
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => create(later.openDialog)}>
-                            <Link />
-                            Create a meeting for later
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                            onClick={() =>
-                                create((meeting) => {
-                                    markInstant(meeting);
-                                    openCall(meeting);
-                                })
-                            }
-                        >
-                            <Plus />
-                            Start an instant meeting
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-            <EmptyState
-                icon={<VideoIcon className="size-10" />}
-                message="Start a meeting with New, or enter the link of one."
-            />
+        <SidebarBody>
+            <DropdownMenu>
+                {/* A pending button blocks only its click, and the menu opens before that, as the pointer goes down. */}
+                <DropdownMenuTrigger asChild disabled={createMeeting.isPending}>
+                    <SidebarPrimaryButton label="New" condensed={condensed} pending={createMeeting.isPending} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align={condensed ? 'center' : 'start'}>
+                    <DropdownMenuItem onClick={() => create(later.openDialog)}>
+                        <Link />
+                        Create a meeting for later
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                        onClick={() =>
+                            create((meeting) => {
+                                markInstant(meeting);
+                                openCall(meeting);
+                            })
+                        }
+                    >
+                        <Plus />
+                        Start an instant meeting
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
             {later.value && <JoiningInfo meeting={later.value} open={later.open} onOpenChange={later.setOpen} />}
-        </div>
+        </SidebarBody>
     );
 }
 
@@ -75,7 +84,7 @@ function JoinByLink() {
     const meeting = parseCallLink(link);
     return (
         <FormShell
-            className="min-w-0 flex-1 [&_[data-slot=input-group]]:h-10 [&_[data-slot=input-group]]:rounded-full"
+            className="max-w-md"
             onSubmit={() => {
                 if (!meeting) return false;
                 openCall(meeting);
@@ -93,7 +102,7 @@ function JoinByLink() {
                 problem={!isEmpty && !meeting && "That isn't a link of a meeting on this server."}
                 addon={<Keyboard />}
                 endAddon={
-                    <InputGroupButton type="submit" size="sm" className="rounded-full" disabled={isEmpty}>
+                    <InputGroupButton type="submit" size="sm" disabled={isEmpty}>
                         Join
                     </InputGroupButton>
                 }

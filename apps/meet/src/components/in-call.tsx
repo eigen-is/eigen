@@ -7,14 +7,13 @@ import type { CallAnswer, CallKnock, KnockAnswer, MeetingRef } from '@workspace/
 import { isDocumentType } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
 import { DriveFilePicker } from '@workspace/ui/components/drive/drive-file-picker';
-import { AppShell, EmptyState, useLayout } from '@workspace/ui/components/layout/app';
+import { EmptyState, useLayout } from '@workspace/ui/components/layout/app';
 import { UserAvatar } from '@workspace/ui/components/user';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
 import { useFloat } from '../lib/use-float';
-import { Route as RootRoute } from '../routes/__root';
 import type { ShareControls } from './call-controls';
 import { CallControls } from './call-controls';
 import { CallTiles } from './call-tiles';
@@ -31,15 +30,7 @@ type InCallProps = {
     answer: Extract<CallAnswer, { status: 'come-in' }>;
 };
 
-export function InCall(props: InCallProps) {
-    return (
-        <AppShell appName="meet" rootRoute={RootRoute}>
-            <CallRoom {...props} />
-        </AppShell>
-    );
-}
-
-function CallRoom({ meeting, session, call, answer }: InCallProps) {
+export function InCall({ meeting, session, call, answer }: InCallProps) {
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const { setDocumentTitle } = useLayout();
