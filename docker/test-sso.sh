@@ -7,7 +7,8 @@
 # answers 404. Then the callback refuses a person whose address is off the domain onto Space's login page, which
 # names the reason and loads. Last, authentik keeps the members in step over SCIM, its requests logged by a proxy: a
 # new person becomes a member, a second full sync writes nothing, and a person disabled or deleted there is deactivated
-# here, also soon after an admin's Reactivate.
+# here, also soon after an admin's Reactivate. A person whose address changes there before their first sign-in gets a
+# second account, which their sign-in opens and a disable ends; one disabled in the same change is deactivated.
 #
 # Usage:
 #   ./docker/test-sso.sh
@@ -123,6 +124,19 @@ syncs_done() {
 
 # joined <email>: whether that account is a member without a password.
 joined() { user_row "$1" | grep '"role":"member"' | grep -q '"twoFactor":"sso"'; }
+
+# deactivated_by_put <email> <id>: waits up to a minute until authentik's PUT for that account is answered with 200 and
+# the account is deactivated.
+deactivated_by_put() {
+    for _ in $(seq 1 30); do
+        if printf '%s\n' "$(scim_requests)" | grep -qxF "PUT /scim/v2/Users/$2 200" &&
+            user_row "$1" | grep -q '"deactivatedAt":[^n]'; then
+            return 0
+        fi
+        sleep 2
+    done
+    return 1
+}
 
 # The value of one query parameter of a URL, percent-decoded.
 query_param() {
@@ -446,6 +460,60 @@ elif ! user_row "erin@$SSO_DOMAIN" | grep -q '"deactivatedAt":[^n]'; then
     fail "erin is still active after the second disable"
 else
     ok "enabling erin left her deactivated, and the disable after Reactivate deactivated her again"
+fi
+
+##############################################################################
+header "Probe 8 — grace's address changes before her first sign-in, and disabling her ends the account she uses"
+##############################################################################
+grace_pk=$(authentik_person grace)
+henry_pk=$(authentik_person henry)
+# Before the sync, so no task for her is left to race the one that brings her new address.
+authentik POST "/core/users/$grace_pk/set_password/" "{\"password\":\"$MEMBER_PASSWORD\"}" >/dev/null
+# Once it is done authentik has linked both; an address changed earlier would come in her first POST.
+full_sync
+grace_old=$(user_row "grace@$SSO_DOMAIN" | first_id)
+henry_id=$(user_row "henry@$SSO_DOMAIN" | first_id)
+grace_put="PUT /scim/v2/Users/$grace_old 404"
+authentik PATCH "/core/users/$grace_pk/" "{\"email\":\"grace-new@$SSO_DOMAIN\"}" >/dev/null
+for _ in $(seq 1 30); do
+    sent=$(scim_requests)
+    grace_new=$(user_row "grace-new@$SSO_DOMAIN" | first_id)
+    if [ -n "$grace_new" ] && printf '%s\n' "$sent" | grep -qxF "$grace_put"; then break; fi
+    sleep 2
+done
+sso_sign_in grace "$MEMBER_PASSWORD"
+grace_user=$(browser https://localhost/eigen/auth/get-session | grep -o '"userId":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)
+authentik PATCH "/core/users/$grace_pk/" '{"is_active":false}' >/dev/null
+if [ -z "$grace_old" ]; then
+    fail "the full sync made no account for grace: $(printf '%s' "$sent" | tr '\n' ';')"
+elif ! printf '%s\n' "$sent" | grep -qxF "$grace_put"; then
+    fail "authentik did not send '$grace_put': $(printf '%s' "$sent" | tr '\n' ';')"
+elif [ -z "$grace_new" ] || [ "$grace_new" = "$grace_old" ]; then
+    fail "after the 404 authentik made no second account at grace-new@$SSO_DOMAIN ('$grace_new'): $(printf '%s' "$sent" | tr '\n' ';')"
+elif [ -z "$RETURN" ]; then
+    fail "authentik's login as grace did not finish (authorize address '$AUTHORIZE')"
+elif [ "$grace_user" != "$grace_new" ]; then
+    fail "grace's sign-in landed on '$LANDED' as account '$grace_user', expected $grace_new, which SCIM made"
+elif ! deactivated_by_put "grace-new@$SSO_DOMAIN" "$grace_new"; then
+    fail "disabling grace did not deactivate $grace_new: $(user_row "grace-new@$SSO_DOMAIN"); $(scim_requests | tr '\n' ';')"
+elif grace_session=$(browser https://localhost/eigen/auth/get-session) && [ "$grace_session" != null ]; then
+    fail "grace's browser is still signed in after the disable: '$grace_session'"
+else
+    ok "a 404 made authentik create grace again at her new address, she signed in to that account, and the disable ended it and her session"
+fi
+
+##############################################################################
+header "Probe 9 — henry gets a new address and is disabled in one change, and is deactivated"
+##############################################################################
+authentik PATCH "/core/users/$henry_pk/" "{\"email\":\"henry-new@$SSO_DOMAIN\",\"is_active\":false}" >/dev/null
+if [ -z "$henry_id" ]; then
+    fail "the full sync made no account for henry: $(scim_requests | tr '\n' ';')"
+elif ! deactivated_by_put "henry@$SSO_DOMAIN" "$henry_id"; then
+    fail "henry's PUT did not deactivate $henry_id: $(user_row "henry@$SSO_DOMAIN"); $(scim_requests | tr '\n' ';')"
+elif [ -n "$(user_row "henry-new@$SSO_DOMAIN")" ]; then
+    fail "the disable made an account for henry at his new address: $(user_row "henry-new@$SSO_DOMAIN")"
+else
+    ok "one PUT with a new address and active false deactivated henry and made no second account"
 fi
 
 ##############################################################################
