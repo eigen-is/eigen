@@ -231,8 +231,9 @@ function knock(call: LiveCall, person: CallKnock, ip: string, wants: boolean): C
     const { identity } = person;
     if ((call.refusedUntil.get(identity) ?? 0) > Date.now()) return { status: 'refused' };
     const known = waiting(call).find((entry) => entry.person.identity === identity);
+    // Only the page that waits keeps the place at the door, not one that looks, such as Meet's start page.
+    if (!wants) return { status: known ? 'waiting' : 'ask-first' };
     if (!known) {
-        if (!wants) return { status: 'ask-first' };
         if (![...call.seats.values()].some((seat) => isColleague(seat.person)))
             return { status: 'cant-knock', reason: 'nobody-lets-in' };
         const isVisitor = person.kind === 'visitor';

@@ -222,6 +222,24 @@ test('a visitor waits without a token until a colleague lets them in, and nobody
     expect(await askAsVisitor(place, { visitor: visitor() })).toEqual({ status: 'ask-first' });
 });
 
+test('someone who left the door loses their place, also while another page of theirs looks', async () => {
+    const place = await newMeeting('trusted');
+    await comeIn(ask(anna, place));
+    const vera = visitor();
+    const knocked = Date.now();
+    await askAsVisitor(place, { visitor: vera, knock: true });
+    try {
+        for (const seconds of [15, 30]) {
+            setSystemTime(knocked + seconds * 1000);
+            expect(await askAsVisitor(place, { visitor: vera })).toEqual({ status: 'waiting' });
+        }
+        setSystemTime(knocked + 31_000);
+        expect(await askAsVisitor(place, { visitor: vera })).toEqual({ status: 'ask-first' });
+    } finally {
+        setSystemTime();
+    }
+});
+
 test('a guest in the call cannot let anyone in, remove anyone or show a document', async () => {
     const place = await newMeeting('trusted');
     await comeIn(ask(anna, place));

@@ -273,6 +273,15 @@ describe('A save of an event with a call', () => {
         });
     });
 
+    test("a date with another call's link keeps it when its series gets a new text", async () => {
+        const event = await create({ ...weekly, call: { access: 'trusted' } });
+        const other = await create({ ...single, call: { access: 'trusted' } });
+        const [link, otherLink] = [linkOf(anna.id, event.callId), linkOf(anna.id, other.callId)];
+        await save(event.id, { scope: 'this', occurrence: '2027-01-18', description: otherLink });
+        await save(event.id, { scope: 'all', occurrence: '2027-01-04', description: 'Agenda' });
+        expect((await textsOf(anna.id, event.uid))['2027-01-18']).toEqual([link, otherLink]);
+    });
+
     test('a description sent back as it was moves no link that a date has inside a sentence', async () => {
         const event = await create({ ...weekly, description: 'Notes', call: { access: 'trusted' } });
         const description = `Notes\n${linkOf(anna.id, event.callId)}`;

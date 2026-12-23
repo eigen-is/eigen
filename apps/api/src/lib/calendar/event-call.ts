@@ -110,8 +110,10 @@ export function applyWithCall(
     }
     const rewrite = (text: EventText) => textWithCall(calendar, text, call);
     const rows = new Map([series.master, ...series.dates].map((row) => [row.recurrenceDate, row]));
-    // A date with its own Location has the link in its description, and still follows that of its series.
-    const said = (text: string) => replaceLinks(text, '').trim();
+    // A date with its own Location has the link in its description, and still follows that of its series. A link to
+    // another call is somebody's own text, unless a new call takes its place.
+    const link = linkOfCall(calendar, call);
+    const said = (text: string) => (call.does === 'add' ? replaceLinks(text, '') : text.replaceAll(link, '')).trim();
     applyEdits(file, new Map([...edits].map(([key, edit]) => [key, withTexts(edit, rows.get(key), rewrite)])), said);
     // Last, since a date that follows its series takes a text without the link.
     rewriteTexts(file, rewrite, ctx);
@@ -120,13 +122,18 @@ export function applyWithCall(
 
 // A new call takes the place of every link to a call here that the text holds already, such as that of a series a
 // phone split.
-export function textWithCall(calendar: Calendar, text: EventText, { does, callId }: NonNullable<FileCall>): EventText {
-    const link = linkOfMeeting(meetHome(), { ownerId: calendar.home.user.id, meetingId: callId });
-    const swap = { keep: (held: string | null) => held, add: withLink, remove: withoutLink }[does];
+export function textWithCall(calendar: Calendar, text: EventText, call: NonNullable<FileCall>): EventText {
+    const link = linkOfCall(calendar, call);
+    const swap = { keep: (held: string | null) => held, add: withLink, remove: withoutLink }[call.does];
     const [location, description] = [swap(text.location, link), swap(text.description, link)];
-    if (does === 'remove' || location?.includes(link) || description?.includes(link)) return { location, description };
+    if (call.does === 'remove' || location?.includes(link) || description?.includes(link))
+        return { location, description };
     if (!location?.trim()) return { location: link, description };
     return { location, description: description ? `${link}\n${description}` : link };
+}
+
+function linkOfCall(calendar: Calendar, { callId }: NonNullable<FileCall>): string {
+    return linkOfMeeting(meetHome(), { ownerId: calendar.home.user.id, meetingId: callId });
 }
 
 function meetHome(): string {
