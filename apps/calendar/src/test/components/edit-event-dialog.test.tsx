@@ -1,19 +1,6 @@
-// Edit event keeps the dialog contract, and an emptied title says "Add a title" under the field. A guest typed but not
-// added is saved with the event, and a series shows its form at once. Save or Enter in the title saves a one-off event
-// and closes it once, and a Save with nothing changed only closes it. While the save runs, Cancel and Escape wait, and
-// a save the server refuses keeps the dialog open beside the hook's toast, with no unhandled rejection. A series
-// occurrence asks which events the change applies to, every date offers every scope, and each scope is one update of
-// the series that names the date and sends only what was typed, and a rule only when the user picked one. An edited date
-// shows the rule of its series, and "Does not repeat" picked there asks for a wider scope as on any date. A save that
-// mails guests asks first, for the guests of the dates it changes, the saver among them on another person's calendar,
-// and Cancel or Escape at either question sends nothing and brings back the form, while a double click on Send or Move
-// sends once. A move is one call with what was typed, for the whole series: a move to another owner says first what it
-// does, also from a date without guests of a series that may have them, one with edits on a series date says they reach
-// every date, one that mails guests asks first, and each closes Edit event once its save is done. A failed move is
-// retried as one call. Copying an invitation's guests saves nothing. A save hands back what the server stored and where
-// the occurrence starts now. An emptied date keeps the form and its old date. A Save with nothing changed before the
-// calendars load writes nothing, and an event on a calendar the picker doesn't list is saved where it is. Spaces a
-// client stored around the text are no edit, for Save and for Escape, nor is a guest added and removed again.
+// Edit event saves only what the user changed, and asks what a save of an event asks: which events of a series it
+// changes, whether to mail the guests, and what a move to another calendar does. With nothing changed it asks and
+// writes nothing, and a Cancel or a refused save brings the form back as it was typed.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -462,6 +449,20 @@ test('a Save or Escape with nothing changed closes the dialog, and asks and writ
             await unmount();
             onOpenChange.mockClear();
         }
+    }
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+test('a space typed after the title is no edit, for a Save or Escape', async () => {
+    for (const close of [save, pressEscape]) {
+        await open();
+        await type(titleField(), 'Dentist ');
+        await close();
+        await settle();
+        expect(dialogTitles()).toEqual(['Edit event']);
+        expect(onOpenChange.mock.calls).toEqual([[false]]);
+        await unmount();
+        onOpenChange.mockClear();
     }
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
 });
