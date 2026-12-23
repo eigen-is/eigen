@@ -523,6 +523,38 @@ describe('an invitation that is private', () => {
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [1, 2, 3, 4, 5] });
     });
 
+    test('to one date that arrives twice shows a colleague only the newest', async () => {
+        const { guest, cal } = await guestWithColleague();
+        const uid = crypto.randomUUID();
+        const third = [...at('03'), 'RECURRENCE-ID:20270303T090000Z'];
+        const secret = [...third, `LOCATION:${SECRET} place`, 'CLASS:PRIVATE', 'SEQUENCE:1'];
+        await mailTo(guest, uid, secret, [...third, 'SEQUENCE:1']);
+
+        expect((await heldBy(cal)).map((row) => row.location)).toEqual([null]);
+        expect((await readMarch(reader, cal)).text).not.toContain(`${SECRET} place`);
+    });
+
+    test('to a date the guest holds leaves nothing of an older version of that date in the series', async () => {
+        const { guest, cal } = await guestWithColleague();
+        const uid = crypto.randomUUID();
+        const third = [...at('03'), 'RECURRENCE-ID:20270303T090000Z'];
+        await mailTo(guest, uid, [...third, 'SEQUENCE:0']);
+        await mailTo(
+            guest,
+            uid,
+            [...DAILY, 'SEQUENCE:1'],
+            [...third, 'SEQUENCE:1', `LOCATION:${SECRET} place`, 'CLASS:PRIVATE'],
+            [...third, 'SEQUENCE:2', 'LOCATION:Open place'],
+        );
+
+        expect((await heldBy(cal)).map((row) => [row.recurrenceDate, row.location])).toEqual([
+            [null, null],
+            ['2027-03-03', 'Open place'],
+        ]);
+        expect(await textOf(cal, uid)).not.toContain(`${SECRET} place`);
+        expect((await readMarch(reader, cal)).text).not.toContain(`${SECRET} place`);
+    });
+
     test('keeps its bytes when a device puts back the mark it holds', async () => {
         const { guest, cal } = await guestWithColleague();
         const uid = newUid();

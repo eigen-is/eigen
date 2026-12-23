@@ -272,8 +272,16 @@ async function decideInboundRequest(
     // An exception inherits the link and would answer for the series, so only own VEVENTs count.
     const series =
         stored.find((e) => !e.parentEventId && e.data?.organizerEventId) ?? stored.find((e) => !e.parentEventId);
+    // A RECURRENCE-ID the message repeats keeps its newest event. A message that carries its master was keyed in that
+    // master's zone, the series' own.
+    const latest = new Map<string | null, ParsedEvent>();
+    for (const parsed of requested) {
+        const key = master || !series ? parsed.recurrenceDate : occurrenceKey(parsed, series);
+        const prior = latest.get(key);
+        if (!prior || isNewerRevision(parsed, prior)) latest.set(key, parsed);
+    }
     const resource = series && events.resourceOf(calendar, series.id);
-    if (!series || !resource) return fileNewInvitation(calendar, requested, link);
+    if (!series || !resource) return fileNewInvitation(calendar, [...latest.values()], link);
     const component = events.storedComponent(calendar, resource);
 
     let claim: Organizer | undefined;
@@ -312,17 +320,9 @@ async function decideInboundRequest(
                 return [occurrenceKey({ recurrenceDate: copy.recurrenceDate, recurrenceId }, master), copy];
             }),
         );
-        return fileNewInvitation(calendar, requested, link, { dates, resource, component });
+        return fileNewInvitation(calendar, [...latest.values()], link, { dates, resource, component });
     }
 
-    // A RECURRENCE-ID the message repeats keeps its newest event. A message that carries its master was keyed in that
-    // master's zone, the series' own.
-    const latest = new Map<string | null, ParsedEvent>();
-    for (const parsed of requested) {
-        const key = master ? parsed.recurrenceDate : occurrenceKey(parsed, series);
-        const prior = latest.get(key);
-        if (!prior || isNewerRevision(parsed, prior)) latest.set(key, parsed);
-    }
     const revisions = storedRevisions(component);
     const cut = guestCutOf(component);
     const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
