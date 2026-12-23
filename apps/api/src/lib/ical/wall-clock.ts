@@ -13,6 +13,8 @@ import { inYear, isExpandableRrule, MAX_OCCURRENCES, MAX_RECURRENCE_START } from
 export const DAY_MS = 24 * 60 * 60 * 1000;
 const YEAR_MS = 365.25 * DAY_MS;
 const WALK_YEARS = 100;
+// 19 times the 146,097 days in 400 years, so a start up to 2200 stays before 9999.
+const WALK_AHEAD_MS = 19 * 146_097 * DAY_MS;
 
 // rrule's own tzid handling is broken, so expansion runs in this wall-clock space instead.
 export function wallClockDate(date: Date, tz: string): Date {
@@ -56,12 +58,17 @@ export function expandWallClock(
     const options = wallClockRule(rrule, tz);
     const start = tz ? wallClockDate(dtstart, tz) : dtstart;
 
-    return new RRule({ ...options, dtstart: startNear(options, start, from) })
-        .between(from, to, true, (_d, len) => len < MAX_OCCURRENCES)
-        .map((date) => ({
-            startTime: tz ? fromWallClock(date, tz) : date,
-            occurrenceDate: occurrenceDateToString(date),
-        }));
+    // A rule with no date left walks on to rrule's last year, 9999. The calendar repeats every 400 years, weekdays
+    // included, so the walk runs far ahead, where that year is near.
+    const ahead = (date: Date) => new Date(date.getTime() + WALK_AHEAD_MS);
+    const until = options.until && ahead(options.until);
+
+    return new RRule({ ...options, until, dtstart: ahead(startNear(options, start, from)) })
+        .between(ahead(from), ahead(to), true, (_d, len) => len < MAX_OCCURRENCES)
+        .map((far) => {
+            const date = new Date(far.getTime() - WALK_AHEAD_MS);
+            return { startTime: tz ? fromWallClock(date, tz) : date, occurrenceDate: occurrenceDateToString(date) };
+        });
 }
 
 // A later start that yields the same dates from `from` on, so an old series costs no more than a new one. It moves by

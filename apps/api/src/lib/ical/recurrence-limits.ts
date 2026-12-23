@@ -1,4 +1,4 @@
-// What a repeat rule may ask of an expansion. rrule walks a rule step by step from DTSTART to the window, so the cost
+// What a repeat rule may ask of an expansion. rrule walks a rule step by step and takes no step limit, so the cost
 // follows the numbers a rule states, not its size in the file. A rule past these limits stays in the stored bytes and
 // its event stays, without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and
 // the expansion takes its bounds from here.
@@ -30,7 +30,7 @@ export function isSubDailyRrule(rrule: string): boolean {
     }
 }
 
-// A start far from the window costs a long walk whatever the window's span. 1900 to 2200 is 110k steps at DAILY.
+// A rule with a COUNT, and a check of one date, walks from the start. 1900 to 2200 is 110k steps at DAILY.
 const MIN_RECURRENCE_START = Date.UTC(1900, 0, 1);
 export const MAX_RECURRENCE_START = Date.UTC(2200, 0, 1);
 

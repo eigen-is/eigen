@@ -340,4 +340,18 @@ describe('a series that began long ago', () => {
         const ratio = await costRatio(yearFrom('1901-01-01T09:00:00Z'), yearFrom('2025-01-01T09:00:00Z'));
         expect(ratio).toBeLessThan(7); // about 1, and about 50 when the walk starts at the series' first date
     });
+
+    test('one whose step never meets its own dates costs what one that meets them does', async () => {
+        const december = (step: number) => ({
+            run: () => {
+                const row = rowWith(
+                    `FREQ=DAILY;INTERVAL=${step};BYDAY=MO;BYMONTH=2;BYMONTHDAY=29`,
+                    new Date('1990-01-01'),
+                );
+                for (let i = 0; i < 5; i++) expandRecurrence(row, new Date('2026-12-01'), new Date('2027-01-01'));
+            },
+        });
+        const ratio = await costRatio(december(27), december(1));
+        expect(ratio).toBeLessThan(4); // about 1, and about 19 when the walk goes on to the year 9999
+    });
 });
