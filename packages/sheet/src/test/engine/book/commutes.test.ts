@@ -21,6 +21,7 @@ import { LINE_KEYS } from '../../../engine/book/line-runs';
 import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import {
     batchOf,
     randomBookContent,
@@ -29,6 +30,7 @@ import {
     randomLineReaderOp,
     randomLinesOp,
     randomRecordOp,
+    someSheet,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
@@ -555,18 +557,32 @@ describe('engine/book/commutes — commutes', () => {
     });
 
     describe('the laws, over random batches', () => {
-        const draw = (random: Random, model: Model): Op =>
-            [randomInputOp, randomFormatOp, randomRecordOp, randomLineReaderOp][below(random, 4)](random, model);
+        const drawn = new DrawnCases();
+        const draw = (random: Random, model: Model): Op => {
+            // Hides, merges in one corner, and writes on the cells with rich text, each often beside what it clashes with.
+            const aimed = random();
+            if (aimed < 0.16) {
+                const { id, cells } = someSheet(random, model);
+                const rich = [...cells].filter(([, { s }]) => s).map(([key]) => key.split(',').map(Number));
+                if (aimed >= 0.1 && rich.length > 0) {
+                    const [row, column] = rich[below(random, rich.length)];
+                    if (random() < 0.5) return input([[row, column, { v: 1 }]], id);
+                    return format([[row, column, row, column]], { it: 1 }, id);
+                }
+                if (aimed < 0.05) return fields(id, { hide: random() < 0.6 ? 1 : null });
+                const [top, left] = [below(random, 3), below(random, 3)];
+                return merge(`${id}m${below(random, 9)}`, [top, left, top + 1, left + 1], id);
+            }
+            return [randomInputOp, randomFormatOp, randomRecordOp, randomLineReaderOp][below(random, 4)](random, model);
+        };
         const land = (book: Workbook, batch: Batch) => {
             const inverse = landed(book, batch.ops);
             if (typeof inverse !== 'string') book.setClock(batch.now, batch.seed);
             return inverse;
         };
 
-        test('whenever it says yes, both orders give the same bytes and refusals, and inverses that apply alike', () => {
-            const seen = { yes: 0, no: 0, refusedBoth: 0, skipped: 0 };
-            const together = new Set<string>();
-            for (let seed = 1; seed <= 2500; seed += 1) {
+        test.each(seedChunks(1250, 250))('a yes means that both orders agree, seeds %i to %i', (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
                 const random = randomOf(seed * 32_452_843);
                 const content = randomBookContent(random);
                 const start = modelOf(content);
@@ -585,24 +601,21 @@ describe('engine/book/commutes — commutes', () => {
                     applied.push(batch);
                     inverses.push(inverse);
                 }
-                if (applied.length === 0) {
-                    seen.skipped += 1;
-                    continue;
-                }
+                if (applied.length === 0) continue;
                 const ops = applied.flatMap((batch) => batch.ops);
                 // The ring's inverses, the newest batch's first.
                 if (!commutes(tab, late.ops, ops, inverses.toReversed().flat())) {
-                    seen.no += 1;
+                    drawn.count('orders no');
                     continue;
                 }
-                seen.yes += 1;
+                drawn.count('orders yes');
                 const onTop = land(tab, late);
                 const log = new Workbook(structuredClone(content));
                 const lateBack = land(log, late);
-                if (typeof onTop === 'string') seen.refusedBoth += 1;
+                if (typeof onTop === 'string') drawn.count(`both orders refused ${onTop}`);
                 const backs = applied.map((batch) => land(log, batch));
-                const last = applied[applied.length - 1];
-                tab.setClock(last.now, last.seed);
+                const newest = applied[applied.length - 1];
+                tab.setClock(newest.now, newest.seed);
                 expect(bytes(tab), `seed ${seed}`).toBe(bytes(log));
                 expect(alike(log, lateBack, onTop), `seed ${seed}: the late batch`).toBe(true);
                 for (const [at, back] of backs.entries()) {
@@ -610,26 +623,13 @@ describe('engine/book/commutes — commutes', () => {
                 }
                 for (const a of late.ops) {
                     for (const b of ops)
-                        if ('sheet' in a && 'sheet' in b && a.sheet === b.sheet) together.add(`${a.kind} ${b.kind}`);
+                        if ('sheet' in a && 'sheet' in b && a.sheet === b.sheet)
+                            drawn.count(`yes to ${a.kind} ${b.kind}`);
                 }
             }
-            expect(seen.yes).toBeGreaterThan(1000);
-            expect(seen.no).toBeGreaterThan(250);
-            expect(seen.refusedBoth).toBeGreaterThan(0);
-            expect([...together].sort()).toEqual([
-                'format format',
-                'format input',
-                'format record',
-                'input format',
-                'input input',
-                'input record',
-                'record format',
-                'record input',
-                'record record',
-            ]);
-        }, 60_000);
+        });
 
-        test('the bound never counts less than the ops add, in any part of them: one unit less room is a no', () => {
+        test.each(seedChunks(150, 15))('the bound counts no less than the ops add, seeds %i to %i', (first, last) => {
             // A sheet no op names, of `slots` value slots and `formats` format weight with its own band: full columns,
             // links of five units a cell from column 100 on, and stripes of one run each for the rest.
             const pad = (slots: number, formats: number): ListedSheet => {
@@ -645,8 +645,7 @@ describe('engine/book/commutes — commutes', () => {
                 for (let row = 0; row < stripes; row += 1) bands.push(row, row % 2 === 0 ? 1 : 0);
                 return sheetOf('pad', 'z9', { cells, looks: [{ bl: 1 }], bands });
             };
-            const seen = { slots: 0, formats: 0 };
-            for (let seed = 1; seed <= 300; seed += 1) {
+            for (let seed = first; seed <= last; seed += 1) {
                 const random = randomOf(seed * 49_979_687);
                 const content = randomBookContent(random);
                 const model = modelOf(content);
@@ -672,18 +671,15 @@ describe('engine/book/commutes — commutes', () => {
                     const left = part === 'slots' ? MAX_VALUE_SLOTS - weight.slots : MAX_STYLE_RUNS - formatsOf(weight);
                     expect(left, `seed ${seed} ${part}`).toBe(room[part]);
                     expect(commutes(padded, ops, [], []), `seed ${seed} ${part}`).toBe(false);
-                    seen[part] += 1;
+                    drawn.count(`bound on ${part}`);
                 }
             }
-            expect(seen.slots).toBeGreaterThan(200);
-            expect(seen.formats).toBeGreaterThan(180);
-        }, 60_000);
+        });
 
-        test('it answers as op against op does, over random books, rings and late batches', () => {
+        test.each(seedChunks(1100, 220))('it answers as op against op does, seeds %i to %i', (first, last) => {
             const drawAny = (random: Random, model: Model): Op =>
                 random() < 0.05 ? randomLinesOp(random, model) : draw(random, model);
-            const seen = { yes: 0, no: 0, cases: 0 };
-            for (let seed = 1; seed <= 2200; seed += 1) {
+            for (let seed = first; seed <= last; seed += 1) {
                 const random = randomOf(seed * 15_485_863);
                 const content = randomBookContent(random);
                 let model = modelOf(content);
@@ -706,14 +702,11 @@ describe('engine/book/commutes — commutes', () => {
                     // The bound alone: with no late op, nothing clashes, and the bound counts the late ops beside the ring's.
                     const fits = commutes(tab, [], [], [...late, ...ring]);
                     expect(commutes(tab, late, applied, ring), `seed ${seed} late ${n}`).toBe(clear && fits);
-                    seen[clear && fits ? 'yes' : 'no'] += 1;
-                    seen.cases += 1;
+                    drawn.count(clear && fits ? 'answer yes' : 'answer no');
+                    for (const op of late) drawn.count(`late ${op.kind}`);
                 }
             }
-            expect(seen.cases).toBeGreaterThan(20_000);
-            expect(seen.yes).toBeGreaterThan(6000);
-            expect(seen.no).toBeGreaterThan(6000);
-        }, 120_000);
+        });
 
         test('it reads each op a few times, however many the late batch and the ring hold', () => {
             const book = new Workbook(twoSheets());
@@ -745,6 +738,34 @@ describe('engine/book/commutes — commutes', () => {
             expect(commutes(book, [paste, bold], ring, [])).toBe(true);
             // Pair by pair, op by op or rectangle by rectangle, this is millions of reads.
             expect(reads.n).toBeLessThan(20 * (3000 + 3000));
+        });
+
+        test('the seeds above drew every case', () => {
+            const floors = {
+                'answer no': 2183,
+                'answer yes': 3316,
+                'both orders refused id-in-use': 2,
+                'both orders refused last-sheet': 5,
+                'both orders refused merge-overlap': 19,
+                'bound on formats': 50,
+                'bound on slots': 55,
+                'late format': 2386,
+                'late input': 4548,
+                'late lines': 550,
+                'late record': 3572,
+                'orders no': 81,
+                'orders yes': 527,
+                'yes to format format': 37,
+                'yes to format input': 70,
+                'yes to format record': 67,
+                'yes to input format': 67,
+                'yes to input input': 154,
+                'yes to input record': 117,
+                'yes to record format': 59,
+                'yes to record input': 116,
+                'yes to record record': 71,
+            };
+            expect(drawn.short(floors)).toEqual([]);
         });
     });
 });
