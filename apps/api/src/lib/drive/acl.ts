@@ -139,6 +139,9 @@ export function readerAccess(chain: readonly DrivePath[], caller: Caller, public
 // The merge runs on the server, so two people who share at once keep each other's entries. An id the list holds keeps
 // its entry's id, and any other added id is checked as someone to let in.
 export async function mergeACLDelta(current: readonly DriveACL[] | null, delta: DriveACLDelta): Promise<DriveACL[]> {
+    if (delta.add?.some((entry) => !entry.read && !entry.write)) {
+        throw new ApiError(400, 'An added entry needs read or write');
+    }
     const stored = new Set((current ?? []).map((entry) => entry.id));
     const removed = new Set<string>();
     for (const id of delta.remove ?? []) {
@@ -194,10 +197,8 @@ export function sharingChange(before: DrivePath, after: DrivePath): SharingChang
     };
 }
 
-// An entry that grants nothing is no access, so taking both rights away reads as a removal.
 function rolesIn(acl: DriveACL[] | null): Map<Reference, 'editor' | 'viewer'> {
-    const granting = (acl ?? []).filter((entry) => entry.read || entry.write);
-    return new Map(granting.map((entry) => [entry.id, entry.write ? 'editor' : 'viewer']));
+    return new Map((acl ?? []).map((entry) => [entry.id, entry.write ? 'editor' : 'viewer']));
 }
 
 // The innermost collab container in a root-first chain, or null for a chat on its own.

@@ -18,9 +18,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **`from:` and `to:` miss a capital outside ASCII** (S, a product choice): `from:Özlem` and `from:Иван` find nothing, though the plain word does, since `searchMail` compares with SQLite's `lower()`, which folds ASCII only. Asking the word index for the sender instead would fix it and end the slow scan of a rare sender, but it matches the start of a word, so `from:bank` no longer finds rabobank.
 - **A mail can be starred only with the S key** (S, a UI choice): No button or menu row stars a mail, and the key works only once keyboard shortcuts are turned on (`use-mail-shortcuts.ts` in `apps/mail`).
 
-## Comments, chat and notifications
-
-
 ## Storage, versions and collaboration
 
 - **A large document never syncs on a slow connection** (M): The whole state is one WebSocket message, and y-websocket closes a socket that is silent for 30 s, so a 12.3 MB sheet needs about 0.5 Mbit/s. Load the stored state over HTTP before the socket opens, as a reader who is not live does ([COLLAB.md](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)).
@@ -28,7 +25,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Sharing, teams and accounts
 
-- **The ACL route stores an entry that gives nothing** (XS): An API client that adds a person, team or outside address with neither read nor write gets a 200, and an outside address gets a share mail for a file it can't open. The Share dialog never sends it. Refuse it in `mergeACLDelta` (`apps/api/src/lib/drive/acl.ts`).
 - **Members on an international mail domain see `xn--` in their own address** (S): On a server whose mail domain or SSO member domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
 
 ## Interface
