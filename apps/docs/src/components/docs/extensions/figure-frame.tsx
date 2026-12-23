@@ -429,6 +429,12 @@ export function FigureFrame({
             }
         };
 
+    // ProseMirror never sees a node view's right-click (stopEvent), so the figure asks here.
+    const openMenu = (e: React.MouseEvent) => {
+        const pos = getPos();
+        if (pos !== undefined) onContextMenu(node, pos, e);
+    };
+
     return (
         <>
             <NodeViewWrapper
@@ -446,11 +452,7 @@ export function FigureFrame({
                         : { cursor: isEditable && !dragSurface ? 'grab' : undefined }
                 }
                 onPointerDown={place || dragSurface ? press(place ? startMove : undefined) : undefined}
-                // ProseMirror never sees a node view's right-click (stopEvent), so the figure asks here.
-                onContextMenu={(e: React.MouseEvent) => {
-                    const pos = getPos();
-                    if (pos !== undefined) onContextMenu(node, pos, e);
-                }}
+                onContextMenu={openMenu}
             >
                 {/* Shrink-wraps the content so the inset-0 ObjectTransform ring lands exactly on it. It takes no focus:
                     the editor's keymap resizes the selected figure, and a press stays free to start a drag. */}
@@ -480,6 +482,7 @@ export function FigureFrame({
                     }}
                     onPointerDownCapture={measureScale}
                     onPointerDown={press(startMove)}
+                    onContextMenu={openMenu}
                 >
                     {transform}
                     {comment}

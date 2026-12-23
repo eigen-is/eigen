@@ -1087,6 +1087,16 @@ test("an image's menu mirrors it, which one Undo takes back, and the image stays
     expect(flips()).toEqual([true, null]);
 });
 
+// Its grips lie over it once it is selected, in a sibling of its box.
+test('a right-click on a selected image in front of the text opens its menu', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const view = await selectedImage('default');
+    await act(async () => void view.editor?.commands.updateFigure({ layout: 'front' }));
+    await rightClick(view.querySelector('[data-figure-chrome]'));
+    expect(menuRows()).toContain('Flip horizontally');
+});
+
 test('a right-click on an image offers Add comment where comments are on, which comments on the image', async () => {
     writeFigure();
     await render({ ...WRITER, chatFolderId: 'chats' });
