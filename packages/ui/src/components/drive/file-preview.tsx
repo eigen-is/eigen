@@ -13,7 +13,7 @@ import type { FileSubject, MailPartRef } from '@workspace/lib/types/file-subject
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { cn, IMAGE_CHECKERBOARD_STYLE } from '@workspace/ui/lib/utils';
 import { ArrowRight, FolderDown } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { EigenLoader } from '../braket/eigen-loader';
 import { useFileActionRunner } from '../file-actions/use-file-action-runner';
 import { PREVIEW_BODY_MAX_HEIGHT, PreviewLightbox, previewFitStyle } from '../preview-lightbox';
@@ -38,14 +38,16 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
     const info = subjectInfo(subject);
     const previewMode = getPreviewMode(subject);
     // The transcode route is a Drive item's alone; anything else previews the bytes it embeds.
-    const previewUrl = drive
-        ? getDrivePreviewUrl(drive.ownerId, drive.mountId, drive.id, new Date(drive.updatedAt))
-        : info.embedUrl;
+    const previewUrl = drive ? drivePreviewUrl(drive) : info.embedUrl;
     const aspectRatio =
         drive?.details?.width && drive.details.height ? drive.details.width / drive.details.height : undefined;
     const index = siblings.findIndex((sibling) => subjectInfo(sibling).key === info.key);
     const hasPrev = index > 0;
     const hasNext = index >= 0 && index < siblings.length - 1;
+    // Only Drive's pictures load ahead: they are resized, and a mail part is its original file, often megabytes.
+    const neighborUrls = [siblings[index - 1], siblings[index + 1]].flatMap((sibling) =>
+        sibling?.drive && getPreviewMode(sibling) === 'image' ? [drivePreviewUrl(sibling.drive)] : [],
+    );
 
     const openUrl = drive ? getDriveItemUrl(drive) : undefined;
     const downloadableSiblings = siblings.filter((sibling) => !!subjectInfo(sibling).downloadUrl);
@@ -95,6 +97,7 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
                     <ProgressiveImage
                         thumbnailUrl={info.thumbnailUrl}
                         previewUrl={previewUrl}
+                        neighborUrls={neighborUrls}
                         alt={info.name}
                         aspectRatio={aspectRatio}
                     />
@@ -137,6 +140,10 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
             </Fragment>
         </PreviewLightbox>
     );
+}
+
+function drivePreviewUrl(path: DrivePath): string {
+    return getDrivePreviewUrl(path.ownerId, path.mountId, path.id, new Date(path.updatedAt));
 }
 
 function TextPreviewContent({ path }: { path: DrivePath }) {
@@ -229,21 +236,33 @@ function PreviewVideo({ src, aspectRatio }: { src: string; aspectRatio?: number 
     );
 }
 
+// The thumbnail stands in until the picture has loaded. Then the pictures an arrow key would show next load too, after
+// this one, so they never slow it down.
 function ProgressiveImage({
     thumbnailUrl,
     previewUrl,
+    neighborUrls,
     alt,
     aspectRatio,
 }: {
     thumbnailUrl?: string;
     previewUrl: string;
+    neighborUrls: readonly string[];
     alt: string;
     aspectRatio?: number;
 }) {
-    const [previewReady, setPreviewReady] = useState(false);
-    // Without known dimensions the box hugs the image once loaded, so clicks beside it still reach the backdrop.
+    const previewRef = useRef<HTMLImageElement>(null);
     const [loadedRatio, setLoadedRatio] = useState<number>();
+    const loaded = loadedRatio !== undefined;
+    const showLoaded = (image: HTMLImageElement) => setLoadedRatio(image.naturalWidth / image.naturalHeight);
 
+    // A picture the browser already holds shows in the first frame, as its load event comes a frame later.
+    useLayoutEffect(() => {
+        const image = previewRef.current;
+        if (image?.complete && image.naturalWidth > 0) showLoaded(image);
+    }, []);
+
+    // Without known dimensions the box hugs the image once loaded, so clicks beside it still reach the backdrop.
     const ratio = aspectRatio ?? loadedRatio;
     // Once the ratio is known, the box is exactly the image area, so the checkerboard sits only behind the image.
     // That keeps transparent line art readable on the dark backdrop.
@@ -253,27 +272,20 @@ function ProgressiveImage({
 
     return (
         <div className="relative rounded" style={style}>
-            {/* The thumbnail fades out only after the preview has faded in over it, because fading both at once lets
-                the checkerboard flash through. It can't stay underneath either: its upscaled edges would show through
-                the transparent parts of an SVG or PNG. */}
-            {thumbnailUrl && (
-                <img
-                    src={thumbnailUrl}
-                    alt={alt}
-                    className="absolute inset-0 w-full h-full rounded object-contain transition-opacity duration-300 delay-300"
-                    style={{ opacity: previewReady ? 0 : 1 }}
-                />
+            {/* The thumbnail leaves as the picture shows, as its upscaled edges would show through the transparent
+                parts of an SVG or PNG. */}
+            {thumbnailUrl && !loaded && (
+                <img src={thumbnailUrl} alt={alt} className="absolute inset-0 w-full h-full rounded object-contain" />
             )}
+            {/* Invisible until it has loaded, so one that fails leaves the thumbnail and no broken-image icon. */}
             <img
+                ref={previewRef}
                 src={previewUrl}
                 alt={alt}
-                className="absolute inset-0 w-full h-full rounded object-contain transition-opacity duration-300"
-                style={{ opacity: previewReady ? 1 : 0 }}
-                onLoad={(e) => {
-                    setPreviewReady(true);
-                    setLoadedRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight);
-                }}
+                className={cn('absolute inset-0 w-full h-full rounded object-contain', !loaded && 'opacity-0')}
+                onLoad={(e) => showLoaded(e.currentTarget)}
             />
+            {loaded && neighborUrls.map((url) => <img key={url} src={url} alt="" hidden />)}
         </div>
     );
 }
