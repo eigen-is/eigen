@@ -7,8 +7,10 @@ import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { dialogTitles } from '../dialog-titles';
 
 installHappyDom();
 
@@ -314,6 +316,27 @@ test('a new start date moves the end along, all day or past midnight', async () 
         new Date(Date.UTC(2026, 9, 30)),
         new Date(Date.UTC(2026, 10, 2)),
     ]);
+});
+
+test('a custom repeat goes out with the event, and Enter and Done in its dialog save nothing', async () => {
+    await open();
+    await type(titleField(), 'Dentist');
+    const repeatEvery = async (interval: string) => {
+        await pickOption(field('Repeat'), 'Custom…');
+        await type('Repeat every', interval);
+        return input('input[type="number"]');
+    };
+    await enter(await repeatEvery('3'));
+    expect(dialogTitles()).toEqual(['New event']);
+    expect(field('Repeat').textContent).toBe('Custom: Every 3 weeks on Friday');
+    await repeatEvery('2');
+    await act(async () => button('Done')?.click());
+    expect(dialogTitles()).toEqual(['New event']);
+    expect(createEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await create();
+    expect(createEvent.mutateAsync.mock.calls[0]?.[0].rrule).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=FR');
 });
 
 test('closing and reopening starts empty', async () => {

@@ -17,6 +17,7 @@ import type {
 } from '@workspace/lib/types/calendar';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { dialogTitles } from '../dialog-titles';
 
@@ -297,22 +298,12 @@ const startDateField = () => {
 };
 const typeTitle = (value: string) => type(titleField(), value);
 const typeDescription = (value: string) => type(descriptionField(), value);
-// Radix opens its Select and picks an option on the pointer events, not on click.
-const pointAt = (element: Element) =>
-    act(async () => {
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
 const pickCalendar = async (from: string, to: string) => {
-    const trigger = [...document.querySelectorAll('[role="dialog"] button[role="combobox"]')].find(
+    const trigger = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button[role="combobox"]')].find(
         (button) => button.textContent === from,
     );
     if (!trigger) throw new Error(`no picker shows ${from}`);
-    await pointAt(trigger);
-    const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === to);
-    if (!option) throw new Error(`the picker has no ${to}`);
-    await pointAt(option);
+    await pickOption(trigger, to);
     await settle();
 };
 

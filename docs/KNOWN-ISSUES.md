@@ -13,7 +13,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **A series in a time zone only its file defines drifts an hour across summer time** (M): Such as Outlook's "Customized Time Zone". It is expanded in UTC, while single events read right through `vtimezoneOffset` (`apps/api/src/lib/ical/vtimezone.ts`).
 - **A team calendar shared by name with someone outside the team never loads for them** (S, a product choice): It shows in their list, but its events answer 403 (`checkCalendarAccess`). Refuse such a share, or let them in.
 - **A series that repeats several times a day treats each day as one date** (M, a design, a *migration*): A date is keyed by its day (`occurrenceDate`), so a delete or an edit of the 20:00 one hides 08:00 too, and the file then names 08:00, which a synced phone drops instead. Only an import, a CalDAV client or a mail makes such a series.
-- **A Custom repeat can't be picked back** (S): `RecurrencePicker` lists **Custom** only while it is picked, so after you try another repeat it is gone until you cancel. Keep the option while the dialog is open.
+- **A megabytes-long repeat rule holds up the server for seconds** (S): A signed-in user can send one, since `rrule` may be as long as a whole event (`CreateEventSchema` in `apps/api/src/routes/calendar.ts`), and a `BYMONTHDAY` list of 5 MB takes about two seconds. Cap it at a few KB.
+- **A monthly weekday series that moves can lose or gain its last date** (S): Its rule counts the weekday again, such as from the second Monday to the third Wednesday, which can fall later or earlier in the last month than the `UNTIL` moved (`shiftRRuleDays` in `apps/api/src/lib/calendar/recurrence.ts`). Set the end to the new rule's date in that month.
 
 ## Mail
 
