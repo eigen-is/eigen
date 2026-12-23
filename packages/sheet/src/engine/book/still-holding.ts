@@ -203,7 +203,7 @@ function heldOf<V>(
                 if (!both) return [piece];
                 const parts = check(both, value);
                 if (parts) cut = true;
-                held.push(...(parts ?? [both]));
+                for (const part of parts ?? [both]) held.push(part);
                 return outsideOf(piece, rect);
             });
         }
