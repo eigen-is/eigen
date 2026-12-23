@@ -3,7 +3,7 @@
 // outer sides of its span.
 
 import { BORDER_STYLES, lookBorderSides, mergeEdgeSides } from '@workspace/lib/sheets';
-import type { CellBorderSides } from '@workspace/lib/sheets/types';
+import type { BorderSide, CellBorderSides } from '@workspace/lib/sheets/types';
 import { byRow } from '../utils';
 import { colEndX, colStartX, HALF_PIXEL, rowEndY, rowStartY } from './geometry';
 import { overflowAt } from './overflow';
@@ -28,9 +28,11 @@ export function drawCellBorders(pass: RenderPass) {
         offsetTop,
     } = pass;
 
+    // Neighboring sides mostly share a look, so the canvas takes a style or a color only where it changes.
+    let heldStyle: number | undefined;
+    let heldColor: string | undefined;
     const renderBorder = (
-        style: number,
-        color: string,
+        { style, color }: BorderSide,
         axis: 'h' | 'v',
         moveX: number,
         moveY: number,
@@ -38,19 +40,23 @@ export function drawCellBorders(pass: RenderPass) {
         toY: number,
     ) => {
         const { dash, lineWidth } = BORDER_STYLES[style] ?? DEFAULT_DASH;
-        renderCtx.save();
-        renderCtx.setLineDash(dash);
-        renderCtx.beginPath();
+        if (heldStyle !== style) {
+            renderCtx.setLineDash(dash);
+            renderCtx.lineWidth = lineWidth;
+            heldStyle = style;
+        }
+        if (heldColor !== color) {
+            renderCtx.strokeStyle = color;
+            heldColor = color;
+        }
         // `medium` (lineWidth 2) nudges the stroke half a pixel across its own axis for a crisp line.
         const nudge = lineWidth === 2 ? 0.5 : 0;
-        const [dx, dy] = axis === 'h' ? [0, nudge] : [nudge, 0];
+        const dx = axis === 'v' ? nudge : 0;
+        const dy = axis === 'h' ? nudge : 0;
+        renderCtx.beginPath();
         renderCtx.moveTo(moveX - dx, moveY - dy);
         renderCtx.lineTo(toX - dx, toY - dy);
-        renderCtx.lineWidth = lineWidth;
-        renderCtx.strokeStyle = color;
         renderCtx.stroke();
-        renderCtx.closePath();
-        renderCtx.restore();
     };
 
     // The sides of each cell in view that shows one, by row then column, the order a neighbor's side is read in.
@@ -71,6 +77,7 @@ export function drawCellBorders(pass: RenderPass) {
     const sidesAt = (r: number, c: number) =>
         c <= colEnd && r <= rowEnd ? bordered.get(placeOf(r, c))?.sides : undefined;
 
+    renderCtx.save();
     for (const { r: row, c: column, sides } of [...bordered.values()].sort(byRow)) {
         if (sheet.row(row).hidden || sheet.column(column).hidden) continue;
 
@@ -95,26 +102,27 @@ export function drawCellBorders(pass: RenderPass) {
                 slashEndX = colEndX(sheetCtx.visibledatacolumn, merge[3], scrollWidth) - 2 + HALF_PIXEL + offsetLeft;
                 slashEndY = rowEndY(sheetCtx.visibledatarow, merge[2], scrollHeight) - 2 + HALF_PIXEL + offsetTop;
             }
-            renderBorder(sides.s.style, sides.s.color, 'v', leftX, topY, slashEndX, slashEndY);
+            renderBorder(sides.s, 'v', leftX, topY, slashEndX, slashEndY);
         }
 
         if (sides.l && spanStart) {
-            renderBorder(sides.l.style, sides.l.color, 'v', leftX, topY - 1, leftX, bottomY);
+            renderBorder(sides.l, 'v', leftX, topY - 1, leftX, bottomY);
         }
 
         // Where two neighbors both set their shared edge, the later one's side wins, so the edge keeps its color
         // however the view moves: this cell's right or bottom gives way to the next cell's left or top.
         if (sides.r && (!overflow || overflow.last) && !sidesAt(row, column + 1)?.l) {
-            renderBorder(sides.r.style, sides.r.color, 'v', rightX, topY - 1, rightX, bottomY);
+            renderBorder(sides.r, 'v', rightX, topY - 1, rightX, bottomY);
         }
 
         if (sides.t) {
             const tY = startY - 1 + HALF_PIXEL + offsetTop;
-            renderBorder(sides.t.style, sides.t.color, 'h', leftX, tY, rightX, tY);
+            renderBorder(sides.t, 'h', leftX, tY, rightX, tY);
         }
 
         if (sides.b && !sidesAt(row + 1, column)?.t) {
-            renderBorder(sides.b.style, sides.b.color, 'h', leftX, bottomY, rightX, bottomY);
+            renderBorder(sides.b, 'h', leftX, bottomY, rightX, bottomY);
         }
     }
+    renderCtx.restore();
 }

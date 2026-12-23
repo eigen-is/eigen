@@ -25,7 +25,7 @@ Object.assign(globalThis, {
 const widthOf = (text: string) => [...text].reduce((sum, char) => sum + (char === '0' ? 20 : 7), 0);
 
 // The left edge of every text the painter fills, by its text.
-function paintedTexts(ctx: Context): Map<string, number> {
+function paintedTexts(ctx: Context, more: Record<string, unknown> = {}): Map<string, number> {
     const texts = new Map<string, number>();
     const state: Record<string | symbol, unknown> = {
         fillText: (text: string, x: number) => texts.set(text, x),
@@ -34,6 +34,7 @@ function paintedTexts(ctx: Context): Map<string, number> {
             actualBoundingBoxAscent: 8,
             actualBoundingBoxDescent: 2,
         }),
+        ...more,
     };
     const context = new Proxy(state, {
         get: (target, key) => (key in target ? target[key] : () => undefined),
@@ -93,5 +94,40 @@ describe('a centred text', () => {
         const fitting = paintedTexts(ctx).get('1/2 scheduled');
         if (fitting === undefined) throw new Error('no fitting text');
         expect(fitting + widthOf('1/2 scheduled') / 2).toBe(149);
+    });
+});
+
+// Text inside its cell paints without a clip, as a clip is slow. An italic's last letter leans past its own width, and a
+// glyph can start left of where it is laid.
+describe('a text whose ink reaches past its cell', () => {
+    test.each([
+        ['within', 0, 0, false],
+        ['past the right edge', 0, 3, true],
+        ['past the left edge', 3, 0, true],
+    ])('%s', (_, left, right, clips) => {
+        const ctx = bookContext(
+            workbookOf({ columns: [[[0, 1], { size: 20 }]], cells: { A1: 'ab', B1: 'x' }, looks: [['A1', { ht: 1 }]] }),
+        );
+        const clipped = new Map<string, boolean>();
+        const saved: boolean[] = [];
+        let clip = false;
+        paintedTexts(ctx, {
+            save: () => saved.push(clip),
+            restore: () => {
+                clip = saved.pop() ?? false;
+            },
+            clip: () => {
+                clip = true;
+            },
+            fillText: (text: string) => clipped.set(text, clip),
+            measureText: (text: string) => ({
+                width: widthOf(text),
+                actualBoundingBoxAscent: 8,
+                actualBoundingBoxDescent: 2,
+                actualBoundingBoxLeft: left,
+                actualBoundingBoxRight: widthOf(text) + right,
+            }),
+        });
+        expect(clipped.get('ab')).toBe(clips);
     });
 });
