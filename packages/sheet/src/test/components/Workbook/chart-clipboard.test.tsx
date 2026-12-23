@@ -1,7 +1,3 @@
-// A selected chart on the clipboard: ⌘C writes one chart item with its ranges read into inline data and the look it
-// stores, and marks no cells copied. A chart showing #REF! copies nothing, and a text field keeps its own ⌘C. ⌘V
-// pastes a chart item as a new chart, which keeps its ranges when this workbook copied or cut it.
-
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import {
     FLAT_CHART_LOOK,

@@ -1,8 +1,3 @@
-// The reads by cell and by rectangle of rules and comments against a walk of the records themselves: over random
-// validations and conditional formats whose ranges overlap, of every shape, and comments that share cells, the
-// validation and the comments of a cell and the conditional formats of a rectangle read as the walk does, before and
-// after record writes, line edits and moves.
-
 import { describe, expect, test } from 'bun:test';
 import { compareRules, rangesAfter } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, Span, ValidationRecord } from '@workspace/lib/sheets/ops';

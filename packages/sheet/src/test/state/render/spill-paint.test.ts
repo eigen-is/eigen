@@ -1,7 +1,3 @@
-// Where the painter puts text that spills: a centred text stays centred on its own cell, whether it spills or fits,
-// so an edit that narrows it under its cell's width moves nothing. Each case paints the grid's own draw on a 2D
-// context that records the text it is asked to fill.
-
 import { describe, expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

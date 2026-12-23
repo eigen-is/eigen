@@ -1,9 +1,3 @@
-// Insert link, or the link card's pencil, opens the link dialog in the sheet's dialog slot. Apply, or Enter in the
-// address, saves the link and closes. An address Sheets can't open says why and Apply keeps the dialog, and Cancel,
-// Escape, the X or a click outside close it with the cell as it was. However it closes, the focus goes back to the
-// grid. The range picker takes the dialog's place, and its Select, Cancel or Escape brings it back with the draft, on
-// the link's sheet.
-
 import { describe, expect, mock, spyOn, test } from 'bun:test';
 import type { CellLink, CellLinkType } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';

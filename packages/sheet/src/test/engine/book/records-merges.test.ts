@@ -1,8 +1,3 @@
-// The merge index against a model that looks at every merge record: over random sets of merges that share no cell,
-// tall, wide, touching and a cell apart, the merge of a cell and the merges of a rectangle read the same as the model,
-// before and after record writes, line edits and moves. And the cost of the index, counted in map writes, does not
-// grow with the size of a merge.
-
 import { expect, spyOn, test } from 'bun:test';
 import type { LinesOp, MoveOp, Rect, Span } from '@workspace/lib/sheets/ops';
 import { meets, within } from '@workspace/lib/sheets/rect';

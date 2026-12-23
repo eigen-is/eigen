@@ -1,14 +1,3 @@
-// A mousedown on a cell carrying a data-validation affordance, driven through
-// handleCellAreaMouseDown itself — the gate under test lives at the callsite, not
-// in the predicates the sibling data-validation.test.ts covers.
-//
-// While a cell edit is open the click belongs to the edit: clicking a tick box to
-// put its reference into an `=IF(` being composed used to ALSO toggle the box,
-// writing the cell and kicking a recalc behind the half-typed formula. The
-// handler needs a real DOM (getBoundingClientRect, window.getSelection, the
-// contenteditable the formula is composed in), so this file installs happy-dom at
-// module scope the way events/paste-html.test.ts does.
-
 import { describe, expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

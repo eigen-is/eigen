@@ -1,7 +1,3 @@
-// After a scroll alone, the frame copies each pane's pixels to their new place and repaints the rest. A
-// device pixel is copied once at most: at a fractional pixel ratio two panes that meet share a pixel, and
-// copying it once per pane moved it at twice the scroll's speed.
-
 import { describe, expect, test } from 'bun:test';
 import type { Box } from '../../../state/render/frame';
 import { planScroll } from '../../../state/render/frame';
@@ -27,6 +23,7 @@ const STEPS = [
 ];
 
 describe('state/render/frame — planScroll', () => {
+    // At a fractional pixel ratio two panes that meet share a device pixel, and a pixel copied once per pane moves twice.
     for (const dpr of [1, 1.25, 1.5, 2]) {
         test(`copies each device pixel once at most and repaints each box once, at a pixel ratio of ${dpr}`, () => {
             const ctx = workbookContextFactory({

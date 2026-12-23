@@ -1,7 +1,3 @@
-// A mousedown on a column or row header, driven through the handlers themselves. The menu bar's menus leave the page
-// live, so the press that closes one reaches a header too; while a formula waits for a reference it must not put
-// `B:B` into it, and a press on a header's edge then resizes nothing.
-
 import { describe, expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -53,6 +49,7 @@ function press(axis: 'row' | 'column', ctx: Context, options: Press = {}) {
 }
 
 describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
+    // The menu bar's menus leave the page live, so the press that closes one reaches the header too.
     test('that closes a menu puts no reference into the formula being composed, and keeps the focus', () => {
         const ctx = composingFormula();
         expect(press(axis, ctx, { pressClosedMenu: true })).toBe(true);

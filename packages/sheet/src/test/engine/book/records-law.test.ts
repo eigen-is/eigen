@@ -1,8 +1,3 @@
-// The law the applier leans on, over random records: a line edit, then its inverse edit, then the record ops the edit
-// returned give back every record deep-equal; a move, the reverse move and its record ops do the same. Records sit
-// near the grid's first lines and near its last, so open ranges and pushed lines come up often. Every record op the
-// store hands back on the way reads back through the batch validator.
-
 import { expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { LinesOp, MoveOp, RecordOp, Rect, SheetContent, SheetFields, Span } from '@workspace/lib/sheets/ops';

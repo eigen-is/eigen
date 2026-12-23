@@ -1,11 +1,3 @@
-// The keyboard routes to the two data-validation affordances the canvas paints.
-// Space/Enter over a tick box is covered by the mousedown suite's sibling; this
-// file pins the list. The canvas draws the chevron for everyone, keyboard users
-// included, but cellFocus — the only thing that positions the Radix anchor — had
-// exactly one caller, the mousedown handler, so the affordance was unusable
-// without a mouse. handleGlobalKeyDown needs a real DOM, so this file installs
-// happy-dom at module scope the way events/mouse-cell.test.ts does.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';

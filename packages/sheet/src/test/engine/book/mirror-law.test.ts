@@ -1,10 +1,3 @@
-// THE MIRROR LAW. The copy an editor's painting thread keeps, a value view and a dress fed only by what the worker's
-// body posts, reads the same as a workbook loaded from the same log: every sheet, part, cell, value and formula,
-// after the load and after every burst of entries. The entries are the tab's own and peers', at the end of the log
-// and late inside it, refused ones and ones of another generation among them, and presses of undo and redo. Each post
-// crosses as a real one does, its typed arrays transferred, so the body keeps none it handed over. A sheet renamed
-// to the name a formula already reads binds that formula, which the copy must show too.
-
 import { describe, expect, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
@@ -34,6 +27,7 @@ const STEPS = 14;
 function copyOf() {
     const copy = { view: new ValueView(), dress: new DressCopy([]), posts: [] as FromWorker[] };
     const take = (message: FromWorker, transfer: Transferable[]) => {
+        // Transferred as a real post is, so the body keeps no array it handed over.
         const posted = structuredClone(message, { transfer });
         copy.posts.push(posted);
         if (posted.t !== 'book') return;

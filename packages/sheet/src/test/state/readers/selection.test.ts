@@ -1,6 +1,3 @@
-// The selection's reads of the book: select all spans the view's grid, the status bar sums what the book holds, the
-// keyboard's range grows over the book's merges, and a move scrolls past the book's frozen panes.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';

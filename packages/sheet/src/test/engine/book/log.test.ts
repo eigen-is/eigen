@@ -1,8 +1,3 @@
-// The log as a tab's worker follows it, in directed rows: entries that land at the end, late ones on top or by a
-// replay, the reload before the ring, the clock, the bounds of the ring and of the stacks, and the undo law. A step
-// and its redo return the bytes; a peer's write between them stays; a press on a stack a peer cut says so; and a
-// step too large to send is dropped unapplied.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';

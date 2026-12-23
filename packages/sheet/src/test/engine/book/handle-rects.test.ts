@@ -1,7 +1,3 @@
-// The reads a paint makes once over the rectangle it shows: the rules with a range in it and the comments on its
-// cells. A comment on the rectangle's edge counts, one just past it does not, and each sheet reads its own. Which rules
-// meet a rectangle, and in what order, is tested on the records.
-
 import { describe, expect, test } from 'bun:test';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../../engine/book/handle';

@@ -1,9 +1,3 @@
-// The index of rectangles against a model that looks at every rectangle: over random records of one to several
-// rectangles of every shape, such as stripes of the sheet's whole height or width, the whole sheet, and small ones
-// packed in one band of rows or of columns or lying on the edges of the tiles, a read of a cell and of a rectangle
-// lists what the model lists, each rectangle once, through writes, replaces and deletes. And its cost, counted in map
-// reads and writes, does not grow with the size of a rectangle or of a read.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { meets } from '@workspace/lib/sheets/rect';

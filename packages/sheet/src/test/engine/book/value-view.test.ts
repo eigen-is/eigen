@@ -1,6 +1,3 @@
-// The view of a workbook's values an editor's painting thread holds: how a post lands in it, as a whole column taken as
-// it is or as rows copied in, and that it answers a book's reads as the engine does.
-
 import { serialize } from 'bun:jsc';
 import { describe, expect, test } from 'bun:test';
 import type { News } from '@workspace/formula';
