@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import ICAL from 'ical.js';
-import { parseIcs, parseResource, serializeResource } from '../../lib/ical';
-import { readMarks } from '../../lib/ical/marks';
+import { parseIcs, parseResource, projectResource } from '../../lib/ical';
 import { cpuClock } from '../cpu-time';
 import { vcal, veventOf } from '../ics-test-helpers';
 
@@ -446,7 +445,6 @@ describe('parseIcs over zone spellings', () => {
     });
 });
 
-// A message is read through its components and a stored file through its text, so each case goes through both.
 describe('which events of a file are private', () => {
     const START = 'DTSTART:20260302T090000Z';
     const date = (day: string, id: string, ...lines: string[]) => [
@@ -472,6 +470,8 @@ describe('which events of a file are private', () => {
         ['a value of a wrong type', [series('CLASS;VALUE=DATE:PUBLIC')], [true]],
         ['a folded parameter', [series(`CLASS;X-A=${LONG}:PUBLIC`), date('03', 'a')], [false, false]],
         ['a group and a quoted parameter', [series(`A.CLASS;X-A="${LONG}:PUBLIC":Private`)], [true]],
+        ['a group so long the name is folded', [series(`${LONG}.CLASS:PRIVATE`)], [true]],
+        ['a public line beside a private one', [series('CLASS:PUBLIC', 'CLASS:PRIVATE')], [true]],
         [
             'a private date whose alarm says public',
             [date('03', 'a', 'CLASS:PRIVATE', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'CLASS:PUBLIC', 'END:VALARM')],
@@ -479,13 +479,26 @@ describe('which events of a file are private', () => {
         ],
     ])('%s', (_, events, expected) => {
         const file = vcal(...events.map((lines) => veventOf('one@else', lines)));
-        expect(parseIcs(file).events.map((event) => event.private)).toEqual(expected);
-
-        const marks = readMarks(serializeResource(parseResource(file)));
-        const ids = events.map((lines) => lines.flatMap((line) => line.split('X-EIGEN-EVENT-ID:')[1] ?? [])[0]);
-        expect(ids.map(marks.isPrivate)).toEqual(expected);
-        expect(marks.holdsPrivate).toBe(expected.includes(true));
-        // An id no VEVENT names, such as a cancelled date's, is hidden where anything is.
-        expect(marks.isPrivate('unnamed')).toBe(expected.includes(true));
+        const visibility = expected.map((hidden) => (hidden ? 'private' : 'public'));
+        expect(parseIcs(file).events.map((event) => event.visibility)).toEqual(visibility);
     });
+
+    test('a deleted date is as visible as its series', () => {
+        const file = vcal(veventOf('one@else', series('CLASS:PRIVATE', 'EXDATE:20260303T090000Z')));
+        expect(projectResource(parseResource(file)).events.map((event) => [event.status, event.visibility])).toEqual([
+            ['confirmed', 'private'],
+            ['cancelled', 'private'],
+        ]);
+    });
+});
+
+test('an event is free by its own TRANSP alone', () => {
+    const start = ['DTSTART:20260302T090000Z', 'RRULE:FREQ=DAILY', 'EXDATE:20260304T090000Z'];
+    const date = ['DTSTART:20260303T120000Z', 'RECURRENCE-ID:20260303T090000Z'];
+    const read = (...events: string[][]) =>
+        parseIcs(vcal(...events.map((lines) => veventOf('one@else', lines)))).events.map((event) => event.availability);
+
+    expect(read([...start, 'TRANSP:Transparent'], date)).toEqual(['free', 'busy', 'busy']);
+    expect(read([...start, 'TRANSP:OPAQUE'], [...date, 'TRANSP:TRANSPARENT'])).toEqual(['busy', 'busy', 'free']);
+    expect(read([...start, 'TRANSP:X-OTHER'])).toEqual(['busy', 'busy']);
 });

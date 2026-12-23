@@ -294,7 +294,8 @@ describe('relayed invitation', () => {
         rrule: null,
         timezone: null,
         status: 'confirmed',
-        private: false,
+        visibility: 'public',
+        availability: 'busy',
         sequence,
         dtstamp: new Date('2026-01-01T00:00:00Z'),
         recurrenceDate: null,
@@ -477,7 +478,8 @@ describe('one REQUEST, one write', () => {
             endTime: new Date(START + 3_600_000),
             rrule: 'FREQ=DAILY',
             status: 'confirmed',
-            private: false,
+            visibility: 'public',
+            availability: 'busy',
             recurrenceDate: null,
         };
         const exceptions = Array.from({ length: n }, (_, i): ParsedEvent => {
@@ -491,7 +493,8 @@ describe('one REQUEST, one write', () => {
                 endTime: new Date(day + 3_600_000 + shift),
                 rrule: null,
                 status: cancelled ? 'cancelled' : 'confirmed',
-                private: false,
+                visibility: 'public',
+                availability: 'busy',
                 recurrenceDate: new Date(day).toISOString().slice(0, 10),
             };
         });
@@ -1201,7 +1204,8 @@ describe('a series whose every date takes what the series holds', () => {
         rrule: 'FREQ=DAILY',
         timezone: 'Europe/Amsterdam',
         status: 'confirmed',
-        private: false,
+        visibility: 'public',
+        availability: 'busy',
         sequence: 0,
         dtstamp: new Date('2026-04-01T10:00:00Z'),
         recurrenceDate: null,

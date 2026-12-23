@@ -89,6 +89,11 @@ export type CalendarOption = {
     ownerId: string;
 };
 
+// Who may read an event's details, from its CLASS or its series', and whether it takes up time, from its TRANSP. Only
+// the values Eigen acts on: the stored iCalendar text keeps any other, such as CONFIDENTIAL, which reads as private.
+export type EventVisibility = 'public' | 'private';
+export type EventAvailability = 'busy' | 'free';
+
 export type CalendarEvent = {
     id: string;
     calendarId: string;
@@ -105,6 +110,9 @@ export type CalendarEvent = {
     parentEventId: string | null;
     recurrenceDate: string | null;
     status: 'confirmed' | 'tentative' | 'cancelled';
+    // Who may only read the calendar gets a private event as a FreeBusyBlock.
+    visibility: EventVisibility;
+    availability: EventAvailability;
     sequence: number;
     etag: string;
     data: EventData | null;
@@ -112,8 +120,6 @@ export type CalendarEvent = {
     // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
     // the series for an override.
     invitation: boolean;
-    // Its own CLASS or its series' says so, and then who may only read the calendar gets a FreeBusyBlock.
-    private: boolean;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -170,7 +176,7 @@ export type UpdateEventInput = {
     rrule?: string | null;
     timezone?: string | null;
     status?: 'confirmed' | 'tentative' | 'cancelled';
-    private?: boolean;
+    visibility?: EventVisibility;
     data?: EventData | null;
 };
 

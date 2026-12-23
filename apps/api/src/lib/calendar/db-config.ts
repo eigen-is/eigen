@@ -2,12 +2,16 @@
 // the rows projected from them, and the calendars other owners share with this home. Calendar opens the file through
 // the managed database, which runs the migrations it lacks.
 
+import type { Database } from 'bun:sqlite';
 import type { DatabaseConfig } from '../core/managed-database';
+import { parseResource } from '../ical';
+import type { EventMarks } from '../ical/ical-parse';
+import { EIGEN, marksReader, readStamp } from '../ical/ical-parse';
 import * as schema from './schema';
 
 export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'calendar',
-    currentVersion: 4,
+    currentVersion: 5,
     schema,
     // FULL: a calendar's bytes live here, so an acknowledged PUT must survive a power loss.
     synchronous: 'FULL',
@@ -174,5 +178,58 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
                     WHERE rrule IS NOT NULL AND parentEventId IS NULL;
             `),
         },
+        {
+            // Whether an event is private and whether it takes up time, which only its file told until now.
+            version: 5,
+            up: (db) => {
+                db.exec(`
+                ALTER TABLE events ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public';
+                ALTER TABLE events ADD COLUMN availability TEXT NOT NULL DEFAULT 'busy';
+            `);
+                fillMarks(db);
+            },
+        },
     ],
 };
+
+type EventRow = { id: string; parentEventId: string | null };
+
+// One file at a time, so memory stays bounded by the largest. A file is parsed only when it can hold a mark: Outlook
+// writes a CLASS:PUBLIC in every event, and that line says nothing.
+function fillMarks(db: Database): void {
+    const fileOf = db.query<{ ics: Uint8Array }, [string]>('SELECT ics FROM resources WHERE id = ?');
+    const rowsOf = db.query<EventRow, [string]>('SELECT id, parentEventId FROM events WHERE resourceId = ?');
+    const mark = db.query('UPDATE events SET visibility = ?, availability = ? WHERE id = ?');
+    for (const { id } of db.query<{ id: string }, []>('SELECT id FROM resources').all()) {
+        const ics = new TextDecoder().decode(fileOf.get(id)?.ics);
+        const text = ics.replaceAll('\r\n ', '').replaceAll('\r\nCLASS:PUBLIC\r\n', '\r\n');
+        const hasClass = text.includes('CLASS');
+        if (!hasClass && !/TRANSPARENT/i.test(text)) continue;
+        const marks = storedMarks(ics);
+        const unread: EventMarks = { visibility: hasClass ? 'private' : 'public', availability: 'busy' };
+        for (const row of rowsOf.all(id)) {
+            // A row no VEVENT names is a deleted date, which is as visible as its series.
+            const series = row.parentEventId ? marks?.get(row.parentEventId) : undefined;
+            const { visibility, availability } =
+                marks?.get(row.id) ?? (series ? { ...series, availability: 'busy' } : unread);
+            if (visibility === 'private' || availability === 'free') mark.run(visibility, availability, row.id);
+        }
+    }
+}
+
+// The marks of a file's rows by their id, or null for a file that doesn't tell each of its VEVENTs by an id of its own.
+function storedMarks(ics: string): Map<string, EventMarks> | null {
+    try {
+        const vevents = parseResource(ics).getAllSubcomponents('vevent');
+        const readMarks = marksReader(vevents);
+        const marks = new Map<string, EventMarks>();
+        for (const vevent of vevents) {
+            const id = readStamp(vevent, EIGEN.eventId);
+            if (!id || marks.has(id)) return null;
+            marks.set(id, readMarks(vevent));
+        }
+        return marks;
+    } catch {
+        return null;
+    }
+}

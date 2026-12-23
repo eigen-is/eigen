@@ -42,8 +42,6 @@ import { atHome } from '../home';
 import { broadcastToHomes } from '../home/home-relay';
 import type { Revision } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
-import type { EventMarks } from '../ical/marks';
-import { readMarks } from '../ical/marks';
 import type { User } from '../user';
 import type { PutResourceOptions, ResourceRow } from './dav-store';
 import * as davStore from './dav-store';
@@ -398,8 +396,7 @@ export class Calendar {
     // --- Events (reads) ---
 
     // An override's series comes with it, because the series decides whose event the override is and how it repeats. It
-    // is read once, not joined to each override, because its guest list can be long and its overrides many. So is each
-    // file, for the marks no column holds.
+    // is read once, not joined to each override, because its guest list can be long and its overrides many.
     public joinedEvents(where: SQL | undefined): JoinedEvent[] {
         const rows = this.db
             .select({
@@ -419,19 +416,7 @@ export class Calendar {
                 .get();
             series.set(id, master ?? null);
         }
-        const resourceIds = [...new Set(rows.map((row) => row.events.resourceId))];
-        const files = this.db
-            .select({ id: schema.resources.id, ics: schema.resources.ics })
-            .from(schema.resources)
-            .where(sql`${schema.resources.id} IN (SELECT value FROM json_each(${JSON.stringify(resourceIds)}))`)
-            .all();
-        const marks = new Map<string, EventMarks>();
-        for (const { id, ics } of files) marks.set(id, readMarks(new TextDecoder().decode(ics)));
-        return rows.map((row) => ({
-            ...row,
-            private: marks.get(row.events.resourceId)?.isPrivate(row.events.id) ?? true,
-            series: series.get(row.events.parentEventId) ?? null,
-        }));
+        return rows.map((row) => ({ ...row, series: series.get(row.events.parentEventId) ?? null }));
     }
 
     public toEvent(row: JoinedEvent): CalendarEvent {

@@ -104,5 +104,5 @@ function viewOf(event: CalendarEvent, spell = (email: string) => email): string 
     const { title, description, location, startTime, endTime, allDay, rrule, status, data } = event;
     const when = [startTime, endTime, allDay, rrule, rrule && event.timezone, status];
     const guests = data?.attendees?.map((guest) => ({ ...guest, email: spell(guest.email) }));
-    return JSON.stringify([title, description, location, event.private, when, data?.url, guests]);
+    return JSON.stringify([title, description, location, event.visibility, when, data?.url, guests]);
 }

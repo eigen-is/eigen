@@ -5,13 +5,15 @@ import { join } from 'node:path';
 import { is, sql } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { CALENDAR_DB_CONFIG } from '../../lib/calendar/db-config';
-import { readCalendarTotalSize } from '../../lib/calendar/resource-store';
+import { prepareResource, readCalendarTotalSize } from '../../lib/calendar/resource-store';
 import * as schema from '../../lib/calendar/schema';
 import { PATHS } from '../../lib/config/paths';
 import { LocalFilesystem, ManagedDatabase, openLocalDatabase } from '../../lib/core';
 import { handleSyncCollection } from '../../lib/dav/sync-collection';
 import { formatSyncToken } from '../../lib/dav/sync-token';
-import { configAt, readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
+import { parseResource } from '../../lib/ical';
+import { configAt, readRows, runOn, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
+import { vcal, veventOf } from '../ics-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'calendar-migration');
@@ -277,13 +279,148 @@ describe('calendar.db v4, an index of the series', () => {
         });
         const before = readRows(dbPath, 'SELECT * FROM events ORDER BY id');
 
-        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+        await (await openLocalDatabase(configAt(CALENDAR_DB_CONFIG, 4), dbPath)).close();
 
         expect(schemaVersionAt(dbPath)).toBe(4);
         expect(readRows(dbPath, "SELECT name FROM sqlite_master WHERE name = 'idx_events_calendar_series'")).toEqual([
             { name: 'idx_events_calendar_series' },
         ]);
         expect(readRows(dbPath, 'SELECT * FROM events ORDER BY id')).toEqual(before);
+    });
+});
+
+describe('calendar.db v5, who may see an event and whether it takes up time', () => {
+    const DAILY = ['DTSTART:20270301T090000Z', 'RRULE:FREQ=DAILY;COUNT=5'];
+    const THIRD = ['RECURRENCE-ID:20270303T090000Z', 'DTSTART:20270303T120000Z'];
+    const named = (id: string, ...lines: string[]) => veventOf('one@else', [...lines, `X-EIGEN-EVENT-ID:${id}`]);
+
+    // A v4 file as its store left it: the bytes and the rows projected from them. `damage` edits the bytes alone.
+    function seedV4(dbPath: string, files: string[][][], damage = (ics: string) => ics): void {
+        writeDatabaseAt(CALENDAR_DB_CONFIG, 4, dbPath, (db) => {
+            db.exec(`INSERT INTO calendars (id, name, color) VALUES ('work', 'Work', '#2563eb')`);
+            const addFile = db.prepare(
+                `INSERT INTO resources (id, calendarId, uri, uid, ics, etag, resourceCtag) VALUES (?, 'work', ?, ?, ?, 'e', 1)`,
+            );
+            const addRow = db.prepare(
+                `INSERT INTO events (id, resourceId, calendarId, uid, title, startTime, endTime, parentEventId, status)
+                 VALUES (?, ?, 'work', ?, ?, 0, 0, ?, ?)`,
+            );
+            for (const [index, events] of files.entries()) {
+                const { id, uid, text, rows } = prepareResource('work', parseResource(vcal(...events)), null);
+                addFile.run(id, `${index}.ics`, `${uid}-${index}`, Buffer.from(damage(text)));
+                for (const row of rows) {
+                    addRow.run(row.id, id, uid, row.title, row.parentEventId ?? null, row.status ?? 'confirmed');
+                }
+            }
+        });
+    }
+
+    const marksIn = (dbPath: string) =>
+        Object.fromEntries(
+            readRows<{ id: string; visibility: string; availability: string }>(
+                dbPath,
+                'SELECT id, visibility, availability FROM events ORDER BY id',
+            ).map((row) => [row.id, `${row.visibility} ${row.availability}`]),
+        );
+
+    const migrate = async (dbPath: string) => {
+        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+        return marksIn(dbPath);
+    };
+
+    test('each row gets what its file says', async () => {
+        const dbPath = nextDbPath();
+        const deleted = 'EXDATE:20270304T090000Z';
+        const deletedStamp = (id: string) => `X-EIGEN-EXDATE;X-EIGEN-EVENT-ID=${id};X-EIGEN-SEQ=0:2027-03-04`;
+        seedV4(dbPath, [
+            [named('plain', ...DAILY)],
+            [named('outlook', ...DAILY, 'CLASS:PUBLIC', 'TRANSP:OPAQUE')],
+            [
+                named('secret', ...DAILY, deleted, deletedStamp('secret-gone'), 'CLASS:PRIVATE'),
+                named('secret-date', ...THIRD),
+            ],
+            [
+                named('open', ...DAILY, deleted, deletedStamp('open-gone')),
+                named('open-secret-date', ...THIRD, 'CLASS:PRIVATE'),
+            ],
+            [named('confidential', ...DAILY, 'A.CLASS:CONFIDENTIAL')],
+            [named('folded', ...DAILY, `${'G'.repeat(72)}.CLASS:PRIVATE`)],
+            [
+                named('free', ...DAILY, 'TRANSP:transparent', deleted, deletedStamp('free-gone')),
+                named('free-date', ...THIRD),
+            ],
+            [named('text', ...DAILY, 'SUMMARY:CLASS TRANSPARENT')],
+        ]);
+
+        expect(await migrate(dbPath)).toEqual({
+            plain: 'public busy',
+            outlook: 'public busy',
+            secret: 'private busy',
+            'secret-date': 'private busy',
+            'secret-gone': 'private busy',
+            open: 'public busy',
+            'open-secret-date': 'private busy',
+            'open-gone': 'public busy',
+            confidential: 'private busy',
+            folded: 'private busy',
+            free: 'public free',
+            'free-date': 'public busy',
+            'free-gone': 'public busy',
+            text: 'public busy',
+        });
+        expect(schemaVersionAt(dbPath)).toBe(5);
+    });
+
+    test.each<[string, (ics: string) => string]>([
+        ['does not parse', (ics) => ics.replace('END:VCALENDAR', '')],
+        ['ends its event before the CLASS', (ics) => ics.replace('CLASS:PRIVATE', 'END:VEVENT\r\nCLASS:PRIVATE')],
+        ['names no row', (ics) => ics.replace(/X-EIGEN-EVENT-ID:.*\r\n/g, '')],
+        ['names two events alike', (ics) => ics.replace('EVENT-ID:date', 'EVENT-ID:series')],
+        [
+            'names another row',
+            (ics) => ics.replace('EVENT-ID:series', 'EVENT-ID:other').replace('EVENT-ID:date', 'EVENT-ID:b'),
+        ],
+    ])('a file that %s is private where it has a CLASS, and the calendar opens', async (_, damage) => {
+        const dbPath = nextDbPath();
+        seedV4(dbPath, [[named('series', ...DAILY), named('date', ...THIRD, 'CLASS:PRIVATE')]], damage);
+        expect(await migrate(dbPath)).toEqual({ series: 'private busy', date: 'private busy' });
+
+        const withoutClass = nextDbPath();
+        seedV4(
+            withoutClass,
+            [[named('series', ...DAILY, 'TRANSP:TRANSPARENT'), named('date', ...THIRD)]],
+            () => 'TRANSPARENT',
+        );
+        expect(await migrate(withoutClass)).toEqual({ series: 'public busy', date: 'public busy' });
+    });
+
+    test('a stop halfway leaves version 4 whole, and the next open does it again', async () => {
+        const dbPath = nextDbPath();
+        seedV4(dbPath, [[named('first', ...DAILY, 'CLASS:PRIVATE')], [named('second', ...DAILY, 'CLASS:PRIVATE')]]);
+        const before = readRows(dbPath, 'SELECT * FROM events ORDER BY id');
+        // The first row is marked, and the second fails.
+        runOn(
+            dbPath,
+            `CREATE TRIGGER stop_halfway BEFORE UPDATE ON events
+                WHEN (SELECT COUNT(*) FROM events WHERE updatedAt = -1) = 1 BEGIN SELECT RAISE(ABORT, 'stopped'); END`,
+        );
+        runOn(
+            dbPath,
+            `CREATE TRIGGER count_marks AFTER UPDATE ON events WHEN NEW.updatedAt <> -1
+                BEGIN UPDATE events SET updatedAt = -1 WHERE id = NEW.id; END`,
+        );
+
+        const failure = await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath).then(
+            () => null,
+            (error: unknown) => String(error),
+        );
+        expect(failure).toContain('stopped');
+        expect(schemaVersionAt(dbPath)).toBe(4);
+        expect(readRows(dbPath, 'SELECT * FROM events ORDER BY id')).toEqual(before);
+
+        runOn(dbPath, 'DROP TRIGGER stop_halfway');
+        runOn(dbPath, 'DROP TRIGGER count_marks');
+        expect(await migrate(dbPath)).toEqual({ first: 'private busy', second: 'private busy' });
     });
 });
 

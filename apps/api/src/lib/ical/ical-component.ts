@@ -9,6 +9,7 @@ import { stripControlChars, stripLineBreaks } from '@workspace/lib/content-line'
 import type {
     Attendee,
     CalendarEvent,
+    EventVisibility,
     ImipMethod,
     Organizer,
     Reminder,
@@ -26,7 +27,7 @@ import {
     icalTimeToRecurrenceKey,
     isClass,
     isEigenName,
-    isPrivate,
+    ownVisibility,
     parseResource,
     projectAttendee,
     projectReminders,
@@ -485,7 +486,7 @@ export function userStampsOf(
 }
 
 // A PUT to a linked copy keeps the stored file, which is the organizer's, and takes only what is the guest's own: the
-// client's alarms, and the CLASS it states.
+// client's alarms, and whether the CLASS it states is private.
 export function adoptGuestLines(stored: ICAL.Component, incoming: ICAL.Component): void {
     const incomingVEvents = incoming.getAllSubcomponents('vevent');
     const incomingStarts = seriesStarts(incomingVEvents);
@@ -497,12 +498,7 @@ export function adoptGuestLines(stored: ICAL.Component, incoming: ICAL.Component
     for (const vevent of storedVEvents) {
         const match = byKey.get(occurrenceMatchKey(uidOf(vevent), recurrenceKeyOf(vevent, storedStarts)));
         if (!match) continue;
-        const stated = match.getAllProperties().filter(isClass);
-        for (const prop of stated) dropEigenParameters(prop);
-        if (stated.length && classLines(vevent) !== classLines(match)) {
-            keepProperties(vevent, (prop) => !isClass(prop));
-            for (const prop of stated) vevent.addProperty(prop);
-        }
+        if (match.getAllProperties().some(isClass)) setVisibility(vevent, ownVisibility(match));
         keepSubcomponents(vevent, (sub) => sub.name !== 'valarm');
         const alarms = match.getAllSubcomponents('valarm');
         // Detached all at once, because adding a component to a new parent removes it from the old one per item.
@@ -548,7 +544,7 @@ function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Comp
     if (event.description) vevent.addProperty(textProperty('description', event.description));
     if (event.location) vevent.addProperty(textProperty('location', event.location));
     vevent.addProperty(textProperty('status', event.status.toUpperCase()));
-    if (event.private) vevent.addProperty(textProperty('class', 'PRIVATE'));
+    if (event.visibility === 'private') vevent.addProperty(textProperty('class', 'PRIVATE'));
     vevent.addPropertyWithValue('sequence', event.sequence);
     vevent.addProperty(utcStamp('created', event.createdAt));
     vevent.addProperty(utcStamp('last-modified', event.updatedAt));
@@ -618,11 +614,7 @@ function patchVEvent(batch: Batch, vevent: ICAL.Component, edit: PatchEdit): boo
     if (patch.status !== undefined) {
         changed = setProperty(vevent, textProperty('status', patch.status.toUpperCase())) || changed;
     }
-    if (patch.private !== undefined && patch.private !== isPrivate(vevent)) {
-        keepProperties(vevent, (prop) => !isClass(prop));
-        vevent.addProperty(textProperty('class', patch.private ? 'PRIVATE' : 'PUBLIC'));
-        changed = true;
-    }
+    if (patch.visibility !== undefined) changed = setVisibility(vevent, patch.visibility) || changed;
 
     // A submitted bound is one the caller found moved against the index row; a zone only Eigen named is re-spelled.
     const whenChanged = patch.startTime !== undefined || patch.endTime !== undefined || patch.allDay !== undefined;
@@ -1034,6 +1026,14 @@ function clearProperty(comp: ICAL.Component, name: string): boolean {
     return present;
 }
 
+// A CLASS that already says so keeps its own spelling, such as CONFIDENTIAL.
+function setVisibility(vevent: ICAL.Component, visibility: EventVisibility): boolean {
+    if (ownVisibility(vevent) === visibility) return false;
+    keepProperties(vevent, (prop) => !isClass(prop));
+    vevent.addProperty(textProperty('class', visibility.toUpperCase()));
+    return true;
+}
+
 function setOptional(comp: ICAL.Component, name: string, value?: string | null, build = textProperty): boolean {
     if (value === undefined) return false;
     if (value) return setProperty(comp, build(name, value));
@@ -1180,14 +1180,6 @@ function textProperty(name: string, value: string): ICAL.Property {
     const prop = new ICAL.Property(name);
     prop.setValue(stripControlChars(value));
     return prop;
-}
-
-function classLines(vevent: ICAL.Component): string {
-    return vevent
-        .getAllProperties()
-        .filter(isClass)
-        .map((prop) => prop.toICALString())
-        .join();
 }
 
 // ical.js writes these verbatim rather than as escaped TEXT, so a CR or LF would split the content line.

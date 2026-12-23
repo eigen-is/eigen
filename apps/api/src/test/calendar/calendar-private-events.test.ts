@@ -141,19 +141,10 @@ async function textOf(cal: Cal, uid: string): Promise<string> {
 }
 
 describe('a private event on a shared calendar', () => {
-    const LONG_GROUP = 'G'.repeat(73);
     const marks: [string, string[]][] = [
         ['CLASS:PRIVATE', ['CLASS:PRIVATE']],
-        ['CLASS:CONFIDENTIAL', ['CLASS:CONFIDENTIAL']],
         ['a value no standard knows', ['CLASS:X-SECRET']],
-        ['a value in lower case', ['CLASS:private']],
-        ['a parameter', ['CLASS;X-A=1:PRIVATE']],
-        ['a parameter that quotes a public value', ['CLASS;X-A="b:PUBLIC":PRIVATE']],
-        ['a folded line', [`CLASS;X-A=${'a'.repeat(100)}:PRIVATE`]],
-        ['a group before the name', ['A.CLASS:PRIVATE']],
-        ['a group so long the name is folded', [`${LONG_GROUP}.CLASS:PRIVATE`]],
-        ['a public value of another type', ['CLASS;VALUE=DATE:PUBLIC']],
-        ['a public line beside it', ['CLASS:PUBLIC', 'CLASS:PRIVATE']],
+        ['a group and a parameter that quotes a public value', ['A.CLASS;X-A="b:PUBLIC":PRIVATE']],
     ];
 
     test.each(marks)('with %s is a block of time to a reader', async (_, lines) => {
@@ -164,9 +155,9 @@ describe('a private event on a shared calendar', () => {
         for (const who of [owner, writer]) {
             const read = await readMarch(who, cal);
             expect(read.blocks).toEqual([]);
-            expect(read.open).toMatchObject([{ id: event.id, title: `${SECRET} title`, private: true }]);
+            expect(read.open).toMatchObject([{ id: event.id, title: `${SECRET} title`, visibility: 'private' }]);
             const opened = await assertJson<CalendarEvent>(await call(who, 'GET', eventUrl(cal, event.id)));
-            expect(opened).toMatchObject({ title: `${SECRET} title`, private: true });
+            expect(opened).toMatchObject({ title: `${SECRET} title`, visibility: 'private' });
         }
         for (const who of [reader, busy]) {
             const read = await readMarch(who, cal);
@@ -192,13 +183,13 @@ describe('a private event on a shared calendar', () => {
     const lineSeparator = String.fromCharCode(0x2028);
     test.each<[string, string[]]>([
         ['no CLASS', ['DESCRIPTION:Notes']],
-        ['CLASS:PUBLIC', ['CLASS:PUBLIC']],
-        ['public in lower case, with a parameter', ['CLASS;X-A="b:PRIVATE":public']],
-        ['a description that spells a CLASS line', [`DESCRIPTION:Notes${lineSeparator}CLASS:PRIVATE\rCLASS:PRIVATE`]],
         [
             'an alarm that has a CLASS',
             ['BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT5M', 'CLASS:PRIVATE', 'END:VALARM'],
         ],
+        ['CLASS:PUBLIC', ['CLASS:PUBLIC']],
+        ['public in lower case, with a parameter', ['CLASS;X-A="b:PRIVATE":public']],
+        ['a description that spells a CLASS line', [`DESCRIPTION:Notes${lineSeparator}CLASS:PRIVATE\rCLASS:PRIVATE`]],
     ])('but one with %s is whole', async (_, lines) => {
         const cal = await sharedCalendar();
         const uid = crypto.randomUUID();
@@ -206,8 +197,19 @@ describe('a private event on a shared calendar', () => {
 
         const read = await readMarch(reader, cal);
         expect(read.blocks).toEqual([]);
-        expect(read.open).toMatchObject([{ id: event.id, title: 'Open', private: false }]);
+        expect(read.open).toMatchObject([{ id: event.id, title: 'Open', visibility: 'public' }]);
         expect((await call(reader, 'GET', eventUrl(cal, event.id))).status).toBe(200);
+    });
+
+    test('is private from an imported file too, and free when it says so', async () => {
+        const cal = await sharedCalendar();
+        const uid = newUid();
+        const { calendar } = await getHome(cal.owner);
+        const file = vcal(veventOf(uid, [...SECRET_LINES, ...at('03'), 'CLASS:CONFIDENTIAL', 'TRANSP:TRANSPARENT']));
+        await calendar.importEvents(cal.id, new TextEncoder().encode(file));
+
+        expect(storedEvents(calendar, cal.id)).toMatchObject([{ visibility: 'private', availability: 'free' }]);
+        expect(await readerSees(cal)).toEqual({ open: [], blocks: [3] });
     });
 
     test('that was cancelled is no block', async () => {
@@ -222,16 +224,18 @@ describe('a private event on a shared calendar', () => {
         const cal = await sharedCalendar();
         const times = { startTime: '2027-03-03T09:00:00Z', endTime: '2027-03-03T10:00:00Z', allDay: false };
         const made = await assertJson<CalendarEvent>(
-            await call(owner, 'POST', `${calendarUrl(cal)}/events`, { title: 'Open', ...times, private: true }),
+            await call(owner, 'POST', `${calendarUrl(cal)}/events`, { title: 'Open', ...times, visibility: 'private' }),
         );
-        expect(made.private).toBe(false);
-        expect((await save(owner, cal, made.id, { title: 'Still open', private: true })).private).toBe(false);
+        expect(made.visibility).toBe('public');
+        expect((await save(owner, cal, made.id, { title: 'Still open', visibility: 'private' })).visibility).toBe(
+            'public',
+        );
         expect(await textOf(cal, made.uid)).not.toContain('CLASS');
 
         const uid = newUid();
         const [hidden] = await stored(cal, uid, veventOf(uid, [...SECRET_LINES, ...at('04'), 'CLASS:PRIVATE']));
-        const saved = await save(owner, cal, hidden.id, { title: `${SECRET} again`, private: false });
-        expect(saved).toMatchObject({ title: `${SECRET} again`, private: true });
+        const saved = await save(owner, cal, hidden.id, { title: `${SECRET} again`, visibility: 'public' });
+        expect(saved).toMatchObject({ title: `${SECRET} again`, visibility: 'private' });
     });
 });
 
@@ -250,7 +254,7 @@ describe('a private series', () => {
 
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [1, 2, 3, 4, 5] });
         for (const row of rows) {
-            expect(row.private).toBe(true);
+            expect(row.visibility).toBe('private');
             expect((await call(reader, 'GET', eventUrl(cal, row.id))).status).toBe(404);
         }
     });
@@ -271,7 +275,7 @@ describe('a private series', () => {
             occurrence: '2027-03-04',
         });
 
-        expect(saved).toMatchObject({ recurrenceDate: '2027-03-04', private: true });
+        expect(saved).toMatchObject({ recurrenceDate: '2027-03-04', visibility: 'private' });
         const text = await textOf(cal, series.uid);
         expect(text.match(/^CLASS.*(?=\r)/gm)).toEqual(['CLASS:CONFIDENTIAL', 'CLASS:PRIVATE']);
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [1, 2, 3, 4, 5] });
@@ -320,7 +324,7 @@ describe('one private date of a public series', () => {
         expect((await call(reader, 'GET', eventUrl(cal, secret.id))).status).toBe(404);
         expect((await call(reader, 'GET', eventUrl(cal, series.id))).status).toBe(200);
         const own = await readMarch(owner, cal);
-        expect(own.open.map((event) => event.private).sort()).toEqual([false, true]);
+        expect(own.open.map((event) => event.visibility).sort()).toEqual(['private', 'public']);
     });
 
     test('opens nothing once it is deleted', async () => {
@@ -349,7 +353,7 @@ describe('one private date of a public series', () => {
         const { series } = await seriesWithPrivateDate(cal);
         const alone = await save(owner, cal, series.id, { rrule: null, scope: 'all', occurrence: '2027-03-03' });
 
-        expect(alone).toMatchObject({ id: series.id, title: `${SECRET} title`, private: true });
+        expect(alone).toMatchObject({ id: series.id, title: `${SECRET} title`, visibility: 'private' });
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [3] });
         expect((await call(reader, 'GET', eventUrl(cal, series.id))).status).toBe(404);
     });
@@ -512,11 +516,25 @@ describe('an invitation that is private', () => {
             [...at('03'), 'RECURRENCE-ID:20270303T090000Z', 'SEQUENCE:1'],
         );
 
-        expect((await heldBy(cal)).map((row) => [row.recurrenceDate, row.private]).toSorted()).toEqual([
-            [null, true],
-            ['2027-03-03', true],
+        expect((await heldBy(cal)).map((row) => [row.recurrenceDate, row.visibility]).toSorted()).toEqual([
+            [null, 'private'],
+            ['2027-03-03', 'private'],
         ]);
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [1, 2, 3, 4, 5] });
+    });
+
+    test('keeps its bytes when a device puts back the mark it holds', async () => {
+        const { guest, cal } = await guestWithColleague();
+        const uid = newUid();
+        await mailTo(guest, uid, [...at('03'), 'SEQUENCE:0', 'CLASS:PRIVATE']);
+        const { calendar } = await getHome(guest.id);
+        const { uri } = findOrFail(await calendar.listResources(cal.id), (row) => row.uid === uid);
+        const text = await textOf(cal, uid);
+        // Lines follow the CLASS, so one written anew would move.
+        expect(text).toMatch(/CLASS:PRIVATE\r\n(?:.+\r\n)*SEQUENCE/);
+
+        expect(await putResource(calendar, cal.id, uri, text)).toMatchObject({ ok: true, unchanged: true });
+        expect(await textOf(cal, uid)).toBe(text);
     });
 
     test("is the guest's own to set from a device, and to open again", async () => {
@@ -544,7 +562,7 @@ describe('an invitation that is private', () => {
         expect(await put((stored) => stored)).toMatchObject({ ok: true, unchanged: true });
 
         await put(stating('CLASS:PUBLIC\r\n'));
-        expect((await readMarch(reader, cal)).open).toMatchObject([{ title: `${SECRET} title`, private: false }]);
+        expect((await readMarch(reader, cal)).open).toMatchObject([{ title: `${SECRET} title`, visibility: 'public' }]);
     });
 
     test('by relay is filed private, and so is the file an outside guest gets', async () => {
@@ -586,6 +604,6 @@ describe('an invitation that is private', () => {
         await putResource(calendar, cal.id, `${uid}.ics`, text);
         await save(owner, cal, event.id, { title: `${SECRET} open again` });
         expect(await readerSees(guestCal)).toEqual({ open: [], blocks: [3] });
-        expect(await heldBy(guestCal)).toMatchObject([{ title: `${SECRET} open again`, private: true }]);
+        expect(await heldBy(guestCal)).toMatchObject([{ title: `${SECRET} open again`, visibility: 'private' }]);
     });
 });

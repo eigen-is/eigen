@@ -7,8 +7,8 @@ import type { CalendarEvent, CalendarShare, EventInRange, FreeBusyBlock } from '
 
 type Permission = CalendarShare['permission'];
 
-export function seesWhole(permission: Permission, event: Pick<CalendarEvent, 'private'>): boolean {
-    return permission === 'write' || (permission === 'read' && !event.private);
+export function seesWhole(permission: Permission, event: Pick<CalendarEvent, 'visibility'>): boolean {
+    return permission === 'write' || (permission === 'read' && event.visibility === 'public');
 }
 
 export function visibleEvents(

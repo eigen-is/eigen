@@ -27,6 +27,8 @@ The sections run in this order: how an event is stored and written, time zones, 
 
 A resource row holds the bytes a client wrote, `VALARM` details and unknown properties included, and the SHA-256 of those bytes is its etag. A CalDAV GET serves them back verbatim ([CALDAV.md](CALDAV.md#get-serves-the-stored-bytes-and-put-answers-an-etag-only-for-bytes-it-kept)). How a resource and a calendar are named is in [CALDAV.md](CALDAV.md#eigen-names-what-it-creates-and-keeps-a-clients-name-as-written). The `events` rows, `uid`, `etag` and `hasUnindexedRecurrence` are projected from the bytes each time a resource is written.
 
+`visibility` and `availability` hold only what Eigen acts on. Every `CLASS` but `PUBLIC` reads as private, on an edited date its series' too, and only `TRANSP:TRANSPARENT` reads as free, on the VEVENT that states it. The file keeps the client's own spelling, such as `CONFIDENTIAL`.
+
 Some facts no VCALENDAR can hold live only in the database: a calendar's name, color, visibility, default flag, `shares`, `ctag` and `syncGen`, the `resource_tombstones` a sync delta reports as removals, and the recipient-side `shared_calendars` (`schema.ts`, [DATABASE.md](DATABASE.md)). Because the events themselves live in these rows, the database runs synchronous FULL ([DATABASE.md § Every database names its durability class](DATABASE.md#every-database-names-its-durability-class)).
 
 ## One resource holds one series

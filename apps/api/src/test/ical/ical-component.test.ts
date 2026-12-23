@@ -5,6 +5,7 @@ import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import * as validation from '@workspace/lib/validation';
 import type ICAL from 'ical.js';
 import {
+    adoptGuestLines,
     applyEdits,
     buildResource,
     parseIcs,
@@ -181,7 +182,8 @@ const MASTER: CalendarEvent = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
-    private: false,
+    visibility: 'public',
+    availability: 'busy',
     sequence: 3,
     etag: 'e',
     data: {
@@ -368,10 +370,12 @@ describe('a private mark', () => {
             .map((prop) => prop.toICALString());
 
     test('is written on a private row alone, and travels in the outbound iMIP body', () => {
-        const resource = buildResource([MASTER, { ...OVERRIDE, private: true }]);
+        const resource = buildResource([MASTER, { ...OVERRIDE, visibility: 'private' }]);
         expect(classOf(masterOf(resource))).toEqual([]);
         expect(classOf(overridesOf(resource)[0])).toEqual(['CLASS:PRIVATE']);
-        expect(serializeEventForImip({ ...MASTER, private: true }, 'REQUEST')).toContain('\r\nCLASS:PRIVATE\r\n');
+        expect(serializeEventForImip({ ...MASTER, visibility: 'private' }, 'REQUEST')).toContain(
+            '\r\nCLASS:PRIVATE\r\n',
+        );
     });
 
     test.each<[string, string[], boolean, string[]]>([
@@ -385,7 +389,7 @@ describe('a private mark', () => {
         ['keeps the spelling of an open one', ['CLASS;X-A=1:public'], false, ['CLASS;X-A=1:public']],
     ])('a patch %s', (_, lines, hidden, expected) => {
         const resource = parseResource(vcal(clientSeries(...lines)));
-        const changed = patchEvent(resource, null, { private: hidden }, CTX);
+        const changed = patchEvent(resource, null, { visibility: hidden ? 'private' : 'public' }, CTX);
 
         expect(classOf(masterOf(resource))).toEqual(expected);
         expect(changed).toBe(lines.join() !== expected.join());
@@ -1766,6 +1770,23 @@ describe('a removal costs one pass over the list', () => {
         expect(names.indexOf('x-last')).toBe(names.lastIndexOf('x-pad') + 1);
         const ratio = await costRatio(onFresh(body(30_000), dropGuests, 3), onFresh(body(1), dropGuests, 3));
         expect(ratio).toBeLessThan(20);
+    });
+
+    test('a linked copy that takes the CLASS of a long run of them', async () => {
+        // The baseline states one CLASS among padding of the same length. Each side parses its body too, because
+        // adopting alone is too quick to measure.
+        const adopt = (lines: number) => {
+            const body = vcal(series(...padding(60_000 - lines), ...Array<string>(lines).fill('CLASS:PRIVATE')));
+            return () => {
+                const stored = parseResource(vcal(series()));
+                adoptGuestLines(stored, parseResource(body));
+                return stored;
+            };
+        };
+
+        expect(masterNames(adopt(60_000)()).filter((name) => name === 'class')).toHaveLength(1);
+        const ratio = await costRatio({ run: adopt(60_000) }, { run: adopt(1) });
+        expect(ratio).toBeLessThan(8);
     });
 
     test('an override over an occurrence named by a long run of repeated EXDATEs', async () => {

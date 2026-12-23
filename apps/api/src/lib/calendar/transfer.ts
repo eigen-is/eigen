@@ -22,7 +22,6 @@ import {
 } from '../core';
 import { keepProperties, newVCalendar, PRODID, parseCalendarStream, serializeResource, spliceBlocks } from '../ical';
 import { bareName, calAddress, uidOf } from '../ical/ical-parse';
-import { readMarks } from '../ical/marks';
 import { referenceOfUser, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
@@ -201,13 +200,17 @@ export async function exportEvents(
     for (const uri of uris) {
         // Read one resource at a time: the whole calendar's bytes at once is the one query that would not scale.
         const row = calendar.db
-            .select({ ics: schema.resources.ics })
+            .select({ id: schema.resources.id, ics: schema.resources.ics })
             .from(schema.resources)
             .where(and(eq(schema.resources.calendarId, calendarId), eq(schema.resources.uri, uri)))
             .get();
         if (!row) continue;
-        const ics = new TextDecoder().decode(row.ics);
-        if (seesWhole(permission, { private: readMarks(ics).holdsPrivate })) spliceBlocks(ics, zones, events);
+        const hidden = calendar.db
+            .select({ visibility: schema.events.visibility })
+            .from(schema.events)
+            .where(and(eq(schema.events.resourceId, row.id), eq(schema.events.visibility, 'private')))
+            .get();
+        if (!hidden || seesWhole(permission, hidden)) spliceBlocks(new TextDecoder().decode(row.ics), zones, events);
         else if (ids) throw new ApiError(404, 'Event not found');
     }
 

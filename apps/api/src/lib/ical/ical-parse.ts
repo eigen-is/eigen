@@ -4,7 +4,15 @@
 // nowhere. Only projectResource, which the calendar store runs on a resource it wrote, reads Eigen's own lines.
 
 import { localToUtc, normalizeTimezone, wallClockDate } from '@workspace/lib/calendar/calendar-utils';
-import type { Attendee, EventData, ImipMethod, Organizer, Reminder } from '@workspace/lib/types/calendar';
+import type {
+    Attendee,
+    EventAvailability,
+    EventData,
+    EventVisibility,
+    ImipMethod,
+    Organizer,
+    Reminder,
+} from '@workspace/lib/types/calendar';
 import { IMIP_METHODS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
@@ -102,10 +110,24 @@ export function isClass(prop: ICAL.Property): boolean {
 
 // Every CLASS but PUBLIC is private, one no standard knows included (RFC 5545 § 3.8.1.3). The value is read undecoded,
 // because decoding one under a wrong VALUE type throws.
-export function isPrivate(vevent: ICAL.Component): boolean {
-    return vevent
-        .getAllProperties()
-        .some((prop) => isClass(prop) && String(prop.toJSON()[3]).toUpperCase() !== 'PUBLIC');
+export function ownVisibility(vevent: ICAL.Component): EventVisibility {
+    const isPrivate = (prop: ICAL.Property) => isClass(prop) && String(prop.toJSON()[3]).toUpperCase() !== 'PUBLIC';
+    return vevent.getAllProperties().some(isPrivate) ? 'private' : 'public';
+}
+
+export type EventMarks = { visibility: EventVisibility; availability: EventAvailability };
+
+// Reads the marks of a file's VEVENTs: a date is private by its own CLASS or its series', and free by its own TRANSP.
+export function marksReader(vevents: readonly ICAL.Component[]): (vevent: ICAL.Component) => EventMarks {
+    const isMaster = (vevent: ICAL.Component) => !vevent.getFirstProperty('recurrence-id');
+    const privateSeries = new Set(
+        vevents.filter((vevent) => isMaster(vevent) && ownVisibility(vevent) === 'private').map(uidOf),
+    );
+    return (vevent) => ({
+        visibility: privateSeries.has(uidOf(vevent)) ? 'private' : ownVisibility(vevent),
+        availability:
+            String(vevent.getFirstProperty('transp')?.toJSON()[3]).toUpperCase() === 'TRANSPARENT' ? 'free' : 'busy',
+    });
 }
 
 export function propTzid(prop: ICAL.Property | null | undefined): string | null {
@@ -321,8 +343,8 @@ export type ParsedEvent = {
     rrule: string | null;
     timezone: string | null;
     status: 'confirmed' | 'tentative' | 'cancelled';
-    // By its own CLASS or its series'.
-    private: boolean;
+    visibility: EventVisibility;
+    availability: EventAvailability;
     sequence: number;
     // RFC 5546 § 2.1.5 breaks a SEQUENCE tie with it, so a receiver can order two messages sent without a bump.
     dtstamp: Date | null;
@@ -433,9 +455,7 @@ function readResource(
     const vevents = resource.getAllSubcomponents('vevent');
 
     const starts = seriesStarts(vevents);
-    const privateSeries = new Set(
-        vevents.filter((vevent) => isPrivate(vevent) && !vevent.getFirstProperty('recurrence-id')).map(uidOf),
-    );
+    const readMarks = marksReader(vevents);
 
     const results: ReadEvent[] = [];
     let skipped = Math.max(vevents.length - maxEvents, 0);
@@ -501,6 +521,7 @@ function readResource(
             const status =
                 (['confirmed', 'tentative', 'cancelled'] as const).find((known) => known === rawStatus) ?? 'confirmed';
 
+            const marks = readMarks(vevent);
             const sequence = sequenceOf(vevent);
             const dtstamp = readTimestamp(vevent, 'dtstamp');
 
@@ -540,7 +561,7 @@ function readResource(
                     rrule,
                     timezone: tzid,
                     status,
-                    private: isPrivate(vevent) || privateSeries.has(uid),
+                    ...marks,
                     sequence,
                     dtstamp,
                     recurrenceDate,
@@ -603,7 +624,8 @@ function readResource(
                                 rrule: null,
                                 timezone: tzid,
                                 status: 'cancelled',
-                                private: privateSeries.has(uid),
+                                visibility: marks.visibility,
+                                availability: 'busy',
                                 sequence,
                                 dtstamp,
                                 recurrenceDate: key,

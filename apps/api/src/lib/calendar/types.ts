@@ -1,7 +1,14 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type { Attendee, CalendarEvent, CreateEventInput, EventData, SeriesScope } from '@workspace/lib/types/calendar';
+import type {
+    Attendee,
+    CalendarEvent,
+    CreateEventInput,
+    EventData,
+    EventVisibility,
+    SeriesScope,
+} from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
@@ -42,7 +49,7 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     // exclusion.
     recurrenceDate?: string | null;
     status?: CalendarEvent['status'];
-    private?: boolean;
+    visibility?: EventVisibility;
     sequence?: number;
     // Set only by an invitation receiver. The organizer's stamp replaces the local clock, so the next message can be
     // ordered against it, and a copy of one date keeps the organizer's RECURRENCE-ID.

@@ -10,7 +10,6 @@ function dbEventToCalendarEvent(
     row: typeof schema.events.$inferSelect,
     resource: { uri: string; etag: string },
     invitation: boolean,
-    isPrivate: boolean,
 ): CalendarEvent {
     return {
         id: row.id,
@@ -28,23 +27,23 @@ function dbEventToCalendarEvent(
         parentEventId: row.parentEventId ?? null,
         recurrenceDate: row.recurrenceDate ?? null,
         status: row.status,
+        visibility: row.visibility,
+        availability: row.availability,
         sequence: row.sequence,
         etag: resource.etag,
         data: row.data ?? null,
         createByUserId: row.createByUserId ?? null,
         invitation,
-        private: isPrivate,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
     };
 }
 
-// An event row, the resource it was projected from, whether that file calls it private and, for an override, its series'
-// rule and data: what every read of a stored event starts from.
+// An event row, the resource it was projected from and, for an override, its series' rule and data: what every read of
+// a stored event starts from.
 export type JoinedEvent = {
     events: typeof schema.events.$inferSelect;
     resources: { uri: string; etag: string };
-    private: boolean;
     series: { rrule: string | null; data: EventData | null } | null;
 };
 
@@ -54,7 +53,7 @@ export function toEvent(row: JoinedEvent, ownerId: string): CalendarEvent {
     const data = row.series ? row.series.data : row.events.data;
     const team = parseOwnerId(ownerId).type === 'team';
     const invitation = !!data?.organizer && (team ? !!data.organizerEventId : data.organizer.ref !== ownerId);
-    return dbEventToCalendarEvent(row.events, row.resources, invitation, row.private);
+    return dbEventToCalendarEvent(row.events, row.resources, invitation);
 }
 
 export function dbCalendarToCalendarItem(row: typeof schema.calendars.$inferSelect): CalendarItem {

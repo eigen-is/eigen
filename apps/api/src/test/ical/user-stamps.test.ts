@@ -120,7 +120,8 @@ const SERIES: CalendarEvent = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
-    private: false,
+    visibility: 'public',
+    availability: 'busy',
     sequence: 3,
     etag: 'e',
     data: {
