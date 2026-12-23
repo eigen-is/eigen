@@ -601,11 +601,7 @@ describe('Drive history recording', () => {
         });
         expect(await saved({ add: [{ id: bob, read: true, write: false }] })).toBeNull();
 
-        // An entry that grants nothing takes the access away.
-        expect<unknown>(await saved({ add: [{ id: bob, read: false, write: false }] })).toEqual({
-            added: [],
-            removed: [bob],
-        });
+        expect<unknown>(await saved({ remove: [bob] })).toEqual({ added: [], removed: [bob] });
 
         expect<unknown>(await saved({ visibility: 'link' })).toEqual({
             ...nobody,
