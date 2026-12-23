@@ -130,8 +130,6 @@ describe('engine/book/apply-lines — many spans in one op', () => {
         expect([...new Set(inverse.map((back) => back.kind))]).toEqual(['lines', 'format', 'input', 'record']);
         const book = new Workbook(FULL());
         applyOps(book, [op]);
-        const handle = book.sheets.get('a');
-        expect(handle).toBeDefined();
         expect(book.engine.formulaOf('a', 0, 2)).toBe('=SUM(R1C1:R9C1)');
         // Row 11 moved by three, row 5 by two.
         expect(book.engine.formulaOf('a', 1, 2)).toBe('=R8C1+R3C1');

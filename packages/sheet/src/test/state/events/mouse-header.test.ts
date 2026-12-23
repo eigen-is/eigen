@@ -62,7 +62,9 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
     test('with no menu open still takes the reference', () => {
         const ctx = composingFormula();
         press(axis, ctx);
-        expect(ctx.picker.picked).toBeDefined();
+        expect(ctx.picker.picked).toMatchObject(
+            axis === 'row' ? { row: [1, 1], column: [0, 4] } : { row: [0, 4], column: [1, 1] },
+        );
     });
 
     // The pointer is at x 100 and y 30: column B and row 2.

@@ -22,10 +22,8 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
     test('a style value cannot close its own attribute', () => {
         const html = copied(styledContext('red" onload="alert(1)'), [{ row: [0, 0], column: [0, 0] }])?.html;
         const styleValue = /<td[^>]*style="([^"]*)"/.exec(html ?? '')?.[1];
-        expect(styleValue).toBeDefined();
-        // What matters is that nothing escapes the quotes; the text left inside the
-        // value is an inert CSS declaration.
-        expect(styleValue).not.toMatch(/["<>]/);
+        // A color that is no color is left out whole.
+        expect(styleValue).toBe('height:20px;');
     });
 
     test('a plain colour still serialises as CSS', () => {

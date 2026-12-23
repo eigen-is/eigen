@@ -296,7 +296,7 @@ describe('a switch to another tab', () => {
         expect(selectSheet(ctx, apply, 'T')).toBe(false);
         addSheet(ctx, apply);
         expect([ctx.currentSheetId, ctx.editingCellPosition, batches]).toEqual(['S', [2, 1], []]);
-        expect(ctx.warning).toBeDefined();
+        expect(ctx.warning).toBe('Input must be an item on the specified list.');
         expect(document.activeElement).toBe(ctx.getRefs().cellInput.current);
     });
 

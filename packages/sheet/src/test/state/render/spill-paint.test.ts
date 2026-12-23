@@ -87,15 +87,15 @@ describe('a centred text', () => {
         const workbook = checklist();
         const ctx = bookContext(workbook);
         const spilling = paintedTexts(ctx).get('0/2 scheduled');
-        expect(spilling).toBeDefined();
-        expect((spilling ?? 0) + widthOf('0/2 scheduled') / 2).toBe(149);
+        if (spilling === undefined) throw new Error('no spilling text');
+        expect(spilling + widthOf('0/2 scheduled') / 2).toBe(149);
 
         applyOps(workbook, [tick]);
         workbook.engine.recalc();
         ctx.book = cellsOf(workbook, workbook.engine);
         settleView(ctx, [['s1', [2, 1, 2, 1]]], false);
         const fitting = paintedTexts(ctx).get('1/2 scheduled');
-        expect(fitting).toBeDefined();
-        expect((fitting ?? 0) + widthOf('1/2 scheduled') / 2).toBe(149);
+        if (fitting === undefined) throw new Error('no fitting text');
+        expect(fitting + widthOf('1/2 scheduled') / 2).toBe(149);
     });
 });

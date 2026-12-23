@@ -25,28 +25,26 @@ describe('engine/formula-reference-cycle — single-cell cycle order', () => {
     });
 
     test('one press from each state', () => {
-        expect(cycle('=A1', 2)!.text).toBe('=$A$1');
-        expect(cycle('=$A$1', 3)!.text).toBe('=A$1');
-        expect(cycle('=A$1', 2)!.text).toBe('=$A1');
-        expect(cycle('=$A1', 3)!.text).toBe('=A1');
+        expect(cycle('=A1', 2)?.text).toBe('=$A$1');
+        expect(cycle('=$A$1', 3)?.text).toBe('=A$1');
+        expect(cycle('=A$1', 2)?.text).toBe('=$A1');
+        expect(cycle('=$A1', 3)?.text).toBe('=A1');
     });
 
     test('caret at the left edge, middle, and right edge of the ref all cycle it', () => {
         // "=A1": ref A1 occupies plain-text offsets [1,3)
-        expect(cycle('=A1', 1)!.text).toBe('=$A$1'); // just after '='
-        expect(cycle('=A1', 2)!.text).toBe('=$A$1'); // between A and 1
-        expect(cycle('=A1', 3)!.text).toBe('=$A$1'); // at the very end
+        expect(cycle('=A1', 1)?.text).toBe('=$A$1'); // just after '='
+        expect(cycle('=A1', 2)?.text).toBe('=$A$1'); // between A and 1
+        expect(cycle('=A1', 3)?.text).toBe('=$A$1'); // at the very end
     });
 
     test('returns a selection covering the cycled reference', () => {
-        const r = cycle('=A1', 2)!;
-        expect(r.text).toBe('=$A$1');
-        expect(r.selectionStart).toBe(1);
-        expect(r.selectionEnd).toBe(5); // covers "$A$1"
+        // The selection covers "$A$1".
+        expect(cycle('=A1', 2)).toEqual({ text: '=$A$1', selectionStart: 1, selectionEnd: 5 });
     });
 
     test('preserves the original column-letter case', () => {
-        expect(cycle('=a1', 2)!.text).toBe('=$a$1');
+        expect(cycle('=a1', 2)?.text).toBe('=$a$1');
     });
 });
 
@@ -56,17 +54,17 @@ describe('engine/formula-reference-cycle — ranges cycle both endpoints togethe
     });
 
     test('caret anywhere inside the range (incl. the colon) cycles the whole range', () => {
-        expect(cycle('=A1:B2', 2)!.text).toBe('=$A$1:$B$2'); // on the first endpoint
-        expect(cycle('=A1:B2', 4)!.text).toBe('=$A$1:$B$2'); // on the colon
-        expect(cycle('=A1:B2', 6)!.text).toBe('=$A$1:$B$2'); // on the second endpoint
+        expect(cycle('=A1:B2', 2)?.text).toBe('=$A$1:$B$2'); // on the first endpoint
+        expect(cycle('=A1:B2', 4)?.text).toBe('=$A$1:$B$2'); // on the colon
+        expect(cycle('=A1:B2', 6)?.text).toBe('=$A$1:$B$2'); // on the second endpoint
     });
 
     test('mixed-$ range uses the FIRST endpoint state and applies it to both', () => {
         // First endpoint $A$1 is fully-absolute (index 1) → next state is row-only-abs,
         // applied to BOTH legs regardless of the second endpoint's original state.
-        expect(cycle('=$A$1:B2', 3)!.text).toBe('=A$1:B$2');
+        expect(cycle('=$A$1:B2', 3)?.text).toBe('=A$1:B$2');
         // First endpoint $A1 is col-only-abs (index 3) → next is relative, applied to both.
-        expect(cycle('=$A1:B$2', 3)!.text).toBe('=A1:B2');
+        expect(cycle('=$A1:B$2', 3)?.text).toBe('=A1:B2');
     });
 });
 
@@ -82,37 +80,37 @@ describe('engine/formula-reference-cycle — whole-column / whole-row refs', () 
 
 describe('engine/formula-reference-cycle — sheet-qualified refs cycle only the A1 part', () => {
     test('simple sheet name', () => {
-        expect(cycle('=Sheet1!A1', 8)!.text).toBe('=Sheet1!$A$1');
+        expect(cycle('=Sheet1!A1', 8)?.text).toBe('=Sheet1!$A$1');
     });
 
     test('quoted sheet name with a space', () => {
-        expect(cycle("='My Sheet'!A1", 12)!.text).toBe("='My Sheet'!$A$1");
+        expect(cycle("='My Sheet'!A1", 12)?.text).toBe("='My Sheet'!$A$1");
     });
 
     test('sheet-qualified range keeps the prefix and cycles both endpoints', () => {
-        expect(cycle('=Sheet1!A1:B2', 9)!.text).toBe('=Sheet1!$A$1:$B$2');
+        expect(cycle('=Sheet1!A1:B2', 9)?.text).toBe('=Sheet1!$A$1:$B$2');
     });
 
     test('a bare name of any script, or with a dot, as a formula reads it', () => {
-        expect(cycle('=Лист1!A1', 8)!.text).toBe('=Лист1!$A$1');
-        expect(cycle('=Sales.2024!A1:B2', 13)!.text).toBe('=Sales.2024!$A$1:$B$2');
-        expect(cycle('=SUM(日本!A1)', 5)!.text).toBe('=SUM(日本!$A$1)');
+        expect(cycle('=Лист1!A1', 8)?.text).toBe('=Лист1!$A$1');
+        expect(cycle('=Sales.2024!A1:B2', 13)?.text).toBe('=Sales.2024!$A$1:$B$2');
+        expect(cycle('=SUM(日本!A1)', 5)?.text).toBe('=SUM(日本!$A$1)');
     });
 });
 
 describe('engine/formula-reference-cycle — refs inside a longer formula', () => {
     test('caret on a trailing ref only touches that ref', () => {
         // "=SUM(A1:B2)+C3": C3 at [12,14)
-        expect(cycle('=SUM(A1:B2)+C3', 13)!.text).toBe('=SUM(A1:B2)+$C$3');
+        expect(cycle('=SUM(A1:B2)+C3', 13)?.text).toBe('=SUM(A1:B2)+$C$3');
     });
 
     test('caret on the inner range only touches that range', () => {
-        expect(cycle('=SUM(A1:B2)+C3', 7)!.text).toBe('=SUM($A$1:$B$2)+C3');
+        expect(cycle('=SUM(A1:B2)+C3', 7)?.text).toBe('=SUM($A$1:$B$2)+C3');
     });
 
     test('multiple refs adjacent to operators cycle independently', () => {
-        expect(cycle('=A1+B2', 2)!.text).toBe('=$A$1+B2');
-        expect(cycle('=A1+B2', 5)!.text).toBe('=A1+$B$2');
+        expect(cycle('=A1+B2', 2)?.text).toBe('=$A$1+B2');
+        expect(cycle('=A1+B2', 5)?.text).toBe('=A1+$B$2');
     });
 });
 
@@ -136,7 +134,7 @@ describe('engine/formula-reference-cycle — no-op cases return null', () => {
 
     test('a real ref argument to such a function still cycles', () => {
         // "=LOG10(A1)": A1 at [7,9); the function name is skipped, the arg is not.
-        expect(cycle('=LOG10(A1)', 8)!.text).toBe('=LOG10($A$1)');
+        expect(cycle('=LOG10(A1)', 8)?.text).toBe('=LOG10($A$1)');
     });
 
     test('text that is not a formula', () => {
@@ -158,15 +156,12 @@ describe('engine/formula-reference-cycle — no-op cases return null', () => {
 describe('engine/formula-reference-cycle — selection input', () => {
     test('a selection covering the ref cycles it and re-selects it', () => {
         // Select "B2" in "=A1+B2" (offsets 4..6)
-        const r = cycleReferenceAtCaret('=A1+B2', 4, 6)!;
-        expect(r.text).toBe('=A1+$B$2');
-        expect(r.selectionStart).toBe(4);
-        expect(r.selectionEnd).toBe(8);
+        const r = cycleReferenceAtCaret('=A1+B2', 4, 6);
+        expect(r).toEqual({ text: '=A1+$B$2', selectionStart: 4, selectionEnd: 8 });
     });
 
     test('a selection that only clips the operator picks the overlapped ref', () => {
         // Select "+B2" (offsets 3..6) — the '+' boundary must not grab A1
-        const r = cycleReferenceAtCaret('=A1+B2', 3, 6)!;
-        expect(r.text).toBe('=A1+$B$2');
+        expect(cycleReferenceAtCaret('=A1+B2', 3, 6)?.text).toBe('=A1+$B$2');
     });
 });
