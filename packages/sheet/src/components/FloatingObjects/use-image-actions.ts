@@ -33,7 +33,7 @@ export function useSelectedImageActions(): SelectedImageActions | undefined {
         canCrop: src !== undefined,
         onCrop: isMobile ? undefined : () => setContext(toggleCropping),
         onFlip: (axis) => setContext((ctx, apply) => flipFloatingImage(ctx, apply, id, axis)),
-        canReset: !!image.crop && size !== undefined,
+        canReset: !!image.crop && !!size,
         onReset: () => size && setContext((ctx, apply) => resetFloatingImage(ctx, apply, id, size)),
     };
 }

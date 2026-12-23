@@ -1,7 +1,8 @@
 // Crop mode's picture and handles: the whole picture where it lies, its cut-off part faded over the page, and black
 // handles on the frame. A handle moves the frame, and a drag on the picture moves the picture under it, both snapping
 // to each other's edges. It draws the host's draft and reports each change, while the host draws what the frame shows,
-// stores the result and owns the keys. The canvas mounts it while a picture is being cropped.
+// stores the result and owns the keys. A host, such as the canvas or a sheet, mounts it while a picture is being
+// cropped.
 
 import type { Box, CropChange, CropDraft, ImageCrop } from '@workspace/lib/vector';
 import { cropCss, flipCss, SNAP_SCREEN_THRESHOLD, snapFrameToPhoto, snapPhotoToFrame } from '@workspace/lib/vector';

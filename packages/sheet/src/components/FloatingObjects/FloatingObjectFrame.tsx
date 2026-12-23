@@ -162,6 +162,8 @@ export function FloatingObjectFrame({
             className="absolute outline-none"
             style={boxToStyle(box)}
             onKeyDown={onKeyDown}
+            // A grip or the picture under a crop keeps the focus from moving, so it would stay on a panel's button.
+            onPointerDownCapture={() => active && container.current?.focus({ preventScroll: true })}
             // The ring's and the crop's presses bubble here too, through their portal, and none is the cell's.
             onMouseDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}

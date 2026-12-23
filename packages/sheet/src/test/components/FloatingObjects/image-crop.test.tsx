@@ -25,10 +25,13 @@ type WorkbookInstance = import('../../../components').WorkbookInstance;
 Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
 class LoadedImage {
     public onload = () => {};
-    public naturalWidth = 400;
+    // An SVG with no size of its own reports 0.
+    public static width = 400;
+    public static loads = true;
+    public naturalWidth = LoadedImage.width;
     public naturalHeight = 100;
     public set src(_: string) {
-        queueMicrotask(() => this.onload());
+        if (LoadedImage.loads) queueMicrotask(() => this.onload());
     }
 }
 const realImage = Object.getOwnPropertyDescriptor(window, 'Image');
@@ -63,7 +66,11 @@ function Screen({ isMobile, children }: { isMobile: boolean; children: ReactNode
 }
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    LoadedImage.width = 400;
+    LoadedImage.loads = true;
+});
 
 async function mount(record: Partial<ImageRecord> = {}, { allowEdit = true, isMobile = false } = {}) {
     const container = document.createElement('div');
@@ -81,28 +88,30 @@ async function mount(record: Partial<ImageRecord> = {}, { allowEdit = true, isMo
     );
     const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } } });
     queryClient.setQueryData(driveKeys.folder(PATH.ownerId, PATH.mountId, 'media'), [PATH]);
-    await act(async () =>
-        root.render(
-            <QueryClientProvider client={queryClient}>
-                <MediaResolverProvider
-                    ownerId={PATH.ownerId}
-                    mountId={PATH.mountId}
-                    mediaFolderId="media"
-                    chatFolderId={null}
-                >
-                    <Screen isMobile={isMobile}>
-                        <Workbook
-                            ref={workbook}
-                            stored={doc.stored}
-                            allowEdit={allowEdit}
-                            rightSlot={<ImagePanelSection />}
-                            hooks={{}}
-                        />
-                    </Screen>
-                </MediaResolverProvider>
-            </QueryClientProvider>,
-        ),
-    );
+    const render = (phone: boolean) =>
+        act(async () =>
+            root.render(
+                <QueryClientProvider client={queryClient}>
+                    <MediaResolverProvider
+                        ownerId={PATH.ownerId}
+                        mountId={PATH.mountId}
+                        mediaFolderId="media"
+                        chatFolderId={null}
+                    >
+                        <Screen isMobile={phone}>
+                            <Workbook
+                                ref={workbook}
+                                stored={doc.stored}
+                                allowEdit={allowEdit}
+                                rightSlot={<ImagePanelSection />}
+                                hooks={{}}
+                            />
+                        </Screen>
+                    </MediaResolverProvider>
+                </QueryClientProvider>,
+            ),
+        );
+    await render(isMobile);
     unmount = async () => {
         await act(async () => root.unmount());
         container.remove();
@@ -131,6 +140,7 @@ async function mount(record: Partial<ImageRecord> = {}, { allowEdit = true, isMo
                 await new Promise((resolve) => requestAnimationFrame(resolve));
             }),
         cellEditor: () => container.querySelector('.sheet-cell-input')?.parentElement?.parentElement?.style.opacity,
+        toPhone: () => render(true),
         select: () => press(content()),
         open: async () => {
             await press(content());
@@ -229,6 +239,26 @@ test('Reset image is off for an image with no crop', async () => {
     expect(panelButton('Reset image')?.disabled).toBe(true);
 });
 
+test.each([
+    [
+        'is still loading',
+        () => {
+            LoadedImage.loads = false;
+        },
+    ],
+    [
+        'has no size of its own',
+        () => {
+            LoadedImage.width = 0;
+        },
+    ],
+])('Reset image is off while the picture %s', async (_, load) => {
+    load();
+    const { select } = await mount();
+    await select();
+    expect(panelButton('Reset image')?.disabled).toBe(true);
+});
+
 test('Crop image is off for an image whose file is gone, and Enter starts none', async () => {
     const { select, overlay } = await mount({ mediaName: 'gone.png' });
     await select();
@@ -267,6 +297,13 @@ test('on a phone the menu flips and resets, and nothing crops', async () => {
     expect(rows).toContain('Reset image');
 });
 
+test('a window made as narrow as a phone ends the crop', async () => {
+    const { open, overlay, toPhone } = await mount();
+    await open();
+    await toPhone();
+    expect(overlay()).toBeNull();
+});
+
 describe('crop mode', () => {
     test('opens with a double-click or with Enter, and edits no cell', async () => {
         const { container, open, select, overlay, batches, cellEditor } = await mount();
@@ -277,6 +314,7 @@ describe('crop mode', () => {
         await select();
         await key('Enter');
         expect(overlay()).not.toBeNull();
+        await mouse('mousedown', overlay());
         await doubleClick(overlay());
         await doubleClick(document.querySelector('.eigen-crop-handle'));
         await key('a');
@@ -368,6 +406,42 @@ describe('crop mode', () => {
         expect(record()).toEqual({ ...before, crop: '0.235 0.01 0.265 -0.01' });
         await undo();
         expect(record()).toEqual(before);
+    });
+
+    test('a run of arrow keys ends at any other key or a press, and the next edit is its own step', async () => {
+        const { before, open, overlay, record, undo } = await mount();
+        await open();
+        await key('ArrowRight');
+        await key('x');
+        await key('ArrowRight');
+        await drag(overlay(), 40, 0);
+        expect(record()?.crop).toBe('0.145 0 0.355 0');
+        await undo();
+        expect(record()?.crop).toBe('0.245 0 0.255 0');
+        await undo();
+        expect(record()?.crop).toBe('0.2475 0 0.2525 0');
+        await undo();
+        expect(record()).toEqual(before);
+    });
+
+    test('a press on the picture or a handle takes the keys back from the panel', async () => {
+        const { open, overlay, handle, record } = await mount();
+        await open();
+        for (const target of [overlay(), handle('e')]) {
+            await clickPanel('Flip horizontally');
+            const crop = record()?.crop;
+            await pointer('pointerdown', target);
+            await pointer('pointerup', document);
+            await key('ArrowRight');
+            expect(record()?.crop).not.toBe(crop);
+        }
+    });
+
+    test('a handle keeps the smallest side an image may have', async () => {
+        const { open, handle, record } = await mount();
+        await open();
+        await drag(handle('e'), -300, 0);
+        expect(record()?.width).toBe(20);
     });
 
     test("a peer's delete ends a drag without a write", async () => {

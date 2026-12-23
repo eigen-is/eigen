@@ -323,12 +323,33 @@ describe('cropping an image', () => {
             { kind: 'frame', next: { ...box, x: 100, width: 400 } },
             { crop: null, x: 100, width: 400 },
         ],
-        // The left edge stops at the sheet's, 20 px out, where 50 was asked. The right edge and the picture hold still.
         [
-            'a handle dragged off the sheet stops at its edge',
+            'a frame dragged off the sheet moves back onto it with its picture',
             cut,
             { kind: 'frame', next: { ...box, x: -30, width: 250 } },
-            { crop: '0.2 0 0.25 0', x: 0, width: 220 },
+            { crop: '0.125 0 0.25 0', x: 0, width: 250 },
+        ],
+        // A turned frame's box leaves the sheet as its top comes in, though no one sees it do so.
+        [
+            'the top of a frame on its side takes nothing off its other sides',
+            { ...cut, x: 0, angle: 90 },
+            { kind: 'frame', next: { x: -15, y: 45, width: 200, height: 70, angle: 90 } },
+            { crop: '0.25 0.3 0.25 0', y: 45, height: 70 },
+        ],
+        [
+            'nor does the top of a frame at a slant',
+            { ...cut, x: 0, angle: 30 },
+            {
+                kind: 'frame',
+                next: { x: -7.5, y: 30 + 15 * Math.cos(Math.PI / 6) + 15, width: 200, height: 70, angle: 30 },
+            },
+            { crop: '0.25 0.3 0.25 0', y: 30 + 15 * Math.cos(Math.PI / 6) + 15, height: 70 },
+        ],
+        [
+            'a frame stops at the largest side an object may have, its picture as wide as before',
+            { ...cut, width: 2000 },
+            { kind: 'frame', next: { ...box, width: 2900 } },
+            { crop: '0.25 0 0.222 0', width: CHART_MAX_SIDE },
         ],
     ])('%s, in one batch', (_, record, moved, set) => {
         const { ctx, apply, batches, sheet, undo } = grid({}, withImage(record));

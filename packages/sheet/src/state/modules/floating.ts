@@ -6,7 +6,7 @@
 import type { SheetFloatingKind } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
 import type { ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
-import type { Box, CropChange, CropDraft } from '@workspace/lib/vector';
+import type { CropChange, CropDraft } from '@workspace/lib/vector';
 import { applyCropChange, NO_CROP, parseCrop } from '@workspace/lib/vector';
 import type { Context } from '../context';
 
@@ -45,21 +45,18 @@ export function imageCropDraft(image: Readonly<ImageRecord>): CropDraft {
     return { frame: sheetFloatingBox(image), crop: parseCrop(image.crop) ?? NO_CROP };
 }
 
+// A frame past the sheet's edge moves back onto it as a resized one does, and the crop is worked out before that, so the
+// picture moves along and no other side is cut. A side too long is shortened first, or the picture would be squashed.
 export function changedCrop(image: Readonly<ImageRecord>, start: CropDraft, change: CropChange): CropDraft {
-    const held: CropChange = change.kind === 'frame' ? { kind: 'frame', next: heldOnSheet(change.next) } : change;
-    return applyCropChange(start, held, { flipH: image.flipH === 1, flipV: image.flipV === 1 });
+    const { frame, crop } = applyCropChange(start, withinSides(change), {
+        flipH: image.flipH === 1,
+        flipV: image.flipV === 1,
+    });
+    return { frame: sheetFloatingBox(frame), crop };
 }
 
-// The part of the frame on the sheet, held before the crop is worked out from it, or the picture would come out
-// squashed. Moving the whole frame back, as a stored box is clamped, would push its other side out.
-function heldOnSheet(frame: Box): Box {
-    const x = Math.max(0, frame.x);
-    const y = Math.max(0, frame.y);
-    return sheetFloatingBox({
-        ...frame,
-        x,
-        y,
-        width: frame.width - (x - frame.x),
-        height: frame.height - (y - frame.y),
-    });
+function withinSides(change: CropChange): CropChange {
+    if (change.kind === 'photo') return change;
+    const { width, height } = sheetFloatingBox(change.next);
+    return { kind: 'frame', next: { ...change.next, width, height } };
 }
