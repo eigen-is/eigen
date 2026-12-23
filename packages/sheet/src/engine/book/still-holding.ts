@@ -1,7 +1,8 @@
 // What is left of an undo when peers wrote after the edit it undoes: the part of the inverse whose targets still hold
 // what the edit left. A cell's content, its runs and a formula a rename bound go back while the cell holds what the
-// edit left there, a look or line key per cell or line while it has the value the edit gave it, a record's field while
-// it has the value the edit set; where a peer wrote since, the peer's write stays and the inverse is cut around it.
+// edit left there, a look or line key per cell or line while it has the value the edit gave it, and a record's field
+// while it has the value the edit set, but a record the edit made or deleted only as a whole. Where a peer wrote since,
+// the peer's write stays and the inverse is cut around it.
 
 import { bindSheet, parseStored, printStored } from '@workspace/formula/text';
 import type {
@@ -295,8 +296,8 @@ function linesHolding(part: BookSheet, op: LineFormatOp, written: readonly Op[])
     return whole ? [op] : parts;
 }
 
-// A record holds field by field where the inverse sets fields, and whole where it makes or deletes the record: then
-// the record must be as the edit left it, or the peer's record stays. A sheet has one filter, whatever its id.
+// Of a record the edit only changed, each field that holds goes back. One the edit made or deleted goes back whole
+// while it is as the edit left it, and else not at all. A sheet has one filter, whatever its id.
 function recordHolding(book: Workbook, op: RecordOp, written: readonly Op[]): RecordOp | undefined {
     let id = op.id;
     // A make of any filter takes the place of the live one; a change or delete writes only the record of its id.
@@ -329,11 +330,10 @@ function recordHolding(book: Workbook, op: RecordOp, written: readonly Op[]): Re
     const fields = new Map(Object.entries(live ?? {}));
     const holds = (field: string) =>
         !(state === 'whole' || field in known) || sameJson(fields.get(field), known[field]);
-    // The inverse makes the record again before it changes it back, so the two go together.
     if (state === 'gone') return live ? undefined : op;
-    if (op.set && !op.whole) return live ? heldFields(op, op.set, holds) : undefined;
-    const kept = live && Object.keys(known).every(holds) && (state !== 'whole' || [...fields.keys()].every(holds));
-    return kept ? op : undefined;
+    if (!live) return undefined;
+    if (state === 'fields' && op.set && !op.whole) return heldFields(op, op.set, holds);
+    return Object.keys({ ...live, ...known }).every(holds) ? op : undefined;
 }
 
 // The op with the fields of its `set` that hold: the op itself with all of them, none with no field.
