@@ -202,3 +202,17 @@ test('a load in a new Session paints the grid with its book', async () => {
     await settle();
     expect(draws.mock.calls.at(-1)?.[1].book.sheet('s1')?.value(0, 0)).toBe('y');
 });
+
+// A tab in the background draws no frame, so the one an edit booked there still waits when a restore replaces the Session.
+test('a frame that waited for the Session before paints the book of the new one', async () => {
+    const { input, log } = await mountGrid();
+    workers.keep(false);
+    log.push(JSON.stringify({ g: 0, now: 45_001, seed: 1, ops: [inputOp('s1', { cells: [[0, 0, { v: 'y' }]] })] }));
+    await act(async () => {
+        const bold = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true, ...bold }));
+        workers.started.at(-1)?.post({ t: 'reload' });
+    });
+    await settle();
+    expect(draws.mock.calls.at(-1)?.[1].book.sheet('s1')?.value(0, 0)).toBe('y');
+});

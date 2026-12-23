@@ -137,7 +137,15 @@ export const Sheet: React.FC = () => {
             if (staleCells(drawn, getContext()).length > 0) scheduleRedraw();
         };
         onVersion('all');
-        return subscribe(onVersion);
+        const unsubscribe = subscribe(onVersion);
+        return () => {
+            unsubscribe();
+            // A frame still booked would paint the Session that ends here, and count the next one's book as shown.
+            cancelAnimationFrame(rafIdRef.current);
+            rafIdRef.current = 0;
+            clearTimeout(catchUpRef.current);
+            catchUpRef.current = undefined;
+        };
     }, [subscribe, getContext, scheduleRedraw]);
 
     useEffect(() => {
@@ -147,15 +155,6 @@ export const Sheet: React.FC = () => {
             scrollListeners.delete(scheduleRedraw);
         };
     }, [refs.globalCache, scheduleRedraw]);
-
-    useEffect(() => {
-        return () => {
-            cancelAnimationFrame(rafIdRef.current);
-            rafIdRef.current = 0;
-            clearTimeout(catchUpRef.current);
-            catchUpRef.current = undefined;
-        };
-    }, []);
 
     // eigen-paper keeps the grid, its headers and its overlays light in dark mode, as paper is.
     return (
