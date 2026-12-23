@@ -13,7 +13,7 @@ function unreadableLine(count: number, noun: string): string {
 
 // What a payload holds more of than it lists: contacts, events, attachments, guests.
 export function remainingLine(count: number, noun: string): string {
-    return `and ${count} more ${noun}${count === 1 ? '' : 's'}`;
+    return `and ${count.toLocaleString('en')} more ${noun}${count === 1 ? '' : 's'}`;
 }
 
 // The counted lines a typed-payload preview ends on: what the file holds more of than the payload lists

@@ -207,6 +207,13 @@ test('an invitation offers its replies and no edit of its details, and my own ev
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Only the organizer can change');
 });
 
+test('the column and Edit event count the guests of an invitation the server left out', async () => {
+    await open({ ...invitedUnder('boss@else.test', true), remainingAttendees: 150 });
+    expect(column()?.textContent).toContain('152 guests');
+    await click('Edit event');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('152 guests');
+});
+
 test('a reply to an invitation keeps its button busy until the write ends, and the column open after it', async () => {
     let finish = () => {};
     rsvp.mutateAsync.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(undefined))));

@@ -1,8 +1,7 @@
 // The Edit event dialog: every field of an existing event and its guests. Its save sends only what the user changed,
-// after what a save of an event asks, such as which dates of a repeating event it changes or what a move to another
-// calendar does, and a Save with nothing changed just closes. An invitation from someone else only lets you pick its
-// calendar. The event's detail column mounts it anew for each opening. A field shows what the user changed, else the
-// event as it is now, so a refetch moves only what nobody touched.
+// after what a save of an event asks, such as which dates of a repeating event it changes, and a Save with nothing
+// changed just closes. An invitation from someone else only lets you pick its calendar. The event's detail column
+// mounts it anew for each opening. A field shows what the user changed, else the event as it is now.
 
 import { useAuth } from '@workspace/lib/auth';
 import {
@@ -139,7 +138,11 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                         guests={
                             event.invitation ? (
                                 attendees.length > 0 && (
-                                    <AttendeeList attendees={attendees} organizer={event.data?.organizer} />
+                                    <AttendeeList
+                                        attendees={attendees}
+                                        organizer={event.data?.organizer}
+                                        remaining={event.remainingAttendees}
+                                    />
                                 )
                             ) : (
                                 <AttendeeEditor

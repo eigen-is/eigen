@@ -112,6 +112,8 @@ describe('guestKey', () => {
             { email: 'zoe@münchen.de' },
             true,
         ],
+        ['a line that holds no address is itself', line('urn:uuid:3F2504E0'), line('urn:uuid:3F2504E0'), true],
+        ['a space around an address is no part of it', line(' zoe@old.org '), { email: 'zoe@old.org' }, true],
         ['a line with no stamp is no one by stamp alone', line('zoe@old.org'), { ref: ZOE }, false],
     ])('isAttendee: %s', (_name, attendee, who, expected) => {
         expect(isAttendee(attendee, who)).toBe(expected);

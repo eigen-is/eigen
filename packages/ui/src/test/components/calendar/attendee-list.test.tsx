@@ -1,7 +1,8 @@
 // The guest list's header: the organizer counts in the breakdown like any guest, so the parts add up to the whole, and
 // the header shows only the breakdown, as its host names the list. The organizer's reply is their own attendee row's,
 // by stamp, or accepted when the file lists them only as organizer. A stamped guest is the person the stamp names, a
-// former member as deleted, and a bare line is named as any address is: by the viewer's card, else its own name.
+// former member as deleted, and a bare line is named as any address is: by the viewer's card, else its own name. Guests
+// the server left out are counted under the listed ones, and a copy of the addresses says how many of all it holds.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
 import type { Person } from '@workspace/lib/types/public';
@@ -49,6 +50,7 @@ beforeEach(() => {
 afterEach(() => mock.restore());
 
 const { act, createElement } = await import('react');
+const { toast } = await import('sonner');
 const { AttendeeList } = await import('../../../components/calendar/attendee-list');
 
 const organizer = { email: 'olga@example.com', name: 'Olga' };
@@ -61,12 +63,15 @@ async function copyEmails(
     attendees: Attendee[],
     beforeClick: () => Promise<void>,
     organizer?: Organizer,
+    remaining?: number,
 ): Promise<string[]> {
     const copied: string[] = [];
     spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text: string) => {
         copied.push(text);
     });
-    const { container, unmount } = await renderInDocument(createElement(AttendeeList, { attendees, organizer }));
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, { attendees, organizer, remaining }),
+    );
     await beforeClick();
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Copy emails"]')?.click());
     await unmount();
@@ -205,4 +210,30 @@ test('Copy emails copies nothing while a stamped guest is still being looked up'
 
     expect(asked).toContain(OLGA);
     expect(copied).toEqual([]);
+});
+
+test.each([
+    [undefined, 'Emails copied to clipboard'],
+    [15_000, '2 of 15,002 emails copied to clipboard'],
+])('with %p guests left out, Copy emails says "%s"', async (remaining, message) => {
+    const success = spyOn(toast, 'success');
+    const copied = await copyEmails([guest('ada@else.test', 'pending')], settle, organizer, remaining);
+
+    expect(copied).toEqual(['olga@example.com, ada@else.test']);
+    expect(success.mock.calls).toEqual([[message]]);
+});
+
+test('guests left out are counted in the header, and under the listed ones once the list is open', async () => {
+    const attendees = [guest('ada@example.com', 'accepted'), guest('bob@example.com', 'declined')];
+    const { container, unmount } = await renderInDocument(
+        createElement(AttendeeList, { attendees, organizer, remaining: 150 }),
+    );
+    const folded = container.textContent;
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click());
+    const open = container.textContent;
+    await unmount();
+
+    // With no reply known of the others, no tally of the listed ones either.
+    expect(folded).toBe('153 guests');
+    expect(open).toEndWith('Declinedand 150 more guests');
 });
