@@ -20,7 +20,7 @@ How Eigen gets audio and video calls: start a meeting with one click, send its l
 7. **Little is stored.** Meetings are rows in a small `calls.db`. Who is in a call now lives in the media server, never in a database.
 8. **The media layer is not ours to write.** LiveKit, an open-source media server (Apache-2.0), moves the audio and video, under a `calls` Compose profile that setup asks about. Without it Meet is hidden.
 
-**Recommendation:** build it after 1.0, as a ROADMAP-POST-1 row with this proposal as its spec, once the trial has passed ([Size and order](#size-and-order)).
+**Before the built part can ship** it needs the trial on a real server and the operator's side: the `calls` Compose profile, setup's question, the image and the test in Admin (steps 0 and 1 of [Size and order](#size-and-order)).
 
 ## Words used here
 
@@ -66,7 +66,7 @@ The owner asked on 23 December 2026 that these screens copy Google Meet: the sam
 
 ### Meet's home
 
-The sidebar holds **New**, as in every app. **New** opens a menu:
+Meet's home is for colleagues. A guest account has no calendar and makes no Meeting, so it goes on to Drive, and uses Meet only through a call's link. The sidebar holds **New**, as in every app. **New** opens a menu:
 
 - **Create a meeting for later** makes a Meeting and shows its link in a dialog, "Here's your joining information", with a copy icon. Nobody is in it yet. The link works whenever you want.
 - **Start an instant meeting** makes a Meeting and takes you into its call at once, in the same tab.
@@ -88,7 +88,7 @@ Eigen's top bar stands over this screen, the call and the page after it. Every l
 
 ### After the call
 
-**Leave** shows "You've left the meeting" with **Rejoin** and **Return to home screen**. A ring at the top left counts down from 60 seconds, "Returning to home screen", and then goes there. Rejoin opens "Ready to join?" again. A visitor has no home screen, so they see only Rejoin. The same page, with its own words and no countdown, tells you that you were refused, that the call ended, that it never started or that you joined in another tab. Someone who was refused gets no Rejoin.
+**Leave** shows "You've left the meeting" with **Rejoin** and **Return to home screen**. A ring at the top left counts down from 60 seconds, "Returning to home screen", and then goes there. Rejoin opens "Ready to join?" again. A guest account or a visitor has no home screen, so they see only Rejoin. The same page, with its own words and no countdown, tells you that you were refused, that the call ended, that it never started or that you joined in another tab. Someone who was refused gets no Rejoin.
 
 ### A call that just started
 
@@ -104,9 +104,9 @@ Under More, whoever may change the Meeting finds its title, who can join, and De
 
 ### Share a document
 
-**Share** offers your screen, and to a colleague also a document. You pick a document from Drive, and it opens for everyone in the call: the real editor, where everyone sees each other's cursors and can work as far as their own access allows. The document fills the page, without its own Eigen top bar.
+**Share** offers your screen, and to a colleague also a document. A phone's browser can't share its screen, so there it offers only the document. You pick a document from Drive, and it opens for everyone in the call: the real editor, where everyone sees each other's cursors and can work as far as their own access allows. The document fills the page, without its own Eigen top bar.
 
-The faces float over it in a small panel. You drag it to any corner, or drop it on the left or right edge to make it a sidebar. A button does the same, and picks the right side. The messages share that sidebar, under the faces. Floating is the default, because a sidebar makes a slide about 30% narrower on a laptop.
+The faces float over it in a small panel. You drag it to any corner, or drop it on the left or right edge to make it a sidebar. A button does the same, and picks the right side. The messages share that sidebar, under the faces. Floating is the default, because a sidebar makes a slide about 30% narrower on a laptop. A phone has no room for one, so there they only float.
 
 **Sharing never gives access.** Someone who may not open the document gets Eigen's normal "You need access" page in its place, with **Request access** and without the title. A visitor reads "Sign in to Eigen to see it". So before you show something to a client who has no access, share it with them or share your screen.
 
@@ -138,7 +138,7 @@ Later, **Follow** makes your view go where the presenter's goes, and a click on 
 
 **Invited** means the Meeting's owner, or the members of the team that owns it, and the guests of its calendar event. A Meeting without an event has no other list: when it is Restricted, everyone but its owner knocks.
 
-Its owner, or any member of the team, picks the type when making it or at any later moment, also during a call. That removes nobody and decides only about who comes next. Open needs the server's public links switch, because an organization that turns that off wants nobody without a login inside. A visitor can't knock there either and is asked to sign in.
+Its owner, or any member of the team, picks the type when making it or at any later moment, also during a call. For the Meeting of an event that is whoever may write the event. That removes nobody and decides only about who comes next. Open needs the server's public links switch, because an organization that turns that off wants nobody without a login inside. A visitor can't knock there either and is asked to sign in.
 
 **A call runs while a colleague is in it.** Any colleague who may walk in starts it. Until then everyone else reads "The call hasn't started yet". When the last colleague leaves, the others get a minute, in case a connection dropped, and then the call ends. So nobody outside ever holds a call on your server by themselves.
 
@@ -146,7 +146,7 @@ Its owner, or any member of the team, picks the type when making it or at any la
 
 **Being in a call gives no other access,** not to a document that is shared in it, nor to the calendar event, nor to a huddle's chat. The call's own temporary messages are the one thing you can read by being there.
 
-**Removing someone.** Any colleague in the call can remove someone who was let in. Removing a colleague takes the Meeting's owner or a member of its team. Whoever was removed must knock again until the call is over, whatever the type. A visitor can come back as somebody else, with a new browser window and another name, so after any removal an Open Meeting is open to nobody new: whoever is neither a colleague nor invited knocks for the rest of that call. Someone who was in the call already can come back without a knock.
+**Removing someone.** Any colleague in the call can remove someone who was let in. Removing a colleague takes the Meeting's owner or a member of its team. Whoever was removed must knock again until the call is over, whatever the type. A visitor can come back as somebody else, with a new browser window and another name, so after any removal an Open Meeting is open to nobody new: whoever is neither a colleague nor invited knocks for the rest of that call, or until the API restarts, which forgets it. Someone who was in the call already can come back without a knock.
 
 A leaked link is cured by deleting the Meeting, which also ends its call, and making a new one.
 
@@ -160,7 +160,7 @@ A leaked link is cured by deleting the Meeting, which also ends its call, and ma
 
 - **How a guest is matched:** a colleague by the stamp on their line ([CALENDAR.md](../CALENDAR.md#a-person-stamp-belongs-to-its-address-in-the-whole-event)), a guest account by its address. An address on one of the server's own domains without a stamp lets nobody in, so nobody gets in with an address that was someone else's.
 - **A series has one Meeting.** Its guests are those of the whole series, and those of the date closest to now. So someone invited once can't walk into every later session. Where the server can't work out every date of a series, only the guests of the whole series count.
-- **"This and following"** makes a second event, and that one gets a Meeting of its own with the same type, and the new link in place of the old one. The server does this in the save that splits the series, and `copyResource` must leave the old line out, there and in a move to another owner. A series split on a phone arrives as a new event without the line: both halves keep the old link, and guests who are only in the new half knock when they come from outside or the Meeting is Restricted. Adding a call to the new half puts its link in place of the old one.
+- **"This and following"** makes a second event, and that one gets a Meeting of its own with the same type, and the new link in place of the old one. The server does this in the save that splits the series. A series split on a phone arrives as a new event without the line: both halves keep the old link, and guests who are only in the new half knock when they come from outside or the Meeting is Restricted. Adding a call to the new half puts its link in place of the old one.
 - **An event that loses its line,** such as when it moves to another owner, still carries the link as text. The link works on, but the server can't tell who the guests of the event are.
 - **Deleting the event keeps the Meeting,** since the link may be in other people's mail. No screen can delete it after that yet. The menu in the call is planned to, for whoever owns it.
 - **Whoever may write the event decides about its call.** They can add it, pick its type and remove it. Remove call deletes the Meeting and takes the line and the link out.
@@ -345,11 +345,12 @@ Moving between Eigen's apps loads a new page, and a call dies with its page. So 
 - When a join fails, the page names the cause, such as "Can't reach the call server: your network or the server's firewall blocks it".
 - **In development** every app has a port of its own, which makes each a different origin, and the frame is refused. A dev server that serves all apps on one address comes with the first step.
 
-Three edges of the frame to solve when it is built:
+A move inside the frame joins the tab's history, so Back can go back in the document first and out of the call after that. Meet's question before leaving catches the second.
 
-- **Edits that are not saved yet.** Taking away or replacing a frame doesn't ask "Leave this page?". Before Meet does that, it has to know that the document has sent everything, which matters after a dropped connection.
-- **The Back button.** A move inside the frame joins the tab's history, so Back can go back in the document first and out of the call after that. Meet's question before leaving catches the second.
-- **Links inside the document** to another Eigen page have to open a new tab, as those in Meet do, or they load a second app inside the frame.
+Two edges of the frame are still open:
+
+- **Edits that are not saved yet.** When another document is shared, or sharing stops, the frame goes without asking "Leave this page?". Meet doesn't know whether the document has sent everything, which matters after a dropped connection.
+- **Links inside the document** to another Eigen page can load a second app inside the frame. They have to open a new tab, as those in Meet do.
 
 ### What a stranger can reach
 

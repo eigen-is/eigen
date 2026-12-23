@@ -76,6 +76,8 @@ The storage type is `local-id`, `local-fullnames` or `s3`. `mapStorageType()` tr
 
 `sharing.publicLinks` is the switch behind the "Anyone with the link" General access, **Allow public links** on Admin's Guest access page. The code never reads the setting alone: `arePublicLinksEnabled()` (`lib/config/server-settings.ts`) answers the setting and `!isDemo()`, because anyone can sign in to a demo server and upload, and a public link would publish what they upload. So on a demo server the setting may read on while public links stay off. `GET /p/config` carries the effective value as `publicLinks`, which the share dialog reads to offer the choice. Off closes every existing link, for visitors and signed-in non-members alike, and keeps the stored values ([ACL.md § A public link opens a path to anyone without a login](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)).
 
+The switch decides about calls too. While it is off, a visitor is asked to sign in before anything else, an Open Meeting works as a Trusted one, and Calendar offers no Open for a new call ([the calls proposal](proposals/PROPOSAL_VIDEO_CALLS.md#who-gets-in)). A demo server offers no calls at all.
+
 ## The notification flags gate the email only
 
 Each `notifications.email` flag turns one email on or off. The in-app notification fires either way for a recipient with an account.

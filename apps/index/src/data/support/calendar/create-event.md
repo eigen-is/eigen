@@ -17,10 +17,24 @@ Add an event to your calendar, fill in when it is and who comes, and change or d
 3. Pick a start and an end time, or tick **All day** if the event has no specific time.
 4. To make it repeat, open the dropdown that shows **Does not repeat** and pick how often. See [Create a recurring event](/support/calendar/recurring-events).
 5. To invite people, type a name or email address into **Add guests** and click **+**. See [Invite people and manage attendees](/support/calendar/invite-people).
-6. For a video call, click **Add call** and pick who can join without asking: **Trusted** for everyone in your organization and your guests, **Restricted** for only you and your guests, or **Open** for anyone with the link. The button is there only if your server has video calls. The start page of Meet lists your meetings of today and the next seven days, each with **Join**.
-7. Add a room or address in **Add location** and notes in **Add description**, if you want. A web address you add there opens with a click from the event's details. For a Google Meet or Microsoft Teams link, the details show a **Join** button.
+6. For a video call, click **Add call** and pick who can join without asking. See [Add a video call](#add-a-video-call).
+7. Add a room or address in **Add location** and notes in **Add description**, if you want. A web address you add there opens with a click from the event's details. The details show a **Join** button for the event's video call, and for a Google Meet or Microsoft Teams link you put there.
 8. If you have more than one calendar, choose the one the event belongs to in the picker at the bottom. It also lists calendars others shared with you that you can edit.
 9. Click **Create**.
+
+## Add a video call
+
+If your server has video calls, the **New event** and **Edit event** dialogs have an **Add call** button. Click it, then pick who can join without asking:
+
+- **Trusted**: everyone in your organization, and the people you invite.
+- **Restricted**: only you and the people you invite.
+- **Open**: anyone with the link.
+
+Everyone else asks to join, and someone in the call lets them in or refuses. People you invite from outside your organization come in without asking once they click **Log in** and sign in with the code Eigen emails them. If they don't sign in, they type their name and ask.
+
+To change who can join, open **Edit event** and pick another choice. To remove the call, click **Remove call** (the cross) and **Save**. Its link then stops working.
+
+The start page of Meet lists your meetings of today and the next seven days, each with **Join**.
 
 ## Edit an event
 
