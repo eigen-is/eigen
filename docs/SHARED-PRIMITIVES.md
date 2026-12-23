@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2818 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2819 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1330,7 +1330,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1524)
+## Utilities & constants (1525)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2147,6 +2147,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAIL_QUEUE_BACKLOG_TAG` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `NEW_MAIL_TAG` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseAccessRequestTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
+| `parseAdminAlertTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseCalendarInviteTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseChatNotificationThread` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseNotificationPath` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |

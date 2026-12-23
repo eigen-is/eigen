@@ -40,7 +40,7 @@ The tag also carries the ids the link is built from, so each producer's tag deci
 
 Every tag in the table is built in `packages/lib/src/core/notification/tags.ts` (imported by the API as `@workspace/lib/notification/tags`), and every tag a reader reads back is parsed there, so no producer or reader spells one by hand.
 
-An unshare carries no tag, because the reader has lost access and there is nothing to link to. For the same reason `isClickableNotification` leaves both unshare types out, so their rows are not links.
+An unshare carries no tag, because the reader has lost access and there is nothing to link to. For the same reason `isClickableNotification` leaves both unshare types out, so their rows are not links. An admin alert is a link only when its tag names a page in Admin, so that function reads the tag too.
 
 A producer can also read its own row: `Mail` calls `markReadByTag(NEW_MAIL_TAG)` once the inbox holds no unread mail, so the bell stops announcing mail the user has already read.
 

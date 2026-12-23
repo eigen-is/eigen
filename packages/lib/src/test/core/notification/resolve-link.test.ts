@@ -1,15 +1,24 @@
 import { describe, expect, test } from 'bun:test';
 import { isClickableNotification, resolveNotificationLink } from '../../../core/notification/resolve-link';
-import { accessRequestTag, calendarInviteTag } from '../../../core/notification/tags';
-import { referenceOf } from '../../../types/owner';
+import {
+    accessRequestTag,
+    calendarInviteTag,
+    driveNotOpenTag,
+    homeBackupUnverifiedTag,
+    MAIL_QUEUE_BACKLOG_TAG,
+    serverBackupFailedTag,
+    serverBackupNotUploadedTag,
+    serverBackupWarningsTag,
+} from '../../../core/notification/tags';
+import { referenceOf, teamOwnerId } from '../../../types/owner';
 
 describe('isClickableNotification', () => {
     test('a share opens what was shared', () => {
-        expect(isClickableNotification('calendar-share')).toBe(true);
+        expect(isClickableNotification('calendar-share', null)).toBe(true);
     });
 
     test('an unshare has nothing to open', () => {
-        expect(isClickableNotification('calendar-unshare')).toBe(false);
+        expect(isClickableNotification('calendar-unshare', null)).toBe(false);
     });
 });
 
@@ -46,5 +55,27 @@ describe('an access request', () => {
         } finally {
             globalThis.fetch = fetchBefore;
         }
+    });
+});
+
+describe('an admin alert', () => {
+    const anna = 'Anna0123456789abcdefABCDEFghijkl';
+    const team = 'Team0123456789abcdefABCDEFghijkl';
+
+    test.each([
+        ["a team's drive that can't open", driveNotOpenTag(teamOwnerId(team), 'm1'), `/teams?teamId=${team}`],
+        ["a person's drive that can't open", driveNotOpenTag(anna, 'default'), `/users?userId=${anna}`],
+        ["a team's backup that did not verify", homeBackupUnverifiedTag(teamOwnerId(team)), `/teams?teamId=${team}`],
+        ["a person's backup that did not verify", homeBackupUnverifiedTag(anna), `/users?userId=${anna}`],
+        ['a failed server backup', serverBackupFailedTag('schedule'), '/backups'],
+        ['a server backup with warnings', serverBackupWarningsTag('eigen-1.tar'), '/backups'],
+        ['a server backup that was not uploaded', serverBackupNotUploadedTag('eigen-1.tar'), '/backups'],
+    ])('%s opens its page in Admin', async (_what, tag, link) => {
+        expect(isClickableNotification('admin-alert', tag)).toBe(true);
+        expect(await resolveNotificationLink({ type: 'admin-alert', tag, details: null }, 'u1')).toBe(link);
+    });
+
+    test('a mail queue backlog has no page to open', () => {
+        expect(isClickableNotification('admin-alert', MAIL_QUEUE_BACKLOG_TAG)).toBe(false);
     });
 });
