@@ -11,13 +11,14 @@ const RECIPIENT = 'recipient-1';
 
 describe('calendar:shared and calendar:unshared', () => {
     for (const type of [SSEventType.CALENDAR_SHARED, SSEventType.CALENDAR_UNSHARED]) {
-        test(`${type} refreshes the shared list, the events and the access list of the owner the event names`, () => {
+        test(`${type} refreshes the reader's shared list, and the events and access list of the owner the event names`, () => {
             const keys = invalidatedBy((queryClient) => {
                 handleCalendarSSEvent({ type, ownerId: OWNER }, queryClient, RECIPIENT);
             });
 
             expect(keys).toContainEqual([...calendarKeys.sharedCalendars(RECIPIENT)]);
-            expect(keys).toContainEqual([...calendarKeys.events(RECIPIENT)]);
+            expect(keys).toContainEqual([...calendarKeys.events(OWNER)]);
+            expect(keys).not.toContainEqual([...calendarKeys.events(RECIPIENT)]);
             expect(keys).toContainEqual([...calendarKeys.accessAll(OWNER)]);
         });
     }

@@ -298,7 +298,10 @@ export class Calendar {
                 .get(),
         );
 
-        if (input.shares !== undefined) await propagateCalendarShare(this.home, updated, existing.shares);
+        // Each sharee's Home keeps the name in its own list.
+        if (input.shares !== undefined || updated.name !== existing.name) {
+            await propagateCalendarShare(this.home, updated, existing.shares);
+        }
 
         this.announce(SSEventType.CALENDAR_UPDATED);
         return updated;

@@ -11,7 +11,6 @@ import {
     invalidateCalendarDeleted,
     invalidateCalendarList,
     invalidateEventList,
-    invalidateSharedCalendars,
     invalidateSharedCalendarUpdated,
 } from './hooks/keys';
 
@@ -42,8 +41,10 @@ export function handleCalendarSSEvent(event: SSEvent, queryClient: QueryClient, 
 
         case SSEventType.CALENDAR_SHARED:
         case SSEventType.CALENDAR_UNSHARED:
-            invalidateSharedCalendars(queryClient, userId);
-            // The event names the sharing owner, whose share dialog lists who has access.
+            invalidateSharedCalendarUpdated(queryClient, userId);
+            // The event names the sharing owner, whose events the reader may now see more or less of, and whose share
+            // dialog lists who has access.
+            invalidateEventList(queryClient, event.ownerId);
             invalidateCalendarAccess(queryClient, event.ownerId);
             break;
 

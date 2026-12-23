@@ -1,11 +1,12 @@
 import type { Mock } from 'bun:test';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { CalendarEvent, CalendarItem, CalendarShareInput } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarItem, CalendarShareInput, SharedCalendar } from '@workspace/lib/types/calendar';
 import type { SSEvent, SSEventCalendar } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getPublicConfig } from '../../lib/config/server-config';
 import * as homeRelay from '../../lib/home/home-relay';
+import { davRequest } from '../dav-test-helpers';
 import type { SSECollector, TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, collectSSE, createTeam, freshUser, getTestContext, removeMember } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
@@ -188,4 +189,39 @@ test("Turning a team's calendar off and on reaches its members, and a save of an
         eventsOf(owner, SSEventType.CALENDAR_UPDATED, SSEventType.CALENDAR_UPDATED, SSEventType.CALENDAR_CREATED),
         [],
     ]);
+});
+
+// The web dialog sends the shares with every save, and a phone sends the name alone.
+test.each([
+    [
+        'in the web app',
+        (id: string, name: string) =>
+            call(alice, 'PUT', `${calendarsUrl(alice.id)}/${id}`, {
+                name,
+                shares: [{ targetId: bob.id, permission: 'read' }],
+            }),
+    ],
+    [
+        'on a phone',
+        (id: string, name: string) =>
+            davRequest('PROPPATCH', `/dav/calendars/${alice.id}/${id}/`, {
+                email: alice.email,
+                body: `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:displayname>${name}</D:displayname></D:prop></D:set></D:propertyupdate>`,
+            }),
+    ],
+])('Renaming a shared calendar %s gives the sharee its new name once', async (_app, rename) => {
+    const { id } = await addCalendar(alice, alice.id);
+    await share(alice, alice.id, id, [{ targetId: bob.id, permission: 'read' }]);
+    const name = `Renamed ${crypto.randomUUID()}`;
+
+    const heard = await heardBy([bob, alice], alice.id, SSEventType.CALENDAR_UPDATED, async () => {
+        expect((await rename(id, name)).ok).toBe(true);
+    });
+
+    expect(heard).toEqual([
+        eventsOf(alice.id, SSEventType.CALENDAR_SHARED),
+        eventsOf(alice.id, SSEventType.CALENDAR_UPDATED),
+    ]);
+    const shared = await assertJson<SharedCalendar[]>(await call(bob, 'GET', `/calendar/${bob.id}/shared`));
+    expect(findOrFail(shared, (entry) => entry.calendarId === id).calendarName).toBe(name);
 });

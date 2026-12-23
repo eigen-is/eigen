@@ -1,6 +1,6 @@
-// Carries a change of a calendar's shares out of its owner's Home. propagateCalendarShare tells every user who gains or
-// loses the calendar, a team's members included, so their Home adds or drops it with the permission they now have.
-// Calendar calls it when a save changes the shares and when a shared calendar is deleted.
+// Carries a change of a calendar's shares or name out of its owner's Home. propagateCalendarShare tells every user the
+// calendar is or was shared with, a team's members included, so their Home keeps it with its name and the permission
+// they now have, or drops it. Calendar calls it when a save sends the shares or changes the name, and after a delete.
 
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { referenceKind } from '@workspace/lib/types/owner';
