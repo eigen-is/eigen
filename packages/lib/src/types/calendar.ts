@@ -112,7 +112,6 @@ export type CalendarEvent = {
     parentEventId: string | null;
     recurrenceDate: string | null;
     status: 'confirmed' | 'tentative' | 'cancelled';
-    // Who may only read the calendar gets a private event as a FreeBusyBlock, and nothing of one that is also free.
     visibility: EventVisibility;
     availability: EventAvailability;
     sequence: number;
