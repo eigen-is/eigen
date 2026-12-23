@@ -25,13 +25,14 @@ caddy-data/
 # The image runs the API from source; never ship a stale local bundle.
 apps/api/build
 apps/index/src/content/.generated/
-# Local-only trees the image never reads: backup archives, snapshots, launcher state, agent state, worktrees
-# and the docs' screenshots (well over a gigabyte together, all shipped to the daemon on every build).
+# Local-only trees the image never reads: backup archives, snapshots, launcher state, agent state, the calls trial
+# with its secrets, worktrees and the docs' screenshots (well over a gigabyte together, all shipped to the daemon on every build).
 backups/
 snapshots/
 .eigen/
 .claude/
 .superpowers/
+.calls-poc/
 .worktrees/
 docs/
 # Operator files in the install dir: the override may hold inline secrets, and the proxy snippets
