@@ -1,3 +1,7 @@
+// How a calendar or contacts app finds what a user has, starting from nothing but the server's address. /dav/ names the
+// signed-in user's principal, the principal names their calendar and address book homes, and the calendar home lists
+// the calendars. The CalDAV router calls it.
+
 import type { CalendarCollection } from '../calendar/resource-store';
 import { calendarHomeHref, encodePathSegment, principalHref } from '../dav/href';
 import type { PropfindRequest } from '../dav/propfind';
@@ -11,9 +15,10 @@ export const calendarHref = (ownerId: string, calendarId: string) =>
 export const eventHref = (ownerId: string, calendarId: string, uri: string) =>
     `${calendarHref(ownerId, calendarId)}${encodePathSegment(uri)}`;
 
-// PROPFIND /dav/ — returns current-user-principal
+// PROPFIND /dav/: Thunderbird stops looking for calendars when the answer names no resource type.
 export function handleRootPropfind(userId: string): Response {
-    return multistatusResponse([response('/dav/', [propstatOk([currentUserPrincipalProp(userId)])])]);
+    const props = ['<D:resourcetype><D:collection/></D:resourcetype>', currentUserPrincipalProp(userId)];
+    return multistatusResponse([response('/dav/', [propstatOk(props)])]);
 }
 
 // PROPFIND /dav/principals/{userId}/ — returns calendar-home-set + principal props

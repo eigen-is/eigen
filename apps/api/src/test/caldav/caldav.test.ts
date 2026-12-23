@@ -123,8 +123,10 @@ describe('CalDAV', () => {
         expect(res.headers.get('Allow')).toContain('PROPFIND');
     });
 
-    test('PROPFIND /dav/ returns current-user-principal', async () => {
+    // Thunderbird offers no calendars when the answer to its first question names no resource type.
+    test('PROPFIND /dav/ returns current-user-principal and says it is a collection', async () => {
         const xml = await multistatus(await propfind('/dav/'));
+        expect(xml).toContain('<D:resourcetype><D:collection/></D:resourcetype>');
         expect(xml).toContain(
             `<D:current-user-principal><D:href>/dav/principals/${userId}/</D:href></D:current-user-principal>`,
         );
