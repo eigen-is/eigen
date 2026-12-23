@@ -73,7 +73,8 @@ export function readVectorChange(
     const elements = [...scene.elements];
     const positions = new Map(elements.map((el, i) => [el.id, i]));
     for (const { target, path, keys } of events) {
-        const position = positions.get(String(path[0]));
+        // A map nested in an element, which only a forged document has, is no element of its own.
+        const position = path.length === 1 ? positions.get(String(path[0])) : undefined;
         if (position === undefined || SCENE_FIELDS.some((field) => keys.has(field))) return readVectorFromDoc(doc);
         const previous = elements[position];
         const el = readElementFromFields(target);

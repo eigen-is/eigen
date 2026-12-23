@@ -146,6 +146,19 @@ test('a failed read of the item later on leaves its details as they are', async 
     expect(pictures()).toEqual(drawn);
 });
 
+test('an item whose own answer fails shows the rest of its details all the same', async () => {
+    const failed = Promise.withResolvers<Response>();
+    answers.set('photo', failed);
+    function NoRetry() {
+        useQueryClient().setDefaultOptions({ queries: { retry: false } });
+        return detail(photo);
+    }
+    await renderInDocument(<NoRetry />);
+    await act(async () => failed.reject(new TypeError('offline')));
+    await waitUntil(() => asked().includes('path/photo/breadcrumb'), 'the rest of the details');
+    expect(asked()).toContain('thumb/photo.webp');
+});
+
 test('a file without a preview shows its type icon at once', async () => {
     await renderInDocument(detail(paper));
     expect(document.querySelectorAll('.absolute > svg')).toHaveLength(1);
