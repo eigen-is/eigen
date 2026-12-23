@@ -9,6 +9,7 @@ import { mountStorageIdentity } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { MountSettings, TeamQuotaOverrides, TeamSettings } from '@workspace/lib/types/settings';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { Calendar } from '../calendar/calendar';
 import { Calls } from '../call/calls';
 import { getTeamHomePath } from '../config/paths';
@@ -57,6 +58,11 @@ export class TeamHome extends Home {
 
     public override get hasCalendar(): boolean {
         return this.settings.get().calendar?.enabled !== false;
+    }
+
+    // Past the getter above, which refuses once the calendar is off.
+    public announceCalendarSwitch(): void {
+        super.calendar.announce(SSEventType.CALENDAR_UPDATED);
     }
 
     // Never the stand-in user's email: the calendar takes that as the owner's own, and would file an invitation to the

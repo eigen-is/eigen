@@ -7,9 +7,10 @@ import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
+import type { Apply } from '../session';
 import type { SearchHighlight, SearchResult } from '../types';
 import { byRow } from '../utils';
-import { changeSheet } from '../view';
+import { selectSheet } from '../writers/layout';
 import { scalarText } from './cell';
 import { normalizeSelection } from './selection';
 
@@ -74,12 +75,9 @@ export function centerCellInView(ctx: Context, r: number, c: number) {
     };
 }
 
-// changeSheet derives the target sheet's geometry first, so centerCellInView reads the right one.
-export function revealSearchMatch(ctx: Context, cell: SearchHighlight) {
-    if (cell.sheetId !== ctx.currentSheetId) {
-        changeSheet(ctx, cell.sheetId);
-        if (ctx.currentSheetId !== cell.sheetId) return;
-    }
+// selectSheet lays the target sheet out first, so centerCellInView reads the right geometry.
+export function revealSearchMatch(ctx: Context, apply: Apply, cell: SearchHighlight) {
+    if (!selectSheet(ctx, apply, cell.sheetId)) return;
     ctx.selections = normalizeSelection(ctx, [{ row: [cell.r, cell.r], column: [cell.c, cell.c] }]);
     ctx.searchActive = cell;
     centerCellInView(ctx, cell.r, cell.c);

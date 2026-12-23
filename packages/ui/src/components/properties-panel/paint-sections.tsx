@@ -98,6 +98,7 @@ export function PaintSections({
                     {fillStyle !== undefined && (
                         <MergedSelect
                             label="Style"
+                            aria-label={`${fillTitle}: Style`}
                             value={fillStyle}
                             onChange={(style) => onFill((current) => ({ ...current, style }))}
                             options={FILL_STYLE_OPTIONS}
@@ -108,6 +109,7 @@ export function PaintSections({
 
             <PropertySection title={strokeTitle}>
                 <StrokeRows
+                    name={strokeTitle}
                     color={strokeColor}
                     width={strokeWidth}
                     style={strokeStyle}
@@ -123,6 +125,7 @@ export function PaintSections({
             <PropertySection title="Sketch">
                 <MergedSelect
                     label="Style"
+                    aria-label="Sketch style"
                     value={roughness}
                     onChange={(v) => onChange({ roughness: v })}
                     options={ROUGHNESS_OPTIONS}
@@ -138,6 +141,8 @@ export function PaintSections({
 }
 
 type StrokeRowsProps = {
+    // The section's title, which leads each row's name for a screen reader, as in "Border: Color".
+    name: string;
     color: MergedValue<string>;
     width: MergedValue<number>;
     // undefined leaves the dash row out.
@@ -150,13 +155,34 @@ type StrokeRowsProps = {
 };
 
 // A line's color, width and dash.
-export function StrokeRows({ color, width, style, allowNone = false, onColor, onWidth, onStyle }: StrokeRowsProps) {
+export function StrokeRows({
+    name,
+    color,
+    width,
+    style,
+    allowNone = false,
+    onColor,
+    onWidth,
+    onStyle,
+}: StrokeRowsProps) {
     return (
         <>
-            <ColorRow label="Color" value={color} onChange={onColor} allowNone={allowNone} />
-            <WidthRow label="Width" value={width} onChange={onWidth} />
+            <ColorRow
+                label="Color"
+                aria-label={`${name}: Color`}
+                value={color}
+                onChange={onColor}
+                allowNone={allowNone}
+            />
+            <WidthRow label="Width" aria-label={`${name}: Width`} value={width} onChange={onWidth} />
             {style !== undefined && (
-                <MergedSelect label="Style" value={style} onChange={onStyle} options={STROKE_STYLE_OPTIONS} />
+                <MergedSelect
+                    label="Style"
+                    aria-label={`${name}: Style`}
+                    value={style}
+                    onChange={onStyle}
+                    options={STROKE_STYLE_OPTIONS}
+                />
             )}
         </>
     );
@@ -171,11 +197,10 @@ type WidthRowProps = {
     'aria-label'?: string;
 };
 
-export function WidthRow({ label, value, onChange, 'aria-label': ariaLabel = label }: WidthRowProps) {
+export function WidthRow({ label, value, onChange, 'aria-label': ariaLabel }: WidthRowProps) {
     return (
-        <PropertyRow label={label}>
+        <PropertyRow label={label} aria-label={ariaLabel}>
             <MergedNumberInput
-                aria-label={ariaLabel}
                 value={typeof value === 'number' ? round(value) : value}
                 onChange={onChange}
                 step={1}

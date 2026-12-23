@@ -1,9 +1,8 @@
-// The selection's reads of the book: select all spans the view's grid, the status bar sums what the book holds, the
-// keyboard's range grows over the book's merges, and a move scrolls past the book's frozen panes.
-
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { mergeMoveMain } from '../../../state/modules/cell';
 import {
@@ -11,7 +10,6 @@ import {
     selectAll,
     selectedRanges,
     selectIsOverlap,
-    selectTitlesMap,
     selectTitlesRange,
 } from '../../../state/modules/selection';
 import { extendFocusTo, moveHighlightCell, moveHighlightRange } from '../../../state/modules/selection-move';
@@ -91,6 +89,51 @@ describe('the selection reads the book', () => {
         expect(selectedRanges(ctx)).toEqual([selected]);
     });
 
+    // Rows 2 and 3 hidden by hand, row 4 by a filter, and column B hidden.
+    const withHidden = (): Context =>
+        bookContext(
+            workbookOf({
+                rows: [[[1, 2], { hidden: 1 }]],
+                columns: [[[1, 1], { hidden: 1 }]],
+                records: {
+                    filter: { f: { rect: [0, 0, 5, 0] } },
+                    filterColumn: { fc: { filter: 'f', column: 0, rows: [[3, 3]] } },
+                },
+            }),
+        );
+
+    test.each<[string, number[], 'down' | 'right', number, number[]]>([
+        ['down', [0, 0], 'down', 1, [4, 0]],
+        ['up', [4, 0], 'down', -1, [0, 0]],
+        ['right', [0, 0], 'right', 1, [0, 2]],
+        ['left', [0, 2], 'right', -1, [0, 0]],
+    ])(
+        'a move %s steps over the lines hidden by hand and by a filter',
+        (_, [row, column], way, step, [toRow, toColumn]) => {
+            const ctx = withHidden();
+            select(ctx, [row, row], [column, column]);
+            moveHighlightCell(ctx, way, step);
+            expect(ctx.selections?.[0]).toMatchObject({ row_focus: toRow, column_focus: toColumn });
+        },
+    );
+
+    test('a move toward an edge with only hidden lines stays where it is', () => {
+        const ctx = bookContext(
+            workbookOf({
+                rows: [
+                    [[0, 1], { hidden: 1 }],
+                    [[5, GRID_ROWS - 1], { hidden: 1 }],
+                ],
+            }),
+        );
+        select(ctx, [2, 2], [0, 0]);
+        moveHighlightCell(ctx, 'down', -1);
+        expect(ctx.selections?.[0].row).toEqual([2, 2]);
+        select(ctx, [4, 4], [0, 0]);
+        moveHighlightCell(ctx, 'down', 1);
+        expect(ctx.selections?.[0].row).toEqual([4, 4]);
+    });
+
     test('Down onto a merge selects the whole merge with its first cell the focus, and Down again leaves it', () => {
         const ctx = bookContext(workbookOf({ merges: ['A2:B3'] }));
         select(ctx, [0, 0], [0, 0]);
@@ -143,13 +186,22 @@ describe('the selection reads the book', () => {
         expect(wide.selections?.[0].column).toEqual([7, 9]);
     });
 
-    // The focus is on the lower merge, so the range grows from the top of the merges its far row meets.
-    test('Shift+Down with the focus on a merge below another grows from the top of the higher merge', () => {
+    // The focus is on the lower merge, so the range grows from the top of the merges its far row meets. Each step of the
+    // walks from merge to merge asks the sheet for its merges, so one that never ends throws at the maximum.
+    test('Shift+Down with the focus on a merge below another grows from the top of the higher merge', async () => {
         const ctx = bookContext(workbookOf({ merges: ['A1:A3', 'B3:B4'] }));
         ctx.selections = [{ row: [0, 3], column: [0, 1], row_focus: 2, column_focus: 1 }];
-        moveHighlightRange(ctx, 'down', 1);
+        const asks = await countCalls(
+            100,
+            (count) => {
+                count(spyOn(Sheet.prototype, 'mergesIn'));
+                count(spyOn(Sheet.prototype, 'touchesMerge'));
+            },
+            () => moveHighlightRange(ctx, 'down', 1),
+        );
         expect(ctx.selections?.[0].row).toEqual([0, 4]);
-    }, 2000);
+        expect(asks).toBeLessThanOrEqual(100);
+    });
 
     test('Shift+Up from a merged focus stops above the merge at the far row, as Shift+Left does', () => {
         const down = bookContext(workbookOf({ merges: ['A1:A2', 'A5:A6'] }));
@@ -233,9 +285,8 @@ describe('the selection reads the book', () => {
     });
 
     test('the selected lines of a header come as runs of adjoining lines', () => {
-        const lines = selectTitlesMap(selectTitlesMap(selectTitlesMap({}, 4, 6), 1, 2), 9, 9);
-        expect(selectTitlesRange(lines)).toEqual([[1, 2], [4, 5, 6], [9]]);
-        expect(selectTitlesRange({})).toEqual([]);
+        expect(selectTitlesRange(new Set([4, 5, 6, 1, 2, 9]))).toEqual([[1, 2], [4, 5, 6], [9]]);
+        expect(selectTitlesRange(new Set())).toEqual([]);
     });
 
     test('a selection grows over every merge it meets, and over those they reach', () => {

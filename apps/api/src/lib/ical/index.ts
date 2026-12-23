@@ -17,6 +17,7 @@ export {
     revisionAfter,
     serializeEventForImip,
     serializeResource,
+    sizeCap,
     stampInvitationLink,
     storedOrganizer,
     storedRecurrenceIds,

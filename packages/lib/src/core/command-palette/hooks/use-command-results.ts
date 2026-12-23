@@ -4,6 +4,7 @@
 import type { CommandContext, PaletteResult, PaletteScope, Sections } from '@workspace/lib/types/command-palette';
 import { useMemo, useRef } from 'react';
 import { useContactSuggestions } from '../../contacts';
+import { isSearchQueryEnabled } from '../../search';
 import { SUGGESTED_COMMAND_IDS } from '../commands';
 import { buildSections } from '../engine';
 import { parseQuery } from '../parse-query';
@@ -19,9 +20,10 @@ import { useSmartResults } from '../providers/smart';
 
 export function useCommandResults(ctx: CommandContext, input: string, scope: PaletteScope | undefined): Sections {
     const parsed = parseQuery(input);
-    // A typed prefix (mail:, file:, >, @, ?) is the strongest signal — if the user typed
-    // one, honor it over the chip scope they set earlier via Tab.
-    const effectiveScope = parsed.scope ?? scope;
+    // A mail filter without words searches mail alone, since the other sources read no words as an empty box.
+    const isMailFilterAlone = !parsed.q && isSearchQueryEnabled({ ...parsed, ownerId: ctx.ownerId });
+    // A typed prefix, such as mail:, wins over the chip set with Tab, since it is the latest thing the user said.
+    const effectiveScope = parsed.scope ?? scope ?? (isMailFilterAlone ? 'mail' : undefined);
     const action = useActionResults(ctx, parsed.q);
     const { suggestions } = useContactSuggestions(parsed.q);
     const contact = useContactResults(suggestions);

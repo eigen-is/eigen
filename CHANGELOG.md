@@ -9,7 +9,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Rules panel in Sheets** — **Format → Conditional formatting** and **Data → Data validation** open a panel beside the grid with every rule on the sheet. Drag on the grid to set a rule's range. The cells show a conditional format while you edit it
 - **Changing conditional formats in Sheets** — click a rule to edit it, also one from an Excel file, and move rules up or down. The top rule wins
 - **Formulas in conditional formatting** — color cells by a formula of your own, such as `=$A1>10`
-- **Text style in conditional formatting** — a rule can make text bold, italic, underlined or struck through, and **Stop if true** keeps the rules below it off its cells. A color scale's colors can stand at a number, a percent or a percentile
+- **Text style in conditional formatting** — a rule can make text bold, italic, underlined or struck through, and **Stop if true** keeps the rules below it off its cells
+- **Color scales in Sheets** — a color can stand at a number, a percent or a percentile, typed or read from a cell with a formula such as `=F1`. Excel files keep such a scale, coming in and going out
+- **Paste values only in Sheets** — Ctrl+Shift+V (Mac: ⇧⌘V, in Safari ⌥⇧⌘V) or the **Edit** or right-click menu pastes the values of copied cells without formulas or formatting. The cells you paste into keep their own look
 - **Drop-down lists in Sheets** — a new drop-down list starts with the values its cells already hold, and each option has its own line. Give an option a color, and its cells show it as a colored pill
 - **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. **Show** takes you to the next one
 - **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right. Excel, Word and PowerPoint charts of this kind come in and go out
@@ -19,12 +21,15 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access
 - **Server metrics for Prometheus** — put `EIGEN_METRICS_TOKEN` in `.env.production`, and a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`
 - **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and your login system, such as authentik, creates accounts for new people on your SSO domain and deactivates the ones you disable or remove there. Reactivating stays in Admin
+- **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list. That box takes `from:` and `to:` now too
 
 ### Changed
 
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, which an older Eigen shows as unreadable. A recent edit that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
+- **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset
 - **Big spreadsheets** — moving around a big workbook with many tabs in Sheets is smoother
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
+- **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones
 - **Softer colors** — Stickies cards, comments, calendar events, drop-down pills and the ready highlight styles in Sheets share one soft tint per color. Color scales and data bars are calmer, and the color picker has a soft row and a dull row. Its rows run gray, 500, soft, dull, 300, 400, 600, 800 and 950, and the calendar, label and sheet-tab pickers leave out the soft and dull rows
 - **Text files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, in the app's light or dark colors. A save changes only what you typed, line endings included
 
@@ -33,10 +38,32 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
-- **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before
+- **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before. **Bottom 10** colors every number in a range that holds fewer than ten, not only the lowest
 - **Linking to cells in Sheets** — picking the range for a link only selects cells. It no longer ticks a tick box or opens a drop-down list on the way
 - **Renamed and moved cells in Sheets** — a drop-down list that takes its options from cells, and a link to a range, follow them when you rename their sheet, insert or delete rows and columns, or move them. A link to a sheet follows a rename. A link whose cells are all deleted goes away, and undo brings it back
 - **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so, and Admin's add dialog says which domain to enter. Admin's login page shows only the password form
+- **PDF export on a busy server** — a server short on processor time no longer says WeasyPrint is missing when it is installed
+- **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost. Enter and Tab step over hidden rows and columns, where you can't type
+- **Filter by color in Sheets** — a color stays ticked when another column's filter, or you, hid a row with it, so **Apply** no longer hides the rest of that color
+- **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses
+- **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space
+- **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
+- **Errors that stayed hidden** — a search in Mail that fails says so instead of "No emails found", and opening a text file that is gone from Drive says it could not be found instead of showing a blank page
+- **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first, and Share shows what the folder gives them too
+- **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
+- **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too
+- **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name, and the number fields in the side panels of Docs, Sheets, Slides and Vector say what they set
+- **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
+- **Repeating events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. An invitation to a series with fifty or more deleted dates no longer shows them again
+- **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off
+- **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short, and uploads to S3 go on once there is room. Settings the disk can't read for a moment are no longer replaced by the defaults
+- **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
+- **Large documents on a slow connection** — a large spreadsheet or other document opens on a slow connection, where it could keep loading forever. It gets five minutes to come in
+- **Links to a section on the public site** — a link to a heading of an About page, article or blog post stops at that heading. Pictures and films that loaded late could leave you far above it
+
+### Security
+
+- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a small calendar mail with thousands of guests or deleted dates, or with very old repeating events, no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18
 

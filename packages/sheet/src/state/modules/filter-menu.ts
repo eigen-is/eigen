@@ -191,17 +191,14 @@ export function getFilterColumnValues(
         };
     }
 
-    // The rows the other columns' filters hide are walked past as runs, and this column's own spans, ascending, are
-    // walked beside the rows, so a forged span of a million rows costs no more than one of a row.
-    const own = [...sheet.records('filterColumn').values()].find(({ column }) => column === col)?.rows ?? [];
-    let at = 0;
+    // The rows the other columns' filters hide are walked past as runs.
+    const hiddenByOwn = ownFilterHides(sheet, col);
     const rows = runsOutside(startRow + 1, endRow, othersHide(sheet, col)).flatMap(([first, last]) =>
         Array.from({ length: last - first + 1 }, (_, offset) => first + offset),
     );
     for (const r of rows) {
         visibleRows.push(r);
-        while (at < own.length && own[at][1] < r) at += 1;
-        const hidden = at < own.length && own[at][0] <= r;
+        const hidden = hiddenByOwn(r);
 
         const date = sheet.date(r, col);
         if (date != null) {
@@ -307,8 +304,21 @@ export type FilterColor = {
 
 export const SLOW_RULE_FILTER = 'The colors of this column are still being worked out.';
 
+// Whether the column's own filter hides a row, asked for rows in ascending order: its spans, ascending too, are walked
+// beside them, so a forged span of a million rows costs no more than one of a row.
+function ownFilterHides(sheet: Sheet, col: number): (row: number) => boolean {
+    const own = [...sheet.records('filterColumn').values()].find(({ column }) => column === col)?.rows ?? [];
+    let at = 0;
+    return (row) => {
+        while (at < own.length && own[at][1] < row) at += 1;
+        return at < own.length && own[at][0] <= row;
+    };
+}
+
 // The cell and text colors a column's rows show, conditional formats included. A kind with one color offers none,
 // and a formula rule still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
+// A color is unchecked where the column's own filter hides one of its rows. A row out of view for another reason, by
+// hand or by another column's filter, says nothing about its color.
 export function getFilterColumnColors(ctx: RuleView, col: number, startRow: number, endRow: number) {
     const bgMap = new Map<string, FilterColor>();
     const fcMap = new Map<string, FilterColor>();
@@ -318,27 +328,27 @@ export function getFilterColumnColors(ctx: RuleView, col: number, startRow: numb
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (sheet == null || read.late) return { bgColors: [], fcColors: [], late: read.late };
 
+    const hiddenByOwn = ownFilterHides(sheet, col);
     for (let r = startRow + 1; r <= endRow; r += 1) {
         const look = withRuleLook(sheet.look(r, col), checkCF(r, col, cfCompute));
         const bg = toHexColor(look.bg ?? '#ffffff');
         const fc = toHexColor(look.fc || '#000000');
 
-        // A row hidden by hand counts as one a filter hides, as both leave it out of view.
-        const isRowHidden = sheet.isRowOut(r);
+        const hidden = hiddenByOwn(r);
         const bgData = bgMap.get(bg);
         if (bgData != null) {
             bgData.rows.push(r);
-            if (isRowHidden) bgData.checked = false;
+            if (hidden) bgData.checked = false;
         } else {
-            bgMap.set(bg, { color: bg, checked: !isRowHidden, rows: [r] });
+            bgMap.set(bg, { color: bg, checked: !hidden, rows: [r] });
         }
         if (!isRealNull(scalarText(sheet, r, col))) {
             const fcData = fcMap.get(fc);
             if (fcData != null) {
                 fcData.rows.push(r);
-                if (isRowHidden) fcData.checked = false;
+                if (hidden) fcData.checked = false;
             } else {
-                fcMap.set(fc, { color: fc, checked: !isRowHidden, rows: [r] });
+                fcMap.set(fc, { color: fc, checked: !hidden, rows: [r] });
             }
         }
     }

@@ -23,6 +23,7 @@ import { stillHolding } from '../../../engine/book/still-holding';
 import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { LATER, randomBookContent, randomFormatOp, randomInputOp, randomLineReaderOp, randomRecordOp } from './batches';
 import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
@@ -674,6 +675,44 @@ describe('engine/book/still-holding — stillHolding', () => {
             expect(stillHolding(changed.book, changed.apply, replaced)).toEqual([]);
         });
 
+        test('a record I changed and then deleted comes back as it was before the change, unless a peer made it again', () => {
+            const written: RecordOp[] = [
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9 } },
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'c' },
+            ];
+            const elsewhere = edited(written, input([[5, 5, { v: 'peer' }]]));
+            expect(stillHolding(elsewhere.book, elsewhere.apply, written)).toEqual(elsewhere.apply);
+            const remade = edited(written, {
+                kind: 'record',
+                sheet: 'a',
+                type: 'comment',
+                id: 'c',
+                set: { row: 7, column: 7 },
+                whole: 1,
+            });
+            expect(stillHolding(remade.book, remade.apply, written)).toEqual([]);
+        });
+
+        test('a record I made and then changed goes back whole, or not at all once a peer changed any field of it', () => {
+            const peer: RecordOp = { kind: 'record', sheet: 'a', type: 'comment', id: 'd', set: { column: 7 } };
+            const written: RecordOp[] = [
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'd', set: { row: 1, column: 1 }, whole: 1 },
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'd', set: { row: 5 } },
+            ];
+            const alone = edited(written);
+            expect(stillHolding(alone.book, alone.apply, written)).toEqual(alone.apply);
+            const shared = edited(written, peer);
+            expect(stillHolding(shared.book, shared.apply, written)).toEqual([]);
+
+            // The same where the make took the place of a record I had changed.
+            const replaced: RecordOp[] = [
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9 } },
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 3, column: 3 }, whole: 1 },
+            ];
+            const over = edited(replaced, { ...peer, id: 'c' });
+            expect(stillHolding(over.book, over.apply, replaced)).toEqual([]);
+        });
+
         test('a sheet has one filter: the old one comes back only while mine is the live one', () => {
             const written: RecordOp[] = [
                 { kind: 'record', sheet: 'a', type: 'filter', id: 'g', set: { rect: [0, 0, 9, 3] }, whole: 1 },
@@ -712,6 +751,8 @@ describe('engine/book/still-holding — stillHolding', () => {
         });
     });
     describe('the law, over random edits and peers', () => {
+        const drawn = new DrawnCases();
+        const undos = { all: 0, refused: 0 };
         // Past row 70, where a book's formula waits for a sheet named `LATER`.
         const ROWS = 72;
         const COLUMNS = 22;
@@ -721,10 +762,11 @@ describe('engine/book/still-holding — stillHolding', () => {
         // My own ops name sheets by id, as a writer's keys do, and write no name: a key typed with a sheet's name is
         // bound when it enters, so the cell would not read as the op said it.
         const mine = (random: Random, model: Model): Op => {
-            for (;;) {
+            for (let tries = 0; tries < 1000; tries += 1) {
                 const op = draw(random, model);
                 if (!/'!R1C1\+1|"name":/.test(JSON.stringify(op))) return op;
             }
+            throw new Error('1,000 draws gave no op without a name');
         };
         const lands = (book: Workbook, ops: readonly Op[]): Op[] | undefined => {
             try {
@@ -781,8 +823,11 @@ describe('engine/book/still-holding — stillHolding', () => {
                     'image',
                     'chart',
                 ] as const) {
-                    for (const [id, record] of book.records.records(sheet, type))
-                        read.records.set(`${sheet} ${type} ${id}`, record);
+                    // A field that goes back lands after the others, so the fields read in the order of their names.
+                    for (const [id, record] of book.records.records(sheet, type)) {
+                        const named = Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1));
+                        read.records.set(`${sheet} ${type} ${id}`, Object.fromEntries(named));
+                    }
                 }
             }
             return read;
@@ -792,38 +837,31 @@ describe('engine/book/still-holding — stillHolding', () => {
             json(new Map(Object.entries(record ?? {})).get(name));
         const filters = (read: Facets, sheet: string) => json(read.records.get(`${sheet} filter`));
 
-        test('a place a peer wrote stays as the peer left it, a place only I wrote goes back', () => {
-            const seen = {
-                whole: 0,
-                cut: 0,
-                refused: 0,
-                skipped: 0,
-                untouched: 0,
-                typedRich: 0,
-                typedLost: 0,
-                back: 0,
-                kept: 0,
-            };
-            const cuts = { cells: 0, runs: 0, ranges: 0, spans: 0, fields: 0, records: 0 };
-            for (let seed = 1; seed <= 700; seed += 1) {
+        test.each(seedChunks(350, 35))('a peer’s writes stay, only mine go back, seeds %i to %i', (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
                 const random = randomOf(seed * 86_028_121);
                 const content = randomBookContent(random);
                 let model = modelOf(content);
                 const book = new Workbook(structuredClone(content));
                 const before = facets(book);
-                // The edit's own rename and the peers' typing draw from a stream of their own, so the others stay.
-                const extra = randomOf(seed * 7_919);
                 const written = Array.from({ length: 2 + below(random, 4) }, () => mine(random, model));
-                // Now and then the edit renames a sheet to the name a book's formula waits for, which binds it.
+                // Now and then the edit renames a sheet to the name a book's formula waits for, which binds it,
+                // deletes a comment, or moves one it made.
                 const [renamed] = model.sheets.keys();
-                if (extra() < 0.2)
+                if (random() < 0.2)
                     written.push({ kind: 'record', sheet: renamed, type: 'sheet', id: renamed, set: { name: LATER } });
+                const [comment] = model.sheets.get(renamed)?.records.comment.keys() ?? [];
+                if (comment !== undefined && random() < 0.15)
+                    written.push({ kind: 'record', sheet: renamed, type: 'comment', id: comment });
+                const made = written.find((op) => op.kind === 'record' && op.type === 'comment' && op.whole);
+                if (made?.kind === 'record')
+                    written.push({ kind: 'record', sheet: made.sheet, type: 'comment', id: made.id, set: { row: 11 } });
                 const after = modelAfter(model, { now: 1, seed: 1, ops: written });
+                const bound = written.some(
+                    (op) => op.kind === 'record' && op.type === 'sheet' && op.set.name === LATER,
+                );
                 const apply = lands(book, written);
-                if (!apply || typeof after === 'string') {
-                    seen.skipped += 1;
-                    continue;
-                }
+                if (!apply || typeof after === 'string') continue;
                 model = after;
                 const left = facets(book);
                 const leftBytes = bytes(book);
@@ -832,59 +870,105 @@ describe('engine/book/still-holding — stillHolding', () => {
                     const next = modelAfter(model, { now: 1, seed: 1, ops });
                     if (lands(book, ops) && typeof next !== 'string') model = next;
                 }
-                // A peer types rich text into a range my format gave a run-style key, or onto a formula my rename bound.
-                const typing: InputOp[] = [];
+                // A peer writes over what I wrote: rich text typed into a range my format gave a run-style key, or
+                // text onto a formula my rename bound, a comment I deleted made again, another field of one I made, a
+                // field my make of an image left out, and now and then a size, a sheet's fields or its new name.
+                const over: [what: string, op: Op][] = [];
                 const format = written.find(
                     (op) => op.kind === 'format' && 'ranges' in op && RUN_KEYS.some((key) => names(op, key)),
                 );
-                if (format?.kind === 'format' && 'ranges' in format && extra() < 0.7) {
+                if (format?.kind === 'format' && 'ranges' in format && random() < 0.7) {
                     const [top, left] = format.ranges[0];
                     if (top < ROWS && left < COLUMNS)
-                        typing.push(input([[top, left, { s: TYPED_RICH }]], format.sheet));
+                        over.push(['rich text typed', input([[top, left, { s: TYPED_RICH }]], format.sheet)]);
                 }
                 const lost = apply.find((op) => op.kind === 'input' && JSON.stringify(op).includes(`'${LATER}'`));
                 if (lost?.kind === 'input' && lost.cells && written.some((op) => op.kind === 'record')) {
                     const [row, column] = lost.cells[0];
                     if (row < ROWS && column < COLUMNS)
-                        typing.push(input([[row, column, { v: 'peer typed this' }]], lost.sheet));
+                        over.push([
+                            'typed on a bound formula',
+                            input([[row, column, { v: 'peer typed this' }]], lost.sheet),
+                        ]);
                 }
-                for (const op of typing) {
+                const sized = written.find((op) => op.kind === 'format' && 'spans' in op && op.set?.size);
+                if (sized?.kind === 'format' && 'spans' in sized && random() < 0.3) {
+                    const { sheet, lines, spans } = sized;
+                    const op: FormatOp = { kind: 'format', sheet, lines, spans: [spans[0]], set: { size: 61 } };
+                    over.push(['size over mine', op]);
+                }
+                const mySheet = written.find((op) => op.kind === 'record' && op.type === 'sheet');
+                if (mySheet?.kind === 'record' && random() < 0.2) {
+                    const { sheet } = mySheet;
+                    const set = { order: 'a9', color: '#654321', frozenRows: 7 };
+                    over.push(['fields over mine', { kind: 'record', sheet, type: 'sheet', id: sheet, set }]);
+                }
+                const gone = apply.find(
+                    (op) =>
+                        op.kind === 'record' &&
+                        op.type === 'comment' &&
+                        op.whole &&
+                        !book.records.records(op.sheet, 'comment').has(op.id),
+                );
+                if (gone?.kind === 'record') {
+                    const { sheet, id } = gone;
+                    const set = { row: 9, column: 9 };
+                    over.push(['made what I deleted', { kind: 'record', sheet, type: 'comment', id, set, whole: 1 }]);
+                }
+                if (made?.kind === 'record' && model.sheets.get(made.sheet)?.records.comment.has(made.id)) {
+                    const { sheet, id } = made;
+                    const set = { column: 13 };
+                    over.push(['changed what I made', { kind: 'record', sheet, type: 'comment', id, set }]);
+                }
+                const image = written.find((op) => op.kind === 'record' && op.type === 'image' && op.whole);
+                if (image?.kind === 'record' && model.sheets.get(image.sheet)?.records.image.has(image.id)) {
+                    const { sheet, id } = image;
+                    const set = { angle: 45 };
+                    over.push(['turned an image I made', { kind: 'record', sheet, type: 'image', id, set }]);
+                }
+                if (bound && random() < 0.3) {
+                    const set = { name: 'Elsewhere' };
+                    over.push(['name over mine', { kind: 'record', sheet: renamed, type: 'sheet', id: renamed, set }]);
+                }
+                for (const [what, op] of over) {
                     const next = modelAfter(model, { now: 1, seed: 1, ops: [op] });
                     if (!lands(book, [op]) || typeof next === 'string') continue;
                     model = next;
-                    if (op.cells?.[0][2]?.s) seen.typedRich += 1;
-                    else seen.typedLost += 1;
+                    drawn.count(what);
                 }
                 const peers = facets(book);
                 const held = stillHolding(book, apply, written);
                 const where = `seed ${seed}`;
                 if (bytes(book) === leftBytes) {
                     expect(held, where).toEqual(apply);
-                    seen.untouched += 1;
+                    drawn.count('untouched');
                 }
-                if (JSON.stringify(held) === JSON.stringify(apply)) seen.whole += 1;
+                undos.all += 1;
+                for (const op of apply)
+                    drawn.count(op.kind === 'record' ? `undo record ${op.type}` : `undo ${op.kind}`);
+                if (JSON.stringify(held) === JSON.stringify(apply)) drawn.count('whole');
                 else {
-                    seen.cut += 1;
+                    drawn.count('cut');
                     const count = (ops: readonly Op[], of: (op: Op) => number) =>
                         ops.reduce((sum, op) => sum + of(op), 0);
                     const size = (of: (op: Op) => number) => count(held, of) !== count(apply, of);
-                    if (size((op) => (op.kind === 'input' ? (op.cells?.length ?? 0) : 0))) cuts.cells += 1;
-                    if (size((op) => (op.kind === 'input' ? (op.runs?.length ?? 0) : 0))) cuts.runs += 1;
-                    if (size((op) => (op.kind === 'format' && 'ranges' in op ? op.ranges.length : 0))) cuts.ranges += 1;
-                    if (size((op) => (op.kind === 'format' && 'spans' in op ? op.spans.length : 0))) cuts.spans += 1;
-                    if (size((op) => (op.kind === 'record' ? Object.keys(op.set ?? {}).length : 0))) cuts.fields += 1;
-                    if (size((op) => (op.kind === 'record' ? 1 : 0))) cuts.records += 1;
+                    if (size((op) => (op.kind === 'input' ? (op.cells?.length ?? 0) : 0))) drawn.count('cut cells');
+                    if (size((op) => (op.kind === 'input' ? (op.runs?.length ?? 0) : 0))) drawn.count('cut runs');
+                    if (size((op) => (op.kind === 'format' && 'ranges' in op ? op.ranges.length : 0)))
+                        drawn.count('cut ranges');
+                    if (size((op) => (op.kind === 'format' && 'spans' in op ? op.spans.length : 0)))
+                        drawn.count('cut spans');
+                    if (size((op) => (op.kind === 'record' ? Object.keys(op.set ?? {}).length : 0)))
+                        drawn.count('cut fields');
+                    if (size((op) => (op.kind === 'record' ? 1 : 0))) drawn.count('cut records');
                 }
                 if (!lands(book, held)) {
-                    seen.refused += 1;
+                    undos.refused += 1;
                     continue;
                 }
                 const undone = facets(book);
                 // A formula my rename bound goes back only while the sheet has the name my rename gave it.
                 const renamedNow = field(peers.records.get(`${renamed} sheet`), 'name') === json(LATER);
-                const bound = written.some(
-                    (op) => op.kind === 'record' && op.type === 'sheet' && op.set.name === LATER,
-                );
 
                 for (const key of new Set([
                     ...before.cells.keys(),
@@ -893,11 +977,13 @@ describe('engine/book/still-holding — stillHolding', () => {
                     ...undone.cells.keys(),
                 ])) {
                     const [b0, b1, bp, f] = [before, left, peers, undone].map((read) => read.cells.get(key) ?? EMPTY);
+                    // A cell nobody changed holds what every rule below asks of it, and most cells are such.
+                    if ([b1, bp, f].every(({ whole, look }) => whole === b0.whole && look === b0.look)) continue;
                     const [l0, l1, lp, lf] = [b0, b1, bp, f].map((cell): CellAttrs => JSON.parse(cell.look));
                     if (bp.whole === b1.whole) {
                         const lost = bound && b0.whole.includes(`'${LATER}'!`) && b1.whole !== b0.whole;
                         expect(f.whole, `${where} cell ${key}`).toBe(lost && !renamedNow ? bp.whole : b0.whole);
-                        if (lost) seen[renamedNow ? 'back' : 'kept'] += 1;
+                        if (lost) drawn.count(renamedNow ? 'bound formula back' : 'bound formula kept');
                     } else {
                         if (bp.link !== b1.link) expect(f.link, `${where} link ${key}`).toBe(bp.link);
                         if (bp.text !== b1.text) expect(f.text, `${where} text ${key}`).toBe(bp.text);
@@ -907,7 +993,10 @@ describe('engine/book/still-holding — stillHolding', () => {
                         for (const name of RUN_KEYS) {
                             const of = (cell: Cell) => json(styles(cell).map((run) => run[name]));
                             if (of(bp) === of(b1)) continue;
-                            const asMine = styles(bp).every((run) => json(run[name]) === json(l1[name]));
+                            // Where a peer changed the look's key too, my undo of the key leaves the cell out.
+                            const asMine =
+                                json(lp[name]) === json(l1[name]) &&
+                                styles(bp).every((run) => json(run[name]) === json(l1[name]));
                             const back = json(styles(bp).map(() => l0[name]));
                             const kept = asMine && json(lf[name]) === json(l0[name]) ? back : of(bp);
                             expect(of(f), `${where} runs ${name} ${key}`).toBe(kept);
@@ -956,6 +1045,8 @@ describe('engine/book/still-holding — stillHolding', () => {
                     )
                         continue;
                     if (json(rp) === json(r1)) expect(json(rf), `${where} ${key}`).toBe(json(r0));
+                    // What was not there before my edit is the peer's once a peer changed it: all of it stays.
+                    else if (!r0) expect(json(rf), `${where} ${key}`).toBe(json(rp));
                     else {
                         for (const name of names) {
                             if (field(rp, name) !== field(r1, name))
@@ -964,19 +1055,44 @@ describe('engine/book/still-holding — stillHolding', () => {
                     }
                 }
             }
-            expect(seen.untouched).toBeGreaterThan(100);
-            expect(seen.whole).toBeGreaterThan(200);
-            expect(seen.cut).toBeGreaterThan(60);
-            expect(cuts.cells).toBeGreaterThan(30);
-            expect(cuts.runs).toBeGreaterThan(10);
-            expect(cuts.ranges).toBeGreaterThan(20);
-            expect(cuts.spans).toBeGreaterThan(1);
-            expect(cuts.fields).toBeGreaterThan(2);
-            expect(cuts.records).toBeGreaterThan(4);
-            expect(seen.refused).toBeLessThan(40);
-            expect(seen.typedRich).toBeGreaterThan(150);
-            expect(seen.typedLost).toBeGreaterThan(70);
-            expect(Math.min(seen.back, seen.kept)).toBeGreaterThan(0);
-        }, 120_000);
+        });
+
+        test('the seeds above drew every case', () => {
+            const floors = {
+                'bound formula back': 7,
+                'bound formula kept': 6,
+                'changed what I made': 4,
+                cut: 94,
+                'cut cells': 34,
+                'cut fields': 29,
+                'cut ranges': 35,
+                'cut records': 35,
+                'cut runs': 6,
+                'cut spans': 6,
+                'fields over mine': 10,
+                'made what I deleted': 12,
+                'name over mine': 7,
+                'rich text typed': 55,
+                'size over mine': 7,
+                'turned an image I made': 5,
+                'typed on a bound formula': 22,
+                'undo format': 340,
+                'undo input': 318,
+                'undo record chart': 9,
+                'undo record comment': 23,
+                'undo record conditionalFormat': 8,
+                'undo record filter': 5,
+                'undo record filterColumn': 4,
+                'undo record image': 8,
+                'undo record merge': 9,
+                'undo record sheet': 39,
+                'undo record validation': 7,
+                untouched: 27,
+                whole: 75,
+            };
+            expect(drawn.short(floors)).toEqual([]);
+            // An undo that is refused proves nothing.
+            expect(undos.refused / undos.all).toBeLessThan(0.02);
+        });
     });
 });

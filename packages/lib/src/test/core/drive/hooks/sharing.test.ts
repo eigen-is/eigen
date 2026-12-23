@@ -1,6 +1,3 @@
-// The sharing hooks against a recorded fetch. useUpdateACL writes to the owner and mount the path names, not
-// the view's, and its refresh joins the drive burst its echo joins too. The permission and member
-// reads ask nothing while there is no path, and cache under the keys the invalidators clear.
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { toast } from 'sonner';
 import { driveKeys } from '../../../../core/drive/hooks/keys';
@@ -103,7 +100,8 @@ describe('useUpdateACL', () => {
         const { wasToasted } = await import('../../../../core/api-error');
         const failures: unknown[] = [];
         for (const [status, message] of [
-            [400, PERSON_REFUSALS.noAccountYet],
+            [400, `new@test.eigen.is ${PERSON_REFUSALS.noAccountYet}`],
+            [400, PERSON_REFUSALS.noAccount],
             [400, 'Cannot change the inside of a document'],
             [500, PERSON_REFUSALS.noAccountYet],
         ] as const) {
@@ -116,7 +114,7 @@ describe('useUpdateACL', () => {
             });
             await unmount();
         }
-        expect(failures.map(wasToasted)).toEqual([false, true, true]);
+        expect(failures.map(wasToasted)).toEqual([false, false, true, true]);
     });
 });
 

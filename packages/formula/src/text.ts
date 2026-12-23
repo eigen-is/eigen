@@ -2,6 +2,7 @@ export type { Edit, Span } from './edit/map';
 export { editOf, firstPushed, GONE, keptFrom, keptSpans, mapIndex, mapSpan, spanEnd } from './edit/map';
 export type { Move } from './edit/move';
 export { transformMove } from './edit/move';
+export { pinReferences } from './edit/pin';
 export { bindSheet, repointSheet } from './edit/sheets';
 export type { LineEdit, SheetEdit } from './edit/transform';
 export { hostClasses, sheetEdit, transformLines } from './edit/transform';

@@ -1,11 +1,10 @@
-// The popover an avatar or a row opens on a click: who a person is, as a row with a mail link, or a team's name
-// over its members. UserAvatar and UserItem wrap themselves in it when asked for a popover, such as the owner of a
-// chat or a team on a share entry.
+// The popover a team's picture or row opens on a click: the team's name over its members. UserAvatar and UserItem wrap
+// themselves in it when asked for a popover, such as the team that owns a chat or a team on a share entry.
 
 import { usePerson } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
+import { parseOwnerId } from '@workspace/lib/types/owner';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { cn } from '@workspace/ui/lib/utils';
@@ -15,31 +14,18 @@ import { UserItem } from './user-item';
 
 export type OwnerInfoPopoverProps = {
     reference?: Reference;
-    name?: string;
-    avatar?: string;
-    email?: string;
     tooltipText?: string;
     triggerClassName?: string;
     children: ReactNode;
 };
 
-export function OwnerInfoPopover({
-    reference,
-    name,
-    avatar,
-    email,
-    tooltipText,
-    triggerClassName,
-    children,
-}: OwnerInfoPopoverProps) {
-    const owner = parseOwnerId(reference ?? '');
-    const team = owner.type === 'team' ? owner.id : null;
-
+export function OwnerInfoPopover({ reference, tooltipText, triggerClassName, children }: OwnerInfoPopoverProps) {
     const triggerButton = (
         <PopoverTrigger asChild>
             <button
                 type="button"
-                aria-label={team ? 'Team members' : 'User info'}
+                // A picture alone has no text, so its tooltip is its name; a row is named by what it shows.
+                aria-label={tooltipText}
                 className={cn(
                     'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     triggerClassName,
@@ -61,26 +47,15 @@ export function OwnerInfoPopover({
                 triggerButton
             )}
             <PopoverContent align="start" collisionPadding={8} className="w-80 p-2">
-                {team ? (
-                    <TeamMembersContent teamId={team} />
-                ) : (
-                    <UserItem
-                        reference={reference}
-                        name={name}
-                        avatar={avatar}
-                        email={email}
-                        mailLink
-                        className="px-2 py-1.5"
-                    />
-                )}
+                <TeamMembersContent reference={reference} />
             </PopoverContent>
         </Popover>
     );
 }
 
-function TeamMembersContent({ teamId }: { teamId: string }) {
-    const { displayName } = usePerson(teamOwnerId(teamId));
-    const { data: members = [] } = useTeamMembers(teamId);
+function TeamMembersContent({ reference }: { reference?: Reference }) {
+    const { displayName } = usePerson(reference);
+    const { data: members = [] } = useTeamMembers(parseOwnerId(reference ?? '').id);
 
     return (
         <CollapsibleUserList

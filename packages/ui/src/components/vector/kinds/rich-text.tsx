@@ -33,29 +33,22 @@ import {
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { KindPanelSectionProps } from './index';
 
-// Mounted inside the element's own layer while its text is being edited on the canvas. `onChange` writes
-// straight through (unsealed, so keystrokes coalesce into one undo step); `onExit` ends the session.
 type InPlaceEditorProps = {
     element: VectorTextualElement;
     onChange: (fields: VectorElementPatch) => void;
     onExit: () => void;
 };
 
-// The box the user types in is styled by the same CSS string as the box the renderer paints. It is applied through
-// setAttribute, because React's `style` prop takes an object, and an object form of that string would be a second
-// source of truth for the typography. The paint is the layer's backdrop, behind this box. Every keystroke writes
-// `html` straight through, so the session is one undo step and peers see it live.
+// The box the user types in takes the renderer's own CSS string, through setAttribute as React's `style` prop takes only
+// an object. Every keystroke writes `html` straight through, so peers see it live and the session is one undo step.
 export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEditorProps) {
     const boxRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<Editor | null>(null);
-    // Not a state mirror: the element's own typography, applied again when a panel row changes it mid-session. React
-    // never manages this attribute, so nothing fights over it.
     const css = richTextCssText(element);
-    // LightEditor reads `content` once, at creation. The parent re-renders on every keystroke, so sanitizing in the
-    // render body would parse up to MAX_HTML_BYTES again each time.
+    // LightEditor reads `content` once, while the parent renders on every keystroke, so it is sanitized once. Any peer
+    // may have written it, and a session would store it again as trusted markup.
     const initialHtml = useMemo(() => sanitizeToLightEditorHtml(element.html), []);
-    // Layout effect, not an effect: the box would otherwise paint once unstyled before the CSS lands,
-    // flashing the text at the app's font on every session open.
+    // A layout effect, or the text would flash in the app's font as the session opens.
     useLayoutEffect(() => {
         boxRef.current?.setAttribute('style', css);
     }, [css]);
@@ -65,12 +58,11 @@ export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEdit
             ref={boxRef}
             // Positioned, so the box stacks over the layer's absolute backdrop whatever the editor renders.
             className="relative pointer-events-auto"
-            // The canvas hit-tests on the container; a pointer inside the editor is the editor's, and a
-            // double-click here must not re-open a session over the open one.
+            // The canvas hit-tests on its container, and a double-click there would open a second session over this one.
             onPointerDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            // The box fills the shape, but the text inside it may not. A press on the rest of the box would move
-            // the focus to the canvas and end the typing, so it puts the caret at the end of the text instead.
+            // The text may not fill the box. A press beside it would move the focus to the canvas and end the typing, so
+            // it puts the caret at the end instead.
             onMouseDown={(e) => {
                 if (e.button !== 0) return;
                 const editor = editorRef.current;
@@ -81,8 +73,7 @@ export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEdit
                 }
             }}
             onKeyDown={(e) => {
-                // The text-edit layer of the layered Escape stack (CANVAS.md): claimed here, so the
-                // canvas' own document listener never sees it while a session is open.
+                // Claimed here, so the canvas's own document listener doesn't also deselect.
                 if (e.key === 'Escape') {
                     e.stopPropagation();
                     onExit();
@@ -90,14 +81,11 @@ export function RichTextInPlaceEditor({ element, onChange, onExit }: InPlaceEdit
             }}
         >
             <LightEditor
-                // The other place stored rich text is mounted, besides the painted layer, so it is sanitized here
-                // too. Its `html` arrives as any peer wrote it, and a session would store it again as trusted markup.
                 content={initialHtml}
                 onChange={(html) => onChange({ html })}
-                toolbar="floating"
                 proseStyle={false}
-                // The rendered body's class, so the rules an inline style cannot reach, such as list markers and
-                // paragraph spacing, apply while typing too. The text fit then measures one height for both boxes.
+                // The painted body's class, for the rules an inline style can't reach, such as list markers, so both boxes
+                // measure one height.
                 className={`${RICH_TEXT_CLASS} break-words`}
                 containerClassName="relative flex flex-col w-full"
                 onReady={({ editor }) => {
@@ -135,7 +123,12 @@ export function RichTextPanelSection({ elements, slideWidth, onChange, onChangeE
                     slideWidth={slideWidth}
                     onChange={(size) => onChangeEach((el) => (isTextual(el) ? { fontSize: size(el.fontSize) } : {}))}
                 />
-                <ColorRow label="Color" value={color} onChange={(c) => onChange({ color: c })} />
+                <ColorRow
+                    label="Color"
+                    aria-label="Text color"
+                    value={color}
+                    onChange={(c) => onChange({ color: c })}
+                />
                 <PropertyRow label="Style">
                     <div className="flex items-center gap-1">
                         <PropertyToggle
@@ -215,7 +208,7 @@ export function RichTextPanelSection({ elements, slideWidth, onChange, onChangeE
             </PropertySection>
 
             <PropertySection title="Spacing">
-                <PropertyRow label="Letter">
+                <PropertyRow label="Letter" aria-label="Letter spacing">
                     <MergedNumberInput
                         value={letterSpacing}
                         onChange={(v) =>
@@ -226,7 +219,7 @@ export function RichTextPanelSection({ elements, slideWidth, onChange, onChangeE
                         max={shownSpacing(50)}
                     />
                 </PropertyRow>
-                <PropertyRow label="Line">
+                <PropertyRow label="Line" aria-label="Line height">
                     <MergedNumberInput
                         value={lineHeight}
                         onChange={(v) => onChange({ lineHeight: v })}
@@ -235,7 +228,6 @@ export function RichTextPanelSection({ elements, slideWidth, onChange, onChangeE
                         max={5}
                     />
                 </PropertyRow>
-                {/* The inset between the box edge and the text; it rides inside the box, which re-fits to it. */}
                 <PropertyRow label="Padding">
                     <MergedNumberInput
                         value={padding}

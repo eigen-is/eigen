@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, update, rollback, release, breaking]
 related: [self-hosting/back-up-and-restore, self-hosting/commands-and-files]
 order: 80
-updated: 2026-12-19
+updated: 2026-12-22
 ---
 
 An update is one command, and so is going back. Eigen backs itself up before every update, so you can go back to the version you had. The update to 0.5.0 is the exception: read [The update to 0.5.0](#the-update-to-050) before you run it.
@@ -74,6 +74,8 @@ When the check stops before it can tell, for example because the server ran out 
 A rollback goes back one update. To go back further, `./eigen rollback --help` lists the backups earlier updates made that Eigen kept, and `./eigen restore <file>` puts one of them back.
 
 A rollback to a version from before **Deactivate** lets the people you deactivated sign in again, so deactivate them again after you update.
+
+An update can remove the Eigen password of a member who signs in with [SSO](/support/account/sign-in-with-sso). A rollback that keeps your data doesn't bring it back. An admin can [reset the password](/support/admin/manage-members#reset-a-members-password).
 
 ## The update to 0.5.0
 

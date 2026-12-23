@@ -29,10 +29,11 @@ import { getDriveItemUrl } from '../api';
 
 const one = ({ items }: DriveActionSubject) => items.length === 1;
 const byName = ({ capabilities }: DriveActionSubject, item: DrivePath) => capabilities.writesByName?.(item) ?? true;
-// What lands beside its source needs a folder there, which a root has not. An item shared with the viewer sits in its
-// owner's folder, where the server refuses the write.
+// A rename, and what lands beside its source, needs a folder there, which a root has not, and write in it. canUpload
+// says the viewer has that. Without it, an item shared with them mostly sits in a folder where the server refuses it.
 const writesBeside = ({ items, capabilities, isSharedWithMe }: DriveActionSubject) =>
-    capabilities.canWrite && items.every((item) => item.parentId !== null) && !items.some(isSharedWithMe);
+    items.every((item) => item.parentId !== null) &&
+    (capabilities.canUpload || (capabilities.canWrite && !items.some(isSharedWithMe)));
 // One zip of one drive. Documents and chats can't go in.
 const zips = ({ items }: DriveActionSubject) =>
     items.length <= MAX_BULK_IDS &&
@@ -62,7 +63,7 @@ const DRIVE_ACTIONS: readonly DriveAction[] = [
         label: 'Rename',
         icon: Pencil,
         group: 'create',
-        applies: (s) => one(s) && s.capabilities.canRename,
+        applies: (s) => one(s) && writesBeside(s),
     },
     {
         id: 'compress',

@@ -681,7 +681,7 @@ export function CanvasEditor({
             const empty = text.trim().length === 0;
             // The arrow already exists, so the label's text is written in place. An emptied label clears the text and
             // never deletes the arrow.
-            if (!(ed.isNew && empty)) sealed(undoManager, () => updateElement(ed.id, { text: empty ? '' : text }));
+            if (ed.text !== '' || !empty) sealed(undoManager, () => updateElement(ed.id, { text: empty ? '' : text }));
             setSelectedIds([ed.id]);
             setTool('select');
         },

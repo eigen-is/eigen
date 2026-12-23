@@ -97,6 +97,16 @@ const field = (placeholder: string) => {
     return input;
 };
 
+test('a screen reader hears what each field sets', async () => {
+    await mount();
+    expect([...document.querySelectorAll('input')].map((input) => input.getAttribute('aria-label'))).toEqual([
+        'Width',
+        'Height',
+        'Caption',
+        'Alt text',
+    ]);
+});
+
 // The Style toggles, own line, wrap left and wrap right, come before Align's.
 const styleToggles = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].slice(0, 3);
 
@@ -201,13 +211,13 @@ test.each([
 });
 
 const widthField = () => {
-    const input = document.querySelector<HTMLInputElement>('input[type="number"]');
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Width"]');
     if (!input) throw new Error('no Width field');
     return input;
 };
 const widthAt2 = (editor: InstanceType<typeof Editor>) => editor.state.doc.nodeAt(2)?.attrs['width'];
 const heightField = () => {
-    const input = document.querySelectorAll<HTMLInputElement>('input[type="number"]')[1];
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Height"]');
     if (!input) throw new Error('no Height field');
     return input;
 };

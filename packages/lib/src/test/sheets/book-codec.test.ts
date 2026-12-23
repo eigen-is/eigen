@@ -829,24 +829,28 @@ describe('never throws', () => {
         expect(decodeBook(TEXT.replace('"cells":[', `"cells":[[0,0,${deep}],`))).toBeNull();
     });
 
-    test('on books with one random mutation, which are refused or read as sheets the guard holds', () => {
-        const next = random(4);
-        let refused = 0;
-        for (let round = 0; round < 20_000; round += 1) {
-            const book: unknown = JSON.parse(encodeBook(randomBook(next)));
-            const added = mutate(next, book);
-            const decoded = decodeBook(JSON.stringify(book));
-            // A key no part lists is never valid.
-            if (added) expect(decoded).toBeNull();
-            if (decoded === null) {
-                refused += 1;
-                continue;
+    // Five short runs, since one of 20,000 books meets the timeout on a busy machine.
+    test.each([4, 6, 7, 8, 9])(
+        'on books with one random mutation, refused or read as sheets the guard holds: seed %i',
+        (seed) => {
+            const next = random(seed);
+            let refused = 0;
+            for (let round = 0; round < 4_000; round += 1) {
+                const book: unknown = JSON.parse(encodeBook(randomBook(next)));
+                const added = mutate(next, book);
+                const decoded = decodeBook(JSON.stringify(book));
+                // A key no part lists is never valid.
+                if (added) expect(decoded).toBeNull();
+                if (decoded === null) {
+                    refused += 1;
+                    continue;
+                }
+                expect(isSheetList(decoded.sheets, new Uint8Array(decoded.formulas.length))).toBe(true);
+                expect(decodeBook(encodeBook(decoded))).toEqual(decoded);
             }
-            expect(isSheetList(decoded.sheets, new Uint8Array(decoded.formulas.length))).toBe(true);
-            expect(decodeBook(encodeBook(decoded))).toEqual(decoded);
-        }
-        expect(refused).toBeGreaterThan(5_000);
-    });
+            expect(refused).toBeGreaterThan(1_000);
+        },
+    );
 
     test('on eigensheets/3 books with one random mutation, which are refused or read as sheets the guard holds', () => {
         const next = random(5);

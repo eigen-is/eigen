@@ -126,8 +126,27 @@ test('the people a sharing change and an assignment name read by name, and the v
     };
     const rows = await rowsOf([shared, assigned], 'Design');
 
-    expect(rows[0]).toContain('Added Viewer, Design, jan@other.org · removed Anna Jansen (deleted)');
+    expect(rows[0]).toContain('Added Viewer, Design, jan@other.org · Removed Anna Jansen (deleted)');
     expect(rows[1]).toContain('to you');
+});
+
+test('a sharing change names the last day an access is open, and the person whose role changed', async () => {
+    const shared: FileEvent = {
+        ...edited('shared', ANNA),
+        eventType: 'acl-changed',
+        details: {
+            added: [],
+            removed: [],
+            editors: [LEAVER],
+            // The local midnight after 20 January, as the Share dialog saves it.
+            generalAccess: { visibility: 'link', expiresAt: new Date(2027, 0, 21).getTime() },
+        },
+    };
+    const rows = await rowsOf([shared], 'Anna Jansen (deleted)');
+
+    expect(rows[0]).toContain(
+        'Anyone with the link can view until 20 Jan 2027 · Changed Anna Jansen (deleted) to editor',
+    );
 });
 
 test("a comment's preview names the people it mentions, and an emote at the viewer reads you by reference", async () => {

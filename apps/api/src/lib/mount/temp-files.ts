@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { LocalFilesystem, storageGone } from '../core';
 import type { StorageFile } from '../storage';
-import { isMissingObjectCause, writeTempWithHash } from '../storage';
+import { isMissingObjectCause, openStorageFile, writeTempWithHash } from '../storage';
 import type { Mount } from './mount';
 import { paths } from './schema';
 
@@ -43,9 +43,8 @@ export async function downloadToTemp(mount: Mount, pathId: string, tempId: strin
     });
 }
 
-// Hands `read` the freshest bytes of a key, as readKey picks them: bytes saved during an outage exist only as their
-// staged copy. The queue unlinks a staged copy once its upload landed, which may happen before the read opens it; the
-// bytes are in the bucket by then, so the stored object is read instead.
+// Hands `read` the freshest bytes of a key, as readKey picks them. A staged copy that goes before the read opens it
+// usually had its upload land, so the stored object is read instead.
 export async function readFreshest<T>(
     mount: Mount,
     storageKey: string,
@@ -73,7 +72,8 @@ export async function replaceTempFrom(mount: Mount, tempId: string, source: Stor
     const sideId = crypto.randomUUID();
     let size: number;
     try {
-        ({ size } = await writeTempWithHash(mount.getTempPath(sideId), source, { signal: mount.downloads.signal }));
+        const chunks = await openStorageFile(source, { signal: mount.downloads.signal });
+        ({ size } = await writeTempWithHash(mount.getTempPath(sideId), chunks));
         await new LocalFilesystem(mount.tmpDir).rename(tempName(sideId), tempName(tempId));
     } catch (err) {
         await mount.cleanupTemp(sideId);
@@ -88,8 +88,13 @@ export async function uploadFromTemp(mount: Mount, storageKey: string, tempId: s
     const queue = mount.uploadQueue;
     if (queue?.owesUpload(storageKey)) {
         const staging = queue.newStagingPath();
-        await fs.promises.copyFile(mount.getTempPath(tempId), staging);
-        queue.enqueueStaged(storageKey, staging, false);
+        try {
+            await fs.promises.copyFile(mount.getTempPath(tempId), staging);
+            queue.enqueueStaged(storageKey, staging, false);
+        } catch (err) {
+            fs.rmSync(staging, { force: true });
+            throw err;
+        }
         return;
     }
     const start = Bun.nanoseconds();

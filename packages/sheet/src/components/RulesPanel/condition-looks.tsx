@@ -1,7 +1,7 @@
 // The fields of a conditional format's look, which its editor shows for the rule's kind: a highlight's text style,
 // text color and fill, a color scale's points, or a data bar's color. Each offers the ready looks as swatches, the one
 // the rule has marked, over its parts one by one. A scale's point stands where its type says, at the lowest or highest
-// value or at a number, a percent or a percentile typed in its box.
+// value, or at a number, a percent or a percentile typed in its box as a value or a formula.
 
 import type { RuleLook } from '@workspace/lib/sheets';
 import { Button } from '@workspace/ui/components/button';
@@ -19,14 +19,14 @@ import type { LucideIcon } from 'lucide-react';
 import { ArrowLeftRight, Bold, Italic, Strikethrough, Underline } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useId } from 'react';
-import type { RuleProblem, ScalePoint, ScalePointName } from '../../state';
+import type { ConditionDraft, RuleProblem, ScalePlace, ScalePointName } from '../../state';
 import {
     BAR_PRESETS,
     SCALE_POINT_NAMES,
     SCALE_PRESETS,
     STYLE_PRESETS,
     scaleColors,
-    withPointType,
+    withPlaceType,
     withScaleColors,
 } from '../../state';
 import { scaleGradient } from './rule-summary';
@@ -90,7 +90,7 @@ export function StyleField({ look, onChange }: StyleFieldProps) {
     );
 }
 
-type PointType = ScalePoint['type'];
+type PointType = ScalePlace['type'];
 type PointOptions = OptionSelectProps<PointType>['options'];
 
 const VALUE_TYPES: PointOptions = [
@@ -107,13 +107,13 @@ const POINT_TYPES: Readonly<Record<ScalePointName, PointOptions>> = {
 };
 
 type ScaleFieldProps = {
-    points: readonly ScalePoint[];
-    onChange: (points: readonly ScalePoint[]) => void;
+    draft: ConditionDraft;
+    onChange: (change: Partial<ConditionDraft>) => void;
     problem?: RuleProblem;
 };
 
-export function ScaleField({ points, onChange, problem }: ScaleFieldProps) {
-    const colors = scaleColors(points);
+export function ScaleField({ draft, onChange, problem }: ScaleFieldProps) {
+    const colors = scaleColors(draft);
     return (
         <>
             <Field>
@@ -122,7 +122,7 @@ export function ScaleField({ points, onChange, problem }: ScaleFieldProps) {
                     <Button
                         variant="ghost"
                         size="xs"
-                        onClick={() => onChange(withScaleColors(points, colors.toReversed()))}
+                        onClick={() => onChange(withScaleColors(draft, colors.toReversed()))}
                     >
                         <ArrowLeftRight />
                         Reverse
@@ -134,16 +134,18 @@ export function ScaleField({ points, onChange, problem }: ScaleFieldProps) {
                     presets={SCALE_PRESETS}
                     isPicked={(preset) => isEqual(preset.colors, colors)}
                     lookOf={(preset) => ({ background: scaleGradient(preset.colors) })}
-                    onPick={(preset) => onChange(withScaleColors(points, preset.colors))}
+                    onPick={(preset) => onChange(withScaleColors(draft, preset.colors))}
                 />
             </Field>
-            {points.map((point, at) => (
+            {SCALE_POINT_NAMES.map((name, at) => (
                 <PointField
-                    key={SCALE_POINT_NAMES[at]}
-                    name={SCALE_POINT_NAMES[at]}
-                    point={point}
-                    onChange={(changed) => onChange(points.with(at, changed))}
-                    problem={problem?.field === SCALE_POINT_NAMES[at] ? problem.message : undefined}
+                    key={name}
+                    name={name}
+                    place={draft[name]}
+                    color={draft.colors[at]}
+                    onPlaceChange={(place) => onChange({ [name]: place })}
+                    onColorChange={(color) => onChange({ colors: draft.colors.with(at, color) })}
+                    problem={problem?.field === name ? problem.message : undefined}
                 />
             ))}
         </>
@@ -173,17 +175,19 @@ export function BarField({ color, onChange }: BarFieldProps) {
 
 type PointFieldProps = {
     name: ScalePointName;
-    point: ScalePoint;
-    onChange: (point: ScalePoint) => void;
+    place: ScalePlace;
+    color: string;
+    onPlaceChange: (place: ScalePlace) => void;
+    onColorChange: (color: string) => void;
     problem?: string;
 };
 
 // One point of a scale: its type, the value the type takes, and its color. A wrong value shows its problem at once, and
 // an empty one once Done was pressed.
-function PointField({ name, point, onChange, problem }: PointFieldProps) {
+function PointField({ name, place, color, onPlaceChange, onColorChange, problem }: PointFieldProps) {
     const id = useId();
     const submitted = useFormSubmitted();
-    const { type, value, color } = point;
+    const { type, value } = place;
     const label = upperFirst(name);
     const error = (submitted || value !== '') && problem;
     const errorId = `${id}-error`;
@@ -195,19 +199,19 @@ function PointField({ name, point, onChange, problem }: PointFieldProps) {
                     id={id}
                     className="min-w-0 flex-1"
                     value={type}
-                    onChange={(picked) => onChange(withPointType(point, picked))}
+                    onChange={(picked) => onPlaceChange(withPlaceType(place, picked))}
                     options={POINT_TYPES[name]}
                 />
                 {VALUE_TYPES.some((option) => option.value === type) && (
                     <Input
                         {...NO_AUTOFILL}
-                        type="number"
-                        className="w-20 shrink-0"
+                        className="min-w-0 flex-1"
+                        spellCheck={false}
                         aria-label={`${label} value`}
                         aria-invalid={!!error || undefined}
                         aria-describedby={error ? errorId : undefined}
                         value={value}
-                        onChange={(event) => onChange({ ...point, value: event.target.value })}
+                        onChange={(event) => onPlaceChange({ type, value: event.target.value })}
                     />
                 )}
                 <div className="w-10 shrink-0">
@@ -216,7 +220,7 @@ function PointField({ name, point, onChange, problem }: PointFieldProps) {
                             aria-label={`${label} color`}
                             value={color}
                             className="h-6 w-10"
-                            onChange={(picked) => onChange({ ...point, color: picked })}
+                            onChange={onColorChange}
                         />
                     )}
                 </div>

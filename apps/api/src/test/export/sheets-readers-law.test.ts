@@ -38,55 +38,51 @@ async function exported(doc: Y.Doc, format: SheetExportFormat): Promise<Uint8Arr
     }
 }
 
+const READERS: { name: string; read: (doc: Y.Doc) => Promise<unknown>; refused: string }[] = [
+    { name: 'html', read: (doc) => exported(doc, 'html'), refused: 'refused' },
+    { name: 'pdf-html', read: (doc) => exported(doc, 'pdf-html'), refused: 'refused' },
+    { name: 'xlsx', read: (doc) => exported(doc, 'xlsx'), refused: 'refused' },
+    { name: 'preview', read: async (doc) => renderEigensheetsPreviewBody(doc, new Map()).body, refused: '' },
+    { name: 'search', read: async (doc) => (await extractCollabText('eigensheets', doc)).text, refused: '' },
+];
+
 // The successor of the bridge's reader law: a refused book is refused by every reader alike, and one that loads is
 // read by each.
-describe('every server reader of a random workbook', () => {
-    for (const [seed, unreadable] of [
-        [1, false],
-        [2, false],
-        [6, false],
-        [12, false],
-        [1, true],
-    ] as const) {
-        // Seed 2 holds cells in the grid's last column, so two exports and the preview walk the whole cell cap.
-        test.skipIf(seed === 2 && !runSlow)(
-            `seed ${seed}${unreadable ? ', unreadable' : ''}: read or refused together, the xlsx in the book's looks`,
-            async () => {
-                const doc = randomDoc(seed, unreadable);
-                const workbook = readBook(doc);
-                expect(typeof workbook === 'string').toBe(unreadable);
-                const outputs = await Promise.all((['html', 'pdf-html', 'xlsx'] as const).map((f) => exported(doc, f)));
-                const preview = renderEigensheetsPreviewBody(doc, new Map()).body;
-                const search = (await extractCollabText('eigensheets', doc)).text;
-                if (typeof workbook === 'string') {
-                    expect({ outputs, preview, search }).toEqual({
-                        outputs: ['refused', 'refused', 'refused'],
-                        preview: '',
-                        search: '',
-                    });
-                    return;
-                }
-                const xlsx = outputs[2];
-                if (xlsx === 'refused') throw new Error('a book that loads is refused');
-                for (const [index, sheet] of engineBook(workbook).sheets().entries()) {
-                    const xml = writtenSheet(xlsx, index + 1);
-                    const looks = excelLooks(xml);
-                    for (const { c0, c1, r0, r1, look } of sheet.lookSpans(WHOLE_GRID)) {
-                        for (const [r, c] of [
-                            [r0, c0],
-                            [r1, c1],
-                        ]) {
-                            expect({ r, c, styled: looks.xfAt(r, c) !== 0 }).toEqual({
-                                r,
-                                c,
-                                styled: Object.keys(look).length > 0,
-                            });
-                        }
-                    }
-                    for (const { r, c } of sheet.values())
-                        expect(xml).toContain(` r="${columnIndexToLabel(c)}${r + 1}"`);
-                }
-            },
-        );
+describe.each(READERS)('the $name reader of a random workbook', ({ read, refused }) => {
+    // Seed 2 holds cells in the grid's last column, so an export and the preview walk the whole cell cap.
+    test.each(runSlow ? [1, 2, 6, 12] : [1, 6, 12])('seed %i: reads the book', async (seed) => {
+        const doc = randomDoc(seed, false);
+        expect(typeof readBook(doc)).not.toBe('string');
+        expect(await read(doc)).not.toBe(refused);
+    });
+
+    test('refuses a book that does not load', async () => {
+        const doc = randomDoc(1, true);
+        expect(typeof readBook(doc)).toBe('string');
+        expect(await read(doc)).toBe(refused);
+    });
+});
+
+test.each(runSlow ? [1, 2, 6, 12] : [1, 6, 12])("seed %i: the xlsx holds the book's values and looks", async (seed) => {
+    const doc = randomDoc(seed, false);
+    const workbook = readBook(doc);
+    const xlsx = await exported(doc, 'xlsx');
+    if (typeof workbook === 'string' || xlsx === 'refused') throw new Error('a book that loads is refused');
+    for (const [index, sheet] of engineBook(workbook).sheets().entries()) {
+        const xml = writtenSheet(xlsx, index + 1);
+        const looks = excelLooks(xml);
+        for (const { c0, c1, r0, r1, look } of sheet.lookSpans(WHOLE_GRID)) {
+            for (const [r, c] of [
+                [r0, c0],
+                [r1, c1],
+            ]) {
+                expect({ r, c, styled: looks.xfAt(r, c) !== 0 }).toEqual({
+                    r,
+                    c,
+                    styled: Object.keys(look).length > 0,
+                });
+            }
+        }
+        for (const { r, c } of sheet.values()) expect(xml).toContain(` r="${columnIndexToLabel(c)}${r + 1}"`);
     }
 });

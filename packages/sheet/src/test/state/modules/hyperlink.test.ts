@@ -41,20 +41,20 @@ function webpageContext(address: string): Context {
 describe('goToLink scheme allowlist', () => {
     test('opens http/https links verbatim', () => {
         const calls = openedUrls();
-        goToLink(webpageContext('https://example.com/a?b=1'), 0, 0);
-        goToLink(webpageContext('http://example.com'), 0, 0);
+        goToLink(webpageContext('https://example.com/a?b=1'), () => true, 0, 0);
+        goToLink(webpageContext('http://example.com'), () => true, 0, 0);
         expect(calls).toEqual(['https://example.com/a?b=1', 'http://example.com']);
     });
 
     test('opens mailto links verbatim, not mangled with an https:// prefix', () => {
         const calls = openedUrls();
-        goToLink(webpageContext('mailto:foo@bar.com'), 0, 0);
+        goToLink(webpageContext('mailto:foo@bar.com'), () => true, 0, 0);
         expect(calls).toEqual(['mailto:foo@bar.com']);
     });
 
     test('prepends https:// to scheme-less addresses', () => {
         const calls = openedUrls();
-        goToLink(webpageContext('example.com'), 0, 0);
+        goToLink(webpageContext('example.com'), () => true, 0, 0);
         expect(calls).toEqual(['https://example.com']);
     });
 
@@ -63,27 +63,27 @@ describe('goToLink scheme allowlist', () => {
         const calls: (string | undefined)[][] = [];
         previousWindow = g.window;
         g.window = { open: (...args: (string | undefined)[]) => void calls.push(args) };
-        goToLink(webpageContext('https://example.com'), 0, 0);
+        goToLink(webpageContext('https://example.com'), () => true, 0, 0);
         expect(calls).toEqual([['https://example.com', '_blank', 'noopener,noreferrer']]);
     });
 
     test('treats host:port as scheme-less — digits only after the colon is a port, not a scheme', () => {
         const calls = openedUrls();
-        goToLink(webpageContext('example.com:8080/x'), 0, 0);
-        goToLink(webpageContext('localhost:3000'), 0, 0);
+        goToLink(webpageContext('example.com:8080/x'), () => true, 0, 0);
+        goToLink(webpageContext('localhost:3000'), () => true, 0, 0);
         expect(calls).toEqual(['https://example.com:8080/x', 'https://localhost:3000']);
     });
 
     test('javascript:8080 resolves as host:port — a harmless https hostname, not a scheme', () => {
         const calls = openedUrls();
-        goToLink(webpageContext('javascript:8080'), 0, 0);
+        goToLink(webpageContext('javascript:8080'), () => true, 0, 0);
         expect(calls).toEqual(['https://javascript:8080']);
     });
 
     test('a scripting scheme behind spaces never opens, and a control char inside one gets the https:// prepend', () => {
         const calls = openedUrls();
-        goToLink(webpageContext(' javascript:alert(1)'), 0, 0);
-        goToLink(webpageContext('java\nscript:alert(1)'), 0, 0);
+        goToLink(webpageContext(' javascript:alert(1)'), () => true, 0, 0);
+        goToLink(webpageContext('java\nscript:alert(1)'), () => true, 0, 0);
         expect(calls).toEqual(['https://java\nscript:alert(1)']);
     });
 
@@ -96,7 +96,7 @@ describe('goToLink scheme allowlist', () => {
             'file:///etc/passwd',
             'vbscript:msgbox(1)',
         ]) {
-            goToLink(webpageContext(address), 0, 0);
+            goToLink(webpageContext(address), () => true, 0, 0);
         }
         expect(calls).toEqual([]);
     });
@@ -112,7 +112,7 @@ describe('goToLink cell-range links', () => {
 
     test('switches to the target sheet and selects the range there', () => {
         const ctx = rangeLinkContext();
-        goToLink(ctx, 0, 0);
+        goToLink(ctx, () => true, 0, 0);
         expect(ctx.currentSheetId).toBe('id_2');
         expect(ctx.selections?.[0]).toMatchObject({ row: [2, 2], column: [2, 2] });
     });
@@ -122,7 +122,7 @@ describe('goToLink cell-range links', () => {
         ctx.sheets[1].hide = 1;
         loaded(ctx);
         const selections = ctx.selections;
-        goToLink(ctx, 0, 0);
+        goToLink(ctx, () => true, 0, 0);
         expect(ctx.currentSheetId).toBe('id_1');
         expect(ctx.selections).toBe(selections);
         expect(ctx.scrollRequest).toBeUndefined();

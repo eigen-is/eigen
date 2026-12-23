@@ -7,6 +7,7 @@ import { formatDate } from '@workspace/lib/date';
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
+import { GENERAL_ACCESS_LABELS } from '@workspace/lib/types/drive-access';
 import { referenceKind } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
@@ -17,14 +18,14 @@ import { TooltipButton } from '../layout/toolbar';
 import { CollapsibleUserList } from '../user/collapsible-user-list';
 import { UserItem } from '../user/user-item';
 
-const SIGNED_IN = { label: 'Anyone signed in with the link', description: 'They sign in to open it', icon: Unlock };
+const SIGNED_IN = { description: 'They sign in to open it', icon: Unlock };
 
-// What each general access is called, by the value stored: a signed-in link also stores whether it lets people edit.
+// How each general access is drawn, by the value stored.
 export const GENERAL_ACCESS: Record<DriveVisibility, { label: string; description: string; icon: LucideIcon }> = {
-    private: { label: 'Restricted', description: 'Only people with access', icon: Lock },
-    'public-read': SIGNED_IN,
-    'public-write': SIGNED_IN,
-    link: { label: 'Anyone with the link', description: 'No sign-in needed', icon: Globe },
+    private: { label: GENERAL_ACCESS_LABELS.private, description: 'Only people with access', icon: Lock },
+    'public-read': { label: GENERAL_ACCESS_LABELS['public-read'], ...SIGNED_IN },
+    'public-write': { label: GENERAL_ACCESS_LABELS['public-write'], ...SIGNED_IN },
+    link: { label: GENERAL_ACCESS_LABELS.link, description: 'No sign-in needed', icon: Globe },
 };
 
 export type DriveAccessListProps = {
@@ -157,7 +158,7 @@ function buildSummary(entries: readonly DriveAccessItem[]): string {
     return parts.join(', ');
 }
 
-function AccessLabel({ access }: { access: DriveAccessItem }) {
+export function AccessLabel({ access }: { access: DriveAccessItem }) {
     if (access.write) {
         return <span>Editor</span>;
     }

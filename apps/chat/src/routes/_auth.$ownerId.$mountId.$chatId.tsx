@@ -4,7 +4,8 @@
 
 import { createFileRoute } from '@tanstack/react-router';
 import { useChatEditing, useChatRoom } from '@workspace/lib/chat';
-import { useCheckPermissions } from '@workspace/lib/drive';
+import { useCanWriteFolder, useCheckPermissions } from '@workspace/lib/drive';
+import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import type { ChatMessageInputHandle } from '@workspace/ui/components/chat';
 import { ChatMessageInput, ChatMessageList } from '@workspace/ui/components/chat';
@@ -33,6 +34,8 @@ function ChatRoomView() {
     const editing = useChatEditing(chat);
 
     const { data: permissions, isLoading: permLoading } = useCheckPermissions(ownerId, mountId, chatId);
+    // A rename writes in the folder the room is in, which write on the room alone doesn't give.
+    const canRename = useCanWriteFolder(ownerId, mountId, chat.chatPath?.parentId ?? DRIVE_ROOT_ALIAS);
 
     const [accessDialogOpen, setAccessDialogOpen] = useState(false);
     const [renameDialogOpen, setRenameDialogOpen] = useState(false);
@@ -51,7 +54,7 @@ function ChatRoomView() {
             left={
                 chat.chatPath &&
                 (isTeam ? (
-                    <UserAvatar reference={parseReference(ownerId)?.ref} size="sm" popover tooltip />
+                    <UserAvatar reference={parseReference(ownerId)?.ref} size="sm" popover />
                 ) : (
                     <DriveShareSummary
                         path={chat.chatPath}
@@ -66,7 +69,7 @@ function ChatRoomView() {
                     <DocumentShareCluster
                         canWrite={permissions.canWrite}
                         onAccessDialogOpen={() => setAccessDialogOpen(true)}
-                        onRename={permissions.canWrite ? () => setRenameDialogOpen(true) : undefined}
+                        onRename={canRename ? () => setRenameDialogOpen(true) : undefined}
                         watchTarget={{ ownerId, mountId, pathId: chatId }}
                     />
                 </div>

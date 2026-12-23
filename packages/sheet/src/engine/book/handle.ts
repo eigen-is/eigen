@@ -67,6 +67,13 @@ export function ruleHolds(answer: unknown): boolean {
     return typeof answer === 'boolean' ? answer : !!Number(answer);
 }
 
+// The number a color scale's limit stands at given its answer at A1, an `ask`'s: a blank cell reads as 0, and an error,
+// a text and a boolean give none.
+export function limitNumber(answer: unknown): number | null {
+    if (answer === null) return 0;
+    return typeof answer === 'number' ? answer : null;
+}
+
 // What a value shows in a look, for a reader that holds the look already.
 export function shown(value: Literal, look: Readonly<CellAttrs>): string {
     return numberDisplay(value, look.fa);

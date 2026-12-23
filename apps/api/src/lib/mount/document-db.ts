@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import { settlesWithin } from '../../utils/timing';
 import type { DatabaseConfig, SchemaType, SyncCallbacks } from '../core';
-import { ApiError, ManagedDatabase } from '../core';
+import { ApiError, isGone, ManagedDatabase } from '../core';
 import { trySnapshotContainerDataDb } from '../versioning/snapshot';
 import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from './container-dbs';
 import { isViableRecoveryTemp } from './helpers';
@@ -225,7 +225,7 @@ async function buildDocumentDb<S extends SchemaType>(
         {
             onOpen: async () => {
                 if (mode === 'create') return;
-                if (fs.existsSync(tempPath)) {
+                if (!isGone(tempPath)) {
                     // A surviving temp signals an unclean shutdown. A 0-byte or partial temp (a failed S3 GET)
                     // would upload as an empty doc over the good stored object, so only a real SQLite is adopted.
                     const known = await mount.getPath(pathId);
@@ -255,11 +255,9 @@ async function buildDocumentDb<S extends SchemaType>(
                     // hashes them, so a hash stored for older bytes, such as by a copy or a restore, goes.
                     let written = tempPath;
                     if (mount.uploadQueue) {
-                        written = mount.uploadQueue.newStagingPath();
-                        managed.stageCopy(written);
                         // A VACUUM INTO copy of a managed database, so the queue checks its SQLite
                         // header before the PUT.
-                        mount.uploadQueue.enqueueStaged(currentKey, written, true);
+                        written = mount.uploadQueue.stage(currentKey, true, (staging) => managed.stageCopy(staging));
                     } else {
                         await uploadFromTemp(mount, currentKey, pathId);
                     }

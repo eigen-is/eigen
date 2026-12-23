@@ -1,9 +1,9 @@
-// `bun run check`: every gate CI runs and every workspace's tests, side by side on the machine's cores, the API suite
-// on several isolated workers in CI's one shuffled order with its slow tests on, with CI's 30 s test timeout. Each
-// step's output is printed whole when the step ends, so steps that run together never interleave. Every step runs to
-// its end, the summary names each failed step, and the exit code is 1 when any failed. `bun run check` starts it with
-// --no-env-file, so no step inherits the root .env files' settings.
+// `bun run check`: every gate CI runs and every workspace's tests, side by side on part of the machine's cores, with
+// CI's shuffled API order and test timeout. One check runs at a time per machine: a second one, from any worktree,
+// waits for the first. A step's output is printed whole when it ends, and the summary names each failed step. It runs
+// with --no-env-file, so no step inherits the root .env files' settings.
 
+import { Database } from 'bun:sqlite';
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,9 +12,10 @@ import { listWorkspaces } from './workspaces';
 type Step = { name: string; cmd: string[]; cwd?: string; cores?: number; env?: Record<string, string> };
 type Result = Step & { ok: boolean; seconds: number };
 
-// On a 10-core Apple Silicon Mac the API suite took 243 s on 8 workers, 290 s on 6, and 298 s on 10, where tests that
-// wait on a transform child timed out.
-const API_WORKERS = 8;
+// A check leaves the other cores to the person and the agents at work beside it.
+const CORES = Math.min(6, availableParallelism());
+// The sheet and formula suites need the two cores left beside these: each runs its files one after another.
+const API_WORKERS = 4;
 
 const GATES: Step[] = [
     { name: 'dedupe', cmd: ['bun', 'dedupe', '--check'] },
@@ -50,6 +51,14 @@ const rank = (step: Step) => {
 };
 suites.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 
+// SQLite waits for the lock, and the system frees it when a check is killed. The close at the end also keeps the
+// connection from being garbage collected, which would free it early.
+const lock = new Database(join(tmpdir(), 'eigen-check.lock'));
+console.log('Waiting until no other check runs on this machine');
+lock.run(`PRAGMA busy_timeout = ${3 * 60 * 60 * 1000}`);
+lock.run('BEGIN EXCLUSIVE');
+console.log('Check started');
+
 const logs = mkdtempSync(join(tmpdir(), 'eigen-check-'));
 const started = performance.now();
 
@@ -70,7 +79,6 @@ async function run(step: Step, index: number): Promise<Result> {
 
 // Tests that time a run or sit near the timeout fail by turns on a machine with more processes than cores, and all at
 // once the steps would run some fifty on ten cores. So a step starts, in order, only while the cores it takes are free.
-const CORES = availableParallelism();
 const coresOf = (step: Step) => Math.min(step.cores ?? 1, CORES);
 
 async function runAll(steps: Step[]): Promise<Result[]> {
@@ -96,6 +104,7 @@ async function runAll(steps: Step[]): Promise<Result[]> {
 }
 
 const results = await runAll([...suites, ...GATES]);
+lock.close();
 rmSync(logs, { recursive: true, force: true });
 
 console.log(`\n── check: ${((performance.now() - started) / 1000).toFixed(1)} s ──`);

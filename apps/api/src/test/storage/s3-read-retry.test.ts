@@ -2,13 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, spy
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { eventLoopTurn, streamBody } from '../../lib/core';
-import {
-    isMissingObjectCause,
-    openStorageFile,
-    readStorageFile,
-    STORAGE_TIMEOUT_MS,
-    streamStorageFile,
-} from '../../lib/storage/deadline';
+import { isMissingObjectCause, openStorageFile, readStorageFile, STORAGE_TIMEOUT_MS } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
@@ -111,16 +105,16 @@ describe('S3 reads do not retry a definite answer', () => {
         expect(fake.gets.get(key)).toBe(1);
     });
 
-    // A second GET would hand the chunk handler the first half again. Big enough that a chunk arrives before the cut.
+    // A second GET would hand the reader the first half again. Big enough that a chunk arrives before the cut.
     test('a GET cut off after its first bytes is one GET', async () => {
         await storage.write('big.bin', new Uint8Array(1024 * 1024).fill(7));
         const bigKey = storage.getKey('big.bin');
         fake.faults.set(bigKey, 'cut');
         let received = 0;
-        const read = streamStorageFile(storage.read('big.bin'), (chunk) => {
-            received += chunk.byteLength;
-        });
-        expect(await statusOf(read)).toBe(503);
+        const read = async () => {
+            for await (const chunk of await openStorageFile(storage.read('big.bin'))) received += chunk.byteLength;
+        };
+        expect(await statusOf(read())).toBe(503);
         expect(received).toBeGreaterThan(0);
         expect(fake.gets.get(bigKey)).toBe(1);
     });

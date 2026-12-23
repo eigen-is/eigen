@@ -1,6 +1,7 @@
-// The round picture of a person or a team, with their name as its tooltip or a popover of who they are, such as a
-// Drive item's owner or a mail's sender. It shows what usePerson says of the reference, with the name and photo the
-// caller holds, such as a mail header's name or a photo being edited, which is drawn with no reference.
+// The round picture of a person or a team, such as a Drive item's owner or a mail's sender, optionally with their name
+// as its tooltip, or for a team with that and a popover of its members. It shows what usePerson says of the reference,
+// with the name and photo the caller holds, such as a mail header's name or a photo being edited, which is drawn with
+// no reference.
 
 import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -23,6 +24,7 @@ export type UserAvatarProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & 
     className?: string;
     size?: 'sm' | 'md' | 'lg';
     tooltip?: boolean;
+    // Opens a team's members, so only for a team.
     popover?: boolean;
 };
 
@@ -46,13 +48,7 @@ export function UserAvatar({
 
     if (popover) {
         return (
-            <OwnerInfoPopover
-                reference={reference}
-                name={name}
-                avatar={avatar}
-                tooltipText={tooltip ? displayName : undefined}
-                triggerClassName="rounded-full"
-            >
+            <OwnerInfoPopover reference={reference} tooltipText={displayName} triggerClassName="rounded-full">
                 {picture}
             </OwnerInfoPopover>
         );

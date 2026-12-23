@@ -203,10 +203,8 @@ function getMultipartBoundary(contentType: string): string | null {
     return match ? (match[1] ?? match[2]) : null;
 }
 
-// Parse a multipart request body as a flat stream of events: a `part` event with the
-// parsed headers, `chunk` events with body bytes as they arrive on the wire, then an
-// `end` event with the part's total size. Chunk data is a view into the network buffer:
-// consume it before the next iteration, copy it to keep it.
+// Per part one `part` event, its `chunk` events and one `end`. A chunk is a view into the network buffer, so it is used
+// before the next event, or copied to keep it.
 export async function* parseMultipartRequest(
     request: Request,
     options: { maxFileSize: number },
@@ -228,4 +226,12 @@ export async function* parseMultipartRequest(
         yield* parser.write(chunk);
     }
     parser.finish();
+}
+
+// The body of the part whose `part` event was just read. It steps through the events by hand, as a `for await` would
+// close them, and the request with them, once this part ends.
+export async function* readPartBody(events: AsyncGenerator<MultipartEvent>): AsyncGenerator<Uint8Array> {
+    for (let next = await events.next(); !next.done && next.value.type === 'chunk'; next = await events.next()) {
+        yield next.value.data;
+    }
 }

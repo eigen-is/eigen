@@ -3,12 +3,13 @@ import { eigenColor } from '@workspace/lib/constants/colors';
 import type { ConditionalFormatConditionName, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
 import { DEFAULT_COLORS } from '@workspace/ui/components/media';
-import type { ConditionDraft, RuleProblem, ScalePoint } from '../../../state/modules/condition-draft';
+import type { ConditionDraft, RuleProblem, ScalePlace } from '../../../state/modules/condition-draft';
 import {
     BAR_PRESETS,
     conditionDraft,
     conditionRule,
     newConditionDraft,
+    SCALE_POINT_NAMES,
     SCALE_PRESETS,
     STYLE_PRESETS,
     withKind,
@@ -168,8 +169,8 @@ describe('an edit of a held rule', () => {
 
     test("of a scale's colors keeps where its stops stand", () => {
         const draft = conditionDraft(BOOK, scaleOf(STOPS));
-        const points = draft.points.map((point, at) => ({ ...point, color: ['#000', '#111', '#222'][at] }));
-        expect(conditionRule(BOOK, { ...draft, points }, 'a3', scaleOf(STOPS))).toMatchObject({
+        const colors = ['#000', '#111', '#222'];
+        expect(conditionRule(BOOK, { ...draft, colors }, 'a3', scaleOf(STOPS))).toMatchObject({
             stops: [
                 { color: '#000', at: { number: 10 } },
                 { color: '#111', at: { percent: 40 } },
@@ -200,13 +201,15 @@ describe('an edit of a held rule', () => {
 });
 
 describe("a scale's points", () => {
-    const scaleDraft = (...points: ScalePoint[]) => draftOf({ kind: 'scale', points });
-    const point = (type: ScalePoint['type'], value = '', color = '#ffffff'): ScalePoint => ({ type, value, color });
+    const COLORS = ['#f00', '#ff0', '#0f0'];
+    const scaleDraft = (...[minpoint, midpoint, maxpoint]: ScalePlace[]) =>
+        draftOf({ kind: 'scale', minpoint, midpoint, maxpoint, colors: COLORS });
+    const point = (type: ScalePlace['type'], value = ''): ScalePlace => ({ type, value });
 
     test('stand where their types say, lowest first, and a midpoint of none is left out', () => {
         const made = conditionRule(
             BOOK,
-            scaleDraft(point('number', '-3', '#f00'), point('none', '', '#ff0'), point('percent', '90', '#0f0')),
+            scaleDraft(point('number', '-3'), point('none'), point('percent', '90')),
             'a0',
         );
         expect(made).toMatchObject({
@@ -215,29 +218,25 @@ describe("a scale's points", () => {
                 { color: '#0f0', at: { percent: 90 } },
             ],
         });
-        const middle = conditionRule(
-            BOOK,
-            scaleDraft(point('min'), point('percentile', '25', '#ff0'), point('max')),
-            'a0',
-        );
+        const middle = conditionRule(BOOK, scaleDraft(point('min'), point('percentile', '25'), point('max')), 'a0');
         expect(middle).toMatchObject({
             stops: [
-                { color: '#ffffff', at: 'min' },
+                { color: '#f00', at: 'min' },
                 { color: '#ff0', at: { percentile: 25 } },
-                { color: '#ffffff', at: 'max' },
+                { color: '#0f0', at: 'max' },
             ],
         });
     });
 
     test("of a two-color scale read in hold the midpoint's color for when it comes back", () => {
-        const { points } = conditionDraft(BOOK, scaleOf(STOPS.slice(0, 2)));
-        expect(points.map(({ type }) => type)).toEqual(['number', 'none', 'percent']);
-        expect(points[1].color).toBe(YELLOW);
+        const draft = conditionDraft(BOOK, scaleOf(STOPS.slice(0, 2)));
+        expect(SCALE_POINT_NAMES.map((name) => draft[name].type)).toEqual(['number', 'none', 'percent']);
+        expect(draft.colors).toEqual(['#f00', YELLOW, '#ffffff']);
     });
 
-    const NUMBER = 'Enter a number';
-    const PERCENT = 'Enter a number from 0 to 100';
-    const refusals: [string, ScalePoint[], RuleProblem][] = [
+    const NUMBER = 'Enter a number, or a cell such as =A1';
+    const PERCENT = 'Enter a number from 0 to 100, or a cell such as =A1';
+    const refusals: [string, ScalePlace[], RuleProblem][] = [
         ['an empty number', [point('number'), point('none'), point('max')], { field: 'minpoint', message: NUMBER }],
         [
             'text for a number',
@@ -254,9 +253,55 @@ describe("a scale's points", () => {
             [point('percentile', '-1'), point('none'), point('max')],
             { field: 'minpoint', message: PERCENT },
         ],
+        [
+            'text for a percent',
+            [point('min'), point('none'), point('percent', 'abc')],
+            { field: 'maxpoint', message: PERCENT },
+        ],
+        [
+            'a formula that does not parse',
+            [point('number', '=SUM('), point('none'), point('percentile', '=')],
+            { field: 'minpoint', message: NUMBER },
+        ],
+        [
+            'a formula past its bound',
+            [point('min'), point('none'), point('number', `=LEN("${'x'.repeat(9000)}")`)],
+            { field: 'maxpoint', message: 'This formula is too long.' },
+        ],
     ];
     test.each(refusals)('refuse %s under the point', (_what, points, problem) => {
         expect(conditionRule(BOOK, scaleDraft(...points), 'a0')).toEqual(problem);
+    });
+
+    test('typed as a cell or a formula store its key with every reference absolute, whatever the range', () => {
+        const points = [point('number', '=F1'), point('percent', '=Data!B2*10'), point('percentile', '=MAX($A:A)')];
+        const made = conditionRule(BOOK, { ...scaleDraft(...points), ranges: 'C5:C9' }, 'a0');
+        if ('message' in made || made.type !== 'colorGradation') throw new Error('no scale');
+        expect(made.stops.map(({ at }) => at)).toEqual([
+            { number: '=R1C6' },
+            { percent: '=[s2]!R2C2*10' },
+            { percentile: '=MAX(C1:C1)' },
+        ]);
+        const draft = conditionDraft(BOOK, made);
+        expect(SCALE_POINT_NAMES.map((name) => draft[name].value)).toEqual(['=$F$1', '=Data!$B$2*10', '=MAX($A:$A)']);
+    });
+
+    test('left as they were keep the limit as stored, also one that no longer parses', () => {
+        // No typed limit makes these keys: the first holds a relative reference, and the second never parsed.
+        const stops: ScaleStop[] = [
+            { color: '#f00', at: { number: '=R[2]C6' } },
+            { color: '#0f0', at: { percent: '=1+' } },
+        ];
+        const held = scaleOf(stops);
+        const draft = conditionDraft(BOOK, held);
+        const colors = draft.colors.with(0, '#00f');
+        expect(conditionRule(BOOK, { ...draft, colors }, 'a0', held)).toMatchObject({
+            stops: [{ color: '#00f', at: { number: '=R[2]C6' } }, stops[1]],
+        });
+        const minpoint: ScalePlace = { ...draft.minpoint, type: 'percent' };
+        expect(conditionRule(BOOK, { ...draft, minpoint }, 'a0', held)).toMatchObject({
+            stops: [{ at: { percent: '=R3C6' } }, stops[1]],
+        });
     });
 
     test('take a value of the midpoint of none as nothing', () => {
@@ -356,11 +401,10 @@ describe('a new draft', () => {
             value2: '',
             look: STYLE_PRESETS[0].look,
             stop: false,
-            points: [
-                { type: 'min', value: '', color: '#ffffff' },
-                { type: 'none', value: '', color: YELLOW },
-                { type: 'max', value: '', color: GREEN },
-            ],
+            minpoint: { type: 'min', value: '' },
+            midpoint: { type: 'none', value: '' },
+            maxpoint: { type: 'max', value: '' },
+            colors: ['#ffffff', YELLOW, GREEN],
             barColor: BAR_PRESETS[0].color,
         });
     });

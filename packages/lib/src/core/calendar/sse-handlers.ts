@@ -1,6 +1,6 @@
-// Handles the calendar events from the stream. A change to a calendar refetches the calendar list, and
-// a change to an event refetches the event ranges of the owner the event names. A burst of event changes
-// refetches once.
+// Handles the calendar events from the stream. A change to a calendar refetches the calendar list, and the reader's
+// list of shared calendars when it is another owner's, such as a team's. A change to an event refetches the event
+// ranges of the owner the event names, and so does a new or changed share. A burst of event changes refetches once.
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { SSEvent } from '@workspace/lib/types/sse';
@@ -11,7 +11,7 @@ import {
     invalidateCalendarDeleted,
     invalidateCalendarList,
     invalidateEventList,
-    invalidateSharedCalendars,
+    invalidateSharedCalendarUpdated,
 } from './hooks/keys';
 
 // Debounced for the burst a whole-file import sends, refetching every few seconds while a long one goes on. The
@@ -23,10 +23,12 @@ export function handleCalendarSSEvent(event: SSEvent, queryClient: QueryClient, 
         case SSEventType.CALENDAR_CREATED:
         case SSEventType.CALENDAR_UPDATED:
             invalidateCalendarList(queryClient, event.ownerId);
+            refreshSharedList(queryClient, event.ownerId, userId);
             break;
 
         case SSEventType.CALENDAR_DELETED:
             invalidateCalendarDeleted(queryClient, event.ownerId);
+            refreshSharedList(queryClient, event.ownerId, userId);
             break;
 
         case SSEventType.CALENDAR_EVENT_CREATED:
@@ -39,9 +41,10 @@ export function handleCalendarSSEvent(event: SSEvent, queryClient: QueryClient, 
 
         case SSEventType.CALENDAR_SHARED:
         case SSEventType.CALENDAR_UNSHARED:
-            invalidateSharedCalendars(queryClient, userId);
-            // The event names the sharing owner, whose share dialog lists who has access.
+            invalidateSharedCalendarUpdated(queryClient, userId);
             invalidateCalendarAccess(queryClient, event.ownerId);
+            // An unshared calendar takes its events along as it leaves the list, and a refetch of them would be refused.
+            if (event.type === SSEventType.CALENDAR_SHARED) invalidateEventList(queryClient, event.ownerId);
             break;
 
         // An invitation event names the organizer's home, so these refetch the reader's own ranges.
@@ -51,4 +54,10 @@ export function handleCalendarSSEvent(event: SSEvent, queryClient: QueryClient, 
             invalidateEventsSoon(queryClient, userId);
             break;
     }
+}
+
+// A team's calendars show in the reader's shared list. Reading it asks every team's Home, so a change to the reader's
+// own calendars leaves it alone.
+function refreshSharedList(queryClient: QueryClient, ownerId: string, userId: string): void {
+    if (ownerId !== userId) invalidateSharedCalendarUpdated(queryClient, userId);
 }

@@ -13,7 +13,7 @@ import { eq } from 'drizzle-orm';
 import { getAvatarsDir, PATHS } from '../config/paths';
 import { getPublicConfig } from '../config/server-config';
 import type { DatabaseConfig, SchemaType } from '../core';
-import { isEnoent } from '../core';
+import { isEnoent, isGone } from '../core';
 import type { Home } from '../home';
 import { createMountConfig, Mount } from '../mount';
 import { MOUNT_DB_CONFIG } from '../mount/db-config';
@@ -88,7 +88,7 @@ export async function snapshotHome(
     };
 
     for (const [index, [config, relPath]] of HOME_DATABASES.entries()) {
-        if (fs.existsSync(path.join(home.homeDir, relPath))) {
+        if (!isGone(path.join(home.homeDir, relPath))) {
             await stageDatabase(config, relPath);
             await recordDatabase(relPath);
         }
@@ -156,7 +156,7 @@ export async function snapshotHome(
         const relMetadata = metadataPathOf(id);
         // A mount with no folder has nothing to carry: one nobody ever mounted, or one being added, whose settings
         // are written before the drive creates its folder.
-        if (!fs.existsSync(path.join(home.homeDir, relMetadata))) continue;
+        if (isGone(path.join(home.homeDir, relMetadata))) continue;
         const config = createMountConfig(id, settings);
         // A mount that turns out unreadable is taken back out, so the folder holds nothing the manifest does not list.
         const entriesBefore = entries.length;
@@ -226,11 +226,11 @@ export async function snapshotHome(
         entries.push(await captureJson(shares, ARCHIVE_SHARES_FILE));
 
         const avatarName = avatarFileName(ownerId);
-        const avatar = Bun.file(path.join(getAvatarsDir(), avatarName));
-        if (await avatar.exists()) {
+        const avatarPath = path.join(getAvatarsDir(), avatarName);
+        if (!isGone(avatarPath)) {
             entries.push(
                 await captureFile(
-                    avatar,
+                    Bun.file(avatarPath),
                     path.join(folder, ARCHIVE_AVATAR_DIR, avatarName),
                     `${ARCHIVE_AVATAR_DIR}/${avatarName}`,
                 ),

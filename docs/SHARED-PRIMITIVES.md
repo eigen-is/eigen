@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2824 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2839 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (348)
+## Components (349)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -126,6 +126,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DialogHeader` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
 | `DialogTitle` | `@workspace/ui/components/dialog` | packages/ui/src/components/dialog.tsx |
 | `AccessExpiry` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
+| `AccessLabel` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `DocumentImportPicker` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/document-import-picker.tsx |
 | `DriveAccessList` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-access-list.tsx |
 | `DriveBrowser` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/drive-browser.tsx |
@@ -404,7 +405,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (365)
+## Hooks (366)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -735,6 +736,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useAspectLock` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/use-aspect-lock.ts |
 | `useCoupledSize` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/use-coupled-size.ts |
 | `useHeldGesture` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
+| `usePropertyRowName` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/properties-panel.tsx |
 | `useZOrderHotkeys` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/z-order.tsx |
 | `useFindBarRefocus` | `@workspace/ui/components/search` | packages/ui/src/components/search/find-in-document-button.tsx |
 | `useOptionalDocSearchBar` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
@@ -774,7 +776,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (554)
+## Types (557)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1044,6 +1046,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `S3HardenResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3LifecycleState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3VersioningState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `SearchFilters` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
+| `SearchQuery` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SearchResponse` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SearchSource` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SendDraftOptions` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
@@ -1057,6 +1061,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SetupStatus` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `SharedCalendar` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `SharedWithMeCalendar` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
+| `SharingChange` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `SSEvent` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventBackup` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventCalendar` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
@@ -1333,7 +1338,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1527)
+## Utilities & constants (1537)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1389,6 +1394,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
+| `pinReferences` | `@workspace/formula/text` | packages/formula/src/edit/pin.ts |
 | `printA1` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `printStored` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `printXlsx` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
@@ -1792,6 +1798,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EMOJI_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `emptyContact` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
 | `encodeModifiedUtf7` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
+| `EVENT_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `FALLBACK_FONTS` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `FONT_FACES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `fontLineHeight` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
@@ -1851,6 +1858,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ORG_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `parseRgb` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `PASTE_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
+| `PASTE_VALUES_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `PPTX_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
 | `PRINT_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `QUICK_LOOK_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
@@ -2126,6 +2134,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `flattenAddresses` | `@workspace/lib/mail` | packages/lib/src/core/mail/addresses.ts |
 | `formatReplyQuote` | `@workspace/lib/mail` | packages/lib/src/core/mail/reply-quote.ts |
 | `handleMailSSEvent` | `@workspace/lib/mail` | packages/lib/src/core/mail/sse-handlers.ts |
+| `isMailboxBeingDeleted` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `isMailboxNameRefusal` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `LINK_TAGS` | `@workspace/lib/mail` | packages/lib/src/core/mail/remote-content.ts |
 | `mailAccountAddresses` | `@workspace/lib/mail` | packages/lib/src/core/mail/mail-account.tsx |
@@ -2169,7 +2178,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `setPrerenderedDemo` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `shownPerson` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-person.ts |
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
+| `isSearchQueryEnabled` | `@workspace/lib/search` | packages/lib/src/core/search/hooks/use-search.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
+| `parseSearchFilters` | `@workspace/lib/search` | packages/lib/src/core/search/parse-search-filters.ts |
 | `checkFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `isRefusedSsoAdd` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
@@ -2221,7 +2232,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetDefaultRowHeight` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `stopValue` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `VALUE_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `withStopValue` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `isTeamAddressTaken` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |
@@ -2289,6 +2302,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EXPORT_SUMMARY_HEADER` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `exportFormatsFor` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `findContactByEmail` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
+| `GENERAL_ACCESS_LABELS` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `getEigenDocInfoByMime` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `getEigenDocInfoByType` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `holdsByName` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
@@ -2336,6 +2350,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `referenceOf` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `RESTART_REASONS` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `s3ConfigView` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `SEARCH_MAX_RESULTS` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SEARCH_SOURCES` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SERVER_STORAGE_TYPES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `sharedChainHead` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |

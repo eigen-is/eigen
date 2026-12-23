@@ -1,6 +1,6 @@
 // A small rich-text editor on TipTap, for text such as a mail body, a card's description or an email signature: bold,
-// italic, lists, quotes and links, with no headings or code. Its toolbar floats over a selection, sits above the text,
-// or is left out. It hands its content on as html and as plain text, without empty paragraphs at either end.
+// italic, lists, quotes and links, with no headings or code. Its toolbar floats over a selection. It hands its
+// content on as html and as plain text, without empty paragraphs at either end.
 
 import { createDocument } from '@tiptap/core';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -28,7 +28,6 @@ type LightEditorProps = {
     labelledBy?: string;
     // The id of the message under the field that says what is wrong with it, which marks the field invalid.
     errorId?: string;
-    toolbar?: 'floating' | 'fixed' | 'none';
     className?: string;
     editable?: boolean;
     proseStyle?: boolean;
@@ -51,7 +50,6 @@ export function LightEditor({
     placeholder,
     labelledBy,
     errorId,
-    toolbar = 'floating',
     className,
     editable = true,
     proseStyle = true,
@@ -122,16 +120,9 @@ export function LightEditor({
 
     return (
         <div className={containerClassName}>
-            {toolbar === 'fixed' && (
-                <div className="mb-2">
-                    <LightEditorToolbar editor={editor} />
-                </div>
-            )}
-            {toolbar === 'floating' && (
-                <BubbleMenu editor={editor} pluginKey={LIGHT_EDITOR_BUBBLE_MENU}>
-                    <LightEditorToolbar editor={editor} />
-                </BubbleMenu>
-            )}
+            <BubbleMenu editor={editor} pluginKey={LIGHT_EDITOR_BUBBLE_MENU}>
+                <LightEditorToolbar editor={editor} />
+            </BubbleMenu>
             <EditorContent editor={editor} className="flex-1 flex flex-col [&>.tiptap]:flex-1" />
         </div>
     );

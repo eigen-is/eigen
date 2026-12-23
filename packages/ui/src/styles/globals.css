@@ -68,12 +68,6 @@
         --border: oklch(0.929 0.013 255.508);
         --input: oklch(0.929 0.013 255.508); /* a form field's edge */
         --ring: oklch(0.704 0.04 256.788); /* the keyboard focus ring */
-        /* shadcn's defaults: charts take their series from colors.ts, and only the password strength bar reads these. */
-        --chart-1: oklch(0.646 0.222 41.116);
-        --chart-2: oklch(0.6 0.118 184.704);
-        --chart-3: oklch(0.398 0.07 227.392);
-        --chart-4: oklch(0.828 0.189 84.429);
-        --chart-5: oklch(0.769 0.188 70.08);
         --selected: oklch(0.932 0.032 255); /* selected text and table cells in a document */
         --selected-hover: oklch(0.9 0.04 255);
         --link: #2563eb;
@@ -95,7 +89,7 @@
     .dark {
         color-scheme: dark;
         /* Neutral surfaces/text are pure grey (chroma 0) — no blue tint. Only
-           functional colors (destructive/success/warning/charts/link/handle) keep
+           functional colors (destructive/success/warning/link/handle) keep
            their hue. */
         --background: oklch(0.209 0 0);
         --foreground: oklch(0.984 0 0);
@@ -119,25 +113,16 @@
         --border: oklch(1 0 0 / 10%);
         --input: oklch(1 0 0 / 15%);
         --ring: oklch(0.551 0 0);
-        --chart-1: oklch(0.488 0.243 264.376);
-        --chart-2: oklch(0.696 0.17 162.48);
-        --chart-3: oklch(0.769 0.188 70.08);
-        --chart-4: oklch(0.627 0.265 303.9);
-        --chart-5: oklch(0.645 0.246 16.439);
         --selected: oklch(0.35 0 0);
         --selected-hover: oklch(0.4 0 0);
         --link: #60a5fa;
         --selection-handle: #60a5fa;
     }
 
-    /* Light-pinned paper surface — the convention for editor surfaces that render
-       user content: the paper keeps its light rendering in dark mode, only the app
-       chrome around it re-themes (decision 2026-07-13). Scoped on the docs page,
-       the slides canvas, and the sheets workbook + formula bar. The surface gets
-       the complete light palette via the shared `:root, .eigen-paper` block above,
-       so every token inside the paper — current and future — resolves light in
-       both themes. Not pinned on purpose: the per-app accents (--app-current-color —
-       theme-invariant by definition); if they ever theme, pin them here. */
+    /* A surface that shows a document's own content, such as the page in Docs, a canvas,
+       the sheet's grid or a doc's preview, stays light in dark mode, while the app around
+       it follows the theme. The shared `:root, .eigen-paper` block above gives it the whole
+       light palette. The app accents are the same in both themes, so they are not in it. */
     .eigen-paper {
         /* Inherited text re-resolves here: `color` computes at the element that
            declares it, so the surrounding scope's foreground would otherwise
@@ -171,11 +156,6 @@
         --color-border: var(--border);
         --color-input: var(--input);
         --color-ring: var(--ring);
-        --color-chart-1: var(--chart-1);
-        --color-chart-2: var(--chart-2);
-        --color-chart-3: var(--chart-3);
-        --color-chart-4: var(--chart-4);
-        --color-chart-5: var(--chart-5);
         --color-selected: var(--selected);
         --color-selected-hover: var(--selected-hover);
         --color-link: var(--link);
@@ -206,11 +186,6 @@
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
-    --color-chart-1: var(--chart-1);
-    --color-chart-2: var(--chart-2);
-    --color-chart-3: var(--chart-3);
-    --color-chart-4: var(--chart-4);
-    --color-chart-5: var(--chart-5);
     --radius-sm: calc(var(--radius) - 4px);
     --radius-md: calc(var(--radius) - 2px);
     --radius-lg: var(--radius);
@@ -370,7 +345,6 @@
         --topbar-icon: var(--muted-foreground);
         --topbar-icon-hover-bg: var(--muted);
         --topbar-icon-hover-fg: var(--foreground);
-        --topbar-title: var(--muted-foreground);
         --topbar-pill-bg: color-mix(in oklab, var(--muted) 60%, transparent);
         --topbar-pill-border: var(--border);
         --topbar-pill-fg: var(--muted-foreground);
@@ -865,10 +839,8 @@
         outline-style: dashed;
     }
 
-    /* A remote collaborator's selection ring (vector CollabPointer, later slides/stickies): the same
-       geometry as .eigen-selection-ring, tinted to the peer's color via the inline --peer-color custom
-       property. One source for local and remote rings — apply alongside .eigen-selection-ring. */
-    /* Must stay AFTER .eigen-selection-ring: equal specificity, source order carries the tint. */
+    /* A collaborator's selection in any editor: worn beside .eigen-selection-ring, it draws that ring in the
+       peer's color, from the inline --peer-color. It must stay after that rule, whose specificity is the same. */
     .eigen-selection-ring-peer {
         outline-color: var(--peer-color);
     }

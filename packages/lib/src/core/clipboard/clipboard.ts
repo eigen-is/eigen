@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { exceedsChartSpecDepth } from '../../charts/limits';
 import { readChartLook } from '../../charts/look';
 import { chartSpecTexts, readChartSpec } from '../../charts/spec';
-import { PASTE_HOTKEY } from '../../constants/hotkeys';
+import { PASTE_HOTKEY, PASTE_VALUES_HOTKEY } from '../../constants/hotkeys';
 import type { ChartSpecTexts } from '../../types/chart';
 import { isChartSpecPartKey } from '../../types/chart';
 import type {
@@ -289,29 +289,37 @@ export function readEigenClipboard(clipboardData: DataTransfer): EigenClipboardD
     return null;
 }
 
-// A menu's Paste gets no ClipboardEvent, so this reads the clipboard and hands `paste` what a ⌘V would have had. Where
-// the browser refuses the read, or has none, it says to press the key, as Google does.
-export async function pasteFromClipboard(paste: (clipboardData: DataTransfer) => void): Promise<void> {
+// A menu's Paste gets no ClipboardEvent, so this reads the clipboard and hands `paste` what a ⌘V would have had, or
+// a ⇧⌘V with `textOnly`. Where the browser refuses the read, or has none, it says to press the key, as Google does.
+export async function pasteFromClipboard(
+    paste: (clipboardData: DataTransfer, textOnly: boolean) => void,
+    { textOnly = false } = {},
+): Promise<void> {
     const clipboardData = new DataTransfer();
     try {
         for (const item of await navigator.clipboard.read()) {
             for (const type of item.types) {
+                if (textOnly && type !== 'text/plain') continue;
                 const blob = await item.getType(type);
                 if (type === 'text/html' || type === 'text/plain') clipboardData.setData(type, await blob.text());
                 else if (type.startsWith('image/')) clipboardData.items.add(new File([blob], 'image', { type }));
             }
         }
     } catch {
-        toast.error(`Your browser blocks Paste from a menu. Press ${hotkeyLabel(PASTE_HOTKEY)} instead.`);
+        const key = hotkeyLabel(textOnly ? PASTE_VALUES_HOTKEY : PASTE_HOTKEY);
+        toast.error(`Your browser blocks Paste from a menu. Press ${key} instead.`);
         return;
     }
-    paste(clipboardData);
+    paste(clipboardData, textOnly);
+}
+
+function markerHtml(data: EigenClipboardData): string {
+    return `<span ${HTML_MARKER}="${encodeURIComponent(JSON.stringify(data))}"></span>`;
 }
 
 export function writeEigenClipboard(e: ClipboardEvent, data: EigenClipboardData, plainText?: string, html?: string) {
     e.clipboardData?.setData(EIGEN_CLIPBOARD_MIME, JSON.stringify(data));
-    const encoded = encodeURIComponent(JSON.stringify(data));
-    const marker = `<span data-eigen-clipboard="${encoded}"></span>`;
+    const marker = markerHtml(data);
     e.clipboardData?.setData('text/html', html ? marker + html : marker);
     if (plainText) {
         e.clipboardData?.setData('text/plain', plainText);
@@ -323,9 +331,7 @@ export async function writeEigenClipboardAsync(
     plainText?: string,
     html?: string | Promise<string | null | undefined>,
 ) {
-    const json = JSON.stringify(data);
-    const encoded = encodeURIComponent(json);
-    const marker = `<span ${HTML_MARKER}="${encoded}"></span>`;
+    const marker = markerHtml(data);
     // The write must start inside the user's gesture, which Safari and Firefox let expire during a fetch, so html
     // that resolves later goes in as a promise. One that rejects still writes the marker and the plain text.
     const items: Record<string, Blob | Promise<Blob>> = {

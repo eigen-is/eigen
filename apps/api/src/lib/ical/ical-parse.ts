@@ -71,9 +71,12 @@ export function parseResource(ics: string): ICAL.Component {
     return resource;
 }
 
+// How much of a file a reader takes: its first VEVENTs, and its first EXDATE values, as each becomes a row of its own.
+type IcsLimits = { maxEvents?: number; maxExclusions?: number };
+
 // Bytes a stranger wrote.
-export function parseIcs(ics: string): IcsParseResult {
-    const { method, events, skipped } = readResource(parseResource(ics), false);
+export function parseIcs(ics: string, limits?: IcsLimits): IcsParseResult {
+    const { method, events, skipped } = readResource(parseResource(ics), false, limits);
     return { method, events: events.map((read) => read.event), skipped };
 }
 
@@ -320,7 +323,8 @@ type StoredEvent = ParsedEvent & Pick<EventStamps, 'eventId' | 'createByUserId' 
 export type IcsParseResult = {
     method?: ImipMethod;
     events: ParsedEvent[];
-    // One malformed VEVENT does not cost the file the rest of it, so each caller decides what a skipped one means.
+    // The VEVENTs nobody can read or past the limit. One does not cost the file the rest, so each caller decides what
+    // it means.
     skipped: number;
 };
 
@@ -406,18 +410,23 @@ function stamped({ event, stamps }: ReadEvent): StoredEvent {
 
 // `triesRule`: trying a rule walks it, so only a resource about to be stored does, for the one series it holds. A file
 // of many masters is read for a look, and a second master in one resource is refused.
-function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult {
+function readResource(
+    resource: ICAL.Component,
+    triesRule: boolean,
+    { maxEvents = Infinity, maxExclusions = Infinity }: IcsLimits = {},
+): ReadResult {
     const method = parseImipMethod(resource.getFirstPropertyValue('method'));
     const vevents = resource.getAllSubcomponents('vevent');
 
     const starts = seriesStarts(vevents);
 
     const results: ReadEvent[] = [];
-    let skipped = 0;
+    let skipped = Math.max(vevents.length - maxEvents, 0);
     let hasUnindexedRecurrence = false;
     let untried = triesRule;
+    let exclusionsLeft = maxExclusions;
 
-    for (const vevent of vevents) {
+    for (const vevent of vevents.slice(0, maxEvents)) {
         // Every row this VEVENT yields, so a failure halfway through leaves none of it behind.
         const parsed: ReadEvent[] = [];
         try {
@@ -541,9 +550,10 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                 // Clients repeat an EXDATE value and rewrite it between TZID, UTC and comma-joined forms, so only the
                 // key names the occurrence.
                 const excluded = new Set<string>();
-                for (const exdateProp of vevent.getAllProperties('exdate')) {
+                for (const exdateProp of vevent.getAllProperties('exdate').slice(0, exclusionsLeft)) {
                     const exdateTzid = propTzid(exdateProp);
-                    for (const value of exdateProp.getValues()) {
+                    for (const value of exdateProp.getValues().slice(0, exclusionsLeft)) {
+                        exclusionsLeft--;
                         if (!(value instanceof ICAL.Time)) continue;
                         const exAllDay = allDay || value.isDate;
                         const key = icalTimeToRecurrenceKey(value, exdateTzid, dtstart);
@@ -561,10 +571,12 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                             exEndTime = new Date(exStartTime.getTime() + (endTime.getTime() - startTime.getTime()));
                         }
 
+                        // The row repeats no text of its series: a small file can delete thousands of dates, and the
+                        // storage budget counts the file alone.
                         parsed.push({
                             event: {
                                 uid,
-                                title,
+                                title: '',
                                 description: null,
                                 location: null,
                                 startTime: exStartTime,

@@ -199,7 +199,7 @@ export function ChartEditor({
                         onChange={(stacking) => onChange(chartStackingChange(spec, stacking))}
                     />
                 )}
-                <PropertyRow label="Title">
+                <PropertyRow label="Title" aria-label="Chart title">
                     <PropertyTextInput
                         value={spec.title.text}
                         placeholder="Chart title"
@@ -330,7 +330,7 @@ function AxisRows({ spec, axis, name, onChange, children }: AxisRowsProps) {
     const { title, visible } = spec.axes[axis];
     return (
         <>
-            <PropertyRow label="Title">
+            <PropertyRow label="Title" aria-label={`${name}: Title`}>
                 <PropertyTextInput
                     value={title.text}
                     placeholder={`${name} title`}
@@ -362,9 +362,8 @@ function ValueAxisRows({ spec, axis, name, onChange }: SpecRowsProps & { axis: C
     const boundRow = (label: string, end: 'min' | 'max') => {
         const bound = scale[end];
         return (
-            <PropertyRow label={label}>
+            <PropertyRow label={label} aria-label={`${name}: ${label}`}>
                 <PropertyNumberInput
-                    aria-label={`${name}: ${label}`}
                     value={bound === null ? undefined : percent ? toPercent(bound) : bound}
                     placeholder="Auto"
                     onChange={(typed) => setBound(end, percent ? fromPercent(typed) : typed)}

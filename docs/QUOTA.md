@@ -42,7 +42,7 @@ A mount's `storageType` never changes after it is made, since its bytes live in 
 
 ## 507 is a full budget, 413 a file too large
 
-`enforcement.ts` answers 507 `insufficientStorage()` ("Not enough storage left") when a budget is full or a projected write would overfill it. It answers 413 `payloadTooLarge()` ("Upload too large") when one file is larger than it may be. The per-file cap is `quotas.maxUploadSizeMB` (`enforceMaxUploadSize`). The settings route takes it up to `UPLOAD_CAP_MAX_MB` (1023, `packages/lib/src/constants/mount.ts`): the API's `maxRequestBodySize` is `MAX_REQUEST_BODY_BYTES` beside it, 1 GiB for every route, and a multipart body's framing puts a 1 GiB file just over it.
+`enforcement.ts` answers 507 `insufficientStorage()` ("Not enough storage left") when a budget is full or a projected write would overfill it. It answers 413 `payloadTooLarge()` ("Upload too large") when one file is larger than it may be. The per-file cap is `quotas.maxUploadSizeMB` (`enforceMaxUploadSize`). The settings route takes it up to `UPLOAD_CAP_MAX_MB` (1023, `packages/lib/src/constants/mount.ts`): the API's `maxRequestBodySize` is `MAX_REQUEST_BODY_BYTES` beside it, 1 GiB, and a multipart body's framing puts a 1 GiB file just over it.
 
 The two meet in `getUploadMaxSize`, which returns `min(per-file cap, what is left of the mount)` and throws 507 up front when nothing is left, so a full mount is refused before any bytes move. A streamed Drive upload hands that number to `streamFilesToTemp` (`apps/api/src/lib/drive/streaming.ts`) as the ceiling per file, and a file that runs past it mid-transfer is a 413, whichever of the two was smaller.
 
@@ -80,7 +80,7 @@ Each domain answers `size()` from in-memory byte counters, seeded at init and mo
 
 - **Contacts**: the stored vCards plus the `avatars/` folder ([CONTACTS.md](CONTACTS.md)).
 - **Calendar**: the stored bytes of every resource, `SUM(length(ics))` over `calendar.db` ([CALENDAR.md](CALENDAR.md)).
-- **Mail**: `SUM(emails.size)` over the message index, plus the draft attachments staged in `draft-attachments/` (`MaildirStore.size()`). The sync's own insert and delete phases move the index counter, so a Dovecot expunge counts too, and a folder deleted over IMAP at the next listing of the mailboxes ([IMAP.md](IMAP.md#a-read-answers-from-the-index)). Dovecot's index files and the `draft-meta/` sidecars are not counted. The welcome mail is, since it is filed with its row like any delivery.
+- **Mail**: `SUM(emails.size)` over the message index, plus the draft attachments staged in `draft-attachments/` (`MaildirStore.size()`). The sync's own insert and delete phases move the index counter, so a Dovecot expunge counts too, and a folder deleted over IMAP at the next listing of the mailboxes ([IMAP.md](IMAP.md#a-read-answers-from-the-index)). Dovecot's index files are not counted. The welcome mail is, since it is filed with its row like any delivery.
 
 A staged attachment is charged from the moment it lands until the draft saves or the 24-hour sweep removes it, and staging is refused once the budget is full. It is the one write charged only after it lands: the ceiling is read before its bytes stream in, so uploads running at the same moment each see the same room and can overshoot together by what they carry.
 

@@ -1,11 +1,3 @@
-// The keyboard routes to the two data-validation affordances the canvas paints.
-// Space/Enter over a tick box is covered by the mousedown suite's sibling; this
-// file pins the list. The canvas draws the chevron for everyone, keyboard users
-// included, but cellFocus — the only thing that positions the Radix anchor — had
-// exactly one caller, the mousedown handler, so the affordance was unusable
-// without a mouse. handleGlobalKeyDown needs a real DOM, so this file installs
-// happy-dom at module scope the way events/mouse-cell.test.ts does.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
@@ -91,13 +83,13 @@ describe('handleGlobalKeyDown — Alt+Down over a list cell', () => {
     test('a plain Down still moves the selection', () => {
         const ctx = listContext();
         keyDown(ctx, 'ArrowDown');
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 
     test('a cell with no list rule falls through to the normal arrow handling', () => {
         const ctx = listContext(null);
         keyDown(ctx, 'ArrowDown', { altKey: true });
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 
     test('a read-only viewer gets no list', () => {
@@ -105,7 +97,7 @@ describe('handleGlobalKeyDown — Alt+Down over a list cell', () => {
         const ctx = listContext();
         ctx.allowEdit = false;
         keyDown(ctx, 'ArrowDown', { altKey: true });
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 });
 
@@ -524,6 +516,16 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
         expect(keyDown(lettersContext(), 'v', { mod: true })).toBe(false);
     });
 
+    // Chrome and Firefox paste plain text on ⇧⌘V, Safari on ⌥⇧⌘V, where Option types another character.
+    test.each<[string, string, { shiftKey?: boolean; altKey?: boolean }, boolean]>([
+        ['⇧⌘V', 'v', { shiftKey: true }, false],
+        ['⌥⇧⌘V', isMac ? '◊' : 'v', { shiftKey: true, altKey: true }, false],
+        ['⇧⌘K', 'k', { shiftKey: true }, true],
+    ])('%s reaches the browser only when it is a plain paste', (_, key, modifiers, prevented) => {
+        const code = `Key${key === 'k' ? 'K' : 'V'}`;
+        expect(keyDown(lettersContext(), key, { mod: true, code, ...modifiers })).toBe(prevented);
+    });
+
     test('⌘A selects the whole sheet', () => {
         const ctx = lettersContext();
         keyDown(ctx, 'a', { mod: true });
@@ -560,8 +562,8 @@ describe('handleGlobalKeyDown — letter shortcuts', () => {
 });
 
 describe('typesIntoEditor', () => {
-    const typed = (keyCode: number, modifiers: { ctrlKey?: boolean; altKey?: boolean } = {}) =>
-        typesIntoEditor({ keyCode, ctrlKey: false, altKey: false, ...modifiers } as KeyboardEvent);
+    const typed = (keyCode: number, modifiers: { ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean } = {}) =>
+        typesIntoEditor({ keyCode, ctrlKey: false, altKey: false, metaKey: false, ...modifiers } as KeyboardEvent);
 
     test('a letter, Backspace, Space and Delete type', () => {
         for (const keyCode of [65, 8, 32, 46]) expect(typed(keyCode)).toBe(true);
@@ -571,10 +573,12 @@ describe('typesIntoEditor', () => {
         for (const keyCode of [112, 123, 13, 27, 144, 108, 37]) expect(typed(keyCode)).toBe(false);
     });
 
-    test('of the modified letters only Ctrl+V types', () => {
+    test('of the modified letters only a paste types', () => {
         expect(typed(86, { ctrlKey: true })).toBe(true);
         expect(typed(65, { ctrlKey: true })).toBe(false);
         expect(typed(65, { altKey: true })).toBe(false);
+        // Safari's plain paste, ⌥⇧⌘V.
+        expect(typed(86, { metaKey: true, altKey: true })).toBe(true);
         expect(typed(8, { altKey: true })).toBe(true);
     });
 });

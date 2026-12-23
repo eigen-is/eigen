@@ -43,9 +43,26 @@ describe('links', () => {
         expect(c.linkCard).toBeUndefined();
     });
 
+    test('Insert link on the cell the card already shows opens it for editing', () => {
+        const c = ctx();
+        showLinkCard(c, 0, 0);
+        showLinkCard(c, 0, 0, true);
+        expect(c.linkCard?.isEditing).toBe(true);
+    });
+
+    test("a card left from another sheet's cell gives way to the same cell's link on this one", () => {
+        const c = bookContext(
+            workbookOf({ cells: { A1: { v: 'Go', link: LINK } } }, { cells: { A1: { v: 'Back', link: LINK } } }),
+        );
+        showLinkCard(c, 0, 0);
+        c.currentSheetId = 's2';
+        showLinkCard(c, 0, 0);
+        expect([c.linkCard?.sheetId, c.linkCard?.originText]).toEqual(['s2', 'Back']);
+    });
+
     test('a link to a sheet follows it by its id', () => {
         const c = ctx();
-        goToLink(c, 0, 0);
+        goToLink(c, () => true, 0, 0);
         expect(c.currentSheetId).toBe('s2');
     });
 

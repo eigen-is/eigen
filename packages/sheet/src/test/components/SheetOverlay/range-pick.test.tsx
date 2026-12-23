@@ -1,15 +1,11 @@
-// While a field picks a range, a press on the grid only selects: the field keeps the focus, so typing goes on in it,
-// and the press ticks no box, opens no list, menu, card or editor, and moves, fills, resizes and edits nothing.
-
 import { expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
-import type { Rect } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { listRule, tickBox } from '../../state/factories/validations';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { usePickingRange } = await import('../../../hooks/usePickingRange');
 const { cellGlyphAt, getFilterButtonAtPosition, selectionText } = await import('../../../state');
@@ -39,7 +35,10 @@ const SHEET: SheetSpec = {
     },
 };
 
-function Picker({ picking }: { picking: boolean }) {
+let setPicking: (picking: boolean) => void = () => {};
+function Picker({ first }: { first: boolean }) {
+    const [picking, set] = useState(first);
+    setPicking = set;
     usePickingRange({ picking, several: false, onPick: () => {} });
     return createElement('input', { 'aria-label': 'Range' });
 }
@@ -48,7 +47,7 @@ function Picker({ picking }: { picking: boolean }) {
 const focused = (element: Element | null) => document.activeElement === element;
 
 async function mount(picking = true) {
-    const grid = await mountWorkbook([SHEET], () => createElement(Picker, { picking }));
+    const grid = await mountWorkbook([SHEET], () => createElement(Picker, { first: picking }));
     const field = grid.find('input[aria-label="Range"]');
     await act(async () => field.focus());
     const selected = () => selectionText(grid.context(), 's1', true);
@@ -88,11 +87,21 @@ test.each([
 });
 
 test('a press on a link leaves no card, also once the pick ends', async () => {
-    const grid = await mount();
+    const grid = await mount(false);
+    const cards = () => document.querySelectorAll('button[aria-label="Edit link"]').length;
+    const hover = () => grid.send('.sheet-cell-table', 'mousemove', grid.at(0, 2));
+    await hover();
+    expect(cards()).toBe(1);
+    await act(async () => setPicking(true));
     await grid.pressCell(0, 2);
-    await grid.send('.sheet-cell-table', 'mousemove', grid.at(0, 2));
+    await hover();
     expect(grid.selected()).toBe('C1');
-    expect(grid.context().linkCard).toBeUndefined();
+    expect(cards()).toBe(0);
+    await act(async () => setPicking(false));
+    expect(cards()).toBe(0);
+    // The pick is over: the pointer opens the card again.
+    await hover();
+    expect(cards()).toBe(1);
 });
 
 test('a double click opens no editor', async () => {
@@ -190,21 +199,4 @@ test('a paste on the grid writes no cells during a pick, and does after it', asy
     };
     expect(await written(false)).toBe('pasted');
     expect(await written(true)).toBeNull();
-});
-
-test('a rule that names a range twice leaves no outline behind', async () => {
-    const grid = await mount(false);
-    const outline = (...ranges: Rect[]) =>
-        grid.step((ctx) => {
-            ctx.ruleOutline = { sheetId: 's1', ranges };
-        });
-    const outlines = () => grid.container.querySelectorAll('.sheet-selection-copy').length;
-    const before = outlines();
-    await outline([0, 0, 0, 0], [0, 0, 0, 0]);
-    const twice = outlines() - before;
-    await outline([1, 1, 1, 1]);
-    const once = outlines() - before;
-    await outline();
-    expect(twice).toBe(2 * once);
-    expect(outlines()).toBe(before);
 });

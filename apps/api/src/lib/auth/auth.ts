@@ -1,8 +1,8 @@
 // The better-auth instance on the server-wide users database: password and SSO sign-in, sessions, two-factor codes,
 // app passwords and the organization with its teams. Its hooks keep Eigen in step, such as joining a new account to
-// the default org, refusing a deactivated account's sign-in or tearing down a deleted user's data, and import those
-// modules lazily because they import this file. It opens the one connection to that database as it loads, and holds
-// the helpers that reach it directly.
+// the default org, refusing a deactivated account's sign-in or tearing down a deleted user's data. They import the
+// modules that reach a Home only when they run, because those load most of the server, which imports this file. It
+// opens the one connection to that database as it loads, and holds the helpers that reach it directly.
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
@@ -42,11 +42,12 @@ import { ApiError, tuneConnection } from '../core';
 import { kickImap, kickTeam } from '../mail/dovecot';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
+import { accountAddressRefusal } from '../user/address-owner';
 import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
-import { endsAppPassword, securityLogHooks } from './security-log-hooks';
-import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
+import { endsAppPassword, SSO_CALLBACK, securityLogHooks } from './security-log-hooks';
+import { NO_PROVIDER_TOKENS, removePassword, validateSsoLogin } from './sso';
 
 // One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
 // an account exists nowhere else; foreign keys stay off, as authDeleteUserReferences expects.
@@ -149,13 +150,15 @@ export const auth = betterAuth({
             create: {
                 // Every way in makes a session here, such as a password, a 2FA code, SSO or a guest's emailed code.
                 // The code sends an SSO sign-in back to the login page, which says it in words.
-                before: async (session) => {
+                before: async (session, ctx) => {
                     if ((await getUserById(session.userId))?.deactivatedAt) {
                         throw new APIError('FORBIDDEN', {
                             message: 'This account is deactivated. Ask your administrator.',
                             code: SSO_REFUSALS.accountDeactivated,
                         });
                     }
+                    // The new session does not exist yet, so it is not among those this ends.
+                    if (ctx?.path === SSO_CALLBACK) removePassword(session.userId);
                 },
                 after: async (session) => {
                     // A session is created at sign-in and only updated when it refreshes, so this is the last
@@ -197,7 +200,6 @@ export const auth = betterAuth({
                         });
                     }
                     // A taken address is better-auth's to refuse, with its own words.
-                    const { accountAddressRefusal } = await import('../user/address-owner');
                     const refusal = await accountAddressRefusal(user.email);
                     if (refusal === 'team') {
                         throw new APIError('CONFLICT', {

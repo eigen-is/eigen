@@ -15,10 +15,10 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { normalizeSelection, reshaped, selectAll } from '../modules/selection';
+import { cellSelection, normalizeSelection, reshaped, selectAll } from '../modules/selection';
 import { cellRange, extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
-import type { GlobalCache, Selection } from '../types';
+import type { GlobalCache } from '../types';
 import { toggleTickBox } from '../writers/cells';
 import { commitEdit } from '../writers/typing';
 
@@ -250,33 +250,13 @@ export function handleContextMenu(
     const { x, y } = sheetPoint(ctx, point, cellArea);
 
     if (area === 'cell') {
-        const [top, bottom, row] = rowLocation(y, ctx.visibledatarow);
-        const [left, right, column] = colLocation(x, ctx.visibledatacolumn);
+        const row = rowLocation(y, ctx.visibledatarow)[2];
+        const column = colLocation(x, ctx.visibledatacolumn)[2];
         // A right-click inside the selection keeps it for the menu.
         if (inSelection(ctx, row, column)) return;
-        let range: Selection = cellRange([top, bottom, row, row], [left, right, column, column]);
-        const grown =
-            sheet.merge(row, column) &&
-            mergeMoveMain(ctx, [column, column], [row, row], top, bottom - top - 1, left, right - left - 1);
-        if (grown) {
-            const [columns, rows, mergeTop, height, mergeLeft, width] = grown;
-            range = {
-                left: mergeLeft,
-                width: width - 1,
-                top: mergeTop,
-                height: height - 1,
-                left_move: mergeLeft,
-                width_move: width,
-                top_move: mergeTop,
-                height_move: height,
-                row: rows,
-                column: columns,
-                row_focus: rows[0],
-                column_focus: columns[0],
-            };
-        }
-        if (!(point.metaKey || point.ctrlKey)) ctx.selections = [range];
-        else if (ctx.selections) ctx.selections = [...ctx.selections, range];
+        const pressed = cellSelection(ctx, row, column);
+        if (!(point.metaKey || point.ctrlKey)) ctx.selections = [pressed];
+        else if (ctx.selections) ctx.selections = [...ctx.selections, pressed];
     } else if (area === 'rowHeader') {
         const [start, end, row] = rowLocation(y, ctx.visibledatarow);
         if (inSelection(ctx, row, null)) return;

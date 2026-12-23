@@ -1,8 +1,3 @@
-// The clipboard table this builds serializes each cell's style object into a
-// `style="…"` attribute. That serializer is the same one the rich-text runs in
-// modules/cell.ts use — it lived in both files, and only cell.ts's copy was ever
-// hardened, so a color authored by a collaborator could close the attribute here.
-
 import { describe, expect, test } from 'bun:test';
 import { rangeLabel } from '../../../state/modules/cell';
 import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
@@ -22,10 +17,8 @@ describe('state/modules/selection — what a copy puts on the clipboard', () => 
     test('a style value cannot close its own attribute', () => {
         const html = copied(styledContext('red" onload="alert(1)'), [{ row: [0, 0], column: [0, 0] }])?.html;
         const styleValue = /<td[^>]*style="([^"]*)"/.exec(html ?? '')?.[1];
-        expect(styleValue).toBeDefined();
-        // What matters is that nothing escapes the quotes; the text left inside the
-        // value is an inert CSS declaration.
-        expect(styleValue).not.toMatch(/["<>]/);
+        // A color that is no color is left out whole.
+        expect(styleValue).toBe('height:20px;');
     });
 
     test('a plain colour still serialises as CSS', () => {

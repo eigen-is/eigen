@@ -109,7 +109,7 @@ describe('the filter menu reads the book', () => {
         expect(valuesUncheck).toEqual(['[1,"1"]', '[5,"5"]']);
     });
 
-    test('the colors list each fill and text color, unchecked where a row is hidden by hand or by a filter', () => {
+    test('the colors list each fill and text color, unchecked only where the filter of its own column hides a row', () => {
         const { bgColors, fcColors } = getFilterColumnColors(filtered(), 0, 0, 5);
         expect(bgColors.map(({ color, checked, rows }) => [color, checked, rows])).toEqual([
             ['#ffffff', false, [1, 3, 4, 5]],
@@ -117,7 +117,7 @@ describe('the filter menu reads the book', () => {
         ]);
         expect(fcColors.map(({ color, checked }) => [color, checked])).toEqual([
             ['#000000', false],
-            ['#00ff00', false],
+            ['#00ff00', true],
         ]);
     });
 

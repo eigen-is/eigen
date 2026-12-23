@@ -32,7 +32,7 @@ import type {
 } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
 import { mailboxNameProblem } from '@workspace/lib/validation';
-import type { BunFile, FileSink } from 'bun';
+import type { BunFile } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { PATHS } from '../config/paths';
 import { isHostedAddress } from '../config/server-config';
@@ -104,7 +104,9 @@ function folderName(typed: string): string {
     const name = typed.trim().normalize('NFC');
     const problem = mailboxNameProblem(name);
     if (problem) throw new ApiError(400, problem);
-    return encodeModifiedUtf7(name);
+    const encoded = encodeModifiedUtf7(name);
+    if (encoded.length > MAILBOX_SEGMENT_MAX_LENGTH) throw new ApiError(400, MAILBOX_NAME_TOO_LONG);
+    return encoded;
 }
 
 // Compared decoded, since the base64 of modified UTF-7 is case-sensitive: `&AKk-` is `©` and `&akk-` is `橉`.
@@ -284,8 +286,8 @@ export class MaildirStore {
         return this.indexBytes + this.stagedBytes;
     }
 
-    // The staging dir holds one compose session at most, so a re-walk is free and, unlike a running delta, cannot
-    // drift.
+    // The staging dir holds only the attachments of drafts being written, so a re-walk is cheap and, unlike a running
+    // delta, cannot drift.
     private async recountStaged(): Promise<void> {
         this.stagedBytes = await readDraftStagingSize(this.home.fs);
     }
@@ -297,7 +299,7 @@ export class MaildirStore {
     // -- Mailbox operations --
 
     public async mailboxesList(): Promise<MaildirMailbox[]> {
-        // Also gives a standard folder that was recreated since its watcher back.
+        // A standard folder that was deleted and made again lost its watcher, and gets a new one here.
         await this.watch();
         const paths = await this.listMailboxPaths();
         // A folder only the index still names was deleted, and its sync drops its rows. It comes after those on disk,
@@ -942,11 +944,8 @@ export class MaildirStore {
     // delete. A name a rename just retired stats as absent, so its live twin wins.
     private async keepNewerDraftFile(a: string, b: string): Promise<string> {
         const cur = this.curOf(MAILBOX_DRAFTS);
-        const modified = (name: string) =>
-            this.storage.stat(path.join(cur, name)).then(
-                (stats) => stats.mtimeMs,
-                () => 0,
-            );
+        const modified = async (name: string) =>
+            (await unlessGone(this.storage.stat(path.join(cur, name))))?.mtimeMs ?? 0;
         const [newer, older] = (await modified(a)) > (await modified(b)) ? [a, b] : [b, a];
         await this.storage.unlinkDurable(path.join(cur, older));
         return newer;
@@ -955,34 +954,23 @@ export class MaildirStore {
     // -- Draft temp staging --
 
     public async persistDraftTemp(
-        write: (writer: FileSink) => Promise<number>,
+        write: (tempPath: string) => Promise<{ size: number }>,
         filename: string,
         contentType: string,
     ): Promise<DraftAttachmentUpload> {
         await this.storage.mkdir(DRAFT_ATTACHMENTS_DIR);
         const tempId = crypto.randomUUID();
-        const writer = this.storage.file(this.getDraftTempPath(tempId)).writer({ highWaterMark: 256 * 1024 });
-        let size: number;
         try {
-            size = await write(writer);
-            await writer.end();
-        } catch (e) {
-            try {
-                await writer.end();
-            } catch {}
-            await this.cleanupDraftTemp(tempId);
-            throw e;
-        }
-        // As the saved part will be named, so a send that names its upload finds the part.
-        const meta = { filename: mailAttachmentName({ filename, contentType }, 0), size, contentType };
-        try {
+            const { size } = await write(this.storage.absolutePath(this.getDraftTempPath(tempId)));
+            // As the saved part will be named, so a send that names its upload finds the part.
+            const meta = { filename: mailAttachmentName({ filename, contentType }, 0), size, contentType };
             await this.storage.write(this.getDraftTempMetaPath(tempId), JSON.stringify(meta));
+            await this.recountStaged();
+            return { tempId, ...meta };
         } catch (e) {
             await this.cleanupDraftTemp(tempId);
             throw e;
         }
-        await this.recountStaged();
-        return { tempId, ...meta };
     }
 
     public async readDraftTempFile(
@@ -1107,7 +1095,7 @@ export class MaildirStore {
                 await this.storage.rename(src, path.join(curPath, curName));
                 moved = true;
             } catch (e: unknown) {
-                // A message another sync already moved is gone, not a failure; anything else fails the pass.
+                // A message Dovecot moved first is gone, not a failure; anything else fails the pass.
                 if (!isEnoent(e)) throw e;
             }
         }

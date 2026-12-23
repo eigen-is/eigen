@@ -59,7 +59,7 @@ import {
     threadTimes,
     VCARD_FILES,
 } from '../../scripts/demo/content';
-import { runSlow } from '../test-env';
+import { runSlow, TEST_DATA_DIR } from '../test-env';
 
 const MAIL_DOMAIN = 'tuimel.test';
 const API_DIR = join(import.meta.dir, '../../..');
@@ -79,7 +79,7 @@ function query<T>(dbPath: string, sql: string): T[] {
 // Open a container's collab data.db (via a temp copy — openLocalDatabase writes WAL journals)
 // and return its Y.Doc, using the same loader the shipped readers use.
 async function loadCollabDoc(dataDbPath: string) {
-    const tmp = join(mkdtempSync(join(tmpdir(), 'seed-demo-ydoc-')), 'data.db');
+    const tmp = join(mkdtempSync(join(TEST_DATA_DIR, 'seed-demo-ydoc-')), 'data.db');
     cpSync(dataDbPath, tmp);
     return loadYjsState(await openLocalDatabase(COLLAB_DB_CONFIG, tmp)).doc;
 }

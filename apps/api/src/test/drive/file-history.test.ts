@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test }
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { FileEvent } from '@workspace/lib/types/file-history';
+import type { DriveACLDelta } from '@workspace/lib/types/drive-access';
+import type { FileEvent, SharingChange } from '@workspace/lib/types/file-history';
 import { describeFileEvent, peopleNamedIn, toFileEventType } from '@workspace/lib/types/file-history';
 import type { FileEditorContent } from '@workspace/lib/types/file-kinds';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -162,14 +163,12 @@ describe('describeFileEvent', () => {
         );
     });
     test('acl-changed secondary joins the diff', () => {
-        // as const only on eventType — a whole-object as const would make added/removed
-        // readonly, which is not assignable to FileEventDetailsMap['acl-changed'].string[].
         const e = {
             ...base,
             eventType: 'acl-changed' as const,
             details: { added: [testRef('a@x.nl')], removed: [testRef('b@x.nl')] },
         };
-        expect(describeFileEvent(e, 'own').secondary).toBe('Added a@x.nl · removed b@x.nl');
+        expect(describeFileEvent(e, 'own').secondary).toBe('Added a@x.nl · Removed b@x.nl');
     });
     test('acl-changed names team entries instead of leaking the owner id', () => {
         const teamId = 'fjw1r9uihrwboyveczhbuowyegp4vaeg';
@@ -181,6 +180,50 @@ describe('describeFileEvent', () => {
         expect(describeFileEvent(e, 'own', { nameOf: () => 'Design' }).secondary).toBe('Added Design');
         // A team the viewer can't resolve stays unnamed rather than showing team_<id>.
         expect(describeFileEvent(e, 'own').secondary).toBe(`Added ${UNRESOLVED_TEAM_LABEL}`);
+    });
+    test('acl-changed says what happened to a role, General access and Editors can share', () => {
+        const said = (change: Partial<SharingChange>, lastDayOf?: (expiresAt: number) => string) =>
+            describeFileEvent(
+                { ...base, eventType: 'acl-changed', details: { added: [], removed: [], ...change } },
+                'own',
+                { lastDayOf },
+            ).secondary;
+        expect(said({ editors: [testRef('a@x.nl')], viewers: [testRef('b@x.nl')] })).toBe(
+            'Changed a@x.nl to editor · Changed b@x.nl to viewer',
+        );
+        expect(said({ generalAccess: { visibility: 'private', expiresAt: null } })).toBe('General access: Restricted');
+        expect(said({ generalAccess: { visibility: 'link', expiresAt: null } })).toBe('Anyone with the link can view');
+        expect(said({ generalAccess: { visibility: 'public-write', expiresAt: null } })).toBe(
+            'Anyone signed in with the link can edit',
+        );
+        // Only the browser knows the viewer's time zone, so a stored notification names no day.
+        const dated = { generalAccess: { visibility: 'link' as const, expiresAt: 5 } };
+        expect(said(dated, (expiresAt) => `day ${expiresAt}`)).toBe('Anyone with the link can view until day 5');
+        expect(said(dated)).toBe('Anyone with the link can view, with an expiry date');
+        // Who opened the link is another row, so a save of only its end does not read as opening it.
+        expect(said({ generalAccess: { expiresAt: 5 } }, (expiresAt) => `day ${expiresAt}`)).toBe(
+            'Access expires day 5',
+        );
+        expect(said({ generalAccess: { expiresAt: 5 } })).toBe('Access has an expiry date');
+        expect(said({ generalAccess: { expiresAt: null } })).toBe('Access no longer expires');
+        expect(said({ editorsCanShare: false })).toBe('Editors can no longer share');
+        expect(said({ added: [testRef('a@x.nl')], editorsCanShare: true })).toBe('Editors can share · Added a@x.nl');
+        expect(said({ added: [testRef('a@x.nl')], generalAccess: { visibility: 'link', expiresAt: null } })).toBe(
+            'Anyone with the link can view · Added a@x.nl',
+        );
+        const [ann, bob] = [testRef('a@x.nl'), testRef('b@x.nl')];
+        expect(said({ added: [ann, bob], editors: [ann], viewers: [bob] })).toBe(
+            'Added a@x.nl as editor · Added b@x.nl as viewer',
+        );
+        expect(said({})).toBeUndefined();
+    });
+    test('peopleNamedIn finds the people whose role changed', () => {
+        const [added, editor, viewer] = [testRef('a@x.nl'), testRef('b@x.nl'), testRef('c@x.nl')];
+        expect(peopleNamedIn({ added: [added], removed: [], editors: [editor], viewers: [viewer] })).toEqual([
+            added,
+            editor,
+            viewer,
+        ]);
     });
 });
 
@@ -525,7 +568,72 @@ describe('Drive history recording', () => {
         const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${aliceMountId}/path/${folder.id}/history`);
         const events = (await res.json()) as FileEvent[];
         const aclChanged = events.filter((e) => e.eventType === 'acl-changed').map((e) => e.details);
-        expect<unknown[]>(aclChanged).toEqual([{ added: [ctx.bob.user.id], removed: [] }]);
+        expect<unknown[]>(aclChanged).toEqual([{ added: [ctx.bob.user.id], removed: [], viewers: [ctx.bob.user.id] }]);
+    });
+
+    test('acl PUT records a changed role, General access, its expiry and Editors can share, and nothing else', async () => {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
+            folderName: 'ShareSettings',
+        });
+        const bob = ctx.bob.user.id;
+        const nobody = { added: [], removed: [] };
+        const end = new Date('2099-01-21T00:00:00Z');
+        // The newest history row after this save, or null when the save added none.
+        let seen = 0;
+        const saved = async (delta: DriveACLDelta) => {
+            await drivePut(aliceToken, aliceOwnerId, aliceMountId, `path/${folder.id}/acl`, delta);
+            const url = `/drive/${aliceOwnerId}/${aliceMountId}/path/${folder.id}/history`;
+            const events = await assertJson<FileEvent[]>(await authedRequest(aliceToken, url));
+            const changes = events.filter((e) => e.eventType === 'acl-changed');
+            const isNew = changes.length > seen;
+            seen = changes.length;
+            return isNew ? changes[0]?.details : null;
+        };
+
+        await saved({ add: [{ id: bob, read: true, write: false }] });
+        expect<unknown>(await saved({ add: [{ id: bob, read: true, write: true }] })).toEqual({
+            ...nobody,
+            editors: [bob],
+        });
+        expect<unknown>(await saved({ add: [{ id: bob, read: true, write: false }] })).toEqual({
+            ...nobody,
+            viewers: [bob],
+        });
+        expect(await saved({ add: [{ id: bob, read: true, write: false }] })).toBeNull();
+
+        expect<unknown>(await saved({ remove: [bob] })).toEqual({ added: [], removed: [bob] });
+
+        expect<unknown>(await saved({ visibility: 'link' })).toEqual({
+            ...nobody,
+            generalAccess: { visibility: 'link', expiresAt: null },
+        });
+        expect<unknown>(await saved({ visibility: 'link', visibilityExpiresAt: end })).toEqual({
+            ...nobody,
+            generalAccess: { expiresAt: end.getTime() },
+        });
+        expect(await saved({ visibility: 'link', visibilityExpiresAt: end })).toBeNull();
+        expect<unknown>(await saved({ visibility: 'public-write', visibilityExpiresAt: end })).toEqual({
+            ...nobody,
+            generalAccess: { visibility: 'public-write', expiresAt: end.getTime() },
+        });
+        expect<unknown>(await saved({ visibility: 'public-write' })).toEqual({
+            ...nobody,
+            generalAccess: { expiresAt: null },
+        });
+        expect<unknown>(await saved({ visibility: 'private' })).toEqual({
+            ...nobody,
+            generalAccess: { visibility: 'private', expiresAt: null },
+        });
+
+        expect<unknown>(await saved({ sharingRestricted: true })).toEqual({ ...nobody, editorsCanShare: false });
+        expect(await saved({ sharingRestricted: true })).toBeNull();
+        expect<unknown>(await saved({ sharingRestricted: false })).toEqual({ ...nobody, editorsCanShare: true });
+
+        // An access that expired is closed already, so closing it by hand is no change.
+        const soon = new Date(Date.now() + 60_000);
+        await saved({ visibility: 'link', visibilityExpiresAt: soon });
+        setSystemTime(soon.getTime() + 60_000);
+        expect(await saved({ visibility: 'private' })).toBeNull();
     });
 
     test('trash records trashed; restore records restored', async () => {

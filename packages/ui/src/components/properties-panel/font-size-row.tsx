@@ -1,3 +1,7 @@
+// The properties panel's Size row, such as a text box's. A deck shows and takes pt, with Docs' and Sheets' stepper; a
+// drawing has no page and speaks whole px. Either rounds only what it shows, and writes only a size the user sets, so
+// the stored px of a box pasted between the two keeps every bit.
+
 import { nextFontSize } from '@workspace/lib/constants/fonts';
 import { slideFontSize, slidePtToPx } from '@workspace/lib/vector';
 import { FontSizeStepper } from '@workspace/ui/components/media/font-size-stepper';
@@ -14,13 +18,10 @@ type FontSizeRowProps = {
     onChange: (size: (px: number) => number) => void;
 };
 
-// The Size row. A deck shows and takes pt, with Docs' and Sheets' stepper; a drawing has no page and speaks whole px.
-// Either rounds only what it shows, and writes only a size the user sets, so the stored px of a box pasted between the
-// two keeps every bit.
 export function FontSizeRow({ sizes, slideWidth, onChange }: FontSizeRowProps) {
     if (slideWidth === undefined) {
         return (
-            <PropertyRow label="Size">
+            <PropertyRow label="Size" aria-label="Font size">
                 <MergedNumberInput
                     value={getMergedValue(sizes, (px) => Math.round(px))}
                     onChange={(px) => onChange(() => px)}

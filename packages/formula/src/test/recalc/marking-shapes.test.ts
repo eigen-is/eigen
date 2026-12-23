@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '../../../../lib/src/test/cost-ratio';
 import { Fact, shapeFacts } from '../../eval/facts';
 import { FUNCTIONS } from '../../functions/library';
 import { ReverseIndex } from '../../recalc/reverse-index';
@@ -10,10 +11,10 @@ import { random } from '../store/support';
 import { keyOf } from '../text/support';
 import { factsOf } from './closure';
 
-// The work of a marking grows with the workbook, not with its square: each shape is marked at one size and at four
-// times that size, and the larger may take at most ten times as long, where work that grows with the square takes
-// sixteen. Each shape is one on which an index that searches rows only, or that keeps finding formulas it has
-// flagged, does grow with the square.
+// The work of a marking grows with the workbook, not with its square: each shape is marked at its size, and sixteen times
+// as often at a sixteenth of it, which costs about the same, where work that grows with the square costs sixteen times
+// as much. Each shape is one on which an index that searches rows only, or that keeps finding formulas it has flagged,
+// does grow with the square.
 
 type Shape = {
     // Fills a workbook of `n` lines and gives the seed spans of the edit and how many formulas it has to flag.
@@ -22,19 +23,17 @@ type Shape = {
     readonly flagged: (n: number) => number;
 };
 
-// The fastest of a few markings of one workbook, in milliseconds, each from the state the load left.
-function marked(shape: Shape, n: number): number {
+// Marks a workbook of `n` lines, and settles what a marking flagged so the next one starts from the state the load left.
+function marker(shape: Shape, n: number) {
     const workbook = new Workbook([{ id: 's', name: 's', cells: (cell) => shape.cells(n, cell) }], false);
     const index = new ReverseIndex();
     for (const sheet of workbook.sheets) index.forget(sheet);
     const facts = factsOf(workbook);
     index.rebuild(workbook, (shape) => facts[shape]);
     const seeds = shape.seeds(n);
-    let best = Number.POSITIVE_INFINITY;
-    for (let run = 0; run < 7; run += 1) {
-        const start = performance.now();
+    // Gives how many formulas the marking flagged.
+    const mark = (): number => {
         index.mark(workbook, seeds, false);
-        best = Math.min(best, performance.now() - start);
         let pending = 0;
         for (const column of workbook.sheets[0].columns) {
             pending += column.pending;
@@ -42,9 +41,14 @@ function marked(shape: Shape, n: number): number {
                 if (column.kind[row] > SETTLED) column.computed(row);
             }
         }
-        expect(pending).toBe(shape.flagged(n));
-    }
-    return best;
+        return pending;
+    };
+    return {
+        mark,
+        markTimes: (times: number) => {
+            for (let i = 0; i < times; i += 1) mark();
+        },
+    };
 }
 
 // Numbers in A on every other row, B = A*2 and C = B+$F$1 on those rows, so every formula is a run of its own.
@@ -77,10 +81,12 @@ function fed(reader: (line: number, n: number) => string): Shape {
 // The lines in an order that neither rises nor falls.
 const scattered = (line: number, n: number) => (line * 7919) % n;
 
-const SHAPES: [string, number, Shape][] = [
+// Per shape its lines, and the rounds that keep a reading well over the clock's grain.
+const SHAPES: [string, number, number, Shape][] = [
     [
         'one tall reader beside small ones',
-        25000,
+        24_000,
+        8,
         {
             cells: (n, cell) => {
                 ladder(n, cell);
@@ -92,7 +98,8 @@ const SHAPES: [string, number, Shape][] = [
     ],
     [
         'a wide row reader and a whole-sheet reader beside tall ones',
-        25000,
+        24_000,
+        8,
         {
             cells: (n, cell) => {
                 ladder(n, cell);
@@ -107,7 +114,8 @@ const SHAPES: [string, number, Shape][] = [
     ],
     [
         'whole-column readers of a column each, and a hub',
-        4000,
+        4_000,
+        160,
         {
             cells: (n, cell) => {
                 cell(0, 0, 1, null);
@@ -119,7 +127,8 @@ const SHAPES: [string, number, Shape][] = [
     ],
     [
         'lookups in two whole columns, each a shape of its own',
-        10000,
+        9_600,
+        96,
         {
             cells: (n, cell) => {
                 cell(0, 0, 1, null);
@@ -129,16 +138,23 @@ const SHAPES: [string, number, Shape][] = [
             flagged: (n) => n,
         },
     ],
-    ['runs that feed lookups in their own column', 5000, fed((line) => `=VLOOKUP(${line},C1:C1,1,FALSE)`)],
-    ['runs that feed lookups that also read one cell', 5000, fed((line) => `=VLOOKUP(${line},C1:C1,1,FALSE)+R1C1`)],
+    ['runs that feed lookups in their own column', 1_600, 192, fed((line) => `=VLOOKUP(${line},C1:C1,1,FALSE)`)],
+    [
+        'runs that feed lookups that also read one cell',
+        1_600,
+        192,
+        fed((line) => `=VLOOKUP(${line},C1:C1,1,FALSE)+R1C1`),
+    ],
     [
         'runs that feed sums of a range that ends in no order',
-        5000,
+        1_600,
+        96,
         fed((line, n) => `=SUM(R1C1:R${scattered(line, n) * 2 + 2}C1)`),
     ],
     [
         'runs that feed sums of the column to the left, each over a block eight columns wide',
-        2500,
+        2_400,
+        32,
         {
             cells: (n, cell) => {
                 cell(0, 10, 1, null);
@@ -153,7 +169,8 @@ const SHAPES: [string, number, Shape][] = [
     ],
     [
         'a running total of a column whose runs are flagged one by one',
-        12500,
+        12_000,
+        32,
         {
             cells: (n, cell) => {
                 cell(0, 3, 1, null);
@@ -168,7 +185,8 @@ const SHAPES: [string, number, Shape][] = [
     ],
     [
         'every cell a shape of its own',
-        25000,
+        24_000,
+        48,
         {
             cells: (n, cell) => {
                 cell(0, 0, 1, null);
@@ -180,7 +198,8 @@ const SHAPES: [string, number, Shape][] = [
     ],
     [
         'a chain',
-        25000,
+        24_000,
+        48,
         {
             cells: (n, cell) => {
                 cell(0, 0, 1, null);
@@ -193,20 +212,16 @@ const SHAPES: [string, number, Shape][] = [
 ];
 
 describe('the work of a marking grows with the workbook, not with its square', () => {
-    test.each(SHAPES)(
-        '%s',
-        (_name, n, shape) => {
-            marked(shape, n);
-            // The better of two tries, since another process can take the machine for a while.
-            let ratio = Number.POSITIVE_INFINITY;
-            for (let attempt = 0; attempt < 2 && ratio > 10; attempt += 1) {
-                const small = marked(shape, n);
-                ratio = Math.min(ratio, marked(shape, n * 4) / small);
-            }
-            expect(ratio).toBeLessThan(10);
-        },
-        120000,
-    );
+    test.each(SHAPES)('%s', async (_name, n, rounds, shape) => {
+        const small = marker(shape, n / 16);
+        const large = marker(shape, n);
+        expect([small.mark(), large.mark()]).toEqual([shape.flagged(n / 16), shape.flagged(n)]);
+        const ratio = await costRatio(
+            { run: () => large.markTimes(rounds) },
+            { run: () => small.markTimes(rounds * 16) },
+        );
+        expect(ratio).toBeLessThan(4);
+    });
 
     test('writes in no order under a window that moves with its host flag every host once', () => {
         const n = 3000;

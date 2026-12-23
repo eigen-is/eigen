@@ -1933,37 +1933,7 @@ describe('Drive', () => {
             return { visibilityFolder, visibilitySub: await ownFolder(visibilityFolder) };
         }
 
-        test('public-read overrides private ACL for reading', async () => {
-            const { visibilityFolder } = await visibilityTree();
-            // Set private ACL (Bob denied) but public-read visibility
-            await drivePut(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `path/${visibilityFolder}/acl`,
-                {
-                    add: [{ id: BOB_EMAIL, read: false, write: false }],
-                    visibility: 'public-read',
-                },
-            );
-
-            const bobRead = await driveGetPermission(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                visibilityFolder,
-            );
-            const bobWrite = await driveGetPermission(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                visibilityFolder,
-            );
-            expect(bobRead.canRead).toBe(true); // Public-read allows read
-            expect(bobWrite.canWrite).toBe(false); // No write permission
-        });
-
-        test('public-write overrides private ACL for both read and write', async () => {
+        test('public-write lets someone write whose own entry only reads', async () => {
             const { visibilityFolder } = await visibilityTree();
             await drivePut(
                 ctx.alice.user.sessionToken,
@@ -1971,7 +1941,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${visibilityFolder}/acl`,
                 {
-                    add: [{ id: ctx.bob.user.id, read: false, write: false }],
+                    add: [{ id: ctx.bob.user.id, read: true, write: false }],
                     visibility: 'public-write',
                 },
             );
@@ -2851,6 +2821,12 @@ describe('Drive', () => {
             await rename(file.id, 'notes.txt');
             const hit = await eventually(async () => found(), 'the text in the search index');
             expect(hit.name).toBe('notes.txt');
+        });
+
+        test('a rename stores the bare type, as an upload does', async () => {
+            const file = await upload('plain.bin', 'application/octet-stream');
+            await rename(file.id, 'plain.txt');
+            expect((await read(file.id)).mimeType).toBe('text/plain');
         });
 
         test('a renamed document keeps its type', async () => {

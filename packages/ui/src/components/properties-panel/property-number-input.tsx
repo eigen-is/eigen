@@ -6,6 +6,7 @@
 import { Input } from '@workspace/ui/components/input';
 import { cn } from '@workspace/ui/lib/utils';
 import { useState } from 'react';
+import { usePropertyRowName } from './properties-panel';
 import { useHeldGesture } from './property-gesture';
 
 type PropertyNumberInputProps = {
@@ -19,7 +20,6 @@ type PropertyNumberInputProps = {
     className?: string;
     // Makes an emptied field a value of its own (a chart axis's Auto); without it, empty writes nothing.
     onClear?: () => void;
-    'aria-label'?: string;
 };
 
 export function PropertyNumberInput({
@@ -32,8 +32,8 @@ export function PropertyNumberInput({
     disabled,
     className,
     onClear,
-    'aria-label': ariaLabel,
 }: PropertyNumberInputProps) {
+    const name = usePropertyRowName();
     // While focused the field shows its own draft, so a half-typed "-" or a clamped value never jumps under the caret.
     const [draft, setDraft] = useState<string | null>(null);
     const { hold, end: endGesture, undoKey } = useHeldGesture();
@@ -46,25 +46,23 @@ export function PropertyNumberInput({
     return (
         <Input
             type="number"
-            aria-label={ariaLabel}
+            aria-label={name}
             className={cn('h-7 text-xs', className)}
             value={draft ?? shown}
             placeholder={placeholder}
             onChange={(e) => {
                 const raw = e.target.value;
                 setDraft(raw);
-                if (raw === '' && onClear) {
-                    hold();
-                    onClear();
-                } else if (raw !== '' && raw !== '-') {
-                    const v = Number(raw);
+                // The browser hands over a half-typed number, such as "-", as an empty text.
+                if (raw !== '') {
                     // The input's own min and max only drive the spinner, so a typed 0 would reach the document.
                     const lo = min ?? Number.NEGATIVE_INFINITY;
                     const hi = max ?? Number.POSITIVE_INFINITY;
-                    if (!Number.isNaN(v)) {
-                        hold();
-                        onChange(Math.min(hi, Math.max(lo, v)));
-                    }
+                    hold();
+                    onChange(Math.min(hi, Math.max(lo, Number(raw))));
+                } else if (onClear) {
+                    hold();
+                    onClear();
                 }
             }}
             // The caret stays in the field, so the next edit is an undo step of its own.

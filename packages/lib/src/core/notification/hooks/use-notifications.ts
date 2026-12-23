@@ -38,7 +38,8 @@ export function useMarkNotificationRead(ownerId: string) {
     return useMutation({
         mutationKey: notificationKeys.owner(ownerId),
         mutationFn: async (id: string) => {
-            const response = await notificationApi({ ownerId })({ id }).read.patch();
+            // A PATCH without a body can arrive chunked over HTTP/3, which the server refuses.
+            const response = await notificationApi({ ownerId })({ id }).read.patch({});
             if (response.error) throw new AppError(response);
             return response.data;
         },

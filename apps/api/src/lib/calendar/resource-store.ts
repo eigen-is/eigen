@@ -3,6 +3,7 @@
 // Callers such as the CalDAV store and the event edits prepare a file here, and Calendar writes it.
 
 import type { CalendarItem } from '@workspace/lib/types/calendar';
+import { CONTROL_CHARS } from '@workspace/lib/validation';
 import { sql } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import { PATHS } from '../config/paths';
@@ -17,9 +18,6 @@ export type Tx = DatabaseTx<typeof schema>;
 
 const ICS_SUFFIX = '.ics';
 
-// CalDAV bounds a PUT body against this before buffering and advertises it as C:max-resource-size.
-export const EVENT_MAX_BYTES = 5_242_880;
-
 // A resource's stored size is the length of its bytes; no column beside them can drift from them.
 export const resourceBytes = sql<number>`length(${schema.resources.ics})`;
 
@@ -30,6 +28,12 @@ export function sanitizeCalendarId(raw: string): string | null {
 
 export function sanitizeEventUri(raw: string): string | null {
     return sanitizeResourceUri(raw, ICS_SUFFIX);
+}
+
+// Every row of a file repeats its UID and sync deltas carry it, so an unprintable or endless one is never stored.
+const UID_MAX_LENGTH = 255;
+export function isStorableUid(uid: string): boolean {
+    return uid.length <= UID_MAX_LENGTH && !CONTROL_CHARS.test(uid);
 }
 
 // `homeFs` is rooted at the home folder, not at the calendar root.
@@ -68,7 +72,8 @@ export type PreparedResource = {
     duplicateMaster: boolean;
 };
 
-// One file a write stores at `uri`. `creditBytes` is the size of the stored file it replaces.
+// One file a write stores at `uri`. `creditBytes` is what the budget doesn't charge: the size of the stored file it
+// replaces, or its own size for a removal.
 export type ResourceWrite = { calendarId: string; uri: string; prepared: PreparedResource; creditBytes: number };
 
 // The pure half of a resource write: a component in, the bytes it serializes to and the rows they project
@@ -91,7 +96,7 @@ export function prepareResource(
         return { event, id };
     });
 
-    // A master leads its overrides whatever order the file lists them in; a second master is malformed, the first still leads.
+    // A master leads its overrides in whatever order the file lists them. Of two masters the first leads.
     const masterIdByUid = new Map<string, string>();
     let duplicateMaster = false;
     for (const { event, id } of identified) {

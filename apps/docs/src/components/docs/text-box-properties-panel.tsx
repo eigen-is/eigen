@@ -131,7 +131,7 @@ export function TextBoxPropertiesPanel({ editor }: { editor: Editor }) {
                 />
                 {look.pen && (
                     <>
-                        <PropertyRow label="Weight">
+                        <PropertyRow label="Weight" aria-label="Outline weight">
                             <FigureField
                                 type="number"
                                 step={0.5}
@@ -162,10 +162,10 @@ export function TextBoxPropertiesPanel({ editor }: { editor: Editor }) {
 
             <PropertySection title="Text">
                 {/* A row's label holds about eight characters, and "Horizontal" would be cut short. */}
-                <PropertyRow label="Horiz.">
+                <PropertyRow label="Horiz." aria-label="Horizontal padding">
                     <CmField px={look.paddingX} onCommit={(px) => write({ paddingX: px })} />
                 </PropertyRow>
-                <PropertyRow label="Vert.">
+                <PropertyRow label="Vert." aria-label="Vertical padding">
                     <CmField px={look.paddingY} onCommit={(px) => write({ paddingY: px })} />
                 </PropertyRow>
                 <PropertyRow label="Align">

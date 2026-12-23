@@ -97,7 +97,7 @@ With ids, most of Eigen follows a changed address without trouble. Four things s
 
 People think in addresses, so addresses still come in. A person types one in the share dialog. A phone writes one into a calendar event. A mail gives its recipients access to a file. At each of these places the server translates the address once:
 
-1. An address on a member domain becomes the id of the member who holds it now. If no member holds it, the request is refused: "No account with this address yet. Ask an admin to create it, or share with a team."
+1. An address on a member domain becomes the id of the member who holds it now. If no member holds it, the request is refused: "nobody@acme.com has no account yet. Ask an admin to create one, or share with a team." The refusal names the address, since a save can add several people, and leaves out the team for a calendar guest.
 2. A role address such as postmaster is refused with its own message, because no admin can create that account. A name reserved for people, such as admin@, can't be made into an account either, so no member holds it and it meets the refusal of item 1. A team's address is refused as taken, with a message that points to the team or its members, since an address is never both a team's and a person's ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#a-teams-mail-address-is-a-row-in-users3db)).
 3. Any other address is a guest, kept in its one spelling.
 

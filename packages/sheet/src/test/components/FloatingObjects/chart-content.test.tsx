@@ -1,8 +1,7 @@
-// A chart's own part of the floating frame on a mounted Workbook: it draws its range as SVG at its box, and its menu
-// downloads it as an image. What every floating object does is in floating-objects.test.tsx.
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, FLAT_CHART_LOOK, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { CellRangeRef, ChartLook } from '@workspace/lib/types/chart';
 import { serializeFill } from '@workspace/lib/vector';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
@@ -93,10 +92,8 @@ async function pick(label: string) {
 }
 
 // The image writer loads the slice table on demand, so the file is saved a few ticks after the pick.
-async function savedPast(spy: { mock: { calls: unknown[] } }, count: number): Promise<void> {
-    await act(async () => {
-        while (spy.mock.calls.length <= count) await Bun.sleep(1);
-    });
+function savedPast(spy: { mock: { calls: unknown[] } }, count: number): Promise<void> {
+    return waitUntil(() => spy.mock.calls.length > count, 'the image to be saved');
 }
 
 // The range is read into inline data, the chart item a copy writes, and drawn by the canvas image writer.

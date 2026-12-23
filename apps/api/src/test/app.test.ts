@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { connect } from 'node:net';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { isRecord } from '@workspace/lib/guards';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -127,6 +128,91 @@ test("every route answers its errors through the app's handler", () => {
         .map((route) => `${route.method} ${route.path}`);
     expect(appHandler).toBeFunction();
     expect(without).toEqual([]);
+});
+
+describe('The size of a body', () => {
+    const MIB = 1024 * 1024;
+    // The check reads the headers alone, so the bodies themselves stay small.
+    const send = (method: string, path: string, headers: Record<string, string>) =>
+        app.handle(new Request(`http://localhost${path}`, { method, headers, body: '{}' }));
+    const sized = (bytes: number) => ({ 'Content-Length': String(bytes) });
+    const CHUNKED = { 'Transfer-Encoding': 'chunked' };
+
+    test.each([
+        ['a route behind a login', 'POST', '/users/lookup', 'application/json'],
+        ['a public route', 'POST', '/p/users', 'application/json'],
+        ["better-auth's sign-in", 'POST', '/auth/sign-in/email', 'application/json'],
+        ['a form', 'POST', '/users/lookup', 'multipart/form-data; boundary=b'],
+        ['a made-up type Elysia reads as JSON', 'POST', '/users/lookup', 'application/jfoo'],
+        [
+            "a mailbox named after the local mail server's route",
+            'PUT',
+            '/mail/deliver/message/draft',
+            'application/json',
+        ],
+    ])('over 1 MiB takes a login before it is read: %s', async (_name, method, path, type) => {
+        const statusOfBody = async (size: Record<string, string>) =>
+            (await send(method, path, { ...size, 'Content-Type': type })).status;
+        expect([401, 411, 413]).not.toContain(await statusOfBody(sized(MIB)));
+        expect(await statusOfBody(sized(MIB + 1))).toBe(401);
+        expect(await statusOfBody(sized(32 * MIB + 1))).toBe(413);
+        expect(await statusOfBody(CHUNKED)).toBe(411);
+    });
+
+    test('is up to 32 MiB for someone signed in', async () => {
+        const { user } = (await getTestContext()).alice;
+        const lookup = async (bytes: number) =>
+            (
+                await authedRequest(user.sessionToken, '/users/lookup', {
+                    method: 'POST',
+                    headers: { ...sized(bytes), 'Content-Type': 'application/json' },
+                    body: '{}',
+                })
+            ).status;
+        // Past the check, the route's own schema refuses the empty body.
+        expect(await lookup(32 * MIB)).toBe(422);
+        expect(await lookup(32 * MIB + 1)).toBe(413);
+    });
+
+    test.each([
+        ['POST', '/drive/owner/default/file/folder'],
+        ['POST', '/drive/owner/default/file/document/import?mode=insert'],
+        ['POST', '/mail/owner/message/draft/attachment'],
+        ['POST', '/admin/backup/artifacts?name=a'],
+        ['PUT', '/webdav/owner/default/big.json'],
+        ['PUT', '/dav/calendars/owner/calendar/event.ics'],
+        ['PROPFIND', '/dav'],
+    ])('is left to a route that reads its own, behind its login check: %s %s', async (method, path) => {
+        const res = await send(method, path, { ...CHUNKED, 'Content-Type': 'application/json' });
+        expect(res.status).toBe(401);
+        const large = await send(method, path, { ...sized(32 * MIB + 1), 'Content-Type': 'application/json' });
+        expect(large.status).toBe(401);
+    });
+
+    // Only a raw socket sends such a path: fetch and app.handle() resolve it first.
+    test.each(['/editor/%2e%2e/dav/x/content', '/editor/../dav/x/content'])(
+        'is not judged by another route than the one that runs: %s',
+        async (path) => {
+            const { promise, resolve } = Promise.withResolvers<string>();
+            const socket = connect(listenOnPort(), '127.0.0.1');
+            try {
+                socket.on('data', (data) => resolve(data.toString().split('\r\n')[0]));
+                socket.write(
+                    `PUT ${path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{"a":\r\n0\r\n\r\n`,
+                );
+                // The editor route would answer 400: it parses the body before its login check.
+                expect(await promise).toBe('HTTP/1.1 404 Not Found');
+            } finally {
+                socket.destroy();
+                await stopListening();
+            }
+        },
+    );
+
+    test('is not checked on a mail from the local mail server, whose own limit is 25 MB', async () => {
+        const res = await send('POST', '/mail/deliver/nobody@test.eigen.is', sized(25 * MIB));
+        expect([401, 411, 413]).not.toContain(res.status);
+    });
 });
 
 describe('A WebSocket', () => {

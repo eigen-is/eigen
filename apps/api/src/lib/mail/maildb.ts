@@ -1,6 +1,6 @@
-// The mail index of a user's Home: one SQLite database with a row for each message, and full-text search over it.
-// The message itself stays in the maildir. The index keeps what lists and search need, such as the sender, the
-// subject, the flags and the text. The Maildir store uses it for everything it reads and writes there.
+// The mail index of a user's or a team's Home: one SQLite database with a row for each message, and full-text search
+// over it. The message itself stays in the maildir. The index keeps what lists and search need, such as the sender,
+// the subject, the flags and the text. The Maildir store uses it for everything it reads and writes there.
 
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
@@ -8,7 +8,7 @@ import { MAIL_PREVIEW_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { EmailFlags, EmailSummary } from '@workspace/lib/types/mail';
 import type { SQL } from 'drizzle-orm';
-import { and, count, desc, eq, getTableColumns, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, gte, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { sanitizeFtsQuery } from '../core';
@@ -278,60 +278,42 @@ export class MailDB {
     public searchMail(opts: MailSearchOptions): EmailSummary[] {
         const match = sanitizeFtsQuery(opts.q);
 
-        // A structured filter narrows to candidate ids first and FTS ranks within them, for exact recall at any
-        // selectivity.
-        let candidateIds: string[] | undefined;
-        if (opts.from || opts.to) {
-            const conditions = [];
-            if (opts.from) {
-                const needle = `%${opts.from.toLowerCase()}%`;
-                conditions.push(
-                    sql`(lower(${schema.emails.fromShort}) LIKE ${needle} OR lower(${schema.emails.fromAddress}) LIKE ${needle})`,
-                );
-            }
-            if (opts.to) {
-                const needle = `%${opts.to.toLowerCase()}%`;
-                conditions.push(sql`lower(${schema.emails.recipientsAll}) LIKE ${needle}`);
-            }
-            const rows = this.db
-                .select({ id: schema.emails.id })
-                .from(schema.emails)
-                .where(and(...conditions))
-                .all();
-            candidateIds = rows.map((r) => r.id);
-            if (candidateIds.length === 0) return [];
+        const conditions: SQL[] = [];
+        if (match) {
+            conditions.push(
+                sql`${schema.emails}.rowid IN (SELECT rowid FROM emails_fts WHERE emails_fts MATCH ${match})`,
+            );
         }
-
-        const inMailboxes =
-            opts.mailboxes && opts.mailboxes.length > 0
-                ? inArray(schema.emails.mailbox, opts.mailboxes)
-                : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES);
-        const inCandidates = candidateIds && inArray(schema.emails.id, candidateIds);
-
-        // from: or to: with no text term has no FTS query to score against, so recency ranks.
-        if (!match) {
-            if (!inCandidates) return [];
-            return this.db
-                .select(SUMMARY)
-                .from(schema.emails)
-                .where(and(inCandidates, inMailboxes))
-                .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
-                .limit(opts.limit)
-                .all();
+        if (opts.from) {
+            const needle = `%${opts.from.toLowerCase()}%`;
+            conditions.push(
+                sql`(lower(${schema.emails.fromShort}) LIKE ${needle} OR lower(${schema.emails.fromAddress}) LIKE ${needle})`,
+            );
         }
+        if (opts.to) {
+            const needle = `%${opts.to.toLowerCase()}%`;
+            conditions.push(sql`lower(${schema.emails.recipientsAll}) LIKE ${needle}`);
+        }
+        if (opts.after) conditions.push(gte(schema.emails.receivedAt, opts.after));
+        if (opts.before) conditions.push(lt(schema.emails.receivedAt, opts.before));
+        if (opts.hasAttachment) conditions.push(eq(schema.emails.hasAttachments, true));
+        if (conditions.length === 0) return [];
+        conditions.push(
+            opts.mailbox
+                ? eq(schema.emails.mailbox, opts.mailbox)
+                : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES),
+        );
 
-        // Ids only: a raw `sql` result gets no Drizzle column-mode conversion, so the rows come in the next query.
-        const ranked = this.db.all<{ id: string }>(sql`
-            SELECT emails.id AS id
-            FROM emails_fts
-            JOIN emails ON emails.rowid = emails_fts.rowid
-            WHERE emails_fts MATCH ${match} AND ${and(inMailboxes, inCandidates)}
-            ORDER BY bm25(emails_fts), emails.receivedAt DESC, emails.id DESC
-            LIMIT ${opts.limit}
-        `);
-        if (ranked.length === 0) return [];
+        // Ids only, since whole rows would page through every body.
+        const ids = this.db
+            .select({ id: schema.emails.id })
+            .from(schema.emails)
+            .where(and(...conditions))
+            .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
+            .limit(opts.limit)
+            .all();
 
-        const byId = new Map(this.getSummaries(ranked.map((r) => r.id)).map((r) => [r.id, r]));
-        return ranked.map((r) => byId.get(r.id)).filter((r): r is EmailSummary => r !== undefined);
+        const byId = new Map(this.getSummaries(ids.map((r) => r.id)).map((r) => [r.id, r]));
+        return ids.map((r) => byId.get(r.id)).filter((r): r is EmailSummary => r !== undefined);
     }
 }

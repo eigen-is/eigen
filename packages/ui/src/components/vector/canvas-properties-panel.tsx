@@ -300,7 +300,6 @@ export function CanvasPropertiesPanel({
                     <PropertySection title="Appearance">
                         <PropertyRow label="Opacity">
                             <MergedSlider
-                                aria-label="Opacity"
                                 value={opacity}
                                 onChange={(v) => applyToAll({ opacity: v })}
                                 min={0}

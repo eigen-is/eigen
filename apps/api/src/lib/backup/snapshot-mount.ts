@@ -6,7 +6,7 @@ import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { BackupEntry, BackupProgress } from '@workspace/lib/types/backup';
-import { ApiError, eventLoopTurn } from '../core';
+import { ApiError, eventLoopTurn, isGone } from '../core';
 import { withDocumentDb } from '../mount/document-db';
 import type { Mount } from '../mount/mount';
 import { paths } from '../mount/schema';
@@ -98,7 +98,7 @@ export async function snapshotMountData(
             );
         };
         // Deleted for good since the copy: there are no bytes to take, and its row leaves the archive after the walk.
-        const isGone = async () => !(await mount.getPath(row.id));
+        const rowGone = async () => !(await mount.getPath(row.id));
 
         const container = managedDbContainer(row, byId);
         if (container) {
@@ -107,7 +107,7 @@ export async function snapshotMountData(
             // no bytes anywhere. A gone row is never read.
             const source = await mount
                 .withPathLock(container.id, async () =>
-                    (await isGone()) ? null : stageManagedDbCopy(mount, row.id, destPath, 'open-handle-first'),
+                    (await rowGone()) ? null : stageManagedDbCopy(mount, row.id, destPath, 'open-handle-first'),
                 )
                 .catch(async (error: unknown) => {
                     // A permanent delete from the trash locks the item it deletes, which can be a folder around this
@@ -142,11 +142,11 @@ export async function snapshotMountData(
                 const fromStorage = !mount.pendingStagedCopy(storageKey);
                 const file = await mount.readKey(storageKey).catch(fail);
                 if (!file) {
-                    if (live.size && !(await isGone())) recordLost(live.size, storageKey);
+                    if (live.size && !(await rowGone())) recordLost(live.size, storageKey);
                     return null;
                 }
                 const copy = captureFile(file, destPath, entryPath).catch(async (error: unknown) => {
-                    if (!isMissingObjectCause(error) || !(await isGone())) fail(error);
+                    if (!isMissingObjectCause(error) || !(await rowGone())) fail(error);
                     fs.rmSync(destPath, { force: true });
                     return null;
                 });
@@ -232,7 +232,7 @@ export async function snapshotMountStaging(
     relPrefix: string,
 ): Promise<MountSnapshot> {
     const entries: BackupEntry[] = [];
-    if (fs.existsSync(mount.stagingDir)) {
+    if (!isGone(mount.stagingDir)) {
         for (const entry of fs.readdirSync(mount.stagingDir, { withFileTypes: true })) {
             if (!entry.isFile()) continue;
             // A staged copy can vanish mid-copy once its PUT acks or a newer copy supersedes it, so it is left out.
@@ -258,7 +258,7 @@ export async function snapshotMountThumbs(
     relPrefix: string,
     pathIds: ReadonlySet<string>,
 ): Promise<BackupEntry[]> {
-    if (!fs.existsSync(thumbsDir)) return [];
+    if (isGone(thumbsDir)) return [];
     const entries: BackupEntry[] = [];
     for (const entry of fs.readdirSync(thumbsDir, { withFileTypes: true })) {
         if (!entry.isFile() || !pathIds.has(path.parse(entry.name).name)) continue;

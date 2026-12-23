@@ -16,6 +16,7 @@ import { readRows, runOn, schemaVersionAt } from '../db-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer } from '../setup';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import {
     addOldHistoryRow,
     calendarDbPath,
@@ -439,6 +440,38 @@ describe('the update pass when a database cannot be converted', () => {
             errors.mockRestore();
         }
     });
+
+    // A pass that skipped it would set the mark, and what it skipped could never be opened again.
+    testUnlessRoot.each([
+        ['home folder', (mount: string) => dirname(dirname(dirname(mount)))],
+        ['mount folder', dirname],
+    ])(
+        'a %s it cannot read stops the start by name, and once it reads the pass converts it',
+        async (_what, folderOf) => {
+            const root = dataRoot('unreadable');
+            const mount = mountDbPath(root, 'home', ANNA.id);
+            writeAccounts(root, ACCOUNTS);
+            writeOldMount(mount, { 'to-member': [share(BEN.email)] });
+            writeOldRegistry(root);
+            const logged = quiet('log');
+            const errors = quiet('error');
+
+            try {
+                await whileUnreadable(folderOf(mount), 'file', async () => {
+                    const refusal = await rejectionOf(pass(root));
+                    expect([refusal.message, ...errors.mock.calls.map(String)].join()).toContain(folderOf(mount));
+                });
+                expect(schemaVersionAt(registryPath(root))).toBe(1);
+
+                await pass(root);
+
+                expect(sharesIn(mount)).toEqual({ 'to-member': [BEN.id] });
+            } finally {
+                logged.mockRestore();
+                errors.mockRestore();
+            }
+        },
+    );
 
     // No migration answers "not converted" to the accounts today. One a later conversion adds must not pass as skipped.
     test('with the accounts in hand, a database that answers "not converted" is a failure', async () => {

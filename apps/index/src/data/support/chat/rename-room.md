@@ -5,10 +5,10 @@ type: how-to
 tags: [chat, rooms, rename]
 related: [chat/create-room, chat/get-started]
 order: 80
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
-Rename a chat room at any time from inside the room. You need edit access to the room.
+Rename a chat room at any time from inside the room. The room must be yours, your team's, or in a folder you can edit. Without that, there is no pencil icon.
 
 1. Open the room in Chat.
 2. Click the pencil icon in the toolbar at the top of the room. The tooltip reads **Edit**.

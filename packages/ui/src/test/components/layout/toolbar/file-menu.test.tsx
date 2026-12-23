@@ -1,7 +1,7 @@
 // The File menu draws its Rename, Share, Email collaborators and delete rows from the Drive action catalog,
 // gated as Drive gates them, and hands the command palette the same rows. A guest may not mail people
 // through the server, a reader may not share, and an item shared with the viewer is removed, not trashed.
-// Make a copy lands beside the file as Drive's Duplicate does, and greys out where Duplicate would not apply.
+// Rename and Make a copy need write in the file's folder, and Make a copy greys out without it.
 // Open recent lists the viewer's recent files of the app's own kind, without the open one. A visitor without a login
 // keeps only the editor's own rows, such as Print, and no File menu when the editor has none.
 import { afterEach, expect, mock, test } from 'bun:test';
@@ -21,9 +21,12 @@ const g = globalThis as any;
 const copies: unknown[] = [];
 // What the recent route answers, newest first.
 let recent: DrivePath[] = [];
+// Whether the server lets the viewer write in the folder around someone else's document.
+let writesInFolder = false;
 g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     if (/\/recent(\?|$)/.test(url)) return Response.json(recent);
+    if (url.endsWith('/permissions')) return Response.json({ canRead: true, canWrite: writesInFolder });
     if (url.endsWith('/p/config')) return Response.json({ mailEnabled: true, mailDomain: 'example.com' });
     if (!url.endsWith('/path/copy')) return Response.json([]);
     copies.push(JSON.parse(String(init?.body)));
@@ -60,6 +63,7 @@ const unmountLast = async () => {
 afterEach(async () => {
     await unmountLast();
     session.user = EDITOR;
+    writesInFolder = false;
 });
 
 const plan = drivePath({ name: 'Plan', mimeType: DRIVE_MIME_DOC, ownerId: EDITOR.id, parentId: 'root' });
@@ -67,7 +71,7 @@ const sharedWithMe = drivePath({
     name: 'Their plan',
     mimeType: DRIVE_MIME_DOC,
     ownerId: 'user-2',
-    parentId: 'root',
+    parentId: 'their-folder',
     acl: [{ id: testRef(EDITOR.id), read: true, write: true }],
 });
 
@@ -120,6 +124,7 @@ test('an editor can email the collaborators of an item someone else can see', as
 
 test('a guest editor can not', async () => {
     isGuest = true;
+    writesInFolder = true;
     const { rows } = await openFileMenu(sharedWithMe);
     expect(rows).toContain('Rename');
     expect(rows).not.toContain('Email collaborators');
@@ -189,6 +194,15 @@ test('Make a copy shows greyed out for a reader and for an item shared with the 
         expect(rows).toContain('Make a copy');
         expect(disabled).toContain('Make a copy');
     }
+});
+
+test('an item shared with the viewer is renamed and copied only by someone who may write in its folder', async () => {
+    isGuest = false;
+    expect((await openFileMenu(sharedWithMe)).rows).not.toContain('Rename');
+    writesInFolder = true;
+    const { rows, disabled } = await openFileMenu(sharedWithMe);
+    expect(rows).toContain('Rename');
+    expect(disabled).not.toContain('Make a copy');
 });
 
 test('Make a copy copies the file beside itself and leaves its name to the server', async () => {

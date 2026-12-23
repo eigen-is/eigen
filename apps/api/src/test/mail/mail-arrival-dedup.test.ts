@@ -6,7 +6,7 @@ import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { evictHome } from '../../lib/home/get-home';
+import { evictHome, getHome } from '../../lib/home/get-home';
 import { NotificationCenter } from '../../lib/notification-center/notification-center';
 import {
     boxDir,
@@ -138,10 +138,17 @@ describe('Mail read in bulk by another mail app', () => {
         for (let i = 0; i < count; i++) {
             seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.bulk${i}`, makeEml(`Bulk ${i}`), { flags: '' });
         }
-        // Each list syncs the inbox, which nothing watches, in the background.
-        const inbox = async (): Promise<EmailSummary[]> =>
+        const { mail } = await getHome(user.id);
+        const list = async (): Promise<EmailSummary[]> =>
             mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox?limit=500`));
-        await eventually(async () => (await inbox()).length > count, 'the files indexed');
+        // A list syncs the inbox, which nothing watches, in the background. A new folder queues on the store's lock behind
+        // that sync, so the next list shows what it indexed.
+        const synced = async (folder: string): Promise<EmailSummary[]> => {
+            await list();
+            await mail.mailboxCreate(folder);
+            return list();
+        };
+        expect((await synced('After the files')).length).toBeGreaterThan(count);
 
         const cur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
         for (const name of readdirSync(cur)) {
@@ -149,7 +156,7 @@ describe('Mail read in bulk by another mail app', () => {
         }
         const marks = spyOn(NotificationCenter.prototype, 'markReadByTag');
         try {
-            await eventually(async () => (await inbox()).every((m) => m.isRead), 'the reads indexed');
+            expect((await synced('After the reads')).filter((m) => !m.isRead)).toEqual([]);
             const rows = await assertJson<Notification[]>(
                 await authedRequest(user.sessionToken, `/notifications/${user.id}`),
             );

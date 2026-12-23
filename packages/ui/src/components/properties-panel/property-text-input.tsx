@@ -5,6 +5,7 @@
 
 import { Input } from '@workspace/ui/components/input';
 import { useState } from 'react';
+import { usePropertyRowName } from './properties-panel';
 import { useHeldGesture } from './property-gesture';
 
 type PropertyTextInputProps = {
@@ -15,6 +16,7 @@ type PropertyTextInputProps = {
 };
 
 export function PropertyTextInput({ value, onChange, placeholder, maxLength }: PropertyTextInputProps) {
+    const name = usePropertyRowName();
     const [draft, setDraft] = useState<string | null>(null);
     const { hold, end: endGesture, undoKey } = useHeldGesture();
     const endEdit = () => {
@@ -24,6 +26,7 @@ export function PropertyTextInput({ value, onChange, placeholder, maxLength }: P
 
     return (
         <Input
+            aria-label={name}
             className="h-7 text-xs"
             value={draft ?? value}
             placeholder={placeholder}

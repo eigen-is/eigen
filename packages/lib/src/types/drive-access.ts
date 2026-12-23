@@ -60,6 +60,14 @@ export type DriveACLDelta = {
 // 'link' opens the path to anyone with its URL, signed in or not; a signed-in user reads it as 'public-read'.
 export type DriveVisibility = 'private' | 'public-read' | 'public-write' | 'link';
 
+// What each general access is called. A signed-in link is one choice that also stores whether it lets people edit.
+export const GENERAL_ACCESS_LABELS: Record<DriveVisibility, string> = {
+    private: 'Restricted',
+    'public-read': 'Anyone signed in with the link',
+    'public-write': 'Anyone signed in with the link',
+    link: 'Anyone with the link',
+};
+
 export type InviteResult = {
     alreadyHasAccess: boolean;
     targetPathId: string;
@@ -75,13 +83,12 @@ export function readerRefs(members: readonly EffectiveMember[]): Reference[] {
 // What the caller may do with one path.
 export type DrivePathPermissions = { canRead: boolean; canWrite: boolean };
 
-// One row of the share dialog's access list: an entry of the path's own ACL or its owner, or one inherited from a
-// folder above, which it names. An address typed before a save is a reference the server swaps for its member's.
+// The rows of the share dialog's access list: an entry of the path's own ACL or its owner, one inherited from a folder
+// above, which it names, and either of them where a list shows each person once. An address typed before a save is a
+// reference the server swaps for its member's.
 export type DirectAccessItem = DriveACL & { owner: boolean };
 export type InheritedAccessItem = DriveACL & { sourceFolderName: string };
-export type DriveAccessItem =
-    | (DirectAccessItem & { inherited?: never; sourceFolderName?: never })
-    | (InheritedAccessItem & { owner?: never; inherited: true });
+export type DriveAccessItem = DriveACL & { owner?: boolean };
 
 // A mail recipient as the border reads it: `ref` is null for an address on this server's domain that no member or
 // team holds.

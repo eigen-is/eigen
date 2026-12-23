@@ -22,7 +22,7 @@ import type { Store } from './workbook-store';
 import { WorkbookStore, workbookStore } from './workbook-store';
 
 type Dialogs = ReturnType<typeof useDialog>;
-type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => boolean, derive: (intent: Intent) => void) => void;
+type Recipe = (ctx: SheetsContext, apply: (ops: Op[]) => boolean, derive: (intent: Intent) => boolean) => void;
 
 // What the test reads back: the workbook as the last write left it, and the opener the host handed out. `grid` draws
 // what the workbook draws under the host from its context. A mount for the contract opens its dialog as it mounts, and
@@ -50,9 +50,7 @@ function harnessOf(params: Params, extra: Pick<Harness, 'grid' | 'opensOnMount' 
     const derived: Intent[] = [];
     const store = workbookStore(workbookContextFactory({ getRefs: () => refs, ...params }), {
         apply: (ops) => applied.push(ops) > 0,
-        derive: (intent) => {
-            derived.push(intent);
-        },
+        derive: (intent) => derived.push(intent) > 0,
     });
     const setContext = (recipe: Recipe) =>
         store.setContext((ctx, apply, derive) => {

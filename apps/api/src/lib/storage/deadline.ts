@@ -1,8 +1,8 @@
 // The limits Eigen puts on a storage request, which Bun's S3Client does not: a deadline on a metadata call, on a
 // body that stops delivering bytes and on a PUT, and a few retries of a read, a copy or a batch delete the provider
 // shed. The storage backends and a mount's reads go through here, such as storageRequest for a HEAD, a copy inside
-// the bucket or a batch delete, streamStorageFile for a body and openStorageFile for one its reader paces, and so do
-// the writers that hash a body while they stream it to a temp file.
+// the bucket or a batch delete and openStorageFile for a body. So does writeTempWithHash, which hashes the bytes of a
+// file, such as an upload, a copy or a mail attachment, on their way to a temp file.
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, storageUnavailable } from '../core/errors';
@@ -130,37 +130,17 @@ async function* withFirstChunkRead(chunks: AsyncGenerator<Uint8Array>): AsyncGen
     }
 }
 
-// Hands every chunk of openStorageFile to onChunk and answers the total.
-export async function streamStorageFile(
-    file: StorageFile,
-    onChunk: (chunk: Uint8Array) => void,
-    opts: { maxBytes?: number; signal?: AbortSignal } = {},
-): Promise<number> {
-    let size = 0;
-    for await (const chunk of await openStorageFile(file, opts)) {
-        size += chunk.byteLength;
-        onChunk(chunk);
-    }
-    return size;
-}
-
 // file.arrayBuffer() as a storage read, for a body held whole in memory.
 export async function readStorageFile(
     file: StorageFile,
     opts: { maxBytes?: number; signal?: AbortSignal } = {},
 ): Promise<ArrayBuffer> {
-    const chunks: Uint8Array[] = [];
-    await streamStorageFile(file, (chunk) => chunks.push(chunk), opts);
-    return Bun.concatArrayBuffers(chunks);
+    return Bun.concatArrayBuffers(await Array.fromAsync(await openStorageFile(file, opts)));
 }
 
-// Hashes while it writes, so a payload is never held in memory twice. A StorageFile read carries the storage idle
-// deadline; a request body is the client's to pace.
-export async function writeTempWithHash(
-    tempPath: string,
-    data: FileBytes,
-    opts: { signal?: AbortSignal } = {},
-): Promise<{ size: number; hash: string }> {
+// The temp path must be new or empty, as Bun's writer never truncates, and a failure leaves the partial file for the
+// caller to remove. A StorageFile read carries the storage idle deadline; a request body is the client's to pace.
+export async function writeTempWithHash(tempPath: string, data: FileBytes): Promise<{ size: number; hash: string }> {
     const hasher = new Bun.CryptoHasher('sha256');
 
     if (data instanceof Uint8Array) {
@@ -169,23 +149,22 @@ export async function writeTempWithHash(
         return { size: data.byteLength, hash: hasher.digest('hex') };
     }
 
-    const writer = Bun.file(tempPath).writer({ highWaterMark: 256 * 1024 });
+    const writer = Bun.file(tempPath).writer();
     let size = 0;
     try {
         const source = data instanceof ReadableStream ? readChunks(data) : data;
-        const chunks = Symbol.asyncIterator in source ? source : await openStorageFile(source, opts);
+        const chunks = Symbol.asyncIterator in source ? source : await openStorageFile(source);
         for await (const chunk of chunks) {
             size += chunk.byteLength;
             hasher.update(chunk);
-            writer.write(chunk);
+            // Bun writes out what stays in a FileSink's buffer by itself and drops the error, such as of a full disk, so
+            // nothing may stay in it.
+            await writer.write(chunk);
+            await writer.flush();
         }
-    } catch (error) {
-        try {
-            await writer.end();
-        } catch {}
-        throw error;
+    } finally {
+        await writer.end();
     }
-    await writer.end();
     return { size, hash: hasher.digest('hex') };
 }
 

@@ -117,11 +117,11 @@ export function drawnChartTypes(spec: ChartSpec): ChartType[] {
     return types.length > 0 ? types : [spec.chart.type];
 }
 
-// The types the value axis carries. A bar chart has them all on y, and so has a chart without a drawn series.
+// The types the value axis carries. A chart without a drawn series has its own type on y.
 function drawnTypesOn(spec: ChartSpec, axis: ChartValueAxisId): ChartType[] {
     const drawn = drawnChartSeries(spec);
-    if (drawn.length === 0 || isHorizontalChart(spec)) return axis === 'y' ? drawnChartTypes(spec) : [];
-    return drawn.flatMap(({ id }) => (chartSeriesStyle(spec, id).yAxis === axis ? [chartSeriesType(spec, id)] : []));
+    if (drawn.length === 0) return axis === 'y' ? [spec.chart.type] : [];
+    return drawn.flatMap(({ id }) => (chartSeriesAxis(spec, id) === axis ? [chartSeriesType(spec, id)] : []));
 }
 
 export function isValueAxisDrawn(spec: ChartSpec, axis: ChartValueAxisId): boolean {

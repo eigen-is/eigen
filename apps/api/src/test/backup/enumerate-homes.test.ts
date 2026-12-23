@@ -1,19 +1,28 @@
 import { constants, Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import { eq } from 'drizzle-orm';
 import { user as userScheme } from '../../../auth-schema';
 import { getAuthDrizzleDb, stageAuthDbCopy } from '../../lib/auth/auth';
-import { enumerateHomes } from '../../lib/backup/enumerate-homes';
+import { enumerateHomes, readHomeMounts } from '../../lib/backup/enumerate-homes';
 import { buildRestoreStagingDir, buildSafetyCopyName, buildServerFolderName } from '../../lib/backup/paths';
 import { snapshotServer } from '../../lib/backup/snapshot-server';
-import { getDataRoot, getTeamHomePath, getUserHomePath, SERVER_DATABASES } from '../../lib/config/paths';
+import {
+    getDataRoot,
+    getServerDataPath,
+    getTeamHomePath,
+    getUserHomePath,
+    PATHS,
+    SERVER_DATABASES,
+} from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { createTeam, createTestUser, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
+import { newDataRoot, onDataRoot } from '../update-pass-test-helpers';
 
 describe('Backup enumerateHomes', () => {
     const stamp = Date.now();
@@ -81,6 +90,37 @@ describe('Backup enumerateHomes', () => {
     test('skips a row whose folder is missing', () => {
         expect(existsSync(getUserHomePath(unbootedId))).toBe(false);
         expect(result.homes.some((home) => home.ownerId === unbootedId)).toBe(false);
+    });
+
+    // Its capture then fails and is reported, where a skipped home would be missing from the archive with no word.
+    testUnlessRoot('lists a home whose folder it cannot read', async () => {
+        const { id } = await createTestUser(`enumerate-locked-${stamp}@test.eigen.is`, 'testpassword123', 'Locked');
+        await evictHome(id);
+        mkdirSync(getUserHomePath(id), { recursive: true });
+
+        await whileUnreadable(getUserHomePath(id), 'folder', async () => {
+            const { homes } = enumerateHomes(getServerDataPath(SERVER_DATABASES.users));
+            expect(homes).toContainEqual({ ownerId: id, kind: 'user', name: 'Locked' });
+        });
+    });
+
+    testUnlessRoot('tells mount settings it cannot read from a home without any', async () => {
+        const folder = mkdtempSync(join(TEST_DATA_DIR, 'enumerate-mounts-'));
+        expect(readHomeMounts(folder)).toEqual({});
+        writeFileSync(join(folder, PATHS.SETTINGS), '{}');
+
+        await whileUnreadable(join(folder, PATHS.SETTINGS), 'folder', async () => {
+            expect(readHomeMounts(folder)).toBeNull();
+        });
+    });
+
+    testUnlessRoot('a homes folder it cannot read is an error, not a server without orphans', async () => {
+        const root = newDataRoot('enumerate-unreadable');
+        mkdirSync(join(root, 'home'));
+        const users = getServerDataPath(SERVER_DATABASES.users);
+        await whileUnreadable(join(root, 'home'), 'folder', async () => {
+            await onDataRoot(root, () => expect(() => enumerateHomes(users)).toThrow('EACCES'));
+        });
     });
 
     test('lists a folder with no row as an orphan and leaves safety copies and restores out', () => {

@@ -1,7 +1,3 @@
-// A mousedown on a column or row header, driven through the handlers themselves. The menu bar's menus leave the page
-// live, so the press that closes one reaches a header too; while a formula waits for a reference it must not put
-// `B:B` into it, and a press on a header's edge then resizes nothing.
-
 import { describe, expect, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -53,6 +49,7 @@ function press(axis: 'row' | 'column', ctx: Context, options: Press = {}) {
 }
 
 describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
+    // The menu bar's menus leave the page live, so the press that closes one reaches the header too.
     test('that closes a menu puts no reference into the formula being composed, and keeps the focus', () => {
         const ctx = composingFormula();
         expect(press(axis, ctx, { pressClosedMenu: true })).toBe(true);
@@ -62,7 +59,9 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
     test('with no menu open still takes the reference', () => {
         const ctx = composingFormula();
         press(axis, ctx);
-        expect(ctx.picker.picked).toBeDefined();
+        expect(ctx.picker.picked).toMatchObject(
+            axis === 'row' ? { row: [1, 1], column: [0, 4] } : { row: [0, 4], column: [1, 1] },
+        );
     });
 
     // The pointer is at x 100 and y 30: column B and row 2.
@@ -82,6 +81,15 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
         const [span, edges] =
             axis === 'row' ? [picked?.width_move, ctx.visibledatacolumn] : [picked?.height_move, ctx.visibledatarow];
         expect(span).toBe((edges.at(-1) ?? 0) - 1);
+    });
+
+    test('puts every line a merge on the pressed line reaches into the reference', () => {
+        const config = { merge: { '1_1': { r: 1, c: 1, rs: 2, cs: 2 } } };
+        const ctx = workbookContextFactory({ config });
+        ctx.editingCellPosition = [0, 0];
+        ctx.picker.started = true;
+        press(axis, ctx);
+        expect(ctx.picker.picked?.[axis]).toEqual([1, 2]);
     });
 
     test('with Ctrl starts the next range, with a comma only after a reference', () => {

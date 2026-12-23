@@ -1,14 +1,13 @@
-// The writers of the layout and of the sheet list in the editor's terms: a line sized, fitted, hidden or shown, a pane
-// frozen, and a tab added, deleted, renamed, colored, hidden, shown or moved. Each batch is read as the wire reads it
-// and landed on the workbook the context reads, which then lays the view out as a version does.
-
 import { describe, expect, test } from 'bun:test';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Context } from '../../../state/context';
+import { revealSearchMatch } from '../../../state/modules/search-replace';
 import { selectedRanges } from '../../../state/modules/selection';
+import type { Apply } from '../../../state/session';
 import { settleView } from '../../../state/view';
 import {
     addSheet,
@@ -24,12 +23,14 @@ import {
     placeSheet,
     renameSheet,
     resizeLines,
+    selectSheet,
     showLines,
     showSheet,
 } from '../../../state/writers/layout';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
+import { listRule } from '../factories/validations';
 
 installHappyDom();
 
@@ -254,6 +255,51 @@ describe('a freeze', () => {
         ctx.selections = [at(1, 1), at(4, 5)];
         freezeAtFocus(ctx, apply, true, true);
         expect([sheet().fields.frozenRows, sheet().fields.frozenColumns]).toEqual([5, 6]);
+    });
+});
+
+describe('a switch to another tab', () => {
+    // Two tabs, with the editor open on B3 of the first and `text` typed in it.
+    function typing(text: string, rule?: DataValidationRule) {
+        const first: SheetSpec = {
+            id: 'S',
+            records: rule ? { validation: { v: { ranges: [[2, 1, 2, 1]], order: 'a0', rule } } } : {},
+        };
+        const shown = grid(first, { id: 'T' });
+        const input = document.createElement('div');
+        input.innerText = text;
+        input.tabIndex = -1;
+        document.body.replaceChildren(input);
+        Object.assign(shown.ctx.getRefs().cellInput, { current: input });
+        shown.ctx.editingCellPosition = [2, 1];
+        return shown;
+    }
+
+    test.each<[string, (ctx: Context, apply: Apply) => void]>([
+        ['its tab', (ctx, apply) => selectSheet(ctx, apply, 'T')],
+        ['a new tab', addSheet],
+        ['the tab on screen', (ctx, apply) => selectSheet(ctx, apply, 'S')],
+        ['a search match', (ctx, apply) => revealSearchMatch(ctx, apply, { sheetId: 'T', r: 0, c: 0 })],
+    ])('through %s keeps the text being typed', (_, go) => {
+        const { ctx, apply, sheet } = typing('42');
+        go(ctx, apply);
+        expect(sheet('S').value(2, 1)).toBe(42);
+        expect(ctx.editingCellPosition).toEqual([]);
+    });
+
+    test('waits while a rule refuses the text, which stays open to fix', () => {
+        const { ctx, apply, batches } = typing('maybe', { ...listRule(['yes', 'no']), reject: 1 });
+        expect(selectSheet(ctx, apply, 'T')).toBe(false);
+        addSheet(ctx, apply);
+        expect([ctx.currentSheetId, ctx.editingCellPosition, batches]).toEqual(['S', [2, 1], []]);
+        expect(ctx.warning).toBe('Input must be an item on the specified list.');
+        expect(document.activeElement).toBe(ctx.getRefs().cellInput.current);
+    });
+
+    test('goes to no hidden tab', () => {
+        const { ctx, apply } = grid({ id: 'S' }, { id: 'T', fields: { hide: 1 } });
+        expect(selectSheet(ctx, apply, 'T')).toBe(false);
+        expect(ctx.currentSheetId).toBe('S');
     });
 });
 

@@ -52,7 +52,7 @@ import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { AccessExpiry, GENERAL_ACCESS, GeneralAccess, lastDayBefore } from './drive-access-list';
+import { AccessExpiry, AccessLabel, GENERAL_ACCESS, GeneralAccess, lastDayBefore } from './drive-access-list';
 
 const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
     value,
@@ -73,7 +73,6 @@ export type DriveAccessListEditProps = {
 };
 
 export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAccessListEditProps) {
-    const [hasChanges, setHasChanges] = useState(false);
     const [directListOverride, setDirectListOverride] = useState<DirectAccessItem[] | undefined>();
 
     const { baseDirectList, directList, inheritedList } = useDriveAccess(path, directListOverride);
@@ -87,6 +86,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     // The same for the moment the access ends; null removes it.
     const [endOverride, setEndOverride] = useState<Date | null>();
     const end = endOverride === undefined ? path.visibilityExpiresAt : endOverride;
+    const hasChanges =
+        directListOverride !== undefined || visibilityOverride !== undefined || sharingRestrictedOverride !== undefined;
 
     const { data: myTeams } = useMyTeams();
 
@@ -144,8 +145,22 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             .filter(([email, ref]) => email !== myEmail && holders.includes(ref))
             .map(([email]) => email),
     ];
-    // The suggestions also leave out every row shown, and you.
-    const notSuggested = [...listed, ...[...directList, ...inheritedList].map((item) => item.id), myEmail];
+    // The suggestions also leave out a person set to Remove, and you. Someone only a folder gives access is suggested, as
+    // a share of their own outlasts the folder's.
+    const notSuggested = [...listed, ...directList.map((item) => item.id), myEmail];
+
+    // One row per person: what a folder gives someone the item names too is a note on their own row.
+    const inheritedOnly = inheritedList.filter(({ id }) => !directList.some((item) => item.id === id));
+    const alsoFromFolder = (id: Reference) => {
+        const inherited = inheritedList.find((item) => item.id === id);
+        return (
+            inherited && (
+                <>
+                    (also <AccessLabel access={inherited} /> from /{inherited.sourceFolderName})
+                </>
+            )
+        );
+    };
 
     const contactInput = useContactInput({
         listed,
@@ -155,7 +170,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             const setToRemove = directList.some((item) => item.id === id && !item.read);
             if (id === myRef && !setToRemove) return 'You already have access';
             setDirectListOverride(withPerson(id));
-            setHasChanges(true);
         },
     });
 
@@ -163,7 +177,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const addRequester = useEffectEvent((ref: Reference) => {
         if (directList.some((item) => item.id === ref && item.read)) return;
         setDirectListOverride(withPerson(ref));
-        setHasChanges(true);
     });
     useEffect(() => {
         if (requester) addRequester(requester);
@@ -173,7 +186,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const id = teamOwnerId(teamId);
         if (directList.some((item) => item.id === id)) return;
         setDirectListOverride((prev) => [...(prev ?? baseDirectList), { id, read: true, write: true, owner: false }]);
-        setHasChanges(true);
     };
 
     const handlePermissionChange = (id: string, permission: string) => {
@@ -182,19 +194,16 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 item.id === id ? { ...item, read: permission !== 'remove', write: permission === 'editor' } : item,
             ),
         );
-        setHasChanges(true);
     };
 
     const handleVisibilityChange = (newVisibility: DriveVisibility) => {
         setVisibilityOverride(newVisibility);
-        setHasChanges(true);
     };
 
     // A date travels with the access the person sees, even if another sharer changes it before Save.
     const handleEndChange = (newEnd: Date | null) => {
         setVisibilityOverride(visibility);
         setEndOverride(newEnd);
-        setHasChanges(true);
     };
 
     // Another access starts without a date.
@@ -205,7 +214,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
     const handleSharingRestrictedChange = (checked: boolean | 'indeterminate') => {
         setSharingRestrictedOverride(!checked);
-        setHasChanges(true);
     };
 
     const handleSave = async () => {
@@ -216,7 +224,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const added = typed.added && rowId(typed.added);
         if (!hasChanges && !added) return;
         const list = added ? withPerson(added) : directList;
-        const accessChanged = visibilityOverride !== undefined || endOverride !== undefined;
         const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id, item]));
         const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
@@ -240,7 +247,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 add,
                 remove,
                 // The server takes a date only with its access, so a changed date sends the access shown too.
-                ...(accessChanged && { visibility, visibilityExpiresAt: end }),
+                ...(visibilityOverride !== undefined && { visibility, visibilityExpiresAt: end }),
                 sharingRestricted: sharingRestrictedOverride,
             });
         } catch (error) {
@@ -333,20 +340,21 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 </div>
 
                 {directList.map((access) => (
-                    <div key={access.id} className="flex items-center justify-between">
+                    <div key={access.id} className="flex items-center justify-between gap-3">
                         <UserItem
                             id={`${formId}-${access.id}`}
                             reference={access.id}
+                            label={alsoFromFolder(access.id)}
                             popover={referenceKind(access.id) === 'team'}
                         />
                         {access.owner ? (
-                            <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
+                            <span className="text-xs text-muted-foreground w-28 shrink-0 text-right">Owner</span>
                         ) : (
                             <Select
                                 value={access.read ? (access.write ? 'editor' : 'viewer') : 'remove'}
                                 onValueChange={(value) => handlePermissionChange(access.id, value)}
                             >
-                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="h-7 w-28">
+                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="h-7 w-28 shrink-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -362,15 +370,15 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                     </div>
                 ))}
 
-                {inheritedList.map((access) => (
-                    <div key={access.id} className="flex items-center justify-between">
+                {inheritedOnly.map((access) => (
+                    <div key={access.id} className="flex items-center justify-between gap-3">
                         <UserItem
                             reference={access.id}
                             label={<>(inherited from /{access.sourceFolderName})</>}
                             popover={referenceKind(access.id) === 'team'}
                         />
-                        <span className="text-xs text-muted-foreground w-28 text-right">
-                            {access.write ? 'Editor' : 'Viewer'}
+                        <span className="text-xs text-muted-foreground w-28 shrink-0 text-right">
+                            <AccessLabel access={access} />
                         </span>
                     </div>
                 ))}

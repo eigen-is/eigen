@@ -18,17 +18,19 @@ FTS5 reads punctuation as operators, so raw input never reaches `MATCH`. `saniti
 
 ## A search ranks ids first and hydrates them after
 
-Every search runs in two passes. Pass 1 is raw SQL: the FTS join ranks by `bm25()` and returns ids only. Pass 2 selects those ids again through Drizzle and restores the rank order from an id-keyed map. The split exists because a raw `sql` result gets no Drizzle column conversion, so a `mode: 'timestamp'` column would not come back as a `Date`.
+Every search runs in two passes. Pass 1 returns ids only: for files it is raw SQL, where the FTS join ranks by `bm25()`, and for mail it sorts by date. Pass 2 selects those ids again through Drizzle and restores the order from an id-keyed map. For files the split exists because a raw `sql` result gets no Drizzle column conversion, so a `mode: 'timestamp'` column would not come back as a `Date`. For mail it keeps the bodies of messages that don't make the cut unread.
 
 ## Mail matches the whole body, a draft only its preview
 
 `emails_fts` covers the subject, the sender and recipient columns and `textShort`, tokenized `porter unicode61`. Received mail stores its whole plain text in `textShort`. The list view cuts it to `MAIL_PREVIEW_MAX_LENGTH` (200) at the response, so search still matches the full body. A draft save writes `textShort` already cut to 200 characters, so a draft is found only by its opening. The UPDATE trigger has no column gate, because a draft save rewrites several indexed columns at once.
 
-## A mail filter narrows before the index ranks
+## A mail search keeps the newest hits
 
-`MailDB.searchMail` (`apps/api/src/lib/mail/maildb.ts`) applies `from` and `to` first: a `LIKE` over the sender and recipient columns picks the candidate ids, and the FTS pass ranks only those. That gives exact recall at any selectivity, with no over-fetched candidate pool. A filter with no text term is a query on its own and ranks by date.
+`MailDB.searchMail` (`apps/api/src/lib/mail/maildb.ts`) puts every filter in the same `WHERE` as the FTS match, before the limit: `from` and `to` are a `LIKE` over the sender and recipient columns, `after` and `before` compare `receivedAt`, the time the list shows, and `hasAttachment` asks for the paperclip. That gives exact recall at any selectivity, with no over-fetched candidate pool. The newest hits make the cut, not the best matches: Mail lists them by date, so a cut on `bm25()` left recent messages out of a list that looked complete, and an older message is one `before:` away. The words are one more filter, `rowid IN (SELECT … MATCH …)`, which SQLite answers once. A join on the index let it start from the dates and run the word match again for every message in the range, which held the server for 33 s at 100,000 messages. `idx_emails_mailbox_receivedAt` answers a word or a date in one folder without a message's row, in about 10 ms. The other filters are not in that index and can read every row in the searched mailboxes.
 
-Trash and Junk are left out unless the caller names a mailbox. `Mail.search` (`apps/api/src/lib/mail/mail-domain.ts`) canonicalizes the names first, because the filter compares the stored value exactly.
+`parseSearchFilters` (`packages/lib/src/core/search/`) reads the filters from the typed text for Mail's search box and the palette alike, so both take the same ones. A date is written year first, since 04/05/2026 is April to some readers and May to others, and what isn't a complete filter stays a word. The browser sends the start of that day as Unix seconds, because only it knows where the reader is.
+
+Trash and Junk are left out unless the caller names a mailbox. `Mail.search` (`apps/api/src/lib/mail/mail-domain.ts`) canonicalizes the name first, because the filter compares the stored value exactly. One search names one mailbox, never a list: a folder's name can hold a comma, also where nobody sees it, since `台北` is stored as `&U,BTFw-`.
 
 ## Inside one mount, a name match outranks a body match
 
@@ -92,7 +94,7 @@ The drain clears the bit before it extracts, so a write that lands while the ext
 
 ## The client caches per owner and events invalidate it
 
-`useSearchQuery` (`packages/lib/src/core/search/`) caches for 30 s under keys that start with the owner, so `invalidateSearchOwner` drops them all. The palette's mail and file providers each debounce and ask for their own source, and the file provider always passes `teams=1`.
+`useSearchQuery` (`packages/lib/src/core/search/`) caches for 30 s under keys that start with the owner, so `invalidateSearchOwner` drops them all. Text alone is searched from its second letter (`isSearchQueryEnabled`): one letter starts a word in nearly every message, which took up to 3.4 s at 100,000 messages. A lone letter after another word still counts. The palette's mail and file providers each debounce and ask for their own source, and the file provider always passes `teams=1`.
 
 Every mail SSE event invalidates search, and so does every Drive event that can change an indexed name: created, uploaded, deleted, renamed, trashed and restored. A move does not, because it changes neither the name nor the body. The content reindex emits no event: search is a live query over an eventually consistent index, so a push would buy nothing.
 

@@ -405,7 +405,7 @@ function GuestCodeForm({ email }: { email: string }) {
                     setOtp(value);
                     if (verifyCode.error) verifyCode.reset();
                 }}
-                description="Check your email for the 6-digit code. If you asked for more than one, use the newest."
+                description={`Check your email for the ${SIGN_IN_CODE_LENGTH}-digit code. If you asked for more than one, use the newest.`}
                 problem={problem}
                 error={isRefusedCode(verifyCode.error) && verifyCode.error.message}
             />

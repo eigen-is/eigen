@@ -6,18 +6,18 @@
 
 import { useMediaQuery } from '@workspace/lib/media';
 import { useEffect, useRef, useState } from 'react';
-import type { MediaVideoData } from '../../scripts/lib/content-types';
+import type { MediaSize, MediaVideoData } from '../../scripts/lib/content-types';
 import type { LightboxItem, OpenLightbox } from './media-lightbox';
 import { ExpandButton } from './media-lightbox';
 
 const AV1 = 'video/mp4; codecs="av01.0.08M.08"';
 
-export function MediaVideo({ src, caption, onOpen }: MediaVideoData & { onOpen: OpenLightbox }) {
+export function MediaVideo({ src, caption, size, onOpen }: MediaVideoData & { onOpen: OpenLightbox }) {
     const open = () => onOpen([loopingVideoItem(src, caption.text)], 0);
     return (
         <figure className="media-video">
             <div className="media-frame">
-                <LoopingVideo src={src} label={caption.text} playing onClick={open} />
+                <LoopingVideo src={src} label={caption.text} size={size} playing onClick={open} />
                 <ExpandButton onClick={open} />
             </div>
             {/* Safe: build-time-rendered HTML from trusted, in-repo Markdown. */}
@@ -27,9 +27,9 @@ export function MediaVideo({ src, caption, onOpen }: MediaVideoData & { onOpen: 
 }
 
 // `label` is the film's caption, which a screen reader reads for it.
-type LoopingVideoProps = { src: string; label: string; playing: boolean; onClick: () => void };
+type LoopingVideoProps = { src: string; label: string; size?: MediaSize; playing: boolean; onClick: () => void };
 
-export function LoopingVideo({ src, label, playing, onClick }: LoopingVideoProps) {
+export function LoopingVideo({ src, label, size, playing, onClick }: LoopingVideoProps) {
     const ref = useRef<HTMLVideoElement>(null);
     const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
     const [refused, setRefused] = useState(false);
@@ -52,6 +52,7 @@ export function LoopingVideo({ src, label, playing, onClick }: LoopingVideoProps
     return (
         <video
             ref={ref}
+            {...size}
             aria-label={label}
             muted
             loop

@@ -22,7 +22,7 @@ With text, the first three recent files whose title matches join Files ahead of 
 
 ## A prefix or the Tab chip narrows the palette to one source
 
-`parseQuery` reads a scope from a typed prefix: `mail:`, `file:`, `doc:`, `>` for actions, `@` for contacts, `?` for help. Tab sets the same scope as a chip and Backspace at the start of the box clears it. A typed prefix wins over the chip, because it is the latest thing the user said. The parser also lifts `from:` and `to:` out of the text for the mail search.
+`parseQuery` reads a scope from a typed prefix: `mail:`, `file:`, `doc:`, `>` for actions, `@` for contacts, `?` for help. Tab sets the same scope as a chip and Backspace at the start of the box clears it. A typed prefix wins over the chip, because it is the latest thing the user said. The mail filters, such as `from:` and `after:`, come out of the rest through the parser Mail's own search box uses ([SEARCH.md](SEARCH.md#a-mail-search-keeps-the-newest-hits)). With no words beside it and no scope set, such a filter narrows the palette to mail (`useCommandResults`), because the other sources read a query without words as an empty box and would list recent files and every command.
 
 A scope skips work, not just sections: each async source checks it and sends no request when excluded, so `@` never queries the search route. Selection actions stay visible under every scope, since acting on the current item is still possible while the list is narrowed. Tab stops on In document only while a document is open, and comment-thread hits appear under `doc:` only ([IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md#comment-threads-are-searched-on-the-server)).
 

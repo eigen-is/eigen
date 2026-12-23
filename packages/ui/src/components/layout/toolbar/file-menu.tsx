@@ -10,7 +10,13 @@ import { getDriveShareUrl, openDocument, openMailComposeWith } from '@workspace/
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { usePaletteSelection } from '@workspace/lib/command-palette';
-import { useDriveActionsFor, useMakeCopy, useRecentPaths, useWritesByName } from '@workspace/lib/drive';
+import {
+    useCanWriteFolder,
+    useDriveActionsFor,
+    useMakeCopy,
+    useRecentPaths,
+    useWritesByName,
+} from '@workspace/lib/drive';
 import { useMailAccount } from '@workspace/lib/mail';
 import type { DrivePath, EigenDocType, ExportFormat } from '@workspace/lib/types/drive';
 import {
@@ -20,6 +26,7 @@ import {
     DRIVE_MIME_SLIDES,
     DRIVE_MIME_STICKIES,
     DRIVE_MIME_VECTOR,
+    DRIVE_ROOT_ALIAS,
     exportFormatsFor,
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
@@ -105,10 +112,15 @@ export function FileMenu({
     const canDownload = canExport || !!onDownloadSvg;
     const navigate = useNavigate();
     // The document stands where Drive's folder browser stands on a folder: the viewer's write access
-    // to it gates the writes, and an item shared with the viewer is removed rather than trashed.
-    const actionsFor = useDriveActionsFor(
-        browseCapabilities(canWrite, useWritesByName(path.ownerId, path.mountId, path.id)),
-    );
+    // to it gates the writes, and an item shared with the viewer is removed rather than trashed. Rename and Make a copy
+    // write in the folder around it, which write on the document alone doesn't give. Only a writer asks the server.
+    const askedFolder = (canWrite && path.parentId) || DRIVE_ROOT_ALIAS;
+    const writesBeside = useCanWriteFolder(path.ownerId, path.mountId, askedFolder) && canWrite;
+    const actionsFor = useDriveActionsFor({
+        ...browseCapabilities(canWrite, useWritesByName(path.ownerId, path.mountId, path.id)),
+        canWrite: writesBeside,
+        canUpload: writesBeside,
+    });
     const { mutate: makeCopy } = useMakeCopy();
 
     // The Drive rows this menu can run, through the dialogs it owns. Copy link and Mail to go to the palette

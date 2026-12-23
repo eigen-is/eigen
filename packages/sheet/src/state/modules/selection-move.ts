@@ -21,11 +21,12 @@ export function focusCell(ctx: Context, r: number, c: number) {
     scrollToHighlightCell(ctx, selection.row[0], selection.column[0]);
 }
 
-// An arrow key: moves the selection by `index` cells down or right from its focus. A merge counts as one cell, and the
-// walk remembers its line across one.
+// Moves the selection by `index` cells down or right from its focus, as an arrow, Enter and Tab do. A merge counts as
+// one cell, and the walk remembers its line across one. It ends on a line on screen, never on a hidden one.
 export function moveHighlightCell(ctx: Context, position: 'down' | 'right', index: number) {
     const last = ctx.selections?.at(-1);
-    if (!last) return;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!last || !sheet) return;
 
     let row = last.row_focus ?? last.row[0];
     let column = last.column_focus ?? last.column[0];
@@ -41,29 +42,15 @@ export function moveHighlightCell(ctx: Context, position: 'down' | 'right', inde
     let y = last.moveXY?.y ?? column;
 
     if (position === 'down') {
-        row += index;
+        row = lineOnScreen(sheet, 'row', row + index, index);
         x = row;
     } else {
-        column += index;
-        y = column;
-    }
-
-    if (row >= GRID_ROWS || row < 0) {
-        row = Math.max(0, Math.min(row, GRID_ROWS - 1));
-        x = row;
-    }
-    if (column >= GRID_COLUMNS || column < 0) {
-        column = Math.max(0, Math.min(column, GRID_COLUMNS - 1));
+        column = lineOnScreen(sheet, 'column', column + index, index);
         y = column;
     }
     reachView(ctx, row, column);
 
-    const [top, left, bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column) ?? [
-        row,
-        column,
-        row,
-        column,
-    ];
+    const [top, left, bottom, right] = sheet.merge(row, column) ?? [row, column, row, column];
     replaceLast(ctx, {
         ...reshaped(last, [top, bottom], [left, right]),
         row_focus: top,
@@ -71,6 +58,26 @@ export function moveHighlightCell(ctx: Context, position: 'down' | 'right', inde
         moveXY: { x, y },
     });
     scrollToHighlightCell(ctx, top, left);
+}
+
+// The line a move by `index` to `line` ends on: the first one on screen from there on, or back from there where only
+// hidden lines follow. A move by nothing stays. A hidden run is stepped over whole, as one can reach the grid's end.
+function lineOnScreen(sheet: Sheet, axis: Axis, line: number, index: number): number {
+    const lastLine = (axis === 'row' ? GRID_ROWS : GRID_COLUMNS) - 1;
+    const to = Math.max(0, Math.min(line, lastLine));
+    if (index === 0) return to;
+    const lines = sheet.lines(axis === 'row' ? 'rows' : 'columns');
+    const hidden = lines.flatMap(([span, attrs]) => (attrs.hidden ? [span] : []));
+    if (axis === 'row') for (const { rows } of sheet.records('filterColumn').values()) hidden.push(...rows);
+    const walk = (forward: boolean) => {
+        let at = to;
+        while (at >= 0 && at <= lastLine) {
+            const run = hidden.find(([first, end]) => first <= at && at <= end);
+            if (!run) return at;
+            at = forward ? run[1] + 1 : run[0] - 1;
+        }
+    };
+    return walk(index > 0) ?? walk(index < 0) ?? to;
 }
 
 // Spans the last range from its focus to row `to.row` or column `to.column`, then grows it over every merge it meets,

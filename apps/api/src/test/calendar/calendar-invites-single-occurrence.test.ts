@@ -739,7 +739,7 @@ describe('An invitation to several single dates of one series', () => {
             sequence: 1,
             dtstamp: new Date('2028-03-02T10:00:00Z'),
         };
-        await calendar.cancelInvitationOccurrence(UID, LINK.organizerUserId, occurrence);
+        await calendar.cancelInvitationOccurrences(UID, LINK.organizerUserId, [occurrence]);
         expect((await calendar.getEventsByUid(UID)).map((e) => e.recurrenceDate)).toEqual(['2028-03-20']);
 
         const cancelled = date(guest, '0320', 'Second date', 1, ['STATUS:CANCELLED']);

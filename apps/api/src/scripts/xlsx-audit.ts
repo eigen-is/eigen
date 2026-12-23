@@ -777,11 +777,10 @@ type Example = { file: string; at: string; a: string; b: string; sampled: boolea
 
 const EXAMPLES_PER_FILE = 2;
 const EXAMPLES = 12;
-// Beyond noise: the study's machine ran at a load of 8 to 10.
+// A loaded machine slows a run by itself, so B is worse only past both a ratio and a floor, in ms and in MB.
 const TIME_NOISE = { total: 1.1, file: 1.5, floor: 250 };
 const RSS_NOISE = { total: 1.1, file: 1.25, floor: 64 };
 
-// B worse than A beyond both the ratio and the floor.
 const worse = (b: number, a: number, ratio: number, floor: number) => b > a * ratio && b - a > floor;
 
 // Cell by cell, sheets matched by name: the cells each facet differs in, those only one run holds, and examples, the
@@ -917,7 +916,7 @@ export function compareRuns(
         '',
         '| Criterion | Verdict | Detail |',
         '|---|---|---|',
-        `| ${nameB} refuses nothing ${nameA} imports, but by a cap | ${verdict(broken === 0)} | ${broken} lost; ${capped.length} refused by a cap (413), each needs its ruling in LEDGER.md |`,
+        `| ${nameB} refuses nothing ${nameA} imports, but by a cap | ${verdict(broken === 0)} | ${broken} lost; ${capped.length} refused by a cap (413), each needs a ruling |`,
         `| Each feature kept at least as ${nameA} keeps it | ${verdict(below.length === 0)} | ${below.map(([, label]) => label).join(', ') || 'none below'}; ${differingCells} cell differences, each needs a ruled class |`,
         `| Time and peak RSS no worse beyond noise (×${TIME_NOISE.total} and ${TIME_NOISE.floor} ms, ×${RSS_NOISE.total} and ${RSS_NOISE.floor} MB) | ${verdict(!costly)} | ${seconds(msA)} → ${seconds(msB)}, largest ${rssA} → ${rssB} MB; ${slower.length} files slower, ${heavier.length} heavier |`,
         '',

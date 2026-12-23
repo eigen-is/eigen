@@ -68,7 +68,10 @@ const onCount = (session: Session) => Object.values(isOn(session)).filter(Boolea
 const seen = (room: (typeof rooms)[number]) =>
     room.published.map(({ track, muted }) => `${track.source} ${muted ? 'off' : 'on'}`).sort();
 const stopCounts = () => tracks.map(({ stops }) => stops);
-const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+// The doubles answer within a turn of the event loop each, and no work here takes more than a few of them.
+async function settled(): Promise<void> {
+    for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setImmediate(resolve));
+}
 
 test('looking takes no lock and no place, and looks again after five seconds', async () => {
     jest.useFakeTimers();

@@ -1,6 +1,3 @@
-// The conditional-format editor in the rule panel, on a real grid: it keeps the form contract, Done is one edit, what
-// nobody typed follows the stored rule, and a draft goes only once the person says so.
-
 import { expect, mock, test } from 'bun:test';
 import type { ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -46,7 +43,7 @@ const IMPORTED: ConditionalFormatRecord = {
     conditionName: 'greaterThanOrEqual',
     conditionValue: [5],
 };
-const SCALE: ConditionalFormatRecord = {
+const SCALE: Extract<ConditionalFormatRecord, { type: 'colorGradation' }> = {
     type: 'colorGradation',
     ranges: [[0, 0, 3, 0]],
     order: 'a1',
@@ -501,7 +498,10 @@ test('a save the workbook refuses keeps the draft', async () => {
     await panel.click('Done');
     expect(panel.value('Value')).toBe('3');
     expect(panel.batches).toEqual([]);
-    expect(panel.context().draftRule).toBeDefined();
+    expect(panel.context().draftRule).toMatchObject({
+        sheetId: 's1',
+        rule: { conditionName: 'greaterThan', conditionValue: ['3'], ranges: [[0, 0, 0, 0]] },
+    });
     await panel.step((ctx) => {
         ctx.allowEdit = true;
     });
@@ -628,18 +628,18 @@ test('a scale names its points from the lowest, reverses them and takes a ready 
     });
 });
 
-test("a scale's point takes a type and its value, and a value box refuses what is no number", async () => {
+test("a scale's point takes a type and its value, and a value box refuses what is no number or cell", async () => {
     const panel = await mount({ scale: SCALE });
     await panel.open('Color scale');
     await panel.choose('Number', 'Minpoint');
     await panel.click('Done');
-    expect(panel.errors()).toEqual(['Enter a number']);
+    expect(panel.errors()).toEqual(['Enter a number, or a cell such as =A1']);
     expect(field('Minpoint value').getAttribute('aria-invalid')).toBe('true');
     expect(panel.focused()).toBe('Minpoint value');
     await type('Minpoint value', '3');
     await panel.choose('Percent', 'Maxpoint');
     await type('Maxpoint value', '120');
-    expect(panel.errors()).toEqual(['Enter a number from 0 to 100']);
+    expect(panel.errors()).toEqual(['Enter a number from 0 to 100, or a cell such as =A1']);
     await type('Maxpoint value', '80');
     await panel.choose('None', 'Midpoint');
     expect(() => field('Midpoint value')).toThrow();
@@ -663,13 +663,90 @@ test("a scale point's wrong value shows under it at once, and an empty one waits
         return error && box.getAttribute('aria-describedby') === error.id ? error.textContent : undefined;
     };
     await panel.choose('Percent', 'Maxpoint');
-    expect([field('Maxpoint value').getAttribute('type'), panel.errors()]).toEqual(['number', []]);
+    expect(panel.errors()).toEqual([]);
     await type('Maxpoint value', '120');
-    expect(errorOf('Maxpoint value')).toBe('Enter a number from 0 to 100');
+    expect(errorOf('Maxpoint value')).toBe('Enter a number from 0 to 100, or a cell such as =A1');
     await type('Maxpoint value', '');
     expect(panel.errors()).toEqual([]);
     await panel.click('Done');
-    expect(errorOf('Maxpoint value')).toBe('Enter a number');
+    expect(errorOf('Maxpoint value')).toBe('Enter a number from 0 to 100, or a cell such as =A1');
+});
+
+test('a scale point typed as a cell keeps the range where it was typed, and reads back as that cell', async () => {
+    const panel = await mount({ scale: SCALE });
+    await panel.open('Color scale');
+    await panel.choose('Number', 'Maxpoint');
+    const before = panel.value('Apply to range');
+    await type('Maxpoint value', '=F1');
+    expect([panel.value('Maxpoint value'), panel.errors()]).toEqual(['=F1', []]);
+    await panel.peer(ROW_ABOVE);
+    expect(panel.value('Apply to range')).toBe(before);
+    await panel.click('Done');
+    const [low, middle] = stopsOf('#111111', '#222222', '#333333');
+    expect(panel.rule('scale')).toEqual({
+        ...SCALE,
+        stops: [low, middle, { color: '#333333', at: { number: '=R1C6' } }],
+    });
+    await panel.open('Color scale');
+    expect(panel.value('Maxpoint value')).toBe('=$F$1');
+});
+
+// Its lowest color at F5 and its highest at the first cell of the other sheet.
+const LIMITED: Extract<ConditionalFormatRecord, { type: 'colorGradation' }> = {
+    ...SCALE,
+    stops: [
+        { color: '#111111', at: { number: '=R5C6' } },
+        { color: '#333333', at: { number: '=[s2]!R1C1' } },
+    ],
+};
+
+test.each<[string, Op, shown: string[], [low: string, high: string]]>([
+    ['a row inserted above', ROW_ABOVE, ['=$F$6', '=Two!$A$1'], ['=R6C6', '=[s2]!R1C1']],
+    [
+        'a rename of the sheet it names',
+        { kind: 'record', sheet: 's2', type: 'sheet', id: 's2', set: { name: 'Renamed' } },
+        ['=$F$5', '=Renamed!$A$1'],
+        ['=R5C6', '=[s2]!R1C1'],
+    ],
+    [
+        'another limit',
+        {
+            kind: 'record',
+            sheet: 's1',
+            type: 'conditionalFormat',
+            id: 'scale',
+            set: { ...LIMITED, stops: [{ color: '#111111', at: { number: '=R9C6' } }, LIMITED.stops[1]] },
+            whole: 1,
+        },
+        ['=$F$9', '=Two!$A$1'],
+        ['=R9C6', '=[s2]!R1C1'],
+    ],
+])("with only a scale's color typed, its limits follow a peer: %s", async (_what, change, shown, [low, high]) => {
+    const panel = await mount({ scale: LIMITED });
+    await panel.open('Color scale');
+    await panel.pickColor('Minpoint color', '#000000');
+    await panel.peer(change);
+    expect(['Minpoint value', 'Maxpoint value'].map(panel.value)).toEqual(shown);
+    await panel.click('Done');
+    expect(panel.rule('scale')).toMatchObject({
+        stops: [
+            { color: '#000000', at: { number: low } },
+            { color: '#333333', at: { number: high } },
+        ],
+    });
+});
+
+test('a limit typed over one point leaves the others to follow a row a peer inserts, and stops the range', async () => {
+    const panel = await mount({ scale: LIMITED });
+    await panel.open('Color scale');
+    await type('Maxpoint value', '=F1');
+    await panel.peer(ROW_ABOVE);
+    expect(['Apply to range', 'Minpoint value', 'Maxpoint value'].map(panel.value)).toEqual(['A1:A4', '=$F$6', '=F1']);
+    await panel.click('Done');
+    expect(panel.rule('scale')).toMatchObject({
+        ranges: SCALE.ranges,
+        stops: [{ at: { number: '=R6C6' } }, { at: { number: '=R1C6' } }],
+    });
 });
 
 test("a scale point's new type clears its value, and a midpoint back from none stands at the median", async () => {
@@ -757,7 +834,7 @@ test('a preview follows the rows a peer inserts and the place a peer gives its r
     await panel.preview({ order: 'a2' });
 });
 
-test('an editor nobody types in starts no version of its own when an answer or a press brings one', async () => {
+test('an answer that lands while a formula is previewed brings one version, and the editor adds none', async () => {
     const panel = await mount();
     await panel.click('Formula');
     await type('Format cells if', '=A1>3');
@@ -806,6 +883,7 @@ test('a panel that comes back from under another one shows its preview again', a
     await type('Value', '3');
     await panel.preview({ conditionValue: ['3'] });
     await panel.set({ hidden: true });
+    expect(panel.context().draftRule).toBeUndefined();
     await panel.set({ hidden: false });
     await panel.preview({ conditionValue: ['3'] });
 });

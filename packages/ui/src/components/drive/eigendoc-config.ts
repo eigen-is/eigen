@@ -89,7 +89,8 @@ export function eigenDocEditorValidateSearch(search: Record<string, unknown>): E
     return {
         chat: typeof search.chat === 'string' ? search.chat : undefined,
         card: typeof search.card === 'string' ? search.card : undefined,
-        q: typeof search.q === 'string' ? search.q : undefined,
+        // The router reads ?q=2026 as a number.
+        q: search.q === undefined ? undefined : String(search.q),
         panel: search.panel === 'comments' || search.panel === 'activity' ? search.panel : undefined,
     };
 }

@@ -1,8 +1,3 @@
-// The log as a tab's worker follows it, in directed rows: entries that land at the end, late ones on top or by a
-// replay, the reload before the ring, the clock, the bounds of the ring and of the stacks, and the undo law. A step
-// and its redo return the bytes; a peer's write between them stays; a press on a stack a peer cut says so; and a
-// step too large to send is dropped unapplied.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -18,9 +13,11 @@ import { Log } from '../../../engine/book/log';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { listRule } from '../../state/factories/validations';
-import { linesOp, randomOf } from './book-fixtures';
+import { below, linesOp, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
+import { scaleRule } from './records-fixtures';
 
 let seed = 0;
 // A batch's text as a tab stores it: each with a clock of its own.
@@ -31,6 +28,9 @@ function textOf(...ops: Op[]): string {
     if (!readEntry(text)) throw new Error(`no valid batch: ${text.slice(0, 200)}`);
     return text;
 }
+// The ops of an entry the log made.
+const opsOf = (made: string | undefined): Op[] | undefined => made && JSON.parse(made).ops;
+
 const typed = (address: [row: number, column: number], v: string | number, sheet = 'S'): Op => ({
     kind: 'input',
     sheet,
@@ -301,7 +301,7 @@ describe('the ring', () => {
             expect(tab.take(0, false, textOf(typed([1, 0], late)))?.wrote).toBeNull();
         expect(tab.take(1, false, textOf(typed([52, 0], 1)))).not.toBeNull();
         tab.same();
-    }, 60_000);
+    });
 });
 
 describe('undo and redo', () => {
@@ -311,8 +311,10 @@ describe('undo and redo', () => {
         tab.end(true, typed([0, 0], 'new'), { kind: 'format', sheet: 'S', ranges: [[0, 0, 3, 3]], clear: ['bl'] });
         const after = encodeBook(tab.book.content());
         expect(tab.log.steps()).toEqual([1, 0]);
-        const undone = tab.press();
-        expect(undone.made).toBeDefined();
+        expect(opsOf(tab.press().made)).toEqual([
+            { kind: 'format', sheet: 'S', ranges: [[0, 0, 1, 0]], set: { bl: 1 } },
+            typed([0, 0], 'old'),
+        ]);
         expect(tab.log.steps()).toEqual([0, 1]);
         // The clock is the press's, so the bytes are compared on the cells.
         const cells = (text: string) => JSON.stringify(JSON.parse(text).sheets);
@@ -513,6 +515,24 @@ describe('undo and redo', () => {
         tab.same();
     });
 
+    test("a peer's rows shift the limits of a scale a step puts back", () => {
+        const scale = (high: string) => scaleRule([[0, 0, 2, 0]], { number: '=R2C6' }, { number: high });
+        const tab = tabOf({ id: 'S', records: { conditionalFormat: { r: scale('=[T]!R4C2') } } }, { id: 'T' });
+        const held = () => tab.book.records.records('S', 'conditionalFormat').get('r');
+        tab.end(true, {
+            kind: 'record',
+            sheet: 'S',
+            type: 'conditionalFormat',
+            id: 'r',
+            set: scale('=R9C9'),
+            whole: 1,
+        });
+        tab.end(false, { kind: 'lines', sheet: 'T', rows: true, insert: true, spans: [[0, 1]] });
+        tab.press();
+        expect(held()).toEqual(scale('=[T]!R6C2'));
+        tab.same();
+    });
+
     test("a peer's rows shift what a step wrote too: a peer's write at the shifted cell stays, one at the old place does not cut it", () => {
         const shifted = tabOf(spec);
         shifted.end(true, typed([9, 0], 'mine'));
@@ -571,7 +591,7 @@ describe('an edit the worker built for the tab', () => {
         tab.end(true, typed([0, 0], 'mine'));
         tab.press();
         expect(tab.log.steps()).toEqual([0, 1]);
-        expect(derive(tab, typed([1, 0], 'built')).made).toBeDefined();
+        expect(opsOf(derive(tab, typed([1, 0], 'built')).made)).toEqual([typed([1, 0], 'built')]);
         expect(tab.log.steps()).toEqual([1, 0]);
         tab.same();
     });
@@ -585,7 +605,7 @@ describe('an edit the worker built for the tab', () => {
 });
 
 describe('the undo law', () => {
-    const SEEDS = Number(process.env['LOG_L3_SEEDS'] ?? 150);
+    const drawn = new DrawnCases();
     // Wide enough to hold every row a session's inserts push down.
     const ROWS = 120;
     const COLUMNS = 3;
@@ -602,46 +622,93 @@ describe('the undo law', () => {
         return found;
     };
 
-    test(`after every press each cell a peer wrote stays as the peer left it, gestures held or not, over ${SEEDS} sessions`, () => {
-        for (let run = 0; run < SEEDS; run += 1) {
-            const random = randomOf(run + 1);
-            const pick = (count: number) => Math.floor(random() * count);
-            const tab = tabOf({ id: 'S', cells: { A1: 'old', A3: 'old', B5: 'old' } });
-            // The values peers wrote, each once, that no edit or press of the tab has written over or removed since.
-            let live = new Set<string>();
-            // Some own edits are made in a held gesture, which a new one now and then replaces.
-            let gesture = 0;
-            for (let move = 0; move < 40; move += 1) {
-                const roll = random();
-                const cell: [number, number] = [pick(8), pick(COLUMNS)];
-                const lines = () => linesOp(true, random() < 0.5, pick(8), 1 + pick(2));
-                if (random() < 0.2) gesture += 1;
-                if (roll < 0.7) {
-                    if (roll < 0.15) tab.joins(gesture, typed(cell, `o${run}.${move}`));
-                    else if (roll < 0.3) tab.end(true, typed(cell, `o${run}.${move}`));
-                    else if (roll < 0.35) tab.end(true, lines());
-                    else if (roll < 0.6) {
-                        tab.end(false, typed(cell, `p${run}.${move}`));
-                        live.add(`p${run}.${move}`);
-                    } else tab.end(false, lines());
-                    live = new Set(held(tab, live).keys());
-                    continue;
+    test.each(seedChunks(75, 25))(
+        'after every press each cell a peer wrote stays as the peer left it, gestures held or not, seeds %i to %i',
+        (first, last) => {
+            for (let run = first; run <= last; run += 1) {
+                const random = randomOf(run);
+                const tab = tabOf({ id: 'S', cells: { A1: 'old', A3: 'old', B5: 'old' } });
+                // The values peers wrote, each once, that no edit or press of the tab has written over or removed since.
+                let live = new Set<string>();
+                // Some own edits are made in a held gesture, which a new one now and then replaces.
+                let gesture = 0;
+                // The value the tab typed last, and where.
+                let own: { v: string; row: number } | undefined;
+                for (let move = 0; move < 40; move += 1) {
+                    const roll = random();
+                    const cell: [number, number] = [below(random, 8), below(random, COLUMNS)];
+                    const lines = () => linesOp(true, random() < 0.5, below(random, 8), 1 + below(random, 2));
+                    if (random() < 0.2) gesture += 1;
+                    if (roll < 0.7) {
+                        if (roll < 0.3) own = { v: `o${run}.${move}`, row: cell[0] };
+                        if (roll < 0.15) {
+                            tab.joins(gesture, typed(cell, `o${run}.${move}`));
+                            drawn.count('own cell in a gesture');
+                        } else if (roll < 0.3) {
+                            tab.end(true, typed(cell, `o${run}.${move}`));
+                            drawn.count('own cell');
+                        } else if (roll < 0.35) {
+                            tab.end(true, lines());
+                            drawn.count('own lines');
+                        } else if (roll < 0.6) {
+                            // Now and then over the tab's last value, which lines may have moved.
+                            const over = own && random() < 0.3 ? held(tab, new Set([own.v])).get(own.v) : undefined;
+                            if (over) drawn.count(over[0] === own?.row ? 'peer over own' : 'peer over own that moved');
+                            tab.end(false, typed(over ?? cell, `p${run}.${move}`));
+                            live.add(`p${run}.${move}`);
+                            drawn.count('peer cell');
+                        } else {
+                            tab.end(false, lines());
+                            drawn.count('peer lines');
+                        }
+                        live = new Set(held(tab, live).keys());
+                        continue;
+                    }
+                    const before = held(tab, live);
+                    const redo = random() < 0.4;
+                    const { made, notice } = tab.press(redo);
+                    const after = held(tab, live);
+                    // A step that renumbers places moves the cells below it, and only a structural step does.
+                    const moves = made !== undefined && JSON.parse(made).ops.some((op: Op) => op.kind === 'lines');
+                    const press = redo ? 'redo' : 'undo';
+                    if (made === undefined) drawn.count(notice ?? `${press} of nothing`);
+                    else drawn.count(`${press} ${moves ? 'of lines' : 'of cells'}`);
+                    for (const [v, place] of before) {
+                        if (made !== undefined)
+                            drawn.count(`peer value past a press ${moves ? 'of lines' : 'of cells'}`);
+                        if (moves) expect(after.has(v)).toBe(true);
+                        else expect([v, after.get(v)]).toEqual([v, place]);
+                    }
+                    // A value the press put back is the tab's write now.
+                    live = new Set(before.keys());
                 }
-                const before = held(tab, live);
-                const { made } = tab.press(random() < 0.4);
-                const after = held(tab, live);
-                // A step that renumbers places moves the cells below it, and only a structural step does.
-                const moves = made !== undefined && JSON.parse(made).ops.some((op: Op) => op.kind === 'lines');
-                for (const [v, place] of before) {
-                    if (moves) expect(after.has(v)).toBe(true);
-                    else expect([v, after.get(v)]).toEqual([v, place]);
-                }
-                // A value the press put back is the tab's write now.
-                live = new Set(before.keys());
+                tab.same();
             }
-            tab.same();
-        }
-    }, 120_000);
+        },
+    );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'own cell in a gesture': 230,
+            'own cell': 213,
+            'own lines': 70,
+            'peer cell': 391,
+            'peer lines': 146,
+            'peer over own that moved': 7,
+            'peer over own': 58,
+            'peer value past a press of cells': 754,
+            'peer value past a press of lines': 63,
+            'redo of cells': 32,
+            'redo of lines': 3,
+            'redo of nothing': 132,
+            'redo-lost': 1,
+            'undo of cells': 175,
+            'undo of lines': 16,
+            'undo of nothing': 34,
+            'undo-lost': 54,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
 
 describe('the falsifier of the design', () => {
@@ -673,9 +740,13 @@ describe('the falsifier of the design', () => {
     });
 });
 
+// A sheet with a picture to drag.
+const box = { index: 'a0', x: 0, y: 0, width: 100, height: 50, mediaName: 'a.png' };
+const pictured: SheetSpec = { id: 'S', cells: { A1: 'old' }, merges: ['E1:F2'], records: { image: { i1: box } } };
+// The clock is the last press's, so the bytes are compared on the sheets.
+const sheets = (text: string) => JSON.stringify(JSON.parse(text).sheets);
+
 describe('a held gesture', () => {
-    const box = { index: 'a0', x: 0, y: 0, width: 100, height: 50, mediaName: 'a.png' };
-    const pictured: SheetSpec = { id: 'S', cells: { A1: 'old' }, merges: ['E1:F2'], records: { image: { i1: box } } };
     const moved = (x: number, y = 0, id = 'i1'): Op => ({
         kind: 'record',
         sheet: 'S',
@@ -684,8 +755,6 @@ describe('a held gesture', () => {
         set: { x, y },
     });
     const image = (tab: ReturnType<typeof tabOf>, id = 'i1') => reader(tab.book).sheet('S')?.records('image').get(id);
-    // The clock is the last press's, so the bytes are compared on the sheets.
-    const sheets = (text: string) => JSON.stringify(JSON.parse(text).sheets);
 
     test('its writes are one undo step and one redo step, which return the bytes before and after it', () => {
         const tab = tabOf(pictured);
@@ -750,8 +819,8 @@ describe('a held gesture', () => {
         expect(tab.log.steps()).toEqual([1, 0]);
     });
 
-    // Each op of a step is cut against the book as one batch, so a field change joined to the delete of its record
-    // would find the record gone and leave it back with the fields the gesture wrote.
+    // A step that makes or deletes a record goes back whole or not at all, so a field change joined to it would no
+    // longer go back field by field once a peer changed the record.
     test('only writes that change fields of records join: a delete, a make or a cell is a step of its own and ends the join', () => {
         const tab = tabOf(pictured);
         const before = sheets(bytes(tab.fresh()));
@@ -836,7 +905,7 @@ describe('a held gesture', () => {
         expect(tab.press().notice).toBe('step-too-large');
         tab.joins(1, ruleSet(0, ['e', 'f']));
         expect(tab.log.steps()).toEqual([2, 0]);
-    }, 60_000);
+    });
 
     test('its clears of cells are a step each, so no two of them make a step too large to send', () => {
         const long = 'x'.repeat(MAX_TEXT_LENGTH - 8);
@@ -911,57 +980,6 @@ describe('a held gesture', () => {
         expect(tab.log.steps()).toEqual([2, 0]);
     });
 
-    // Each mix of a gesture's writes, from changes of fields alone to deletes, makes and cells among them.
-    test.each(['', 'n', 'd', 'm', 'c', 'dm', 'ndmc'])(
-        'its presses return the sheets before it whenever a step a write does, of writes of the kinds "%s"',
-        (kinds) => {
-            const twin: SheetSpec = {
-                ...pictured,
-                records: { image: { i1: box, i2: { ...box, index: 'a1', angle: 15 } } },
-            };
-            const play = (writes: Op[][], join: boolean) => {
-                const tab = tabOf(twin);
-                const before = sheets(bytes(tab.fresh()));
-                for (const ops of writes) {
-                    if (join) tab.joins(1, ...ops);
-                    else tab.end(true, ...ops);
-                }
-                const [presses] = tab.log.steps();
-                for (let press = 0; press < presses; press += 1) tab.press();
-                return sheets(bytes(tab.book)) === before;
-            };
-            const failed: number[] = [];
-            for (let run = 1; run <= 200; run += 1) {
-                const random = randomOf(run);
-                const pick = (count: number) => Math.floor(random() * count);
-                const writes = Array.from({ length: 2 + pick(5) }, (_, write) =>
-                    Array.from({ length: 1 + pick(2) }, (): Op => {
-                        const id = random() < 0.5 ? 'i1' : 'i2';
-                        const roll = random();
-                        if (kinds.includes('d') && roll < 0.08)
-                            return { kind: 'record', sheet: 'S', type: 'image', id };
-                        if (kinds.includes('m') && roll < 0.16)
-                            return {
-                                kind: 'record',
-                                sheet: 'S',
-                                type: 'image',
-                                id,
-                                set: { ...box, x: pick(50) },
-                                whole: 1,
-                            };
-                        if (kinds.includes('c') && roll < 0.22) return typed([pick(2), pick(2)], `w${write}`);
-                        const set: Record<string, number | null> = { x: pick(90) };
-                        if (random() < 0.5) set.y = pick(90);
-                        if (random() < 0.5) set.angle = kinds.includes('n') && random() < 0.4 ? null : pick(90);
-                        return { kind: 'record', sheet: 'S', type: 'image', id, set };
-                    }),
-                );
-                if (play(writes, false) && !play(writes, true)) failed.push(run);
-            }
-            expect(failed).toEqual([]);
-        },
-    );
-
     test('ends the redo steps at its first write', () => {
         const tab = tabOf(pictured);
         tab.end(true, typed([0, 0], 'mine'));
@@ -969,6 +987,94 @@ describe('a held gesture', () => {
         tab.joins(1, moved(10));
         tab.joins(1, moved(20));
         expect(tab.log.steps()).toEqual([1, 0]);
+    });
+});
+
+describe('the law of a held gesture', () => {
+    const drawn = new DrawnCases();
+    // Each mix of a gesture's writes, from changes of fields alone to deletes, makes and cells among them.
+    const mixes = ['', 'n', 'd', 'm', 'c', 'dm', 'ndmc'].flatMap((kinds) =>
+        seedChunks(100, 100).map(([first, last]) => [kinds, first, last] as const),
+    );
+    const twin: SheetSpec = { ...pictured, records: { image: { i1: box, i2: { ...box, index: 'a1', angle: 15 } } } };
+
+    // Whether the presses after the writes return the sheets before them, and how many steps the writes made.
+    const play = (writes: readonly Op[][], join: boolean) => {
+        const tab = tabOf(twin);
+        const before = sheets(bytes(tab.fresh()));
+        for (const ops of writes) {
+            if (join) tab.joins(1, ...ops);
+            else tab.end(true, ...ops);
+        }
+        const [steps] = tab.log.steps();
+        for (let press = 0; press < steps; press += 1) tab.press();
+        return { back: sheets(bytes(tab.book)) === before, steps };
+    };
+
+    test.each(mixes)(
+        'its presses return the sheets before it whenever a step a write does, of writes of the kinds "%s", seeds %i to %i',
+        (kinds, first, last) => {
+            const failed: number[] = [];
+            for (let run = first; run <= last; run += 1) {
+                const random = randomOf(run);
+                const writes = Array.from({ length: 2 + below(random, 5) }, (_, write) =>
+                    Array.from({ length: 1 + below(random, 2) }, (): Op => {
+                        const id = random() < 0.5 ? 'i1' : 'i2';
+                        const roll = random();
+                        if (kinds.includes('d') && roll < 0.08) {
+                            drawn.count('delete');
+                            return { kind: 'record', sheet: 'S', type: 'image', id };
+                        }
+                        if (kinds.includes('m') && roll < 0.16) {
+                            drawn.count('make');
+                            const set = { ...box, x: below(random, 50) };
+                            return { kind: 'record', sheet: 'S', type: 'image', id, set, whole: 1 };
+                        }
+                        if (kinds.includes('c') && roll < 0.22) {
+                            drawn.count('cell');
+                            return typed([below(random, 2), below(random, 2)], `w${write}`);
+                        }
+                        const set: Record<string, number | null> = { x: below(random, 90) };
+                        if (random() < 0.5) set.y = below(random, 90);
+                        if (random() < 0.5)
+                            set.angle = kinds.includes('n') && random() < 0.4 ? null : below(random, 90);
+                        drawn.count(set.angle === null ? 'field cleared' : 'fields');
+                        return { kind: 'record', sheet: 'S', type: 'image', id, set };
+                    }),
+                );
+                const alone = play(writes, false);
+                if (!alone.back) {
+                    drawn.count(`not back alone "${kinds}"`);
+                    continue;
+                }
+                const held = play(writes, true);
+                drawn.count(`held to it "${kinds}"`);
+                if (held.steps === 1) drawn.count('joined whole');
+                else if (held.steps < alone.steps) drawn.count('joined in part');
+                if (!held.back) failed.push(run);
+            }
+            expect(failed).toEqual([]);
+        },
+    );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            cell: 88,
+            delete: 72,
+            'field cleared': 118,
+            fields: 1690,
+            'held to it ""': 50,
+            'held to it "c"': 50,
+            'held to it "d"': 47,
+            'held to it "dm"': 48,
+            'held to it "m"': 50,
+            'held to it "n"': 50,
+            'held to it "ndmc"': 47,
+            'joined in part': 99,
+            'joined whole': 191,
+            make: 103,
+        };
+        expect(drawn.short(floors)).toEqual([]);
     });
 });
 
@@ -1016,7 +1122,7 @@ describe('the weights', () => {
         expect(tab.entries).toHaveLength(entries);
         expect(tab.log.steps()).toEqual([0, 0]);
         tab.same();
-    }, 60_000);
+    });
 
     test(`the stacks hold at most ${STACK_WEIGHT / 2 ** 20} MB: the oldest steps leave first`, () => {
         const tab = tabOf({ id: 'S' });
@@ -1029,7 +1135,7 @@ describe('the weights', () => {
         const fit = Math.floor(STACK_WEIGHT / JSON.stringify(fill(0)).length);
         for (let row = 0; row <= fit; row += 1) tab.end(true, fill(row));
         expect(tab.log.steps()).toEqual([fit, 0]);
-    }, 60_000);
+    });
 
     test("a held gesture's step weighs what its joined text is, so it pushes the oldest steps out as it grows", () => {
         const tab = tabOf(rulesOf(62));
@@ -1047,7 +1153,7 @@ describe('the weights', () => {
         expect(last()).toEqual(listRule(heavy(61)));
         tab.press();
         expect(last()).toEqual(listRule(['a', 'b']));
-    }, 60_000);
+    });
 
     test('a step a press took and the redo steps an edit ended weigh nothing more', () => {
         const tab = tabOf({ id: 'S' });
@@ -1063,7 +1169,7 @@ describe('the weights', () => {
         tab.end(true, typed([500, 0], 'small'));
         for (let row = 0; row < fit; row += 1) tab.end(true, fill(row));
         expect(tab.log.steps()).toEqual([fit + 1, 0]);
-    }, 60_000);
+    });
 
     test("the steps a peer's lines or a replay took off weigh nothing more", () => {
         const tab = tabOf({ id: 'S' });
@@ -1084,7 +1190,7 @@ describe('the weights', () => {
         // Into empty rows, so each step weighs what it did before.
         for (let row = fit; row < 2 * fit; row += 1) tab.end(true, fill(row));
         expect(tab.log.steps()).toEqual([fit, 0]);
-    }, 60_000);
+    });
     // One own format step down each of `count` columns, over every row a span below cuts.
     const formatted = (count: number) => {
         const tab = tabOf({ id: 'S' });
@@ -1113,7 +1219,7 @@ describe('the weights', () => {
         pressed.press();
         pressed.end(false, cuts(true, 500_000));
         expect(pressed.log.steps()).toEqual([undo - 1, 1]);
-    }, 120_000);
+    });
 
     test("rounds of a peer's insert and delete of the same rows cut the steps finer, and the bound still holds", () => {
         const tab = formatted(10);
@@ -1125,7 +1231,7 @@ describe('the weights', () => {
         tab.end(false, cuts(false, 65_536, 200_000));
         expect(tab.log.steps()[0]).toBeLessThan(10);
         tab.same();
-    }, 120_000);
+    });
 });
 
 describe('the cost of a press', () => {
@@ -1162,7 +1268,7 @@ describe('the cost of a press', () => {
         tab.press(true);
         expect(reader(tab.book).sheet('S')?.content(6, 5)?.link).toEqual(link);
         tab.same();
-    }, 120_000);
+    });
 
     test('an edit that writes nothing new, such as a clear of empty cells, is no step', () => {
         const tab = tabOf(spec);

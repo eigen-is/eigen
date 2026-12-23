@@ -17,9 +17,7 @@ type TextOverlayProps = {
     height: number;
     angle: number;
     zoom: number;
-    // The canvas container. A click away inside it commits and is swallowed, so it never starts a marquee
-    // or places an element. A click away outside it, such as on the properties panel or the toolbar, commits
-    // and is left alone, so that control still gets its first click.
+    // The canvas container, whose clicks end the session and do nothing else.
     containerRef: React.RefObject<HTMLElement | null>;
     // The canvas's own boxToStyle, which places the overlay in the container's pixels.
     boxToStyle: (box: Box) => React.CSSProperties;
@@ -47,29 +45,24 @@ export function TextOverlay({
     onCommit,
 }: TextOverlayProps) {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
-    // The textarea's latest value. The textarea is uncontrolled, to keep the browser's own undo, so its
-    // value is read from here.
+    // The textarea's latest value: it is uncontrolled, to keep the browser's own undo.
     const valueRef = useRef(initialText);
     const committedRef = useRef(false);
 
-    // The commit stores what the reader keeps. labelText caps the bytes, not the UTF-16 units, and the lines,
-    // so the stored label is never longer than what every peer's read, render and export will show.
+    // labelText caps the bytes and the lines as every peer's read does, so the stored label shows whole everywhere.
     const commit = useCallback(() => {
         if (committedRef.current) return;
         committedRef.current = true;
         onCommit(labelText(valueRef.current));
     }, [onCommit]);
 
-    // An unmount commits too, and the latch makes that a no-op after a normal commit. A route change or a
-    // dropped connection swaps the editor for its loading state, and that must not lose the session's text.
-    // It reads commit through a ref, so a new onCommit during the session doesn't fire it. Eigen uses no
-    // StrictMode: its simulated unmount would trip the latch and lock the session.
+    // An unmount commits too, so a route change or a dropped connection loses no text, through a ref so a new onCommit
+    // doesn't. React's StrictMode, which Eigen doesn't use, would commit at once and lock the session.
     const commitRef = useRef(commit);
     commitRef.current = commit;
     useEffect(() => () => commitRef.current(), []);
 
-    // The box grows to fit its text, and with wrap off the widest line sets the width. The scroll sizes are
-    // good enough for the live box. The stored width and height come from measureVectorText, never from here.
+    // The box grows to fit its text. The stored width and height come from measureVectorText, never from here.
     const grow = () => {
         const textarea = textareaRef.current;
         if (!textarea) return;
@@ -84,16 +77,13 @@ export function TextOverlay({
         if (!textarea) return;
         grow();
         textarea.focus();
-        // Editing an existing label selects all of it, so the first key replaces it, as in Excalidraw, Figma and
-        // tldraw. A fresh label just gets the caret.
+        // An existing label opens selected, so the first key replaces it, as in Excalidraw, Figma and tldraw.
         if (initialText) textarea.select();
         else textarea.setSelectionRange(0, 0);
     }, []);
 
-    // A face loads only the unicode-range slices its text needs. So the overlay loads the slices of its text as it
-    // opens and as the user types, before the host measures the label at commit. Once they swap in, the box grows
-    // again to fit the real metrics rather than the fallback's. An empty text matches no slice, so a fresh label
-    // loads the slice with the space.
+    // A face loads only the unicode-range slices its text needs, and the host measures the label at commit, so they
+    // load as the user types. An empty text matches no slice, so a fresh label loads the one with the space.
     const loadFont = (text: string) => {
         loadVectorFont(text || ' ', { fontSize, fontFamily })
             .then(grow)
@@ -101,11 +91,8 @@ export function TextOverlay({
     };
     useEffect(() => loadFont(valueRef.current), [fontSize, fontFamily]);
 
-    // A click away commits. It listens in the capture phase, so it runs before the canvas's own pointerdown.
-    // A click inside the textarea moves the caret and passes through. A click elsewhere on the canvas commits
-    // and is swallowed, so it never starts a marquee, deselects or places an element. A click on the chrome
-    // around it, such as the properties panel or the toolbar, commits and is left alone. That control gets
-    // its first click, and the session is committed before the control writes to the element.
+    // A click away commits, in the capture phase, so before the canvas or a panel acts on it. On the canvas it is
+    // swallowed, so it never starts a marquee or places an element; a panel or toolbar still gets its click.
     useEffect(() => {
         const onPointerDown = (e: PointerEvent) => {
             const target = e.target instanceof Node ? e.target : null;
@@ -126,9 +113,9 @@ export function TextOverlay({
     return (
         <textarea
             ref={textareaRef}
+            aria-label="Arrow label"
             defaultValue={initialText}
-            // A rough guard against a huge paste. It counts UTF-16 units, so it is always looser than the
-            // reader's byte budget, and commit() is what caps the label.
+            // Only a guard against a huge paste: it counts UTF-16 units, and commit() caps the bytes.
             maxLength={MAX_ARROW_LABEL_BYTES}
             wrap="off"
             spellCheck={false}
@@ -137,8 +124,7 @@ export function TextOverlay({
                 left: pos.left,
                 top: pos.top,
                 transform: angle ? `rotate(${angle}deg)` : undefined,
-                // Rotate about the element's center, as the SVG does, in the textarea's own pixels. A new or
-                // unrotated label has an empty box, so this does nothing there.
+                // Rotate about the element's center, as the SVG does, in the textarea's own pixels.
                 transformOrigin: `${(width * zoom) / 2}px ${(height * zoom) / 2}px`,
                 boxSizing: 'content-box',
                 margin: 0,
@@ -163,8 +149,7 @@ export function TextOverlay({
                 loadFont(valueRef.current);
             }}
             onKeyDown={(e) => {
-                // Escape stops here, so the canvas doesn't also deselect. While an IME composes, Escape cancels the
-                // composition, not the session.
+                // Stopped, so the canvas doesn't also deselect. An Escape while an IME composes only ends that.
                 if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     e.stopPropagation();

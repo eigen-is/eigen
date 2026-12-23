@@ -57,7 +57,6 @@ const browse: DriveCapabilities = {
     canUpload: true,
     canWrite: true,
     canDelete: true,
-    canRename: true,
     canMove: true,
     canShare: true,
     showBreadcrumb: true,

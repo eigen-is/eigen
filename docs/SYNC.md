@@ -22,7 +22,7 @@ write → ManagedDatabase (WAL, local temp)
         └─ UploadQueue.drain → [per-destination Semaphore] → storage.write(S3) → ack: delete row + staged copy
 ```
 
-A sync never awaits the PUT. `onSync` (`apps/api/src/lib/mount/document-db.ts`) writes the staged copy with `VACUUM INTO` and calls `enqueueStaged`, which writes the row before it returns and kicks the drain. So `close` and the sync tick return after the local write. `VACUUM INTO` captures committed frames still in the WAL, so the copy is complete without a checkpoint, and it is frozen while the live file keeps changing.
+A sync never awaits the PUT. `onSync` (`apps/api/src/lib/mount/document-db.ts`) calls `UploadQueue.stage`, which writes the staged copy with `VACUUM INTO`, writes its row before it returns and kicks the drain. So `close` and the sync tick return after the local write. `VACUUM INTO` captures committed frames still in the WAL, so the copy is complete without a checkpoint, and it is frozen while the live file keeps changing.
 
 Only container databases, the plain files a per-home restore stages and an overwrite of a key the queue still owes ([§ An overwrite of a key the queue owes joins the queue](#an-overwrite-of-a-key-the-queue-owes-joins-the-queue)) go through the queue. A container create first checks that the key is free, a HEAD under the storage deadline. Reads and the other plain-file PUTs (uploads, editor saves, WebDAV) still wait on the bucket: reads under the idle deadline in [STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline), a direct PUT with no ceiling at all ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#storage-versions-and-collaboration)).
 
@@ -35,7 +35,7 @@ A queue exists only when `buildUploadDestinationKey` (`apps/api/src/lib/mount/he
 Comments and tests name these by number ("invariant 7").
 
 1. The payload is a frozen `VACUUM INTO` staged copy, captured at enqueue, never the live temp. The row's `paths.size` is stat'd from that staged copy too, so it matches the object that range requests and WebDAV HEAD are served against. On `local` and `local-key`, which have no queue, the sync writes the working copy itself to storage, and the size comes from that working copy. Only a sync writes the size: a close whose final sync failed leaves the row on the size of the stored object.
-2. Staged copies live in the per-mount `staging/` folder, which the startup `tmp/` sweep never touches. A staged copy lives until its PUT acks.
+2. Staged copies live in the per-mount `staging/` folder, which the startup `tmp/` sweep never touches. A staged copy lives until its PUT acks. A copy that fails, or whose row cannot be written, goes at once, because on a full disk every retry would leave one more.
 3. Local bytes count as synced only on ack. `ManagedDatabase` moves its dirty watermark once the copy is staged and its row written. The row is the durable marker, and only an ack clears it.
 4. At most one pending upload per storage key, and the newest staged copy wins (a primary-key upsert on `pending_uploads`). The superseded copy is deleted unless it is mid-PUT, in which case the worker deletes it afterwards.
 5. Every enqueue is on disk in `metadata.db` before the producer returns, and `UploadQueue.reconcile` runs before the `tmp/` sweep at mount init, so replay can't lose to it.
@@ -44,7 +44,7 @@ Comments and tests name these by number ("invariant 7").
 
 ## Pending uploads survive a restart
 
-`pending_uploads` lives in `metadata.db`, so a restart or a Home reopen resumes every un-acked upload. `reconcile` re-enqueues each row whose staged copy exists and drops, with a log line, each row whose copy is gone. It deletes staged files no row names, which a crash between staging and the row insert leaves behind.
+`pending_uploads` lives in `metadata.db`, so a restart or a Home reopen resumes every un-acked upload. `reconcile` re-enqueues each row whose staged copy is there and drops, with a log line, each row whose copy is gone. Gone means `ENOENT` alone (`isGone`): a copy the disk can't read, such as on `EACCES`, keeps its row and its file, and each try counts as a failed upload until it can be read. It deletes staged files no row names, which a crash between staging and the row insert leaves behind.
 
 A row stores the staged copy's file name, joined onto the mount's current `staging/` folder. So moving the data folder to another host, a per-home restore or a changed bind mount keeps every pending row. A whole-server restore (`./eigen restore`) replays the archive's pending uploads, except those the live mount uploaded since ([BACKUP.md](BACKUP.md#an-s3-mount-keeps-its-bucket-as-it-is)).
 
@@ -61,6 +61,7 @@ The mount's startup sweep removes `tmp/` files older than an hour, but never one
 **Invariant: an empty or invalid working copy never overwrites a non-trivial stored object. The worst case is a document that answers errors, never a wipe.** Adopting a crash temp is only safe if it holds real data. A failed or empty GET leaves a 0-byte temp, which is itself a valid empty SQLite file, and `markDirty` would then upload that emptiness over the good object.
 
 - `buildDocumentDb` adopts a temp only if `isViableRecoveryTemp` passes: it has the SQLite header and is not collapsed against the size the row knows, with its `-wal` counted. Otherwise it re-fetches through `downloadToTemp`, which first removes the temp, journals included (`Mount.cleanupTemp`). A `-wal` left beside the re-fetched file would be replayed into it.
+- A temp that is there but can't be read fails the open and stays, since it may hold unsynced edits. The next open tries it again.
 - A temp with a valid header and a corrupt body passes that check and is adopted: the open throws, the stored object stays good, and the temp stays, so that document keeps answering errors until someone removes the temp. Only a disk fault or a power loss writes one.
 - An open (`Mount.holdDatabase`, `withDatabase`) and `createDatabase` pass their intent down as the mount's `mode`, which becomes `ManagedDatabase`'s `mustExist`. A `mustExist` open uses `{ create: false }` and refuses a missing or 0-byte working copy with a 503.
 - A download or a staged-copy recovery writes a `tmp/<uuid>` side file and renames it onto the working-copy path (`replaceTempFrom`). A process killed mid-GET leaves no partial temp for the next open to adopt.
@@ -69,7 +70,7 @@ Which failure answers 410 and which 503 is in [STORAGE.md](STORAGE.md#a-gone-obj
 
 ## Reads serve the staged copy first
 
-A pending staged copy holds bytes newer than the stored object, so every read on the mount serves it first: `readKey` and `readRange` (`apps/api/src/lib/mount/mount.ts`) and `downloadToTemp` (`apps/api/src/lib/mount/temp-files.ts`). A document open looks at the crash temp first and then downloads through `downloadToTemp`. A staged copy that vanishes during the read usually had its PUT land, so `downloadToTemp` then reads the stored object. A cancel on delete or a dropped corrupt copy removes one too, and both leave the stored object as the copy to read. So a reopen, a copy, a copy across mounts and a backup read the newest bytes during an outage, never a stale or missing object.
+A pending staged copy holds bytes newer than the stored object, so every read on the mount serves it first: `readKey` and `readRange` (`apps/api/src/lib/mount/mount.ts`) and `downloadToTemp` (`apps/api/src/lib/mount/temp-files.ts`). A pending copy that can't be read fails the read: an edit on the older stored object would be staged over the newer bytes. A document open looks at the crash temp first and then downloads through `downloadToTemp`. A staged copy that vanishes during the read usually had its PUT land, so `downloadToTemp` then reads the stored object. A cancel on delete or a dropped corrupt copy removes one too, and both leave the stored object as the copy to read. So a reopen, a copy, a copy across mounts and a backup read the newest bytes during an outage, never a stale or missing object.
 
 ## An overwrite of a key the queue owes joins the queue
 
@@ -77,7 +78,7 @@ A restore stages every file of an `s3` mount as a pending upload, and the queue 
 
 ## Version snapshots are queued too
 
-On an `s3` mount a version snapshot takes its bytes from the freshest copy and enqueues its own upload on the mount's upload queue (`apps/api/src/lib/versioning/snapshot.ts`). So a close-time snapshot's upload never blocks on the bucket. Two other steps can wait for it. With no upload pending, the copy is a GET of the stored object, because the slot no longer shows the closing database, and that GET gives up after 30 s of silence. The prune waits for each DELETE, capped at 30 s. The snapshot copies a pending staged copy with no await between the existence check and the copy, so a concurrent enqueue cannot unlink it mid-read. How versions are kept is in [STORAGE.md](STORAGE.md#version-snapshots-live-inside-the-container).
+On an `s3` mount a version snapshot takes its bytes from the freshest copy and enqueues its own upload on the mount's upload queue (`apps/api/src/lib/versioning/snapshot.ts`). So a close-time snapshot's upload never blocks on the bucket. The upload is queued before the version's row is made (`Mount.insertFile`): a version listed without bytes would count as the newest of its hour, and the next prune would delete the good one for it. A crash between the two leaves at most an object no row names. Two other steps can wait for it. With no upload pending, the copy is a GET of the stored object, because the slot no longer shows the closing database, and that GET gives up after 30 s of silence. The prune waits for each DELETE, capped at 30 s. The snapshot copies a pending staged copy with no await between the existence check and the copy, so a concurrent enqueue cannot unlink it mid-read. How versions are kept is in [STORAGE.md](STORAGE.md#version-snapshots-live-inside-the-container).
 
 ## A cancel beats a PUT in flight
 
@@ -105,11 +106,11 @@ A request may hang for good, so an orphan counts as on the wire, holding the Hom
 
 ## A staged database that isn't SQLite is dropped, not uploaded
 
-Before a PUT, a staged copy whose row says `isDatabase` must pass the SQLite header check (`isSqliteFile`). One that fails is a disk fault after `VACUUM INTO`, and uploading it would ack garbage over the good object. The queue drops it loudly, so the object stays last-good and the next dirty sync re-stages from the live temp. `isDatabase` is false only for the plain files a per-home restore stages (`materializeMount`), which have no header to check.
+Before a PUT, a staged copy whose row says `isDatabase` must pass the SQLite header check (`isSqliteFile`). One that fails is a disk fault after `VACUUM INTO`, and uploading it would ack garbage over the good object. The queue drops it loudly, so the object stays last-good and the next dirty sync re-stages from the live temp. A copy whose header can't be read is not dropped but tried again later, as after a failed PUT. `isDatabase` is false only for the plain files a per-home restore stages (`materializeMount`), which have no header to check.
 
 ## Backoff belongs to each queue
 
-A failed upload backs off with full jitter, capped (`uploadBackoffMs`), and the queue schedules its own retry for when the earliest row is due. There is no global registry of mounts and no sweep. The only process-global state is the destination-to-semaphore map (infra strings, no user data), the backoff function and the shutdown deadline.
+A failed upload backs off with full jitter, capped (`uploadBackoffMs`), and the queue schedules its own retry for when the earliest row is due. A drain that stops because `metadata.db` takes no write, such as on a full disk, tries again after the longest backoff, and an upload whose ack was not written goes up again on each try. There is no global registry of mounts and no sweep. The only process-global state is the destination-to-semaphore map (infra strings, no user data), the backoff function and the shutdown deadline.
 
 ## An upload on its way holds its Home
 

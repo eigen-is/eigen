@@ -48,12 +48,6 @@ export function invalidateSharedCalendarUpdated(queryClient: QueryClient, ownerI
     queryClient.invalidateQueries({ queryKey: calendarKeys.sharedCalendars(ownerId) });
 }
 
-// A calendar shared with the owner, or no longer shared, changes both the shared list and the events shown.
-export function invalidateSharedCalendars(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: calendarKeys.sharedCalendars(ownerId) });
-    queryClient.invalidateQueries({ queryKey: calendarKeys.events(ownerId) });
-}
-
 export function invalidateCalendarAccess(queryClient: QueryClient, ownerId: string): void {
     queryClient.invalidateQueries({ queryKey: calendarKeys.accessAll(ownerId) });
 }

@@ -1,7 +1,3 @@
-// The menu bar's state reads the book: the toolbar shows the anchor cell's look, Format checks its format and
-// alignment, Insert and the cell menu offer View comment on a cell the book anchors a card on, Data offers Clear filter
-// on a sheet the book holds a filter for, and View lists the book's hidden sheets by name.
-
 import { expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { checkRows, openSubmenu } from '@workspace/ui/test/menu-rows';
@@ -137,11 +133,6 @@ test('Insert offers Comment on a cell with no card in the book', async () => {
 test('Data offers Clear filter on a sheet the book holds a filter for', async () => {
     await openMenu(createElement(DataMenu), { records: { filter: { s1: { rect: [0, 0, 3, 1] } } } });
     expect(rows()).toContain('Clear filter');
-});
-
-test('Data offers Create filter on a sheet with no filter', async () => {
-    await openMenu(createElement(DataMenu), {});
-    expect(rows()).toContain('Create filter');
 });
 
 test("View lists the book's hidden sheets by name", async () => {

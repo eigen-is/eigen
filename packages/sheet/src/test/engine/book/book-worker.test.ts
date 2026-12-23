@@ -342,8 +342,8 @@ describe('a formula rule asked over a rectangle', () => {
     const answers = ({ body, posts }: ReturnType<typeof bodyOf>, asked: RuleAsk) => {
         body.take({ t: 'ask', ...asked });
         const [last] = posts.slice(-1);
-        if (last.t !== 'answers') throw new Error('no answer');
-        return { id: last.id, bytes: [...last.bytes] };
+        if (last.t !== 'answers' || !(last.answer instanceof Uint8Array)) throw new Error('no answer');
+        return { id: last.id, bytes: [...last.answer] };
     };
 
     test("answers a byte a cell in row order, the rule's key read from each cell", () => {
@@ -372,6 +372,34 @@ describe('a formula rule asked over a rectangle', () => {
         expect(body.books()).toHaveLength(count + 1);
         expect(body.books()[count].settled).toBe(true);
         expect(body.posts.at(-2)?.t).toBe('book');
+    });
+});
+
+describe("a color scale's limit asked at A1", () => {
+    const spec: SheetSpec = {
+        id: 's',
+        cells: { A1: 7, A2: 'text', B1: '=A1*10' },
+    };
+    const limit = ({ body, posts }: ReturnType<typeof bodyOf>, formula: string) => {
+        body.take({ t: 'ask', id: 3, sheet: 's', formula });
+        return posts.at(-1);
+    };
+
+    test.each([
+        ['a number', '=R1C1', 7],
+        ['a formula over cells', '=R1C1+1', 8],
+        ['a blank cell as 0', '=R9C9', 0],
+        ['a text as none', '=R2C1', null],
+        ['a reference to a sheet that is gone as none', '=[gone]!R1C1', null],
+        ['a key that does not parse as none', '=R1C1>', null],
+    ])('answers %s', (_name, formula, answer) => {
+        expect(limit(bodyOf(spec), formula)).toEqual({ t: 'answers', id: 3, answer });
+    });
+
+    test('reads settled values', () => {
+        const body = bodyOf(spec);
+        body.batch(inputOp('s', { cells: [[0, 0, { v: 5 }]] }));
+        expect(limit(body, '=R1C2')).toEqual({ t: 'answers', id: 3, answer: 50 });
     });
 });
 
@@ -491,7 +519,7 @@ describe('the log', () => {
 });
 
 describe('an intent', () => {
-    const sort = (ascending: boolean): Intent => ({
+    const sort = (ascending: boolean): Extract<Intent, { kind: 'sort' }> => ({
         kind: 'sort',
         sheet: 's',
         rect: [0, 0, 2, 1],

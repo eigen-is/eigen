@@ -1,8 +1,8 @@
 // Renders the site's Markdown, such as help articles, blog posts and the changelog, to HTML at build time. Each h2
 // and h3 gets a slug id and a link icon and goes into the page's table of contents, and each table a box it can scroll
-// in. App names are set in the mono font. A picture needs alt text and, outside a link, gets a full-screen button. A
-// media block, such as a looping video or a carousel, leaves a marker, with what it shows in `media`. Raw HTML passes
-// through, since every source is written in this repo.
+// in. App names are set in the mono font. A picture needs alt text, carries its pixel size and, outside a link, gets a
+// full-screen button. A media block, such as a looping video or a carousel, leaves a marker, with what it shows in
+// `media`. Raw HTML passes through, since every source is written in this repo.
 
 import { join } from 'node:path';
 import MarkdownIt from 'markdown-it';
@@ -10,8 +10,10 @@ import anchor from 'markdown-it-anchor';
 import { splitKetNames } from '../../src/components/ket-names';
 import type { MediaBlock, TocEntry } from './content-types';
 import { markdownBlocks } from './markdown-blocks';
+import { readMediaSizes } from './media-sizes';
 
 const PUBLIC_DIR = join(import.meta.dir, '..', '..', 'public');
+const MEDIA_SIZES = await readMediaSizes(PUBLIC_DIR);
 
 // Lucide "link" icon, inlined so each heading gets a hover anchor that copies its link.
 const ANCHOR_ICON =
@@ -38,7 +40,7 @@ export function renderMarkdown(
     const toc: TocEntry[] = [];
     const media: MediaBlock[] = [];
     const md = new MarkdownIt({ html: true, linkify: true, typographer: false });
-    md.use(markdownBlocks, { publicDir: PUBLIC_DIR, pageBlocks, media });
+    md.use(markdownBlocks, { publicDir: PUBLIC_DIR, sizes: MEDIA_SIZES, pageBlocks, media });
     md.use(anchor, {
         slugify,
         level: [2, 3],
@@ -66,7 +68,13 @@ export function renderMarkdown(
     // follows the link, so it gets no button, and a button can't sit inside a link anyway.
     const renderImage = md.renderer.rules.image;
     md.renderer.rules.image = (tokens, idx, options, env, self) => {
-        if (!tokens[idx].content.trim()) throw new Error(`A picture needs alt text: ${tokens[idx].attrGet('src')}`);
+        const src = tokens[idx].attrGet('src') ?? '';
+        if (!tokens[idx].content.trim()) throw new Error(`A picture needs alt text: ${src}`);
+        const size = MEDIA_SIZES.get(src);
+        if (size) {
+            tokens[idx].attrSet('width', `${size.width}`);
+            tokens[idx].attrSet('height', `${size.height}`);
+        }
         const image = renderImage
             ? renderImage(tokens, idx, options, env, self)
             : self.renderToken(tokens, idx, options);

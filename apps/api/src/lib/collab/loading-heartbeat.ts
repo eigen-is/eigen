@@ -1,7 +1,7 @@
-// Keeps a collab socket from going silent while its document loads. y-websocket closes a socket that
-// stays silent for 30 s and connects again, and a cold open of a large document can take longer. Each
-// retry would pay the whole load again, so the route sends an empty awareness frame right away and
-// every 10 s until the sync starts. A client applies it as a no-op, and the route's keepalive sends
+// Keeps a collab socket from going silent while its document loads. A proxy or y-websocket may close a
+// silent socket and connect again, and a cold open of a large document can take long. Each retry would
+// pay the whole load again, so the route sends an empty awareness frame right away and every 10 s
+// until the sync starts. A client applies it as a no-op, and the route's keepalive sends
 // the same frame once the socket is open.
 
 import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';

@@ -179,9 +179,9 @@ A test reads a closing dialog with `holdClosingDialogs` (`packages/ui/src/test/c
 
 - The fs browser follows the viewer's own access, `browseCapabilities(canWrite, writesByName)`, with `canWrite` the same `SharedDrive.canWrite` the mutations enforce and `writesByName` the per-item check of `useWritesByName`, write held by name as moving and sharing need it ([ACL.md](ACL.md#re-share-prevention)). A read-only folder still previews, downloads, copies out and shares a link, but never renames, duplicates, trashes or converts. In a folder the viewer edits only through "Anyone signed in can edit", an item offers every write except Move to…, Share and Email collaborators, unless its own ACL names the viewer as an editor. A drag onto a folder follows Move to….
 - An open document's File menu gates its Drive rows the same way with the editor's `canWrite`: the document stands where the browser's folder stands.
-- Duplicate follows `canWrite`, not `canMove`, because the copy lands beside its source. A root item and an item shared with the viewer are never duplicated, since the server refuses a copy into the owner's folder. Compress follows the same rule, as its zip lands there too, and needs its items in one folder and at least one that can go in a zip.
+- Rename and Duplicate follow write in the item's folder, not `canMove`, because a name belongs to its folder and a copy lands beside its source. A root item gets neither. An item whose own entry names a viewer outside its owning team gets them only where the view knows the viewer may write in that folder (`canUpload`): the folder browser, and a document's File menu, which asks the server. A flat view doesn't know, and the server mostly refuses. Compress follows the same rule, as its zip lands there too, and needs its items in one folder and at least one that can go in a zip.
 - Flat views (mime filters, per-app lists, shared by and with me) spread `.listing`, which has no move, because a flat view has no folder context.
-- Shared with me turns `canWrite` and `canRename` off, because its feed carries no per-row permission. Delete stays on: it leaves a share that names the viewer, and moves anything else to its owner's trash, such as a file of the viewer's own team.
+- Shared with me turns `canWrite` off, because its feed carries no per-row permission. Delete stays on: it leaves a share that names the viewer, and moves anything else to its owner's trash, such as a file of the viewer's own team.
 
 `canWrite` also rides into every file subject the view builds, because a convert writes beside its source and a read-only view has nowhere to write ([PREVIEWS.md](PREVIEWS.md#a-file-subject-stores-identity-everything-else-is-derived)).
 
@@ -202,7 +202,7 @@ Every right-click and ⋮ menu composes `MenuSections` (`packages/ui/src/compone
 | Group | Rows |
 |---|---|
 | `open` | Open, Open in new tab, Quick preview, View comment, Reply, Forward |
-| `clipboard` | Cut, Copy, Paste, from `ClipboardMenuItems` |
+| `clipboard` | Cut, Copy, Paste and Sheets' values paste, from `ClipboardMenuItems` |
 | `create` | New slide, Insert, Compress, Duplicate, Edit, Rename |
 | `organize` | Move to, Copy to, Archive, labels, color, assign, resolve, hide, sort, filter, Clear contents |
 | `arrange` | An object's `OrderMenuSub`, a sheet tab's Move left and right |
@@ -245,7 +245,7 @@ The bar of every document app is a `CenteredToolbar`: menus left, the icon row a
 
 **An editor's bar menus read File, Edit, View, Insert, Format, the app's own menus, Tools and Help, as Google's do, and each app shows the ones it has.** Docs has File, Edit, Insert, Format and Tools; Sheets File, Edit, View, Insert, Format and Data; Slides and Vector File, Edit and Insert; Stickies File, Edit, Insert and Filter. A user who knows Google Docs or Sheets looks for a menu in that place, so an app that adds a menu puts it in its Google place.
 
-Every editor's Edit is `EditMenu` (`packages/ui/src/components/layout/toolbar/edit-menu.tsx`): Undo and Redo, the host's rows, then Find. A host that cuts and copies hands it `ClipboardMenuItems`, the rows its right-click menus draw, so Cut, Copy, Paste, Select all, Duplicate and Delete have one label, icon and order in Docs, Sheets, Slides and Vector. Stickies has no clipboard rows.
+Every editor's Edit is `EditMenu` (`packages/ui/src/components/layout/toolbar/edit-menu.tsx`): Undo and Redo, the host's rows, then Find. A host that cuts and copies hands it `ClipboardMenuItems`, the rows its right-click menus draw, so Cut, Copy, Paste, Select all, Duplicate and Delete have one label, icon and order in Docs, Sheets, Slides and Vector. Sheets adds **Paste values only** under Paste. Stickies has no clipboard rows.
 
 ## A row greys while it waits, and hides when it can never act
 

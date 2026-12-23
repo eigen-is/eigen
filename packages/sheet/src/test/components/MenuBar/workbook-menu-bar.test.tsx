@@ -102,14 +102,9 @@ test('a wide bar holds the host items, the six menus and the whole icon row', as
     const { container } = await mountWorkbook();
 
     expect(menuTriggers(container)).toEqual(['File', 'Edit', 'View', 'Insert', 'Format', 'Data']);
-    // The font picker names the cell's font.
-    expect(
-        [...container.querySelectorAll('button[aria-haspopup="menu"]')].some(
-            (button) => button.textContent === 'Inter',
-        ),
-    ).toBe(true);
-    // The bar comes first, the sheet tabs after it.
-    expect(labelledButtons(container).slice(0, 10)).toEqual([
+    // The bar comes first, the sheet tabs after it. The font picker names the cell's font.
+    expect(labelledButtons(container).slice(0, 11)).toEqual([
+        'Font: Inter',
         'Decrease font size',
         'Increase font size',
         'Bold',
@@ -154,6 +149,7 @@ test('Edit holds the shared rows with their icons, and the Delete submenu its pl
         '+ Cut',
         '+ Copy',
         '+ Paste',
+        '+ Paste values only',
         '—',
         '+ Select all',
         '+ Paint format',

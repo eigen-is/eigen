@@ -8,8 +8,9 @@ import { resolveWebLink, webLinkHref } from '@workspace/lib/validation';
 import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { Context } from '../context';
+import type { Apply } from '../session';
 import type { LinkCardProps } from '../types';
-import { changeSheet } from '../view';
+import { selectSheet } from '../writers/layout';
 import { mergeBorder, scalarText, shownRange } from './cell';
 import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
 import { refText, typedRef } from './rule-ranges';
@@ -37,7 +38,9 @@ export function getCellHyperlink(ctx: Pick<Context, 'book' | 'currentSheetId'>, 
 
 export function showLinkCard(ctx: Context, r: number, c: number, isEditing = false, isMouseDown = false) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (sheet == null || `${r}_${c}` === ctx.linkCard?.rc) return;
+    if (sheet == null) return;
+    const shown = ctx.linkCard?.sheetId === sheet.id && ctx.linkCard.r === r && ctx.linkCard.c === c;
+    if (shown && !isEditing) return;
     const link = sheet.content(r, c)?.link;
     if (
         !isEditing &&
@@ -67,19 +70,18 @@ export function showLinkCard(ctx: Context, r: number, c: number, isEditing = fal
     }
 }
 
-export function goToLink(ctx: Context, r: number, c: number) {
+export function goToLink(ctx: Context, apply: Apply, r: number, c: number) {
     const link = getCellHyperlink(ctx, r, c);
     if (link == null) return;
     if (link.type === 'webpage') {
         const address = resolveWebLink(link.address);
         if (address != null) window.open(address, '_blank', 'noopener,noreferrer');
     } else if (link.type === 'sheet') {
-        if (ctx.book.sheet(link.sheet)) changeSheet(ctx, link.sheet);
+        if (ctx.book.sheet(link.sheet) && !selectSheet(ctx, apply, link.sheet)) return;
     } else {
         const range = shownRange(ctx.book, link.ref);
         if (range == null) return;
-        changeSheet(ctx, range.sheetId);
-        if (ctx.currentSheetId !== range.sheetId) return;
+        if (!selectSheet(ctx, apply, range.sheetId)) return;
         const top = range.row[0] === 0 ? 0 : ctx.visibledatarow[range.row[0] - 1];
         const left = range.column[0] === 0 ? 0 : ctx.visibledatacolumn[range.column[0] - 1];
         ctx.scrollRequest = { left, top };

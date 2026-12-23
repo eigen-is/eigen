@@ -1,13 +1,12 @@
-// The merge index against a model that looks at every merge record: over random sets of merges that share no cell,
-// tall, wide, touching and a cell apart, the merge of a cell and the merges of a rectangle read the same as the model,
-// before and after record writes, line edits and moves. And the cost of the index, counted in map writes, does not
-// grow with the size of a merge.
-
 import { expect, spyOn, test } from 'bun:test';
 import type { LinesOp, MoveOp, Rect, Span } from '@workspace/lib/sheets/ops';
+import { meets, within } from '@workspace/lib/sheets/rect';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
-import { LAST_COLUMN, LAST_ROW, storeOf } from './records-fixtures';
+import type { Random } from './book-fixtures';
+import { below, pick, randomOf } from './book-fixtures';
+import { storeOf } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 const CASES = 100;
 const STEPS = 6;
@@ -15,25 +14,8 @@ const STEPS = 6;
 const EDGES = [0, 63, 64, 127, 128, 4095, 4096, 65536, 524287, 524288, LAST_ROW - 200, LAST_ROW - 64, LAST_ROW];
 const HEIGHTS = [1, 2, 3, 63, 64, 65, 127, 128, 129, 1000, 4096, 4097, 524288, 524289];
 
-// mulberry32: the same cases on every run.
-function randomFrom(seed: number) {
-    let state = seed;
-    return () => {
-        state = (state + 0x6d2b79f5) | 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-type Random = () => number;
-const below = (random: Random, n: number) => Math.floor(random() * n);
-const pick = <T>(random: Random, list: readonly T[]): T => list[below(random, list.length)];
 const clamp = (value: number, last: number) => Math.max(0, Math.min(last, value));
 
-const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-const within = (inner: Rect, outer: Rect) =>
-    inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
 const inPlaceOrder = (rects: Rect[]) => rects.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 
 function rowOn(random: Random): number {
@@ -190,7 +172,7 @@ function moveBlock(store: BookRecords, random: Random): void {
 }
 
 test('the index reads as the records do, through writes, line edits and moves', () => {
-    const random = randomFrom(23);
+    const random = randomOf(23);
     const kinds = { tall: 0, wide: 0, touching: 0 };
     for (let i = 0; i < CASES; i += 1) {
         const store = storeOf({ merge: mergesOn(random) });

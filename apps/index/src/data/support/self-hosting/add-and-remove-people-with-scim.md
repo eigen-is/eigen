@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, sso, scim, authentik, members, deactivate]
 related: [admin/single-sign-on, admin/manage-members]
 order: 117
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 Your organization's login system can keep Eigen's members in step with it over SCIM 2.0. A person it lets into Eigen gets an account before their first sign-in. A person you disable or remove there is locked out of Eigen without an admin clicking **Deactivate**. This works for people whose address is on a domain you [set up for single sign-on](/support/admin/single-sign-on), so do that first.
@@ -45,7 +45,7 @@ Every person in your login system needs their own email address. Two people with
 
 <div class="eigen-callout">
 
-Eigen locks someone out when your login system sends their whole record with them turned off (a `PUT`), or removes them (a `DELETE`). authentik works this way. If your login system sends only the field that changed (a `PATCH`), Eigen doesn't lock those people out, so deactivate them in Admin as well.
+Eigen's SCIM connection is tested with authentik, but not with Microsoft Entra ID yet. If you use Entra ID or any login system other than authentik, test it before you rely on it. Disable two people: one whose Eigen account your login system created, and one who already had an account. Wait for its next sync, about 40 minutes with Entra ID, and check in Admin that Eigen deactivated both.
 
 </div>
 
@@ -64,13 +64,24 @@ Eigen locks someone out when your login system sends their whole record with the
 
 A person Eigen refuses, such as an admin, shows as a warning in that sync's task log under **System Tasks**. The provider's last sync status still says **Successful**.
 
+Deleting an Eigen admin in authentik gives no warning, and their Eigen account stays active. [Deactivate them](/support/admin/manage-members#deactivate-a-member) in Admin yourself.
+
 authentik treats everyone the application no longer reaches as removed. A wrong binding, such as one group swapped for another, locks out every person it leaves out at authentik's next full sync, and mail to their addresses is refused until an admin reactivates them. Check the binding before you save it.
 
 ## What changes in Eigen
 
 - **A new person** gets an account with the display name your login system sends. They sign in with **Sign in with SSO**, and their account has no Eigen password.
-- **A person you disable, delete, or take out of the application** is deactivated, as with **Deactivate** in Admin. They are signed out everywhere, and their app passwords stop working. Their files and mail stay. See [Deactivate a member](/support/admin/manage-members#deactivate-a-member).
+- **A person you disable, delete, or take out of the application** is deactivated, as with **Deactivate** in Admin. They are signed out everywhere, and their app passwords stop working. Their files and mail stay. authentik passes on a disable or delete within seconds, but someone you only take out of the application waits for its next full sync, up to four hours later. To lock someone out at once, disable them. See [Deactivate a member](/support/admin/manage-members#deactivate-a-member).
 - **An account you delete in Eigen** comes back as a new, empty account the next time your login system sends a change for that person. To remove someone for good, take them out of the application in your login system first.
 - **Bringing someone back** stays in Admin. Enabling a person again in your login system doesn't reactivate them: an admin [reactivates them](/support/admin/manage-members#deactivate-a-member).
 
-Eigen keeps the name and address each member has. A name someone changes in your login system doesn't change their name in Eigen. A person who already has an Eigen account keeps it, and their [single sign-on](/support/admin/manage-members#allow-single-sign-on) stays as an admin set it.
+A person who already has an Eigen account keeps it, and their [single sign-on](/support/admin/manage-members#allow-single-sign-on) stays as an admin set it.
+
+## When someone's name or address changes
+
+Eigen keeps the name and address each account has. A name someone changes in your login system doesn't change their name in Eigen.
+
+What a new address does in authentik depends on whether the person has signed in with SSO yet:
+
+- **Before their first sign-in**, a new person gets a second account at the new address, and that is the one they sign in to. The unused account keeps the old address. You can [delete it in Admin](/support/admin/manage-members#remove-a-member).
+- **After their first sign-in with SSO**, they keep their account, with the old address in Eigen. **Sign in with SSO** still opens it, as long as the new address is on the same domain.

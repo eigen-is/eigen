@@ -122,7 +122,7 @@ test('a ticked header row stays in place and only the rows below it sort, and a 
     await dialog.click('Add another sort column');
     await dialog.click('Remove sort column');
     await dialog.click('Sort');
-    expect(dialog.derived().map(({ rect, keys }) => [rect, keys])).toEqual([
-        [[1, 0, 2, 1], [{ column: 0, ascending: true }]],
+    expect(dialog.derived()).toMatchObject([
+        { kind: 'sort', rect: [1, 0, 2, 1], keys: [{ column: 0, ascending: true }] },
     ]);
 });

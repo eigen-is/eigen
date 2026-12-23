@@ -1,8 +1,3 @@
-// The boxes around the open cell read the book: the name box names a selected merge by its top-left cell alone and a
-// wider range by its range, both editors load the font of the cell's look as text is typed, the cell editor takes a
-// formula rule's color once its answer lands, the toolbar's caret style starts from that look, and the screen reader
-// hears the focus cell as the book shows it.
-
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
-import type { CellAttrs, FormatOp, InputOp, LinesOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, FormatOp, InputOp, LinesOp, Op, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -11,6 +11,7 @@ import { shiftOps } from '../../../engine/book/shift-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { sourceRule } from '../../state/factories/validations';
 import {
     randomBookContent,
@@ -19,6 +20,7 @@ import {
     randomLineReaderOp,
     randomLinesOp,
     randomRecordOp,
+    someSheet,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
@@ -499,26 +501,54 @@ describe('engine/book/shift-ops — shiftOps', () => {
     });
 
     describe('the laws, over random entries and edits', () => {
+        const drawn = new DrawnCases();
+        const moved = new Set<string>();
         // A key typed with a sheet's name is bound when it enters, and a rename binds the keys that wait for its name:
         // both read the sheet as it is then, which the shift of an op cannot know.
         const typedByName = (op: Op) => /'!R1C1\+1|"name":"Later"/.test(JSON.stringify(op));
         const draw = (random: Random, model: Model): Op => {
-            for (;;) {
+            for (let tries = 0; tries < 1000; tries += 1) {
                 // Frozen lines among the first, where a line edit often moves them.
                 if (random() < 0.1) {
-                    const sheet = [...model.sheets.keys()][below(random, model.sheets.size)];
+                    const { id: sheet } = someSheet(random, model);
                     const set =
                         random() < 0.5 ? { frozenRows: 1 + below(random, 9) } : { frozenColumns: 1 + below(random, 5) };
                     return { kind: 'record', sheet, type: 'sheet', id: sheet, set };
                 }
-                const op = [randomInputOp, randomFormatOp, randomRecordOp, randomLineReaderOp][below(random, 4)](
-                    random,
-                    model,
-                );
+                // A column of the filter the sheet has: under another filter the book skips the op.
+                const { id: sheet, records } = someSheet(random, model);
+                const [filter] = records.filter.keys();
+                if (filter !== undefined && random() < 0.1) {
+                    const row = 1 + below(random, 9);
+                    const rows: Span[] = [[row, row + 1]];
+                    const set = { filter, column: below(random, 5), rows };
+                    return { kind: 'record', sheet, type: 'filterColumn', id: `${sheet}k`, set, whole: 1 };
+                }
+                // One formula filled down lines, so an insert among them cuts the block, and where each reads a line
+                // below, a delete does too.
+                if (random() < 0.05) {
+                    const [row, column] = [below(random, 6), below(random, 6)];
+                    const f = random() < 0.5 ? '=RC[1]' : '=R[2]C[1]';
+                    return inputOp(sheet, { runs: [[[row, column, row + 8, column], { f }]] });
+                }
+                const makes = [
+                    randomInputOp,
+                    randomFormatOp,
+                    randomRecordOp,
+                    randomRecordOp,
+                    randomLineReaderOp,
+                    randomLineReaderOp,
+                ];
+                const op = makes[below(random, makes.length)](random, model);
                 if (!typedByName(op)) return op;
             }
+            throw new Error('1,000 draws gave no op without the name of a sheet');
         };
-        const count = (ops: readonly Op[], kind: Op['kind']) => ops.filter((op) => op.kind === kind).length;
+        const sameRecord = (a: RecordOp, b: RecordOp) => a.sheet === b.sheet && a.type === b.type && a.id === b.id;
+        // The ids of the records of an op's type on its sheet, none where the book has no such sheet.
+        const idsBeside = ({ sheets, records }: Workbook, { sheet, type }: RecordOp) =>
+            type === 'sheet' || !sheets.has(sheet) ? [] : [...records.records(sheet, type).keys()];
+        const holds = (book: Workbook, op: RecordOp) => idsBeside(book, op).includes(op.id);
         const keys = (ops: readonly Op[]) =>
             ops.flatMap((op) =>
                 op.kind === 'input'
@@ -529,52 +559,76 @@ describe('engine/book/shift-ops — shiftOps', () => {
                     : [],
             );
 
-        test('(a) the edit then the shifted ops is the ops then the edit; (b) outside inserted lines; (c) records', () => {
-            const seen = { exact: 0, outside: 0, lost: 0, refused: 0, insert: 0, delete: 0, columns: 0 };
-            const kinds = { cut: 0, rekeyed: 0, otherSheet: 0, cutRuns: 0, records: new Set<string>() };
-            for (let seed = 1; seed <= 1000; seed += 1) {
+        test.each(seedChunks(600, 100))('the shifted ops land as if before the edit, seeds %i to %i', (from, to) => {
+            for (let seed = from; seed <= to; seed += 1) {
                 const random = randomOf(seed * 15_485_863);
                 const content = randomBookContent(random);
                 const model = modelOf(content);
-                const ops = Array.from({ length: 1 + below(random, 4) }, () => draw(random, model));
+                const ops = Array.from({ length: 1 + below(random, 6) }, () => draw(random, model));
                 const edit = randomLinesOp(random, model);
+                // Half the edits land among the first lines of the sheet of an op, where they move what it names.
+                if ('sheet' in ops[0] && random() < 0.5) {
+                    const top = below(random, 6);
+                    edit.sheet = ops[0].sheet;
+                    edit.spans = [[top, top + below(random, 2)]];
+                }
                 const first = new Workbook(structuredClone(content));
                 const second = new Workbook(structuredClone(content));
-                if (!lands(first, ops) || !lands(first, [edit]) || !lands(second, [edit])) {
-                    seen.refused += 1;
-                    continue;
-                }
+                if (!lands(first, ops) || !lands(first, [edit]) || !lands(second, [edit])) continue;
                 const shifted = shiftOps(ops, edit) ?? [];
+                // The edit took a record where it stood, which an op before the edit had moved out of the way.
+                const taken = ops.some(
+                    (op) =>
+                        op.kind === 'record' &&
+                        op.type !== 'sheet' &&
+                        op.set !== undefined &&
+                        !op.whole &&
+                        model.sheets.get(op.sheet)?.records[op.type].has(op.id) &&
+                        !second.records.records(op.sheet, op.type).has(op.id),
+                );
                 applyOps(second, shifted);
-                if (edit.insert) seen.insert += 1;
-                else seen.delete += 1;
-                if (!edit.rows) seen.columns += 1;
-                // A record op whose record the edit took is dropped, and with it what the op replaced.
-                if (count(shifted, 'record') < count(ops, 'record')) {
-                    seen.lost += 1;
-                    continue;
+                // Only a delete on its sheet drops a record op, and only one that places the record on deleted lines:
+                // with no later op on the record, the book of the other order has lost it too.
+                const recordOps = ops.filter((op) => op.kind === 'record');
+                const dropped = recordOps.filter((op) => !shiftOps([op], edit));
+                for (const op of dropped) {
+                    const where = `seed ${seed} dropped ${JSON.stringify(op)}`;
+                    expect(op.set !== undefined && !edit.insert && op.sheet === edit.sheet, where).toBe(true);
+                    const last = recordOps.findLast((other) => sameRecord(other, op));
+                    if (last === op) expect(holds(first, op), where).toBe(false);
                 }
+                // With a dropped op goes what it did to a record that stands in either book, and a make of a filter
+                // took the place of the sheet's filter, whatever its id.
+                const replaced = (op: RecordOp) => op.type === 'filter' && idsBeside(second, op).length > 0;
+                if (taken || dropped.some((op) => holds(first, op) || holds(second, op) || replaced(op))) continue;
+                for (const op of ops) drawn.count(op.kind === 'record' ? `record ${op.type}` : op.kind);
+                drawn.count(edit.insert ? 'insert' : 'delete');
+                if (!edit.rows) drawn.count('columns');
+                if (dropped.length > 0) drawn.count('record op dropped');
                 const said = keys(ops);
                 const after = keys(shifted);
-                if (after.some((f) => f !== undefined && !said.includes(f))) kinds.rekeyed += 1;
-                if (after.length > said.length) kinds.cutRuns += 1;
+                if (after.some((f) => f !== undefined && !said.includes(f))) drawn.count('formula rewritten');
+                if (after.length > said.length) drawn.count('filled block cut');
                 const of = <K extends Op['kind']>(list: readonly Op[], kind: K, here: boolean) =>
                     list.filter(
                         (op): op is Extract<Op, { kind: K }> =>
                             op.kind === kind && 'sheet' in op && (op.sheet === edit.sheet) === here,
                     );
-                // No record op was dropped, and no input of another sheet ever is, so they stand in step.
-                const records = [...of(shifted, 'record', true), ...of(shifted, 'record', false)];
-                for (const [at, op] of [...of(ops, 'record', true), ...of(ops, 'record', false)].entries()) {
-                    if (JSON.stringify(records[at]) !== JSON.stringify(op)) kinds.records.add(op.type);
+                // Without the dropped ops the records stand in step, and no input of another sheet is ever dropped.
+                const records = shifted.filter((op) => op.kind === 'record');
+                for (const [at, op] of recordOps.filter((op) => !dropped.includes(op)).entries()) {
+                    if (JSON.stringify(records[at]) === JSON.stringify(op)) continue;
+                    moved.add(op.type);
+                    drawn.count(`${op.type} moved`);
                 }
                 const others = of(shifted, 'input', false);
                 for (const [at, op] of of(ops, 'input', false).entries()) {
-                    if (JSON.stringify(others[at]) !== JSON.stringify(op)) kinds.otherSheet += 1;
+                    if (JSON.stringify(others[at]) !== JSON.stringify(op))
+                        drawn.count('input of another sheet changed');
                 }
                 const ranges = (list: readonly Op[]) =>
                     of(list, 'format', true).reduce((sum, op) => sum + ('ranges' in op ? op.ranges.length : 0), 0);
-                if (ranges(shifted) > ranges(ops)) kinds.cut += 1;
+                if (ranges(shifted) > ranges(ops)) drawn.count('format cut');
                 // New lines wear the look of the line they are like: where a format of the entry holds that line,
                 // they wear it only when the format came first.
                 let inserted = 0;
@@ -597,20 +651,46 @@ describe('engine/book/shift-ops — shiftOps', () => {
                     const back: LinesOp = { ...edit, insert: false, like: undefined };
                     applyOps(first, [back]);
                     applyOps(second, [back]);
-                    seen.outside += 1;
-                } else seen.exact += 1;
+                    drawn.count('equal outside the new lines');
+                } else drawn.count('equal');
                 expect(bytes(second), `seed ${seed}`).toBe(bytes(first));
             }
-            expect(seen.exact).toBeGreaterThan(600);
-            expect(seen.outside).toBeGreaterThan(8);
-            expect(seen.insert).toBeGreaterThan(250);
-            expect(seen.delete).toBeGreaterThan(300);
-            expect(seen.columns).toBeGreaterThan(200);
-            expect(kinds.cut).toBeGreaterThan(10);
-            expect(kinds.rekeyed).toBeGreaterThan(40);
-            expect(kinds.cutRuns).toBeGreaterThan(3);
-            expect(kinds.otherSheet).toBeGreaterThan(10);
-            expect([...kinds.records].sort()).toEqual([
+        });
+
+        test('the seeds above drew every case', () => {
+            const floors = {
+                'chart moved': 2,
+                columns: 83,
+                'comment moved': 3,
+                'conditionalFormat moved': 6,
+                delete: 151,
+                equal: 227,
+                'equal outside the new lines': 4,
+                'filled block cut': 6,
+                'filter moved': 3,
+                'filterColumn moved': 13,
+                format: 115,
+                'format cut': 5,
+                'formula rewritten': 43,
+                input: 327,
+                'input of another sheet changed': 11,
+                insert: 80,
+                'merge moved': 4,
+                'record chart': 22,
+                'record comment': 21,
+                'record conditionalFormat': 20,
+                'record filter': 15,
+                'record filterColumn': 69,
+                'record image': 23,
+                'record merge': 15,
+                'record op dropped': 2,
+                'record sheet': 142,
+                'record validation': 22,
+                'sheet moved': 9,
+                'validation moved': 4,
+            };
+            expect(drawn.short(floors)).toEqual([]);
+            expect([...moved].sort()).toEqual([
                 'chart',
                 'comment',
                 'conditionalFormat',
@@ -620,6 +700,6 @@ describe('engine/book/shift-ops — shiftOps', () => {
                 'sheet',
                 'validation',
             ]);
-        }, 30_000);
+        });
     });
 });

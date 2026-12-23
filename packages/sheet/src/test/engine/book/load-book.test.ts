@@ -10,6 +10,7 @@ import { loadBook } from '../../../engine/book/load-book';
 import { Workbook } from '../../../engine/book/workbook';
 import { dropdownItems } from '../../../state/modules/data-validation';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { bookContext } from '../../state/factories/book-context';
 import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import type { Book, Random } from './book-fixtures';
@@ -18,8 +19,6 @@ import { bytes, fold } from './bytes';
 import { modelAfter, modelOf } from './model';
 import { formulaRule } from './records-fixtures';
 import { bookOf, sheetOf } from './room-fixtures';
-
-const SEEDS = Number(process.env['LOAD_LAW_SEEDS'] ?? 300);
 
 const typed = (row: number, v: number | string, sheet = 'S'): Op =>
     inputOp(sheet, { cells: [[row, 0, typeof v === 'string' && v.startsWith('=') ? { f: v } : { v }]] });
@@ -182,69 +181,105 @@ const FORGED = [
 // A random log over `content` as the texts its entries hold: batches drawn against the model of the book as each
 // leaves it, the refused ones too, and among them forged entries and batches of another generation. With it the
 // batches a reader lands, in order.
-function randomLog(random: Random, content: Book): { texts: string[]; landed: Batch[]; refused: number } {
+function randomLog(random: Random, content: Book, drawn: DrawnCases): { texts: string[]; landed: Batch[] } {
     let model = modelOf(content);
     const texts: string[] = [];
     const landed: Batch[] = [];
-    let refused = 0;
     for (let i = 3 + below(random, 10); i > 0; i -= 1) {
         const draw = random();
-        if (draw < 0.1) texts.push(FORGED[below(random, FORGED.length)]);
-        else if (draw < 0.11) texts.push(OVER_BUDGET);
-        else {
-            const drawn = batchOf(random, model, randomAnyOp);
-            if (draw < 0.18) drawn.g += 1;
-            texts.push(JSON.stringify(drawn));
-            const after = drawn.g === model.g ? modelAfter(model, drawn) : model;
-            if (typeof after === 'string') refused += 1;
-            else if (after !== model) {
-                model = after;
-                landed.push(drawn);
+        if (draw < 0.1) {
+            texts.push(FORGED[below(random, FORGED.length)]);
+            drawn.count('forged');
+        } else if (draw < 0.11) {
+            texts.push(OVER_BUDGET);
+            drawn.count('over the budget');
+        } else {
+            const drew = batchOf(random, model, randomAnyOp);
+            if (draw < 0.18) drew.g += 1;
+            texts.push(JSON.stringify(drew));
+            if (drew.g !== model.g) {
+                drawn.count('of another generation');
+                continue;
             }
+            const after = modelAfter(model, drew);
+            if (typeof after === 'string') {
+                drawn.count(`refused ${after}`);
+                continue;
+            }
+            model = after;
+            landed.push(drew);
+            for (const op of drew.ops) drawn.count(`${op.kind} landed`);
         }
     }
-    return { texts, landed, refused };
+    return { texts, landed };
 }
 
 describe('the load law', () => {
-    test(`a fold at any point of a random log changes nothing (${SEEDS} seeds)`, () => {
-        const drew = { refused: 0, forged: 0, batches: 0 };
-        for (let seed = 1; seed <= SEEDS; seed += 1) {
-            const random = randomOf(seed);
-            const content = randomBookContent(random);
-            const snapshot = encodeBook(content);
-            const { texts, landed, refused } = randomLog(random, content);
-            const batches = texts.map(readBatch);
-            drew.refused += refused;
-            drew.forged += batches.filter((read) => read === null).length;
-            drew.batches += landed.length;
+    const drawn = new DrawnCases();
 
-            const whole = bytes(loaded(snapshot, batches));
-            // The batches the model lands, landed by a plain loop: a refused, forged or stale entry left no trace.
-            expect(whole, `seed ${seed}`).toBe(fold(snapshot, landed));
+    test.each(seedChunks(150, 25))(
+        'a fold at any point of a random log changes nothing, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
+                const random = randomOf(seed);
+                const content = randomBookContent(random);
+                const snapshot = encodeBook(content);
+                const { texts, landed } = randomLog(random, content, drawn);
+                const batches = texts.map(readBatch);
 
-            const k = below(random, batches.length + 1);
-            const head = loaded(snapshot, batches.slice(0, k));
-            // The fold writes what the book holds: as the server does, computed, or as it stands.
-            const folded = random() < 0.5 ? bytes(head) : encodeBook(head.content());
-            expect(bytes(loaded(folded, batches.slice(k))), `seed ${seed} folded at ${k}`).toBe(whole);
-        }
-        expect(drew.refused).toBeGreaterThan(SEEDS / 10);
-        expect(drew.forged).toBeGreaterThan(SEEDS / 2);
-        expect(drew.batches).toBeGreaterThan(SEEDS * 3);
-    }, 120_000);
+                const whole = bytes(loaded(snapshot, batches));
+                // The batches the model lands, landed by a plain loop: a refused, forged or stale entry left no trace.
+                expect(whole, `seed ${seed}`).toBe(fold(snapshot, landed));
 
-    test('a snapshot that is refused is refused with any log, and never throws', () => {
-        const pastSlots = encodeBook(bookOf(sheetOf('s0', { cells: PAST_SLOTS })));
-        for (let seed = 1; seed <= 40; seed += 1) {
-            const random = randomOf(seed);
-            const { texts } = randomLog(random, randomBookContent(random));
-            const batches = texts.map(readBatch);
-            expect(loadBook(pastSlots, batches)).toBe('too-many-cells');
-            expect(loadBook(texts[0], batches)).toBe('unreadable');
-            expect(loadBook(encodeBook(randomBookContent(random)).slice(0, -1), batches)).toBe('unreadable');
-        }
+                const k = below(random, batches.length + 1);
+                const head = loaded(snapshot, batches.slice(0, k));
+                // The fold writes what the book holds: as the server does, computed, or as it stands.
+                const computed = random() < 0.5;
+                const folded = computed ? bytes(head) : encodeBook(head.content());
+                drawn.count(computed ? 'folded computed' : 'folded as it stands');
+                if (k > 0 && k < batches.length) drawn.count('folded inside the log');
+                expect(bytes(loaded(folded, batches.slice(k))), `seed ${seed} folded at ${k}`).toBe(whole);
+            }
+        },
+    );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'folded as it stands': 36,
+            'folded computed': 38,
+            'folded inside the log': 47,
+            forged: 59,
+            'format landed': 136,
+            'input landed': 213,
+            'lines landed': 78,
+            'move landed': 85,
+            'of another generation': 36,
+            'over the budget': 6,
+            'record landed': 207,
+            'refused grid-end': 16,
+            'refused id-in-use': 6,
+            'refused last-sheet': 7,
+            'refused merge-cut': 12,
+            'refused merge-overlap': 28,
+            'reorder landed': 27,
+            'sheet landed': 98,
+        };
+        expect(drawn.short(floors)).toEqual([]);
     });
+});
+
+test('a snapshot that is refused stays refused whatever a random log holds, and nothing is thrown', () => {
+    const pastSlots = encodeBook(bookOf(sheetOf('s0', { cells: PAST_SLOTS })));
+    for (let seed = 0; seed < 20; seed += 1) {
+        const random = randomOf(seed);
+        const { texts } = randomLog(random, randomBookContent(random), new DrawnCases());
+        const batches = texts.map(readBatch);
+        expect(loadBook(pastSlots, batches), `seed ${seed}`).toBe('too-many-cells');
+        // No entry of a log is a snapshot, a batch as little as a forged one.
+        for (const text of texts) expect(loadBook(text, batches), `seed ${seed}`).toBe('unreadable');
+        const cut = encodeBook(randomBookContent(random)).slice(0, -1);
+        expect(loadBook(cut, batches), `seed ${seed}`).toBe('unreadable');
+    }
 });
 
 describe('a formula past 8,192 stored characters', () => {

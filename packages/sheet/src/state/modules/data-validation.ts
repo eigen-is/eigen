@@ -11,7 +11,7 @@ import { booleanDisplay } from '../../engine/format';
 import { isRealNull, isRealNum } from '../../engine/validation';
 import type { Context, GridView } from '../context';
 import type { CellRect, DataValidationRule } from '../types';
-import { byRow, replaceHtml } from '../utils';
+import { byRow } from '../utils';
 import { scalarText, shownRange } from './cell';
 import { cellRectAt } from './location';
 
@@ -202,32 +202,35 @@ export function conditionPhrase(rule: DataValidationRule): string {
     return `${label} ${shown(first)}${second === undefined ? '' : ` and ${shown(second)}`}`;
 }
 
-// Each rule type, and each text match, has two sentences: why the value in the cell was rejected, and what to type
-// instead. A tick box needs no prompt, so a valid one shows no card.
-// biome-ignore-start lint/suspicious/noTemplateCurlyInString: replaceHtml fills these ${name} slots, not JavaScript
-const HINT_FRAMES: Record<Exclude<DataValidationRule['type'], 'text'> | TextMatch, Record<HintKind, string>> = {
-    list: { invalid: 'Input must be an item on the specified list.', prompt: 'Pick an item from the list.' },
-    number: { invalid: 'Input must be ${type} ${condition}.', prompt: 'Enter ${type} ${condition}.' },
-    contains: { invalid: 'Text must contain ${value}.', prompt: 'Enter text that contains ${value}.' },
-    notContains: { invalid: 'Text must not contain ${value}.', prompt: 'Enter text that does not contain ${value}.' },
-    exactly: { invalid: 'Text must be exactly ${value}.', prompt: 'Enter exactly ${value}.' },
-    length: { invalid: 'Text length must be ${condition}.', prompt: 'Enter text of length ${condition}.' },
-    date: { invalid: 'Date must be ${condition}.', prompt: 'Enter a date ${condition}.' },
-    tickBox: { invalid: 'Input must be ${value} or ${unchecked}.', prompt: '' },
+const TEXT_HINTS: Record<TextMatch, (text: string) => Record<HintKind, string>> = {
+    contains: (text) => ({ invalid: `Text must contain ${text}.`, prompt: `Enter text that contains ${text}.` }),
+    notContains: (text) => ({
+        invalid: `Text must not contain ${text}.`,
+        prompt: `Enter text that does not contain ${text}.`,
+    }),
+    exactly: (text) => ({ invalid: `Text must be exactly ${text}.`, prompt: `Enter exactly ${text}.` }),
 };
-// biome-ignore-end lint/suspicious/noTemplateCurlyInString: replaceHtml fills these ${name} slots, not JavaScript
 
+// Why the cell's value is rejected, or what to type instead. A tick box needs no prompt, so a valid one shows no card.
 export function describeValidationRule(rule: DataValidationRule, kind: HintKind): string {
-    const frame = HINT_FRAMES[rule.type === 'text' ? rule.match : rule.type][kind];
-    if (!frame) return '';
-    // A rule's value comes from a collaborator or an imported file, and String.replace would read a `$&` or `$1` in it
-    // as a pattern. replaceHtml puts the value in as plain text.
-    return replaceHtml(frame, {
-        type: rule.type === 'number' ? (rule.kind === 'whole' ? 'a whole number' : 'a number') : '',
-        condition: conditionPhrase(rule),
-        value: rule.type === 'text' ? rule.text : rule.type === 'tickBox' ? rule.checked : '',
-        unchecked: rule.type === 'tickBox' ? rule.unchecked : '',
-    });
+    const invalid = kind === 'invalid';
+    const condition = conditionPhrase(rule);
+    switch (rule.type) {
+        case 'list':
+            return invalid ? 'Input must be an item on the specified list.' : 'Pick an item from the list.';
+        case 'number': {
+            const wanted = `${rule.kind === 'whole' ? 'a whole number' : 'a number'} ${condition}`;
+            return invalid ? `Input must be ${wanted}.` : `Enter ${wanted}.`;
+        }
+        case 'text':
+            return TEXT_HINTS[rule.match](rule.text)[kind];
+        case 'length':
+            return invalid ? `Text length must be ${condition}.` : `Enter text of length ${condition}.`;
+        case 'date':
+            return invalid ? `Date must be ${condition}.` : `Enter a date ${condition}.`;
+        case 'tickBox':
+            return invalid ? `Input must be ${rule.checked} or ${rule.unchecked}.` : '';
+    }
 }
 
 // What the card says and where, worked out from the focus cell on every render.

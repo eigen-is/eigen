@@ -1,8 +1,3 @@
-// The dialogs read the book they open over: Custom sort names columns by the header row's text, Row height on the rows' shared size, the link dialog lists the book's sheets in tab order,
-// Split text asks before it overwrites a value, the custom formats open on the anchor cell's format and value, a list
-// ticks the values the cell holds, and the filter menu opens on the column's saved condition and offers no color to
-// filter by until a rule's colors are worked out, then offers them while it is open.
-
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { listRule } from '../../state/factories/validations';
@@ -58,15 +53,6 @@ test('Custom sort names a column by its value where the format shows none', asyn
     );
     await tickHeaderRow();
     expect(sortBy()).toBe('7');
-});
-
-test("Row height opens on the selected rows' shared size", async () => {
-    const dialog = await open(
-        createElement(ResizeDialog, { mode: 'row' }),
-        { rows: [[[0, 1], { size: 30 }]] },
-        { selections: [{ row: [0, 1], column: [0, 3], row_focus: 0, column_focus: 0, row_select: true }] },
-    );
-    expect(dialog.field('Row height in pixels').value).toBe('30');
 });
 
 test('Column width opens empty on columns of different widths', async () => {

@@ -2,7 +2,7 @@
 // 5 for B2:C5. A leaf in each header pane, so a moved selection renders these bands and not the strips around them.
 
 import { useWorkbook } from '../../context';
-import { colLocationByIndex, rowLocationByIndex, selectTitlesMap, selectTitlesRange } from '../../state';
+import { colLocationByIndex, rowLocationByIndex, selectTitlesRange } from '../../state';
 
 type Props = {
     axis: 'row' | 'column';
@@ -15,13 +15,13 @@ export function HeaderSelection({ axis, thickness }: Props) {
     const lines = useWorkbook((c) => (axis === 'row' ? c.visibledatarow : c.visibledatacolumn));
 
     const locate = axis === 'row' ? rowLocationByIndex : colLocationByIndex;
-    let titles: Record<number, number> = {};
+    const selected = new Set<number>();
     for (const selection of selections ?? []) {
         const [first, last] = selection[axis];
-        titles = selectTitlesMap(titles, first, last);
+        for (let line = first; line <= last; line += 1) selected.add(line);
     }
     const bands: { start: number; end: number; first: number; last: number }[] = [];
-    for (const run of selectTitlesRange(titles)) {
+    for (const run of selectTitlesRange(selected)) {
         const first = run[0];
         const last = run[run.length - 1];
         const start = locate(first, lines)[0];

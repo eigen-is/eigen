@@ -82,9 +82,8 @@ type Table<T> = {
     readonly of?: T;
 };
 
-// A batch of ops from its JSON text when the text is within MAX_BATCH_JSON, parses and every op in it is valid, else
-// null. The length is read before the parse, so a text past it costs nothing. A copy of a sheet is a few bytes that
-// every reader builds whole, so it stands alone in its batch: copies and deletes of them cannot pile up in one.
+// A batch of ops from its JSON text, or null when any of it is invalid. The length is read before the parse, so a text
+// past MAX_BATCH_JSON costs nothing.
 export function readBatch(text: string): Batch | null {
     if (text.length > MAX_BATCH_JSON) return null;
     let value: unknown;
@@ -94,12 +93,13 @@ export function readBatch(text: string): Batch | null {
         return null;
     }
     if (!isOf(value, BATCH)) return null;
+    // A copy of a sheet is a few bytes that every reader builds whole, so it stands alone in its batch: copies and
+    // deletes of them cannot pile up in one.
     return value.ops.length === 1 || !value.ops.some((op) => op.kind === 'sheet' && 'copy' in op) ? value : null;
 }
 
-// Sheets whole, as a snapshot lists them and a `sheet` op adds them: at least one, no id twice, and every formula names
-// one of the texts beside them by index, which it marks in `named`. Its caller hands it a value built from
-// `JSON.parse`, so no getter, hole or `undefined` can stand in it.
+// Sheets whole, as a snapshot or a `sheet` op lists them. Each text beside them that a formula names by index is marked
+// in `named`. The caller parsed the value from JSON, so no getter, hole or `undefined` can stand in it.
 export function isSheetList(value: unknown, named: Uint8Array): value is SheetContent[] {
     if (!Array.isArray(value) || value.length === 0) return false;
     for (const sheet of value) {
@@ -772,11 +772,11 @@ const CONDITION_NAMES: Record<ConditionalFormatConditionName, true> = {
     belowAverage: true,
     formula: true,
 };
-const isPercent: Check = (value) => isFiniteNumber(value) && value >= 0 && value <= 100;
+const isPercentOrKey: Check = (value) => isStoredKey(value) || (isFiniteNumber(value) && value >= 0 && value <= 100);
 const STOP_PLACES: readonly Table<unknown>[] = [
-    table<{ number: number }>({ number: [isFiniteNumber, true] }),
-    table<{ percent: number }>({ percent: [isPercent, true] }),
-    table<{ percentile: number }>({ percentile: [isPercent, true] }),
+    table<{ number: number | string }>({ number: [(value) => isFiniteNumber(value) || isStoredKey(value), true] }),
+    table<{ percent: number | string }>({ percent: [isPercentOrKey, true] }),
+    table<{ percentile: number | string }>({ percentile: [isPercentOrKey, true] }),
 ];
 const SCALE_STOP = table<ScaleStop>({
     color: [isColor, true],

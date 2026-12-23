@@ -50,7 +50,7 @@ function SharedRoute() {
               folderContents: sharedPaths,
               isLoading: isSharedLoading,
               // The with-me feed says nothing about the viewer's access to each row, so only the by-me side writes.
-              capabilities: { ...DRIVE_CAPABILITIES.listing, canRename: to === 'by-me', canWrite: to === 'by-me' },
+              capabilities: { ...DRIVE_CAPABILITIES.listing, canWrite: to === 'by-me' },
               title: to === 'by-me' ? 'Shared by me' : 'Shared with me',
           }
         : {

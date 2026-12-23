@@ -6,7 +6,7 @@ category: Basics
 tags: [drive, files, folders, move, copy, duplicate, compress, zip, organize]
 related: [drive/rename-move-organise, drive/share-a-file, drive/download-files]
 order: 75
-updated: 2026-12-16
+updated: 2026-12-22
 ---
 
 Dragging works well for a folder you can see on screen. For a folder somewhere else, or in another drive, the right-click menu has **Move to…**, **Copy to…**, and **Duplicate**. For dragging, see [Rename, move, and organize files](/support/drive/rename-move-organise).
@@ -32,7 +32,7 @@ The original stays where it is. A copy can go into any drive you can write to, i
 
 Right-click a file and choose **Duplicate** to make a copy next to it. The copy gets the same name with a number, such as **Report (2)**.
 
-With a document, spreadsheet, presentation, board, or drawing open, choose **File → Make a copy** for the same copy.
+With a document, spreadsheet, presentation, board, or drawing open, choose **File → Make a copy** for the same copy. It is grey when you can't add files to the folder the document is in. Use **Copy to…** in Drive then, and pick a folder of your own.
 
 ## Compress items into a zip
 

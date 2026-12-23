@@ -13,15 +13,14 @@ import { asc } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { team, user } from '../../../auth-schema';
 import { getDataRoot, getTeamHomePath, getUserHomePath, PATHS, TEAM_HOMES_DIR, USER_HOMES_DIR } from '../config/paths';
+import { isGone } from '../core';
 import { isGuest } from '../user/guest';
 import { isRestoreStagingName, parseSafetyCopyName } from './paths';
 
 export type ServerHome = Pick<ServerArchiveManifest['homes'][number], 'ownerId' | 'kind' | 'name'>;
 
-// The homes a whole-server archive takes, read from the users3.db its server member captured, so the homes and the
-// accounts in the archive are one moment, or from the live one for an estimate. Guests are left out: their row stays
-// in users3.db and their home is disposable. A row whose folder is missing is skipped rather than booted, which would
-// create it empty. A folder no row claims is named as an orphan and not taken.
+// A server backup passes the users3.db it captured, so the homes and the accounts in the archive are one moment. A row
+// whose folder is missing is skipped, as opening that home would create it empty.
 export function enumerateHomes(usersDbPath: string): { homes: ServerHome[]; orphans: string[] } {
     // Read-write: the live users3.db is in WAL, and a read-only open fails while no connection holds it.
     const sqlite = new Database(usersDbPath, { readwrite: true, create: false });
@@ -35,10 +34,10 @@ export function enumerateHomes(usersDbPath: string): { homes: ServerHome[]; orph
         const teams = db.select({ id: team.id, name: team.name }).from(team).orderBy(asc(team.id)).all();
         const homes: ServerHome[] = [
             ...users
-                .filter((row) => !isGuest(row) && fs.existsSync(getUserHomePath(row.id)))
+                .filter((row) => !isGuest(row) && !isGone(getUserHomePath(row.id)))
                 .map((row): ServerHome => ({ ownerId: row.id, kind: 'user', name: row.name })),
             ...teams
-                .filter((row) => fs.existsSync(getTeamHomePath(row.id)))
+                .filter((row) => !isGone(getTeamHomePath(row.id)))
                 .map((row): ServerHome => ({ ownerId: teamOwnerId(row.id), kind: 'team', name: row.name })),
         ];
         const orphans = [
@@ -55,7 +54,7 @@ export function enumerateHomes(usersDbPath: string): { homes: ServerHome[]; orph
 // unpacks into, sit there too and are neither a home nor an orphan.
 function listOrphans(dirName: string, claimed: Set<string>): string[] {
     const dir = path.join(getDataRoot(), dirName);
-    if (!fs.existsSync(dir)) return [];
+    if (isGone(dir)) return [];
     return fs
         .readdirSync(dir, { withFileTypes: true })
         .filter(
@@ -84,7 +83,7 @@ export function listHomeMounts(): HomeMounts[] {
     const homes: HomeMounts[] = [];
     for (const dirName of [USER_HOMES_DIR, TEAM_HOMES_DIR]) {
         const dir = path.join(getDataRoot(), dirName);
-        if (!fs.existsSync(dir)) continue;
+        if (isGone(dir)) continue;
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
             if (!entry.isDirectory() || isRestoreStagingName(entry.name)) continue;
             const mounts = readHomeMounts(path.join(dir, entry.name));
@@ -97,7 +96,7 @@ export function listHomeMounts(): HomeMounts[] {
 // A home folder's mounts off its settings.json, so no home boots: none without the file, null when it does not read.
 export function readHomeMounts(folder: string): Record<string, BackupMountSettings> | null {
     const settingsPath = path.join(folder, PATHS.SETTINGS);
-    if (!fs.existsSync(settingsPath)) return {};
+    if (isGone(settingsPath)) return {};
     try {
         return parseHomeMountSettings(fs.readFileSync(settingsPath, 'utf8'));
     } catch {

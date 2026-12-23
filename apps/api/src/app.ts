@@ -9,11 +9,11 @@ import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
 import Elysia from 'elysia';
 import { rateLimit } from 'elysia-rate-limit';
 import { clientIpKey } from './lib/auth/access';
-import { getTrustedOrigins } from './lib/auth/auth';
+import { auth, getTrustedOrigins } from './lib/auth/auth';
 import { caldavRouter } from './lib/caldav/caldav-router';
 import { carddavRouter } from './lib/carddav/carddav-router';
 import { isProduction } from './lib/config/env';
-import { ApiError, handleApiError } from './lib/core/errors';
+import { ApiError, handleApiError, payloadTooLarge } from './lib/core/errors';
 import { webdavRouter } from './lib/webdav/webdav-router';
 import { betterAuth } from './routes/auth';
 import { backupRouter } from './routes/backup';
@@ -50,6 +50,13 @@ import { setLoopLabel } from './utils/loop-lag';
 
 const SLOW_REQUEST_MS = 200;
 const MAX_WS_FRAME_BYTES = 128 * 1024 * 1024;
+// Elysia and better-auth parse a body on the event loop before any login check, so a stranger gets a limit that parses
+// fast whatever the body holds.
+const MAX_STRANGER_BODY_BYTES = 1024 * 1024;
+const MAX_PARSED_BODY_BYTES = 32 * 1024 * 1024;
+// The routes that read their own body, or take one from the local mail server alone.
+const OWN_BODY_LIMIT =
+    /^(\w+ \/(webdav|dav|scim)(\/|$)|POST \/(mail\/deliver\/[^/]+|mail\/[^/]+\/message\/draft\/attachment|admin\/backup\/artifacts|drive\/[^/]+\/[^/]+\/file\/[^/]+(\/import)?)$)/;
 // Per request: Elysia's store is shared, so concurrent requests would overwrite one start time.
 const requestStarts = new WeakMap<Request, number>();
 
@@ -65,6 +72,9 @@ const WEBDAV_CAPABILITY_HEADERS = {
 };
 
 export const app = new Elysia({
+    // Bun's router matches the path as sent, `..` and all, where a hook reads it resolved: one could pass a check for
+    // another route.
+    systemRouter: false,
     // Elysia builds Bun's WebSocket handler from the root app's options only, and ignores them on a plugin such as
     // collabRouter.
     websocket: {
@@ -118,6 +128,17 @@ export const app = new Elysia({
         const { pathname } = new URL(url);
         if (pathname.startsWith('/webdav') || pathname.startsWith('/dav')) return;
         throw new ApiError(403, 'Only a page of this server may do this');
+    })
+    // By route, not by content type: Elysia guesses the parser from one letter of the type, so a made-up one is parsed too.
+    .onRequest(async ({ request: { headers, method, url } }) => {
+        const chunked = headers.has('transfer-encoding');
+        const length = Number(headers.get('content-length'));
+        if (!chunked && length <= MAX_STRANGER_BODY_BYTES) return;
+        if (OWN_BODY_LIMIT.test(`${method} ${new URL(url).pathname}`)) return;
+        // A chunked body names no size to check.
+        if (chunked) throw new ApiError(411, 'Send the size of the body');
+        if (length > MAX_PARSED_BODY_BYTES) throw payloadTooLarge();
+        if (!(await auth.api.getSession({ headers }))) throw new ApiError(401, 'Unauthorized');
     })
     .use(
         rateLimit({

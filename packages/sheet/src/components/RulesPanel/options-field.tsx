@@ -189,7 +189,6 @@ function OptionColor({ label, color, onChange }: OptionColorProps) {
                 <ColorPicker
                     value={color ?? ''}
                     colors={OPTION_COLORS}
-                    columns={OPTION_COLORS[0].length}
                     resetLabel="No color"
                     onChange={(picked) => {
                         onChange(picked);

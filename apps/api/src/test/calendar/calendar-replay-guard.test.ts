@@ -337,12 +337,14 @@ describe('inbound message ordering', () => {
         const { calendar } = await seeded();
 
         await receiveMailed(calendar, parsedOf(occurrence('Moved once', 2, '20260401T100000Z')), ORG);
-        await calendar.cancelInvitationOccurrence(UID, testRef(ORG_USER), {
-            recurrenceDate: '2026-05-02',
-            recurrenceId: { instant: new Date('2026-05-02T09:00:00Z'), timezone: null },
-            sequence: 2,
-            dtstamp: new Date('2026-04-01T11:00:00Z'),
-        });
+        await calendar.cancelInvitationOccurrences(UID, testRef(ORG_USER), [
+            {
+                recurrenceDate: '2026-05-02',
+                recurrenceId: { instant: new Date('2026-05-02T09:00:00Z'), timezone: null },
+                sequence: 2,
+                dtstamp: new Date('2026-04-01T11:00:00Z'),
+            },
+        ]);
         expect((await exceptionOf(calendar))?.status).toBe('cancelled');
 
         // An unrelated series update rewrites the resource, and with it every row it projects.
@@ -356,24 +358,28 @@ describe('inbound message ordering', () => {
     test('a CANCEL redelivered behind the REQUEST that reinstated the occurrence does not re-cancel it', async () => {
         const { calendar } = await seeded();
 
-        await calendar.cancelInvitationOccurrence(UID, testRef(ORG_USER), {
-            recurrenceDate: '2026-05-02',
-            recurrenceId: { instant: new Date('2026-05-02T09:00:00Z'), timezone: null },
-            sequence: 2,
-            dtstamp: new Date('2026-04-01T11:00:00Z'),
-        });
+        await calendar.cancelInvitationOccurrences(UID, testRef(ORG_USER), [
+            {
+                recurrenceDate: '2026-05-02',
+                recurrenceId: { instant: new Date('2026-05-02T09:00:00Z'), timezone: null },
+                sequence: 2,
+                dtstamp: new Date('2026-04-01T11:00:00Z'),
+            },
+        ]);
         expect((await exceptionOf(calendar))?.status).toBe('cancelled');
 
         // The organizer put the occurrence back at the same SEQUENCE, with a later DTSTAMP.
         await receiveMailed(calendar, parsedOf(occurrence('Back on', 2, '20260401T120000Z')), ORG);
         expect((await exceptionOf(calendar))?.status).toBe('confirmed');
 
-        await calendar.cancelInvitationOccurrence(UID, testRef(ORG_USER), {
-            recurrenceDate: '2026-05-02',
-            recurrenceId: { instant: new Date('2026-05-02T09:00:00Z'), timezone: null },
-            sequence: 2,
-            dtstamp: new Date('2026-04-01T11:00:00Z'),
-        });
+        await calendar.cancelInvitationOccurrences(UID, testRef(ORG_USER), [
+            {
+                recurrenceDate: '2026-05-02',
+                recurrenceId: { instant: new Date('2026-05-02T09:00:00Z'), timezone: null },
+                sequence: 2,
+                dtstamp: new Date('2026-04-01T11:00:00Z'),
+            },
+        ]);
 
         expect((await exceptionOf(calendar))?.status).toBe('confirmed');
     });

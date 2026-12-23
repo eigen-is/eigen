@@ -52,6 +52,7 @@ import { runUpdatePass } from '../../lib/home/update-pass';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
 import type { Mount } from '../../lib/mount/mount';
 import { writeSecurityLog } from '../../lib/security-log/security-log';
+import { LocalStorage } from '../../lib/storage/local-storage';
 import type { RealShapeHome } from '../backup/backup-test-helpers';
 import {
     expectRealShape,
@@ -62,8 +63,17 @@ import {
     waitForJob,
 } from '../backup/backup-test-helpers';
 import { runOn, schemaVersionAt } from '../db-test-helpers';
-import type { FaultStorage } from '../fault-storage-helpers';
-import { createHomeFaultMount, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
+import type { GetLocalDatabase } from '../fault-storage-helpers';
+import {
+    createGetLocalDatabase,
+    createHomeFaultMount,
+    createS3MountConfig,
+    FaultStorage,
+    openFaultMount,
+    pendingUploadCount,
+    registerFaultMount,
+    unregisterFaultMount,
+} from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -1570,9 +1580,27 @@ describe('an interrupted swap', () => {
     });
 });
 
-function stagedS3Mount(dir: string): string {
-    return join(dir, 'data/.restoring/data/home', s3User.id, 'mounts', S3_MOUNT_ID);
+// The s3 mount of the install in `dir`, started as its Eigen would. `stop` closes its queue and its metadata.db.
+async function startS3Mount(dir: string, storage: FaultStorage): Promise<{ mount: Mount; stop: () => Promise<void> }> {
+    const homeDir = homeDirOf(dir, s3User.id);
+    const databases: { close: () => Promise<void> }[] = [];
+    const getLocalDatabase: GetLocalDatabase = async (config, relativePath) => {
+        const db = await createGetLocalDatabase(homeDir)(config, relativePath);
+        databases.push(db);
+        return db;
+    };
+    const mount = await openFaultMount(s3User.id, homeDir, createS3MountConfig(S3_MOUNT_ID), getLocalDatabase, {
+        storage,
+    });
+    await mount.init();
+    const stop = async () => {
+        await mount.closeAllDatabases();
+        for (const db of databases) await db.close();
+    };
+    return { mount, stop };
 }
+
+const ALREADY_UPLOADED = '1 pending upload(s) in the archive are not replayed: data/ here already uploaded them';
 
 // Each describe runs for both ways an archive carries a pending upload: in staging/, or among the files.
 for (const [what, archive] of [
@@ -1580,81 +1608,183 @@ for (const [what, archive] of [
     ['an archive with the files of an s3 mount, restored without them', () => fullS3Archive],
 ] as const) {
     describe(what, () => {
-        test('a pending upload the live mount uploaded since is not replayed', async () => {
+        test('an upload that lands after the stage keeps its newer bytes in the bucket', async () => {
+            const dir = install();
+            const mountDir = join('mounts', S3_MOUNT_ID);
+            const liveHome = (await getHome(s3User.id)).homeDir;
+            cpSync(join(liveHome, mountDir), join(homeDirOf(dir, s3User.id), mountDir), { recursive: true });
+            const bucket = new FaultStorage(new LocalStorage(scratch('restore-bucket-')));
+            bucket.parkWrites = true;
+            const live = await startS3Mount(dir, bucket);
+            const queue = present(live.mount.uploadQueue, 'the upload queue of the install');
+            const edited = queue.newStagingPath();
+            await Bun.write(edited, 'edited since the backup');
+            queue.enqueueStaged(stagedUploadKey, edited, false);
+            await bucket.waitForParked((write) => write.key === stagedUploadKey);
+
+            const staged = await stage(dir, basename(archive()));
+            expect(staged.code).toBe(0);
+            expect(staged.stdout).not.toContain('pending upload');
+            bucket.parkWrites = false;
+            await bucket.landAllRemaining();
+            await queue.drain({ flushNow: true });
+            await live.stop();
+            expect(await bucket.read(stagedUploadKey).text()).toBe('edited since the backup');
+            const swapped = await swap(dir);
+            expect(swapped.stderr).toBe('');
+            expect(swapped.code).toBe(0);
+            // The same restore again, before anything opened the home: the row is still there, its staged copy is not.
+            const again = await stageAndSwap(dir, basename(archive()));
+
+            const restored = await startS3Mount(dir, bucket);
+            await restored.mount.uploadQueue?.drain({ flushNow: true });
+            expect(pendingUploadCount(restored.mount)).toBe(0);
+            await restored.stop();
+            expect(await bucket.read(stagedUploadKey).text()).toBe('edited since the backup');
+            expect(swapped.stdout).toContain(ALREADY_UPLOADED);
+            expect(again).toContain(ALREADY_UPLOADED);
+        });
+
+        test('the stage keeps every pending upload the archive has bytes for, whatever the live mount did, and counts the rest', async () => {
             const dir = install();
             liveS3Mount(dir, {});
-            const result = await stage(dir, basename(archive()));
-            expect(result.code).toBe(0);
-            expect(result.stdout).toContain(
-                '1 pending upload(s) in the archive are not replayed: data/ here already uploaded them',
-            );
-            const staged = stagedS3Mount(dir);
-            expect(existsSync(join(staged, PATHS.DRIVE.STAGING_DIR, stagedUploadName))).toBe(false);
-            expect(existsSync(join(staged, PATHS.DRIVE.DATA_DIR))).toBe(false);
-        });
-
-        test('a pending upload the live mount still has a row for, under any name, or a mount that never ran here, is replayed', async () => {
-            for (const live of [{ [stagedUploadKey]: stagedUploadName }, { [stagedUploadKey]: 'newer' }, null]) {
-                const dir = install();
-                if (live) liveS3Mount(dir, live);
-                const result = await stage(dir, basename(archive()));
-                expect(result.code).toBe(0);
-                expect(result.stdout).not.toContain('pending upload');
-                const staged = stagedS3Mount(dir);
-                expect(readFileSync(join(staged, PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
-                    'not in the bucket yet',
-                );
-                expect(existsSync(join(staged, PATHS.DRIVE.DATA_DIR))).toBe(false);
-                const db = new Database(join(staged, PATHS.DRIVE.METADATA_DB), { readonly: true });
-                try {
-                    expect(db.query('SELECT storageKey, stagingPath FROM pending_uploads').all()).toEqual([
-                        { storageKey: stagedUploadKey, stagingPath: stagedUploadName },
-                    ]);
-                } finally {
-                    db.close();
-                }
-            }
-        });
-
-        // A restore of the home gives every file a new key, and its old pending uploads stay in the copy it put aside.
-        // So a key the live mount no longer has may never have reached the bucket.
-        test('a pending upload whose key the live mount no longer has is replayed', async () => {
-            const dir = install();
-            liveS3Mount(dir, {}, ['rekeyed-by-a-restore']);
-            const result = await stage(dir, basename(archive()));
-            expect(result.code).toBe(0);
-            expect(result.stdout).not.toContain('pending upload');
-            expect(readFileSync(join(stagedS3Mount(dir), PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
-                'not in the bucket yet',
-            );
-        });
-
-        test('a live metadata.db that does not read replays every pending upload, and says so', async () => {
-            const dir = install();
-            liveS3Mount(dir, {});
-            const live = join(homeDirOf(dir, s3User.id), 'mounts', S3_MOUNT_ID, PATHS.DRIVE.METADATA_DB);
-            writeFileSync(live, 'A'.repeat(8192));
-            const result = await stage(dir, basename(archive()));
-            expect(result.code).toBe(0);
-            expect(result.stderr).toContain('every pending upload in the archive is replayed');
-            expect(readFileSync(join(stagedS3Mount(dir), PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
-                'not in the bucket yet',
-            );
-        });
-
-        test('a pending row whose bytes the archive does not hold is counted as not replayed', async () => {
-            const dir = install();
             const result = await stage(dir, await withUnbackedPendingRow(archive()));
             expect(result.stderr).toBe('');
             expect(result.code).toBe(0);
             expect(result.stdout).toContain('1 pending upload(s) are not replayed: the archive does not hold');
-            const staged = stagedS3Mount(dir);
+            const staged = join(dir, 'data/.restoring/data/home', s3User.id, 'mounts', S3_MOUNT_ID);
             expect(readFileSync(join(staged, PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
                 'not in the bucket yet',
             );
+            expect(existsSync(join(staged, PATHS.DRIVE.DATA_DIR))).toBe(false);
         });
     });
 }
+
+describe('the swap decides which pending uploads of an s3 mount are replayed', () => {
+    const mountIn = (home: string) => join(home, 'mounts', S3_MOUNT_ID);
+
+    let staged: string;
+    beforeAll(async () => {
+        staged = install();
+        // Every state below copies it, so it outlives the test that comes first.
+        dirs.pop();
+        expect((await stage(staged, basename(fullArchive))).code).toBe(0);
+    });
+    afterAll(() => rmSync(staged, { recursive: true, force: true }));
+
+    test.each([
+        ['is not there', () => {}, ''],
+        ['has it pending', (dir: string) => liveS3Mount(dir, { [stagedUploadKey]: stagedUploadName }), ''],
+        ['has newer bytes pending', (dir: string) => liveS3Mount(dir, { [stagedUploadKey]: 'newer' }), ''],
+        // A restore of the home gives every file a new key, and its old pending uploads stay in the copy it put aside.
+        // So a key the live mount no longer has may never have reached the bucket.
+        ['has no file for it', (dir: string) => liveS3Mount(dir, {}, ['rekeyed-by-a-restore']), ''],
+        [
+            'does not read',
+            (dir: string) => {
+                liveS3Mount(dir, {});
+                writeFileSync(join(mountIn(homeDirOf(dir, s3User.id)), PATHS.DRIVE.METADATA_DB), 'A'.repeat(8192));
+            },
+            'every pending upload in the archive is replayed',
+        ],
+    ])('an upload is replayed when the live mount %s', async (_state, live, warning) => {
+        const dir = scratch('restore-staged-copy-');
+        cpSync(staged, dir, { recursive: true });
+        live(dir);
+        const swapped = await swap(dir);
+        expect(swapped.code).toBe(0);
+        if (warning) expect(swapped.stderr).toContain(warning);
+        else expect(swapped.stderr).toBe('');
+        expect(swapped.stdout).not.toContain('pending upload');
+        const mount = mountIn(homeDirOf(dir, s3User.id));
+        expect(readFileSync(join(mount, PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
+            'not in the bucket yet',
+        );
+        const db = new Database(join(mount, PATHS.DRIVE.METADATA_DB), { readonly: true });
+        try {
+            expect(db.query('SELECT storageKey, stagingPath FROM pending_uploads').all()).toEqual([
+                { storageKey: stagedUploadKey, stagingPath: stagedUploadName },
+            ]);
+        } finally {
+            db.close();
+        }
+    });
+
+    test('an ack that a killed API left in the -wal alone counts as uploaded, and the swap leaves the live files as they were', async () => {
+        const dir = install();
+        expect((await stage(dir, basename(fullArchive))).code).toBe(0);
+        liveS3Mount(dir, { [stagedUploadKey]: stagedUploadName });
+        const metadata = join(mountIn(homeDirOf(dir, s3User.id)), PATHS.DRIVE.METADATA_DB);
+        // The files as they are while the database is open are what a kill leaves; the close here folds them together.
+        const killed = scratch('restore-killed-');
+        const db = new Database(metadata);
+        try {
+            db.run('DELETE FROM pending_uploads');
+            for (const suffix of ['', '-wal', '-shm']) cpSync(`${metadata}${suffix}`, join(killed, `db${suffix}`));
+        } finally {
+            db.close();
+        }
+        for (const suffix of ['', '-wal', '-shm']) cpSync(join(killed, `db${suffix}`), `${metadata}${suffix}`);
+
+        const swapped = await swap(dir);
+        expect(swapped.stderr).toBe('');
+        expect(swapped.stdout).toContain(ALREADY_UPLOADED);
+        expect(existsSync(join(mountIn(homeDirOf(dir, s3User.id)), PATHS.DRIVE.STAGING_DIR, stagedUploadName))).toBe(
+            false,
+        );
+        const aside = join(mountIn(homeDirUnder(join(dir, asideDirs(dir)[0]), s3User.id)), PATHS.DRIVE.METADATA_DB);
+        for (const suffix of ['', '-wal', '-shm']) {
+            expect(readFileSync(`${aside}${suffix}`).equals(readFileSync(join(killed, `db${suffix}`)))).toBe(true);
+        }
+    });
+
+    test('a live metadata.db that cannot be copied refuses the swap, and the next one goes through', async () => {
+        const dir = install();
+        expect((await stage(dir, basename(fullArchive))).code).toBe(0);
+        liveS3Mount(dir, {});
+        const wal = join(mountIn(homeDirOf(dir, s3User.id)), `${PATHS.DRIVE.METADATA_DB}-wal`);
+        expect(Bun.spawnSync(['mkfifo', wal]).exitCode).toBe(0);
+        const refused = await swap(dir);
+        expect(refused.code).toBe(1);
+        expect(refused.stderr).toContain(`${relative(dir, wal)} is not a plain file`);
+        expect(refused.stderr).toContain('then run ./eigen restore again');
+        expect(existsSync(join(dir, SWAP_MARKER))).toBe(false);
+        expect(asideDirs(dir)).toEqual([]);
+        rmSync(wal);
+
+        const swapped = await swap(dir);
+        expect(swapped.stderr).toBe('');
+        expect(swapped.stdout).toContain(ALREADY_UPLOADED);
+    });
+
+    test('a swap of a team’s home cut off right after its marker has decided already, and the next --swap finishes it', async () => {
+        const dir = install();
+        expect((await stage(dir, basename(fullArchive))).code).toBe(0);
+        liveS3Mount(dir, {});
+        const team = teamOwnerId(s3User.id);
+        mkdirSync(join(dir, 'data/team'), { recursive: true });
+        for (const data of [join(dir, 'data'), join(dir, 'data/.restoring/data')])
+            renameSync(homeDirUnder(data, s3User.id), homeDirUnder(data, team));
+        const broken = await restoreCli(dir, ['--swap'], {
+            preamble: [
+                `import { spyOn } from 'bun:test';`,
+                `import * as fs from 'node:fs';`,
+                'const rename = fs.renameSync;',
+                `spyOn(fs, 'renameSync').mockImplementation((from, to) => { rename(from, to); if (to === ${JSON.stringify(SWAP_MARKER)}) process.exit(9); });`,
+            ],
+        });
+        expect(broken.code).toBe(9);
+        expect(existsSync(join(dir, SWAP_MARKER))).toBe(true);
+
+        const finished = await swap(dir);
+        expect(finished.stderr).toBe('');
+        expect(finished.code).toBe(0);
+        const mount = mountIn(homeDirOf(dir, team));
+        expect(existsSync(join(mount, PATHS.DRIVE.METADATA_DB))).toBe(true);
+        expect(existsSync(join(mount, PATHS.DRIVE.STAGING_DIR, stagedUploadName))).toBe(false);
+    });
+});
 
 test('importing cli/restore.ts opens nothing under the data root', async () => {
     const root = join(scratch('restore-import-'), 'data');

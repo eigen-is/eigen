@@ -79,18 +79,18 @@ type EmailListProps = {
     hasMore?: boolean;
     isFetchingMore?: boolean;
     onLoadMore?: () => void;
-    onReply?: (emailId: string) => void;
-    onReplyAll?: (emailId: string) => void;
-    onForward?: (emailId: string) => void;
-    onSetRead?: (emailIds: string[], isRead: boolean) => void;
-    onArchive?: (emailIds: string[]) => void;
-    onReportSpam?: (emailIds: string[]) => void;
-    onNotSpam?: (emailIds: string[]) => void;
-    onDelete?: (emailIds: string[]) => void;
-    onMoveToFolder?: (emailIds: string[], folderId: string) => void;
+    onReply: (emailId: string) => void;
+    onReplyAll: (emailId: string) => void;
+    onForward: (emailId: string) => void;
+    onSetRead: (emailIds: string[], isRead: boolean) => void;
+    onArchive: (emailIds: string[]) => void;
+    onReportSpam: (emailIds: string[]) => void;
+    onNotSpam: (emailIds: string[]) => void;
+    onDelete: (emailIds: string[]) => void;
+    onMoveToFolder: (emailIds: string[], folderId: string) => void;
     onNewFolder: (emailIds: string[]) => void;
     mailboxes?: MaildirMailbox[];
-    // A line above the rows about the open mailbox, such as Spam's expiry or the away reply.
+    // A line above the rows about the open mailbox or search, such as Spam's expiry or the away reply.
     notice?: ReactNode;
 };
 

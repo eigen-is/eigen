@@ -1,10 +1,11 @@
 // Builders for the tests of what a workbook weighs inside a batch: the weight worked out here by walking a book's
-// content, without the counts the workbook keeps, sheets that weigh a given amount, and the refusal a run throws.
+// content, without the counts the workbook keeps, sheets that weigh a given amount, the last lines of the grid, and
+// what a run of ops gives, its inverse or its refusal.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
 import { BAND_WEIGHT } from '@workspace/lib/sheets/limits';
-import type { FormatOp, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import type { FormatOp, Op, Placed, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -40,6 +41,16 @@ export function refusalOf(run: () => unknown): RefusalKey | undefined {
         throw error;
     }
     return undefined;
+}
+
+// What a run that lands ops returns, or the key it is refused with.
+export function outcomeOf(run: () => Op[]): Op[] | RefusalKey {
+    try {
+        return run();
+    } catch (error) {
+        if (error instanceof Refusal) return error.key;
+        throw error;
+    }
 }
 
 // What the limits count of a book, walked from what its parts and its engine list: per column the row after its

@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, collaboration]
 related: [drive/share-a-file, drive/get-started]
 order: 90
-updated: 2026-12-17
+updated: 2026-12-22
 ---
 
 Drive brings shared files together in two lists: **Shared with me** shows everything other people have given you access to, and **Shared by me** shows everything you have shared with others.
@@ -25,11 +25,11 @@ In either list, right-click a file and choose **Share** to change who has access
 
 ## Remove something from Shared with me
 
-To take a file someone shared with you out of your list, right-click it and choose **Remove shared item**. This gives up your own access. The file stays in the owner's drive, and they can share it with you again later.
+To take a file someone shared with you out of your list, right-click it and choose **Remove shared item**. This removes your direct access. If you can still open the file through its folder, the dialog tells you so. The file stays in the owner's drive, and they can share it with you again later.
 
 <div class="eigen-callout">
 
-Inside a folder someone shared with you, **Move to trash** moves the owner's file to the Trash, the same as any other file you're allowed to change. A file from a drive of your own team also shows **Move to trash**, and goes to the Trash for the whole team.
+Inside a folder someone shared with you, **Move to trash** moves the owner's file to the Trash, the same as any other file you're allowed to change. A file in it that is also shared with you by name shows **Remove shared item** instead: that removes only your direct access, and you keep the access the folder gives you. A file from a drive of your own team also shows **Move to trash**, and goes to the Trash for the whole team.
 
 </div>
 

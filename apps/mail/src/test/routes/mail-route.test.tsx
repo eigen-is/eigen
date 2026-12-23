@@ -1,20 +1,3 @@
-// A message opens beside the list as a detail column. A row opens it on a new history entry, another row replaces it,
-// and X or Esc closes it: back on the entry the row pushed, by replace on one a link opened, so back after a close
-// never reopens the message. Closing keeps the search's ?q=. A message opened from the composer leaves the compose
-// session's history state behind. Compose follows the same rule: from the list it pushes, over a message it replaces,
-// and an archive or a delete of the open message closes it the same way. Archiving another row from the list leaves the
-// open message open. Report spam moves the message to Spam from the toolbar, its menu and the list's menu, and in Spam,
-// Not spam takes its place and moves it to the inbox, and a line says when Spam deletes a message. A search row in Spam
-// offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the keyboard
-// shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open and the
-// cursor stays put. Mod+Z undoes the last move from the list, and not from the search field. A line says while the away
-// reply is on, in the user's own mailbox only. Until the config says the user has a mailbox here, the app asks for no
-// mailbox, list or message. The open message's row shows what the list holds, so one marked unread shows unread and
-// Shift+I marks it read. `g` and `*` each start a two-key shortcut, whose second key does nothing else, and a search
-// field keeps both. A message that doesn't open says why. A tab on a folder that a newly arrived folder list no longer
-// has goes to the Inbox, keeping its search, unless this tab renamed it, when it follows the folder. A tab that deletes
-// the folder on screen goes to the Inbox at once. New folder in Move to folder makes the folder and moves the selection
-// into it, and Move to folder offers no folder whose delete runs.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -64,6 +47,7 @@ const EMAILS = [
 const SPAM = [email('s1', 'Prize', new Date('2026-01-05T13:00:00Z'), 'Junk')];
 const ARCHIVED = [email('a1', 'Old', new Date('2026-01-05T12:00:00Z'), 'Archive')];
 const SENT = [email('t1', 'Reply', new Date('2026-01-05T11:00:00Z'), 'Sent')];
+const TRASH = [email('b1', 'Binned', new Date('2026-01-05T10:30:00Z'), 'Trash')];
 const DRAFTS = [email('d1', 'Unsent', new Date('2026-01-05T10:00:00Z'), 'Drafts')];
 // A message the list holds as unread, as it does after Shift+U on the open message.
 const UNREAD = [{ ...email('u1', 'Later', new Date('2026-01-05T09:00:00Z'), 'Later'), isRead: false }];
@@ -73,11 +57,12 @@ const MIXED = [
     { ...email('x2', 'Unread', new Date('2026-01-05T07:00:00Z'), 'Mixed'), isRead: false },
     { ...email('x3', 'Starred', new Date('2026-01-05T06:00:00Z'), 'Mixed'), isFlagged: true },
 ];
-const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...DRAFTS, ...UNREAD, ...MIXED];
+const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...TRASH, ...DRAFTS, ...UNREAD, ...MIXED];
 const LISTS: Record<string, Email[]> = {
     junk: SPAM,
     archive: ARCHIVED,
     sent: SENT,
+    trash: TRASH,
     drafts: DRAFTS,
     later: UNREAD,
     mixed: MIXED,
@@ -89,6 +74,7 @@ const MAILBOXES: MaildirMailbox[] = [
     mailboxRow('Junk', ['\\Junk']),
     mailboxRow('Sent', ['\\Sent']),
     mailboxRow('Drafts', ['\\Drafts']),
+    mailboxRow('Trash', ['\\Trash']),
     mailboxRow('Archive', ['\\Archive']),
     mailboxRow('later'),
     mailboxRow('mixed'),
@@ -157,8 +143,12 @@ const CONFIG: PublicConfig = {
 // The config the app sees, which a test can hold back or point at another mail domain, and each mail query it reads.
 const publicConfig: { data: PublicConfig | undefined } = { data: CONFIG };
 const mailReads: string[] = [];
+// Why the folder's list doesn't load, which a test can set.
+const listError: { current: Error | null } = { current: null };
 // Why a message doesn't open, which a test can set.
 const openError: { answer: Error | null; refetch: () => void } = { answer: null, refetch: () => {} };
+// The open message's body is still on its way, while the list has its row.
+const bodyLoads = { current: false };
 
 const { useSyncExternalStore } = await import('react');
 
@@ -175,17 +165,18 @@ mock.module('@workspace/lib/mail', () => ({
     useEmails: (mailbox: string) => {
         mailReads.push(`list ${mailbox}`);
         return {
-            emails: LISTS[mailbox] ?? EMAILS,
+            emails: listError.current ? [] : (LISTS[mailbox] ?? EMAILS),
             fetchNextPage: () => {},
             hasNextPage: false,
             isFetchingNextPage: false,
             isLoading: false,
-            error: null,
+            error: listError.current,
         };
     },
     useEmail: (id: string | undefined) => {
         mailReads.push(`message ${id}`);
         const failed = { data: undefined, isPending: false, error: openError.answer, refetch: openError.refetch };
+        if (bodyLoads.current) return { data: undefined, isPending: true };
         return openError.answer ? failed : { data: ALL.find((e) => e.id === id), isPending: false };
     },
     useMailboxes: () => {
@@ -236,15 +227,26 @@ mock.module('@workspace/lib/space', () => ({
     ...realSpace,
     useSpaceSettings: () => ({ data: { email: settings } }),
 }));
-// Any search finds the message in Spam, and a test can have it refetch.
-const searchState = { isFetching: false };
+// What the search box asked the server for last.
+let lastSearch: Parameters<typeof realSearch.useSearchQuery>[0] | undefined;
+// Any search finds the message in Spam, and a test can have it refetch, find nothing or fail.
+const searchState: { isFetching: boolean; hits: Email[]; error: Error | null } = {
+    isFetching: false,
+    hits: SPAM,
+    error: null,
+};
 mock.module('@workspace/lib/search', () => ({
     ...realSearch,
-    useSearchQuery: ({ enabled }: { enabled: boolean }) => ({
-        data: enabled ? { mail: SPAM } : undefined,
-        isLoading: false,
-        isFetching: enabled && searchState.isFetching,
-    }),
+    useSearchQuery: (options: Parameters<typeof realSearch.useSearchQuery>[0]) => {
+        const enabled = realSearch.isSearchQueryEnabled(options);
+        if (enabled) lastSearch = options;
+        return {
+            data: enabled && !searchState.error ? { mail: searchState.hits } : undefined,
+            error: enabled ? searchState.error : null,
+            isLoading: false,
+            isFetching: enabled && searchState.isFetching,
+        };
+    },
 }));
 afterAll(() => {
     if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
@@ -277,8 +279,13 @@ afterEach(async () => {
     publicConfig.data = CONFIG;
     myTeams.answer = NO_TEAMS;
     searchState.isFetching = false;
+    searchState.hits = SPAM;
+    searchState.error = null;
+    listError.current = null;
     openError.answer = null;
+    bodyLoads.current = false;
     folderList.current = MAILBOXES;
+    delete LISTS.full;
     folderWrites.create.length = 0;
     folderWrites.rename.length = 0;
     folderWrites.delete.length = 0;
@@ -427,6 +434,11 @@ const button = (label: string) =>
         (b) => b.textContent === label || b.getAttribute('aria-label') === label,
     );
 
+test('a search for a number keeps its ?q=', async () => {
+    const page = await open(`/${ME}/inbox?q=2026`);
+    expect(page.search()).toEqual({ q: '2026' });
+});
+
 test('Compose from the list opens on a new entry, and X goes back to the list keeping ?q=', async () => {
     const page = await open(`/${ME}/inbox?q=plans`);
     await settle(() => button('Compose')?.click());
@@ -461,6 +473,15 @@ test('archiving or deleting the open message closes it by going back', async () 
     await settle(() => button('Delete')?.click());
     expect(page.search()).toEqual({});
     expect(page.index()).toBe(0);
+});
+
+test("# on a message in Trash asks first, also before the message's body has loaded", async () => {
+    settings.keyboardShortcuts = true;
+    bodyLoads.current = true;
+    const page = await open(`/${ME}/trash?mailId=b1`);
+    await press('#', true);
+    expect(document.querySelector('[role="alertdialog"], [role="dialog"]')?.textContent).toContain('Delete Binned?');
+    expect(page.search()).toEqual({ mailId: 'b1' });
 });
 
 // The row's menu, as a right-click opens it, then its item by label.
@@ -694,11 +715,74 @@ test("a search row in Spam offers Not spam, though the list is the inbox's", asy
     expect(moves).toEqual(['INBOX']);
 });
 
+test('the search box reads the filters, and takes a palette prefix as a word', async () => {
+    await open(`/${ME}/inbox`);
+    await typeSearch('from:ada has:attachment mail: plans');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to replace the list');
+    expect(lastSearch).toMatchObject({
+        from: 'ada',
+        hasAttachment: true,
+        q: 'mail: plans',
+        mailbox: 'inbox',
+        limit: 50,
+    });
+});
+
+test('a filter without a word searches too', async () => {
+    await open(`/${ME}/inbox`);
+    await typeSearch('has:attachment');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to replace the list');
+    expect(lastSearch).toMatchObject({ hasAttachment: true, q: '' });
+});
+
 test('a search keeps its rows on screen while it refetches', async () => {
     searchState.isFetching = true;
     await open(`/${ME}/inbox`);
     await typeSearch('prize');
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
+});
+
+test('a search that fills the list says it shows the first 50, and a shorter one does not', async () => {
+    const hits = Array.from({ length: 50 }, (_, i) => email(`h${i}`, 'Prize', new Date('2026-01-05T13:00:00Z')));
+    const listed = () => document.body.textContent?.includes('Showing first 50 results');
+    searchState.hits = hits;
+    // A folder that happens to hold as many is no search.
+    LISTS.full = hits;
+    folderList.current = [...MAILBOXES, mailboxRow('full')];
+    await open(`/${ME}/full`);
+    expect(row(0)?.textContent).toContain('Prize');
+    expect(listed()).toBe(false);
+    await typeSearch('prize');
+    await waitUntil(() => listed() === true, 'the line above a full list');
+    await unmount();
+
+    searchState.hits = hits.slice(1);
+    await open(`/${ME}/inbox`);
+    await typeSearch('prize');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to replace the list');
+    expect(listed()).toBe(false);
+});
+
+test('a search that fails says so, and not that it found nothing', async () => {
+    searchState.error = new Error('The search is busy');
+    await open(`/${ME}/inbox`);
+    await typeSearch('prize');
+    await waitUntil(() => row(0) === undefined, 'the search to replace the list');
+    expect(document.body.textContent).toContain('The search is busy');
+    expect(document.body.textContent).not.toContain('No emails found');
+});
+
+test("a search that finds nothing says so, whatever became of the folder's list", async () => {
+    listError.current = new Error('The folder is busy');
+    searchState.hits = [];
+    await open(`/${ME}/inbox`);
+    expect(document.body.textContent).toContain('The folder is busy');
+    await typeSearch('prize');
+    await waitUntil(
+        () => document.body.textContent?.includes('No emails found') === true,
+        'the search to say it found nothing',
+    );
+    expect(document.body.textContent).not.toContain('The folder is busy');
 });
 
 // Mod+Z, the platform's undo key, works without the opt-in, like Delete, and never in a text field, whose own undo wins.

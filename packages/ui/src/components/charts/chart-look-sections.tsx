@@ -1,8 +1,7 @@
 // A chart's own look rows, the parts that are not its chart area: the axes and gridlines, the series and the labels,
 // each merged across the selected charts. They follow the chart editor wherever a chart is edited, such as the canvas
-// panel's chart section. The axes rows show while one of the charts has axes, which a pie has not. One chart's series
-// rows sit in its editor's Series or Slices section, through the editor's slot, so only several charts get a Series
-// section here.
+// panel's chart section. The axes rows show while one of the charts has axes, which a pie has not. The chart editor
+// draws one chart's series rows in its own Series or Slices section, so only several charts get a Series section here.
 
 import type { ChartLook } from '@workspace/lib/types/chart';
 import type { SeriesFillStyle } from '@workspace/lib/vector';
@@ -32,6 +31,7 @@ export function ChartLookSections({ charts, hasAxes, onChange }: ChartLookProps 
             {hasAxes && (
                 <PropertySection title="Axes and gridlines">
                     <StrokeRows
+                        name="Axes and gridlines"
                         color={getMergedValue(charts, (chart) => chart.axisColor)}
                         width={getMergedValue(charts, (chart) => chart.axisWidth)}
                         style={getMergedValue(charts, (chart) => chart.axisStyle)}
@@ -49,6 +49,7 @@ export function ChartLookSections({ charts, hasAxes, onChange }: ChartLookProps 
             <PropertySection title="Labels">
                 <ColorRow
                     label="Color"
+                    aria-label="Label color"
                     value={getMergedValue(charts, (chart) => chart.color)}
                     onChange={(color) => onChange({ color })}
                 />

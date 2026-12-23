@@ -23,6 +23,7 @@ import {
     svgToImageFile,
     writeEigenClipboardAsync,
 } from '../../../core/clipboard/clipboard';
+import { hotkeyLabel } from '../../../core/hotkey-label';
 import type {
     EigenClipboardData,
     EigenClipboardImageItem,
@@ -613,6 +614,28 @@ describe('a paste from a menu row', () => {
             ['<b>1</b>', '1'],
         ]);
         expect(toastError).not.toHaveBeenCalled();
+        read.mockRestore();
+        toastError.mockRestore();
+    });
+
+    test('a paste of the text alone takes neither the html nor an image, and its notice names its own key', async () => {
+        const toastError = spyOn(toast, 'error');
+        const held = clipboardItem({ 'text/html': '<b>1</b>', 'text/plain': '1', 'image/png': 'pixels' });
+        const read = spyOn(navigator.clipboard, 'read').mockResolvedValueOnce([held]);
+        const pasted: [DataTransfer, boolean][] = [];
+        await pasteFromClipboard((...handed) => pasted.push(handed), { textOnly: true });
+        expect(
+            pasted.map(([data, textOnly]) => [
+                [...data.types],
+                data.getData('text/plain'),
+                data.files.length,
+                textOnly,
+            ]),
+        ).toEqual([[['text/plain'], '1', 0, true]]);
+        read.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+        await pasteFromClipboard((...handed) => pasted.push(handed), { textOnly: true });
+        expect(pasted).toHaveLength(1);
+        expect(String(toastError.mock.calls[0][0])).toEndWith(`Press ${hotkeyLabel('Mod+Shift+V')} instead.`);
         read.mockRestore();
         toastError.mockRestore();
     });

@@ -1,17 +1,6 @@
-// Edit event keeps the dialog contract, and an emptied title says "Add a title" under the field. A guest typed but not
-// added is saved with the event, and a series shows its form at once. Save or Enter in the title saves a one-off event
-// and closes it once, and a Save with nothing changed only closes it. While the save runs, Cancel and Escape wait, and
-// a save the server refuses keeps the dialog open beside the hook's toast, with no unhandled rejection. A series
-// occurrence asks which events the change applies to, every date offers every scope, and each scope is one update of
-// the series that names the date and sends only what was typed, and a rule only when the user picked one. A save that
-// mails guests asks first, for the guests of the dates it changes, the saver among them on another person's calendar,
-// and Cancel or Escape at either question sends nothing and brings back the form, while a double click on Send or Move
-// sends once. A move is one call with what was typed, for the whole series: a move to another owner says first what it
-// does, also from a date without guests of a series that may have them, one with edits on a series date says they reach
-// every date, one that mails guests asks first, and each closes Edit event once its save is done. A failed move is
-// retried as one call. Copying an invitation's guests saves nothing. A save hands back what the server stored and where
-// the occurrence starts now. An emptied date keeps the form and its old date. A Save with nothing changed before the
-// calendars load writes nothing, and an event on a calendar the picker doesn't list is saved where it is.
+// Edit event saves only what the user changed, and asks what a save of an event asks: which events of a series it
+// changes, whether to mail the guests, and what a move to another calendar does. With nothing changed it asks and
+// writes nothing, and a Cancel or a refused save brings the form back as it was typed.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -78,14 +67,15 @@ const standup: CalendarEventOccurrence = {
     title: 'Standup',
     rrule: 'FREQ=WEEKLY',
 };
-// A date of it with its own times, as the range read gives one: no rule, and its series as the parent.
+// A date of it with its own times, as the range read gives one: the rule of its series, which is its parent.
 const edited: CalendarEventOccurrence = {
     ...standup,
     id: 'o1',
-    rrule: null,
     parentEventId: 's1',
     recurrenceDate: '2026-10-09',
 };
+// Text as a CalDAV client may store it, with spaces around it.
+const spaced = { title: 'Dentist ', description: '  notes\n', location: ' Room 1 ' };
 const guests = { attendees: [{ email: 'ada@example.org', status: 'pending' as const, role: 'required' as const }] };
 // An invitation whose copy sits in a calendar the picker doesn't list.
 const invitation: CalendarEventOccurrence = {
@@ -397,9 +387,10 @@ test('a guest typed but not added is saved with the event', async () => {
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('a series shows its form at once, before its master has loaded', async () => {
+test('an edited date shows its form and the rule of its series at once, before the series has loaded', async () => {
     await open(edited);
     expect(titleField().value).toBe('Standup');
+    expect(field('Repeat').textContent).toBe('Custom: Every week');
     expect(button('Save').disabled).toBe(false);
 });
 
@@ -441,17 +432,58 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
     expect(unhandled).toEqual([]);
 });
 
-test('a Save with nothing changed closes the dialog, and asks and writes nothing', async () => {
-    for (const event of [standup, { ...dentist, data: guests }]) {
-        await open(event);
-        await save();
+test('a Save or Escape with nothing changed closes the dialog, and asks and writes nothing', async () => {
+    for (const event of [
+        standup,
+        edited,
+        { ...dentist, data: guests },
+        { ...standup, ...spaced },
+        { ...dentist, title: ' Checkup', description: '', location: ' ', data: guests },
+    ]) {
+        for (const close of [save, pressEscape]) {
+            await open(event);
+            await close();
+            await settle();
+            expect([event.title, dialogTitles()]).toEqual([event.title, ['Edit event']]);
+            expect([event.title, onOpenChange.mock.calls]).toEqual([event.title, [[false]]]);
+            await unmount();
+            onOpenChange.mockClear();
+        }
+    }
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+test('a space typed after the title is no edit, for a Save or Escape', async () => {
+    for (const close of [save, pressEscape]) {
+        await open();
+        await type(titleField(), 'Dentist ');
+        await close();
         await settle();
-        expect([event.title, dialogTitles()]).toEqual([event.title, ['Edit event']]);
-        expect([event.title, onOpenChange.mock.calls]).toEqual([event.title, [[false]]]);
+        expect(dialogTitles()).toEqual(['Edit event']);
+        expect(onOpenChange.mock.calls).toEqual([[false]]);
         await unmount();
         onOpenChange.mockClear();
     }
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+test('an edit of text a client stored with spaces sends only that field, and emptied ones as none', async () => {
+    await open({ ...dentist, ...spaced });
+    await type('Location', 'Room 2');
+    await save();
+    await settle();
+    await unmount();
+
+    await open({ ...dentist, ...spaced });
+    await type('Description', '');
+    await type('Location', '');
+    await save();
+    await settle();
+    const event = { calendarId: 'work', id: 'e1', etag: '1' };
+    expect(sentUpdates()).toEqual([
+        { ...event, location: 'Room 2' },
+        { ...event, description: null, location: null },
+    ]);
 });
 
 test('a Save with nothing changed before the calendars have loaded sends nothing', async () => {
@@ -547,30 +579,25 @@ test('an edited date offers every scope, and saves on its series', async () => {
     ]);
 });
 
-// The range read gives an edited date no rule, so a rule it sent would end the series there.
-test('a new start on an edited date sends no rule, and "Does not repeat" picked on a date sends one of none', async () => {
+// The server moves the rule a user kept along with the start, and takes one it is sent as picked.
+test('a new start on an edited date offers every scope and sends no rule', async () => {
     master = { data: standup };
     await open(edited);
     await type('Start date', '2026-10-10');
     await save();
+    expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
     await pickScope('this-and-following');
     expect(sentUpdates()).toMatchObject([{ scope: 'this-and-following', startTime: new Date(2026, 9, 10, 14, 0) }]);
     expect(sentUpdates()[0]).not.toHaveProperty('rrule');
-    await unmount();
-
-    await open(standup);
-    await pointAt(field('Repeat'));
-    const none = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Does not repeat');
-    if (!none) throw new Error('the repeat picker has no Does not repeat');
-    await pointAt(none);
-    await save();
-    await pickScope('this-and-following');
-    expect(sentUpdates().at(-1)).toMatchObject({ scope: 'this-and-following', rrule: null });
 });
 
-// A date holds no rule of its own, so "This event" would change nothing of it.
-test('a save that changes the rule asks between this and following and all, and not this event', async () => {
-    await open(standup);
+// A date's own row holds no rule, so "This event" would change nothing of it.
+test.each([
+    ['a date', standup],
+    ['an edited date', edited],
+])('"Does not repeat" picked on %s asks between this and following and all, and not this event', async (_, event) => {
+    master = { data: standup };
+    await open(event);
     await pointAt(field('Repeat'));
     const none = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Does not repeat');
     if (!none) throw new Error('the repeat picker has no Does not repeat');
@@ -579,7 +606,7 @@ test('a save that changes the rule asks between this and following and all, and 
     expect(scopeOptions()).toEqual(['This and following events', 'All events in series']);
     await click('OK');
     await settle();
-    expect(sentUpdates()).toMatchObject([{ scope: 'this-and-following', rrule: null }]);
+    expect(sentUpdates()).toMatchObject([{ id: 's1', scope: 'this-and-following', rrule: null }]);
 });
 
 test('Cancel on the recurring choice sends nothing and brings back the form as it was typed', async () => {
@@ -753,6 +780,17 @@ test("All events from a date with its own list leaves the series' guests and dat
     expect(savedForSeries()).toMatchObject({ id: 's1', scope: 'all' });
     expect(JSON.stringify(savedForSeries())).not.toContain('example.org');
     expect(JSON.stringify(savedForSeries())).not.toContain('https://date.test');
+});
+
+test('a guest added and removed again is no edit, so Save only closes the dialog', async () => {
+    await open({ ...standup, data: guests });
+    await addGuest('dee@example.org');
+    await click('Remove dee@example.org');
+    await save();
+    await settle();
+    expect(dialogTitles()).toEqual(['Edit event']);
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
 test('All events from a date with its own list sends that list as the user left it, for the server to apply', async () => {

@@ -4,6 +4,7 @@
 // escaping and quoting stay ical.js's problem and an untouched property survives an edit as the client wrote it.
 
 import { localToUtc, normalizeTimezone, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { stripControlChars, stripLineBreaks } from '@workspace/lib/content-line';
 import type {
     Attendee,
@@ -16,6 +17,7 @@ import type {
 import type { Reference } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
 import ICAL from 'ical.js';
+import { payloadTooLarge } from '../core';
 import type { ExclusionStamp, RecurrenceId } from './ical-parse';
 import {
     calAddress,
@@ -75,6 +77,13 @@ const ROLE: Record<Attendee['role'], string> = {
     optional: 'OPT-PARTICIPANT',
 };
 
+// The properties a date follows its series in, with the field a patch states each one as.
+const FOLLOWED = [
+    ['summary', 'title'],
+    ['description', 'description'],
+    ['location', 'location'],
+] as const;
+
 const STAMP_HORIZON_MS = 24 * 60 * 60 * 1000;
 
 // When a VEVENT takes place, and its guests as their lines spell them.
@@ -82,7 +91,7 @@ type Schedule = { when: string; guests: string[] };
 
 type Exclusion = { key: string; exclusion: EventToBuild };
 
-type BuildOptions = { master?: ICAL.Component; exclusions?: Exclusion[] };
+type BuildOptions = { master?: ICAL.Component; exclusions?: Exclusion[]; grow?: SizeCap };
 
 export type Revision = { sequence: number; dtstamp?: Date | null };
 
@@ -90,7 +99,7 @@ export type Revision = { sequence: number; dtstamp?: Date | null };
 // message or the stored file stated, since it holds no master to name its occurrence through.
 export type EventToBuild = Omit<CalendarEvent, 'invitation'> & { recurrenceId?: RecurrenceId | null };
 
-export function buildResource(events: readonly EventToBuild[]): ICAL.Component {
+export function buildResource(events: readonly EventToBuild[], grow?: SizeCap): ICAL.Component {
     const vcalendar = newVCalendar();
 
     // The master leads its group, because every override's RECURRENCE-ID is computed from it.
@@ -114,13 +123,25 @@ export function buildResource(events: readonly EventToBuild[]): ICAL.Component {
                 overrides.push(event);
             }
         }
-        const master = lead && buildVEvent(lead, { exclusions });
+        const master = lead && buildVEvent(lead, { exclusions, grow });
         if (master) vcalendar.addSubcomponent(master);
-        for (const event of overrides) vcalendar.addSubcomponent(buildVEvent(event, { master }));
+        for (const event of overrides) vcalendar.addSubcomponent(buildVEvent(event, { master, grow }));
     }
 
     syncVTimezones(vcalendar);
     return vcalendar;
+}
+
+type SizeCap = (text: string) => void;
+
+// Takes the text a write adds and refuses it past what one event may hold, before the rest is built. A date repeats
+// what its series holds and a mail reminder its event's title, so a short message can ask for many times the limit.
+export function sizeCap(): SizeCap {
+    let written = 0;
+    return (text) => {
+        written += text.length;
+        if (written > EVENT_MAX_BYTES) throw payloadTooLarge();
+    };
 }
 
 export function newVCalendar(): ICAL.Component {
@@ -155,12 +176,24 @@ export function serializeEventForImip(
     return serializeResource(vcalendar);
 }
 
-// What applyEdits does to one occurrence key. A master's `moves` gives each edited and cancelled date's new key by its old
-// one, null for a date that goes.
+// What applyEdits does to one occurrence key. A master's `moves` gives each edited and cancelled date's new key by its
+// old one, null for a date that goes.
 export type VEventEdit =
     | { kind: 'patch'; patch: EventPatch; ctx: WriteContext; moves?: ReadonlyMap<string, string | null> }
     | { kind: 'override'; event: EventToBuild; ctx: WriteContext }
     | { kind: 'exclusion'; id: string; ctx: WriteContext };
+
+type PatchEdit = Extract<VEventEdit, { kind: 'patch' }>;
+
+// What the edits of one applyEdits share. `raised` is the SEQUENCE a scheduling change takes.
+type Batch = {
+    resource: ICAL.Component;
+    vevents: ReadonlyMap<string | null, ICAL.Component>;
+    edits: ReadonlyMap<string | null, VEventEdit>;
+    raised: number;
+    clean: AddressCleaner;
+    grow: SizeCap;
+};
 
 // One pass for a batch keyed by occurrence, the master under null. It runs in the map's order, so a master listed first
 // is patched before the overrides and EXDATEs that name their instant through it.
@@ -170,8 +203,10 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
     // Read before any edit, so each item one batch reschedules takes the same number, and a stamp an edit drops from
     // one block still reaches the others.
     const held = revisionsOf(vevents);
-    const stamps = userStampsOf(resource);
+    const clean = addressCleaner();
+    const stamps = isStamped(resource) ? userStampsOf(resource, clean) : new Map<string, Reference | undefined>();
     const raised = raisedSequence(held);
+    const batch: Batch = { resource, vevents, edits, raised, clean, grow: sizeCap() };
     // A new item starts from what the file holds for its date, the series' revision when it holds none.
     const heldFor = (key: string) => held.get(key) ?? held.get(null) ?? { sequence: 0, dtstamp: null };
     const replaced = new Set<ICAL.Component>();
@@ -184,7 +219,7 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
         if (edit.kind === 'patch') {
             if (!vevent) throw new Error(`applyEdits: the resource holds no VEVENT for ${key ?? 'the master'}`);
             const excluded = edit.moves ? takeExclusions(vevent, edit.moves, heldFor) : [];
-            changed = patchVEvent(resource, vevent, key === null, edit.patch, edit.ctx, raised) || changed;
+            changed = patchVEvent(batch, vevent, edit) || changed;
             if (edit.moves?.size) {
                 for (const gone of refile(vevent, vevents, edit.moves, excluded, edit.ctx, raised)) replaced.add(gone);
                 changed = true;
@@ -206,13 +241,14 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
         // cancelled row for the same key.
         unexcluded.add(key);
         const { sequence, dtstamp } = heldFor(key);
-        const override = buildVEvent({ ...edit.event, sequence, updatedAt: dtstamp ?? edit.ctx.now }, { master });
+        const event = { ...edit.event, sequence, updatedAt: dtstamp ?? edit.ctx.now };
+        const override = buildVEvent(event, { master, grow: batch.grow });
         // A date reschedules against what its guests held there: its own VEVENT, else the occurrence its master yields
         // where the master doesn't exclude it.
         const before = vevent
             ? scheduleOf(vevent)
             : master && !held.has(key) && scheduleOf(master, instantOf(override, 'recurrence-id', null));
-        const kept = !!before && sameSchedule(scheduleOf(override), before);
+        const kept = !!before && sameSchedule(scheduleOf(override), before, clean);
         touch(override, edit.ctx, kept ? null : raised, edit.ctx.sequence);
         resource.addSubcomponent(override);
     }
@@ -231,7 +267,7 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
         }
     }
     if (!changed) return false;
-    inheritStamps(resource, stamps);
+    inheritStamps(resource, stamps, clean);
     syncVTimezones(resource);
     return true;
 }
@@ -247,8 +283,8 @@ export function patchEvent(
     return applyEdits(resource, new Map([[recurrenceKey, { kind: 'patch', patch, ctx }]]));
 }
 
-// Guests answer the ORGANIZER (RFC 5546), and an event on one person's calendar has none (RFC 5545). So a VEVENT names
-// one exactly while it has guests: the line the file holds, else one for `organizer`, and none while that has no address.
+// Guests answer the ORGANIZER (RFC 5546), and an event on one person's calendar has none (RFC 5545). So a VEVENT
+// names one while it has guests: the file's own line, else one for `organizer`, and none if that has no address.
 export function keepOrganizers(resource: ICAL.Component, organizer: Organizer, ctx: WriteContext): boolean {
     const vevents = resource.getAllSubcomponents('vevent');
     const held = vevents.find((vevent) => vevent.hasProperty('organizer'))?.getFirstProperty('organizer');
@@ -318,8 +354,8 @@ export function raisedSequence(revisions: ReadonlyMap<string | null, Revision>):
     return highest + 1;
 }
 
-// The one rule for a revision (RFC 5546 § 2.1.4). A receiver mirrors what a message states, as a number of its own would
-// outrank the organizer's next update; the organizer's scheduling change takes `raised`, any other write keeps `held`.
+// The one rule for a revision (RFC 5546 § 2.1.4). A receiver mirrors what a message states, as a number of its own
+// would outrank the organizer's next update; their scheduling change takes `raised`, any other write keeps `held`.
 export function revisionAfter(ctx: WriteContext, raised: number | null, held: Revision, stated?: number): Revision {
     const stamped = !!ctx.dtstamp || ctx.actorIsOrganizer;
     return {
@@ -434,9 +470,15 @@ export function restampResource(
 }
 
 // Each address of the event with its person stamp from any block, undefined for one listed with none.
-export function userStampsOf(resource: ICAL.Component | null): ReadonlyMap<string, Reference | undefined> {
+export function userStampsOf(
+    resource: ICAL.Component | null,
+    clean = addressCleaner(),
+): ReadonlyMap<string, Reference | undefined> {
     return new Map(
-        [...personLines(resource)].map(([address, lines]) => [address, lines.map(readUserStamp).find((ref) => ref)]),
+        [...linesByAddress(resource, clean)].map(([address, lines]) => [
+            address,
+            lines.map(readUserStamp).find((ref) => ref),
+        ]),
     );
 }
 
@@ -484,6 +526,7 @@ function keepSubcomponents(comp: ICAL.Component, keep: (sub: ICAL.Component) => 
 }
 
 function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Component {
+    const { master, exclusions = [], grow } = options;
     const vevent = new ICAL.Component('vevent');
     // A row holding a non-IANA zone serializes as absolute UTC, rather than letting Intl throw and 500 a whole CalDAV
     // collection.
@@ -504,17 +547,16 @@ function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Comp
 
     // A cancelled exception rides as an EXDATE in the master's own DTSTART form, never as a STATUS:CANCELLED override,
     // which Thunderbird omits from its next PUT.
-    const exclusions = options.exclusions ?? [];
     for (const { key } of exclusions) vevent.addProperty(occurrenceProperty('exdate', vevent, key));
 
     // Without its master, an occurrence writes the organizer's RECURRENCE-ID back in the zone it was written in, so the
     // key it is read back under stays the one it was filed under.
     if (event.recurrenceDate) {
-        const stated = options.master ? null : event.recurrenceId;
+        const stated = master ? null : event.recurrenceId;
         vevent.addProperty(
             stated
                 ? timeProperty('recurrence-id', stated.instant, stated.timezone, false)
-                : occurrenceProperty('recurrence-id', options.master ?? vevent, event.recurrenceDate),
+                : occurrenceProperty('recurrence-id', master ?? vevent, event.recurrenceDate),
         );
     }
 
@@ -524,6 +566,7 @@ function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Comp
     if (organizer) vevent.addProperty(addressProperty('organizer', organizer));
 
     for (const attendee of event.data?.attendees ?? []) vevent.addProperty(attendeeProperty(attendee));
+    grow?.(vevent.toString());
 
     // Eigen's own lines come last, in restampResource's order, so re-stamping a freshly built resource produces the
     // same bytes.
@@ -538,21 +581,18 @@ function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Comp
 
     const recipient = organizer?.email ?? '';
     for (const reminder of event.data?.reminders ?? []) {
-        vevent.addSubcomponent(alarmComponent(reminder, event.title, recipient));
+        const alarm = alarmComponent(reminder, event.title, recipient);
+        grow?.(alarm.toString());
+        vevent.addSubcomponent(alarm);
     }
 
     return vevent;
 }
 
 // The caller syncs the zones once its batch is done.
-function patchVEvent(
-    resource: ICAL.Component,
-    vevent: ICAL.Component,
-    isMaster: boolean,
-    patch: EventPatch,
-    ctx: WriteContext,
-    raised: number,
-): boolean {
+function patchVEvent(batch: Batch, vevent: ICAL.Component, edit: PatchEdit): boolean {
+    const { vevents, raised, clean } = batch;
+    const { patch, ctx } = edit;
     const dtstart = vevent.getFirstProperty('dtstart');
     const storedTz = propTzid(dtstart);
     const tzid = patch.timezone !== undefined ? normalizeTimezone(patch.timezone) : storedTz;
@@ -560,7 +600,7 @@ function patchVEvent(
     const allDay = patch.allDay ?? (storedStart instanceof ICAL.Time && storedStart.isDate);
     const scheduled = scheduleOf(vevent);
 
-    let changed = isMaster && followMaster(resource, vevent, patch, ctx, raised);
+    let changed = vevent === vevents.get(null) && followMaster(batch, vevent, edit);
 
     changed = setOptional(vevent, 'summary', patch.title) || changed;
     changed = setOptional(vevent, 'description', patch.description) || changed;
@@ -603,19 +643,19 @@ function patchVEvent(
         changed = setOptional(vevent, EIGEN.color, data.color, rawProperty) || changed;
         const { organizer } = data;
         const line = vevent.getFirstProperty('organizer');
-        if (organizer && (!line || addressOf(line) !== cleanAddress(organizer.email))) {
+        if (organizer && (!line || addressOf(line, clean) !== clean(organizer.email))) {
             changed = setProperty(vevent, addressProperty('organizer', organizer)) || changed;
         } else if (line) {
             changed = restamp(line, organizer?.ref) || changed;
         }
-        if (data.attendees) changed = patchAttendees(vevent, data.attendees) || changed;
+        if (data.attendees) changed = patchAttendees(vevent, data.attendees, clean) || changed;
         if (data.reminders) changed = patchReminders(vevent, data.reminders) || changed;
     }
 
     if (ctx.sequence !== undefined && sequenceOf(vevent) !== ctx.sequence) changed = true;
 
     if (!changed) return false;
-    touch(vevent, ctx, ruleMoved || !sameSchedule(scheduleOf(vevent), scheduled) ? raised : null, ctx.sequence);
+    touch(vevent, ctx, ruleMoved || !sameSchedule(scheduleOf(vevent), scheduled, clean) ? raised : null, ctx.sequence);
     return true;
 }
 
@@ -692,55 +732,54 @@ function shapeForImip(vevent: ICAL.Component, method: ImipMethod): void {
 }
 
 // A series-wide edit reaches an override whose value equals the master's BEFORE the edit, and a guest it adds or drops
-// joins or leaves every override's list. It has to run before the master is patched.
-function followMaster(
-    resource: ICAL.Component,
-    master: ICAL.Component,
-    patch: EventPatch,
-    ctx: WriteContext,
-    raised: number,
-): boolean {
-    const fields: Array<[string, string, string]> = [];
-    for (const [name, value] of [
-        ['summary', patch.title],
-        ['description', patch.description],
-        ['location', patch.location],
-    ] as const) {
-        if (value === undefined) continue;
-        fields.push([name, String(master.getFirstPropertyValue(name) ?? ''), value ?? '']);
-    }
+// joins or leaves every override's list, unless the batch settles that itself. It runs before the master is patched.
+function followMaster(batch: Batch, master: ICAL.Component, { patch, ctx, moves }: PatchEdit): boolean {
+    const { resource, vevents, edits, raised, clean, grow } = batch;
+    const fields = FOLLOWED.filter(([, field]) => patch[field] !== undefined).map(([name, field]) => {
+        return { name, field, before: String(master.getFirstPropertyValue(name) ?? '') };
+    });
     // The guests the edit adds, and the addresses of those it drops.
     const added = new Map<string, Attendee>();
     const dropped = new Set<string>();
     if (patch.data?.attendees) {
-        for (const guest of patch.data.attendees) added.set(cleanAddress(guest.email), guest);
-        for (const address of new Set(master.getAllProperties('attendee').map(addressOf))) {
+        for (const guest of patch.data.attendees) added.set(clean(guest.email), guest);
+        for (const address of new Set(master.getAllProperties('attendee').map((prop) => addressOf(prop, clean)))) {
             if (!added.delete(address)) dropped.add(address);
         }
     }
     if (!fields.length && !added.size && !dropped.size) return false;
 
     const uid = uidOf(master);
+    const keys = new Map([...vevents].map(([key, vevent]) => [vevent, key]));
     let changed = false;
     for (const vevent of resource.getAllSubcomponents('vevent')) {
         if (vevent === master || uidOf(vevent) !== uid || !vevent.getFirstProperty('recurrence-id')) continue;
+        // A date listed twice has its key on the first VEVENT alone, the one an edit reaches.
+        const key = keys.get(vevent);
+        const edit = key ? edits.get(key) : undefined;
+        if ((edit && edit.kind !== 'patch') || (key && moves?.get(key) === null)) continue;
         const scheduled = scheduleOf(vevent);
         let followed = false;
-        for (const [name, before, after] of fields) {
-            if (String(vevent.getFirstPropertyValue(name) ?? '') !== before) continue;
-            followed = setOptional(vevent, name, after) || followed;
+        for (const { name, field, before } of fields) {
+            if (edit?.patch[field] !== undefined || String(vevent.getFirstPropertyValue(name) ?? '') !== before)
+                continue;
+            if (!setOptional(vevent, name, patch[field])) continue;
+            grow(vevent.getFirstProperty(name)?.toICALString() ?? '');
+            followed = true;
         }
-        if (added.size || dropped.size) {
-            const own = Map.groupBy(vevent.getAllProperties('attendee'), addressOf);
+        if ((added.size || dropped.size) && !edit?.patch.data?.attendees) {
+            const own = attendeesByAddress(vevent, clean);
             followed = dropAttendees(vevent, own, (address) => dropped.has(address)) || followed;
             for (const [address, guest] of added) {
                 if (own.has(address)) continue;
-                vevent.addProperty(attendeeProperty(guest));
+                const line = attendeeProperty(guest);
+                grow(line.toICALString());
+                vevent.addProperty(line);
                 followed = true;
             }
         }
         if (!followed) continue;
-        touch(vevent, ctx, sameSchedule(scheduleOf(vevent), scheduled) ? null : raised);
+        touch(vevent, ctx, sameSchedule(scheduleOf(vevent), scheduled, clean) ? null : raised);
         changed = true;
     }
     return changed;
@@ -821,53 +860,74 @@ function scheduleOf(vevent: ICAL.Component, start?: Date | null): Schedule {
     return { when, guests: vevent.getAllProperties('attendee').map((prop) => calAddress(prop.getFirstValue())) };
 }
 
-// A date mostly repeats the lines of its series, so the addresses are cleaned only where the lines differ.
-function sameSchedule(a: Schedule, b: Schedule): boolean {
+// The addresses are cleaned only where the lines differ.
+function sameSchedule(a: Schedule, b: Schedule, clean: AddressCleaner): boolean {
     if (a.when !== b.when || a.guests.length !== b.guests.length) return false;
     if (a.guests.every((guest, i) => guest === b.guests[i])) return true;
-    const others = b.guests.map(cleanAddress).toSorted();
+    const others = b.guests.map(clean).toSorted();
     return a.guests
-        .map(cleanAddress)
+        .map(clean)
         .toSorted()
         .every((guest, i) => guest === others[i]);
 }
 
+type AddressCleaner = (spelling: string) => string;
+
+// cleanAddress for one write, which cleans each spelling once.
+function addressCleaner(): AddressCleaner {
+    const cleaned = new Map<string, string>();
+    return (spelling) => {
+        const address = cleaned.get(spelling) ?? cleanAddress(spelling);
+        cleaned.set(spelling, address);
+        return address;
+    };
+}
+
 // The mailbox a line names, for a comparison alone: the line itself stays as it was written.
-function addressOf(prop: ICAL.Property): string {
-    return cleanAddress(calAddress(prop.getFirstValue()));
+function addressOf(prop: ICAL.Property, clean: AddressCleaner = cleanAddress): string {
+    return clean(calAddress(prop.getFirstValue()));
+}
+
+function attendeesByAddress(vevent: ICAL.Component, clean: AddressCleaner): Map<string, ICAL.Property[]> {
+    return Map.groupBy(vevent.getAllProperties('attendee'), (prop) => addressOf(prop, clean));
 }
 
 // A stamp belongs to its address in the whole event, so every line takes its address's stamp from `stored`, and a
-// reference this write put on a line replaces the stored one.
-function inheritStamps(next: ICAL.Component, stored: ReadonlyMap<string, Reference | undefined>): void {
-    for (const [address, lines] of personLines(next)) {
+// reference this write put on a line replaces the stored one. With no stamp on either side no address needs cleaning.
+function inheritStamps(
+    next: ICAL.Component,
+    stored: ReadonlyMap<string, Reference | undefined>,
+    clean = addressCleaner(),
+): void {
+    if (!stored.size && !isStamped(next)) return;
+    for (const [address, lines] of linesByAddress(next, clean)) {
         const held = stored.get(address);
         const written = lines.map(readUserStamp).findLast((ref) => ref && ref !== held);
         for (const prop of lines) restamp(prop, written ?? held);
     }
 }
 
-// The lines of each mailbox a resource names. A spelling is cleaned once, as every date repeats its series' guests.
-function personLines(resource: ICAL.Component | null): Map<string, ICAL.Property[]> {
-    const lines = (resource?.getAllSubcomponents('vevent') ?? []).flatMap((vevent) => [
+function personLines(resource: ICAL.Component | null): ICAL.Property[] {
+    return (resource?.getAllSubcomponents('vevent') ?? []).flatMap((vevent) => [
         ...vevent.getAllProperties('organizer'),
         ...vevent.getAllProperties('attendee'),
     ]);
-    const mailboxes = new Map<string, string>();
-    return Map.groupBy(lines, (prop) => {
-        const spelling = calAddress(prop.getFirstValue());
-        const mailbox = mailboxes.get(spelling) ?? cleanAddress(spelling);
-        mailboxes.set(spelling, mailbox);
-        return mailbox;
-    });
+}
+
+function isStamped(resource: ICAL.Component): boolean {
+    return personLines(resource).some((line) => readUserStamp(line));
+}
+
+function linesByAddress(resource: ICAL.Component | null, clean: AddressCleaner): Map<string, ICAL.Property[]> {
+    return Map.groupBy(personLines(resource), (prop) => addressOf(prop, clean));
 }
 
 // Each property is touched in place rather than re-emitted, so CUTYPE, RSVP, SCHEDULE-STATUS and every X- parameter a
 // client hung on it survive. A file may list one mailbox in two spellings, so a line takes the row in its own first.
-function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[]): boolean {
-    const listed = Map.groupBy(vevent.getAllProperties('attendee'), addressOf);
+function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[], clean: AddressCleaner): boolean {
+    const listed = attendeesByAddress(vevent, clean);
     const bySpelling = new Map(attendees.map((attendee) => [attendee.email, attendee]));
-    const byMailbox = new Map(attendees.map((attendee) => [cleanAddress(attendee.email), attendee]));
+    const byMailbox = new Map(attendees.map((attendee) => [clean(attendee.email), attendee]));
     let changed = false;
     for (const [address, lines] of listed) {
         for (const prop of lines) {
@@ -884,7 +944,7 @@ function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[]):
         }
     }
     for (const attendee of attendees) {
-        if (listed.has(cleanAddress(attendee.email))) continue;
+        if (listed.has(clean(attendee.email))) continue;
         vevent.addProperty(attendeeProperty(attendee));
         changed = true;
     }

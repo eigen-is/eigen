@@ -15,7 +15,6 @@ describe('browseCapabilities', () => {
         const caps = browseCapabilities(false, byName);
         expect(caps.canWrite).toBe(false);
         expect(caps.canDelete).toBe(false);
-        expect(caps.canRename).toBe(false);
         expect(caps.canMove).toBe(false);
         expect(caps.canCreateFolder).toBe(false);
         expect(caps.canUpload).toBe(false);

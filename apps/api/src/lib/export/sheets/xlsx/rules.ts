@@ -10,6 +10,7 @@ import {
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     rangesOverlap,
+    stopValue,
     VALUE_COUNT,
 } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect, SheetRef, ValidationRecord } from '@workspace/lib/sheets/ops';
@@ -91,10 +92,10 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, sheetName: GridContex
     }
     if (rule.type === 'colorGradation') {
         const colors = rule.stops.map(({ color }) => argbOf(color));
-        if (colors.includes(undefined)) return undefined;
-        const cfvos = rule.stops.map(({ at }) => cfvoXml(at)).join('');
+        const cfvos = rule.stops.map(({ at }) => cfvoXml(at, sheetName));
+        if (colors.includes(undefined) || cfvos.includes(undefined)) return undefined;
         const stops = colors.map((color) => `<color rgb="${color}"/>`).join('');
-        return { type: 'colorScale', body: `<colorScale>${cfvos}${stops}</colorScale>` };
+        return { type: 'colorScale', body: `<colorScale>${cfvos.join('')}${stops}</colorScale>` };
     }
 
     const { conditionName: name, conditionValue: values } = rule;
@@ -143,11 +144,13 @@ function cfRuleOf(rule: Readonly<ConditionalFormatRecord>, sheetName: GridContex
     return undefined;
 }
 
-function cfvoXml(at: ScaleStop['at']): string {
+// A scale's stop, or undefined when its limit is a formula Excel can't hold. Such a limit is read at A1.
+function cfvoXml(at: ScaleStop['at'], sheetName: GridContext['sheetName']): string | undefined {
     if (at === 'min' || at === 'max') return `<cfvo type="${at}"/>`;
-    if ('number' in at) return `<cfvo type="num" val="${at.number}"/>`;
-    if ('percent' in at) return `<cfvo type="percent" val="${at.percent}"/>`;
-    return `<cfvo type="percentile" val="${at.percentile}"/>`;
+    const type = 'number' in at ? 'num' : 'percent' in at ? 'percent' : 'percentile';
+    const value = stopValue(at);
+    const text = typeof value === 'string' ? formulaText(value, 0, 0, sheetName).text : String(value);
+    return fitsExcel(text) ? `<cfvo type="${type}" val="${escapeXml(text)}"/>` : undefined;
 }
 
 function dataValidationsXml(
