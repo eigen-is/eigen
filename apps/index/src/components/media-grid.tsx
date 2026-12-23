@@ -28,7 +28,9 @@ export function MediaGrid({ columns, items, onOpen }: MediaGridData & { onOpen: 
     );
 }
 
-function MediaThumbnail({ src, type, caption, thumbnail, poster, onClick }: MediaItem & { onClick: () => void }) {
+type MediaThumbnailProps = MediaItem & { onClick: () => void };
+
+function MediaThumbnail({ src, type, caption, thumbnail, poster, size, onClick }: MediaThumbnailProps) {
     return (
         <button type="button" className="group block w-full cursor-pointer text-left" onClick={onClick}>
             <div className="media-frame overflow-hidden rounded-lg bg-muted">
@@ -36,13 +38,14 @@ function MediaThumbnail({ src, type, caption, thumbnail, poster, onClick }: Medi
                     <img
                         src={thumbnail ?? src}
                         alt=""
+                        {...size}
                         className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                     />
                 )}
                 {type === 'video' && (
                     <div className="relative w-full h-full">
                         {poster ? (
-                            <img src={poster} alt="" className="w-full h-full object-cover" />
+                            <img src={poster} alt="" {...size} className="w-full h-full object-cover" />
                         ) : (
                             <video
                                 src={src}

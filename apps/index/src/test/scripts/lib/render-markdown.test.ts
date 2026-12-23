@@ -33,6 +33,14 @@ describe('renderMarkdown', () => {
         expect(() => renderMarkdown('![](/a.webp)')).toThrow('needs alt text: /a.webp');
     });
 
+    test('a picture carries its pixel size, a drawing too', () => {
+        const { html } = renderMarkdown(
+            '![A budget](/data/about/media/sheets-still-budget.webp)\n\n![Speed](/data/about/media/sheets-speed.svg)',
+        );
+        expect(html).toContain('sheets-still-budget.webp" alt="A budget" width="2240" height="1260">');
+        expect(html).toContain('sheets-speed.svg" alt="Speed" width="800" height="440">');
+    });
+
     test('a table sits in a box of its own, and the next paragraph follows outside it', () => {
         const { html } = renderMarkdown('| Name | Value |\n|---|---|\n| a | b |\n\nNext');
         expect(html).toStartWith('<div class="tableWrapper"><table>');

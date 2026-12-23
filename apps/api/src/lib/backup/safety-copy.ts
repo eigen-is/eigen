@@ -60,7 +60,7 @@ export async function deleteSafetyCopy(folder: string, homeDir: string): Promise
 export type BucketObjects = { storage: StorageBackend; keys: Set<string> };
 
 export function collectHomeObjects(homeDir: string): { folders: string[]; buckets: BucketObjects[] } {
-    const folders = homeFolders(homeDir).filter((folder) => fs.existsSync(folder));
+    const folders = homeFolders(homeDir).filter((folder) => !isGone(folder));
     const buckets = new Map<string, BucketObjects>();
     for (const folder of folders) {
         for (const { id, mountDir, metadataPath, config } of remoteMountsOf(folder)) {

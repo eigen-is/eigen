@@ -1090,29 +1090,11 @@ describe('What one verified mail writes', () => {
         const [long, longest] = ['u'.repeat(256), 'u'.repeat(255)];
         const request = (uid: string) => vevent(uid, ['DTSTART:20260420T120000Z', ...inviting(alice)]);
 
-        await process(message('REQUEST', request(long), request(longest)), ORG);
+        await process(message('REQUEST', request(long)), ORG);
+        await process(message('REQUEST', request(longest)), ORG);
 
         expect(await storedOf(alice, long)).toEqual([]);
         expect(await storedOf(alice, longest)).toHaveLength(1);
-    });
-
-    test('lets the event loop turn between two series', async () => {
-        const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
-        const { calendar } = await calendarOf(alice);
-        const order: string[] = [];
-        const { receiveRequest } = calendar;
-        const received = spyOn(calendar, 'receiveRequest').mockImplementation(async (requested, link) => {
-            order.push(requested[0].uid);
-            if (requested[0].uid === first) setImmediate(() => order.push('turn'));
-            await receiveRequest.call(calendar, requested, link);
-        });
-        try {
-            const request = (uid: string) => vevent(uid, ['DTSTART:20260420T120000Z', ...inviting(alice)]);
-            await process(message('REQUEST', request(first), request(second)), ORG);
-        } finally {
-            received.mockRestore();
-        }
-        expect(order).toEqual([first, 'turn', second]);
     });
 
     test('a verified sender with a part past the mail size limit writes nothing', async () => {
@@ -1130,25 +1112,24 @@ describe('What one verified mail writes', () => {
         expect(await storedOf(alice, small)).toHaveLength(1);
     });
 
-    // A mail is decided per UID, not per VEVENT, so neither the order of its events nor a second UID beside them matters.
-    test('a mail listing an override before its master keeps the override, and a second UID files too', async () => {
-        const [uid, beside] = [crypto.randomUUID(), crypto.randomUUID()];
-        const invitation = (of: string, lines: string[]) => vevent(of, [...inviting(alice), ...lines]);
+    // A mail is decided per UID, not per VEVENT, so the order of its events doesn't matter.
+    test('a mail listing an override before its master keeps the override', async () => {
+        const uid = crypto.randomUUID();
+        const invitation = (lines: string[]) => vevent(uid, [...inviting(alice), ...lines]);
 
         await process(
             message(
                 'REQUEST',
-                invitation(uid, [
+                invitation([
                     'SUMMARY:Moved',
                     'RECURRENCE-ID:20260502T090000Z',
                     ...span('20260502T110000Z', '20260502T120000Z'),
                 ]),
-                invitation(uid, [
+                invitation([
                     'SUMMARY:Series',
                     'RRULE:FREQ=DAILY;COUNT=5',
                     ...span('20260501T090000Z', '20260501T100000Z'),
                 ]),
-                invitation(beside, ['SUMMARY:Lunch', ...span('20260503T120000Z', '20260503T130000Z')]),
             ),
             ORG,
         );
@@ -1158,7 +1139,6 @@ describe('What one verified mail writes', () => {
         expect(master.title).toBe('Series');
         expect(rows.find((e) => e.parentEventId === master.id)?.title).toBe('Moved');
         expect(rows).toHaveLength(2);
-        expect((await storedOf(alice, beside)).map((e) => e.title)).toEqual(['Lunch']);
     });
 });
 

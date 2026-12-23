@@ -199,46 +199,46 @@ export class UploadQueue {
     // A failed PUT moves its row's next attempt into the future, so the loop never spins on a dead backend.
     public async drain(opts: { flushNow?: boolean } = {}): Promise<void> {
         if (opts.flushNow) this.db.update(pendingUploads).set({ nextAttemptAt: Date.now() }).run();
-        if (this.draining) return this.draining;
-        this.draining = this.runDrainLoop().finally(() => {
-            this.draining = null;
-        });
+        this.draining ??= this.runDrainLoop();
         return this.draining;
     }
 
     private async runDrainLoop(): Promise<void> {
-        if (this.retryTimer) {
-            clearTimeout(this.retryTimer);
-            this.retryTimer = null;
-        }
-        const semaphore = getUploadSemaphore(this.destinationKey);
-        while (!this.closing) {
-            const row = this.db
-                .select()
+        // drain() sets `draining` first, as the loop clears it in the tick it ends: an enqueue right after starts anew.
+        await null;
+        try {
+            if (this.retryTimer) {
+                clearTimeout(this.retryTimer);
+                this.retryTimer = null;
+            }
+            const semaphore = getUploadSemaphore(this.destinationKey);
+            while (!this.closing) {
+                const row = this.db
+                    .select()
+                    .from(pendingUploads)
+                    .where(lte(pendingUploads.nextAttemptAt, Date.now()))
+                    .orderBy(asc(pendingUploads.enqueuedAt))
+                    .limit(1)
+                    .get();
+                if (!row) break;
+                await semaphore.run(() => this.performUpload(row));
+            }
+            if (this.closing) return;
+            // The queue's own timer drains again when the earliest row that backed off is due.
+            const earliest = this.db
+                .select({ nextAttemptAt: pendingUploads.nextAttemptAt })
                 .from(pendingUploads)
-                .where(lte(pendingUploads.nextAttemptAt, Date.now()))
-                .orderBy(asc(pendingUploads.enqueuedAt))
+                .orderBy(asc(pendingUploads.nextAttemptAt))
                 .limit(1)
                 .get();
-            if (!row) break;
-            await semaphore.run(() =>
-                this.performUpload(
-                    row.storageKey,
-                    this.resolveStagingPath(row.stagingPath),
-                    row.attempt,
-                    row.isDatabase,
-                ),
-            );
+            if (earliest) this.scheduleRetry(Math.max(0, earliest.nextAttemptAt - Date.now()));
+        } catch (error) {
+            // A metadata.db that takes no write, such as on a full disk, counts no attempts, so the longest backoff.
+            this.scheduleRetry(uploadBackoffMs(Number.POSITIVE_INFINITY));
+            throw error;
+        } finally {
+            this.draining = null;
         }
-        if (this.closing) return;
-        // The queue's own timer drains again when the earliest row that backed off is due.
-        const earliest = this.db
-            .select({ nextAttemptAt: pendingUploads.nextAttemptAt })
-            .from(pendingUploads)
-            .orderBy(asc(pendingUploads.nextAttemptAt))
-            .limit(1)
-            .get();
-        if (earliest) this.scheduleRetry(Math.max(0, earliest.nextAttemptAt - Date.now()));
     }
 
     private scheduleRetry(delayMs: number): void {
@@ -250,15 +250,12 @@ export class UploadQueue {
         }, delayMs);
     }
 
-    // Reads the row again right before the PUT, so a cancel or a newer copy since the loop read it stops the upload. It
-    // never throws.
-    private async performUpload(
-        storageKey: string,
-        stagingPath: string,
-        attempt: number,
-        isDatabase: boolean,
-    ): Promise<void> {
+    // Reads the row again right before the PUT, so a cancel or a newer copy since the loop read it stops the upload. A
+    // failed PUT backs off; only a failed read or write of metadata.db throws.
+    private async performUpload(row: typeof pendingUploads.$inferSelect): Promise<void> {
         if (this.closing) return;
+        const { storageKey, attempt, isDatabase } = row;
+        const stagingPath = this.resolveStagingPath(row.stagingPath);
         const current = this.getPendingStagingPath(storageKey);
         if (current !== stagingPath) {
             // A newer copy replaced this one, or the upload was canceled.
@@ -496,8 +493,5 @@ export class UploadQueue {
 
 // Deletes a staged copy if it is there. A failure only leaves a stray file.
 async function bestEffortUnlink(fullPath: string): Promise<void> {
-    try {
-        const file = Bun.file(fullPath);
-        if (await file.exists()) await file.delete();
-    } catch {}
+    await fs.promises.rm(fullPath, { force: true }).catch(() => {});
 }

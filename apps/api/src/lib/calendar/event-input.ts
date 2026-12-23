@@ -28,7 +28,6 @@ export function validateEventInput(input: { rrule?: string | null; startTime: Da
         }
         // Sub-daily recurrence is never a real event and lets one range query block the event loop.
         if (isSubDailyRrule(rruleStr)) throw new ApiError(400, 'Sub-daily recurrence is not supported');
-        // Same DoS class: an out-of-range recurring dtstart makes rrule iterate dtstart→window.
         if (isOutOfRangeRecurrenceStart(input.startTime)) {
             throw new ApiError(400, 'Recurring event start time is out of range');
         }

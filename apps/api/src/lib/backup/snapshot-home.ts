@@ -226,11 +226,11 @@ export async function snapshotHome(
         entries.push(await captureJson(shares, ARCHIVE_SHARES_FILE));
 
         const avatarName = avatarFileName(ownerId);
-        const avatar = Bun.file(path.join(getAvatarsDir(), avatarName));
-        if (await avatar.exists()) {
+        const avatarPath = path.join(getAvatarsDir(), avatarName);
+        if (!isGone(avatarPath)) {
             entries.push(
                 await captureFile(
-                    avatar,
+                    Bun.file(avatarPath),
                     path.join(folder, ARCHIVE_AVATAR_DIR, avatarName),
                     `${ARCHIVE_AVATAR_DIR}/${avatarName}`,
                 ),

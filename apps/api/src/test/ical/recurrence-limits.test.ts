@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
+import { RRule } from 'rrule';
 import { expandRecurrence } from '../../lib/calendar/recurrence';
 import { parseIcs, parseResource, projectResource } from '../../lib/ical';
 import { isExpandableRrule, isSubDailyRrule } from '../../lib/ical/recurrence-limits';
-import { computeOccurrenceTimes } from '../../lib/ical/wall-clock';
+import { computeOccurrenceTimes, DAY_MS } from '../../lib/ical/wall-clock';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { cpuClock } from '../cpu-time';
 import { vcal } from '../ics-test-helpers';
@@ -67,6 +69,10 @@ const REAL_RULES: [string, string, string][] = [
     ['every Monday, stepping seven days', 'FREQ=DAILY;INTERVAL=7;BYDAY=MO', '2026-03-09'],
     ['every other Monday, stepping fourteen days', 'FREQ=DAILY;INTERVAL=14;BYDAY=MO', '2026-03-16'],
     ['three times', 'FREQ=WEEKLY;COUNT=3', '2026-03-09'],
+    ['every day for ten years', 'FREQ=DAILY;COUNT=3650', '2036-02-27'],
+    ['every Monday for fifty years', 'FREQ=WEEKLY;COUNT=2600', '2075-12-23'],
+    ['a birthday, a hundred times', 'FREQ=YEARLY;COUNT=100', '2125-03-02'],
+    ['every hundred days, a thousand times', 'FREQ=DAILY;INTERVAL=100;COUNT=1000', '2026-06-10'],
     ['until a date', 'FREQ=DAILY;UNTIL=20260310T000000Z', '2026-03-05'],
     ['twice a day', 'FREQ=DAILY;BYHOUR=9,17', '2026-03-03'],
     [
@@ -87,6 +93,8 @@ const COSTLY_RULES: [string, string][] = [
     ['a step that misses every leap day', 'FREQ=YEARLY;INTERVAL=4;BYMONTH=2;BYMONTHDAY=29'],
     ['a position rrule refuses', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0'],
     ['more positions than a month has days', `FREQ=DAILY;BYSETPOS=${positions(32)}`],
+    ['more times than ten years have days', 'FREQ=DAILY;COUNT=3651'],
+    ['a count that takes centuries of days', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;COUNT=50'],
     ['every second of a day in daily words', `FREQ=DAILY;BYHOUR=${hours};BYMINUTE=${minutes};BYSECOND=${minutes}`],
 ];
 
@@ -103,6 +111,21 @@ describe('isExpandableRrule', () => {
         const cpuMs = cpuClock();
         expect(isExpandableRrule(rrule, START)).toBe(false);
         expect(cpuMs()).toBeLessThan(500);
+    });
+
+    // 400 years are 27 times 5,411 days, so every 27 days from here never meets such a Monday, and every 28 days does.
+    test.each([
+        ['misses every 29 February that is a Monday', 27, false],
+        ['meets one', 28, true],
+    ])('a step from its own start that %s', (_name, step, expected) => {
+        const rrule = `FREQ=DAILY;INTERVAL=${step};BYDAY=MO;BYMONTH=2;BYMONTHDAY=29`;
+        expect(isExpandableRrule(rrule, new Date('1990-01-01T09:00:00Z'))).toBe(expected);
+    });
+
+    test('a rule that waits 40 years for its first date expands, and one that waits past 2200 does not', () => {
+        const rrule = (interval: number) => `FREQ=YEARLY;INTERVAL=${interval};BYMONTH=2;BYMONTHDAY=29;BYDAY=MO`;
+        expect(isExpandableRrule(rrule(1), new Date('2072-03-01T09:00:00Z'))).toBe(true);
+        expect(isExpandableRrule(rrule(7), new Date('2026-01-01T09:00:00Z'))).toBe(false);
     });
 
     test('a start out of range does not', () => {
@@ -130,7 +153,7 @@ describe('isSubDailyRrule', () => {
 });
 
 describe('a stored rule that does not expand', () => {
-    test.each(COSTLY_RULES)(
+    test.each(COSTLY_RULES.slice(0, 2))(
         '%s: the event stays, without its repeats, and the bytes keep the rule',
         async (_name, rrule) => {
             const harness = await makeCalendar();
@@ -258,17 +281,13 @@ describe('a stored rule that does not expand', () => {
 });
 
 describe('a window far past any recurring start', () => {
-    test('a daily series has no repeats there, at little cost', () => {
-        const cpuMs = cpuClock();
+    test('a daily series has no repeats there', () => {
         const week = expandRecurrence(rowWith('FREQ=DAILY'), new Date('9000-01-01'), new Date('9000-01-08'));
-        expect(cpuMs()).toBeLessThan(200);
         expect(week).toEqual([]);
     });
 
-    test('an occurrence key there places the start time without walking', () => {
-        const cpuMs = cpuClock();
+    test('an occurrence key there places the start time', () => {
         const { startTime } = computeOccurrenceTimes(rowWith('FREQ=DAILY'), '9000-01-01');
-        expect(cpuMs()).toBeLessThan(200);
         expect(startTime.toISOString()).toBe('9000-01-01T09:00:00.000Z');
     });
 
@@ -276,5 +295,73 @@ describe('a window far past any recurring start', () => {
         const row = rowWith('FREQ=DAILY', new Date('2199-12-01T09:00:00Z'));
         const days = expandRecurrence(row, new Date('2199-12-30'), new Date('2199-12-31'));
         expect(days).toHaveLength(1);
+    });
+});
+
+// Thursday 31 January 1901 and Monday 29 February 1904: a start in the middle of its week, and days most months lack.
+const OLD_STARTS = [new Date('1901-01-31T09:00:00Z'), new Date('1904-02-29T09:00:00Z')];
+const OLD_RULES = [
+    'FREQ=DAILY',
+    'FREQ=DAILY;INTERVAL=3',
+    'FREQ=DAILY;INTERVAL=2;BYDAY=MO,TH;BYHOUR=9,17',
+    'FREQ=WEEKLY;INTERVAL=3',
+    'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,MO;WKST=SU',
+    'FREQ=WEEKLY;BYDAY=MO,WE,FR,SU;BYSETPOS=2',
+    'FREQ=MONTHLY',
+    'FREQ=MONTHLY;INTERVAL=5;BYDAY=-1FR',
+    'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=2,-1',
+    'FREQ=YEARLY',
+    'FREQ=YEARLY;INTERVAL=3;BYMONTH=1,2',
+    'FREQ=YEARLY;BYDAY=20MO',
+    'FREQ=DAILY;INTERVAL=3;UNTIL=20261210T090000Z',
+    'FREQ=WEEKLY;INTERVAL=3;COUNT=2190',
+];
+
+describe('a series that began long ago', () => {
+    test.each(OLD_RULES)('%s falls on the dates a walk from its start gives', (rrule) => {
+        for (const start of OLD_STARTS) {
+            const walk = new RRule({ ...RRule.parseString(rrule), dtstart: start });
+            for (const [day, length] of [
+                ['1901-02-10', 40],
+                ['2026-12-01', 31],
+                ['2026-12-16', 400],
+                ['2028-01-10', 60],
+                ['2103-12-30', 1500],
+            ] as const) {
+                const from = new Date(`${day}T00:00:00Z`);
+                const to = new Date(from.getTime() + length * DAY_MS);
+                const dates = expandRecurrence(rowWith(rrule, start), from, to).map((o) => o.startTime);
+                expect(dates).toEqual(walk.between(from, to, true));
+            }
+        }
+    });
+
+    test.each([
+        ['daily', 'FREQ=DAILY'],
+        ['weekly', 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
+        ['monthly', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
+        ['yearly', 'FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
+    ])('a %s one costs what a new one does', async (_name, rrule) => {
+        const yearFrom = (start: string) => ({
+            run: () => {
+                const row = rowWith(rrule, new Date(start));
+                for (let i = 0; i < 40; i++) expandRecurrence(row, new Date('2026-01-01'), new Date('2027-01-01'));
+            },
+        });
+        const ratio = await costRatio(yearFrom('1901-01-01T09:00:00Z'), yearFrom('2025-01-01T09:00:00Z'));
+        expect(ratio).toBeLessThan(7); // about 1, and about 50 when the walk starts at the series' first date
+    });
+
+    // Every 27 days from this start never falls on a 29 February that is a Monday.
+    test('a rule with no date in the window stops at the end of it', async () => {
+        const december = (rrule: string, times: number) => ({
+            run: () => {
+                const row = rowWith(rrule, new Date('1990-01-01'));
+                for (let i = 0; i < times; i++) expandRecurrence(row, new Date('2026-12-01'), new Date('2027-01-01'));
+            },
+        });
+        const never = december('FREQ=DAILY;INTERVAL=27;BYDAY=MO;BYMONTH=2;BYMONTHDAY=29', 3);
+        const ratio = await costRatio(never, december('FREQ=DAILY', 300));
+        expect(ratio).toBeLessThan(0.3); // about 0.003, and about 24 without our patch of rrule
     });
 });

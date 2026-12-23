@@ -1,18 +1,16 @@
 // Calendar time in a zone's wall clock: an RRULE read and expanded in local time, which keys it yields, an
 // occurrence's start from its key, the day a series' rule counts from, and the `YYYY-MM-DD` key an override, an
-// exclusion or an RSVP names an occurrence by. Callers such as the iCalendar parser, the builder and the calendar store share it. It sits on the format side of
-// the one-way edge, so `calendar` imports `ical`, never the reverse.
+// exclusion or an RSVP names an occurrence by. Callers such as the iCalendar parser, the builder and the calendar store
+// share it. It sits on the format side of the one-way edge, so `calendar` imports `ical`, never the reverse.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
 import { localToUtc, occurrenceDateToString, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
 import type { EventToBuild } from './ical-component';
-import { isExpandableRrule, MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
+import { inYear, isExpandableRrule, MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
-const YEAR_MS = 365.25 * DAY_MS;
-const WALK_YEARS = 100;
 
 // rrule's own tzid handling is broken, so expansion runs in this wall-clock space instead.
 export function wallClockDate(date: Date, tz: string): Date {
@@ -50,15 +48,13 @@ export function expandWallClock(
     from: Date,
     to: Date,
 ): { startTime: Date; occurrenceDate: string }[] {
-    // The walk goes from DTSTART to the window, so a window this far out has no repeats.
+    // Nothing repeats past the last year a series may start in.
     if (from.getTime() > MAX_RECURRENCE_START) return [];
 
-    const rule = new RRule({
-        ...wallClockRule(rrule, tz),
-        dtstart: tz ? wallClockDate(dtstart, tz) : dtstart,
-    });
+    const options = wallClockRule(rrule, tz);
+    const start = tz ? wallClockDate(dtstart, tz) : dtstart;
 
-    return rule
+    return new RRule({ ...options, dtstart: startNear(options, start, from) })
         .between(from, to, true, (_d, len) => len < MAX_OCCURRENCES)
         .map((date) => ({
             startTime: tz ? fromWallClock(date, tz) : date,
@@ -66,26 +62,40 @@ export function expandWallClock(
         }));
 }
 
-// Which keys a rule yields, up to the last of `keys`, and how many it yields before one of them. A rule that rarely fires
-// steps by the day, so the walk stops where an expansion would, or a century on.
-export type RuleWalk = { yields: (key: string) => boolean; before: (key: string) => number };
+// A later start that yields the same dates from `from` on, so an old series costs no more than a new one. It moves by
+// whole intervals and stays a full period before `from`, because BYSETPOS counts wrong in a period cut by its start.
+function startNear({ freq, interval, count }: Partial<Options>, start: Date, from: Date): Date {
+    if (count) return start;
+    const step = interval || 1;
+    if (freq === RRule.DAILY || freq === RRule.WEEKLY) {
+        const period = (freq === RRule.DAILY ? 1 : 7) * step * DAY_MS;
+        const periods = Math.floor((from.getTime() - start.getTime()) / period) - 1;
+        return periods > 0 ? new Date(start.getTime() + periods * period) : start;
+    }
+    if (freq !== RRule.MONTHLY && freq !== RRule.YEARLY) return start;
+    // Four years at a time keeps 29 February, except in 2100.
+    const years = 4 * step;
+    const jumps = Math.floor((from.getUTCFullYear() - 1 - start.getUTCFullYear()) / years);
+    const moved = inYear(start, start.getUTCFullYear() + Math.max(jumps, 0) * years);
+    return moved.getUTCDate() === start.getUTCDate() ? moved : start;
+}
 
-export function ruleYields(rrule: string | null, dtstart: Date, tz: string | null, keys: readonly string[]): RuleWalk {
-    const start = tz ? wallClockDate(dtstart, tz) : dtstart;
-    if (!rrule || !isExpandableRrule(rrule, start)) return { yields: () => false, before: () => 0 };
-    const cap = Math.min(start.getTime() + WALK_YEARS * YEAR_MS, MAX_RECURRENCE_START);
-    const end = Math.min(Math.max(...keys.map((key) => Date.parse(key))) + DAY_MS, cap);
-    let past: string | null = null;
-    const yielded: string[] = [];
-    new RRule({ ...wallClockRule(rrule, tz), dtstart: start }).all((date, len) => {
-        if (len >= MAX_OCCURRENCES) past = occurrenceDateToString(date);
-        else if (date.getTime() <= end) yielded.push(occurrenceDateToString(date));
-        else if (end === cap) past = occurrenceDateToString(new Date(cap));
-        return len < MAX_OCCURRENCES && date.getTime() <= end;
-    });
-    const set = new Set(yielded);
-    const yields = (key: string) => set.has(key) || (past !== null && key > past);
-    return { yields, before: (key) => yielded.filter((d) => d < key).length };
+// Which of `keys` a rule yields. A key past the most dates one expansion gives counts as one of them.
+export function ruleYields(
+    rrule: string | null,
+    dtstart: Date,
+    tz: string | null,
+    keys: readonly string[],
+): (key: string) => boolean {
+    if (!rrule || !keys.length || !isExpandableRrule(rrule, tz ? wallClockDate(dtstart, tz) : dtstart)) {
+        return () => false;
+    }
+    const days = keys.map((key) => Date.parse(key));
+    const to = Math.min(Math.max(...days), MAX_RECURRENCE_START) + DAY_MS - 1;
+    const dates = expandWallClock(rrule, dtstart, tz, new Date(Math.min(...days)), new Date(to));
+    const yielded = new Set(dates.map(({ occurrenceDate }) => occurrenceDate));
+    const last = dates.length === MAX_OCCURRENCES ? dates[MAX_OCCURRENCES - 1].occurrenceDate : null;
+    return (key) => yielded.has(key) || (last !== null && key > last);
 }
 
 // RFC 5545 makes a UTC UNTIL beside a zoned start an instant, so it moves into the wall clock the rule steps in. A

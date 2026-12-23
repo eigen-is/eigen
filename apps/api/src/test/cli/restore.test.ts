@@ -1664,44 +1664,50 @@ for (const [what, archive] of [
 describe('the swap decides which pending uploads of an s3 mount are replayed', () => {
     const mountIn = (home: string) => join(home, 'mounts', S3_MOUNT_ID);
 
-    // A restore of the home gives every file a new key, and its old pending uploads stay in the copy it put aside. So a
-    // key the live mount no longer has may never have reached the bucket.
-    test('one the live mount still has pending under any name, has no file for or cannot tell of, is replayed', async () => {
-        const staged = install();
+    let staged: string;
+    beforeAll(async () => {
+        staged = install();
+        // Every state below copies it, so it outlives the test that comes first.
+        dirs.pop();
         expect((await stage(staged, basename(fullArchive))).code).toBe(0);
-        for (const [live, warning] of [
-            [() => {}, ''],
-            [(dir: string) => liveS3Mount(dir, { [stagedUploadKey]: stagedUploadName }), ''],
-            [(dir: string) => liveS3Mount(dir, { [stagedUploadKey]: 'newer' }), ''],
-            [(dir: string) => liveS3Mount(dir, {}, ['rekeyed-by-a-restore']), ''],
-            [
-                (dir: string) => {
-                    liveS3Mount(dir, {});
-                    writeFileSync(join(mountIn(homeDirOf(dir, s3User.id)), PATHS.DRIVE.METADATA_DB), 'A'.repeat(8192));
-                },
-                'every pending upload in the archive is replayed',
-            ],
-        ] as const) {
-            const dir = scratch('restore-staged-copy-');
-            cpSync(staged, dir, { recursive: true });
-            live(dir);
-            const swapped = await swap(dir);
-            expect(swapped.code).toBe(0);
-            if (warning) expect(swapped.stderr).toContain(warning);
-            else expect(swapped.stderr).toBe('');
-            expect(swapped.stdout).not.toContain('pending upload');
-            const mount = mountIn(homeDirOf(dir, s3User.id));
-            expect(readFileSync(join(mount, PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
-                'not in the bucket yet',
-            );
-            const db = new Database(join(mount, PATHS.DRIVE.METADATA_DB), { readonly: true });
-            try {
-                expect(db.query('SELECT storageKey, stagingPath FROM pending_uploads').all()).toEqual([
-                    { storageKey: stagedUploadKey, stagingPath: stagedUploadName },
-                ]);
-            } finally {
-                db.close();
-            }
+    });
+    afterAll(() => rmSync(staged, { recursive: true, force: true }));
+
+    test.each([
+        ['is not there', () => {}, ''],
+        ['has it pending', (dir: string) => liveS3Mount(dir, { [stagedUploadKey]: stagedUploadName }), ''],
+        ['has newer bytes pending', (dir: string) => liveS3Mount(dir, { [stagedUploadKey]: 'newer' }), ''],
+        // A restore of the home gives every file a new key, and its old pending uploads stay in the copy it put aside.
+        // So a key the live mount no longer has may never have reached the bucket.
+        ['has no file for it', (dir: string) => liveS3Mount(dir, {}, ['rekeyed-by-a-restore']), ''],
+        [
+            'does not read',
+            (dir: string) => {
+                liveS3Mount(dir, {});
+                writeFileSync(join(mountIn(homeDirOf(dir, s3User.id)), PATHS.DRIVE.METADATA_DB), 'A'.repeat(8192));
+            },
+            'every pending upload in the archive is replayed',
+        ],
+    ])('an upload is replayed when the live mount %s', async (_state, live, warning) => {
+        const dir = scratch('restore-staged-copy-');
+        cpSync(staged, dir, { recursive: true });
+        live(dir);
+        const swapped = await swap(dir);
+        expect(swapped.code).toBe(0);
+        if (warning) expect(swapped.stderr).toContain(warning);
+        else expect(swapped.stderr).toBe('');
+        expect(swapped.stdout).not.toContain('pending upload');
+        const mount = mountIn(homeDirOf(dir, s3User.id));
+        expect(readFileSync(join(mount, PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
+            'not in the bucket yet',
+        );
+        const db = new Database(join(mount, PATHS.DRIVE.METADATA_DB), { readonly: true });
+        try {
+            expect(db.query('SELECT storageKey, stagingPath FROM pending_uploads').all()).toEqual([
+                { storageKey: stagedUploadKey, stagingPath: stagedUploadName },
+            ]);
+        } finally {
+            db.close();
         }
     });
 

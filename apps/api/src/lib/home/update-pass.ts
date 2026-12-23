@@ -26,6 +26,7 @@ import {
     USER_HOMES_DIR,
 } from '../config/paths';
 import { changedMailDomain, getMailDomain, isMemberDomainAddress } from '../config/server-config';
+import { isGone } from '../core/local-filesystem';
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
 import { openLocalDatabase } from '../core/managed-database';
 import { mountDbConfig } from '../mount/db-config';
@@ -56,7 +57,7 @@ export async function runUpdatePass(): Promise<void> {
     const registryPath = getServerDataPath(SERVER_DATABASES.shares);
     let mark = 0;
     try {
-        if (fs.existsSync(registryPath)) mark = schemaVersionOf(registryPath);
+        if (!isGone(registryPath)) mark = schemaVersionOf(registryPath);
     } catch (error) {
         throw new Error(
             `${registryPath} cannot be read: ${describeError(error)}. Remove it, with its -wal and -shm files, and start Eigen again: Eigen builds it again from the shares in every home.`,
@@ -132,7 +133,7 @@ function homeFolders(): HomeFolder[] {
     const folders: HomeFolder[] = [];
     for (const kind of HOMES_DIRS) {
         const homesDir = path.join(getDataRoot(), kind);
-        if (!fs.existsSync(homesDir)) continue;
+        if (isGone(homesDir)) continue;
         const entries = fs.readdirSync(homesDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
         for (const entry of entries) {
             if (!entry.isDirectory() || isRestoreStagingName(entry.name)) continue;
@@ -194,7 +195,7 @@ function personDatabasesIn(homeDir: string): PersonDatabase[] {
         lastOldVersion: 2,
         convert: (accounts) => withLocalDatabase(notificationCenterDbConfig(accounts), notificationsPath, () => []),
     };
-    return [...mounts, calendar, notifications].filter((database) => fs.existsSync(database.filePath));
+    return [...mounts, calendar, notifications].filter((database) => !isGone(database.filePath));
 }
 
 // A file that does not read ran no migration. The walk meets it again and reports it.

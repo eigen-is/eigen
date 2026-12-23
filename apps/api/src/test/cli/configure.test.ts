@@ -17,6 +17,7 @@ import { chooseSubnet, configureEntries } from '../../cli/configure';
 import { readEnvFile } from '../../cli/env-file';
 import type { CliEnv } from '../cli-test-helpers';
 import { runCli, runCliInTerminal } from '../cli-test-helpers';
+import { testUnlessRoot } from '../unreadable-test-helpers';
 
 const NETWORKS: DockerNetwork[] = [
     { Name: 'bridge', Labels: {}, IPAM: { Config: [{ Subnet: '172.17.0.0/16' }] } },
@@ -516,8 +517,7 @@ describe('configure command', () => {
         expect(readEnvFile(join(dir, '.env.production')).get('MAIL_DOMAIN')).toBe('example.com');
     });
 
-    // Root reads any file, so the unreadable folder exists only for another user.
-    test.skipIf(process.getuid?.() === 0)('an unreadable data folder leaves the mail domain a question', async () => {
+    testUnlessRoot('an unreadable data folder leaves the mail domain a question', async () => {
         const dir = tempDir();
         setUp(dir);
         chmodSync(join(dir, 'data/server'), 0o000);

@@ -12,7 +12,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { buildBackupStamp, incompleteReason, parseBackupShares } from '@workspace/lib/validation';
 import { getAvatarsDir, PATHS } from '../config/paths';
-import { ApiError } from '../core';
+import { ApiError, isGone } from '../core';
 import { rotateHomeDataEpoch } from '../home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../home/get-home';
 import { kickAddress, kickTeam } from '../mail/dovecot';
@@ -247,7 +247,7 @@ async function replaceHomeFolder<Judged>(
             // Picked now, so the safety copies are dated by the swap, however long the unpack took.
             const stamp = freeSafetyCopyStamp(homeDir, new Date());
             // There is no home folder to move aside on a restore after the user was deleted.
-            const movedAside = fs.existsSync(homeDir) ? buildSafetyCopyName(homeDir, 'pre-restore', stamp) : null;
+            const movedAside = isGone(homeDir) ? null : buildSafetyCopyName(homeDir, 'pre-restore', stamp);
             const marker = {
                 ownerId,
                 preRestoreName: movedAside && path.basename(movedAside),

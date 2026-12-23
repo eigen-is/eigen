@@ -6,7 +6,7 @@ import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { BackupEntry, BackupProgress } from '@workspace/lib/types/backup';
-import { ApiError, eventLoopTurn } from '../core';
+import { ApiError, eventLoopTurn, isGone } from '../core';
 import { withDocumentDb } from '../mount/document-db';
 import type { Mount } from '../mount/mount';
 import { paths } from '../mount/schema';
@@ -232,7 +232,7 @@ export async function snapshotMountStaging(
     relPrefix: string,
 ): Promise<MountSnapshot> {
     const entries: BackupEntry[] = [];
-    if (fs.existsSync(mount.stagingDir)) {
+    if (!isGone(mount.stagingDir)) {
         for (const entry of fs.readdirSync(mount.stagingDir, { withFileTypes: true })) {
             if (!entry.isFile()) continue;
             // A staged copy can vanish mid-copy once its PUT acks or a newer copy supersedes it, so it is left out.
@@ -258,7 +258,7 @@ export async function snapshotMountThumbs(
     relPrefix: string,
     pathIds: ReadonlySet<string>,
 ): Promise<BackupEntry[]> {
-    if (!fs.existsSync(thumbsDir)) return [];
+    if (isGone(thumbsDir)) return [];
     const entries: BackupEntry[] = [];
     for (const entry of fs.readdirSync(thumbsDir, { withFileTypes: true })) {
         if (!entry.isFile() || !pathIds.has(path.parse(entry.name).name)) continue;
