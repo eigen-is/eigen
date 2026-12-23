@@ -72,9 +72,8 @@ function redrawn(removed: HTMLElement | null): HTMLElement | null {
     return key ? document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`) : null;
 }
 
-// A field or a dialog that took the focus meanwhile keeps it: pulled out of a dialog that just opened, its focus trap
-// would take it back and select its text. The dialog's own box around `target` only caught a focus that fell, when the
-// field that had it went, so the box gives it up.
+// A field or a dialog that took the focus meanwhile keeps it, or its focus trap would take it back and select its text.
+// The dialog's own box around `target` gives it up, since it only caught a focus that fell.
 export function returnFocusTo(target: HTMLElement, ring?: boolean) {
     const focused = focusedElement();
     if (focused && focused !== target.closest('[role="dialog"]')) handFocusReturnTo(target, ring);

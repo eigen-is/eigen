@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { settleRule, shiftRRuleDays } from '../../lib/calendar/recurrence';
 import { seriesDay } from '../../lib/ical/wall-clock';
 
+const NY = 'America/New_York';
+
 const at = (iso: string, timezone: string | null = 'Europe/Amsterdam', allDay = false) => ({
     startTime: new Date(iso),
     allDay,
@@ -103,7 +105,6 @@ describe('shiftRRuleDays', () => {
         expect(shift(`FREQ=WEEKLY;BYDAY=MO;${until}`, from, to)).toBe(`FREQ=WEEKLY;BYDAY=WE;${moved}`);
     });
 
-    const NY = 'America/New_York';
     // Thursday 3 December 2026 at 10:00 in New York, its dates up to 7 January, and what it turns into.
     const timed = at('2026-12-03T15:00:00Z', NY);
     const allDay = at('2026-12-03T00:00:00Z', null, true);
@@ -112,6 +113,14 @@ describe('shiftRRuleDays', () => {
         ['timed to all-day', 'UNTIL=20270108T045959Z', timed, allDay, 'UNTIL=20270107'],
         ['all-day to timed', 'UNTIL=20270107', allDay, timed, 'UNTIL=20270108T045959Z'],
         ['New York to Tokyo', 'UNTIL=20270108T045959Z', timed, tokyo, 'UNTIL=20270107T145959Z'],
+        // Outlook ends a series on its last start, which a later clock would otherwise pass.
+        [
+            'an UNTIL at the last start, to a later time',
+            'UNTIL=20270107T150000Z',
+            timed,
+            at('2026-12-03T17:00:00Z', NY),
+            'UNTIL=20270108T045959Z',
+        ],
         ['an UNTIL at the last start, to all-day', 'UNTIL=20270107T150000Z', timed, allDay, 'UNTIL=20270107'],
         ['an UNTIL a second before a start, to all-day', 'UNTIL=20270107T145959Z', timed, allDay, 'UNTIL=20270106'],
         [
@@ -123,13 +132,6 @@ describe('shiftRRuleDays', () => {
         ],
     ])('a switch keeps the last day: %s', (_, until, before, after, kept) => {
         expect(shift(`FREQ=WEEKLY;BYDAY=TH;${until}`, before, after)).toBe(`FREQ=WEEKLY;BYDAY=TH;${kept}`);
-    });
-
-    // Outlook ends a series on its last start, which a later clock would otherwise pass.
-    test('a later time on the same day keeps the last day', () => {
-        expect(shift('FREQ=WEEKLY;BYDAY=TH;UNTIL=20270107T150000Z', timed, at('2026-12-03T17:00:00Z', NY))).toBe(
-            'FREQ=WEEKLY;BYDAY=TH;UNTIL=20270108T045959Z',
-        );
     });
 
     test('a switch a day later moves the last day by that day', () => {
@@ -169,7 +171,6 @@ describe('shiftRRuleDays', () => {
 });
 
 describe('settleRule', () => {
-    const NY = 'America/New_York';
     const event = (start: ReturnType<typeof at>, rrule: string | null) => ({
         ...start,
         endTime: new Date(start.startTime.getTime() + 3600_000),

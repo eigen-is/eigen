@@ -1,6 +1,7 @@
 // shadcn's Select on Radix: a dropdown that picks one value from a list, such as a calendar's view or an event's
 // repeat rule. Cmd or Ctrl+Enter belongs to the form or the page around it, so it opens no list and picks nothing.
-// A list a pointer opened gives the focus back to what had it. One the keyboard opened gives it to the trigger.
+// A list a pointer opened gives the focus back to what had it. One the keyboard opened, or one in a form, gives it to
+// the trigger.
 // Text that can be long goes in a span, so the closed select ends it in an ellipsis, beside an icon too.
 
 import { FocusOriginContext, focusOrigin, returnFocusTo } from '@workspace/ui/hooks/use-focus-return';

@@ -3,7 +3,6 @@
 // goes out with the event, and one the field refuses keeps the dialog open with the reason. The guest row's buttons are
 // named and save nothing. A save the server refuses keeps the dialog open with no unhandled rejection, every opening
 // starts empty, and there is no form until the calendars have loaded. An emptied date keeps the form and its old date.
-// A custom repeat goes out with the event, and neither Enter nor Done in its dialog saves the event.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';

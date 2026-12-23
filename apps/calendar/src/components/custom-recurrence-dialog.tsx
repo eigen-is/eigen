@@ -62,11 +62,9 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
     const edit = (change: Partial<CustomRecurrence>) => setFields({ ...fields, ...change });
     const { interval, unit, weekdays, monthly, ends } = fields;
     const { until = defaultUntil(unit, startDate), count = DEFAULT_COUNTS[unit] } = fields;
+    const filled = { ...fields, until, count };
 
-    const firstDay = firstRepeatDay(
-        writeRecurrence({ ...fields, ends: 'never' }, startDate),
-        toLocalDateString(startDate),
-    );
+    const firstDay = firstRepeatDay(writeRecurrence({ ...filled, ends: 'never' }), toLocalDateString(startDate));
     const problems = {
         interval: wholeNumberProblem(interval, 1, MAX_INTERVAL),
         weekdays: unit === 'week' && weekdays.length === 0 && 'Pick at least one day',
@@ -85,7 +83,7 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
                 // A rule can hold parts no field shows, so one nobody changed stays as it was.
                 if (value && !changed) return onDone(value);
                 if (Object.values(problems).some(Boolean)) return false;
-                onDone(writeRecurrence(fields, startDate));
+                onDone(writeRecurrence(filled));
             }}
         >
             <NumberField

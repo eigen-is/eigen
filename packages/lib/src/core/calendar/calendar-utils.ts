@@ -39,7 +39,7 @@ export function formatEventTime(event: CalendarEventOccurrence): string {
     return formatTime(event.startTime);
 }
 
-// The grid lays events out with local Date getters, so every surface labelling a zone-less event must resolve it here
+// The grid lays events out with local Date getters, so every surface labeling a zone-less event must resolve it here
 // too.
 export function viewerTimeZone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;

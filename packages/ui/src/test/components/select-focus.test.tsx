@@ -167,7 +167,16 @@ test('a dialog the pick opened keeps the focus, and gives it back to the field a
 });
 
 // Such as the calendar's Custom recurrence, which its Repeat select opens over New event.
-test('a dialog opened from a select in a dialog form gives the focus back to the select', async () => {
+test.each([
+    ['a mouse', () => pickOption(selectTrigger('Kind'), 'Beta')],
+    [
+        'the keyboard',
+        async () => {
+            await focus(selectTrigger('Kind'));
+            for (const key of ['Enter', 'ArrowDown', 'Enter']) await pressKeyAtFocus(key);
+        },
+    ],
+])('a dialog %s opened from a select in a dialog form gives the focus back to the select', async (_, pick) => {
     function Form() {
         const [open, setOpen] = useState(false);
         return (
@@ -185,7 +194,7 @@ test('a dialog opened from a select in a dialog form gives the focus back to the
         );
     }
     await render(<Form />);
-    await pickOption(selectTrigger('Kind'), 'Beta');
+    await pick();
     expect(focused()).toBe('Inside');
     await pressKeyAtFocus('Escape');
     await nextTask();

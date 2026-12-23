@@ -26,13 +26,14 @@ describe('a rule and its fields', () => {
         ['FREQ=MONTHLY;BYMONTHDAY=24', monthly],
         ['FREQ=MONTHLY;INTERVAL=3;BYDAY=+4TH', { ...monthly, interval: 3, monthly: 'BYDAY=+4TH' }],
         ['FREQ=MONTHLY;BYDAY=-1TH', { ...monthly, monthly: 'BYDAY=-1TH' }],
+        ['FREQ=MONTHLY;BYDAY=-2TH', { ...monthly, monthly: 'BYDAY=-2TH' }],
         ['FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=24', yearly],
         ['FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', { ...yearly, yearly: 'BYMONTH=2;BYMONTHDAY=29' }],
         ['FREQ=WEEKLY;BYDAY=TH;COUNT=13', { ...weekly, ends: 'after', count: 13 }],
         ['FREQ=WEEKLY;BYDAY=TH;UNTIL=20270325', { ...weekly, ends: 'on', until: '2027-03-25' }],
     ])('%s reads into its fields and is written from them', (rule, fields) => {
         expect(readRecurrence(rule, THURSDAY, ZONE)).toEqual(fields);
-        expect(writeRecurrence(fields, THURSDAY)).toBe(rule);
+        expect(writeRecurrence({ until: '', count: 0, ...fields })).toBe(rule);
     });
 
     test.each<[string, string | null, CustomRecurrence]>([
@@ -43,6 +44,7 @@ describe('a rule and its fields', () => {
         ['days out of order', 'FREQ=WEEKLY;BYDAY=FR,MO', { ...weekly, weekdays: [0, 4] }],
         ['a list of month days', 'FREQ=MONTHLY;BYMONTHDAY=1,15', monthly],
         ['a day counted from the end', 'FREQ=MONTHLY;BYMONTHDAY=-2', monthly],
+        ['two weekdays of a month', 'FREQ=MONTHLY;BYDAY=+1TH,+3TH', monthly],
         ['a weekday with BYSETPOS', 'FREQ=MONTHLY;BYDAY=TH;BYSETPOS=2', monthly],
         ['a yearly rule without its day', 'FREQ=YEARLY', yearly],
         ['a yearly rule in two months', 'FREQ=YEARLY;BYMONTH=3,9;BYMONTHDAY=1', yearly],
@@ -52,17 +54,6 @@ describe('a rule and its fields', () => {
         ['an instant', 'FREQ=DAILY;UNTIL=20270326T035959Z', { ...daily, ends: 'on', until: '2027-03-25' }],
     ])('%s', (_name, rule, fields) => {
         expect(readRecurrence(rule, THURSDAY, ZONE)).toEqual(fields);
-    });
-
-    test.each([
-        ['day', 'FREQ=DAILY', 30, '20270123'],
-        ['week', 'FREQ=WEEKLY;BYDAY=TH', 13, '20270325'],
-        ['month', 'FREQ=MONTHLY;BYMONTHDAY=24', 12, '20271224'],
-        ['year', 'FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=24', 5, '20311224'],
-    ] as const)('an end nobody typed follows the unit: %s', (unit, rule, count, until) => {
-        const fields = { ...daily, unit };
-        expect(writeRecurrence({ ...fields, ends: 'after' }, THURSDAY)).toBe(`${rule};COUNT=${count}`);
-        expect(writeRecurrence({ ...fields, ends: 'on' }, THURSDAY)).toBe(`${rule};UNTIL=${until}`);
     });
 });
 
@@ -86,6 +77,12 @@ test.each([
         THURSDAY,
         'FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=20',
         ['Monthly on day 24', 'Monthly on the fourth Thursday'],
+    ],
+    [
+        'a last Thursday that moved a week earlier',
+        THURSDAY,
+        'FREQ=MONTHLY;BYDAY=-2TH',
+        ['Monthly on day 24', 'Monthly on the fourth Thursday', 'Monthly on the second to last Thursday'],
     ],
     ['its own day once', THURSDAY, 'FREQ=MONTHLY;BYDAY=4TH', ['Monthly on day 24', 'Monthly on the fourth Thursday']],
 ])('the monthly choices: %s', (_name, startDate, rule, labels) => {

@@ -7,7 +7,7 @@ import { formatMonth } from '@workspace/lib/date';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useState } from 'react';
 import { CustomRecurrenceDialog } from './custom-recurrence-dialog';
-import { DAY_NAMES, monthlyOption, weekdayOf } from './recurrence-rule';
+import { DAY_NAMES, monthlyOption, weekdayOf, yearlyOn } from './recurrence-rule';
 
 type RecurrencePickerProps = {
     value: string | null;
@@ -48,7 +48,7 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
         },
         {
             label: `Annually on ${dayOfMonth} ${formatMonth(startDate, 'long')}`,
-            value: `FREQ=YEARLY;BYMONTH=${startDate.getMonth() + 1};BYMONTHDAY=${dayOfMonth}`,
+            value: `FREQ=YEARLY;${yearlyOn(startDate)}`,
         },
         {
             label: 'Every weekday (Monday to Friday)',

@@ -42,6 +42,11 @@ const POSITIONS = new Map([
     [4, 'fourth'],
     [5, 'fifth'],
     [-1, 'last'],
+    // A last weekday moved a week earlier counts from the end still.
+    [-2, 'second to last'],
+    [-3, 'third to last'],
+    [-4, 'fourth to last'],
+    [-5, 'fifth to last'],
 ]);
 
 const FREQUENCIES = {
@@ -68,6 +73,10 @@ export function weekdayOf(date: Date): Weekday {
     return new Weekday((date.getDay() + 6) % 7);
 }
 
+export function yearlyOn(date: Date): string {
+    return `BYMONTH=${date.getMonth() + 1};BYMONTHDAY=${date.getDate()}`;
+}
+
 export function readRecurrence(rrule: string | null, startDate: Date, timezone: string): CustomRecurrence {
     const options = parseRule(rrule, timezone);
     const unit = REPEAT_UNITS.find((unit) => FREQUENCIES[unit] === options.freq) ?? 'week';
@@ -78,16 +87,15 @@ export function readRecurrence(rrule: string | null, startDate: Date, timezone: 
         unit,
         weekdays: unit === 'week' && weekdays.length > 0 ? weekdays.sort() : [weekdayOf(startDate).weekday],
         monthly: monthlyOption(day).value,
-        yearly: yearDay(options) ?? `BYMONTH=${startDate.getMonth() + 1};BYMONTHDAY=${startDate.getDate()}`,
+        yearly: yearDay(options) ?? yearlyOn(startDate),
         ends: options.count ? 'after' : options.until ? 'on' : 'never',
         ...(options.count && { count: options.count }),
         ...(options.until && { until: occurrenceDateToString(options.until) }),
     };
 }
 
-export function writeRecurrence(fields: CustomRecurrence, startDate: Date): string {
-    const { interval, unit, weekdays, monthly, yearly, ends } = fields;
-    const { until = defaultUntil(unit, startDate), count = DEFAULT_COUNTS[unit] } = fields;
+export function writeRecurrence(fields: Required<CustomRecurrence>): string {
+    const { interval, unit, weekdays, monthly, yearly, ends, until, count } = fields;
     return [
         `FREQ=${Frequency[FREQUENCIES[unit]]}`,
         interval > 1 && `INTERVAL=${interval}`,

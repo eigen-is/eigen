@@ -63,7 +63,7 @@ type EventFormFieldsProps = {
     calendarOptions: CalendarOption[];
     timezone: string;
     guests: ReactNode;
-    // An invitation's details belong to the organizer: updateEvent's linked-event guard drops them anyway.
+    // An invitation's details belong to the organizer.
     detailsDisabled?: boolean;
 };
 

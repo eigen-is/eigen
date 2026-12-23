@@ -116,6 +116,8 @@ test('an end follows the unit until one is typed, and waits for its radio', asyn
     await open();
     expect([box('End date').disabled, box('Occurrences').disabled]).toEqual([true, true]);
     expect([box('End date').value, box('Occurrences').value]).toEqual(['2027-03-25', '13']);
+    await pickOption(field('Unit'), 'month');
+    expect([box('End date').value, box('Occurrences').value]).toEqual(['2027-12-24', '12']);
     await pickOption(field('Unit'), 'year');
     expect([box('End date').value, box('Occurrences').value]).toEqual(['2031-12-24', '5']);
     await click('After');
