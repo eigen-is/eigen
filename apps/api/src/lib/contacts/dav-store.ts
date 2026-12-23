@@ -210,13 +210,9 @@ export async function putCard(
         // A self-card PUT renames the user org-wide; a DAV PUT stages no avatar, so the profile photo is the derived
         // webp cache.
         if (eigenId === contacts.home.user.id) {
-            let avatarWebP: Buffer | null = null;
-            if (avatarUrl) {
-                const data = await downloadAvatar(contacts, avatarNameOf(avatarUrl));
-                if (data) avatarWebP = Buffer.from(data);
-            }
             try {
-                await writeUserProfile(contacts.home.user.id, contactFullName(parsed), avatarWebP);
+                const photo = avatarUrl ? await downloadAvatar(contacts, avatarNameOf(avatarUrl)) : null;
+                await writeUserProfile(contacts.home.user.id, contactFullName(parsed), photo && Buffer.from(photo));
             } catch (e) {
                 console.error(`contacts: failed to propagate the profile of ${contacts.home.user.id}:`, e);
             }

@@ -4,7 +4,7 @@
 // cards, not a cache.
 
 import { PATHS } from '../config/paths';
-import { ApiError } from '../core';
+import { ApiError, isEnoent } from '../core';
 import { generateImagePreview } from '../shared/thumbnails';
 import type { ParsedCardPhoto } from '../vcard/types';
 import type { EmbedFormat } from './card-store';
@@ -72,11 +72,13 @@ export async function downloadAvatar(contacts: Contacts, filename: string): Prom
     if (!AVATAR_FILENAME.test(filename)) {
         return null;
     }
-    const file = contacts.storage.file(`${PATHS.CONTACTS.AVATARS}/${filename}`);
-    if (!(await file.exists())) {
-        return null;
+    try {
+        return await contacts.storage.file(`${PATHS.CONTACTS.AVATARS}/${filename}`).arrayBuffer();
+    } catch (error) {
+        // Null means no photo, and on the user's own card that removes their profile photo.
+        if (isEnoent(error)) return null;
+        throw error;
     }
-    return file.arrayBuffer();
 }
 
 // A non-empty url whose webp or embed sibling is gone throws, so the caller re-uploads instead of silently dropping a photo the user meant to set.

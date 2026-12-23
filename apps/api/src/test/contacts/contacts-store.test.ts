@@ -1,13 +1,15 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { join } from 'node:path';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
-import { cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
+import { avatarsDirOf, cardTextOf, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer } from '../setup';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { present } from '../wait-test-helpers';
 
 const rowOf = (db: Contacts['db'], id: string) =>
@@ -315,6 +317,52 @@ describe('self-profile propagation', () => {
         }
 
         expect(names).toEqual(['Augusta']);
+    });
+
+    testUnlessRoot("a photo the disk can't read never counts as no photo", async () => {
+        const { instance: contacts, user, dir } = await makeContacts();
+        const me = present(await contacts.getMe(), 'the own card');
+        const { uri } = rowOf(contacts.db, me.id);
+
+        const profile = await import('../../lib/user/profile');
+        const photos: (Buffer | null)[] = [];
+        const push = spyOn(profile, 'writeUserProfile').mockImplementation(async (_userId, _name, photo) => {
+            photos.push(photo);
+        });
+        const origError = console.error;
+        console.error = () => {};
+        try {
+            await contacts.updateContact(
+                me.id,
+                validContact({ email: [user.email], avatar: await stageAvatar(contacts) }),
+            );
+            expect(photos.map((photo) => photo !== null)).toEqual([true]);
+
+            const avatar = present((await contacts.getMe())?.avatar, 'the photo');
+            const file = join(avatarsDirOf(dir), avatar.split('/').pop() ?? '');
+            const before = await cardTextOf(contacts, uri);
+
+            // In the app the save fails and changes nothing.
+            const edit = validContact({ firstName: 'Augusta', email: [user.email], avatar });
+            const failure = await whileUnreadable(file, 'folder', () =>
+                rejectionOf(contacts.updateContact(me.id, edit)),
+            );
+            expect(failure.message).toContain('EACCES');
+            expect(await cardTextOf(contacts, uri)).toBe(before);
+
+            // From a phone the card is stored by then, so the save succeeds and only the profile stays as it was.
+            const body = before.replace('END:VCARD', 'NOTE:from a phone\r\nEND:VCARD');
+            const saved = await whileUnreadable(file, 'file', () =>
+                contacts.putCard(uri, body, { ifMatch: null, ifNoneMatch: null }),
+            );
+            expect(saved.ok).toBe(true);
+            expect(await cardTextOf(contacts, uri)).toContain('NOTE:from a phone');
+
+            expect(photos).toHaveLength(1);
+        } finally {
+            push.mockRestore();
+            console.error = origError;
+        }
     });
 });
 
