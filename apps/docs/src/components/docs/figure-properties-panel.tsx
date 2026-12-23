@@ -42,11 +42,8 @@ import {
 } from './extensions/figure-frame';
 import { inBand, selectionDrawsInLine } from './extensions/positioned-figure';
 
-// Alt, Cap, Width or Height. A keystroke starts a draft. Enter or a blur writes it if it differs from the value it
-// started from, and Escape drops it. Until then the field shows the value as stored, a peer's write too, so a visit
-// writes nothing back, and an untouched Width keeps the stored px its cm rounds. A number field shows its value at its
-// step, as the panels' number fields do, and a draft as typed. A draft stays through a transaction that moves the
-// figure, such as a collaborator typing above it.
+// A field that waits for Enter or a blur, unlike the panels' other fields, and Escape drops what was typed. A visit
+// writes nothing back, so an untouched Width keeps the stored px its cm rounds.
 export function FigureField({
     value,
     placeholder,
@@ -86,8 +83,7 @@ export function FigureField({
     );
 }
 
-// A side in cm to 0.01, written in px with the fraction the cm gives, so a typed 8 cm reads back as 8.00. A side is at
-// least a pixel, and the host floors a width further.
+// A side shown in cm and stored in px, with the fraction, so a typed 8 cm reads back as 8.00.
 export function CmField({ px, onCommit }: { px: number | undefined; onCommit: (px: number) => void }) {
     return (
         <div className="flex items-center gap-1.5">
@@ -105,10 +101,8 @@ export function CmField({ px, onCommit }: { px: number | undefined; onCommit: (p
     );
 }
 
-// A figure's width and height as it draws, with Keep aspect ratio. Each side has a row of its own, as a cm field and
-// its unit don't fit half the panel. While the box is checked an edit of one side writes the other at the figure's
-// ratio. The host fits the size to the page and decides what it stores. A text box has no ratio to keep, and an auto
-// height instead, which grows with its text.
+// A figure's width and height as it draws. A picture or chart passes `aspect`; a text box, which has no ratio to keep,
+// `autoHeight`. The host fits the size to the page and decides what it stores.
 export function FigureSizeSection({
     width,
     height,
@@ -162,10 +156,8 @@ const FIGURE_LAYOUT_LOOK: { layout: FigureLayout; label: string; icon: LucideIco
 export const figureLayoutLooks = (inFlowOnly: boolean) =>
     FIGURE_LAYOUT_LOOK.filter(({ layout }) => !inFlowOnly || !isPositioned(layout));
 
-// Where a figure sits: in its own line, aligned, wrapped by the text on one side, or behind or in front of the text.
-// The section also holds its caption, which a figure behind or in front of the text doesn't draw and a text box has
-// none of. A figure in a band offers the alignment alone, so a pasted wrap goes back to its own line. A figure in a
-// note or a table cell draws in line, so there the section offers no place behind or in front of the text.
+// Where a figure sits in the text, with its caption, which a figure behind or in front of the text doesn't draw. A
+// figure in a header or footer passes `alignOnly`, so aligning a pasted wrap puts it back on its own line.
 export function FigureLayoutSection({
     layout,
     alignment,
@@ -269,17 +261,14 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
                 height={height}
                 aspect={{ locked, onLockChange: (next) => setAspectLocked(editor, 'figure', next) }}
                 onChange={(size) => {
-                    // Fitted before the stored side fills in, so an unlocked edit that the floor or the cap moves
-                    // leaves the other side as it is.
+                    // Fitted before the stored side fills in, so an unlocked edit leaves the other side as it is.
                     const fitted = fitFigureSize(size, figureMaxWidth(editor, layout));
-                    // A picture at its own ratio stores its width alone, so it keeps that ratio wherever it draws. An
-                    // edit that stretches it, or one of a picture already stretched, stores both sides.
+                    // A picture at its own ratio stores its width alone, so it keeps that ratio wherever it draws.
                     const asked =
                         locked && !stretched
                             ? { width: fitted.width }
                             : { width: fitted.width ?? width, height: fitted.height ?? height };
-                    // With no width stored, the picture draws at the width its <img> takes, which a height alone would
-                    // stretch once a width is stored.
+                    // A height alone would stretch the picture once a width is stored.
                     if (asked.width === undefined) return;
                     editor.commands.updateFigure(asked);
                 }}
