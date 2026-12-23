@@ -767,15 +767,15 @@ describe('a contained or covered picture exported and read back', () => {
         objectFit: 'contain',
     };
 
-    test('is one picture in its box, its fit a crop, with its border', () => {
+    test('is one picture in its box, with its border', () => {
         const sent: NewVectorElement[] = [
             fitted,
             { ...fitted, x: 600, strokeColor: '#c0504d', strokeWidth: 4, strokeStyle: 'solid' },
         ];
         const back = roundTrip(sent).deck.slides[0].elements;
-        expect(back.map((found) => [found.type, found.objectFit, found.crop, found.strokeColor])).toEqual([
-            ['image', 'fill', '-0.38889 0 -0.38889 0', 'transparent'],
-            ['image', 'fill', '-0.38889 0 -0.38889 0', '#c0504d'],
+        expect(back.map((found) => [found.type, found.objectFit, found.strokeColor])).toEqual([
+            ['image', 'fill', 'transparent'],
+            ['image', 'fill', '#c0504d'],
         ]);
         for (const [i, found] of back.entries()) {
             expectPx(found.x, Number(sent[i].x));

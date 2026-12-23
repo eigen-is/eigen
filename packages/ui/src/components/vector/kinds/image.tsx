@@ -8,7 +8,7 @@ import type { KindPanelSectionProps } from './index';
 
 const OBJECT_FIT_LABELS: Record<ObjectFit, string> = { fill: 'Stretch', contain: 'Fit', cover: 'Fill' };
 const OBJECT_FIT_OPTIONS = OBJECT_FITS.map((value) => ({ value, label: OBJECT_FIT_LABELS[value] }));
-const CROPPED_OPTIONS = [{ value: 'cropped', label: 'Cropped', disabled: true } as const, ...OBJECT_FIT_OPTIONS];
+const CROPPED_OPTIONS = [...OBJECT_FIT_OPTIONS, { value: 'cropped', label: 'Cropped', disabled: true } as const];
 
 export function ImagePanelSection({ elements, onChange }: KindPanelSectionProps) {
     // The panel shows a kind's section only when every selected element is of that kind, so this only narrows.

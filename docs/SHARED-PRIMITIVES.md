@@ -2527,6 +2527,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ellipseOutline` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `EMPTY_OUTLINE` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `FILL_STYLES` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
+| `fitCrop` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `fitFrameViewport` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `fitImageSize` | `@workspace/lib/vector` | packages/lib/src/vector/image-fit.ts |
 | `focusSnapPoint` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
@@ -2587,7 +2588,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `marqueeMode` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `materializeFirstPin` | `@workspace/lib/vector` | packages/lib/src/vector/elbow-pins.ts |
 | `MAX_ARROW_LABEL_BYTES` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/read-fields.ts |
-| `MAX_CROP_RATIO` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `MAX_FONT_SIZE_PX` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `MAX_HTML_BYTES` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/read-fields.ts |
 | `MAX_PATH_BYTES` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/read-fields.ts |

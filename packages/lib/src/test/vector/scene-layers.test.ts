@@ -78,23 +78,7 @@ describe('sceneLayers', () => {
     });
 
     test('an image is a layer with or without its media — unresolved it draws a placeholder', () => {
-        const img: VectorImageElement = {
-            ...DEFAULT_ELEMENT_PROPS,
-            id: 'img',
-            type: 'image',
-            x: 0,
-            y: 0,
-            width: 40,
-            height: 40,
-            angle: 0,
-            index: 'a0',
-            corners: 'straight',
-            objectFit: 'contain',
-            crop: '',
-            flipH: false,
-            flipV: false,
-            mediaName: 'pic.png',
-        };
+        const img = image({ id: 'img', mediaName: 'pic.png' });
         const pending = sceneLayers(scene([img]));
         expect(pending.map((l) => l.id)).toEqual(['img']);
         expect(!('html' in pending[0].content) && pending[0].content.svg).not.toContain('<image');

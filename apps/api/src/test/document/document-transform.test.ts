@@ -799,11 +799,11 @@ const GOLDEN_DOC_EXPORT_PDF_HTML_SHA256 = 'f6352375195d7cff15c5cfc1e146e6ac373b0
 // image.
 const GOLDEN_DOC_EXPORT_DOCX_SHA256 = 'af721dd21f9bc9cc7d7d7c52b9e06aaffa20d3e556738896a321e048acec2207';
 // The deck's preview body, its HTML download in the .page-fit wrapper, and its slides as WeasyPrint prints them.
-// The HTML download embeds canvas-text.css whole, its comments too. The preview last moved when the truncation
-// line took the theme's muted color, and the HTML download and the PDF's when they embedded only the slices it touches.
-const GOLDEN_DECK_PREVIEW_SHA256 = 'e93a2c22b5c8f0f5f697b98b2a1ceb3ed57104ddbda4d32575a7d0b14203fbe8';
-const GOLDEN_DECK_EXPORT_HTML_SHA256 = '93cf052f69b1fda0401ee48129977413cf67725706a53c216848d5b068d308c9';
-const GOLDEN_DECK_EXPORT_PDF_HTML_SHA256 = 'fc686ad1fa96200c42651a7ab9d06c9cdcfa5c45b92297ea6827ebb0c0889955';
+// The HTML download embeds canvas-text.css whole, its comments too. All three last moved when the
+// deck's picture took a crop and a flip.
+const GOLDEN_DECK_PREVIEW_SHA256 = 'c7784c75ea921c1dd04e7bcecf32a48153edc7836e964659acfdd13e68737d3a';
+const GOLDEN_DECK_EXPORT_HTML_SHA256 = '072fd204552f14a210f757838e5949828fc8488048d2a6fdd6921ee0377e39f9';
+const GOLDEN_DECK_EXPORT_PDF_HTML_SHA256 = '2fe90d21834b115db4137e40d849f74a16ae165aa3bf432b85ead076c824fe9d';
 
 // Preview media is embedded as an absolute API URL carrying per-run owner/path ids —
 // normalize them out so the golden pins the rendering, not the fixture's uuids.

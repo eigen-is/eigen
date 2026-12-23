@@ -111,6 +111,14 @@ describe('renderEigenslidesPreviewBody', () => {
         expect(body).toContain(`background-image:url(${MEDIA_URL})`);
     });
 
+    test('a cropped, flipped picture keeps its clip and its mirror', () => {
+        const body = previewOfScene(buildGoldenDeckScene());
+        expect(body).toContain('<clipPath id="image-clip-el-2">');
+        expect(body).toContain(
+            '<g transform="translate(640 0) scale(-1 1)"><g clip-path="url(#image-clip-el-2)"><image x="-98.46"',
+        );
+    });
+
     test('a script in a slide body is stripped — the reader is not the trust boundary for html', () => {
         const body = previewOf('<p>ok</p><script>alert(1)</script>');
         expect(body).toContain('<p>ok</p>');

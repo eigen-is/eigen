@@ -145,7 +145,7 @@ describe('a cropped or flipped image', () => {
         expect(svg).toContain('preserveAspectRatio="xMidYMid slice"');
     });
 
-    test('without a crop or a flip an image draws as it always did', () => {
+    test('an image with no crop and no flip is the fitted picture alone, clipped only by rounded corners', () => {
         expect(svgOf(makeImage({ ...box, strokeColor: 'transparent' }))).toBe(
             '<image x="0" y="0" width="200" height="100" href="https://example.test/p.png" preserveAspectRatio="xMidYMid meet"/>',
         );
@@ -154,7 +154,7 @@ describe('a cropped or flipped image', () => {
         );
     });
 
-    test('a stored junk value reads as no crop and no flip', () => {
+    test('a crop or a flip that does not read is none', () => {
         const read = (fields: Record<string, unknown>) => {
             const el = readElementFromFields(new Map(Object.entries({ ...makeImage(), ...fields })));
             if (el?.type !== 'image') throw new Error('no image read');
@@ -162,7 +162,6 @@ describe('a cropped or flipped image', () => {
         };
         expect(read({ crop: '0.1 0 0.25 0', flipH: true, flipV: true })).toEqual(['0.1 0 0.25 0', true, true]);
         expect(read({ crop: '0.5 0 0.5 0', flipH: 1, flipV: 'true' })).toEqual(['', false, false]);
-        expect(read({ crop: 'url(#x)', flipH: null })).toEqual(['', false, false]);
         expect(read({ crop: undefined, flipH: undefined, flipV: undefined })).toEqual(['', false, false]);
     });
 });

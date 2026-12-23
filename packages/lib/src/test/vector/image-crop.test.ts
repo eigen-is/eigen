@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cropPlacement, parseCrop, serializeCrop } from '../../vector/image-crop';
+import { cropPlacement, fitCrop, parseCrop, serializeCrop } from '../../vector/image-crop';
 
 const crop = (l: number, t: number, r: number, b: number) => ({ l, t, r, b });
 
@@ -23,6 +23,11 @@ describe('a stored crop', () => {
     test.each([
         ['no side cut', crop(0, 0, 0, 0)],
         ['sides that round to nothing', crop(0.000004, -0.000004, 0, 0)],
+    ])('%s is no crop', (_, value) => {
+        expect(serializeCrop(value)).toBe('');
+    });
+
+    test.each([
         ['a side below -1000', crop(-1000.1, 0, 0, 0)],
         ['a side of 1', crop(-1, 0, 1, 0)],
         ['a side that rounds to 1', crop(-1, 0, 0.999996, 0)],
@@ -30,8 +35,8 @@ describe('a stored crop', () => {
         ['nothing left down', crop(0, 0.7, 0, 0.7)],
         ['less than 1/2001 left', crop(0.5, 0, 0.49951, 0)],
         ['a side that is no number', crop(Number.NaN, 0, 0, 0)],
-    ])('%s is no crop', (_, value) => {
-        expect(serializeCrop(value)).toBe('');
+    ])('%s is refused', (_, value) => {
+        expect(serializeCrop(value)).toBeNull();
     });
 
     test.each([
@@ -65,5 +70,34 @@ describe('where the whole picture lies on its frame', () => {
         ['mixed', crop(-0.25, 0.5, 0.75, -0.5), { x: 0.5, y: -0.5, width: 2, height: 1 }],
     ])('%s crop', (_, value, placement) => {
         expect(cropPlacement(value)).toEqual(placement);
+    });
+});
+
+describe('the crop that draws a fit', () => {
+    const wide = { width: 400, height: 100 };
+    const tall = { width: 100, height: 400 };
+    const square = { width: 200, height: 200 };
+
+    test.each([
+        ['cover cuts the sides of a wide picture', 'cover', wide, square, crop(0.375, 0, 0.375, 0)],
+        ['cover cuts the top and bottom of a tall one', 'cover', tall, square, crop(0, 0.375, 0, 0.375)],
+        ['contain leaves space above and below a wide picture', 'contain', wide, square, crop(0, -1.5, 0, -1.5)],
+        ['contain leaves space beside a tall one', 'contain', tall, square, crop(-1.5, 0, -1.5, 0)],
+        ["a picture of its box's aspect is whole", 'cover', square, { width: 50, height: 50 }, crop(0, 0, 0, 0)],
+    ] as const)('%s', (_, fit, picture, box, expected) => {
+        expect(fitCrop(fit, picture, box)).toEqual(expected);
+    });
+
+    test.each([
+        ['a stretched picture', 'fill', wide, square],
+        ['a picture whose size is not known', 'cover', {}, square],
+        ['a box with no height', 'contain', wide, { width: 100, height: 0 }],
+    ] as const)('%s has none', (_, fit, picture, box) => {
+        expect(fitCrop(fit, picture, box)).toBeNull();
+    });
+
+    test.each(['contain', 'cover'] as const)('%s of a very long picture is still a crop that can be stored', (fit) => {
+        const fitted = fitCrop(fit, { width: 100_000, height: 1 }, square);
+        expect(fitted && serializeCrop(fitted)).toBe(fit === 'cover' ? '0.49975 0 0.49975 0' : '0 -1000 0 -1000');
     });
 });

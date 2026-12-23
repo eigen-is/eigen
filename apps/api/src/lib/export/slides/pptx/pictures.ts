@@ -3,16 +3,13 @@
 // reads back one element. The slide writer calls these as it writes a slide's shapes and its background.
 
 import type { BackgroundFill } from '@workspace/lib/types/background';
-import type { ImageCrop, VectorFrame, VectorImageElement } from '@workspace/lib/vector';
-import { isBordered, MAX_CROP_RATIO, parseCrop } from '@workspace/lib/vector';
+import type { VectorFrame, VectorImageElement } from '@workspace/lib/vector';
+import { cropPlacement, fitCrop, isBordered, parseCrop } from '@workspace/lib/vector';
 import { blipXml, cropXml, drawingShare, insetAttributes } from '../../../ooxml/drawingml';
 import type { OfficeImage } from '../../export-image';
 import { lineXml } from './lines';
 import type { Slide } from './package';
 import { boxGeometry, fillXml, spXml, xfrmXml } from './shapes';
-
-// How a picture meets its box: whether it is wider than the box, and how many times wider or taller, always more than 1.
-type Fit = { wide: boolean; ratio: number };
 
 // Without a stored crop the fit is the crop, as LibreOffice ignores a picture's fill rectangle. So a contained picture
 // keeps its element's box, and its border and rounded corners stay where the canvas draws them.
@@ -23,15 +20,9 @@ export function pictureXml(el: VectorImageElement, slide: Slide, opacity: number
         if (el.mediaName) slide.deck.lost('images-dropped', el);
         return line && spXml(slide, 'Border', el, boxGeometry(el), '<a:noFill/>', line);
     }
-    const crop = parseCrop(el.crop) ?? fitCrop(el, image);
+    const crop = parseCrop(el.crop) ?? fitCrop(el.objectFit, image.media, el);
     const id = ++slide.shapes;
     return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Picture ${id}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>${slideBlipXml(image, slide, opacity)}${cropXml(crop)}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrmXml(slide, el, el.flipH, el.flipV)}${boxGeometry(el)}${line}</p:spPr></p:pic>`;
-}
-
-function fitCrop({ objectFit, width, height }: VectorImageElement, image: OfficeImage): ImageCrop | null {
-    if (objectFit === 'fill') return null;
-    const cover = objectFit === 'cover';
-    return insetsOf(fitOf(image, width, height), { cover, outward: !cover });
 }
 
 // A background places its picture with the fill rectangle, which LibreOffice reads where it ignores a background's
@@ -44,30 +35,10 @@ export function backgroundXml(background: BackgroundFill | null, frame: VectorFr
         slide.deck.lost('images-dropped', frame);
         return '';
     }
-    const fit = fitOf(image, frame.width, frame.height);
-    const cover = background.fit === 'cover';
-    const insets = insetAttributes(insetsOf(fit, { cover, outward: cover }));
+    const crop = fitCrop(background.fit, image.media, frame);
+    const at = crop && cropPlacement(crop);
+    const insets = insetAttributes(at && { l: at.x, t: at.y, r: 1 - at.x - at.width, b: 1 - at.y - at.height });
     return `<p:bg><p:bgPr><a:blipFill dpi="0" rotWithShape="1">${slideBlipXml(image, slide, 1)}<a:stretch><a:fillRect${insets}/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>`;
-}
-
-// Without the picture's size, or when it has its box's aspect, nothing is fitted and the picture stretches. A fit past
-// the ratio a stored crop allows is drawn at it, so it reads back and stays inside ST_Percentage's 32-bit int.
-function fitOf(image: OfficeImage, width: number, height: number): Fit | null {
-    const { media } = image;
-    if (!media.width || !media.height || width <= 0 || height <= 0) return null;
-    const picture = media.width / media.height;
-    const box = width / height;
-    const ratio = Math.min(Math.max(picture, box) / Math.min(picture, box), MAX_CROP_RATIO);
-    return ratio > 1 ? { wide: picture > box, ratio } : null;
-}
-
-// The insets of a crop or a fill rectangle that fit the picture to its box. Cover acts on the axis where the picture
-// overshoots its box, and contain on the other. An inset past an edge is negative.
-function insetsOf(fit: Fit | null, { cover, outward }: { cover: boolean; outward: boolean }): ImageCrop | null {
-    if (!fit) return null;
-    const inset = outward ? -(fit.ratio - 1) / 2 : (1 - 1 / fit.ratio) / 2;
-    const leftAndRight = cover ? fit.wide : !fit.wide;
-    return leftAndRight ? { l: inset, t: 0, r: inset, b: 0 } : { l: 0, t: inset, r: 0, b: inset };
 }
 
 function slideBlipXml(image: OfficeImage, slide: Slide, opacity: number): string {

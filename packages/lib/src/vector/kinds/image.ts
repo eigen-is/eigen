@@ -4,7 +4,7 @@
 import { escapeXml } from '../../core/xml';
 import { isBordered } from '../fill';
 import { hitTestBox } from '../geometry';
-import { cropPlacement, parseCrop, serializeCrop } from '../image-crop';
+import { cropPlacement, parseCrop } from '../image-crop';
 import { cornerRadius, outlinePath, rectOutline } from '../outline';
 import { round } from '../points';
 import type { ObjectFit, VectorImageElement } from '../types';
@@ -46,14 +46,14 @@ export const imageKind = defineKind<VectorImageElement>({
     // The stroke is this kind's border, so a pasted picture arrives unframed.
     baseDefaults: { strokeColor: 'transparent' },
     read: (src, base) => {
-        const crop = parseCrop(src.get('crop'));
+        const crop = str(src.get('crop'), '');
         return {
             ...base,
             type: 'image',
             mediaName: str(src.get('mediaName'), ''),
             corners: oneOf(src.get('corners'), CORNERS, DEFAULT_CORNERS),
             objectFit: oneOf(src.get('objectFit'), OBJECT_FITS, DEFAULT_OBJECT_FIT),
-            crop: crop ? serializeCrop(crop) : '',
+            crop: parseCrop(crop) ? crop : '',
             flipH: bool(src.get('flipH'), false),
             flipV: bool(src.get('flipV'), false),
         };

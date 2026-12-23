@@ -742,9 +742,9 @@ export function buildGoldenDeckScene(): VectorScene {
         strokeColor: '#1a5fb4',
         strokeWidth: 4,
         mediaName: GOLDEN_MEDIA_NAME,
-        objectFit: 'contain',
-        crop: '',
-        flipH: false,
+        objectFit: 'fill',
+        crop: '0.1 0 0.25 0',
+        flipH: true,
         flipV: false,
         corners: 'round',
     });

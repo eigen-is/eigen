@@ -389,7 +389,7 @@ function readPicture(
     }
     const lost: Lost = (code) => walk.deck.lost(code, shape);
     const crop = readCrop(blipFill);
-    if (crop === undefined) lost('crops-dropped');
+    if (crop === null) lost('crops-dropped');
     push(walk, {
         type: 'image',
         ...box,
