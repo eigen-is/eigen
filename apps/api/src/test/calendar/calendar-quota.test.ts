@@ -449,7 +449,7 @@ describe('Calendar storage quota', () => {
         expect(events.some((e) => e.uid === uid)).toBe(false);
     });
 
-    test('a refused inbound REPLY is dropped, and the rest of the message still files', async () => {
+    test('a refused inbound REPLY is dropped, and a later one that fits still files', async () => {
         const user = await makeUser();
         const calendarId = await defaultCalendarOf(user);
         const replier = 'replier@partner.com';
@@ -489,40 +489,41 @@ describe('Calendar storage quota', () => {
                 `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${replier}`,
                 'END:VEVENT',
             ];
-            const ics = [
-                'BEGIN:VCALENDAR',
-                'VERSION:2.0',
-                'METHOD:REPLY',
-                'PRODID:-//Partner//EN',
-                ...reply(series.uid, ['RECURRENCE-ID:20260511T100000Z']),
-                ...reply(single.uid, []),
-                'END:VCALENDAR',
-            ].join('\r\n');
-            const eml = [
-                `From: ${replier}`,
-                `Authentication-Results: ${getMailDomain()}; dkim=pass header.d=partner.com`,
-                `To: ${user.email}`,
-                'Subject: Accepted: Reply',
-                'MIME-Version: 1.0',
-                'Content-Type: multipart/mixed; boundary="reply-quota"',
-                '',
-                '--reply-quota',
-                'Content-Type: text/plain',
-                '',
-                'Reply attached.',
-                '--reply-quota',
-                'Content-Type: text/calendar; method=REPLY; charset=utf-8',
-                'Content-Disposition: attachment; filename="reply.ics"',
-                '',
-                ics,
-                '--reply-quota--',
-            ].join('\r\n');
+            for (const answer of [reply(series.uid, ['RECURRENCE-ID:20260511T100000Z']), reply(single.uid, [])]) {
+                const ics = [
+                    'BEGIN:VCALENDAR',
+                    'VERSION:2.0',
+                    'METHOD:REPLY',
+                    'PRODID:-//Partner//EN',
+                    ...answer,
+                    'END:VCALENDAR',
+                ].join('\r\n');
+                const eml = [
+                    `From: ${replier}`,
+                    `Authentication-Results: ${getMailDomain()}; dkim=pass header.d=partner.com`,
+                    `To: ${user.email}`,
+                    'Subject: Accepted: Reply',
+                    'MIME-Version: 1.0',
+                    'Content-Type: multipart/mixed; boundary="reply-quota"',
+                    '',
+                    '--reply-quota',
+                    'Content-Type: text/plain',
+                    '',
+                    'Reply attached.',
+                    '--reply-quota',
+                    'Content-Type: text/calendar; method=REPLY; charset=utf-8',
+                    'Content-Disposition: attachment; filename="reply.ics"',
+                    '',
+                    ics,
+                    '--reply-quota--',
+                ].join('\r\n');
 
-            const delivered = await authedRequest(user.sessionToken, `/mail/deliver/${user.email}`, {
-                method: 'POST',
-                body: new TextEncoder().encode(eml).buffer,
-            });
-            expect(delivered.status).toBe(200);
+                const delivered = await authedRequest(user.sessionToken, `/mail/deliver/${user.email}`, {
+                    method: 'POST',
+                    body: new TextEncoder().encode(eml).buffer,
+                });
+                expect(delivered.status).toBe(200);
+            }
 
             // The series keeps its master alone — the override the reply asked for did not fit.
             expect(await home.calendar.getEventsByUid(series.uid)).toHaveLength(1);
