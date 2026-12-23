@@ -200,7 +200,7 @@ Double-click, or Enter on the one selected element, opens the text of any elemen
 
 Enter does what a double-click on the element does, so it also opens an arrow's label and a chart's data dialog. `useCanvasKeyboard` acts, and takes the key, only for a sole selection and only when focus is on the canvas or the page, so a focused button or rail thumbnail keeps its own Enter.
 
-During a text session the canvas keymap is disabled, because `ignoreInputs` does not cover ProseMirror. It is off while the focus sits in the comments column too, which has no focus trap, so Delete there or ⌘Z in a reply box leaves the canvas alone. The viewport freezes so the editor stays on its element.
+During a text session the canvas keymap is disabled, because its undo and redo run in text fields too, so ⌘Z would undo on the canvas as well as in the text editor. It is off while the focus sits in the comments column too, which has no focus trap, so Delete there or ⌘Z in a reply box leaves the canvas alone. The viewport freezes so the editor stays on its element.
 
 Outside a text editor the canvas cancels every `dragstart`. With text selected over the scene, Safari drags that selection from a press anywhere on the canvas, and Chrome from selectable text; the page then gets no pointerup, so the shape never moves and the text shows as a ghost image.
 
