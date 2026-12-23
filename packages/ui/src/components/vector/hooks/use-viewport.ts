@@ -262,8 +262,9 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         const el = containerRef.current;
         if (!el) return;
         const onWheel = (e: WheelEvent) => {
-            if (frozenRef.current) return;
+            // Also while frozen, or a pinch would zoom the whole page.
             e.preventDefault();
+            if (frozenRef.current) return;
             if (e.ctrlKey || e.metaKey) {
                 const rect = el.getBoundingClientRect();
                 const px = e.clientX - rect.left;
