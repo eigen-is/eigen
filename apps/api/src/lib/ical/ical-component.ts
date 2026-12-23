@@ -565,12 +565,8 @@ function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Comp
     const organizer = event.data?.organizer;
     if (organizer) vevent.addProperty(addressProperty('organizer', organizer));
 
+    for (const attendee of event.data?.attendees ?? []) vevent.addProperty(attendeeProperty(attendee));
     grow?.(vevent.toString());
-    for (const attendee of event.data?.attendees ?? []) {
-        const line = attendeeProperty(attendee);
-        grow?.(line.toICALString());
-        vevent.addProperty(line);
-    }
 
     // Eigen's own lines come last, in restampResource's order, so re-stamping a freshly built resource produces the
     // same bytes.
@@ -864,7 +860,7 @@ function scheduleOf(vevent: ICAL.Component, start?: Date | null): Schedule {
     return { when, guests: vevent.getAllProperties('attendee').map((prop) => calAddress(prop.getFirstValue())) };
 }
 
-// A date mostly repeats the lines of its series, so the addresses are cleaned only where the lines differ.
+// The addresses are cleaned only where the lines differ.
 function sameSchedule(a: Schedule, b: Schedule, clean: AddressCleaner): boolean {
     if (a.when !== b.when || a.guests.length !== b.guests.length) return false;
     if (a.guests.every((guest, i) => guest === b.guests[i])) return true;
@@ -877,7 +873,7 @@ function sameSchedule(a: Schedule, b: Schedule, clean: AddressCleaner): boolean 
 
 type AddressCleaner = (spelling: string) => string;
 
-// cleanAddress for one write, which cleans each spelling once, as every date repeats its series' guests.
+// cleanAddress for one write, which cleans each spelling once.
 function addressCleaner(): AddressCleaner {
     const cleaned = new Map<string, string>();
     return (spelling) => {

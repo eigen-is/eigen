@@ -483,7 +483,7 @@ async function fileNewInvitation(
 
 type GuestMatcher = (guest: Attendee) => boolean;
 
-// Whether a guest line is this person's. A spelling is judged once, as every date repeats its series' guests.
+// Whether a guest line is this person's. Each spelling is judged once.
 function guestMatcher(who: CalendarPerson): GuestMatcher {
     const judged = new Map<string, boolean>();
     return (guest) => {
