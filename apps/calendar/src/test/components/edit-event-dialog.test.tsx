@@ -11,7 +11,8 @@
 // every date, one that mails guests asks first, and each closes Edit event once its save is done. A failed move is
 // retried as one call. Copying an invitation's guests saves nothing. A save hands back what the server stored and where
 // the occurrence starts now. An emptied date keeps the form and its old date. A Save with nothing changed before the
-// calendars load writes nothing, and an event on a calendar the picker doesn't list is saved where it is.
+// calendars load writes nothing, and an event on a calendar the picker doesn't list is saved where it is. Spaces a
+// client stored around the text are no edit, for Save and for Escape.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -86,6 +87,8 @@ const edited: CalendarEventOccurrence = {
     parentEventId: 's1',
     recurrenceDate: '2026-10-09',
 };
+// Text as a CalDAV client may store it, with spaces around it.
+const spaced = { title: 'Dentist ', description: '  notes\n', location: ' Room 1 ' };
 const guests = { attendees: [{ email: 'ada@example.org', status: 'pending' as const, role: 'required' as const }] };
 // An invitation whose copy sits in a calendar the picker doesn't list.
 const invitation: CalendarEventOccurrence = {
@@ -441,17 +444,43 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
     expect(unhandled).toEqual([]);
 });
 
-test('a Save with nothing changed closes the dialog, and asks and writes nothing', async () => {
-    for (const event of [standup, { ...dentist, data: guests }]) {
-        await open(event);
-        await save();
-        await settle();
-        expect([event.title, dialogTitles()]).toEqual([event.title, ['Edit event']]);
-        expect([event.title, onOpenChange.mock.calls]).toEqual([event.title, [[false]]]);
-        await unmount();
-        onOpenChange.mockClear();
+test('a Save or Escape with nothing changed closes the dialog, and asks and writes nothing', async () => {
+    for (const event of [
+        standup,
+        { ...dentist, data: guests },
+        { ...standup, ...spaced },
+        { ...dentist, title: ' Checkup', description: '', location: ' ', data: guests },
+    ]) {
+        for (const close of [save, pressEscape]) {
+            await open(event);
+            await close();
+            await settle();
+            expect([event.title, dialogTitles()]).toEqual([event.title, ['Edit event']]);
+            expect([event.title, onOpenChange.mock.calls]).toEqual([event.title, [[false]]]);
+            await unmount();
+            onOpenChange.mockClear();
+        }
     }
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+test('an edit of text a client stored with spaces sends only that field, and emptied ones as none', async () => {
+    await open({ ...dentist, ...spaced });
+    await type('Location', 'Room 2');
+    await save();
+    await settle();
+    await unmount();
+
+    await open({ ...dentist, ...spaced });
+    await type('Description', '');
+    await type('Location', '');
+    await save();
+    await settle();
+    const event = { calendarId: 'work', id: 'e1', etag: '1' };
+    expect(sentUpdates()).toEqual([
+        { ...event, location: 'Room 2' },
+        { ...event, description: null, location: null },
+    ]);
 });
 
 test('a Save with nothing changed before the calendars have loaded sends nothing', async () => {
