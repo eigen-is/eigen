@@ -35,7 +35,7 @@ function carryColor(value: BackgroundFill | null): string {
     return DEFAULT_FILL_COLOR;
 }
 
-// 3x3 grid (center cell is empty). CSS `linear-gradient` angle convention.
+// A 3x3 grid with an empty center. The angles are those of a CSS linear-gradient.
 const DIRECTIONS = [
     { angle: 315, Icon: ArrowUpLeft, label: 'Top-left' },
     { angle: 0, Icon: ArrowUp, label: 'Top' },
@@ -56,8 +56,7 @@ type BackgroundFillBlockProps = {
     mixed?: boolean;
     onPickImage?: () => void;
     imagePreviewUrl?: string | null;
-    // Extra rows under the paint body while a paint is set, such as the vector Fill's hatch style, which is half
-    // of the same stored fill.
+    // Extra rows under the paint while one is set, such as a shape's hatch style.
     children?: ReactNode;
     // Show the rows with no paint as well, such as Slides' Apply to following slides, which also spreads none.
     keepChildren?: boolean;
@@ -127,8 +126,15 @@ export function BackgroundFillBlock({
 
             {mixed && <div className="text-xs text-muted-foreground">Multiple values — pick a type to set on all.</div>}
 
-            {!mixed && value?.type === 'solid' && <SolidBody value={value} onChange={onChange} />}
-            {!mixed && value?.type === 'gradient' && <GradientBody value={value} onChange={onChange} />}
+            {!mixed && value?.type === 'solid' && (
+                <ColorRow
+                    label="Color"
+                    aria-label={`${title}: Color`}
+                    value={value.color}
+                    onChange={(color) => onChange({ type: 'solid', color })}
+                />
+            )}
+            {!mixed && value?.type === 'gradient' && <GradientBody title={title} value={value} onChange={onChange} />}
             {!mixed && value?.type === 'image' && (
                 <ImageBody
                     value={value}
@@ -143,20 +149,12 @@ export function BackgroundFillBlock({
     );
 }
 
-function SolidBody({
-    value,
-    onChange,
-}: {
-    value: Extract<BackgroundFill, { type: 'solid' }>;
-    onChange: (next: BackgroundFill) => void;
-}) {
-    return <ColorRow label="Color" value={value.color} onChange={(color) => onChange({ type: 'solid', color })} />;
-}
-
 function GradientBody({
+    title,
     value,
     onChange,
 }: {
+    title: string;
     value: Extract<BackgroundFill, { type: 'gradient' }>;
     onChange: (next: BackgroundFill) => void;
 }) {
@@ -164,6 +162,7 @@ function GradientBody({
         <>
             <ColorRow
                 label="From"
+                aria-label={`${title}: From`}
                 value={value.from}
                 onChange={(from) => onChange({ ...value, from })}
                 allowNone
@@ -171,6 +170,7 @@ function GradientBody({
             />
             <ColorRow
                 label="To"
+                aria-label={`${title}: To`}
                 value={value.to}
                 onChange={(to) => onChange({ ...value, to })}
                 allowNone
