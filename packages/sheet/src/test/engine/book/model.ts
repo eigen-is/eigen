@@ -423,8 +423,16 @@ function applyInput(model: Model, op: InputOp): null {
         if (content === null) sheet.cells.delete(key(row, column));
         else sheet.cells.set(key(row, column), content);
     };
+    // The runs share no cell, so those that clear are read off the cells held before the others write: a run of null
+    // may be a whole column, and nearly all of it empty.
+    const cleared = (op.runs ?? []).flatMap(([rect, content]) => (content === null ? [rect] : []));
+    for (const place of cleared.length > 0 ? sheet.cells.keys() : []) {
+        const [row, column] = placeOf(place);
+        if (cleared.some((rect) => inside(row, column, rect))) sheet.cells.delete(place);
+    }
     for (const [[top, left, bottom, right], content] of op.runs ?? []) {
-        const cell = content && entering(authored(content), named);
+        if (content === null) continue;
+        const cell = entering(authored(content), named);
         for (let row = top; row <= bottom; row += 1) {
             for (let column = left; column <= right; column += 1) put(row, column, cell);
         }
