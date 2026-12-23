@@ -437,12 +437,12 @@ describe('engine/book/apply-ops — the look sweep', () => {
     });
 });
 
-// The mix of the general law with, two ops in five, a formula that leaves rows out or a change of the rows a sheet
+// The mix of the general law with, three ops in five, a formula that leaves rows out or a change of the rows a sheet
 // hides or filters.
 function randomRowsOrAnyOp(random: Random, model: Model): Op {
     const draw = random();
-    if (draw < 0.15) return randomRowReaderOp(random, model);
-    return draw < 0.4 ? randomRowsOutOp(random, model) : randomAnyOp(random, model);
+    if (draw < 0.2) return randomRowReaderOp(random, model);
+    return draw < 0.6 ? randomRowsOutOp(random, model) : randomAnyOp(random, model);
 }
 
 // Whether a formula of the book leaves rows out.
@@ -643,6 +643,9 @@ describe('engine/book/apply-ops — the laws over random books and random batche
 describe('engine/book/apply-ops — the law of the rows a sheet hides and filters', () => {
     const drawn = new DrawnCases();
     const fresh = (text: string) => bytes(new Workbook({ ...decoded(text), computed: false }));
+    // One batch in two is a single op: in a longer one another op often makes up for a change of rows that went unread.
+    const draw = (random: Random, model: Model): Batch =>
+        batchOf(random, model, randomRowsOrAnyOp, random() < 0.5 ? 1 : 6);
 
     test.each(seedChunks(150, 15))('an edited book holds the bytes of a fresh load, seeds %i to %i', (first, last) => {
         for (let seed = first; seed <= last; seed += 1) {
@@ -651,7 +654,7 @@ describe('engine/book/apply-ops — the law of the rows a sheet hides and filter
             drawn.count(content.computed ? 'loaded computed' : 'loaded to compute');
             const loaded = bytes(new Workbook(content));
             expect(fresh(loaded)).toBe(loaded);
-            for (const step of lawSteps(random, content, 8, (r, m) => batchOf(r, m, randomRowsOrAnyOp, 6))) {
+            for (const step of lawSteps(random, content, 8, draw)) {
                 const reads = readsRows(step.model);
                 if (step.refused) {
                     if (reads && refusedAt(step.model, step.batch) > 0) drawn.count('refused after an op landed');
@@ -659,9 +662,14 @@ describe('engine/book/apply-ops — the law of the rows a sheet hides and filter
                 }
                 expect(fresh(step.after)).toBe(step.after);
                 drawn.count('landed');
+                const alone = step.batch.ops.length === 1;
                 for (const op of step.batch.ops) {
                     drawn.count(`${op.kind} landed`);
-                    if (reads) for (const rowStep of rowStepsOf(step.model, op)) drawn.count(rowStep);
+                    if (!reads) continue;
+                    for (const rowStep of rowStepsOf(step.model, op)) {
+                        drawn.count(rowStep);
+                        if (alone) drawn.count(`${rowStep} alone`);
+                    }
                 }
                 if (random() >= 0.03) continue;
                 const landed = expectPastCells(random, step.book, step.next, randomRowsOrAnyOp);
@@ -672,30 +680,42 @@ describe('engine/book/apply-ops — the law of the rows a sheet hides and filter
 
     test('the seeds above drew every case', () => {
         const floors = {
-            deleteAround: 24,
-            filterOff: 19,
-            filterOn: 31,
-            filterRows: 35,
-            'format landed': 287,
-            hide: 50,
-            hideInFilter: 11,
-            hideOutFilter: 9,
-            'input landed': 495,
+            'deleteAround alone': 7,
+            deleteAround: 20,
+            'filterOff alone': 6,
+            filterOff: 17,
+            'filterOn alone': 12,
+            filterOn: 34,
+            'filterRows alone': 11,
+            filterRows: 24,
+            'format landed': 243,
+            'hide alone': 14,
+            hide: 53,
+            'hideInFilter alone': 2,
+            hideInFilter: 10,
+            'hideOutFilter alone': 3,
+            hideOutFilter: 7,
+            'input landed': 345,
+            'insertAround alone': 5,
             insertAround: 16,
-            landed: 501,
-            'lines landed': 213,
+            landed: 538,
+            'lines landed': 178,
             'loaded computed': 35,
             'loaded to compute': 40,
-            'move landed': 93,
-            move: 49,
-            'record landed': 378,
-            'refused after an op landed': 45,
-            'refused past the limit on cells': 12,
-            'reorder landed': 25,
-            'sheet landed': 118,
-            sheetAdd: 33,
-            sheetDelete: 34,
-            show: 34,
+            'move alone': 5,
+            'move landed': 48,
+            move: 25,
+            'record landed': 253,
+            'refused after an op landed': 17,
+            'refused past the limit on cells': 18,
+            'reorder landed': 10,
+            'sheet landed': 48,
+            'sheetAdd alone': 2,
+            sheetAdd: 15,
+            'sheetDelete alone': 9,
+            sheetDelete: 16,
+            'show alone': 13,
+            show: 47,
         };
         expect(drawn.short(floors)).toEqual([]);
     });
