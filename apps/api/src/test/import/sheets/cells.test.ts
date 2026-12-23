@@ -208,7 +208,7 @@ describe('a formula', () => {
     test('a shared formula without text is a copy, also when it repeats the range', () => {
         const copy = '<f t="shared" ref="C1:C3" si="0"/>';
         const { formula } = read(
-            `<row r="1"><c r="C1"><f t="shared" ref="C1:C3" si="0">A1*2</f></c></row><row r="2"><c r="C2">${copy}</c></row><row r="3"><c r="C3">${copy}</c></row>`,
+            `<row r="1"><c r="C1"><f t="shared" ref="C1:C3" si="0">A1*2</f></c></row><row r="2"><c r="C2">${copy}</c></row><row r="3"><c r="C3"><f t="shared" si="0"> </f></c></row>`,
         );
         expect([formula('C2'), formula('C3')]).toEqual(['=A2*2', '=A3*2']);
     });

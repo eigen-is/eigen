@@ -268,7 +268,7 @@ function formulaOf(
     if (type === 'dataTable') return undefined;
     const si = xmlAttr(f, '', 'si') ?? '';
     const text = xmlText(f);
-    if (type === 'shared' && !text) {
+    if (type === 'shared' && !text.trim()) {
         const key = shared.get(si);
         if (key === undefined) context.lost('formulas-dropped');
         return key;
