@@ -8,7 +8,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Calendar
 
-- **A calendar's changes don't reach a team's members live** (S): `notifySharedCalendarUsers` (`share-propagation.ts`) tells only the people a calendar is shared with by name, so a team calendar's members, and a team a personal calendar is shared with, see a change only after a refetch ([SSE.md](SSE.md#a-drive-event-reaches-everyone-who-can-read-the-path)). Creating, renaming or deleting a team calendar reaches no member either. Broadcast to the members who are online, as `Mail.broadcast` does through `loadedReaders`.
 - **A series in a time zone only its file defines drifts an hour across summer time** (M): Such as Outlook's "Customized Time Zone". It is expanded in UTC, while single events read right through `vtimezoneOffset` (`apps/api/src/lib/ical/vtimezone.ts`).
 
 ## Mail

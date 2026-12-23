@@ -55,6 +55,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name instead of "Team members", and the fields for size, position and spacing in the side panels of Docs, Sheets, Slides and Vector say what they set instead of only a number
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
 - **Editing events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. Saving an event you didn't change no longer asks which dates to change or whether to mail the guests
+- **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off
 
 ### Security
 
