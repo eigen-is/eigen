@@ -61,7 +61,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 | Pack | What it brings | Checklist rows |
 |---|---|---|
 | [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
-| [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, aliases for a person, forwarding and rules, conversation view | 9, 20, 59, 62 to 64, 67, 74, 75 |
+| [Mail pack](ROADMAP.md#mail-pack) | Aliases for a person, forwarding and rules, conversation view | 20, 59, 62 to 64, 67, 74, 75 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
 
@@ -375,7 +375,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 215 | Calendar in Outlook, Apple Calendar and Thunderbird | Partly | Apple Calendar and Thunderbird. Outlook has no CalDAV, so only .ics files work there | None |
 | 216 | Contacts in Outlook, Apple Contacts and Thunderbird | Partly | Apple Contacts and DAVx5 are documented; Thunderbird works without a guide. Outlook has no CardDAV, so only .vcf files | None |
 | 217 | Automatic mail setup through Autoconfig | Yes | Caddy serves the settings on the web address and on `autoconfig.` before the mail domain | |
-| 218 | Automatic setup in Outlook through Autodiscover | No | Left out on purpose: Outlook does not use Autodiscover to set up an IMAP account | None |
+| 218 | Automatic setup in Outlook through Autodiscover | No | Left out on purpose. Hosting guides say current Outlook no longer uses Autodiscover to set up an IMAP account, and that versions up to 2019 did. No Microsoft source we found confirms it | None |
 
 ## Migration
 
