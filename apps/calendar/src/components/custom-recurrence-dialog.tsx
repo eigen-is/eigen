@@ -194,8 +194,7 @@ function WeekdaysField({ weekdays, onChange, problem }: WeekdaysFieldProps) {
             <ToggleGroup
                 type="multiple"
                 variant="outline"
-                spacing={1}
-                className="flex-wrap"
+                className="w-full"
                 aria-labelledby={`${id}-label`}
                 aria-describedby={shown ? `${id}-error` : undefined}
                 value={weekdays.map(String)}
@@ -206,11 +205,10 @@ function WeekdaysField({ weekdays, onChange, problem }: WeekdaysFieldProps) {
                         key={name}
                         value={String(day)}
                         aria-label={name}
-                        title={name}
                         aria-invalid={!!shown || undefined}
-                        className="size-9 px-0 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                        className="flex-1 px-0 data-[state=on]:border-y-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                     >
-                        {name[0]}
+                        {name.slice(0, 3)}
                     </ToggleGroupItem>
                 ))}
             </ToggleGroup>
