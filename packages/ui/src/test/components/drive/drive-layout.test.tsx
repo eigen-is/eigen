@@ -36,9 +36,7 @@ mock.module(parts[2], () => ({
 }));
 afterAll(() => {
     mock.module('@workspace/lib/drive', () => realDrive);
-    parts.forEach((part, index) => {
-        mock.module(part, () => realParts[index]);
-    });
+    for (const [index, part] of parts.entries()) mock.module(part, () => realParts[index]);
 });
 
 const { act, useState } = await import('react');
