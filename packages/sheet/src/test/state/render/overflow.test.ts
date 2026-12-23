@@ -182,6 +182,13 @@ describe('computeCellOverflowMap', () => {
         expect(spans({ 0: 'Before September' }, { more: hidden })).toBe(undefined);
     });
 
+    // The painter draws the text at the span's last column and passes over a hidden one, so the text would not show.
+    test('a spill stopped past a hidden column ends at the last column that shows', () => {
+        const hidden = { columns: [[[2, 3], { hidden: 1 }]] } satisfies SheetSpec;
+        expect(spans({ 0: 'Before September', 4: 'x' }, { more: hidden })).toEqual([{ source: 0, stc: 0, edc: 1 }]);
+        expect(spans({ 1: 'Before September', 4: 'x' }, { more: hidden })).toBe(undefined);
+    });
+
     // The painter lays text out 2px in from its side of a box that gives up 2px to the grid line.
     test('text that ends within 4px of its edge spills, whichever way it is aligned', () => {
         const width = () => 97;

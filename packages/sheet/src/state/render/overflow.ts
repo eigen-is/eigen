@@ -179,6 +179,9 @@ function rowOverflowSpans(
         while (stc > 0 && textStart < colStartX(edges, stc, 0) && !blocks(stc - 1)) stc -= 1;
         while (edc < lastColumn && textEnd > colEndX(edges, edc, 0) && !blocks(edc + 1)) edc += 1;
 
+        // The text is painted at the last column of its span, which must be one that shows.
+        while (edc > c && sheet.column(edc).hidden) edc -= 1;
+
         if (stc < edc && stc <= colEnd && edc >= colStart) spans.push({ source: c, stc, edc });
     };
 
