@@ -8,6 +8,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Calendar
 
+- **A guest who deletes one date and then accepts it again sends no answer by mail** (S): The deleted date's row holds no link to the organizer, so only the decline goes out. Take the link from the series (`rsvpForOccurrence`).
+- **A file with thousands of deleted dates takes more disk than the quota counts** (S): Each deleted date is a row of its own, so a 595 KB CalDAV PUT with 35,000 of them counts as 4 MB and takes 28 MB. Reproduced; a mail is held to 1,000.
 - **A series in a time zone only its file defines drifts an hour across summer time** (M): Such as Outlook's "Customized Time Zone". It is expanded in UTC, while single events read right through `vtimezoneOffset` (`apps/api/src/lib/ical/vtimezone.ts`).
 - **A team calendar shared by name with someone outside the team never loads for them** (S, a product choice): It shows in their list, but its events answer 403 (`checkCalendarAccess`). Refuse such a share, or let them in.
 - **A Custom repeat can't be picked back** (S): `RecurrencePicker` lists **Custom** only while it is picked, so after you try another repeat it is gone until you cancel. Keep the option while the dialog is open.

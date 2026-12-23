@@ -54,14 +54,14 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too
 - **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name, and the number fields in the side panels of Docs, Sheets, Slides and Vector say what they set
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
-- **Repeating events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**
+- **Repeating events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. An invitation to a series with fifty or more deleted dates no longer shows them again
 - **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off
 - **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error, where it could be saved cut short. A settings file the disk can't read for a moment is no longer replaced by the defaults
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
 
 ### Security
 
-- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a small calendar mail about an event with thousands of guests no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
+- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a small calendar mail with thousands of guests or deleted dates no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18
 
