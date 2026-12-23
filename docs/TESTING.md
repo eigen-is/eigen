@@ -38,7 +38,7 @@ The checklist never costs a test: one that matters but cannot meet a point stays
 6. **Looks like its siblings.** Shared helpers, no casts or `!`, one `describe` per contract, plain-English names. A suite that sets `process.env` calls `restoreEnvAfterEach`, and assertions count only the test's own data.
 7. **Cheap.** It boots its file's server, lazily, only when it needs routes, and seeds only what it asserts on. A cost is bounded by a count, never milliseconds ([§ A cost is bounded](#a-cost-is-bounded-by-its-output-a-count-or-a-ratio-never-by-milliseconds)).
 
-Gates enforce points 1 to 3: a file's sleeps, timeout arguments, `toBeDefined()` and `toBeTruthy()` may only go down, and no file may use `.rejects` ([CODE-EXAMPLES.md § Standards Gates](CODE-EXAMPLES.md#standards-gates)). A file run by hand keeps bun's 5 s, so a slow test is caught where it is written; CI and `bun run check` pass `--timeout 30000` because their cores are busy.
+Gates enforce points 1 to 3, and the sheet suite is held to all of them but `.rejects`: a file's sleeps, timeout arguments, `toBeDefined()` and `toBeTruthy()` may only go down, and no file may use `.rejects` ([CODE-EXAMPLES.md § Standards Gates](CODE-EXAMPLES.md#standards-gates)). A file run by hand keeps bun's 5 s, so a slow test is caught where it is written; CI and `bun run check` pass `--timeout 30000` because their cores are busy.
 
 ## `bun test` runs in UTC
 
@@ -70,6 +70,14 @@ A native Worker that outlives its test file crashes the parallel suite with `pan
 ## Every package test file runs isolated, so file order doesn't matter
 
 Every workspace runs `bun test --isolate`: each file gets a fresh global, module graph and `process.env`, so no file inherits an earlier file's module mock, stubbed prototype or `TZ`. Such a leak passes on a Mac and fails CI, since Bun orders files differently on Linux. Isolation costs up to twice the suite's time. A bare `bun test` over several files still shares one process (bunfig.toml sets no isolation), so run package suites with `bun run test` and keep each file's restores in place.
+
+## A sheet test runs under 2 s alone, and a random law is a table of small tests
+
+`bun run check` and CI stop a test at 30 s, and on a busy machine a sheet test ran up to 11.5 times slower than alone, so 2 s alone is what still passes. No gate times it, so time a new or changed test alone before it lands. A sheet test takes no timeout argument: one overrides the 30 s, and synchronous work runs to its end before it fails. No sheet test skips itself or waits for an environment variable.
+
+A law holds random books and batches against a model or a second book. It is a `test.each(seedChunks(seeds, size))` (`packages/sheet/src/test/seeds.ts`), so a failure names its seeds and `-t 'seeds 25 to 49'` replays them. The seeds run from 0 and are the same everywhere. `LAW_TIMES=20` runs twenty times as many, for a hunt by hand after a change to what the law covers; a hunt found the undo of a record changed and then deleted in one step.
+
+The last test of a law, "the seeds above drew every case", holds what its seeds drew to floors (`DrawnCases`), about half of the real counts, so a generator that stops drawing a hard case fails. It needs the tests above it, so it fails when it runs alone. Before you cut the seeds or change a draw, compare the counts and check that the law still kills a mutant or two: halving let several mutants through until the draw favored the rare case. A case that comes up once or twice is written out by hand as a test of its own.
 
 ## A module mock lasts for the rest of its file
 
