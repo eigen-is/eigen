@@ -14,7 +14,9 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const { Dialog, DialogContent, DialogTitle } = await import('../../../components/dialog');
 const { LightEditor } = await import('../../../components/editor/light-editor');
-const { LIGHT_EDITOR_BUBBLE_MENU } = await import('../../../components/editor/light-editor-toolbar');
+const { LIGHT_EDITOR_BUBBLE_MENU, LightEditorToolbar } = await import(
+    '../../../components/editor/light-editor-toolbar'
+);
 
 const onSubmit = mock((_event: unknown) => {});
 const onOpenChange = mock((_open: boolean) => {});
@@ -98,6 +100,16 @@ test('a button lights up while the selection has its formatting', async () => {
     expect(await lit(1, 6)).toEqual([false, false]);
     expect(await lit(7, 11)).toEqual([true, false]);
     expect(await lit(1, 6)).toEqual([false, false]);
+});
+
+// React can pause between an editor that loads late and its toolbar, and Tiptap destroys an editor not shown by then.
+test('the toolbar of an editor destroyed before it was shown still draws', async () => {
+    await open();
+    const late = editor();
+    await unmount();
+    late.destroy();
+    ({ unmount } = await renderInDocument(createElement(LightEditorToolbar, { editor: late, taskList: true })));
+    expect(toolbarButton('Checklist').dataset.variant).toBe('ghost');
 });
 
 test('Enter or Space on a button does what a mouse click on it does', async () => {

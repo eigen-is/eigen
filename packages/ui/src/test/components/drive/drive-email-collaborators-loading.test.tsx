@@ -21,11 +21,7 @@ mock.module('../../../components/editor/light-editor', () => ({
     ...realEditor,
     LightEditor: (props: ComponentProps<typeof realEditor.LightEditor>) => {
         use(editorLoads.promise);
-        const shown = realEditor.LightEditor(props);
-        // A slow render, so React pauses before the toolbar and Tiptap throws the editor away in between.
-        const start = performance.now();
-        while (performance.now() - start < 20);
-        return shown;
+        return <realEditor.LightEditor {...props} />;
     },
 }));
 afterAll(() => {
