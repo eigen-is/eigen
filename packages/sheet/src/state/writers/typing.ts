@@ -62,9 +62,9 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     if (!sheet || !ctx.allowEdit) return false;
     const held = sheet.content(row, column);
     const look = sheet.look(row, column);
-    // The editor can open with less than the number, such as 12% for 12.345%, so that text typed back is no edit.
-    const number = typeof held?.v === 'number' && held.f === undefined && look.fa !== '@';
-    if (number && typed === cellEditText(sheet, row, column)) return true;
+    // The editor can open with less than the cell holds, such as 12% for 12.345%, so that text typed back is no edit.
+    const less = held?.qp || (typeof held?.v === 'number' && look.fa !== '@');
+    if (less && held.f === undefined && typed === cellEditText(sheet, row, column)) return true;
     const read = typedContent(ctx.book, sheetFinder(sheetNames(ctx.book)), sheet, row, column, typed);
     if (typeof read === 'string') {
         ctx.warning = read;
@@ -116,8 +116,11 @@ function typedContent(
     const text = typeof typed === 'string' ? typed : textOf(typed);
     if (text.length > MAX_TEXT_LENGTH) return TOO_LONG.text;
     let read: Typed = { content: null, display: text };
-    if (typeof typed !== 'string') read.content = { s: typed };
-    else if (sheet.look(row, column).fa === '@' && typed !== '') read.content = { v: typed };
+    const plainText = sheet.look(row, column).fa === '@';
+    if (typeof typed !== 'string') {
+        const runs = plainText ? typed : unquoted(typed);
+        read = { content: runs.length > 0 ? { s: runs } : null, display: textOf(runs) };
+    } else if (plainText && typed !== '') read.content = { v: typed };
     else if (typed.startsWith('=') && typed.length > 1) {
         const stored = storedText(typed, row, column, find);
         if (typeof stored !== 'string') return TOO_LONG.formula;
@@ -126,6 +129,12 @@ function typedContent(
     const link = read.content && sheet.content(row, column)?.link;
     if (read.content && link) read.content.link = link;
     return read;
+}
+
+// Rich text without the quote it was typed behind, which it needs no mark for, as runs are never read as a number.
+function unquoted(runs: Run[]): Run[] {
+    if (!runs[0].v.startsWith("'")) return runs;
+    return [{ ...runs[0], v: runs[0].v.slice(1) }, ...runs.slice(1)].filter(({ v }) => v !== '');
 }
 
 // The number format a formula gives the cell it is typed in, where that changes. A cell keeps a format of its own, but

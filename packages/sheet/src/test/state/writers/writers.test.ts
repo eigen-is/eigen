@@ -12,6 +12,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
+import { openCellEditor } from '../../../state/modules/cell-editor';
 import { onDropCellSelect, onDropCellSelectEnd } from '../../../state/modules/drop-cell';
 import { clearMeasureTextCache } from '../../../state/modules/fonts';
 import { runStyleOf, runsHtml } from '../../../state/modules/inline-string';
@@ -650,6 +651,40 @@ describe('commitEdit', () => {
         editing(ctx, 2, 0, '<b>bold</b>');
         commitEdit(ctx, apply);
         expect(sheet().content(2, 0)).toEqual({ s: [{ v: 'bold', bl: 1 }] });
+    });
+
+    test('a cell behind a quote, closed as it opened, applies nothing', () => {
+        const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+        const { ctx, apply, batches } = grid({
+            id: 'S',
+            cells: { A1: { v: '15 Jun 2024', qp: 1 }, A2: { v: '007', qp: 1, link }, A3: { v: '007', qp: 1 } },
+            looks: [['A3', { fa: '@' }]],
+        });
+        for (const row of [0, 1, 2]) {
+            editing(ctx, row, 0, '');
+            ctx.editingCellPosition = [];
+            openCellEditor(ctx, row, 0);
+            commitEdit(ctx, apply);
+        }
+        expect(batches).toEqual([]);
+    });
+
+    test('a quote before rich text is not a part of it, but in the text format', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', looks: [['A3', { fa: '@' }]] });
+        for (const row of [0, 2]) {
+            editing(ctx, row, 0, "'0<b>07</b>");
+            commitEdit(ctx, apply);
+        }
+        editing(ctx, 1, 0, "'<b>007</b>");
+        commitEdit(ctx, apply);
+        expect([0, 1, 2].map((row) => sheet().content(row, 0)?.s)).toEqual([
+            [{ v: '0' }, { v: '07', bl: 1 }],
+            [{ v: '007', bl: 1 }],
+            [{ v: "'0" }, { v: '07', bl: 1 }],
+        ]);
+        editing(ctx, 1, 0, "<b>'</b>");
+        commitEdit(ctx, apply);
+        expect(sheet().content(1, 0)).toBeNull();
     });
 
     test('an edit of a rich cell keeps the runs the editor holds, and closed as it opened applies nothing', () => {

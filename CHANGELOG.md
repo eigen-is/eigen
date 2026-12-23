@@ -54,7 +54,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so, and Admin's add dialog says which domain to enter. Admin's login page shows only the password form
 - **PDF export on a busy server** — a server short on processor time no longer says WeasyPrint is missing when it is installed
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost. Enter and Tab step over hidden rows and columns, where you can't type
-- **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
+- **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, 12.345% shown as 12% became 12%, and `'007` became 7
 - **Filter by color in Sheets** — a color stays ticked when another column's filter, or you, hid a row with it, so **Apply** no longer hides the rest of that color
 - **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses
 - **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space

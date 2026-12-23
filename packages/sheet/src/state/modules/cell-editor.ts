@@ -51,13 +51,16 @@ export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
 }
 
 // The text a value is edited as: a boolean or a percent as the grid shows it, a date or a time as the grid shows it
-// where that reads back as the same day, else in full from its year on, and any other value as it is held.
+// where that reads back as the same day, else in full from its year on, and any other value as it is held. A text typed
+// behind a quote opens with it, or '007 would be read as 7, but the text format reads no quote.
 export function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
-    if (value === null || typeof value === 'string') return value ?? '';
+    const fa = sheet.look(r, c).fa ?? 'General';
+    if (typeof value === 'string') return sheet.content(r, c)?.qp && fa !== '@' ? `'${value}` : value;
+    if (value === null) return '';
     const shown = sheet.display(r, c);
     if (typeof value !== 'number' || shown.includes('%')) return shown;
-    const kind = formatKind(sheet.look(r, c).fa ?? 'General');
+    const kind = formatKind(fa);
     if (kind !== 'date' && kind !== 'time') return String(value);
     const { value: read } = parseCellInput(shown, new Date().getFullYear());
     if (typeof read === 'number' && (kind === 'time' || Math.floor(read) === Math.floor(value))) return shown;

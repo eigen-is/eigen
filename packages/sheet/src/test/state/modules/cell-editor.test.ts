@@ -211,6 +211,14 @@ test('a cell shows in the bar as a person edits it: a formula, a date and a perc
     expect(formula.textContent).toBe('=A1*2');
 });
 
+test('a text typed behind a quote opens and shows in the bar with it, but in the text format, which reads none', () => {
+    const quoted = { v: '007', qp: 1 } as const;
+    const spec: SheetSpec = { cells: { A1: quoted, A2: quoted, A3: '007' }, looks: [['A2', { fa: '@' }]] };
+    expect(opened(spec).textContent).toBe("'007");
+    const sheet = cellsOfFirst(spec);
+    expect([0, 1, 2].map((row) => cellTextHtml(sheet, row, 0))).toEqual(['&#39;007', '007', '007']);
+});
+
 // The text a cell opens with is what a person edits, so read as typed it must be the cell's own day or time.
 test.each([
     ['d MMM yyyy', 45458, '15 Jun 2024'],

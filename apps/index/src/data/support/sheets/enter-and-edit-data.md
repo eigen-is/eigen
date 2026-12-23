@@ -36,7 +36,7 @@ Sheets recognizes these as you type them, and gives the cell a matching number f
 
 Use a point for decimals and a comma for thousands, as in `€1,234.50`. Write the month as an English name, or start with the year. An amount such as `€12,50` or a date such as `5/1/2026` stays text, and a sum skips it. So does a date before 1900.
 
-To keep a number or a date as text, type `'` in front of it, or choose **Format → Number → Plain text** first.
+To keep a number or a date as text, type `'` in front of it, or choose **Format → Number → Plain text** first. The `'` shows in the formula bar and while you edit the cell, not in the grid.
 
 ## Edit a cell
 
