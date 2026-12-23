@@ -141,6 +141,7 @@ Calendar does what people do in Google Calendar every day.
 
 ### Every app
 
+- **A Customize page in Admin: the name, the logo and the look** ([#81](https://github.com/eigen-is/eigen/issues/81)) (M, route): The owner changes the name eigen in the top bar (`app-logo.tsx`), uploads a logo, and overrides a fixed set of the CSS variables and classes in `packages/ui/src/styles/`, so a skin survives an update. Those names then become a contract. Open: which ones, where the logo and the CSS are stored, whether the mails follow, and how a skin that breaks Admin is undone.
 - **Move the editor stack and the TanStack router to their current versions** (M, in units): Three units: the router with the website's prerender, which 1.171 breaks; the editor stack, on which 24 Docs tests fail; and y-tiptap alone, with collaboration tests, only once the split fix in P1 is in.
 - **Mobile: next round** ([MOBILE.md](MOBILE.md)) (S–M): The sheet tab strip is hidden on a phone, Drive has no Select mode, and a chart in Docs can't be edited there. Then a pass over small tap targets, and a round on a real iPhone and Android.
 - **Big forms open full screen on a phone** ([FORMS.md](FORMS.md#on-a-phone-a-form-keeps-its-desktop-shell)) (M): New event is a small box over the page now. A long page's Save stays in view.
