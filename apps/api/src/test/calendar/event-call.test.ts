@@ -7,6 +7,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventDetail } from '@workspace/lib/types/calendar';
 import type { MeetingAccess } from '@workspace/lib/types/call';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { textWithCall } from '../../lib/calendar/event-call';
 import * as propagation from '../../lib/calendar/invite-propagation';
 import { CALLS_DB_CONFIG } from '../../lib/call/db-config';
 import { meetings } from '../../lib/call/schema';
@@ -321,6 +322,22 @@ describe('A save of an event with a call', () => {
 
 describe('Removing the call', () => {
     test('deletes the Meeting and takes the line and the link out, and leaves the rest of the text', async () => {
+    test('the links of a long description are replaced in one pass', async () => {
+        const { calendar } = await getHome(anna.id);
+        const old = linkOf('other', 'one');
+        const sliced = spyOn(String.prototype, 'slice');
+        const { description } = textWithCall(
+            calendar,
+            { location: 'Room 4', description: `${old} `.repeat(500) },
+            { does: 'add', callId: 'new' },
+        );
+        // What was cut out of the text, all links together, is no more than the few passes a reader makes over it.
+        const cut = sliced.mock.results.reduce((sum, { value }) => sum + String(value).length, 0);
+        sliced.mockRestore();
+        expect(description).toBe(`${linkOf(anna.id, 'new')} `.repeat(500));
+        expect(cut).toBeLessThan(10 * String(description).length);
+    });
+
         const event = await create({
             ...weekly,
             location: 'Room 4',

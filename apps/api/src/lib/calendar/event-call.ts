@@ -133,8 +133,20 @@ function meetHome(): string {
 }
 
 function withLink(text: string | null, link: string): string | null {
-    const old = findWebLinks(text ?? '').filter(({ href }) => meetingOfLink(meetHome(), href));
-    return old.reduceRight((left, { start, end }) => left && left.slice(0, start) + link + left.slice(end), text);
+    return text && replaceLinks(text, link);
+}
+
+// The text with `link` in place of every link to a call here.
+function replaceLinks(text: string, link: string): string {
+    const home = meetHome();
+    let replaced = '';
+    let at = 0;
+    for (const { start, end, href } of findWebLinks(text)) {
+        if (!meetingOfLink(home, href)) continue;
+        replaced += text.slice(at, start) + link;
+        at = end;
+    }
+    return replaced + text.slice(at);
 }
 
 function withoutLink(text: string | null, link: string): string | null {
