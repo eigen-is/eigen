@@ -1,4 +1,4 @@
-// What a repeat rule may ask of an expansion. rrule walks a rule step by step from DTSTART to the window, so the cost
+// What a repeat rule may ask of an expansion. rrule walks a rule step by step and takes no step limit, so the cost
 // follows the numbers a rule states, not its size in the file. A rule past these limits stays in the stored bytes and
 // its event stays, without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and
 // the expansion takes its bounds from here.
@@ -30,7 +30,7 @@ export function isSubDailyRrule(rrule: string): boolean {
     }
 }
 
-// A start far from the window costs a long walk whatever the window's span. 1900 to 2200 is 110k steps at DAILY.
+// A rule with a COUNT, and a check of one date, walks from the start. 1900 to 2200 is 110k steps at DAILY.
 const MIN_RECURRENCE_START = Date.UTC(1900, 0, 1);
 export const MAX_RECURRENCE_START = Date.UTC(2200, 0, 1);
 
@@ -44,7 +44,7 @@ const RRULE_LAST_YEAR = 9999;
 // 28 years hold every weekday of every date, leap days included.
 const CYCLE_YEARS = 28;
 
-function inYear(date: Date, year: number): Date {
+export function inYear(date: Date, year: number): Date {
     const moved = new Date(date);
     moved.setUTCFullYear(year);
     return moved;
@@ -56,7 +56,7 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     if (isOutOfRangeRecurrenceStart(dtstart)) return false;
     try {
         const options = RRule.parseString(rrule);
-        if (isSubDaily(options)) return false;
+        if (isSubDaily(options) || !endsInReach(options, dtstart)) return false;
         const stated = dtstart.getUTCFullYear();
         let year = Math.max(stated, RRULE_LAST_YEAR - CYCLE_YEARS * (options.interval ?? 1));
         year -= (year - stated) % 4;
@@ -69,6 +69,21 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     } catch {
         return false;
     }
+}
+
+// Ten years of a daily rule.
+const MAX_COUNTED_STEPS = 3650;
+
+// A rule that stops after a number of times is counted from its first date on every read, so it has to get there in few
+// steps. A month or a year is so long that 2200 comes first.
+function endsInReach(options: Partial<Options>, dtstart: Date): boolean {
+    if (!options.count) return true;
+    if (options.count > MAX_COUNTED_STEPS) return false;
+    if (options.freq !== RRule.DAILY && options.freq !== RRule.WEEKLY) return true;
+    const days = (options.freq === RRule.DAILY ? 1 : 7) * (options.interval || 1);
+    const end = dtstart.getTime() + MAX_COUNTED_STEPS * days * 24 * 60 * 60 * 1000;
+    if (end >= MAX_RECURRENCE_START) return true;
+    return new RRule({ ...options, dtstart, until: new Date(end) }, true).all().length === options.count;
 }
 
 // Far above any real calendar view.

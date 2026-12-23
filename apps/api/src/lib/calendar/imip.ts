@@ -10,7 +10,6 @@ import type { AddressObject, Attachment, CalendarInvite } from '@workspace/lib/t
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { parseReference } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
-import { inChunks } from '../core';
 import type { Home } from '../home';
 import { isNewerRevision, parseIcs, serializeEventForImip } from '../ical';
 import type { EventToBuild } from '../ical/ical-component';
@@ -19,7 +18,7 @@ import { EMAIL_MUTED, EMAIL_TEXT, renderEigenEmail } from '../mailer/mail-templa
 import type { OutboundICalEvent, OutboundMail } from '../mailer/mailer';
 import { calendarPersonOf, referenceForAddress } from '../user/references';
 
-// Above this a body is a mailed calendar export, not a scheduling message.
+// One event with a piece per changed date. Above this a body is a mailed calendar export, not a scheduling message.
 const IMIP_MAX_EVENTS = 50;
 
 // A few bytes of an EXDATE become a row and a stamped line, so a mail deletes this many dates: four years of weekdays.
@@ -213,51 +212,51 @@ export async function processInboundImip(
     if (mailbox?.kind !== 'email') return;
 
     const statusIn = (parsed: ParsedEvent) => parsed.data?.attendees?.find(sentBy)?.status;
-    let replyDates = 0;
-    // A mail may carry several series. Each is decided on its own, with a turn of the event loop between two.
-    for await (const [[uid, named]] of inChunks([...Map.groupBy(events, (parsed) => parsed.uid)], 1)) {
-        if (method === 'REQUEST') {
-            if (!isForRecipient(method, named, recipient)) continue;
-            await calendar.receiveRequest(named, {
-                organizerEmail: sender,
-                organizerEventId: uid,
-                organizerUserId: mailbox.ref,
-                createByUserId: mailbox.ref,
-            });
-        } else if (method === 'CANCEL') {
-            const cancelled = named.filter((parsed) => {
-                const organizer = parsed.data?.organizer;
-                return organizer && sentBy(organizer) && isForRecipient(method, [parsed], recipient);
-            });
-            // The newest of its events that name no date decides for the whole event.
-            let whole: ParsedEvent | undefined;
-            for (const parsed of cancelled) {
-                if (!parsed.recurrenceDate && (!whole || isNewerRevision(parsed, whole))) whole = parsed;
-            }
-            if (whole) await calendar.removeInvitation(uid, mailbox.ref, whole);
-            const dates = cancelled.flatMap(({ recurrenceDate, ...parsed }) =>
-                recurrenceDate ? { ...parsed, recurrenceDate } : [],
-            );
-            if (dates.length) await calendar.cancelInvitationOccurrences(uid, mailbox.ref, dates);
-        } else {
-            // Exceptions share the UID, so a REPLY binds to the organizer's own master and never to an exception row.
-            const ownerEvent = (await calendar.getEventsByUid(uid)).find((e) => !e.invitation && !e.parentEventId);
-            if (!ownerEvent) continue;
-            // A stamped line answers only to its own member, so a sender is whoever their address names today.
-            const answerer = { ref: (await referenceForAddress(sender)) ?? undefined, email: sender };
-            // A sender answers for themselves alone, and for the series once: a later answer says nothing more. It is
-            // their answer on every date, so it goes before a date's own.
-            const [status] = named.flatMap((parsed) => (parsed.recurrenceDate ? [] : (statusIn(parsed) ?? [])));
-            if (status && ownerEvent.data?.attendees?.some(sentBy)) {
-                await calendar.receiveAttendeeStatus(ownerEvent.id, answerer, status);
-            }
-            for (const parsed of named) {
-                const { recurrenceDate } = parsed;
-                const answer = statusIn(parsed);
-                if (!recurrenceDate || !answer || ++replyDates > IMIP_MAX_REPLY_DATES) continue;
-                const occurrence = { ...parsed, recurrenceDate };
-                await calendar.receiveRsvpForOccurrence(ownerEvent.id, answerer, answer, occurrence);
-            }
+    // An invitation is one event with its changed dates, and the card in Mail shows the first, so only that one counts.
+    const [{ uid }] = events;
+    const named = events.filter((parsed) => parsed.uid === uid);
+    if (method === 'REQUEST') {
+        if (!isForRecipient(method, named, recipient)) return;
+        await calendar.receiveRequest(named, {
+            organizerEmail: sender,
+            organizerEventId: uid,
+            organizerUserId: mailbox.ref,
+            createByUserId: mailbox.ref,
+        });
+    } else if (method === 'CANCEL') {
+        const cancelled = named.filter((parsed) => {
+            const organizer = parsed.data?.organizer;
+            return organizer && sentBy(organizer) && isForRecipient(method, [parsed], recipient);
+        });
+        // The newest of its events that name no date decides for the whole event.
+        let whole: ParsedEvent | undefined;
+        for (const parsed of cancelled) {
+            if (!parsed.recurrenceDate && (!whole || isNewerRevision(parsed, whole))) whole = parsed;
+        }
+        if (whole) await calendar.removeInvitation(uid, mailbox.ref, whole);
+        const dates = cancelled.flatMap(({ recurrenceDate, ...parsed }) =>
+            recurrenceDate ? { ...parsed, recurrenceDate } : [],
+        );
+        if (dates.length) await calendar.cancelInvitationOccurrences(uid, mailbox.ref, dates);
+    } else {
+        // Exceptions share the UID, so a REPLY binds to the organizer's own master and never to an exception row.
+        const ownerEvent = (await calendar.getEventsByUid(uid)).find((e) => !e.invitation && !e.parentEventId);
+        if (!ownerEvent) return;
+        // A stamped line answers only to its own member, so a sender is whoever their address names today.
+        const answerer = { ref: (await referenceForAddress(sender)) ?? undefined, email: sender };
+        // A sender answers for themselves alone, and for the series once: a later answer says nothing more. It is
+        // their answer on every date, so it goes before a date's own.
+        const [status] = named.flatMap((parsed) => (parsed.recurrenceDate ? [] : (statusIn(parsed) ?? [])));
+        if (status && ownerEvent.data?.attendees?.some(sentBy)) {
+            await calendar.receiveAttendeeStatus(ownerEvent.id, answerer, status);
+        }
+        let replyDates = 0;
+        for (const parsed of named) {
+            const { recurrenceDate } = parsed;
+            const answer = statusIn(parsed);
+            if (!recurrenceDate || !answer || ++replyDates > IMIP_MAX_REPLY_DATES) continue;
+            const occurrence = { ...parsed, recurrenceDate };
+            await calendar.receiveRsvpForOccurrence(ownerEvent.id, answerer, answer, occurrence);
         }
     }
 }
