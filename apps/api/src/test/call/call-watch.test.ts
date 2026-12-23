@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, beforeEach, expect, jest, spyOn, test } from 'bun:test';
 import type { CallAnswer, Meeting, MeetingAccess } from '@workspace/lib/types/call';
 import { eventLoopTurn } from '../../lib/core/stream';
-import { askAsVisitor, installFakeLivekit, visitor } from '../livekit-test-helpers';
+import { askAs, askAsVisitor, installFakeLivekit, visitor } from '../livekit-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, call, ensureServer, freshIp, freshUser } from '../setup';
 
@@ -36,7 +36,7 @@ async function newMeeting(access: MeetingAccess = 'trusted'): Promise<string> {
 }
 
 const ask = async (user: TestUser, meetingId: string): Promise<CallAnswer> =>
-    assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, { meetingId, join: true }));
+    askAs(user, anna.id, { meetingId, join: true });
 
 function connect(answer: CallAnswer) {
     if (answer.status !== 'come-in') throw new Error(`Expected to come in, got ${answer.status}`);

@@ -1,13 +1,13 @@
-// The calls HTTP routes. A call page asks here whether it may be in a Meeting's call, with or without a login, and the
-// people in it answer a knock, remove somebody or show a document. The rest keeps an owner's Meetings. The rules
-// themselves are live-calls'.
+// The calls HTTP routes. A call page asks here whether it may be in a Meeting's call, with or without a login, and a list
+// of meetings asks who is in theirs. The people in a call answer a knock, remove somebody or show a document. The rest
+// keeps an owner's Meetings. The rules themselves are live-calls'.
 
-import { MEETING_TITLE_MAX_LENGTH, VISITOR_NAME_MAX_LENGTH } from '@workspace/lib/constants/call';
+import { MAX_MEETINGS_ASKED, MEETING_TITLE_MAX_LENGTH, VISITOR_NAME_MAX_LENGTH } from '@workspace/lib/constants/call';
 import type { CallAnswer, Meeting } from '@workspace/lib/types/call';
 import { KNOCK_ANSWERS, MEETING_ACCESS } from '@workspace/lib/types/call';
 import { Elysia, t } from 'elysia';
 import { clientIpKey, requireNonGuest, requireSelfOrMember } from '../lib/auth/access';
-import { answerKnock, askForCall, removeFromCall, showInCall } from '../lib/call/live-calls';
+import { answerKnock, askForCalls, removeFromCall, showInCall } from '../lib/call/live-calls';
 import { ApiError } from '../lib/core';
 import { getHome } from '../lib/home';
 import { referenceOfUser } from '../lib/user/references';
@@ -24,15 +24,17 @@ export const callsRouter = new Elysia({ name: 'calls' })
 
     .post(
         '/calls/:ownerId/ask',
-        async ({ params: { ownerId }, body, user, request, server }): Promise<CallAnswer> => {
+        async ({ params: { ownerId }, body, user, request, server }): Promise<(CallAnswer | null)[]> => {
             const visitor = body.visitor && { key: body.visitor.key, name: body.visitor.name.trim() };
             if (visitor && !visitor.name) throw new ApiError(422, 'Type your name');
             const asker = { user, visitor, ip: clientIpKey(request, server) };
-            return await askForCall({ ownerId, meetingId: body.meetingId }, asker, body);
+            const meetings = body.meetingIds.map((meetingId) => ({ ownerId, meetingId }));
+            return await askForCalls(meetings, asker, body);
         },
         {
             body: t.Object({
-                meetingId: idSchema,
+                // Always a list, even of one.
+                meetingIds: t.Array(idSchema, { minItems: 1, maxItems: MAX_MEETINGS_ASKED }),
                 visitor: t.Optional(
                     t.Object({
                         key: t.String({ minLength: 32, maxLength: 64 }),

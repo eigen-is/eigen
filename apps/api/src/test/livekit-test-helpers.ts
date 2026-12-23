@@ -1,10 +1,11 @@
 // A stand-in for LiveKit, the media server of calls: it keeps rooms, records what the API asked of it, and has in a room
-// whom the test puts there. Beside it the question of a call page without a login.
+// whom the test puts there. Beside it the question of a call page, with and without a login.
 
 import { afterAll, beforeEach } from 'bun:test';
 import type { CallAnswer, CallQuestion } from '@workspace/lib/types/call';
 import { restoreEnvAfterEach } from './env-test-helpers';
-import { app, assertJson, freshIp } from './setup';
+import type { TestUser } from './setup';
+import { app, assertJson, call, freshIp } from './setup';
 
 const KEYS = ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'];
 
@@ -53,15 +54,27 @@ export function installFakeLivekit() {
 
 export const visitor = (name = 'Vera') => ({ key: crypto.randomUUID(), name });
 
+type OnePage = CallQuestion & { meetingId: string };
+
+export async function askAs(user: TestUser, ownerId: string, { meetingId, ...question }: OnePage): Promise<CallAnswer> {
+    return onlyAnswer(await call(user, 'POST', `/calls/${ownerId}/ask`, { meetingIds: [meetingId], ...question }));
+}
+
 export async function askAsVisitor(
     ownerId: string,
-    question: CallQuestion & { meetingId: string },
+    { meetingId, ...question }: OnePage,
     ip = freshIp(),
 ): Promise<CallAnswer> {
     const request = new Request(`http://localhost/calls/${ownerId}/ask`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Real-IP': ip },
-        body: JSON.stringify({ join: true, ...question }),
+        body: JSON.stringify({ meetingIds: [meetingId], join: true, ...question }),
     });
-    return assertJson(await app.handle(request));
+    return onlyAnswer(await app.handle(request));
+}
+
+async function onlyAnswer(response: Response): Promise<CallAnswer> {
+    const answers = await assertJson<CallAnswer[]>(response);
+    if (answers.length !== 1) throw new Error(`Expected one answer, got ${JSON.stringify(answers)}`);
+    return answers[0];
 }

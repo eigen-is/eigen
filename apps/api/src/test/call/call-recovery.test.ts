@@ -8,9 +8,9 @@ import { getAuthSecret } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { referenceOfUser } from '../../lib/user/references';
-import { askAsVisitor, installFakeLivekit, visitor } from '../livekit-test-helpers';
+import { askAs, askAsVisitor, installFakeLivekit, visitor } from '../livekit-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, call, driveGet, drivePost, ensureServer, firstMountId, freshUser } from '../setup';
+import { driveGet, drivePost, ensureServer, firstMountId, freshUser } from '../setup';
 
 const livekit = installFakeLivekit();
 const TOM = { identity: 'a'.repeat(64), name: 'Tom', metadata: JSON.stringify({ kind: 'colleague' }) };
@@ -64,7 +64,7 @@ const meetingIn = (room: string) => String(meetings.get(room));
 
 test('a call goes on in its room with its people and its document, although another room can not be read', async () => {
     const ask = async (question: CallQuestion): Promise<CallAnswer> =>
-        assertJson(await call(anna, 'POST', `/calls/${anna.id}/ask`, { meetingId: meetingIn('shown'), ...question }));
+        askAs(anna, anna.id, { meetingId: meetingIn('shown'), ...question });
     expect(await ask({})).toMatchObject({ status: 'ready', call: { title: 'Weekly', people: [{ name: 'Tom' }] } });
     expect(await ask({ join: true })).toMatchObject({
         status: 'come-in',
@@ -89,6 +89,6 @@ test('an open meeting whose Home could not answer is restricted until a colleagu
     const question = { meetingId: meetingIn('unanswered'), visitor: visitor() };
     expect(await askAsVisitor(bea.id, question)).toEqual({ status: 'ask-first' });
     const { meetingId } = question;
-    await assertJson(await call(anna, 'POST', `/calls/${bea.id}/ask`, { meetingId, join: true }));
+    await askAs(anna, bea.id, { meetingId, join: true });
     expect(await askAsVisitor(bea.id, question)).toMatchObject({ status: 'come-in' });
 });

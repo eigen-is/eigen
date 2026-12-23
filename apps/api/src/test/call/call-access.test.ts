@@ -2,15 +2,16 @@
 // keeps its rooms and records what the API asked of it.
 
 import { beforeAll, beforeEach, expect, setSystemTime, spyOn, test } from 'bun:test';
-import { CALL_MAX_PEOPLE } from '@workspace/lib/constants/call';
+import { CALL_MAX_PEOPLE, MAX_MEETINGS_ASKED } from '@workspace/lib/constants/call';
 import { CONTAINER_CHAT_FOLDER } from '@workspace/lib/constants/container';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CallAnswer, CallQuestion, Meeting, MeetingAccess } from '@workspace/lib/types/call';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
+import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
-import { askAsVisitor as askWithoutLogin, installFakeLivekit, visitor } from '../livekit-test-helpers';
+import { askAs, askAsVisitor as askWithoutLogin, installFakeLivekit, visitor } from '../livekit-test-helpers';
 import type { TestUser } from '../setup';
 import {
     addMember,
@@ -55,7 +56,7 @@ async function newDocument(): Promise<DrivePath> {
 }
 
 async function ask(user: TestUser, place: Place, asked: CallQuestion = {}): Promise<CallAnswer> {
-    return assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, { ...place, join: true, ...asked }));
+    return askAs(user, anna.id, { ...place, join: true, ...asked });
 }
 
 const askAsVisitor = (place: Place, asked: CallQuestion = {}, ip?: string) =>
@@ -304,15 +305,15 @@ test('a member of the team that owns a Restricted meeting walks in and owns it, 
     const ctx = await getTestContext();
     const teamId = await createTeam(ctx, getPublicConfig().orgId, `Call team ${crypto.randomUUID()}`);
     await addMember(ctx, teamId, anna.id);
-    const at = `/calls/${teamOwnerId(teamId)}`;
-    const made = await call(anna, 'POST', `${at}/meetings`, { title: 'Weekly', access: 'restricted' });
+    const team = teamOwnerId(teamId);
+    const made = await call(anna, 'POST', `/calls/${team}/meetings`, { title: 'Weekly', access: 'restricted' });
     const body = { meetingId: (await assertJson<Meeting>(made)).id, join: true };
-    expect(await assertJson<CallAnswer>(await call(anna, 'POST', `${at}/ask`, body))).toMatchObject({
+    expect(await askAs(anna, team, body)).toMatchObject({
         status: 'come-in',
         access: 'restricted',
         ownsMeeting: true,
     });
-    expect(await assertJson<CallAnswer>(await call(tom, 'POST', `${at}/ask`, body))).toEqual({ status: 'ask-first' });
+    expect(await askAs(tom, team, body)).toEqual({ status: 'ask-first' });
 });
 
 test('with public links off a visitor must sign in and a guest knocks, even at an open meeting', async () => {
@@ -354,6 +355,29 @@ test('deleting it ends its call at the next question of a colleague, also when t
     const answers = await Promise.all([ask(tom, place, { room }), ask(anna, place, { room })]);
     expect(answers).toEqual([{ status: 'ended' }, { status: 'ended' }]);
     expect(livekit.rooms.has(room)).toBe(false);
+});
+
+test('one question about many meetings answers each in its place, and one that fails spoils no other', async () => {
+    const [open, restricted] = [await newMeeting('open'), await newMeeting('restricted')];
+    await comeIn(ask(anna, restricted));
+    const meetingIds = [restricted.meetingId, open.meetingId, 'gone'];
+    const look = (ids: string[]) => call(tom, 'POST', `/calls/${anna.id}/ask`, { meetingIds: ids });
+    const ready = { status: 'ready', alreadyIn: false, call: { title: 'Weekly', people: [] } };
+    const [asksFirst, notStarted] = [{ status: 'ask-first' }, { status: 'not-started' }];
+    expect(await assertJson<unknown>(await look(meetingIds))).toEqual([asksFirst, ready, notStarted]);
+
+    const { calls } = await getHome(anna.id);
+    const { getMeeting } = calls;
+    const read = spyOn(calls, 'getMeeting').mockImplementation(async (id) => {
+        if (id === restricted.meetingId) throw new ApiError(503, 'Being restored');
+        return getMeeting.call(calls, id);
+    });
+    expect(await assertJson<unknown>(await look(meetingIds))).toEqual([null, ready, notStarted]);
+    expect((await look([restricted.meetingId])).status).toBe(503);
+    read.mockRestore();
+    for (const refused of [[], Array.from({ length: MAX_MEETINGS_ASKED + 1 }, () => open.meetingId)]) {
+        expect((await look(refused)).status).toBe(422);
+    }
 });
 
 test('looking starts no call, takes no place, and tells only a colleague who is there', async () => {

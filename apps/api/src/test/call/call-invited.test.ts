@@ -14,7 +14,7 @@ import * as mailer from '../../lib/mailer/mailer';
 import { defaultCalendarOf, eventsUrl } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal, veventOf } from '../ics-test-helpers';
-import { askAsVisitor, installFakeLivekit, visitor } from '../livekit-test-helpers';
+import { askAs, askAsVisitor, installFakeLivekit, visitor } from '../livekit-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, call, createTestGuest, createTestUser, ensureServer, freshAddress, freshUser } from '../setup';
 
@@ -73,7 +73,7 @@ const save = async (event: CalendarEvent, body: object) =>
     assertJson<CalendarEvent>(await call(anna, 'PUT', `${url}/${event.id}`, body));
 
 const ask = async (user: TestUser, { callId }: CalendarEvent, asked: object = {}): Promise<CallAnswer> =>
-    assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, { meetingId: callId, join: true, ...asked }));
+    askAs(user, anna.id, { meetingId: String(callId), join: true, ...asked });
 
 const answerTo = async (user: TestUser, event: CalendarEvent) => (await ask(user, event)).status;
 

@@ -82,9 +82,21 @@ const starting = new Map<string, Promise<LiveCall>>();
 const recoverCalls = createAsyncSingleton(readBack);
 let ticking = false;
 
-// The answer to the one question a call page asks. An error, such as a 503 while a Home is being restored, is no
-// refusal: the page stays and asks again.
-export async function askForCall(meeting: MeetingRef, asker: Asker, question: Question): Promise<CallAnswer> {
+// The answers to one question about each of the Meetings, in their order, and null for one that failed, such as while its
+// Home is being restored. Only when all fail does the first error throw. It is no refusal: a call's page asks about one
+// Meeting, stays and asks again.
+export async function askForCalls(
+    meetings: readonly MeetingRef[],
+    asker: Asker,
+    question: Question,
+): Promise<(CallAnswer | null)[]> {
+    const results = await Promise.allSettled(meetings.map((meeting) => askForCall(meeting, asker, question)));
+    const failed = results.filter((result) => result.status === 'rejected');
+    if (failed.length === results.length) throw failed[0]?.reason;
+    return results.map((result) => (result.status === 'fulfilled' ? result.value : null));
+}
+
+async function askForCall(meeting: MeetingRef, asker: Asker, question: Question): Promise<CallAnswer> {
     await recoverCalls();
     const { user } = asker;
     if (!user && !arePublicLinksEnabled()) return { status: 'sign-in' };
