@@ -81,11 +81,12 @@ export function allocateLanes(items: readonly CalendarEventOccurrence[], days: r
             a.event.title.localeCompare(b.event.title),
     );
 
-    // Sorted by start, the last bar placed in a lane is the one that ends latest there.
+    // A lane ends with the last bar placed in it, and of the bars that start on one day each lies below the one before.
     const laneEnds: number[] = [];
-    return bars.map((bar) => {
-        let lane = laneEnds.findIndex((end) => end < bar.start);
-        if (lane === -1) lane = laneEnds.length;
+    let lane = 0;
+    return bars.map((bar, i) => {
+        lane = bar.start === bars[i - 1]?.start ? lane + 1 : 0;
+        while (laneEnds[lane] >= bar.start) lane++;
         laneEnds[lane] = bar.start + bar.span - 1;
         return { ...bar, lane };
     });
