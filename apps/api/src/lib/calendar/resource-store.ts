@@ -3,6 +3,7 @@
 // Callers such as the CalDAV store and the event edits prepare a file here, and Calendar writes it.
 
 import type { CalendarItem } from '@workspace/lib/types/calendar';
+import { CONTROL_CHARS } from '@workspace/lib/validation';
 import { sql } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import { PATHS } from '../config/paths';
@@ -27,6 +28,12 @@ export function sanitizeCalendarId(raw: string): string | null {
 
 export function sanitizeEventUri(raw: string): string | null {
     return sanitizeResourceUri(raw, ICS_SUFFIX);
+}
+
+// Every row of a file repeats its UID, and it travels into sync deltas, so an unprintable or endless one is never stored.
+const UID_MAX_LENGTH = 255;
+export function isStorableUid(uid: string): boolean {
+    return uid.length <= UID_MAX_LENGTH && !CONTROL_CHARS.test(uid);
 }
 
 // `homeFs` is rooted at the home folder, not at the calendar root.

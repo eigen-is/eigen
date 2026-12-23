@@ -203,7 +203,7 @@ The series zone is the TZID of each UID's master DTSTART, and a timed master wit
 
 Accepted, each rare and each from a file written outside Eigen: a series whose zone changes keys its overrides in the new zone, so one near midnight can land a day off; a lone `RECURRENCE-ID` the organizer writes malformed is written back with a time Eigen picks, so its date may re-file a day off when the series arrives; and one organizer who writes two lone dates on one key, one in UTC and one in a TZID, leaves the guest one of them. Reopen if guests report dates a day off.
 
-Each `EXDATE` becomes a synthetic cancelled row. Its id and SEQUENCE come from the `X-EIGEN-EXDATE` stamp beside it, or the master's SEQUENCE when a client wrote the `EXDATE` itself.
+Each `EXDATE` becomes a synthetic cancelled row. Its id and SEQUENCE come from the `X-EIGEN-EXDATE` stamp beside it, or the master's SEQUENCE when a client wrote the `EXDATE` itself. The row holds the date's times and no title, guests or other text of the series, because a few bytes of `EXDATE` make a whole row and the storage budget counts the file alone. Every row does repeat the UID, so one over 255 characters is stored by no PUT and no invitation (`isStorableUid`). Rows from before this rule keep their title until their file is next written.
 
 An event ends at its `DTEND`, or at its `DURATION`, as Apple and Outlook both write. A timed VEVENT with neither is drawn as one hour, an all-day one as one day. A `DURATION` is added as plain seconds, because ical.js's own `endDate` steps month by month and takes as long as the number says, so a timed `P1D` across a clock change is 24 hours.
 

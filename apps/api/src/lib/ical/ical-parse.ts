@@ -561,10 +561,12 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                             exEndTime = new Date(exStartTime.getTime() + (endTime.getTime() - startTime.getTime()));
                         }
 
+                        // The row repeats no text of its series: a small file can delete thousands of dates, and the
+                        // storage budget counts the file alone.
                         parsed.push({
                             event: {
                                 uid,
-                                title,
+                                title: '',
                                 description: null,
                                 location: null,
                                 startTime: exStartTime,

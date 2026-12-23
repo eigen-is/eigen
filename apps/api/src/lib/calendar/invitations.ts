@@ -43,7 +43,7 @@ import { eventForResource } from './event-input';
 import * as events from './events';
 import { answerOrganizer } from './invite-propagation';
 import { constrainRRule, isSeriesMove } from './recurrence';
-import { prepareResource } from './resource-store';
+import { isStorableUid, prepareResource } from './resource-store';
 import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
 import { exceptionEdit, moved } from './series-edit';
@@ -421,6 +421,7 @@ async function fileNewInvitation(
     if (!organizer || cleanAddress(organizer.email) !== link.organizerEmail) {
         return { kind: 'dropped', reason: 'the ICS organizer is not the sender' };
     }
+    if (!isStorableUid(requested[0].uid)) return { kind: 'dropped', reason: 'the UID is not storable' };
     const calendarId =
         replaces?.resource.calendarId ??
         calendar.db
