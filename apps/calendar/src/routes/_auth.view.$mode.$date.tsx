@@ -1,9 +1,7 @@
-// The calendar's main page: the signed-in user's own and shared events over the days one view shows, such as a week
-// or a month. The URL names the view's mode and its focused local day, so switching mode keeps the day, and an
-// unknown mode or day is the not-found page. A click on an event opens its detail column, which `?eventId=` and, for
-// an occurrence of a series, `?occurrence=` name; on a phone it covers the grid. A click on the open event edits it. A
-// click on empty time opens New event there, or only closes an open event, and a drawn range opens it either way.
-// `?new=call` opens it with a call and leaves the URL at once.
+// The calendar's main page: the signed-in user's own and shared events over the days one view shows, such as a week or a
+// month. The URL names the view's mode and its focused local day, so switching mode keeps the day, and the event whose
+// detail column is open, which covers the grid on a phone. A click on an event opens it, a click on the open one edits
+// it, and empty time opens New event. A link from another app can open New event too, with a call.
 
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import {
@@ -19,6 +17,7 @@ import {
     viewDays,
     viewRange,
 } from '@workspace/lib/calendar';
+import { usePublicConfig } from '@workspace/lib/public';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import {
     Column,
@@ -67,13 +66,14 @@ function CalendarView() {
     // What New event opens at while it is open: a clicked day, a picked range, or neither for the next quarter hour.
     const [creating, setCreating] = useState<{ date?: Date; times?: NewEventTimes; call?: boolean } | null>(null);
     const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
+    const { data: publicConfig, isLoading: configLoading } = usePublicConfig();
     // Only once the form can show, so its title takes the focus. A reload or Back would open it again if the URL kept
     // asking.
     useEffect(() => {
-        if (!opensNew || calendarsLoading) return;
-        setCreating({ call: true });
+        if (!opensNew || calendarsLoading || configLoading) return;
+        setCreating({ call: publicConfig?.callsEnabled });
         void navigate({ search: (prev) => ({ ...prev, new: undefined }), replace: true });
-    }, [opensNew, calendarsLoading, navigate]);
+    }, [opensNew, calendarsLoading, configLoading, publicConfig, navigate]);
 
     const { data: sharedCalendars = [], isLoading: sharedLoading } = useSharedCalendars(ownerId);
 

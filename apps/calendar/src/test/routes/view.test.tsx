@@ -134,6 +134,7 @@ const deleteEvent = {
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
+const realPublic = { ...(await import('@workspace/lib/public')) };
 const realApi = { ...(await import('@workspace/lib/api')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 // The user's settings hold nothing, and a view switch saves into them.
@@ -149,6 +150,12 @@ mock.module('@workspace/lib/api', () => ({
             },
         },
     }),
+}));
+let config: { data?: { callsEnabled: boolean; publicLinks: boolean }; isLoading: boolean };
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => useSyncExternalStore(subscribe, () => config),
+    useCallsEnabled: () => config.data?.callsEnabled === true,
 }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
@@ -167,6 +174,7 @@ mock.module('@workspace/lib/calendar', () => ({
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
+    mock.module('@workspace/lib/public', () => realPublic);
     mock.module('@workspace/lib/api', () => realApi);
 });
 
@@ -189,6 +197,7 @@ beforeEach(() => {
     // A view switch saves itself, so each test starts on the defaults.
     window.localStorage.clear();
     savedSettings.length = 0;
+    config = { data: { callsEnabled: true, publicLinks: true }, isLoading: false };
     ownEvents = { data: [], isLoading: false };
     sharedEvents = { data: [teamSync], isLoading: false };
     createEvent.mutateAsync.mockClear();
@@ -1370,13 +1379,26 @@ test("another app's link opens New event with a call, and leaves the URL at once
     expect(dialogTitle()).toBeUndefined();
 });
 
-test('that dialog waits for the calendars, so its title has the focus', async () => {
-    const loaded = calendars;
+test('on a server without calls that link opens New event without one', async () => {
+    config = { data: { callsEnabled: false, publicLinks: true }, isLoading: false };
+    await open('/?new=call');
+    expect(dialogTitle()).toBe('New event');
+    expect(document.querySelector('[role="dialog"] [aria-label="Who can join"]')).toBeNull();
+});
+
+test("that dialog waits for the calendars and the server's config, so its title has the focus", async () => {
+    const loaded = { calendars, config };
     calendars = { data: undefined, isLoading: true };
+    config = { isLoading: true };
     await open('/?new=call');
     expect(dialogTitle()).toBeUndefined();
     await act(async () => {
-        calendars = loaded;
+        ({ calendars } = loaded);
+        for (const listener of listeners) listener();
+    });
+    expect(dialogTitle()).toBeUndefined();
+    await act(async () => {
+        ({ config } = loaded);
         for (const listener of listeners) listener();
     });
     expect(dialogTitle()).toBe('New event');
