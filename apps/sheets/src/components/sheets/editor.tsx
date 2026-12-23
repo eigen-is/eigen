@@ -41,7 +41,7 @@ import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-pr
 import { useUpload } from '@workspace/ui/components/upload-provider';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { Image as ImageIcon } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useMemo, useRef, useState } from 'react';
 import { anchoredComments, stripCommentCard } from './comment-anchors';
 import { FloatingObjectPanel } from './floating-object-panel';
 import { usePresence } from './hooks/use-presence';
@@ -108,9 +108,12 @@ export function SheetEditor({
     const [addTargetCell, setAddTargetCell] = useState<{ r: number; c: number } | null>(null);
     const [book, setBook] = useState<Book | null>(null);
     const [currentSheetId, setCurrentSheetId] = useState('');
+    // The find bar and the comments may trail the grid, so a held key's edits don't wait for this whole editor to render.
     const handleWorkbookChange = useCallback((next: Book, sheetId: string) => {
-        setBook(next);
-        setCurrentSheetId(sheetId);
+        startTransition(() => {
+            setBook(next);
+            setCurrentSheetId(sheetId);
+        });
     }, []);
     const searchController = useSheetSearchController(workbookRef, book, canWrite);
     const activeComments = useMemo(
