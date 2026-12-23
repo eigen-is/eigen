@@ -158,11 +158,11 @@ export function settleRule<T extends Schedule>(event: T, kept = false): T {
 // rrule refuses some rules only once it expands them, and such an event is kept without its repeats.
 function firstDayOf(rrule: string, day: Date, kept: boolean): string | undefined {
     try {
-        const interval = kept ? RRule.parseString(rrule).interval : 1;
+        const { interval, byweekday } = RRule.parseString(rrule);
         const start = occurrenceDateToString(day);
-        const first = firstRepeatDay(rrule, start, interval);
+        const first = firstRepeatDay(rrule, start, kept ? interval : 1);
         // A month's weekday counted again can fall before the moved start.
-        const near = kept && first !== start ? nearestDays(rrule) : 0;
+        const near = kept && first !== start && [byweekday ?? []].flat().length === 1 ? nearestDays(rrule) : 0;
         return near ? firstRepeatDay(rrule, occurrenceDateToString(daysAfter(day, -near))) : first;
     } catch {
         return undefined;
@@ -197,10 +197,11 @@ export function shiftRRuleDays(
         const day = weekdays[0];
         const { weekday, n } =
             day instanceof Weekday ? day : typeof day === 'number' ? new Weekday(day) : Weekday.fromStr(day);
-        // A prefix counted from the end of the month still counts from there.
+        // A prefix counted from the end of the month still counts from there, unless the date left that month.
+        const fromEnd = !!n && n < 0 && toDay.getUTCMonth() === fromDay.getUTCMonth();
         const daysLeft =
             new Date(Date.UTC(toDay.getUTCFullYear(), toDay.getUTCMonth() + 1, 0)).getUTCDate() - toDay.getUTCDate();
-        const nth = !n ? undefined : n < 0 ? -Math.ceil((daysLeft + 1) / 7) : nthWeekdayOfMonth(toDay.getUTCDate());
+        const nth = !n ? undefined : fromEnd ? -Math.ceil((daysLeft + 1) / 7) : nthWeekdayOfMonth(toDay.getUTCDate());
         options.byweekday = new Weekday((((weekday + offset) % 7) + 7) % 7, nth);
     }
     const monthDays = [options.bymonthday ?? []].flat();

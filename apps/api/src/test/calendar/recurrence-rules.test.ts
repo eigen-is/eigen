@@ -36,6 +36,10 @@ describe('shiftRRuleDays', () => {
         expect(shift('FREQ=MONTHLY;BYDAY=+1MO', at('2026-12-07T08:00:00Z'), at('2026-12-01T08:00:00Z'))).toBe(
             'FREQ=MONTHLY;BYDAY=+1TU',
         );
+        // From the last Friday of October to the first Monday of November.
+        expect(shift('FREQ=MONTHLY;BYDAY=-1FR', at('2026-10-30T08:00:00Z'), at('2026-11-02T08:00:00Z'))).toBe(
+            'FREQ=MONTHLY;BYDAY=+1MO',
+        );
     });
 
     test('a yearly date moves to the new day and month', () => {

@@ -489,6 +489,20 @@ describe('A rule kept on a series that moves to another day', () => {
             ['2027-02-08', '2027-02-09'],
             ['2026-12-08', '2027-02-09'],
         ],
+        [
+            'the 1st of every third month',
+            '2026-10-01',
+            'FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=1',
+            ['2027-01-01', '2026-12-31'],
+            ['2026-12-31'],
+        ],
+        [
+            'two days of a month',
+            '2027-01-15',
+            'FREQ=MONTHLY;BYMONTHDAY=1,15;COUNT=3',
+            ['2027-01-15', '2027-01-14'],
+            ['2027-01-15', '2027-02-01', '2027-02-15'],
+        ],
     ])('%s: a skipped week or month stays skipped', async (_, start, rrule, [occurrence, moved], expected) => {
         const o = await organizer();
         const at = (day: string) => ({
