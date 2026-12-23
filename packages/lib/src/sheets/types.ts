@@ -107,8 +107,7 @@ export type BorderType =
     | 'border-vertical'
     | 'border-none';
 
-// The xlsx/OOXML border-style vocabulary (the `ST_BorderStyle` names), the `name`
-// side of each `BORDER_STYLES` ordinal.
+// OOXML's names (`ST_BorderStyle`), one for each `BORDER_STYLES` ordinal.
 export type BorderStyleName =
     | 'thin'
     | 'hair'

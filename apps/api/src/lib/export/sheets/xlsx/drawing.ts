@@ -33,10 +33,8 @@ type DrawingContext = {
     lost: Lost;
 };
 
-// Each chart and picture is a two-cell anchor over the cells its box covers, in paint order, so the import lands it on
-// the same pixels. `number` names the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written
-// upright; a picture keeps its turn. A picture whose media the transform has no raster for is left out and counted.
-// Undefined when the sheet floats nothing.
+// `number` names the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written upright; a
+// picture keeps its turn. Undefined when the sheet floats nothing that can be written.
 export function drawingOf(
     sheet: Sheet,
     number: number,
@@ -121,8 +119,8 @@ function chartFrameXml(id: number, rId: string): string {
     ].join('');
 }
 
-// The part its crop shows, stretched over its box as the editor draws it. Office mirrors and then turns it clockwise, as
-// Eigen does. The transform states the anchor's box, which LibreOffice sizes the picture by.
+// Office crops, mirrors and then turns a picture clockwise, as Eigen does. The transform states the anchor's box, which
+// LibreOffice sizes the picture by.
 function pictureXml(
     { x, y, width, height, angle }: PlacedBox,
     { crop, flipH, flipV }: Readonly<ImageRecord>,

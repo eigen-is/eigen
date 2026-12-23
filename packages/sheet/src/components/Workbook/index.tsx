@@ -319,8 +319,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     const source = resolveMediaPath(image.mediaName);
                     if (source) {
                         e.preventDefault();
-                        // Drop any cell table the keyboard copy staged, so a later native-menu copy
-                        // with no image active can't emit this stale table.
+                        // A cell table the keyboard copy staged would go out with a later copy from the browser's menu.
                         consumePendingCopy();
                         const item = buildImageClipboardItem({
                             mediaName: image.mediaName,
@@ -354,9 +353,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         const onPaste = useCallback(
             (e: ClipboardEvent) => {
-                // With more than one workbook on a page, only the focused one takes the paste. A selected image or
-                // chart holds the focus too. The open cell editor pastes into itself, as text, and a range pick on the
-                // grid only selects.
+                // With more than one workbook on a page, only the focused one takes the paste. The open cell editor
+                // pastes into itself, as text, and a range pick on the grid only selects.
                 const { activeElement } = document;
                 const { editingCellPosition, pickingRange } = getContext();
                 if (

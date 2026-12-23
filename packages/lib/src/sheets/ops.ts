@@ -4,15 +4,23 @@
 // sheet engine, the editor and the server share one vocabulary without React.
 
 import type { ChartLook, ChartSpecPartKey } from '../types/chart';
-import type { CellAttrs, CellLink, ConditionalFormat, DataValidationRule, Rect, RunStyle, SheetPicture } from './types';
+import type {
+    CellAttrs,
+    CellLink,
+    ConditionalFormat,
+    DataValidationRule,
+    Rect,
+    RunStyle,
+    SheetFloatingObject,
+    SheetPicture,
+} from './types';
 
 // The leaf shapes an op carries, so a writer of ops finds their whole vocabulary here.
 export type { CellAttrs, Rect, RunStyle, SheetRef } from './types';
 
 export type Scalar = number | string | boolean;
-// What an op says a cell holds: `v` with `e: 1` is an error literal, `f` the stored key with its `=`, `s` with neither.
-// `v` beside `f` counts only for a formula this build cannot evaluate, whose value an import or a paste gives. An input
-// or a `sheet` op names a formula by the index of its text in the op's `texts`.
+// `v` with `e: 1` is an error literal, `f` the stored key with its `=`, `s` stands with neither. `v` beside `f` counts
+// only for a formula this build cannot evaluate, whose value an import or a paste gives.
 export type CellContent<F extends string | number = string> = {
     v?: Scalar;
     e?: 1;
@@ -52,9 +60,8 @@ const LOOK_KEY: { readonly [K in CellAttrKey]-?: K } = {
     bdd: 'bdd',
 };
 export const LOOK_KEYS: readonly CellAttrKey[] = Object.values(LOOK_KEY);
-// A cell of a sheet whole, as a snapshot and a `sheet` op list it in a column's run: a value alone stands bare, a
-// formula is `[index]`, `[index, value]` or, with an error value, `[index, value, 1]`, and any other cell is its
-// record, `spill` only on a value with no `f`. Every formula carries its value here, and names its text by index.
+// A cell as a snapshot and a `sheet` op list it: a value alone stands bare, a formula names its text by index beside
+// its value, and any other cell is its record, with `spill` only on a value with no `f`.
 export type CellRecord = CellContent<number> & { spill?: 1 };
 export type RunCell = Scalar | [f: number] | [f: number, v: Scalar] | [f: number, v: Scalar, e: 1] | CellRecord;
 // A column's cells on consecutive rows from `row`.
@@ -87,7 +94,7 @@ type RuleRecord = { ranges: Rect[]; order: string };
 export type ConditionalFormatRecord = RuleRecord & ConditionalFormat;
 export type DefaultRuleRecord = Extract<ConditionalFormatRecord, { type: 'default' }>;
 export type ValidationRecord = RuleRecord & { rule: DataValidationRule };
-type Floating = { index: string; x: number; y: number; width: number; height: number; angle?: number };
+type Floating = Omit<SheetFloatingObject, 'id'>;
 export type ImageRecord = Floating & SheetPicture;
 export type ChartRecord = Floating & Partial<ChartLook> & Record<ChartSpecPartKey, string>;
 export type Records = {
@@ -104,9 +111,8 @@ export type Records = {
 export type RecordType = keyof Records;
 export type LineAttrs = { size?: number; custom?: 1; hidden?: 1 };
 
-// A sheet whole, as a snapshot lists it and a `sheet` op adds it: cells in runs by column then row, formulas indexes
-// into the texts beside it. `looks` stand in order of first use, bands then runs, the plain look 0 and unlisted;
-// `bands` is flat and ascending: first column, n, then n pairs of start row and look index.
+// The cells run by column then row. `looks` stand in order of first use, the plain look 0 and unlisted, and `bands` is
+// flat and ascending: first column, n, then n pairs of start row and look index.
 export type SheetContent = {
     id: string;
     fields: SheetFields;
@@ -174,9 +180,8 @@ export type MoveOp = { kind: 'move'; sheet: string; from: Rect; toSheet: string;
 // The lines of a rectangle put in a new order, as a sort does: `order[i]` is the offset in the rectangle, along its rows
 // or its columns, of the line whose cells land at offset `i`. Undo is the inverse order.
 export type ReorderOp = { kind: 'reorder'; sheet: string; rect: Rect; rows: boolean; order: number[] };
-// Sheets added whole, in list order, or the sheets of these ids deleted: an import or an undo is one op. An add lists
-// each formula text of all its sheets once, as an input op does. A copy names the sheet it copies, and every reader
-// builds the copy from its own book, under the sheet's name with the first free suffix.
+// An add lists each formula text of all its sheets once, as an input op does. A copy names the sheet it copies, and
+// every reader builds it from its own book, under the sheet's name with the first free suffix.
 export type SheetOp =
     | { kind: 'sheet'; texts?: string[]; add: SheetContent[] }
     | { kind: 'sheet'; delete: string[] }
