@@ -25,6 +25,44 @@ function viewOf(...runs: Run[]): ValueView {
 }
 
 describe('ValueView.land', () => {
+    test('names the rows a post changed, from the first to the last in each column', () => {
+        const view = viewOf(run(0, 0, [1, 1, 1, 1], 4, [1, 2, 3, 4]));
+        const landed = (...runs: Run[]) => view.land({ runs, news: NO_NEWS, text: 0 });
+        expect(landed(run(0, 0, [1, 1, 1, 1], 4, [1, 2, 3, 4]))).toEqual([]);
+        expect(landed(run(0, 0, [1, 1, 1, 1], 4, [1, 9, 9, 4]), run(2, 5, [1], 6, [1]))).toEqual([
+            ['s', [1, 0, 2, 0]],
+            ['s', [5, 2, 5, 2]],
+        ]);
+        // The same number as a boolean, and a column that ends at row 1 now.
+        expect(landed(run(0, 1, [CellKind.Boolean], 4, [9]))).toEqual([['s', [1, 0, 1, 0]]]);
+        expect(landed(run(0, 0, [1], 1, [1]))).toEqual([['s', [1, 0, 3, 0]]]);
+        expect(view.land({ all: ['s'], runs: [], news: NO_NEWS, text: 0 })).toBe('all');
+    });
+
+    // A scale or a filter over a column posts it whole though few rows, or none, read differently.
+    test('names only the rows that differ in a run of any length', () => {
+        const long = () => Array.from({ length: 5000 }, (_, row) => row);
+        const kinds = long().map(() => CellKind.Number);
+        const view = viewOf(run(0, 0, kinds, 5000, long()));
+        const landed = (nums: number[]) => view.land({ runs: [run(0, 0, kinds, 5000, nums)], news: NO_NEWS, text: 0 });
+        expect(landed(long())).toEqual([]);
+        expect(landed(long().with(2000, -1).with(3000, -1))).toEqual([['s', [2000, 0, 3000, 0]]]);
+    });
+
+    test('names a cell that keeps its id when the text under the id is another one', () => {
+        const texts = (text: string): News => ({
+            ...NO_NEWS,
+            texts: [{ ids: Int32Array.from([3]), ends: Int32Array.from([text.length]), text }],
+        });
+        const view = new ValueView();
+        const post = (text: string) => ({ runs: [run(0, 0, [CellKind.Text], 1, [3])], news: texts(text), text: 0 });
+        view.land({ ...post('old'), all: ['s'] });
+        expect(view.valueOf('s', 0, 0)).toBe('old');
+        expect(view.land(post('new'))).toEqual([['s', [0, 0, 0, 0]]]);
+        expect(view.valueOf('s', 0, 0)).toBe('new');
+        expect(view.land({ ...post('new'), news: NO_NEWS })).toEqual([]);
+    });
+
     test('a whole column is taken as it is, with no copy', () => {
         const whole = run(0, 0, [1, 1, 1], 3, [1, 2, 3]);
         const view = viewOf(whole);

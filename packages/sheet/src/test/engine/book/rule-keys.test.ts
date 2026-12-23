@@ -8,8 +8,8 @@ import type { DefaultRuleRecord, Op, Rect } from '@workspace/lib/sheets/ops';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { engineBook } from '../../../engine/book/handle';
 import type { Workbook } from '../../../engine/book/workbook';
-import { evaluateConditionalFormat } from '../../../engine/conditional-format';
 import { workbookOf } from '../../book';
+import { stylesOf } from '../../cell-styles';
 import { bytes } from './bytes';
 import { formulaRule, scaleRule } from './records-fixtures';
 
@@ -127,7 +127,7 @@ describe("a color scale's limits that are formulas", () => {
         const read = book.sheet(sheet);
         if (!read) throw new Error(`no sheet ${sheet}`);
         const evaluate = (key: string, row: number, column: number) => book.ask(sheet, key)(row, column);
-        return Object.values(evaluateConditionalFormat(read, { evaluate, within: [0, 0, 99, 99] })).map(({ bg }) => bg);
+        return Object.values(stylesOf(read, { evaluate, within: [0, 0, 99, 99] })).map(({ bg }) => bg);
     };
     const lines = (sheet: string, rows: boolean, insert: boolean, at: number): Op => ({
         kind: 'lines',

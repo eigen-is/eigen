@@ -38,20 +38,19 @@ export function FxEditor() {
     const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
     const recentText = useRef('');
 
+    // The markup of the focus cell, which cellTextHtml built or escaped. An open edit owns the box: the text in it is the
+    // user's, and a collaborative update landing mid-keystroke must not overwrite it with the cell's stored content.
+    const focus = selections?.at(-1);
+    const sheet = book.sheet(currentSheetId);
+    let shown: string | undefined;
+    if (editingCellPosition.length === 0 && sheet) {
+        if (!focus) shown = '';
+        else if (focus.row_focus != null && focus.column_focus != null)
+            shown = cellTextHtml(sheet, focus.row_focus, focus.column_focus);
+    }
     useEffect(() => {
-        // An open edit owns the box: the text in it is the user's, and a collaborative update
-        // landing mid-keystroke must not overwrite it with the cell's stored content.
-        if (editingCellPosition.length > 0) return;
-        const fxInput = fxInputRef.current;
-        const sheet = book.sheet(currentSheetId);
-        if (!fxInput || !sheet) return;
-        const selection = selections?.at(-1);
-        const r = selection?.row_focus;
-        const c = selection?.column_focus;
-        if (selection && (r == null || c == null)) return;
-        // Markup cellTextHtml built or escaped: render, do not escape again.
-        fxInput.innerHTML = r == null || c == null ? '' : cellTextHtml(sheet, r, c);
-    }, [book, currentSheetId, selections, editingCellPosition, fxInputRef]);
+        if (fxInputRef.current && shown !== undefined) fxInputRef.current.innerHTML = shown;
+    }, [shown, fxInputRef]);
 
     const onFocus = useCallback(() => {
         const { allowEdit, selections, cellSelectMoving } = getContext();

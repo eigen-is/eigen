@@ -179,7 +179,6 @@ export function rowFit(
     written: readonly (readonly [column: number, parts: CellTextParts])[],
 ): Extract<FormatOp, { lines: 'rows' | 'columns' }> | undefined {
     const { size, custom, hidden } = sheet.row(row);
-    // The grid's own canvas measures, and gets back the state the painter left it in.
     const measure = ctx.getRefs().canvas.current?.getContext('2d');
     if (custom || hidden || !measure) return undefined;
     const now = size ?? ctx.defaultrowlen;
@@ -201,7 +200,6 @@ export function rowFit(
             : 1;
         return fittedRowHeight(lines, points);
     };
-    measure.save();
     let height = Math.max(0, ...written.map(([column, parts]) => heightOf(column, parts)));
     // Only a row that shrinks asks its other cells how tall they are.
     if (height < now && size !== undefined) {
@@ -211,7 +209,6 @@ export function rowFit(
         }
         height = Math.max(height, ctx.defaultrowlen);
     }
-    measure.restore();
     if (height === now || (height < now && size === undefined)) return undefined;
     const spans: Span[] = [[row, row]];
     if (height === ctx.defaultrowlen) return { kind: 'format', sheet: sheet.id, lines: 'rows', spans, clear: ['size'] };

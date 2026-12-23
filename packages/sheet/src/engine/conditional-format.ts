@@ -1,8 +1,7 @@
 // Conditional formats as the canvas and the HTML export draw them: a sheet's rules, read from its book, give each cell
-// its look keys and data bars, the rules applied first to last by their order keys, and withRuleLook lays those keys
-// over the cell's own look. A rule counts what it needs over its ranges once (rangeStylers) and then styles any part of
-// them (styleRange), so a paint styles only what it paints.
-// Beside the evaluator sits the cut of a range around an area (rangeWithout), which the xlsx export's rules use.
+// its look keys and data bars, and withRuleLook lays those keys over the cell's own look. A rule counts what it needs
+// over its ranges once (rangeStylers) and then styles any part of them (styleRange), so a paint styles only what it
+// paints. Beside the evaluator sits the cut of a range around an area (rangeWithout), which the xlsx export's rules use.
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
 import type { RuleLook, ScaleStop } from '@workspace/lib/sheets';
@@ -21,12 +20,13 @@ export type DataBar =
 
 export type CellFormatStyle = RuleLook & { dataBar?: DataBar };
 
-export type ComputeMap = Record<string, CellFormatStyle>;
+// The cells' styles by row and then column, with a hole where no rule styles a cell.
+export type ComputeMap = ((Readonly<CellFormatStyle> | undefined)[] | undefined)[];
 
 // A cell's look with its rules' over it, which the canvas and the HTML export draw: each key a rule sets wins.
 export function withRuleLook(
     look: Readonly<CellAttrs>,
-    style: CellFormatStyle | null | undefined,
+    style: Readonly<CellFormatStyle> | undefined,
 ): Readonly<CellAttrs> {
     if (!style) return look;
     const { dataBar: _, ...ruleLook } = style;
@@ -43,10 +43,16 @@ type CfFormulaRules = { evaluate: ConditionalFormatFormulaEvaluator; within: Rec
 
 // Excel resolves each style property by rule precedence, so a later rule that sets only a fill keeps the text color an
 // earlier rule gave the cell. A stop rule takes the cell from the rules before it.
-function applyCellStyle(map: ComputeMap, r: number, c: number, style: CellFormatStyle, stop: RangeStyler['stop']) {
-    const key = `${r}_${c}`;
-    if (stop) map[key] = { ...style };
-    else Object.assign((map[key] ??= {}), style);
+function applyCellStyle(
+    map: ComputeMap,
+    r: number,
+    c: number,
+    style: Readonly<CellFormatStyle>,
+    stop: RangeStyler['stop'],
+) {
+    const row = (map[r] ??= []);
+    const held = row[c];
+    row[c] = held && !stop ? { ...held, ...style } : style;
 }
 
 type Held = { r: number; c: number; v: Scalar };
@@ -83,8 +89,10 @@ function extremes(numbers: readonly number[]): { min: number; max: number } | nu
     return { min, max };
 }
 
+type Channels = readonly [red: number, green: number, blue: number];
+
 // A stop's red, green and blue, read from a hex or an rgb(), its alpha dropped.
-function parseColorChannels(color: string): [number, number, number] {
+function parseColorChannels(color: string): Channels {
     const { red, green, blue } = hexChannels(parseRgb(color)?.hex ?? color, [3, 4, 6, 8]) ?? {
         red: 0,
         green: 0,
@@ -93,10 +101,13 @@ function parseColorChannels(color: string): [number, number, number] {
     return [red, green, blue];
 }
 
-function colorBetween(color1: string, color2: string, value1: number, value2: number, value: number) {
-    const [r1, g1, b1] = parseColorChannels(color1);
-    const [r2, g2, b2] = parseColorChannels(color2);
-
+function colorBetween(
+    [r1, g1, b1]: Channels,
+    [r2, g2, b2]: Channels,
+    value1: number,
+    value2: number,
+    value: number,
+): string {
     const v12 = value1 - value2;
     const v10 = value1 - value;
 
@@ -142,7 +153,7 @@ export type RangeStyler = {
         c: number,
         v: Scalar | null,
         evaluate: ConditionalFormatFormulaEvaluator | undefined,
-    ) => CellFormatStyle | null;
+    ) => Readonly<CellFormatStyle> | null;
 };
 
 // A rule's stylers, one per range in the rule's order, null for a range the rule styles no cell of.
@@ -179,10 +190,10 @@ export function styleRange(
     }
 }
 
-// Each cell's look keys and data bar, keyed by `${r}_${c}`. Without `formulas` a formula rule is skipped, and so is a
+// Each cell's look keys and data bar. Without `formulas` a formula rule is skipped, and so is a
 // scale with a limit that is a formula.
 export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRules): ComputeMap {
-    const computeMap: ComputeMap = {};
+    const computeMap: ComputeMap = [];
     for (const [, stored] of sheet.rules('conditionalFormat')) {
         const rule = withLimits(stored, (key) => (formulas ? limitNumber(formulas.evaluate(key, 0, 0)) : null));
         if (!rule) continue;
@@ -204,7 +215,9 @@ function countedNumber(sheet: Sheet, r: number, c: number, v: Scalar | null): nu
 function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): RangeStyler | null {
     const bounds = extremes(numbersIn(sheet, ranges));
     if (!bounds) return null;
-    const { min, max } = bounds;
+    const { min } = bounds;
+    // The axis is at 0, also where every number lies below it.
+    const max = Math.max(bounds.max, 0);
     const plusLen = min < 0 ? Math.round((max / (max - min)) * 10) / 10 : 1;
     const minusLen = min < 0 ? Math.round((Math.abs(min) / (max - min)) * 10) / 10 : 0;
     return {
@@ -227,14 +240,13 @@ function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): Ra
     };
 }
 
-// A scale's stops stand where their places fall among the counted numbers. A value below the first stop or above the
-// last takes that stop's color, and one between two stops a color between theirs. Places out of order are sorted and the
-// colors stay in theirs, as Excel draws them.
-function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly ScaleStop<number>[]): RangeStyler | null {
-    const numbers = numbersIn(sheet, ranges);
-    const bounds = extremes(numbers);
-    if (!bounds) return null;
-    const { min, max } = bounds;
+// A value past the first or the last stop takes that stop's color, and one between two stops a color between theirs.
+// Places out of order are sorted and the colors stay in theirs, as Excel draws them.
+function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly ScaleStop<number>[]): RangeStyler {
+    // A count reads every cell, and a stop at a plain number needs none.
+    const counts = stops.some(isCounted);
+    const numbers = counts ? numbersIn(sheet, ranges) : [];
+    const { min, max } = extremes(numbers) ?? { min: 0, max: 0 };
     let sorted: number[] | undefined;
     const places = stops.map(({ at }) => {
         if (at === 'min') return min;
@@ -245,11 +257,12 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly Scal
         return percentile(sorted, at.percentile);
     });
     places.sort((a, b) => a - b);
+    const channels = stops.map(({ color }) => parseColorChannels(color));
     const colorOf = (n: number): string => {
         if (n <= places[0]) return stops[0].color;
         for (let i = 1; i < stops.length; i += 1) {
             if (n === places[i]) return stops[i].color;
-            if (n < places[i]) return colorBetween(stops[i - 1].color, stops[i].color, places[i - 1], places[i], n);
+            if (n < places[i]) return colorBetween(channels[i - 1], channels[i], places[i - 1], places[i], n);
         }
         return stops[stops.length - 1].color;
     };
@@ -267,6 +280,44 @@ function percentile(sorted: readonly number[], percent: number): number {
     const below = Math.floor(rank);
     const above = Math.min(below + 1, sorted.length - 1);
     return sorted[below] + (sorted[above] - sorted[below]) * (rank - below);
+}
+
+// Whether a scale's stop stands at a place among the values, such as their middle, and not at a number of its own.
+function isCounted({ at }: ScaleStop): boolean {
+    return typeof at === 'string' || !('number' in at);
+}
+
+// The stored key of a rule whose condition is a formula, which its answers are asked and held by.
+export function formulaKey({ conditionValue }: Readonly<DefaultRuleRecord>): string {
+    return String(conditionValue[0]);
+}
+
+// Whether the rule styles a cell by the other cells of its ranges too, such as their largest value or their average.
+export function countsRanges(rule: Readonly<ConditionalFormatRecord>): boolean {
+    if (rule.type === 'dataBar') return true;
+    if (rule.type === 'colorGradation') return rule.stops.some(isCounted);
+    switch (rule.conditionName) {
+        case 'duplicateValue':
+        case 'aboveAverage':
+        case 'belowAverage':
+        case 'top10':
+        case 'top10_percent':
+        case 'last10':
+        case 'last10_percent':
+            return true;
+        case 'greaterThan':
+        case 'greaterThanOrEqual':
+        case 'lessThan':
+        case 'lessThanOrEqual':
+        case 'equal':
+        case 'notEqual':
+        case 'textContains':
+        case 'between':
+        case 'notBetween':
+        case 'occurrenceDate':
+        case 'formula':
+            return false;
+    }
 }
 
 // duplicateValue, the rankings and the averages count one range at a time.
@@ -342,7 +393,7 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             return where((v) => winners.has(Number(v)));
         }
         case 'formula': {
-            const formula = String(first);
+            const formula = formulaKey(rule);
             return {
                 formula,
                 stop,

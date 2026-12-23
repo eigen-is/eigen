@@ -1,8 +1,7 @@
-// The canvas's colors are CSS variables: the grid's in ui's globals.css, where the chart Edit data
-// grid reads them too, and the theme's. A canvas can't take var(), so they are read off the canvas
-// element, inside the light-pinned .eigen-paper, once per synchronous draw burst (a redraw is at
-// most four freeze-region passes); the microtask flush makes a theme switch re-resolve on the next
-// redraw. A cell's own colors come from its look.
+// The canvas's colors are CSS variables: the grid's in ui's globals.css, where the chart Edit data grid reads them too,
+// and the theme's. A canvas can't take var(), so they are read off the canvas element, inside the light-pinned
+// .eigen-paper. A frame asks for them many times, for each pane, header and box it repaints, so the first read is kept
+// until the frame's task ends, and the next frame sees a switched theme. A cell's own colors come from its look.
 
 export type CanvasColors = {
     gridLine: string;

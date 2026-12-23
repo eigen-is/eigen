@@ -133,8 +133,8 @@ function dropFreeze(ctx: Context, apply: Apply, rows: boolean, at: number, conta
     freeze(ctx, apply, rows ? { rows: count } : { columns: count });
     const handle = container.querySelector(rows ? '.sheet-rows-freeze-handle' : '.sheet-cols-freeze-handle');
     if (!(handle instanceof HTMLElement)) return;
-    if (rows) handle.style.top = `${getFrozenHandleTop(ctx)}px`;
-    else handle.style.left = `${getFrozenHandleLeft(ctx)}px`;
+    if (rows) handle.style.top = `${getFrozenHandleTop(freezeOf(ctx))}px`;
+    else handle.style.left = `${getFrozenHandleLeft(freezeOf(ctx))}px`;
 }
 
 // Writes only on a change, so a mouse move that changes nothing redraws nothing. Over a glyph the drag handles drop
@@ -301,8 +301,8 @@ function renderRowResize(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, 
     }
 }
 
-// The drag lines and the freeze handles live on the main pane's transform, so they take its position even over a
-// frozen pane.
+// The drag lines live on the main pane's transform, so they take its position even over a frozen pane. The freeze
+// handles sit in the headers, which no scroll moves, so they take the pointer's.
 function renderColFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
     const { viewX, width } = sheetPoint(ctx, e, cellArea);
     const x = viewX + cellArea.scrollLeft;
@@ -316,7 +316,7 @@ function renderColFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
         }
         const freezeHandle = container.querySelector('.sheet-cols-freeze-handle');
         if (freezeHandle instanceof HTMLElement) {
-            freezeHandle.style.left = `${x}px`;
+            freezeHandle.style.left = `${viewX}px`;
         }
         const changeSizeLine = container.querySelector('.sheet-change-size-line');
         if (changeSizeLine instanceof HTMLElement) {
@@ -338,7 +338,7 @@ function renderRowFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
         }
         const freezeHandle = container.querySelector('.sheet-rows-freeze-handle');
         if (freezeHandle instanceof HTMLElement) {
-            freezeHandle.style.top = `${y}px`;
+            freezeHandle.style.top = `${viewY}px`;
         }
         const changeSizeLine = container.querySelector('.sheet-change-size-line');
         if (changeSizeLine instanceof HTMLElement) {

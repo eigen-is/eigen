@@ -7,16 +7,20 @@ import type { RuleAsk } from '../../../engine/book/book-worker';
 import type { Context } from '../../../state/context';
 import { handleCopy } from '../../../state/events/copy';
 import { consumePendingCopy } from '../../../state/modules/clipboard';
-import { conditionalStyles } from '../../../state/modules/condition-format';
+import { askRules, conditionalStyles } from '../../../state/modules/condition-format';
 import { getFilterColumnColors } from '../../../state/modules/filter-menu';
+import { paintedFrom } from '../../../state/render/overflow';
 import { RuleAnswers } from '../../../state/rule-answers';
 import { settleView } from '../../../state/view';
 import { workbookOf } from '../../book';
+import { byCell } from '../../cell-styles';
 import { bookContext } from '../factories/book-context';
 import type { SheetsContext } from '../factories/context';
 import { workbookContextFactory } from '../factories/context';
 import { bookOf } from '../factories/old-book';
 import { formatsOf } from '../factories/validations';
+
+const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 // The book as a commit rebuilds it from the sheets the writers wrote.
 function commit(ctx: SheetsContext) {
@@ -43,7 +47,7 @@ function ctxWithRules(): SheetsContext {
 }
 
 // The cells of the sheet's top-left corner that a rule styles.
-const styled = (ctx: SheetsContext) => Object.keys(conditionalStyles(ctx, [[0, 0, 20, 10]])).sort();
+const styled = (ctx: SheetsContext) => Object.keys(stylesIn(ctx, [[0, 0, 20, 10]])).sort();
 
 describe('state/condition-format — conditionalStyles', () => {
     it("reads the book's values and rules, so a sheet written since paints once the book is rebuilt", () => {
@@ -222,7 +226,7 @@ const draftOf = (id: string, rule: ConditionalFormatRecord, sheetId = 's1') => (
 // Each styled cell's fill as a paint reads it, the draft passed as the canvas passes it.
 const fills = (ctx: Context) =>
     Object.fromEntries(
-        Object.entries(conditionalStyles(ctx, [[0, 0, 9, 9]], undefined, ctx.draftRule)).map(([cell, style]) => [
+        Object.entries(stylesIn(ctx, [[0, 0, 9, 9]], undefined, ctx.draftRule)).map(([cell, style]) => [
             cell,
             style.bg,
         ]),
@@ -233,7 +237,7 @@ describe('state/condition-format — the rule an editor still holds', () => {
         const draftRule = draftOf('new', over('2', BLUE, 'a2', [0, 1, 2, 1]));
         const ctx = bookContext(book(), { draftRule });
         expect(fills(ctx)).toEqual({ '1_0': RED, '2_0': RED, '2_1': BLUE });
-        expect(Object.keys(conditionalStyles(ctx, [[0, 0, 9, 9]]))).toEqual(['1_0', '2_0']);
+        expect(Object.keys(stylesIn(ctx, [[0, 0, 9, 9]]))).toEqual(['1_0', '2_0']);
     });
 
     it('is in no copy and in no color of the filter menu', () => {
@@ -274,7 +278,7 @@ describe('state/condition-format — the rule an editor still holds', () => {
             records: { conditionalFormat: { held: scaleOf(RED, BLUE) } },
         });
         const ctx = bookContext(workbook, { draftRule: draftOf('held', scale) });
-        const stored = () => conditionalStyles(ctx, [A1_TO_A3])['2_0']?.bg;
+        const stored = () => stylesIn(ctx, [A1_TO_A3])['2_0']?.bg;
         expect(fills(ctx)['2_0']).toBe(GREEN);
         expect(stored()).toBe(BLUE);
         applyOps(workbook, [{ kind: 'input', sheet: 's1', cells: [[0, 0, { v: 9 }]] }]);
@@ -302,6 +306,26 @@ describe('state/condition-format — the rule an editor still holds', () => {
         fills(ctx);
         expect(asks).toEqual([{ id: 1, sheet: 's1', formula: '=RC>1', rect: A1_TO_A3 }]);
     });
+
+    // A text in B2 spills into the view, and the merge B80:F120 shows in it, while column B and row 80 lie outside.
+    it.each([
+        ['a text that spills into view', [1, 3, 20, 12], 1],
+        ['a merge that starts above the view', [100, 3, 120, 12], 79],
+    ] as const)('asks again for the color of %s', (_name, [top, left, bottom, right], row) => {
+        const asks: RuleAsk[] = [];
+        const whole: DefaultRuleRecord = {
+            ...over('', BLUE, 'a2', [0, 1, 199, 1]),
+            conditionName: 'formula',
+            conditionValue: ['=R1C1>1'],
+        };
+        const cells = { A1: 1, B2: 'a text that spills far to the right of its own cell' };
+        const workbook = workbookOf({ cells, merges: ['B80:F120'], records: { conditionalFormat: { whole } } });
+        const ctx = bookContext(workbook, { rules: new RuleAnswers((ask) => asks.push(ask)) });
+        const sheet = ctx.book.sheet('s1');
+        if (!sheet) throw new Error('no sheet');
+        for (const rect of paintedFrom(sheet, [top, left, bottom, right], 999)) askRules(ctx, rect);
+        expect(asks.some(({ rect }) => rect && rect[0] <= row && row <= rect[2])).toBe(true);
+    });
 });
 
 describe("state/condition-format — a scale's limits that are formulas", () => {
@@ -328,7 +352,7 @@ describe("state/condition-format — a scale's limits that are formulas", () => 
         const ctx = bookContext(workbook, { rules });
         const paint = () => {
             const read = { late: false };
-            const map = conditionalStyles(ctx, [[0, 0, 9, 9]], read);
+            const map = stylesIn(ctx, [[0, 0, 9, 9]], read);
             return { colors: [0, 1, 2].map((r) => map[`${r}_0`]?.bg), late: read.late };
         };
         return { asks, ctx, rules, workbook, paint };

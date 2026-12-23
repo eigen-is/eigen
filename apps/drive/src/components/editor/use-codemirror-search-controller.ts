@@ -23,6 +23,9 @@ export function useCodeMirrorSearchController(view: EditorView | null): {
     controller: DocSearchController;
     extension: Extension;
 } {
+    // The React Compiler drops the document's version, which only the memo's list names, and so never searches again.
+    'use no memo';
+
     const [docVersion, setDocVersion] = useState(0);
     const [republish] = useState(() => republishThrottle(() => setDocVersion((v) => v + 1)));
     const [extension] = useState(() => [

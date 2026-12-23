@@ -22,6 +22,8 @@ function measuringCanvas(measure = fixedGlyphs): CanvasRenderingContext2D {
         font: '11px Arial',
         textAlign: 'start',
         textBaseline: 'alphabetic',
+        save: () => {},
+        restore: () => {},
         measureText: (text: string) => {
             const { width, ascent, descent } = measure(text, canvas.font);
             return { width, actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent };
@@ -396,10 +398,8 @@ describe('state/modules/text — measure cache', () => {
             ctx.textBaseline === 'top' ? { width: 14, ascent: 0, descent: 11 } : fixedGlyphs(text, font),
         );
 
-        ctx.textBaseline = 'top';
-        expect(getMeasureText('22', ctx).actualBoundingBoxAscent).toBe(0);
-        ctx.textBaseline = 'alphabetic';
-        expect(getMeasureText('22', ctx).actualBoundingBoxAscent).toBe(8);
+        expect(getMeasureText('22', ctx, defaultFont(), 'top').actualBoundingBoxAscent).toBe(0);
+        expect(getMeasureText('22', ctx, defaultFont()).actualBoundingBoxAscent).toBe(8);
     });
 });
 

@@ -55,16 +55,17 @@ describe('the axes a frozen pane freezes', () => {
             const { ctx } = frozenContext({ type, range: { row_focus: 1, column_focus: 2 } });
             expect(freezeOf(ctx)?.rows !== undefined).toBe(rows);
             expect(freezeOf(ctx)?.columns !== undefined).toBe(columns);
-            // A handle sits after the last frozen row or column, and at the scroll edge on an axis that isn't frozen.
-            expect(getFrozenHandleTop(ctx)).toBe(rows ? 40 + 5 : 5);
-            expect(getFrozenHandleLeft(ctx)).toBe(columns ? 210 - 2 + 7 : 7);
+            // A handle sits after the last frozen row or column, and at the header's edge on an axis that isn't frozen,
+            // wherever the grid is scrolled.
+            expect(getFrozenHandleTop(freezeOf(ctx))).toBe(rows ? 40 : 0);
+            expect(getFrozenHandleLeft(freezeOf(ctx))).toBe(columns ? 210 - 2 : 0);
         });
     }
 
     test('a sheet without a frozen pane freezes neither axis', () => {
         const { ctx } = frozenContext(undefined);
         expect(freezeOf(ctx)).toBeUndefined();
-        expect(getFrozenHandleTop(ctx)).toBe(5);
-        expect(getFrozenHandleLeft(ctx)).toBe(7);
+        expect(getFrozenHandleTop(freezeOf(ctx))).toBe(0);
+        expect(getFrozenHandleLeft(freezeOf(ctx))).toBe(0);
     });
 });

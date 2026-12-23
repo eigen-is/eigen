@@ -60,7 +60,7 @@ export type Context = {
     // How many steps undo and redo can take.
     steps: readonly [undo: number, redo: number];
     // What the book's formula rules and scale limits answered so far: a new object for each version in which answers
-    // landed or were dropped, so the grid paints again.
+    // landed or were dropped, so a reader of rule colors renders again.
     rules: RuleAnswers;
     devicePixelRatio: number;
     activeObject?: FloatingRef;

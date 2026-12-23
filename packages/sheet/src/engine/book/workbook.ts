@@ -232,8 +232,8 @@ export class Workbook extends Dress {
         const hidden = (this.parts.get(sheet)?.rows.content() ?? []).flatMap(([span, attrs]) =>
             attrs.hidden ? [span] : [],
         );
-        const filtered = [...this.records.records(sheet, 'filterColumn').values()].flatMap((column) => column.rows);
-        if (filtered.length > 0) filtered.push(...hidden);
+        const left = [...this.records.records(sheet, 'filterColumn').values()].flatMap((column) => column.rows);
+        const filtered = left.length > 0 ? [...left, ...hidden] : [];
         return { hidden: joinedSpans(hidden).flat(), filtered: joinedSpans(filtered).flat() };
     }
 }
