@@ -80,6 +80,12 @@ describe('a send some recipients are refused for', () => {
         expect(await trySendMail(message)).toEqual({ sent: false, refused: [] });
     });
 
+    test('names nobody when the server refuses the connection', async () => {
+        smtp.maxConnections = 0;
+        expect(await trySendMail(message)).toEqual({ sent: false, refused: [] });
+        smtp.maxConnections = Number.POSITIVE_INFINITY;
+    });
+
     test('names nobody when the server cannot be reached', async () => {
         process.env['SMTP_PORT'] = '1';
         expect(await trySendMail(message)).toEqual({ sent: false, refused: [] });

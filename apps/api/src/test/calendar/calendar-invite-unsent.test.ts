@@ -8,12 +8,14 @@ import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import * as imip from '../../lib/calendar/imip';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
+import * as relay from '../../lib/home/home-relay';
+import { eventsUrl } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, freshAddress, freshUser, getTestContext } from '../setup';
 import type { SmtpServer } from '../smtp-test-helpers';
 import { startSmtpServer } from '../smtp-test-helpers';
-import { findOrFail } from '../wait-test-helpers';
+import { eventually, findOrFail } from '../wait-test-helpers';
 
 const START = '2027-06-07T09:00:00.000Z';
 const MONDAYS = 'FREQ=WEEKLY;BYDAY=MO;COUNT=8';
@@ -49,14 +51,13 @@ async function defaultCalendarOf(user: TestUser, ownerId: string): Promise<strin
     return findOrFail(calendars, (calendar) => calendar.isDefault).id;
 }
 
-const eventsUrl = (ownerId = olivia.id, calendarId = olivias) => `/calendar/${ownerId}/calendars/${calendarId}/events`;
 const outsider = (name: string): Guest => ({ name, email: `guest-${crypto.randomUUID()}@else.test` });
 const attendees = (guests: readonly Guest[]) =>
     guests.map((guest) => ({ ...guest, status: 'pending', role: 'required' }));
 
 async function invite(
     guests: readonly Guest[],
-    { by = olivia, url = eventsUrl(), rrule }: { by?: TestUser; url?: string; rrule?: string } = {},
+    { by = olivia, url = eventsUrl(olivia, olivias), rrule }: { by?: TestUser; url?: string; rrule?: string } = {},
 ): Promise<CalendarEvent> {
     const res = await call(by, 'POST', url, {
         title: `Planning ${crypto.randomUUID()}`,
@@ -101,32 +102,32 @@ describe('A guest whose invitation mail does not leave', () => {
         expect(await titlesFor(olivia, event)).toEqual([]);
         smtp.stop();
 
-        const url = `${eventsUrl()}/${event.id}`;
+        const url = `${eventsUrl(olivia, olivias)}/${event.id}`;
         expect((await call(olivia, 'PUT', url, { location: 'Room 1' })).status).toBe(200);
         expect(await titlesFor(olivia, event)).toEqual([`Update not sent to Anna and ${nameless.email}`]);
         expect((await call(olivia, 'DELETE', url)).status).toBe(200);
         expect(await titlesFor(olivia, event)).toEqual([`Cancellation not sent to Anna and ${nameless.email}`]);
     });
 
-    test('is an update when one save loses an invitation and a cancellation', async () => {
+    test('is named under an update when one save loses an invitation and a cancellation', async () => {
         const [anna, ben] = [outsider('Anna'), outsider('Ben')];
         const event = await invite([anna]);
         smtp.stop();
         const data = { attendees: attendees([ben]) };
-        expect((await call(olivia, 'PUT', `${eventsUrl()}/${event.id}`, { data })).status).toBe(200);
+        expect((await call(olivia, 'PUT', `${eventsUrl(olivia, olivias)}/${event.id}`, { data })).status).toBe(200);
         expect(await titlesFor(olivia, event)).toEqual(['Update not sent to Anna and Ben']);
     });
 
     test.each([
         [4, 'Invitation not sent to Guest 1, Guest 2, Guest 3, and 1 other'],
         [5, 'Invitation not sent to Guest 1, Guest 2, Guest 3, and 2 others'],
-    ])('is one of three names and a count, of %i guests', async (count, title) => {
+    ])('is one of three the row names before it counts the rest, of %i guests', async (count, title) => {
         smtp.stop();
         const event = await invite(Array.from({ length: count }, (_, i) => outsider(`Guest ${i + 1}`)));
         expect(await titlesFor(olivia, event)).toEqual([title]);
     });
 
-    test('is not a member, who has the event, though the mail beside it fails', async () => {
+    test('is never a member, who has the event, though the mail beside it fails', async () => {
         const before = getServerSettings().notifications.email.userOnCalendarInvite;
         await updateServerSettings({ notifications: { email: { userOnCalendarInvite: true } } });
         try {
@@ -153,12 +154,12 @@ describe('A guest whose invitation mail does not leave', () => {
         }
     });
 
-    test('is one notice for a save that splits a series, and it opens the new series', async () => {
+    test('is named once for a save that splits a series, in a row that opens the new series', async () => {
         const series = await invite([outsider('Anna')], { rrule: MONDAYS });
         smtp.stop();
         const known = new Set((await unsentNotices(olivia)).map((notice) => notice.id));
         const saved = await assertJson<CalendarEvent>(
-            await call(olivia, 'PUT', `${eventsUrl()}/${series.id}`, {
+            await call(olivia, 'PUT', `${eventsUrl(olivia, olivias)}/${series.id}`, {
                 scope: 'this-and-following',
                 occurrence: '2027-06-21',
                 title: 'Later',
@@ -202,7 +203,7 @@ describe('The notice of an unsent invitation', () => {
         const shared = await call(ctx.alice.user, 'PUT', `/calendar/${owner}/calendars/${calendarId}`, { shares });
         expect(shared.status).toBe(200);
 
-        const url = eventsUrl(owner, calendarId);
+        const url = `/calendar/${owner}/calendars/${calendarId}/events`;
         const anna = outsider('Anna');
         const event = await invite([anna], { by: member, url });
         expect(await titlesFor(member, event)).toEqual([]);
@@ -223,5 +224,21 @@ describe('An invitation to more guests than the mail server takes connections', 
         const event = await invite(guests);
         expect(await titlesFor(olivia, event)).toEqual([]);
         expect(smtp.received.toSorted()).toEqual(guests.map((guest) => guest.email).toSorted());
+    });
+});
+
+describe('An invitation to a member and a guest outside', () => {
+    test('is mailed to the guest while the copy of the member still waits', async () => {
+        const { email, name, id } = await freshUser('Mia Member');
+        const anna = outsider('Anna');
+        const opened = Promise.withResolvers<void>();
+        const push = spyOn(relay, 'pushToHomes').mockReturnValue(opened.promise);
+        try {
+            await invite([{ email, name, ref: id }, anna]);
+            await eventually(async () => smtp.received.includes(anna.email), 'the mail to the guest');
+        } finally {
+            opened.resolve();
+            push.mockRestore();
+        }
     });
 });

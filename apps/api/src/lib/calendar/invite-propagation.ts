@@ -26,8 +26,7 @@ import { guestMessages } from './guest-messages';
 import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRsvpReply } from './imip';
 import type { GuestMessage, InvitationRequest, Series } from './types';
 
-// Every mail opens a connection of its own, and a mail server refuses a client that holds too many: Microsoft 365
-// takes three. First in, first out, so a cancellation doesn't overtake an invitation that waits.
+// Every mail opens a connection of its own, and Microsoft 365 refuses a client that holds more than three.
 const MAILS_AT_ONCE = 3;
 const mailQueue = new Semaphore(MAILS_AT_ONCE);
 
@@ -58,27 +57,34 @@ export async function tellGuests(
     const files = new Map<CalendarEvent | null, OutboundICalEvent>();
     const mails: Promise<GuestMessage | null>[] = [];
 
+    // Queued before the first member's Home opens, so no later save's cancellation gets ahead of them.
     for (const message of messages) {
         const { guest, method, isNew, date, master } = message;
+        if (reachOf(guest, accounts)?.by !== 'mail') continue;
+        if (!named.email) {
+            const what = method === 'CANCEL' ? 'cancel' : 'invitation';
+            console.warn(`Skipped the iMIP ${what} to ${guest.email}: the organizer has no address`);
+            mails.push(Promise.resolve(message));
+            continue;
+        }
+        const event = date ?? master;
+        const series = date ? master : undefined;
+        const sent = mailInTurn(() => {
+            if (method === 'CANCEL') return composeCancelEmail(event, named, [guest], series);
+            const file = files.get(date) ?? composeInviteRequest(event, named, series, date ? [] : after.dates);
+            files.set(date, file);
+            return composeInviteEmail(event, named, [guest], file, !isNew);
+        });
+        mails.push(sent.then((left) => (left ? null : message)));
+    }
+
+    for (const { guest, method, isNew, date, master } of messages) {
+        const reach = reachOf(guest, accounts);
+        if (reach?.by !== 'home') continue;
         const event = date ?? master;
         const series = date ? master : undefined;
         try {
-            const reach = reachOf(guest, accounts);
-            if (reach?.by === 'mail') {
-                if (!named.email) {
-                    const what = method === 'CANCEL' ? 'cancel' : 'invitation';
-                    console.warn(`Skipped the iMIP ${what} to ${guest.email}: the organizer has no address`);
-                    mails.push(Promise.resolve(message));
-                    continue;
-                }
-                const sent = mailInTurn(() => {
-                    if (method === 'CANCEL') return composeCancelEmail(event, named, [guest], series);
-                    const file = files.get(date) ?? composeInviteRequest(event, named, series, date ? [] : after.dates);
-                    files.set(date, file);
-                    return composeInviteEmail(event, named, [guest], file, !isNew);
-                });
-                mails.push(sent.then((left) => (left ? null : message)));
-            } else if (reach && method === 'CANCEL') {
+            if (method === 'CANCEL') {
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:invitation-removal',
                     orgEventId: master.id,
@@ -87,7 +93,7 @@ export async function tellGuests(
                         ? { recurrenceDate: date.recurrenceDate, sequence: date.sequence, dtstamp: date.updatedAt }
                         : undefined,
                 });
-            } else if (reach) {
+            } else {
                 // No update rewrites a copy's organizer, so a copy never starts without an address.
                 const stored = named.email ? named : organizer;
                 await pushToHomes([reach.member.id], {

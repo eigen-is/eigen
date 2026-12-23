@@ -134,6 +134,8 @@ describe('the path a notification names', () => {
         for (const type of ['calendar-invite', 'calendar-invite-updated', 'calendar-invite-cancelled']) {
             expect(parseNotificationPath(type, calendarInviteTag('event-1', new Date(1700000000000)))).toBeNull();
         }
+        const unsent = calendarUnsentTag('event-1', new Date(1700000000000));
+        expect(parseNotificationPath('calendar-invite-unsent', unsent)).toBeNull();
         expect(parseNotificationPath('admin-alert', homeBackupUnverifiedTag('owner-1'))).toBeNull();
         expect(parseNotificationPath('unshare', shareTag(PATH))).toBeNull();
     });

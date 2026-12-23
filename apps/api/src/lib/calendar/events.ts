@@ -455,8 +455,7 @@ function tellAll(calendar: Calendar, user: User | undefined, written: readonly W
 
 type SeriesChange = { before: Series | null; after: Series };
 
-// A Home delivery from its start, so a shutdown also waits for the lookups before its first push, for the mails and
-// for the one notice about those that did not leave.
+// A Home delivery from its start, so a shutdown also waits for the lookups before its first push, and for the mails.
 function tell(calendar: Calendar, user: User, changes: readonly SeriesChange[]): void {
     const told = Promise.all(changes.map(({ before, after }) => tellGuests(calendar.home, user, before, after)));
     trackDelivery(told.then((unsent) => noticeUnsent(calendar.home, user, unsent.flat()))).catch(console.error);

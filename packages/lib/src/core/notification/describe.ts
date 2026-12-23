@@ -18,28 +18,29 @@ export const CHAT_TEXT_NOTIFICATION_TYPES: ReadonlySet<string> = new Set(
 // Notification.type is a plain string, so the details narrow by `in` rather than by the type.
 export function describeNotification(n: Notification, opts: ChatPreviewOpts): ActivityLines {
     const details = n.details;
-    let secondary = n.type === 'calendar-invite-unsent' ? 'Let them know another way.' : undefined;
+    let secondary: string | undefined;
     let primary = n.body ?? undefined;
-    if (details) {
-        switch (n.type) {
-            case 'mail':
-                if ('snippet' in details) secondary = details.snippet;
-                break;
-            case 'calendar-invite':
-            case 'calendar-invite-updated':
-                // Formatted here from the stored instant, so the time reads in the viewer's zone, not the server's.
-                if ('startTime' in details) {
-                    const at = new Date(details.startTime);
-                    secondary = `${formatDayMonth(at, { year: true })}, ${formatTime(at)}`;
-                }
-                break;
-            case 'access-request':
-                if ('message' in details) secondary = details.message;
-                break;
-            case 'file-event':
-                if ('secondary' in details) secondary = details.secondary;
-                break;
-        }
+    switch (n.type) {
+        case 'mail':
+            if (details && 'snippet' in details) secondary = details.snippet;
+            break;
+        case 'calendar-invite':
+        case 'calendar-invite-updated':
+            // Formatted here from the stored instant, so the time reads in the viewer's zone, not the server's.
+            if (details && 'startTime' in details) {
+                const at = new Date(details.startTime);
+                secondary = `${formatDayMonth(at, { year: true })}, ${formatTime(at)}`;
+            }
+            break;
+        case 'calendar-invite-unsent':
+            secondary = 'Let them know another way.';
+            break;
+        case 'access-request':
+            if (details && 'message' in details) secondary = details.message;
+            break;
+        case 'file-event':
+            if (details && 'secondary' in details) secondary = details.secondary;
+            break;
     }
     if (primary && CHAT_TEXT_NOTIFICATION_TYPES.has(n.type)) primary = formatChatPreview(primary, opts);
     return { action: n.title, primary, secondary };

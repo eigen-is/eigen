@@ -36,6 +36,7 @@ describe('describeNotification', () => {
         );
         expect(lines.primary).toBe(body);
     });
+
     test('an unsent invitation says what to do about it', () => {
         const title = 'Invitation not sent to Anna';
         const lines = describeNotification(notice({ type: 'calendar-invite-unsent', title, body: 'Planning' }), {
