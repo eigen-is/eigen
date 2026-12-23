@@ -6,16 +6,19 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import type { ContextType } from 'react';
 import { inputOp, workbookOf } from '../../book';
 import { documentOf } from '../../document';
 import { workers } from '../../workers';
 
 const window = installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useContext } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { Workbook } = await import('../../../components/Workbook');
+const { WorkbookContext } = await import('../../../context');
+const { freeze } = await import('../../../state/writers/layout');
 const frameModule = await import('../../../state/render/frame');
 
 // happy-dom lays nothing out, and the grid skips a frame on a 0 × 0 surface. Every happy-dom window shares one
@@ -53,6 +56,13 @@ afterEach(async () => {
     await unmount();
 });
 
+// The mounted Workbook's way to write, for an edit no key makes.
+let setContext: ContextType<typeof WorkbookContext>['setContext'] = () => {};
+function Held() {
+    setContext = useContext(WorkbookContext).setContext;
+    return null;
+}
+
 async function mountGrid() {
     const container = document.createElement('div');
     document.body.append(container);
@@ -61,7 +71,7 @@ async function mountGrid() {
         encodeBook(workbookOf({ id: 's1', name: 'One', cells: { A1: 'x' } }, { id: 's2', name: 'Two' }).content()),
     );
     await act(async () => {
-        root.render(createElement(Workbook, { stored }));
+        root.render(createElement(Workbook, { stored, rightSlot: createElement(Held) }));
     });
     await settle();
     unmount = async () => {
@@ -78,10 +88,14 @@ async function mountGrid() {
         });
         await settle();
     };
+    const edit = async (write: Parameters<typeof setContext>[0]) => {
+        await act(async () => setContext(write));
+        await settle();
+    };
     draws.mockClear();
     patches.mockClear();
     workers.keep(true);
-    return { container, input, press, log };
+    return { container, input, press, log, edit };
 }
 
 // How the frames were painted, and the cells the last patch was told of.
@@ -140,6 +154,13 @@ test('a sheet switch draws the frame whole, once', async () => {
     await act(async () => tabElement.click());
     await settle();
     expect(draws).toHaveBeenCalledTimes(1);
+});
+
+// A freeze moves the panes, so no pixel of the frame before has its place.
+test('a new freeze draws the frame whole, once', async () => {
+    const { edit } = await mountGrid();
+    await edit((ctx, apply) => freeze(ctx, apply, { rows: 2 }));
+    expect(frames()).toEqual({ draws: 1, patches: 0 });
 });
 
 test('an answer nobody asked for paints nothing', async () => {

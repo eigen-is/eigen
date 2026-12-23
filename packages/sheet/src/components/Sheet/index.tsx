@@ -2,8 +2,9 @@
 // placeholder and repaints at most once a frame. It listens to the Session itself, outside React's render, and adds up
 // the cells each version changed until a frame shows them: an edit paints its rows into the frame drawn before, a
 // scroll moves that frame and paints what came into view, and a selection paints nothing. A field that changes the
-// whole picture, such as a column's width, draws the frame whole.
+// whole picture, such as a column's width, draws the frame whole, and so does another freeze.
 
+import { isEqual } from 'es-toolkit';
 import type React from 'react';
 import { memo, useCallback, useContext, useEffect, useRef } from 'react';
 import { WorkbookContext } from '../../context';
@@ -12,12 +13,13 @@ import type { ScrollPos } from '../../state/render/frame';
 import { drawFrame, patchFrame } from '../../state/render/frame';
 import type { Painted } from '../../state/render/types';
 import { WHOLE_KEYS } from '../../state/render/types';
+import type { Freeze } from '../../state/types';
 import type { Changed } from '../../state/view';
 import { bothChanged } from '../../state/view';
 import { SheetOverlay } from '../SheetOverlay';
 
 // What the canvas shows, and the cells that changed since.
-type DrawnFrame = { ctx: Painted; scroll: ScrollPos; changed: Changed };
+type DrawnFrame = { ctx: Painted; scroll: ScrollPos; freeze: Freeze | undefined; changed: Changed };
 
 const MemoizedSheetOverlay = memo(SheetOverlay);
 
@@ -93,14 +95,14 @@ export const Sheet: React.FC = () => {
             if (
                 !drawn ||
                 stale === 'all' ||
+                !isEqual(drawn.freeze, freeze) ||
                 !patchFrame(canvas, spareRef.current, ctx, freeze, drawn.scroll, scroll, stale)
             ) {
                 drawFrame(canvas, ctx, scroll, freeze);
             }
-            drawnRef.current = { ctx, scroll, changed: [] };
-            // The browser runs key presses and frames before the worker's messages, so a key held on a busy page would
-            // paint old values over and over while the new ones wait. A timer lands after the messages already waiting,
-            // and until it does a new version books no frame.
+            drawnRef.current = { ctx, scroll, freeze, changed: [] };
+            // Key presses and frames run before the worker's messages, so a held key would keep painting old values. A
+            // timer lands behind the messages that wait, and until it does no version books a frame.
             catchUpRef.current ??= setTimeout(() => {
                 catchUpRef.current = undefined;
                 if (staleCells(drawnRef.current, getContext()).length > 0) book();
