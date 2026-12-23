@@ -136,8 +136,8 @@ export class Canvas {
             if (!covers(window, row, column)) styled.push([row, column, row, column]);
         };
         for (const merge of merges) if (meets(merge, window)) outside(merge[0], merge[1]);
-        for (const [row, sources] of Object.entries(cellOverflowMap)) {
-            for (const column of Object.keys(sources ?? {})) outside(Number(row), Number(column));
+        for (const [row, spans] of Object.entries(cellOverflowMap)) {
+            for (const { source } of spans ?? []) outside(Number(row), source);
         }
 
         const pass: RenderPass = {

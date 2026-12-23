@@ -27,10 +27,10 @@ export const PAINTED_KEYS = [
 
 export type Painted = Pick<Context, (typeof PAINTED_KEYS)[number]>;
 
-// The text that spills, by row and then by its source column, each with the first and last column it covers. A row
-// with none has no entry.
-export type CellOverflowItem = { r: number; stc: number; edc: number };
-export type CellOverflowMap = Record<number, Record<number, CellOverflowItem> | undefined>;
+// The texts that spill, by row, each with its source column and the first and last column it covers, from left to right
+// by source. A row with none has no entry.
+export type CellOverflowItem = { source: number; stc: number; edc: number };
+export type CellOverflowMap = Record<number, readonly CellOverflowItem[] | undefined>;
 
 // A visible cell to render. The first-seen cell of a merge carries the merge's extent on screen, and the merge pass
 // renders it over that extent.
