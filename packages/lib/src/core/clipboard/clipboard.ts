@@ -140,7 +140,8 @@ function isValidItem(item: unknown): item is EigenClipboardItem {
                 typeof item.sourceOwnerId === 'string' &&
                 typeof item.sourceMountId === 'string' &&
                 (item.crop === undefined || parseCrop(item.crop) !== null) &&
-                [item.flipH, item.flipV].every((flip) => flip === undefined || typeof flip === 'boolean')
+                (item.flipH === undefined || typeof item.flipH === 'boolean') &&
+                (item.flipV === undefined || typeof item.flipV === 'boolean')
             );
         case 'elements':
             // The canvas reads each record through its own element reader, which holds hostile values to their ranges.

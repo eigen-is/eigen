@@ -58,7 +58,7 @@ export type EigenClipboardImageItem = {
     width: number;
     height: number;
     angle?: number; // degrees, clockwise
-    // The part of the picture the box shows, as parseCrop reads it, and its flips.
+    // The part of the picture that fills the box, as the text parseCrop reads, then mirrored and turned.
     crop?: string;
     flipH?: boolean;
     flipV?: boolean;
