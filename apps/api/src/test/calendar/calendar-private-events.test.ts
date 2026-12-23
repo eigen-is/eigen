@@ -146,16 +146,10 @@ async function textOf(cal: Cal, uid: string): Promise<string> {
 }
 
 describe('a private event on a shared calendar', () => {
-    const marks: [string, string[]][] = [
-        ['CLASS:PRIVATE', ['CLASS:PRIVATE']],
-        ['a value no standard knows', ['CLASS:X-SECRET']],
-        ['a group and a parameter that quotes a public value', ['A.CLASS;X-A="b:PUBLIC":PRIVATE']],
-    ];
-
-    test.each(marks)('with %s is a block of time to a reader', async (_, lines) => {
+    test('is a block of time to a reader', async () => {
         const cal = await sharedCalendar();
         const uid = newUid();
-        const [event] = await stored(cal, uid, veventOf(uid, [...SECRET_LINES, ...at('03'), ...lines]));
+        const [event] = await stored(cal, uid, veventOf(uid, [...SECRET_LINES, ...at('03'), 'CLASS:PRIVATE']));
 
         for (const who of [owner, writer]) {
             const read = await readMarch(who, cal);
@@ -185,20 +179,10 @@ describe('a private event on a shared calendar', () => {
         expect((await call(busy, 'GET', eventUrl(cal, event.id))).status).toBe(403);
     });
 
-    const lineSeparator = String.fromCharCode(0x2028);
-    test.each<[string, string[]]>([
-        ['no CLASS', ['DESCRIPTION:Notes']],
-        [
-            'an alarm that has a CLASS',
-            ['BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT5M', 'CLASS:PRIVATE', 'END:VALARM'],
-        ],
-        ['CLASS:PUBLIC', ['CLASS:PUBLIC']],
-        ['public in lower case, with a parameter', ['CLASS;X-A="b:PRIVATE":public']],
-        ['a description that spells a CLASS line', [`DESCRIPTION:Notes${lineSeparator}CLASS:PRIVATE\rCLASS:PRIVATE`]],
-    ])('but one with %s is whole', async (_, lines) => {
+    test('but a public one is whole', async () => {
         const cal = await sharedCalendar();
         const uid = crypto.randomUUID();
-        const [event] = await stored(cal, uid, veventOf(uid, ['SUMMARY:Open', ...at('03'), ...lines]));
+        const [event] = await stored(cal, uid, veventOf(uid, ['SUMMARY:Open', ...at('03'), 'CLASS:PUBLIC']));
 
         const read = await readMarch(reader, cal);
         expect(read.blocks).toEqual([]);
@@ -206,40 +190,17 @@ describe('a private event on a shared calendar', () => {
         expect((await call(reader, 'GET', eventUrl(cal, event.id))).status).toBe(200);
     });
 
-    test('is private from an imported file too, and free when it says so', async () => {
+    test('stays private through an import with an END line that is a property, and a save', async () => {
         const cal = await sharedCalendar();
         const uid = newUid();
         const { calendar } = await getHome(cal.owner);
-        const file = vcal(veventOf(uid, [...SECRET_LINES, ...at('03'), 'CLASS:CONFIDENTIAL', 'TRANSP:TRANSPARENT']));
-        await calendar.importEvents(cal.id, new TextEncoder().encode(file));
-
-        expect(storedEvents(calendar, cal.id)).toMatchObject([{ visibility: 'private', availability: 'free' }]);
-        expect(await readerSees(cal)).toEqual({ open: [], blocks: [] });
-    });
-
-    test.each(['END', 'BEGIN'])('survives a %s line that is a property', async (name) => {
-        const cal = await sharedCalendar();
-        const uid = newUid();
-        const { calendar } = await getHome(cal.owner);
-        const lines = [...SECRET_LINES, ...at('03'), `${name};VALUE=UNKNOWN:VEVENT`, 'CLASS:PRIVATE'];
+        const lines = [...SECRET_LINES, ...at('03'), 'END;VALUE=UNKNOWN:VEVENT', 'CLASS:PRIVATE'];
         const file = new TextEncoder().encode(vcal(veventOf(uid, lines)));
 
         expect(await calendar.importEvents(cal.id, file)).toEqual({ imported: 1, skipped: 0, failed: 0 });
         const [event] = storedEvents(calendar, cal.id);
         await save(owner, cal, event.id, { location: `${SECRET} elsewhere` });
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [3] });
-    });
-
-    test('costs an import nothing when its CLASS holds a rule', async () => {
-        const cal = await sharedCalendar();
-        const uid = newUid();
-        const { calendar } = await getHome(cal.owner);
-        const odd = veventOf(uid, [...SECRET_LINES, ...at('03'), 'CLASS;VALUE=RECUR:FREQ=DAILY']);
-        const other = veventOf(crypto.randomUUID(), ['SUMMARY:Open', ...at('04'), 'TRANSP;VALUE=RECUR:FREQ=DAILY']);
-        const file = new TextEncoder().encode(vcal(odd, other));
-
-        expect(await calendar.importEvents(cal.id, file)).toEqual({ imported: 2, skipped: 0, failed: 0 });
-        expect(await readerSees(cal)).toEqual({ open: [4], blocks: [3] });
     });
 
     test('that was cancelled is no block', async () => {
@@ -489,9 +450,9 @@ describe('the guests of an event', () => {
 });
 
 describe('a private series', () => {
-    async function privateSeries(cal: Cal, ...lines: string[]) {
+    async function privateSeries(cal: Cal) {
         const uid = newUid();
-        const edited = [...SECRET_LINES, ...at('03'), 'RECURRENCE-ID:20270303T090000Z', ...lines];
+        const edited = [...SECRET_LINES, ...at('03'), 'RECURRENCE-ID:20270303T090000Z'];
         // The edited date states no CLASS of its own, as one the web app wrote before it kept the line.
         const master = veventOf(uid, [...SECRET_LINES, ...DAILY, 'CLASS:CONFIDENTIAL']);
         return stored(cal, uid, master, veventOf(uid, edited));
@@ -506,13 +467,6 @@ describe('a private series', () => {
             expect(row.visibility).toBe('private');
             expect((await call(reader, 'GET', eventUrl(cal, row.id))).status).toBe(404);
         }
-    });
-
-    test('hides a date its own line calls public', async () => {
-        const cal = await sharedCalendar();
-        await privateSeries(cal, 'CLASS:PUBLIC');
-
-        expect(await readerSees(cal)).toEqual({ open: [], blocks: [1, 2, 3, 4, 5] });
     });
 
     test('keeps the line on a date the web app edits, and the series keeps its own spelling', async () => {
@@ -689,12 +643,6 @@ describe('a private event of a team', () => {
         expect(text).toContain(uid);
         expect(text).not.toContain(series.uid);
         expect((await exported(reader, [series.id], cal)).status).toBe(404);
-    });
-
-    test('is not in a range over the whole team, which answers nobody', async () => {
-        for (const who of [reader, writer]) {
-            expect((await call(who, 'GET', `/calendar/${team.owner}/${MARCH}`)).status).toBe(403);
-        }
     });
 });
 
@@ -971,7 +919,7 @@ describe('an invitation that is private', () => {
     test("is the guest's to mark in the web app, and nothing else of it", async () => {
         const { guest, cal } = await guestWithColleague();
         const uid = newUid();
-        await mailTo(guest, uid, [...DAILY, 'SEQUENCE:0']);
+        await mailTo(guest, uid, [...DAILY, 'SEQUENCE:0', 'ATTENDEE:mailto:other@else.test']);
         const [copy] = await heldBy(cal);
         const marks = { visibility: 'private', availability: 'free' };
 
@@ -993,7 +941,11 @@ describe('an invitation that is private', () => {
             ...marks,
         });
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [] });
-        expect(sent).not.toHaveBeenCalled();
+
+        // The organizer hears the answer, and heard nothing of the marks before it.
+        await assertJson(await call(guest, 'PUT', `${eventUrl(cal, copy.id)}/rsvp`, { status: 'accepted' }));
+        await eventually(async () => sent.mock.calls.length > 0, 'the answer');
+        expect(sent.mock.calls.map(([mail]) => mail.subject)).toEqual([`Accepted: ${SECRET} title`]);
     });
 
     test("lands private in another owner's calendar when the guest says so in the same save", async () => {

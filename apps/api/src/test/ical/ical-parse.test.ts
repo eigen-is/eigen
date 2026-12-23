@@ -466,6 +466,7 @@ describe('which events of a file are private', () => {
     ];
     const series = (...lines: string[]) => [START, 'RRULE:FREQ=DAILY', 'X-EIGEN-EVENT-ID:series', ...lines];
     const LONG = 'x'.repeat(80);
+    const LINE_SEPARATOR = String.fromCharCode(0x2028);
 
     test.each<[string, string[][], boolean[]]>([
         ['no CLASS', [series(), date('03', 'a')], [false, false]],
@@ -489,6 +490,16 @@ describe('which events of a file are private', () => {
             'a private date whose alarm says public',
             [date('03', 'a', 'CLASS:PRIVATE', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'CLASS:PUBLIC', 'END:VALARM')],
             [true],
+        ],
+        [
+            'an alarm that says private',
+            [series('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT5M', 'CLASS:PRIVATE', 'END:VALARM')],
+            [false],
+        ],
+        [
+            'a description that spells a CLASS line',
+            [series(`DESCRIPTION:Notes${LINE_SEPARATOR}CLASS:PRIVATE\rCLASS:PRIVATE`)],
+            [false],
         ],
     ])('%s', (_, events, expected) => {
         const file = vcal(...events.map((lines) => veventOf('one@else', lines)));
@@ -514,4 +525,5 @@ test('an event is free by its own TRANSP alone', () => {
     expect(read([...start, 'TRANSP:Transparent'], date)).toEqual(['free', 'busy', 'busy']);
     expect(read([...start, 'TRANSP:OPAQUE'], [...date, 'TRANSP:TRANSPARENT'])).toEqual(['busy', 'busy', 'free']);
     expect(read([...start, 'TRANSP:X-OTHER'])).toEqual(['busy', 'busy']);
+    expect(read([...start, 'TRANSP;VALUE=RECUR:FREQ=DAILY'])).toEqual(['busy', 'busy']);
 });
