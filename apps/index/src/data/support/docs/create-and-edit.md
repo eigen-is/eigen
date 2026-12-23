@@ -46,10 +46,10 @@ The dialog shows **Words**, **Characters**, and **Characters excluding spaces**.
 
 The outline lists the document's headings, so you can find your way around a long document.
 
-1. Choose **Tools → Show outline**. The outline opens on the left.
+1. Choose **View → Show outline**. The outline opens on the left.
 2. Click a heading in the list. Docs jumps to it.
 
-The outline lists Heading 1 through Heading 6, each indented by its level, and changes as you type. It stays open while you work. To hide it, choose **Tools → Show outline** again, or click **Close** at the top of the outline.
+The outline lists Heading 1 through Heading 6, each indented by its level, and changes as you type. It stays open while you work. To hide it, choose **View → Show outline** again, or click **Close** at the top of the outline.
 
 ## Rename a document
 

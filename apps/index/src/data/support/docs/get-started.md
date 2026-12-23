@@ -29,7 +29,7 @@ Click **New doc** in the sidebar, give the document a name, choose where it goes
 
 Next to **File** and **Edit**, the **Insert** and **Format** menus hold every formatting option and everything you can insert, such as a table, an equation, a page break, a [header with page numbers](/support/docs/headers-and-footers), or a [footnote](/support/docs/footnotes). On a narrow window the toolbar shows fewer controls, and these menus have the rest.
 
-The **Tools** menu holds **Word count** and **Show outline**, which lists your headings so you can [jump to one](/support/docs/create-and-edit#jump-to-a-heading-with-the-outline).
+The **View** menu holds **Show outline**, which lists your headings so you can [jump to one](/support/docs/create-and-edit#jump-to-a-heading-with-the-outline), and the **Tools** menu holds **Word count**.
 
 ## Your changes save automatically
 

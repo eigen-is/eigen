@@ -1771,7 +1771,7 @@ test.each([
     expect(document.activeElement === bodyView()).toBe(true);
 });
 
-// The outline: Tools › Show outline on a desktop, remembered per browser, and the kebab's pane on a phone.
+// The outline: View › Show outline on a desktop, remembered per browser, and the kebab's pane on a phone.
 const OUTLINE_DOC = {
     type: 'doc',
     content: [
@@ -1788,11 +1788,11 @@ const outlineEntry = (label: string) =>
         (entry) => entry.textContent === label,
     );
 
-test('the outline is hidden at first, and Tools › Show outline shows and hides it, remembered after a reload', async () => {
+test('the outline is hidden at first, and View › Show outline shows and hides it, remembered after a reload', async () => {
     await render(WRITER);
     expect(outlineShown()).toBe(false);
 
-    await openMenu('Tools');
+    await openMenu('View');
     await pick('Show outline');
     expect(outlineShown()).toBe(true);
 
@@ -1800,7 +1800,7 @@ test('the outline is hidden at first, and Tools › Show outline shows and hides
     await render(WRITER);
     expect(outlineShown()).toBe(true);
 
-    await openMenu('Tools');
+    await openMenu('View');
     await pick('Show outline');
     expect(outlineShown()).toBe(false);
     await unmount();
@@ -1811,7 +1811,7 @@ test('the outline is hidden at first, and Tools › Show outline shows and hides
 // A column beside the scroll box would narrow it and re-center the page, so the outline lies over the box instead.
 test('the outline lies over the scroll box, as a panel does, so the page keeps its place', async () => {
     await render(WRITER);
-    await openMenu('Tools');
+    await openMenu('View');
     await pick('Show outline');
     const title = [...document.querySelectorAll('.eigen-toolbar-title')].find((t) => t.textContent === 'Outline');
     const scroller = bodyView()?.closest('.overflow-y-scroll');
@@ -1825,7 +1825,7 @@ test.each([
 ])('a click on an outline entry puts the caret at the start of its heading, for %s', async (_who, who) => {
     await render(who);
     await act(async () => void bodyView()?.editor?.commands.setContent(OUTLINE_DOC));
-    await openMenu('Tools');
+    await openMenu('View');
     await pick('Show outline');
 
     await inBrowserFrames(() => outlineEntry('Method')?.click());
@@ -1836,7 +1836,7 @@ test.each([
 test('a jump scrolls its heading to a small margin below the top of the view, so a note number above it shows', async () => {
     await render(WRITER);
     await act(async () => void bodyView()?.editor?.commands.setContent(OUTLINE_DOC));
-    await openMenu('Tools');
+    await openMenu('View');
     await pick('Show outline');
     const scroller = bodyView()?.closest<HTMLElement>('.overflow-y-scroll');
     const heading = [...(bodyView()?.querySelectorAll('h2') ?? [])].find((h) => h.textContent === 'Method');
@@ -1853,7 +1853,7 @@ test('a jump scrolls its heading to a small margin below the top of the view, so
 test('a jump to a heading leaves the band being edited', async () => {
     await render(WRITER);
     await act(async () => void bodyView()?.editor?.commands.setContent(OUTLINE_DOC));
-    await openMenu('Tools');
+    await openMenu('View');
     await pick('Show outline');
     await doubleClick('header');
     expect(editing()).toEqual(['header']);
@@ -1869,6 +1869,7 @@ test("on a phone the kebab's Show outline opens a pane over the editor, and a ta
     await render(PHONE);
     await act(async () => void bodyView()?.editor?.commands.setContent(OUTLINE_DOC));
     expect(outlineShown()).toBe(false);
+    expect(menuTrigger('View')).toBeUndefined();
     expect(menuTrigger('Tools')).toBeUndefined();
 
     await openMenu('More actions');

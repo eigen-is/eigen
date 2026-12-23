@@ -66,7 +66,8 @@ import { InsertMenu } from './insert-menu';
 import type { PageNumberPreset } from './page-numbers';
 import { RestartNumberingDialog } from './restart-numbering-dialog';
 import { StylePicker } from './style-picker';
-import { ShowOutlineItem, ToolsMenu, WORD_COUNT_HOTKEY, WordCountItem } from './tools-menu';
+import { ToolsMenu, WORD_COUNT_HOTKEY, WordCountItem } from './tools-menu';
+import { ShowOutlineItem, ViewMenu } from './view-menu';
 import { WordCountDialog } from './word-count-dialog';
 
 // A closing menu's trigger would swallow the next keystrokes, so the focus goes to the editor the caret is in, unless a
@@ -171,7 +172,7 @@ export const EditorToolbar = ({
     const showsRow = useMediaQuery('(min-width: 1090px)');
     const showsMiddle = useMediaQuery('(min-width: 1270px)');
     const showsAll = useMediaQuery('(min-width: 1490px)');
-    // A phone has no room for more than four menus beside the offline badge, so Tools folds into the kebab.
+    // A phone has no room for more than four menus beside the offline badge, so View and Tools fold into the kebab.
     const isMobile = useIsMobile();
 
     const openWordCount = () => setWordCountOpen(true);
@@ -257,6 +258,14 @@ export const EditorToolbar = ({
                             }
                         />
 
+                        {!isMobile && (
+                            <ViewMenu
+                                keepEditorFocus={keepActiveEditorFocus}
+                                outlineShown={outlineShown}
+                                onToggleOutline={onToggleOutline}
+                            />
+                        )}
+
                         {canWrite && (
                             <>
                                 <InsertMenu
@@ -300,14 +309,7 @@ export const EditorToolbar = ({
                             </>
                         )}
 
-                        {!isMobile && (
-                            <ToolsMenu
-                                keepEditorFocus={keepActiveEditorFocus}
-                                onWordCount={openWordCount}
-                                outlineShown={outlineShown}
-                                onToggleOutline={onToggleOutline}
-                            />
-                        )}
+                        {!isMobile && <ToolsMenu keepEditorFocus={keepActiveEditorFocus} onWordCount={openWordCount} />}
                     </Menubar>
                 }
                 center={
