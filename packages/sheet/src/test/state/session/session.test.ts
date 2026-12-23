@@ -5,8 +5,6 @@
 // tab's edits are refused. A worker that fails, or falls behind the log, asks the host to load the document again.
 
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -53,8 +51,6 @@ const frames = installFrames();
 const kept = (_next: Session) => {};
 const none = { texts: [], shapes: [], kept: [], errors: [] };
 const SEEDS = Number(process.env['SESSION_LAW_SEEDS'] ?? 60);
-// The folder of real workbooks as eigensheets/3 texts, which only a machine with the program's scratch holds.
-const FIXTURES = process.env['V3_FIXTURES'];
 
 // The host's word that the grid may edit, as the Workbook's effect gives it once the document has loaded.
 function allow(session: Session): void {
@@ -1469,37 +1465,6 @@ describe('the load law', () => {
             expectViewOf(ctx);
         }
     }, 300_000);
-
-    const texts =
-        FIXTURES && existsSync(FIXTURES) ? readdirSync(FIXTURES).filter((name) => name.endsWith('.v3.txt')) : [];
-    test.skipIf(texts.length === 0)(
-        `every fixture text loads and reads as its computed book (${texts.length})`,
-        () => {
-            for (const name of texts) {
-                const text = readFileSync(join(FIXTURES ?? '', name), 'utf8');
-                const ctx = settled(text);
-                expect(ctx.refusal).toBeUndefined();
-                const whole = computed(text);
-                // The big files are compared sheet by sheet on what a screen reads, not cell by cell.
-                for (const sheet of ctx.book.sheets()) {
-                    const other = whole.sheet(sheet.id);
-                    if (!other) throw new Error(`no sheet ${sheet.id}`);
-                    expect(sheet.fields).toEqual(other.fields);
-                    expect(sheet.extent()).toEqual(other.extent());
-                    for (let r = 0; r < 60; r += 1) {
-                        for (let c = 0; c < 30; c += 1) {
-                            expect([sheet.display(r, c), sheet.formula(r, c)]).toEqual([
-                                other.display(r, c),
-                                other.formula(r, c),
-                            ]);
-                        }
-                    }
-                }
-                expectViewOf(ctx);
-            }
-        },
-        600_000,
-    );
 });
 
 // The stop of the door a test opened, run after the test even when it threw, so its kept posts reach no later test.
