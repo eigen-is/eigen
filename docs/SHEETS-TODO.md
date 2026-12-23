@@ -43,7 +43,7 @@ An agent can't do this; it needs a person with Excel or Google Sheets. It's a do
 
 Verified, user-visible, bounded.
 
-- [ ] **An amount typed as `€5`, `$5` or `(123)` stays text**: a total over such cells is 0 with no error, so a household budget typed this way adds up to nothing. `parseCellInput` (`engine/format.ts`) should read a currency sign, brackets for a negative and their separators as a number with that format. Do it with the typed dates of Q13, as one reader of typed text. **M**
+- [ ] **A plain number typed into a percent cell is not a percent**: in a cell formatted as a percent, a typed `7` is held as 7 and shows as 700%, where Google Sheets shows 7.00% and Excel 7%. `formatAfter` (`engine/format.ts`) keeps the percent format, and the typing writer (`typedValue` in `state/writers/typing.ts`) would divide the plain number by 100. **S**
 
 - [ ] **A merge throws filled cells away without asking**: a merge keeps the block's first value and drops the rest (`mergeCells` in `state/writers/looks.ts`). Google Sheets asks first. Ask only when more than one cell is filled. **S**
 

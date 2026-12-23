@@ -24,18 +24,12 @@ export type InlineStringSegment = CellStyle & {
     measureText?: unknown;
 };
 
-export type CellType = {
-    fa?: string;
-    t?: string;
-    s?: InlineStringSegment[];
-};
-
 export type Cell = CellStyle & {
     v?: string | number | boolean;
     m?: string | number;
     mc?: { r: number; c: number; rs?: number; cs?: number };
     f?: string;
-    ct?: CellType;
+    ct?: { fa?: string; t?: string; s?: InlineStringSegment[] };
     qp?: number;
     bg?: string;
     // Signed degrees in [-90, 90], positive counter-clockwise, or 'vertical' for stacked characters, as Excel's

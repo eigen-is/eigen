@@ -86,6 +86,12 @@ describe('a validation rule', () => {
         expect(valuesDown(sheet(), 2, 1)).toEqual([null]);
     });
 
+    test('a tick box seeds an unchecked value that reads as an amount as the text it is named by', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A2: 1 } });
+        putRule(ctx, apply, [0, 0, 1, 0], tickBox('€1', '€0'));
+        expect(valuesDown(sheet(), 0, 2)).toEqual(['€0', 1]);
+    });
+
     test('a tick box seeds no cell a merge covers, only its top-left', () => {
         const { ctx, apply, sheet } = writerGrid({ cells: { B1: 1, C6: 2 }, merges: ['B2:C4'] });
         putRule(ctx, apply, [0, 1, 5, 2], tick);

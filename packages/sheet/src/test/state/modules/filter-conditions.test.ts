@@ -33,9 +33,8 @@ const said = (cell: string): Held => ({ cell });
 const counted = (cell: number): Held => ({ cell });
 
 function dated(iso: string): Held {
-    const [, ct, v] = parseCellInput(iso);
-    if (typeof v !== 'number') throw new Error(`${iso} is no date`);
-    return { cell: v, fa: ct.fa };
+    const { value: cell, fa } = parseCellInput(iso);
+    return { cell, fa };
 }
 
 describe('a condition', () => {
@@ -145,6 +144,15 @@ describe('a condition', () => {
         for (const cell of BLANKS) {
             expect(matches(cond('notBetween', '5', '10'), cell)).toBe(true);
         }
+    });
+
+    test('an amount or a percent as an operand is its number', () => {
+        expect(matches(cond('greaterThan', '€5'), counted(6))).toBe(true);
+        expect(matches(cond('greaterThan', '€5'), counted(5))).toBe(false);
+        expect(matches(cond('lessThan', '25%'), counted(0.1))).toBe(true);
+        expect(matches(cond('between', '1,000', '(5)'), counted(12))).toBe(true);
+        // A cell that holds it as text still equals it.
+        expect(matches(cond('equal', '€5'), said('€5'))).toBe(true);
     });
 
     test('dateEqual matches same-day date cells only', () => {

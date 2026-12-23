@@ -127,8 +127,9 @@ function ruleCut(ctx: Context, sheet: Sheet, rects: readonly Rect[], saved: stri
 // A tick box's unchecked value, read as a person typing it, into the empty cells of `ranges` within the used range that
 // no merge covers but its top-left, so TRUE and FALSE the cells held stay.
 function uncheckedRuns(sheet: Sheet, ranges: readonly Rect[], unchecked: string): [Rect, InputContent][] {
-    const [, , value] = parseCellInput(unchecked);
-    const content = { v: typeof value === 'string' ? unchecked : value };
+    const { value } = parseCellInput(unchecked);
+    // The box names its value by the text the value reads as, which €0 as the number 0 is not.
+    const content = { v: String(value).toUpperCase() === unchecked.toUpperCase() ? value : unchecked };
     const { lastRow, lastColumn } = sheet.extent();
     const runs: [Rect, InputContent][] = [];
     for (const [at, range] of ranges.entries()) {

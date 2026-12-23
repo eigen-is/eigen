@@ -928,6 +928,19 @@ describe('a paste of plain text', () => {
         expect([batches.length, ctx.warning]).toEqual([1, 'This edit would cut merged cells in two.']);
     });
 
+    test('each text is read as typed into its cell: one batch gives, keeps and clears the number formats', () => {
+        const { sheet, paste, batches } = pasting({
+            cells: { A3: 46026 },
+            looks: [
+                ['A2', { fa: '0.00' }],
+                ['A3', { fa: 'dd/MM/yyyy' }],
+            ],
+        });
+        paste('A1', { text: '€5\n€5\n5\n(€1,234.50)' });
+        expect([0, 1, 2, 3].map((row) => sheet().display(row, 0))).toEqual(['€5.00', '5.00', '5', '-€1,234.50']);
+        expect(batches).toHaveLength(1);
+    });
+
     test('a text past the bound of a batch is refused before it is read', () => {
         const { ctx, paste, batches } = pasting({});
         paste('A1', { text: '1\t'.repeat(8 * 1024 * 1024 + 1) });

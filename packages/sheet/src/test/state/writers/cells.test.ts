@@ -361,11 +361,11 @@ describe('replaceCells', () => {
         expect(replaceCells(ctx, apply, cells, 'cat', 'cow', opts, false)).toBe(3);
     });
 
-    test('keeps the case of each match where asked, and a $1 as it is', () => {
+    test('keeps the case of each match where asked, and a $& as it is', () => {
         const { ctx, apply, sheet } = writerGrid({ cells: { A1: 'Cat cat', A2: 'cat' } });
         replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], 'cat', 'dog', opts, true);
-        replaceCells(ctx, apply, [{ sheetId: 's1', r: 1, c: 0 }], 'cat', '$1', opts, false);
-        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['Dog dog', '$1']);
+        replaceCells(ctx, apply, [{ sheetId: 's1', r: 1, c: 0 }], 'cat', '$&', opts, false);
+        expect([sheet().value(0, 0), sheet().value(1, 0)]).toEqual(['Dog dog', '$&']);
     });
 
     test('a replaced number is read as typed, a formula is left alone, and a cell that no longer matches too', () => {

@@ -42,14 +42,17 @@ function loadCellHtml(ctx: Context, r: number, c: number): string {
 }
 
 // A cell as the formula bar shows it and a plain cell's editor opens with it, as markup we built or escaped: a
-// formula as colored references, a date, a boolean or a percent as the grid shows it, any other value as it is held.
+// formula as colored references, any other cell as its text.
 export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
     const formula = sheet.formula(r, c);
-    if (formula !== null) return functionHTMLGenerate(formula);
+    return formula === null ? escapeHtml(cellEditText(sheet, r, c)) : functionHTMLGenerate(formula);
+}
+
+// The text a value is edited as: a date, a boolean or a percent as the grid shows it, any other as it is held.
+export function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
-    if (value === null) return '';
-    if (typeof value === 'string') return escapeHtml(value);
+    if (value === null || typeof value === 'string') return value ?? '';
     const shown = sheet.display(r, c);
     const asHeld = typeof value === 'number' && sheet.date(r, c) === null && !shown.includes('%');
-    return escapeHtml(asHeld ? String(value) : shown);
+    return asHeld ? String(value) : shown;
 }

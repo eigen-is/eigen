@@ -143,7 +143,7 @@ describe('percent, currency and brackets', () => {
         refused(['%', '%10', '9%%', '3%22', '10% %']);
     });
 
-    test('a dollar or euro sign in front or behind', () => {
+    test('a currency sign in front or behind, with or without spaces', () => {
         taken([
             ['$5', 5],
             ['$1,000', 1000],
@@ -153,8 +153,16 @@ describe('percent, currency and brackets', () => {
             ['23€', 23],
             ['€12', 12],
             ['$5%', 0.05],
+            ['5$', 5],
+            ['5 $', 5],
+            ['1,234.50  €', 1234.5],
+            ['£5', 5],
+            ['¥5', 5],
+            ['₹5', 5],
+            ['5 ₺', 5],
+            ['(5 €)', -5],
         ]);
-        refused(['5$', '$', '$$5', '$5$', '£5', '¥5', '5 $', '-$-5', 'USD 5', '$ ']);
+        refused(['$', '$$5', '$5$', '€5 €', '-$-5', '$ ', 'USD 5', '5 EUR', 'kr 5', '£1k', '€1.234,56', '€12,50']);
     });
 
     test('brackets make a number negative', () => {

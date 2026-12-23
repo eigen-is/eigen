@@ -23,7 +23,7 @@ import { reader, workbookOf } from '../../book';
 import { bytes } from '../../engine/book/bytes';
 import { bookContext } from '../factories/book-context';
 import { dragFill, gridElements } from '../factories/grid-dom';
-import { listRule } from '../factories/validations';
+import { listRule, tickBox } from '../factories/validations';
 
 installHappyDom();
 
@@ -73,6 +73,9 @@ describe('typeCell', () => {
         ['north', 'north', 'north', undefined],
         ['12%', 0.12, '12%', '0%'],
         ['1,234.50', 1234.5, '1,234.50', '#,##0.00'],
+        ['€5', 5, '€5.00', '€#,##0.00'],
+        ['(5)', -5, '-5', undefined],
+        ['€1.234,56', '€1.234,56', '€1.234,56', undefined],
     ] as const)('typed %p is held as %p, shown as %p', (typed, value, shown, fa) => {
         const { ctx, apply, sheet } = grid({ id: 'S' });
         typeCell(ctx, apply, 1, 2, typed);
@@ -96,11 +99,52 @@ describe('typeCell', () => {
         expect(sheet().content(1, 0)).toEqual({ v: '007', qp: 1 });
     });
 
-    test('a number typed into a cell that has a format keeps that format', () => {
-        const { ctx, apply, sheet, batches } = grid({ id: 'S', looks: [['A1', { fa: '0.00' }]] });
-        typeCell(ctx, apply, 0, 0, '12%');
-        expect(sheet().display(0, 0)).toBe('0.12');
-        expect(batches[0].map((op) => op.kind)).toEqual(['input']);
+    test('a number keeps the format of a cell that shows its kind, takes its own over another, and clears a date', () => {
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            cells: { A2: 46026, A3: 46026 },
+            looks: [
+                ['A1', { fa: '0.00' }],
+                ['A2:A3', { fa: 'dd/MM/yyyy' }],
+            ],
+        });
+        for (const [row, typed] of ['€5', '€5', '7'].entries()) typeCell(ctx, apply, row, 0, typed);
+        expect([0, 1, 2].map((row) => [sheet().display(row, 0), sheet().look(row, 0).fa])).toEqual([
+            ['5.00', '0.00'],
+            ['€5.00', '€#,##0.00'],
+            ['7', undefined],
+        ]);
+        expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([
+            ['input'],
+            ['format', 'input'],
+            ['format', 'input'],
+        ]);
+    });
+
+    test('the number a cell holds, typed in another format, changes the format', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: 0.25, A2: 5 } });
+        typeCell(ctx, apply, 0, 0, '25%');
+        typeCell(ctx, apply, 1, 0, '€5');
+        expect([sheet().display(0, 0), sheet().display(1, 0)]).toEqual(['25%', '€5.00']);
+    });
+
+    test("a number's own text typed back changes nothing, though it says less than the number", () => {
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            cells: { A1: 0.12345, A2: 0.3756, A3: 1e12, A4: 7 },
+            looks: [
+                ['A1', { fa: '0%' }],
+                ['A2', { fa: 'h:mm' }],
+                ['A4', { fa: '@' }],
+            ],
+        });
+        for (const [row, typed] of ['12%', '9:00', '1000000000000'].entries()) typeCell(ctx, apply, row, 0, typed);
+        expect(batches).toEqual([]);
+        typeCell(ctx, apply, 0, 0, '13%');
+        expect(sheet().value(0, 0)).toBe(0.13);
+        // A cell in the text format takes it as text.
+        typeCell(ctx, apply, 3, 0, '7');
+        expect(sheet().value(3, 0)).toBe('7');
     });
 
     test('a cell in the text format holds what was typed as text, a formula too, and nothing empties it', () => {
@@ -220,6 +264,33 @@ describe('typeCell', () => {
         expect(list.ctx.warning).toBe('Input must be an item on the specified list.');
         expect(typeCell(list.ctx, list.apply, 0, 0, 'Green')).toBe(true);
         expect(typeCell(list.ctx, list.apply, 1, 0, "'Red")).toBe(true);
+    });
+
+    test('a text a rule names itself stays that text, where the number it reads as shows otherwise', () => {
+        const over = (column: number, rule: DataValidationRule) => ({
+            ranges: [[0, column, 9, column] as const],
+            order: 'a0',
+            rule: { ...rule, reject: 1 as const },
+        });
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            records: {
+                validation: {
+                    list: over(0, listRule(['€5', '05', '2024/1/5', '7', '25%'])),
+                    box: over(1, tickBox('€1', '€0')),
+                    text: over(2, { type: 'text', match: 'exactly', text: '(5)' }),
+                    length: over(3, { type: 'length', condition: 'equal', values: [5] }),
+                },
+            },
+        });
+        for (const [row, typed] of ['€5', '05', '2024/1/5', '7', '25%'].entries()) typeCell(ctx, apply, row, 0, typed);
+        expect([0, 1, 2, 3, 4].map((row) => sheet().value(row, 0))).toEqual(['€5', '05', '2024/1/5', 7, 0.25]);
+        typeCell(ctx, apply, 0, 1, '€1');
+        typeCell(ctx, apply, 0, 2, '(5)');
+        expect([sheet().value(0, 1), sheet().value(0, 2)]).toEqual(['€1', '(5)']);
+        expect(batches.map((ops) => ops.length)).toEqual([1, 1, 1, 1, 2, 1, 1]);
+        // A length is no text a rule names, so the number is checked and refused.
+        expect(typeCell(ctx, apply, 0, 3, '1,234')).toBe(false);
     });
 
     test('a rule that only warns lets invalid input in', () => {

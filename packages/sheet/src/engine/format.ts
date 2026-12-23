@@ -1,14 +1,13 @@
-// A cell's value as text: what the grid shows, how General aligns it, where wrapped text breaks, and the type and
-// format that typed input infers, such as "25%" read as 0.25 in a percent format. The number format itself is the
-// formula package's numberDisplay.
+// Between a cell's value and its text, both ways. How the grid, a copy and the export show a value: its alignment, where
+// wrapped text breaks, a number on the clipboard. And what a typed text is: 25% is 0.25 in a percent format, and that
+// format and the cell's own decide which one the cell then has. The writers of typed cells and the filter menu read text
+// here; showing a number in its format is the formula package's numberDisplay.
 
-import { isError, numberDisplay } from '@workspace/formula/format';
-import { ERROR_LITERALS } from '@workspace/formula/text';
+import { formatKind, isError } from '@workspace/formula/format';
+import { parseNumber } from '@workspace/formula/text';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
-import numeral from 'numeral';
 import type { Literal } from './book/handle';
-import type { CellType } from './types';
-import { ID_CARD_NUMBER, isdatetime, isPlainNumber, isRealNum } from './validation';
+import { ID_CARD_NUMBER, isdatetime, isPlainNumber } from './validation';
 
 const DAY_MS = 86_400_000;
 // Excel serial 1 is 1900-01-01, and serial 60 is the 1900-02-29 that never existed
@@ -80,93 +79,73 @@ export function breaksLineAfter(code: number): boolean {
     );
 }
 
-// A decimal as a person types one, such as "-1,000.50" or ".5": a sign, digits that commas group by threes, a point
-// and its fraction. The groups are its first capture and the fraction its second.
-const DECIMAL = /^\s*[+-]?(?=\.?\d)(?:\d+((?:,\d{3})+)|\d*)(?:\.(\d*))?\s*$/;
+// One number with the marks an amount has, such as "(€1,000.50)" or "-12.5 %": what stands before the digits, the
+// digits with their commas, the decimals and what stands behind.
+const AMOUNT = /^([\s(+\-\p{Sc}]*)(?=[.\d])([\d,]*)(?:\.(\d*))?([\s)%\p{Sc}]*)$/u;
 
 // A time of day on its own, such as 13:45 or 1:45:30 PM, which a cell holds as the fraction of a day it is.
 const TIME = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?:\s?([AP]M))?$/i;
 
-// The format a typed decimal asks for: grouped where it is, with its decimals, up to nine.
-function decimalFormat([, groups, fraction]: RegExpExecArray): string {
-    return `${groups ? '#,##0' : '0'}${fraction ? `.${'0'.repeat(Math.min(fraction.length, 9))}` : ''}`;
-}
-
-// The display text, type and value a person's typed input infers, such as "1,000.50" read as 1000.5 in #,##0.00.
-export function parseCellInput(value: string | number | boolean): [string, CellType, string | number | boolean] {
-    const text = String(value);
-    const magnitude = Math.abs(parseFloat(text));
-    let m: string;
-    let ct: CellType;
-    let v: string | number | boolean = value;
-    const percent = text.endsWith('%');
-    const decimal = DECIMAL.exec(percent ? text.slice(0, -1) : text);
-    const time = TIME.exec(text);
-
-    if (text.startsWith("'")) {
-        m = text.substring(1);
-        ct = { fa: '@', t: 's' };
-    } else if (text.toUpperCase() === 'TRUE') {
-        m = booleanDisplay(true);
-        ct = { fa: 'General', t: 'b' };
-        v = true;
-    } else if (text.toUpperCase() === 'FALSE') {
-        m = booleanDisplay(false);
-        ct = { fa: 'General', t: 'b' };
-        v = false;
-    } else if (ERROR_LITERALS.includes(text)) {
-        m = text;
-        ct = { fa: 'General', t: 'e' };
-    } else if (ID_CARD_NUMBER.test(text)) {
-        m = text;
-        ct = { fa: '@', t: 's' };
-    } else if (
-        isRealNum(value) &&
-        Number.isFinite(magnitude) &&
-        magnitude > 0 &&
-        (magnitude >= 1e11 || magnitude < 1e-9)
-    ) {
-        v = parseFloat(text);
-        const [, digits] = /\.(\d+)e/.exec(v.toExponential()) ?? [];
-        const fa = digits ? `#0.${'0'.repeat(Math.min(digits.length, 5))}E+00` : '#0.E+00';
-        ct = { fa, t: 'n' };
-        m = numberDisplay(v, fa);
-    } else if (text.includes('%')) {
-        if (percent && decimal) {
-            const fa = `${decimalFormat(decimal)}%`;
-            ct = { fa, t: 'n' };
-            v = numeral(value).value() ?? 0;
-            m = numberDisplay(v, fa);
-        } else {
-            m = text;
-            ct = { fa: '@', t: 's' };
-        }
-    } else if (decimal && /[.,]/.test(text)) {
-        const fa = decimalFormat(decimal);
-        ct = { fa, t: 'n' };
-        v = Number(text.replace(/,/g, ''));
-        m = numberDisplay(v, fa);
-    } else if (isPlainNumber(value)) {
-        v = parseFloat(text);
-        m = numberDisplay(v);
-        ct = { fa: 'General', t: 'n' };
-    } else if (isdatetime(value, '24') || isdatetime(value, '12')) {
-        v = dateToSerial(new Date(text.replace(/-/g, '/').replace(/\s?(AM|PM)/i, ' $1')));
-        const clock = `h:mm${/:\d+:/.test(text) ? ':ss' : ''}${/[AP]M$/i.test(text) ? ' AM/PM' : ''}`;
-        const fa = Number.isInteger(v) ? 'yyyy-MM-dd' : `yyyy-MM-dd ${clock}`;
-        ct = { fa, t: 'd' };
-        m = numberDisplay(v, fa);
-    } else if (time && Number(time[1]) <= (time[4] ? 12 : 23)) {
+// A person's typed text as a number, a boolean or itself, with the number format a number brings: 1,000.50 is 1000.5
+// in #,##0.00, and 3.5 brings none, as in Excel. An amount is what a formula reads in the same text.
+export function parseCellInput(text: string): { value: string | number | boolean; fa?: string } {
+    const typed = text.trim();
+    if (/^(true|false)$/i.test(text)) return { value: text.toUpperCase() === 'TRUE' };
+    if (ID_CARD_NUMBER.test(typed)) return { value: text };
+    if (isPlainNumber(typed)) return { value: Number(typed), fa: scientificFormat(Number(typed)) };
+    const amount = AMOUNT.exec(typed);
+    const number = amount ? parseNumber(typed) : undefined;
+    if (amount && number !== undefined) return { value: number, fa: amountFormat(amount) };
+    if (isdatetime(typed, '24') || isdatetime(typed, '12')) {
+        const value = dateToSerial(new Date(typed.replace(/-/g, '/').replace(/\s?(AM|PM)/i, ' $1')));
+        const clock = `h:mm${/:\d+:/.test(typed) ? ':ss' : ''}${/[AP]M$/i.test(typed) ? ' AM/PM' : ''}`;
+        return { value, fa: Number.isInteger(value) ? 'yyyy-MM-dd' : `yyyy-MM-dd ${clock}` };
+    }
+    const time = TIME.exec(typed);
+    if (time && Number(time[1]) <= (time[4] ? 12 : 23)) {
         const [, hour, minute, second = '0', half] = time;
         const hours = half ? (Number(hour) % 12) + (half.toUpperCase() === 'PM' ? 12 : 0) : Number(hour);
-        v = (hours * 3600 + Number(minute) * 60 + Number(second)) / 86400;
-        const fa = `h:mm${time[3] ? ':ss' : ''}${half ? ' AM/PM' : ''}`;
-        ct = { fa, t: 'd' };
-        m = numberDisplay(v, fa);
-    } else {
-        m = text;
-        ct = { fa: 'General', t: 'g' };
+        return {
+            value: (hours * 3600 + Number(minute) * 60 + Number(second)) / 86400,
+            fa: `h:mm${time[3] ? ':ss' : ''}${half ? ' AM/PM' : ''}`,
+        };
     }
+    return { value: text };
+}
 
-    return [m, ct, v];
+// A plain number too long or too small to read in full brings E notation, with up to five of its decimals.
+function scientificFormat(value: number): string | undefined {
+    const size = Math.abs(value);
+    if (size === 0 || (size >= 1e-9 && size < 1e11)) return undefined;
+    const [, digits = ''] = /\.(\d+)e/.exec(value.toExponential()) ?? [];
+    return `#0.${'0'.repeat(Math.min(digits.length, 5))}E+00`;
+}
+
+// A currency brings two decimals however it was typed, or 7.50 typed over €5 would show €8.
+function amountFormat([, before, whole, fraction = '', behind]: RegExpExecArray): string | undefined {
+    const grouped = whole.includes(',');
+    const number = `${grouped ? '#,##0' : '0'}${fraction && `.${'0'.repeat(Math.min(fraction.length, 9))}`}`;
+    if (behind.includes('%')) return `${number}%`;
+    const [first = ''] = /\p{Sc}/u.exec(before) ?? [];
+    const [last = ''] = /\s*\p{Sc}/u.exec(behind) ?? [];
+    if (first || last) return `${first}#,##0.00${last}`;
+    return grouped ? number : undefined;
+}
+
+// The number format a cell has once a number is typed into it: its own where that shows the kind of number typed, else
+// the one the number brings.
+export function formatAfter(held: string, brought = 'General'): string {
+    if (held === 'General') return brought;
+    const kind = formatKind(held);
+    const typed = formatKind(brought);
+    const own = currencyOf(held);
+    const currency = currencyOf(brought);
+    if (kind === typed) return own && currency && !own.includes(currency) ? brought : held;
+    return kind === 'percent' && typed === 'amount' && !currency ? held : brought;
+}
+
+// The currency a number format shows, such as € in €0.00 and in Excel's [$€-409]0.00, whose [$ is no dollar.
+function currencyOf(fa: string): string | undefined {
+    const found = /\[\$([^\]-]+)|(?<!\[)\p{Sc}/u.exec(fa);
+    return found?.[1] ?? found?.[0];
 }

@@ -1,10 +1,11 @@
 // The writer of typing: what a person typed into a cell becomes one batch. A text that starts with = is a formula, any
-// other a number, a date, a boolean, an error or a text, and a number typed in a format such as a percent gives its
-// cell that format. The row is fitted to what was typed in the same batch, so undo takes both back; `rowFit` is that
+// other a number, a date, a boolean, an error or a text, and a number typed with a mark such as a percent or a currency
+// sign gives its cell that format where its own shows another kind of number. The row is fitted to what was typed in the same batch, so undo takes both back; `rowFit` is that
 // fit, which the looks writers add too. `commitEdit` types the open editor, and the writers that type many cells, such
 // as a paste of text, type them through `typedCells`.
 
-import { GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
+import { numberDisplay } from '@workspace/formula/format';
+import { ERROR_LITERALS, GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
 import { cellFontSize, fittedRowHeight } from '@workspace/lib/sheets';
 import { MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
 import type {
@@ -23,9 +24,10 @@ import { isEqual } from 'es-toolkit';
 import { textOf } from '../../engine/book/extras';
 import type { Book, Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
-import { parseCellInput, wrapsText } from '../../engine/format';
+import { formatAfter, parseCellInput, wrapsText } from '../../engine/format';
 import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
+import { cellEditText } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
@@ -58,14 +60,18 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
 export function typeCell(ctx: Context, apply: Apply, row: number, column: number, typed: string | Run[]): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || !ctx.allowEdit) return false;
-    const read = typedContent(sheetFinder(sheetNames(ctx.book)), sheet, row, column, typed);
+    const held = sheet.content(row, column);
+    const look = sheet.look(row, column);
+    // The editor can open with less than the number, such as 12% for 12.345%, so that text typed back is no edit.
+    const number = typeof held?.v === 'number' && held.f === undefined && look.fa !== '@';
+    if (number && typed === cellEditText(sheet, row, column)) return true;
+    const read = typedContent(ctx.book, sheetFinder(sheetNames(ctx.book)), sheet, row, column, typed);
     if (typeof read === 'string') {
         ctx.warning = read;
         return false;
     }
     const { content, fa, display } = read;
-    const held = sheet.content(row, column);
-    if (content?.f !== undefined ? content.f === held?.f : isEqual(content, held)) return true;
+    if (fa === undefined && (content?.f !== undefined ? content.f === held?.f : isEqual(content, held))) return true;
     // Excel's Stop alert: a rule set to prohibit invalid input refuses it. A formula's value is known only once it
     // computes, so a typed formula is not checked, and an emptied cell is no input.
     const rule = sheet.validation(row, column)?.rule;
@@ -79,13 +85,10 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
         return false;
     }
     const formats: FormatOp[] = [];
-    const ranges: Rect[] = [[row, column, row, column]];
-    if (fa) formats.push({ kind: 'format', sheet: sheet.id, ranges, set: { fa } });
+    if (fa !== undefined) formats.push(formatOp(sheet, [[row, column, row, column]], fa));
     const fit =
         content?.f === undefined &&
-        rowFit(ctx, sheet, row, [
-            [column, { value: content?.v ?? display, display, look: sheet.look(row, column), runs: content?.s }],
-        ]);
+        rowFit(ctx, sheet, row, [[column, { value: content?.v ?? display, display, look, runs: content?.s }]]);
     if (fit) formats.push(fit);
     const input: InputOp = { kind: 'input', sheet: sheet.id, cells: [[row, column, null]] };
     if (content) {
@@ -96,45 +99,72 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     return apply([...formats, input]);
 }
 
-// What a typed text makes of a cell, with the format a typed number brings and what the cell shows, or why it is
-// refused. A cell in the text format holds a formula as text, as Excel does, and a cell typed over keeps its link.
+// What a cell holds once a text is typed into it, what it then shows, and its new number format where that changes.
+type Typed = { content: CellContent | null; display: string; fa?: string };
+
+// What a typed text makes of a cell, or why it is refused. A cell in the text format holds a formula as text, as Excel
+// does, and a cell typed over keeps its link.
 function typedContent(
+    book: Book,
     find: (name: string) => { readonly id: string } | undefined,
     sheet: Sheet,
     row: number,
     column: number,
     typed: string | Run[],
-): { content: CellContent | null; fa?: string; display: string } | string {
+): Typed | string {
     const text = typeof typed === 'string' ? typed : textOf(typed);
     if (text.length > MAX_TEXT_LENGTH) return TOO_LONG.text;
-    let read: { content: CellContent | null; fa?: string; display: string } = { content: null, display: text };
+    let read: Typed = { content: null, display: text };
     if (typeof typed !== 'string') read.content = { s: typed };
     else if (sheet.look(row, column).fa === '@' && typed !== '') read.content = { v: typed };
     else if (typed.startsWith('=') && typed.length > 1) {
         const stored = storedText(typed, row, column, find);
         if (typeof stored !== 'string') return TOO_LONG.formula;
         read.content = { f: stored };
-    } else if (typed !== '') {
-        const { content, fa, display } = valueContent(typed);
-        read = { content, display, fa: (sheet.look(row, column).fa ?? 'General') === 'General' ? fa : undefined };
-    }
+    } else if (typed !== '') read = typedValue(book, sheet, row, column, typed);
     const link = read.content && sheet.content(row, column)?.link;
     if (read.content && link) read.content.link = link;
     return read;
 }
 
-// The cells a writer types, each text read as a person typing it into its cell would have it read: one input, and a
-// format for each number format a typed number brings. A text past its bound refuses them all, with the reason.
+// A typed value in the cell's format or the one it brings. A rule that names the text itself, such as a list with the
+// option €5, keeps it as that text; a rule on its length does not name it.
+function typedValue(book: Book, sheet: Sheet, row: number, column: number, typed: string): Typed {
+    const { content, fa: brought } = valueContent(typed);
+    const { v: value } = content;
+    const held = sheet.look(row, column).fa ?? 'General';
+    const fa = typeof value === 'number' ? formatAfter(held, brought) : held;
+    const display = numberDisplay(value, fa);
+    const rule = typeof value === 'string' ? undefined : sheet.validation(row, column)?.rule;
+    if (
+        rule &&
+        rule.type !== 'length' &&
+        !cellPassesRule({ book }, rule, value, display) &&
+        cellPassesRule({ book }, rule, typed, typed)
+    ) {
+        return { content: { v: typed }, display: typed };
+    }
+    return { content, display, fa: fa === held ? undefined : fa };
+}
+
+function formatOp(sheet: Sheet, ranges: Rect[], fa: string): FormatOp {
+    const op = { kind: 'format', sheet: sheet.id, ranges } as const;
+    return fa === 'General' ? { ...op, clear: ['fa'] } : { ...op, set: { fa } };
+}
+
+// The cells a writer types, each text read as a person typing it into its cell would have it read: one input, and
+// an op for each number format the typed numbers give their cells. A text past its bound refuses them all, with the
+// reason.
 export function typedCells(book: Book, sheet: Sheet, typed: readonly Placed<string>[]): Op[] | string {
     const find = sheetFinder(sheetNames(book));
     const texts = new Map<string, number>();
     const cells: Placed<InputContent | null>[] = [];
     const brought = new Map<string, Rect[]>();
     for (const [row, column, text] of typed) {
-        const read = typedContent(find, sheet, row, column, text);
+        const read = typedContent(book, find, sheet, row, column, text);
         if (typeof read === 'string') return read;
         const { content, fa } = read;
-        if (fa) {
+        if (fa !== undefined) {
             const ranges = brought.get(fa) ?? [];
             brought.set(fa, ranges);
             ranges.push([row, column, row, column]);
@@ -143,10 +173,7 @@ export function typedCells(book: Book, sheet: Sheet, typed: readonly Placed<stri
     }
     const input: InputOp = { kind: 'input', sheet: sheet.id, cells: cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]) };
     if (texts.size > 0) input.texts = [...texts.keys()];
-    const formats = [...brought].map(
-        ([fa, ranges]): FormatOp => ({ kind: 'format', sheet: sheet.id, ranges, set: { fa } }),
-    );
-    return [...formats, input];
+    return [...[...brought].map(([fa, ranges]) => formatOp(sheet, ranges, fa)), input];
 }
 
 // A content as an input op lists it: its formula by the index of its text.
@@ -155,19 +182,12 @@ export function indexed(texts: Map<string, number>, { f, ...rest }: CellContent)
 }
 
 // A typed text that is no formula read as a number, a date, a boolean, an error or a text, with the format a typed
-// number brings, such as a percent: a plain number such as 3.5 brings none, as in Excel.
-export function valueContent(typed: string): {
-    content: Pick<CellContent, 'v' | 'e' | 'qp'>;
-    fa?: string;
-    display: string;
-} {
-    const [display, { fa, t }, value] = parseCellInput(typed);
-    if (t === 'e') return { content: { v: typed, e: 1 }, display };
-    if (fa === '@' && typed.startsWith("'")) return { content: { v: display, qp: 1 }, display };
-    // A number that is not finite has no place on the wire, which writes it as null.
-    if (t === 's' || (typeof value !== 'boolean' && !Number.isFinite(value))) return { content: { v: typed }, display };
-    const brought = fa && !/^(General|0(\.0+)?)$/.test(fa) ? fa : undefined;
-    return { content: { v: value }, fa: brought, display };
+// number brings.
+export function valueContent(typed: string): { content: Pick<CellContent, 'v' | 'e' | 'qp'>; fa?: string } {
+    if (ERROR_LITERALS.includes(typed)) return { content: { v: typed, e: 1 } };
+    if (typed.startsWith("'")) return { content: { v: typed.slice(1), qp: 1 } };
+    const { value, fa } = parseCellInput(typed);
+    return { content: { v: value }, fa };
 }
 
 // The row height a writer puts in the same batch once the cells in `written` hold their new text, as Excel fits a row

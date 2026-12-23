@@ -28,7 +28,11 @@ const SLASH = 47;
 const LOWER_M = 109;
 const LOWER_P = 112;
 const ARABIC_ZERO = 1632;
-const EURO = 8364;
+const POUND = 163;
+const YEN = 165;
+// Unicode's block of currency signs, the euro among them.
+const FIRST_CURRENCY = 0x20a0;
+const LAST_CURRENCY = 0x20cf;
 
 // A typed number keeps this many significant digits; the digits after them count as zeros.
 const DIGITS_KEPT = 15;
@@ -93,7 +97,7 @@ function readDecorated(text: string, start: number, end: number): number | undef
             signed = true;
             negative = code === MINUS;
             at = spacesEnd(text, at + 1) - 1;
-        } else if (!currency && (code === DOLLAR || code === EURO)) {
+        } else if (!currency && isCurrency(code)) {
             currency = true;
             at = spacesEnd(text, at + 1) - 1;
         } else break;
@@ -146,7 +150,8 @@ function readDecorated(text: string, start: number, end: number): number | undef
     const inside = percentEnd(text, at, end);
     let percent = inside > at;
     at = inside;
-    if (!currency && at < end && text.charCodeAt(at) === EURO) at += 1;
+    const signAt = spacesEnd(text, at);
+    if (!currency && isCurrency(text.charCodeAt(signAt))) at = signAt + 1;
     if (bracketed) {
         if (text.charCodeAt(at) !== CLOSE) return undefined;
         at += 1;
@@ -337,6 +342,10 @@ function mayBeMonth(text: string, from: number, to: number): boolean {
 function digitOf(code: number): number {
     if (code >= ARABIC_ZERO && code <= ARABIC_ZERO + 9) return code - ARABIC_ZERO;
     return isDigit(code) ? code - ZERO : -1;
+}
+
+function isCurrency(code: number): boolean {
+    return code === DOLLAR || code === POUND || code === YEN || (code >= FIRST_CURRENCY && code <= LAST_CURRENCY);
 }
 
 // Past spaces and one percent sign, or `from` when no percent sign follows.

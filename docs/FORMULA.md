@@ -28,7 +28,7 @@ Accepted: the transcendental functions, such as `LN`, `EXP`, `LOG`, the trigonom
 | Entry | What it holds |
 |---|---|
 | `@workspace/formula` | The engine, the function registry `FUNCTIONS` and the error values |
-| `@workspace/formula/text` | The parser and printers, A1 labels, sheet names, the edit transforms, the xlsx dialect and the stored-format constants |
+| `@workspace/formula/text` | The parser and printers, A1 labels, sheet names, the edit transforms, the xlsx dialect, the stored-format constants and the reading of a typed number |
 | `@workspace/formula/format` | Number display and `isError` |
 | `@workspace/formula/names` | The function names and their argument counts, for the formula editor's hints |
 
@@ -250,6 +250,7 @@ Each line is a decided choice. Five more have sections of their own: [the day li
 - `&` and `CONCATENATE` past 32,767 characters are `#VALUE!`, where Excel cuts the text.
 - Text lengths count UTF-16 code units, so an emoji is 2 where Excel for the web counts 1 (`src/values/characters.ts`).
 - A date text also reads as Google Sheets reads it: a month by name may touch its digits and follow a year of four digits, and the comma after its day may go, so `2026JANUARY1` and `January 1 2026` are dates where Excel refuses them (`readDate` in `src/values/parse-number.ts`). Where a month by name touches its digits or follows its year, the year is four digits as written, so `12Dec3` stays text. As in Google, this holds wherever text is read as a number, such as a criterion of `COUNTIF`, arithmetic on text and `TEXT`.
+- A currency text is a number whatever its sign: `$`, `£`, `¥` or one of Unicode's currency block such as `€` and `₹`, before or behind the number, with or without spaces (`readDecorated`). So `="£5"*2` is 10, where Excel reads only its region's own sign. A currency by its letters, such as `5 EUR`, is text.
 - A 1×1 array is a single value: `TYPE({"a"})` is 2 where Excel says 64.
 - An exact `MATCH` finds what `=` calls equal: over `=0.1+0.2` in D1, `MATCH(0.3,D1,0)` is 1, where Excel answers `#N/A`.
 - An approximate search halves the list and assumes it is sorted. On unsorted data Excel walks cell by cell in places and can land elsewhere, but its walk reads every cell of a long run. The 47 rows that differ are `PICKED` in `src/test/functions/search-order.test.ts`.

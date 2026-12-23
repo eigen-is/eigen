@@ -30,3 +30,4 @@ export { NodeKind, RefFlag, RefKind, SheetKind } from './text/tree';
 export { storedText, typedText } from './text/typed';
 export { intersect, isLegacy, parseXlsx, xlsxTree } from './text/xlsx';
 export { dateSerial, daysInMonth, LAST_SERIAL, serialDate } from './values/dates';
+export { parseNumber } from './values/parse-number';

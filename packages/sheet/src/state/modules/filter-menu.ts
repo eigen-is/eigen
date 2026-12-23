@@ -2,7 +2,7 @@
 // the ones a filter has unchecked, and the cell and text colors to filter by. The menu calls these each time it
 // opens, on the rows the other columns' filters leave in view, and on Apply reads the rows a condition hides.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { formatKind, numberDisplay } from '@workspace/formula/format';
 import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
@@ -64,15 +64,19 @@ export function conditionHiddenRows(
     return hidden;
 }
 
+// A condition's operand: its text in lower case, and the number a cell would hold with it typed in, such as €5 or 25%.
+type Operand = { text: string; number?: number };
+
+function readOperand(typed: string): Operand {
+    const { value } = parseCellInput(typed);
+    return { text: typed.toLowerCase(), number: typeof value === 'number' ? value : undefined };
+}
+
 // Numeric when both sides read as numbers, a text compare that ignores case otherwise.
-function compareFilterValues(cellValue: string, input: string): number {
-    if (isRealNum(cellValue) && isRealNum(input)) {
-        const a = Number(cellValue);
-        const b = Number(input);
-        return a < b ? -1 : a > b ? 1 : 0;
-    }
-    const a = cellValue.toLowerCase();
-    const b = input.toLowerCase();
+function compareFilterValues(cellValue: string, { text, number }: Operand): number {
+    const numeric = number !== undefined && isRealNum(cellValue);
+    const a = numeric ? Number(cellValue) : cellValue.toLowerCase();
+    const b = numeric ? number : text;
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -87,8 +91,8 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
     const needle = known.arity > 0 ? values[0].toLowerCase() : '';
 
     if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
-        const [, typed, serial] = parseCellInput(values[0]);
-        if (typed.t !== 'd') return () => true;
+        const { value: serial, fa } = parseCellInput(values[0]);
+        if (!fa || formatKind(fa) !== 'date') return () => true;
         const day = numberDisplay(serial, 'YYYY-MM-DD');
         return (sheet: Sheet, r: number, c: number) => {
             const value = sheet.date(r, c);
@@ -100,6 +104,7 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
         };
     }
 
+    const [first, second] = values.map(readOperand);
     return (sheet: Sheet, r: number, c: number) => {
         const raw = scalarText(sheet, r, c);
         const blank = isRealNull(raw);
@@ -120,22 +125,22 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
             case 'textEquals':
                 return !blank && display === needle;
             case 'greaterThan':
-                return !blank && compareFilterValues(raw, values[0]) > 0;
+                return !blank && compareFilterValues(raw, first) > 0;
             case 'greaterThanOrEqual':
-                return !blank && compareFilterValues(raw, values[0]) >= 0;
+                return !blank && compareFilterValues(raw, first) >= 0;
             case 'lessThan':
-                return !blank && compareFilterValues(raw, values[0]) < 0;
+                return !blank && compareFilterValues(raw, first) < 0;
             case 'lessThanOrEqual':
-                return !blank && compareFilterValues(raw, values[0]) <= 0;
+                return !blank && compareFilterValues(raw, first) <= 0;
             case 'equal':
-                return !blank && compareFilterValues(raw, values[0]) === 0;
+                return !blank && compareFilterValues(raw, first) === 0;
             case 'notEqual':
-                return blank || compareFilterValues(raw, values[0]) !== 0;
+                return blank || compareFilterValues(raw, first) !== 0;
             default: {
                 if (blank) return name === 'notBetween';
                 // Both ways round, so reversed bounds work without a min and max over numbers and texts.
-                const lo = compareFilterValues(raw, values[0]);
-                const hi = compareFilterValues(raw, values[1]);
+                const lo = compareFilterValues(raw, first);
+                const hi = compareFilterValues(raw, second);
                 const within = (lo >= 0 && hi <= 0) || (hi >= 0 && lo <= 0);
                 return name === 'between' ? within : !within;
             }
