@@ -10,11 +10,12 @@ import { searchKeys } from './keys';
 
 type UseSearchQueryOptions = SearchQuery & { enabled?: boolean };
 
-// A filter without a word, such as a lone `from:`, is a search too.
+// One letter starts a word in nearly every message, so it costs the server the most and finds the least. A filter
+// without a word, such as a lone `from:`, is a search too.
 export function isSearchQueryEnabled(opts: UseSearchQueryOptions): boolean {
     const hasFilter =
         !!opts.from || !!opts.to || opts.after !== undefined || opts.before !== undefined || !!opts.hasAttachment;
-    return opts.enabled !== false && !!opts.ownerId && (opts.q.length > 0 || hasFilter);
+    return opts.enabled !== false && !!opts.ownerId && (opts.q.length > 1 || hasFilter);
 }
 
 export function useSearchQuery({ enabled, ...search }: UseSearchQueryOptions) {

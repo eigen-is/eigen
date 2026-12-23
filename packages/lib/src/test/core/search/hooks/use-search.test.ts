@@ -16,8 +16,9 @@ describe('isSearchQueryEnabled', () => {
         expect(isSearchQueryEnabled({ ...base, ...filter })).toBe(true);
     });
 
-    test('typed text alone runs, nothing at all does not', () => {
-        expect(isSearchQueryEnabled({ ...base, q: 'invoice' })).toBe(true);
+    test('typed text runs from its second letter', () => {
+        expect(isSearchQueryEnabled({ ...base, q: 'in' })).toBe(true);
+        expect(isSearchQueryEnabled({ ...base, q: 'i' })).toBe(false);
         expect(isSearchQueryEnabled(base)).toBe(false);
     });
 
