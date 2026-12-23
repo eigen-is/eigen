@@ -29,7 +29,7 @@ Accepted: the transcendental functions, such as `LN`, `EXP`, `LOG`, the trigonom
 |---|---|
 | `@workspace/formula` | The engine, the function registry `FUNCTIONS` and the error values |
 | `@workspace/formula/text` | The parser and printers, A1 labels, sheet names, the edit transforms, the xlsx dialect, the stored-format constants and the reading of a typed number or date |
-| `@workspace/formula/format` | Number display and `isError` |
+| `@workspace/formula/format` | Number display, what kind of number a format shows, and `isError` |
 | `@workspace/formula/names` | The function names and their argument counts, for the formula editor's hints |
 
 The root entry is the whole engine, so a biome rule lets `packages/sheet` import it only under `src/engine/book/` and its tests. That code runs in the worker, and the page's bundle does not carry it. `packages/lib`, which every app and the server load, imports only `/format` and a few names from `/text`, its stored-format constants, the sheet-name key and finder, the range parser and the date serials ([ARCHITECTURE.md § Dependency direction](ARCHITECTURE.md#dependency-direction)).
@@ -70,7 +70,7 @@ Texts live in a string table (`src/store/strings.ts`): each distinct text once u
 
 A number, a text and a boolean are the JavaScript types, and a blank is `null` (`src/values/value.ts`). An error is one frozen object per kind, compared by identity (`src/values/errors.ts`).
 
-Each coercion is one function for operators and arguments alike (`src/values/coerce.ts`). A text is a number when a person could have typed it into a cell as one, and a failed coercion is `#VALUE!`. All values have one order (`src/values/compare.ts`): numbers, then texts, then FALSE, then TRUE. Numbers compare at Excel's 15 significant digits, so `=0.1+0.2=0.3` is TRUE, but arithmetic keeps every bit.
+Each coercion is one function for operators and arguments alike (`src/values/coerce.ts`). A text is a number when `parseNumber` (`src/values/parse-number.ts`) reads it as one, and a failed coercion is `#VALUE!`. A typed cell takes its numbers and dates from the same file but lets fewer texts through, so `1/2/2026` is a date in a formula and text in a cell ([SHEETS.md](SHEETS.md#typed-text-is-read-by-one-reader-with-no-locale)). All values have one order (`src/values/compare.ts`): numbers, then texts, then FALSE, then TRUE. Numbers compare at Excel's 15 significant digits, so `=0.1+0.2=0.3` is TRUE, but arithmetic keeps every bit.
 
 Text compares on its upper-cased key, so case never matters. Its order is the engine's own, set by Excel's recorded rows (`src/values/text-order.ts`). The runtime's collation follows the language data of whichever browser or server runs it, and a sorted lookup must find the same row on every tab and on the server.
 

@@ -6,7 +6,7 @@ category: Basics
 tags: [sheets, cells, data, editing, keyboard, formula-bar]
 related: [sheets/get-started, sheets/create-and-edit, sheets/formulas]
 order: 30
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Type text, numbers, and formulas into any cell, change them later, and fill a range in one go. Changes are saved automatically.
@@ -18,6 +18,25 @@ Type text, numbers, and formulas into any cell, change them later, and fill a ra
 3. Press **Enter** to confirm and move to the next row. Press **Escape** to cancel instead.
 
 To start a new line inside the cell, press **Alt+Enter** (Mac: **⌥+Enter**) while you type.
+
+## Type amounts, dates, and times
+
+Sheets recognizes these as you type them, and gives the cell a matching number format:
+
+| Type | The cell shows |
+|------|----------------|
+| `€5` or `5 €` | `€5.00` or `5.00 €` |
+| `(5)` | `-5` |
+| `25%` | `25%` |
+| `15 Jun 2024` or `June 15, 2024` | The date as you typed it |
+| `15 June` | That day in the current year |
+| `2024-06-15` | `2024-06-15` |
+| `14:30` | A time |
+| `25:00` | A duration of 25 hours |
+
+Use a point for decimals and a comma for thousands, as in `€1,234.50`. Write the month as an English name, or start with the year. An amount such as `€12,50` or a date such as `5/1/2026` stays text, and a sum skips it.
+
+To keep a number or a date as text, type `'` in front of it, or choose **Format → Number → Plain text** first.
 
 ## Edit a cell
 

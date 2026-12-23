@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, formatting, cells, numbers, alignment, borders]
 related: [sheets/conditional-formatting]
 order: 60
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Change how cells look without changing the values in them. Everything is in the **Format** menu, and the quick-format buttons in the center of the toolbar do the most common things.
@@ -31,7 +31,7 @@ Select the cells, then open the **Format** menu:
 
 ## Number format
 
-A number format changes how a value is shown, not the value itself. Select the cells, open **Format → Number**, and choose one:
+A number format changes how a value is shown, not the value itself. Typing an amount or a date, such as `€5` or `15 Jun 2024`, sets one for you. See [Enter and edit data](/support/sheets/enter-and-edit-data). To choose one yourself, select the cells, open **Format → Number**, and choose one:
 
 | Format | What it shows |
 |--------|--------------|

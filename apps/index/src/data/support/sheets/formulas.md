@@ -6,7 +6,7 @@ category: Formulas
 tags: [sheets, formulas, functions, autocomplete]
 related: [sheets/get-started, sheets/enter-and-edit-data]
 order: 40
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 A formula calculates a value from other cells. Sheets updates the result whenever those cells change.
@@ -20,6 +20,12 @@ A formula calculates a value from other cells. Sheets updates the result wheneve
 While you type a formula, click a cell to put its reference in, or drag to add a range. Sheets colors the cells the formula reads, so you see what it covers.
 
 To keep a reference fixed when you copy the formula to another cell, put the cursor on it and press **F4**. It cycles through `A1`, `$A$1`, `A$1`, and `$A1`. A `$` locks the part after it.
+
+## How the result looks
+
+A formula takes its number format from the cells it uses. A sum of euros shows euros, a date plus 30 shows a date, and `=TODAY()` shows today's date. A cell that already has a number format keeps it.
+
+If you format the cells after you write the formula, the result stays a plain number. Choose a format for it under **Format → Number**.
 
 ## Pick a function from the list
 
