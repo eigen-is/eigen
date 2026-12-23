@@ -2,7 +2,7 @@ import type { Contact } from '@workspace/lib/types/contact';
 import type { ParsedCard, ParsedCardPhoto } from './types';
 
 // Only an inline image becomes an avatar. A uri photo is never fetched — an import doesn't fetch one
-// either (cacheCardPhoto ignores them), and a preview that did would have the browser call a URL an
+// either (deriveCardPhotoCache ignores them), and a preview that did would have the browser call a URL an
 // untrusted file chose. A non-image media type is refused for the same reason: a data: URI is only ever
 // rendered as an image here. The fallback for a 3.0 PHOTO that declares no type is the server's.
 function cardAvatar(photo: ParsedCardPhoto | null): string | undefined {
