@@ -30,7 +30,6 @@ let textPreview: TextPreviewResult | undefined = { mode: 'eigendoc', body: '<p>Q
 const realDrive = await import('@workspace/lib/drive');
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    usePathInfo: () => ({ isSuccess: true }),
     useTextPreview: () => ({ data: textPreview, isLoading }),
 }));
 
@@ -128,7 +127,7 @@ test.each([
     try {
         for (const rendered of [
             await renderQuickLook(),
-            await renderInDocument(createElement(DrivePreview, { path })),
+            await renderInDocument(createElement(DrivePreview, { path, isAnswered: true })),
         ]) {
             expectProseOnPaper(rendered.container, onPaper);
             await rendered.unmount();
@@ -148,7 +147,7 @@ test("quick look's paper stacks the layers and clips at its edge", async () => {
 });
 
 test('the Drive thumbnail draws an eigendoc on the docs page', async () => {
-    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path }));
+    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path, isAnswered: true }));
     expectPageBox(container.querySelector<HTMLElement>('.eigen-prose'), '793.700787px');
     await unmount();
 });
@@ -159,7 +158,7 @@ test("quick look and the Drive thumbnail draw an eigendoc on the doc's own page"
         const quickLook = await renderQuickLook();
         expectPageBox(quickLook.container.querySelector<HTMLElement>('.eigen-prose')?.parentElement, '279.4mm', '10mm');
         await quickLook.unmount();
-        const hero = await renderInDocument(createElement(DrivePreview, { path }));
+        const hero = await renderInDocument(createElement(DrivePreview, { path, isAnswered: true }));
         // 279.4 mm at 96 dpi.
         expectPageBox(hero.container.querySelector<HTMLElement>('.eigen-prose'), '1056px', '10mm');
         await hero.unmount();
@@ -184,7 +183,7 @@ test("quick look and the Drive thumbnail draw an eigendoc's text in its Normal",
         expect(paper?.style.getPropertyValue('--doc-font-size')).toBe('12pt');
         expect(paper?.style.getPropertyValue('--doc-font-family')).toBe(getFontFamily('Source Serif 4'));
         await quickLook.unmount();
-        const hero = await renderInDocument(createElement(DrivePreview, { path }));
+        const hero = await renderInDocument(createElement(DrivePreview, { path, isAnswered: true }));
         expect(
             hero.container.querySelector<HTMLElement>('.eigen-prose')?.style.getPropertyValue('--doc-font-size'),
         ).toBe('12pt');
@@ -197,7 +196,7 @@ test("quick look and the Drive thumbnail draw an eigendoc's text in its Normal",
 test('the Drive thumbnail keeps the default page for markdown, whatever page the result carries', async () => {
     textPreview = { mode: 'markdown', body: '<p>Quarterly report</p>', page: LETTER };
     try {
-        const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path }));
+        const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path, isAnswered: true }));
         expectPageBox(container.querySelector<HTMLElement>('.eigen-prose'), '793.700787px');
         await unmount();
     } finally {
@@ -208,7 +207,7 @@ test('the Drive thumbnail keeps the default page for markdown, whatever page the
 // The observers never fire here, as in the browser before the first paint.
 test("the Drive thumbnail draws the docs page at the hero's size from its first frame", async () => {
     heroWidth = 240;
-    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path }));
+    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path, isAnswered: true }));
     // 240 px over A4's 793.70 px (210 mm at 96 dpi).
     expect(heroScale(container)).toBeCloseTo(0.302381, 6);
     await unmount();
@@ -218,7 +217,7 @@ test('the Drive thumbnail scales the docs page again when the hero grows', async
     // Drop the earlier tests' disconnected observers, which would fire with no entries at all.
     resizeCallbacks.length = 0;
     heroWidth = 240;
-    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path }));
+    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path, isAnswered: true }));
     const hero = container.querySelector<HTMLElement>('.drive-preview-hero');
     if (!hero) throw new Error('the thumbnail rendered no hero');
     heroWidth = 480;

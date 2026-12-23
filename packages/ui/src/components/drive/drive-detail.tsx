@@ -6,7 +6,7 @@
 import { getDriveItemUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { formatDateTime } from '@workspace/lib/date';
-import { useBreadcrumb } from '@workspace/lib/drive';
+import { useBreadcrumb, usePathInfo } from '@workspace/lib/drive';
 import { formatFileSize } from '@workspace/lib/format';
 import { usePerson } from '@workspace/lib/public';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -43,6 +43,9 @@ type DriveDetailProps = {
 export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailProps) {
     const { user } = useAuth();
     const runner = useDriveFileActionRunner(path, siblings, actions.capabilities.canWrite);
+    // An arrow key held down a list draws rows it only passes, so whatever else asks the server waits for this answer.
+    const { data: answer } = usePathInfo(path.ownerId, path.mountId, path.id);
+    const isAnswered = !!answer;
 
     // The buttons draw the rows the view offers for this item, with the rows' own labels and icons.
     const driveAction = (id: DriveActionId) => actions.actionsFor([path]).find((action) => action.id === id);
@@ -67,7 +70,7 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
                     onClick={() => actions.run(share.id, [path])}
                 />
             )}
-            <WatchToggleButton ownerId={path.ownerId} mountId={path.mountId} pathId={path.id} />
+            <WatchToggleButton ownerId={path.ownerId} mountId={path.mountId} pathId={isAnswered ? path.id : ''} />
             <DropdownMenu>
                 <KebabTrigger />
                 <DropdownMenuContent className="w-48">
@@ -79,7 +82,7 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
 
     return (
         <DetailColumn width="detail" actions={bar} onClose={onClose}>
-            <DrivePreview path={path} onActivate={onHeroClick} className="mb-4" />
+            <DrivePreview path={path} isAnswered={isAnswered} onActivate={onHeroClick} className="mb-4" />
             <h2 className="eigen-title truncate mb-3">{stripEigenExtension(path.name)}</h2>
             <div className="flex items-center gap-2 mb-4">
                 {open && (
@@ -96,14 +99,16 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
                     />
                 )}
             </div>
-            <DetailsSection path={path} actions={actions} />
+            <DetailsSection path={path} isAnswered={isAnswered} actions={actions} />
             {user && (
                 <>
                     <h3 className="eigen-section-label mt-6 mb-2">Shared with</h3>
-                    <DriveAccessList path={path} onShareClick={share && (() => actions.run(share.id, [path]))} />
+                    {isAnswered && (
+                        <DriveAccessList path={path} onShareClick={share && (() => actions.run(share.id, [path]))} />
+                    )}
                 </>
             )}
-            <RecentActivity path={path} />
+            {isAnswered && <RecentActivity path={path} />}
             {runner.dialogs}
         </DetailColumn>
     );
@@ -111,17 +116,29 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
 
 const EXTRA_DETAIL_HIDDEN_KEYS = new Set(['width', 'height', 'duration', 'pageCount', 'webdavProps', 'originalName']);
 
-function DetailsSection({ path, actions }: { path: DrivePath; actions: DriveActionRunner }) {
+function DetailsSection({
+    path,
+    isAnswered,
+    actions,
+}: {
+    path: DrivePath;
+    isAnswered: boolean;
+    actions: DriveActionRunner;
+}) {
     const presentation = getFilePresentation(path.mimeType, path.type, path.name);
     const details = path.details;
     const extraEntries = details ? Object.entries(details).filter(([key]) => !EXTRA_DETAIL_HIDDEN_KEYS.has(key)) : [];
 
     // The item's own chain, which its sharing list reads too, less the item. Cut short above the viewer's reach, it
     // no longer starts at the drive, so the owner stands in for it.
-    const { data: itemChain = [], isPending, isError } = useBreadcrumb(path.ownerId, path.mountId, path.id);
+    const {
+        data: itemChain = [],
+        isPending,
+        isError,
+    } = useBreadcrumb(path.ownerId, path.mountId, isAnswered ? path.id : undefined);
     const chain = itemChain.slice(0, -1);
     const mountLabel = useMountLabel(path.ownerId, path.mountId);
-    const { displayName: ownerName } = usePerson(parseReference(path.ownerId)?.ref);
+    const { displayName: ownerName } = usePerson(isAnswered ? parseReference(path.ownerId)?.ref : undefined);
     const fromRoot = chain.length > 0 && !sharedChainHead(chain);
     const location = [
         fromRoot ? mountLabel : ownerName,

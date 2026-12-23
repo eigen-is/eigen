@@ -18,7 +18,13 @@ import {
     pageBoxStyle,
     pagePx,
 } from '@workspace/lib/docs/eigendoc';
-import { useEmlPreview, useIcsPreview, usePathInfo, useTextPreview, useVCardPreview } from '@workspace/lib/drive';
+import {
+    useDriveViewPreferences,
+    useEmlPreview,
+    useIcsPreview,
+    useTextPreview,
+    useVCardPreview,
+} from '@workspace/lib/drive';
 import { NO_SUBJECT } from '@workspace/lib/mail';
 import { usePerson, usePublicConfig } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
@@ -38,6 +44,8 @@ import { PreviewCounts } from './preview-pane';
 
 type DrivePreviewProps = {
     path: DrivePath;
+    // Whether the item's own answer is there. Until then only what needs no request is drawn.
+    isAnswered: boolean;
     onActivate?: () => void;
     className?: string;
 };
@@ -46,22 +54,21 @@ type DrivePreviewProps = {
 const ANIMATABLE_MIME_TYPES = new Set(['image/gif', 'image/webp']);
 
 // The fixed 16:9 box keeps the panel's height steady as the user clicks through files.
-export function DrivePreview({ path, onActivate, className }: DrivePreviewProps) {
+export function DrivePreview({ path, isAnswered, onActivate, className }: DrivePreviewProps) {
     const presentation = getFilePresentation(path.mimeType, path.type, path.name);
     const hasTextPreview = getTextPreviewMode(path.mimeType, path.name) !== null;
     // Same guard as the quick look: a file an import would refuse never gets a preview either.
     const hasVCardPreview = isVCardFile(path.mimeType, path.name) && path.size <= VCARD_MAX_BYTES;
     const hasEmlPreview = isEmlFile(path.mimeType, path.name) && path.size <= EML_MAX_BYTES;
     const hasIcsPreview = isIcsFile(path.mimeType, path.name) && path.size <= ICS_MAX_BYTES;
-    // The server builds each of these one at a time. A row shows before its item's own answer, so a preview waits for that
-    // answer: an arrow key held down the list then asks for none of the rows it passes sooner than they answer.
-    const awaitsAnswer =
-        !usePathInfo(path.ownerId, path.mountId, path.id).isSuccess &&
-        (hasTextPreview || hasVCardPreview || hasEmlPreview || hasIcsPreview);
+    const hasBody = hasTextPreview || hasVCardPreview || hasEmlPreview || hasIcsPreview;
     const { showThumbnail, thumbnailUrl } = getDriveItemThumbnail(path);
-    const heroUrl = ANIMATABLE_MIME_TYPES.has(path.mimeType)
-        ? getDrivePreviewUrl(path.ownerId, path.mountId, path.id, path.updatedAt)
-        : thumbnailUrl;
+    // The grid has loaded every thumbnail it shows.
+    const inGrid = useDriveViewPreferences().mode === 'grid';
+    const heroUrl =
+        isAnswered && ANIMATABLE_MIME_TYPES.has(path.mimeType)
+            ? getDrivePreviewUrl(path.ownerId, path.mountId, path.id, path.updatedAt)
+            : thumbnailUrl;
 
     const interactive = !!onActivate;
     const Wrapper = interactive ? 'button' : 'div';
@@ -90,25 +97,27 @@ export function DrivePreview({ path, onActivate, className }: DrivePreviewProps)
             </span>
 
             {showThumbnail && thumbnailUrl ? (
-                <>
-                    <img
-                        src={thumbnailUrl}
-                        alt=""
-                        aria-hidden
-                        className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-70"
-                    />
-                    <img src={heroUrl} alt={path.name} className="absolute inset-0 w-full h-full object-contain" />
-                </>
-            ) : awaitsAnswer ? null : hasVCardPreview ? (
+                (isAnswered || inGrid) && (
+                    <>
+                        <img
+                            src={thumbnailUrl}
+                            alt=""
+                            aria-hidden
+                            className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-70"
+                        />
+                        <img src={heroUrl} alt={path.name} className="absolute inset-0 w-full h-full object-contain" />
+                    </>
+                )
+            ) : !hasBody ? (
+                <IconFallback icon={presentation.icon} color={presentation.colorVar} />
+            ) : !isAnswered ? null : hasVCardPreview ? (
                 <VCardHero path={path} icon={presentation.icon} color={presentation.colorVar} />
             ) : hasEmlPreview ? (
                 <EmlHero path={path} icon={presentation.icon} color={presentation.colorVar} />
             ) : hasIcsPreview ? (
                 <IcsHero path={path} icon={presentation.icon} color={presentation.colorVar} />
-            ) : hasTextPreview ? (
-                <HtmlPreview path={path} tintColor={presentation.colorVar} />
             ) : (
-                <IconFallback icon={presentation.icon} color={presentation.colorVar} />
+                <HtmlPreview path={path} tintColor={presentation.colorVar} />
             )}
         </Wrapper>
     );
