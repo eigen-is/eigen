@@ -1,5 +1,6 @@
 // The bell in every app's top bar: the unread count, and a list of the user's notifications that opens what each one
-// names. describeNotification gives each row its words, and the row shows who acted by reference.
+// names. The list stays blank while its first fetch runs, rather than say there are none. describeNotification gives
+// each row its words, and the row shows who acted by reference.
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { peopleInChatPreview } from '@workspace/lib/chat';
@@ -78,7 +79,7 @@ export function NotificationBell() {
     const auth = useAuth();
     const ownerId = auth.user?.id ?? '';
     const { data: count = 0 } = useUnreadNotificationCount(ownerId);
-    const { data: notifications = [] } = useNotifications(ownerId, open);
+    const { data: notifications = [], isPending } = useNotifications(ownerId, open);
     const markAllRead = useMarkAllNotificationsRead(ownerId);
     const markRead = useMarkNotificationRead(ownerId);
     const dismiss = useDismissNotification(ownerId);
@@ -127,21 +128,20 @@ export function NotificationBell() {
                     )}
                 </div>
                 <div className="max-h-80 sm:max-h-112 overflow-y-auto">
-                    {notifications.length === 0 ? (
+                    {notifications.length === 0 && !isPending && (
                         <div className="px-3 py-8 text-center text-sm text-muted-foreground">No notifications</div>
-                    ) : (
-                        notifications.map((n) => (
-                            <div key={n.id} className="group/item border-b last:border-b-0">
-                                <NotificationItem
-                                    ownerId={ownerId}
-                                    notification={n}
-                                    previewOpts={previewOpts}
-                                    onMarkRead={(id) => markRead.mutate(id)}
-                                    onDismiss={(id) => dismiss.mutate(id)}
-                                />
-                            </div>
-                        ))
                     )}
+                    {notifications.map((n) => (
+                        <div key={n.id} className="group/item border-b last:border-b-0">
+                            <NotificationItem
+                                ownerId={ownerId}
+                                notification={n}
+                                previewOpts={previewOpts}
+                                onMarkRead={(id) => markRead.mutate(id)}
+                                onDismiss={(id) => dismiss.mutate(id)}
+                            />
+                        </div>
+                    ))}
                 </div>
             </PopoverContent>
         </Popover>
