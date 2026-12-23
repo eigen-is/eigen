@@ -47,7 +47,7 @@ import {
     tocLevelCss,
     tocPreset,
 } from '@workspace/lib/docs/eigendoc';
-import { isRecord } from '@workspace/lib/guards';
+import { isRecord, readIntIn } from '@workspace/lib/guards';
 import { escapeHtml } from '@workspace/lib/html';
 import { docExtensions, inEditorMarkOrder } from '../../document/doc-schema';
 import { nodeLook, QUOTE_LOOK } from '../../document/looks';
@@ -168,12 +168,9 @@ function renderCodeBlockNode(node: Node, highlight: CodeHighlighter): string {
     return `<pre><code class="hljs${langClass}">${highlighted}${trailingBreak}</code></pre>`;
 }
 
-// TipTap's table as the export draws it once withTablesFitted has fitted it, which may take a table of many columns
-// below TipTap's 25 px minimum: so the minimum is the narrowest stored width, as columns widened back to 25 px would run
-// the table off the paper again. A table whose columns all store widths draws at them with the fixed layout, as the
-// docx writes one: the auto layout widens a column to its longest word and its padding, which ran an imported 604 px
-// table to 1,284 px in WeasyPrint. A table with a column of no width keeps its min-width and the auto layout, as the
-// editor draws a new table never dragged.
+// TipTap's table as the export draws it, at the widths withTablesFitted fitted, which may be under TipTap's 25 px
+// minimum. Where every column stores one the layout is fixed, as the auto layout widens a column to its longest word and
+// so runs off the paper. The header rows go in a <thead>, which WeasyPrint repeats on every page.
 function renderFittedTable(node: Node, children: string | string[] | undefined): string {
     const widths: number[] = [];
     node.firstChild?.forEach((cell) => {
@@ -181,8 +178,29 @@ function renderFittedTable(node: Node, children: string | string[] | undefined):
         if (Array.isArray(colwidth)) widths.push(...colwidth.filter(isWidth));
     });
     const { colgroup, tableWidth, tableMinWidth } = createColGroup(node, Math.min(MIN_TABLE_COLUMN_PX, ...widths));
+    // A table left with no rows has no columns either.
+    if (!colgroup) return '<table></table>';
     const style = tableWidth ? `width: ${tableWidth}; table-layout: fixed` : `min-width: ${tableMinWidth}`;
-    return domOutputSpecToHTMLString(['table', { style }, colgroup, ['tbody', 0]])(children);
+    const rows = [children ?? []].flat();
+    const headerRows = headerRowCount(node);
+    return domOutputSpecToHTMLString(['table', { style }, 0])([
+        domOutputSpecToHTMLString(colgroup)(),
+        headerRows > 0 ? `<thead>${rows.slice(0, headerRows).join('')}</thead>` : '',
+        `<tbody>${rows.slice(headerRows).join('')}</tbody>`,
+    ]);
+}
+
+// The leading rows of header cells, and every row a cell merged down from them reaches, as Google Docs and Word repeat
+// them: a merge cut at the <thead>'s end would shift the cells after it. None when that is the whole table.
+function headerRowCount(table: Node): number {
+    let end = 0;
+    for (const [row, { children }] of table.children.entries()) {
+        if (row >= end && !children.every((cell) => cell.type.name === 'tableHeader')) break;
+        for (const cell of children) {
+            end = Math.max(end, row + (readIntIn(cell.attrs['rowspan'], 1, table.childCount - row) ?? 1));
+        }
+    }
+    return end < table.childCount ? end : 0;
 }
 
 // The tiptap static renderer drops the `checked` attribute, so the checkbox is rendered here.

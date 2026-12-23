@@ -1,7 +1,8 @@
 # Renders the HTML on stdin to a PDF on stdout, scaled by the zoom in the first argument, 1 without one. An export
 # embeds all it needs as data: URIs, so the fetcher opens those and refuses every other URL, where WeasyPrint's own
-# would fetch from the API host. It also teaches WeasyPrint to tell the slices of one font apart, and to print every
-# font's outlines, never its colour layers, on every host. Needs WeasyPrint 68, the first with the URLFetcher class.
+# would fetch from the API host. It also grows a page's margins to its bands, prints a table header WeasyPrint would
+# leave out, and teaches WeasyPrint to tell the slices of one font apart and to print every font's outlines, never its
+# colour layers, on every host. Needs WeasyPrint 68, the first with the URLFetcher class.
 import os
 import sys
 import tempfile
@@ -81,6 +82,41 @@ def band_margins(html, font_config):
         return None
 
 
+# Under a repeated header WeasyPrint lays out no row that needs an empty page, so it drops the header, or prints the start
+# of the row twice. Told not to break the rows, it prints such a row anyway and still splits the table over its pages.
+REPEATED_HEADER = 'thead + tbody { break-inside: avoid; }'
+
+
+# Turns a <thead> that is missing from a page, takes over half of one or pushes its table off one into a <tbody>, which
+# the next render prints once. True when there was one. Like band_margins it reads WeasyPrint's layout, and prints what
+# it has when that moved.
+def demote_headers(html, document):
+    if html.etree_element.find('.//thead') is None:
+        return False
+    try:
+        from weasyprint.formatting_structure.boxes import TableBox
+
+        demoted = set()
+        for page in document.pages:
+            page_box = page._page_box
+            bottom = page_box.content_box_y() + page_box.height
+            for box in descendants(page_box.children[0]):
+                header = box.element.find('thead') if isinstance(box, TableBox) else None
+                if header is None:
+                    continue
+                shown = any(group.is_header and group.height <= page_box.height / 2 for group in box.children)
+                # One px for rounding.
+                if not shown or box.position_y + box.margin_height() > bottom + 1:
+                    demoted.add(header)
+    except (AttributeError, ImportError) as error:
+        reason = f'{type(error).__name__}: {error}'
+        print(f'demote_headers: WeasyPrint layout moved, a tall header may be lost ({reason})', file=sys.stderr)
+        return False
+    for header in demoted:
+        header.tag = 'tbody'
+    return bool(demoted)
+
+
 # An export embeds each font as slices: files of one family that each draw some of its characters. WeasyPrint tells
 # fonts apart by their family, style and weight, but not by their file. So it embedded the first slice's file and drew
 # every slice's glyph ids with it, and Chinese, Korean or emoji printed as other characters. Here a font's key and the
@@ -157,14 +193,18 @@ patch_font_embedding()
 break_font_ties()
 
 # A passed stylesheet is the user's, so the margins it grows are !important to win over the document's @page. The probe
-# and the render share one font configuration, so the doc's @font-face fonts load once. WeasyPrint writes those fonts
+# and every render share one font configuration, so the doc's @font-face fonts load once. WeasyPrint writes those fonts
 # into a temporary folder, so every temporary file goes into one folder of the render's own, removed when it ends.
 with tempfile.TemporaryDirectory(prefix='weasyprint-render-') as folder:
     tempfile.tempdir = folder
     html = weasyprint.HTML(file_obj=sys.stdin.buffer, encoding='utf-8', url_fetcher=DataFetcher())
     font_config = weasyprint.text.fonts.FontConfiguration()
     margins = band_margins(html, font_config)
-    document = html.render(stylesheets=[weasyprint.CSS(string=margins)] if margins else None, font_config=font_config)
+    stylesheets = [weasyprint.CSS(string=css) for css in (REPEATED_HEADER, margins) if css]
+    document = html.render(stylesheets=stylesheets, font_config=font_config)
+    # A header printed in the flow moves what follows, so a later one can stop fitting.
+    while demote_headers(html, document):
+        document = html.render(stylesheets=stylesheets, font_config=font_config)
     document.write_pdf(sys.stdout.buffer, zoom=float(sys.argv[1]) if len(sys.argv) > 1 else 1)
 
 # Python's own exit unloads the C libraries while a glib thread of WeasyPrint's may still run, and that thread then dies
