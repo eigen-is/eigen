@@ -14,7 +14,7 @@ import * as chartData from '../../engine/chart-data';
 import type { Context } from '../../state/context';
 import { sheetChartSvg } from '../../state/modules/chart';
 import { conditionalStyles } from '../../state/modules/condition-format';
-import { getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
+import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
 import { moveHighlightCell, moveHighlightRange } from '../../state/modules/selection-move';
 import type { Changed } from '../../state/view';
 import { changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
@@ -115,8 +115,8 @@ describe('the layout of a load', () => {
         const frozen = laidOut({ fields: { frozenRows: 150, frozenColumns: 40 } });
         expect([frozen.visibledatarow.length, frozen.visibledatacolumn.length]).toEqual([150, 40]);
         // The handles sit under the last frozen row and beside the last frozen column, past the default grid.
-        expect(getFrozenHandleTop(frozen)).toBe(150 * frozen.defaultrowlen);
-        expect(getFrozenHandleLeft(frozen)).toBe(40 * frozen.defaultcollen - 2);
+        expect(getFrozenHandleTop(freezeOf(frozen))).toBe(150 * frozen.defaultrowlen);
+        expect(getFrozenHandleLeft(freezeOf(frozen))).toBe(40 * frozen.defaultcollen - 2);
         expect(shown({ records: { comment: { k: { row: 300, column: 2 } } } })).toEqual([301, 26]);
         expect(shown({ records: { comment: { k: { row: 2, column: 60 } } } })).toEqual([100, 61]);
     });

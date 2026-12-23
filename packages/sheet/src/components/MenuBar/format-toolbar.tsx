@@ -10,17 +10,21 @@ import { AlignCenter, AlignLeft, AlignRight, Baseline, Bold, Highlighter, Italic
 import { useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
-import type { RunStyle } from '../../state';
+import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
 import { anchorLook, HORIZONTAL_ALIGNS, runStyleOf } from '../../state';
 import { formatCells, toggleLook } from '../../state/writers/looks';
 
+// A toggle follows the active cell, and its fade would keep the page painting for 150 ms after every key.
+const TOGGLE = 'transition-none';
+
 // The controls show the anchor cell's colors, font and alignment. While a cell is open, they show the
-// run at its `caret` instead, as the docs toolbar does.
-export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
+// run at its caret instead, as the docs toolbar does.
+export function FormatToolbar() {
     const { setContext } = useContext(WorkbookContext);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     // The look alone, not the anchor cell's value, so a move onto a cell that looks the same renders nothing.
     const look = useWorkbook(anchorLook);
+    const caret = useEditorSelectionStyle();
     const refocusCellEditor = useCellEditorRefocus();
 
     if (!allowEdit) return null;
@@ -55,6 +59,7 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
             <TooltipButton
                 icon={Bold}
                 tooltipText="Bold"
+                className={TOGGLE}
                 active={bl === 1}
                 preventFocusLoss
                 onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'bl'))}
@@ -62,6 +67,7 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
             <TooltipButton
                 icon={Italic}
                 tooltipText="Italic"
+                className={TOGGLE}
                 active={it === 1}
                 preventFocusLoss
                 onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'it'))}
@@ -103,6 +109,7 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
                 <TooltipButton
                     icon={AlignLeft}
                     tooltipText="Align left"
+                    className={TOGGLE}
                     active={align === 'left'}
                     preventFocusLoss
                     onClick={() =>
@@ -112,6 +119,7 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
                 <TooltipButton
                     icon={AlignCenter}
                     tooltipText="Align center"
+                    className={TOGGLE}
                     active={align === 'center'}
                     preventFocusLoss
                     onClick={() =>
@@ -121,6 +129,7 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
                 <TooltipButton
                     icon={AlignRight}
                     tooltipText="Align right"
+                    className={TOGGLE}
                     active={align === 'right'}
                     preventFocusLoss
                     onClick={() =>

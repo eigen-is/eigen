@@ -16,12 +16,12 @@ export function useSheetSearchController(
     canWrite: boolean,
 ): DocSearchController {
     return useMemo<DocSearchController>(() => {
-        void book;
-
         const toMatches = (results: readonly SearchResult[]): DocSearchMatch[] => results.map(toDocMatch);
 
         return {
             search(query, opts) {
+                // Read here, or the React Compiler drops the book from what this controller is made anew for.
+                if (!book) return [];
                 return toMatches(workbookRef.current?.searchAll(query, opts) ?? []);
             },
             highlightAll(found) {

@@ -56,6 +56,7 @@ const seen: {
     drop?: (files: readonly File[]) => void;
     dropArmed?: boolean;
     canReplace?: boolean;
+    searched?: Book | null;
     dialogs?: Record<string, unknown>;
     hoverCard?: HoverCardProps;
     toggleComments?: () => void;
@@ -222,8 +223,9 @@ mock.module('@workspace/ui/hooks/use-file-drop-target', () => ({
 mock.module('../../../components/sheets/hooks/use-sheet', () => ({ useSheet: () => sheet }));
 mock.module('../../../components/sheets/hooks/use-presence', () => ({ usePresence: () => () => {} }));
 mock.module('../../../components/sheets/hooks/use-search-controller', () => ({
-    useSheetSearchController: (_workbook: unknown, _book: unknown, canReplace: boolean) => {
+    useSheetSearchController: (_workbook: unknown, searched: Book | null, canReplace: boolean) => {
         seen.canReplace = canReplace;
+        seen.searched = searched;
         return null;
     },
 }));
@@ -278,15 +280,18 @@ const tab = (id: string, name: string, order: string, comment: Record<string, { 
     columns: [],
     records: { comment },
 });
-const held = new Workbook({
-    g: 0,
-    now: 0,
-    seed: 0,
-    computed: false,
-    formulas: [],
-    sheets: [tab('s1', 'One', 'a0', {}), tab('s2', 'Two', 'a1', { c1: { row: 1, column: 1 } })],
-});
-const book = cellsOf(held, held.engine);
+function bookWith(comment: Record<string, { row: number; column: number }>): Book {
+    const held = new Workbook({
+        g: 0,
+        now: 0,
+        seed: 0,
+        computed: false,
+        formulas: [],
+        sheets: [tab('s1', 'One', 'a0', {}), tab('s2', 'Two', 'a1', comment)],
+    });
+    return cellsOf(held, held.engine);
+}
+const book = bookWith({ c1: { row: 1, column: 1 } });
 const image: FloatingRecordItem = {
     kind: 'image',
     id: 'i1',
@@ -662,6 +667,22 @@ test('on a phone the find bar spans the screen', async () => {
     expect(seen.search?.rightSlot).toBeUndefined();
     await run(seen.toggleComments);
     expect(seen.search?.rightSlot).toBeUndefined();
+});
+
+// Each render of the editor hands the grid new props, so the same props are no render.
+test('a new version of the book reaches the find bar and renders the editor only when a comment moved', async () => {
+    const grid = await renderEditor();
+    const props = seen.grid;
+    const edited = bookWith({ c1: { row: 1, column: 1 } });
+    await run(() => grid.onChange(edited, 's1'));
+    expect(seen.searched === edited).toBe(true);
+    expect(seen.grid === props).toBe(true);
+
+    await run(() => grid.onChange(bookWith({ c1: { row: 4, column: 0 } }), 's1'));
+    expect(seen.grid === props).toBe(false);
+    await run(seen.toggleComments);
+    await click(listRow());
+    expect(calls).toEqual([['reveal', { sheetId: 's2', r: 4, c: 0 }]]);
 });
 
 // The grid asks for the card on a cell of the open tab, which the host finds in the book.
