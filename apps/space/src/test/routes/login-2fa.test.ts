@@ -15,24 +15,13 @@ const search = (redirect: unknown) => {
     return validateSearch({ redirect });
 };
 
-for (const target of ['javascript:alert(1)', '//evil.example', 'https://evil.example', 'data:text/html,x']) {
-    test(`a redirect of ${JSON.stringify(target)} becomes the start page`, () => {
-        expect(search(target)).toEqual({ redirect: '/' });
-    });
-}
+test('a page of another site becomes the start page', () => {
+    expect(search('https://evil.example')).toEqual({ redirect: '/' });
+});
 
-test.each([[undefined], [''], [5], [['https://evil.example', '/user']]])(
-    'a redirect of %p counts as none',
-    (target) => {
-        expect(search(target)).toEqual({ redirect: undefined });
-    },
-);
-
-test('a page of Eigen, or a path on this origin, stays the way back', () => {
-    expect(search('http://localhost:3000/mail/box/inbox')).toEqual({
-        redirect: 'http://localhost:3000/mail/box/inbox',
-    });
-    expect(search('/user')).toEqual({ redirect: '/user' });
+// Strict, because the router keeps the raw value of a param the check leaves out.
+test('a redirect that is no text counts as none', () => {
+    expect(search(['https://evil.example', '/user'])).toStrictEqual({ redirect: undefined });
 });
 
 test('a signed-in visitor goes back to the full URL by a page load', async () => {

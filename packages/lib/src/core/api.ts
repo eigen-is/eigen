@@ -186,6 +186,11 @@ export function safeRedirect(target: string): string {
     return appOrigins.has(new URL(target, base).origin) ? target : '/';
 }
 
+// The `redirect` search value of a sign-in page, as the router parsed it: one that is no text counts as none.
+export function readRedirect(value: unknown): string | undefined {
+    return typeof value === 'string' && value ? safeRedirect(value) : undefined;
+}
+
 export const getPublicAvatarUrl = (id: string) => `${API_HOST}/p/avatar/${encodeURIComponent(id)}`;
 // Demo-instance entry: mints a random seeded persona session and 302s into the app.
 export const getDemoEnterUrl = () => `${API_HOST}/p/demo/enter`;

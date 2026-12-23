@@ -3,7 +3,7 @@
 // page.
 
 import { createFileRoute, redirect } from '@tanstack/react-router';
-import { safeRedirect } from '@workspace/lib/api';
+import { readRedirect } from '@workspace/lib/api';
 import { LoginFa2Page } from '../components/space/login-fa2';
 
 const fallback = '/';
@@ -12,7 +12,7 @@ export const Route = createFileRoute('/login-2fa')({
     component: LoginFa2Route,
     // The param gets a value even when it is none, as the router keeps the raw one of a param this leaves out.
     validateSearch: ({ redirect: target }: Record<string, unknown>): { redirect?: string } => ({
-        redirect: typeof target === 'string' && target ? safeRedirect(target) : undefined,
+        redirect: readRedirect(target),
     }),
     beforeLoad: async ({ context, search }) => {
         if (!context.auth.isAuthenticated) return;
