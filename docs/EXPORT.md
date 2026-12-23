@@ -190,7 +190,7 @@ A figure wrapped left or right becomes a borderless floating table of one cell h
 
 A docs figure's stored crop is Word's `a:srcRect`, written between the blip and the stretch, and its flips are `flipH` and `flipV` on the picture's own `a:xfrm` ([DOCS.md](DOCS.md#a-cropped-figure-stores-its-frame-and-the-picture-stays-whole)). Word counts the crop on the unflipped source, and the extent is the frame's, so neither side converts anything. LibreOffice Writer cuts the opposite side off an in-line picture that is flipped horizontally, in a file Word saved too, so a proof there needs a crop that is not flipped, or one flipped both ways.
 
-The import reads them for an in-line and an anchored picture through `readCrop`, which the pptx reader shares (`cropAndFlips`, `import/doc/drawings.ts`). A crop that leaves nothing, and one on a picture whose extent gives no size, draws the whole picture and counts as `crops-dropped`. A turn (`rot`), the flips of a group around the picture and the crop of an old VML picture are not read, and not counted.
+The import reads them for an in-line and an anchored picture through `readCrop`, which the pptx reader shares (`cropAndFlips`, `import/doc/drawings.ts`). A crop that leaves nothing, and one on a picture whose extent gives no size, draws the whole picture and counts as `crops-dropped`. Half a turn (`rot="10800000"`) reads as both flips, because LibreOffice Writer saves a vertical flip as `flipH` and half a turn, and both flips as the half turn alone; the crop's sides stay as they are in both. Any other turn, the flips of a group around the picture and the crop of an old VML picture are not read, and not counted.
 
 ## A figure in front of or behind the text is a wrapNone anchor at the start of its paragraph
 

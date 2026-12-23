@@ -14,10 +14,12 @@ import {
     pageTwips,
     readFrameSide,
 } from '@workspace/lib/docs/eigendoc';
+import { normalizeAngle } from '@workspace/lib/vector';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../core/xml';
 import {
     blipEmbeds,
+    DEGREE,
     diagramDrawingId,
     diagramTextBodies,
     IMAGE_MIME_BY_EXTENSION,
@@ -268,13 +270,14 @@ function partPath(id: string | undefined, scope: Scope): string | undefined {
 function pictureSize(width: number, height: number | null, columnPx: number): Pick<FigureAttrs, 'width' | 'height'> {
     const fitted = fitFrame({ width, height: height ?? 1 }, columnPx);
     return {
-        width: readFrameSide(Math.min(columnPx, Math.max(1, Math.round(fitted.width)))),
-        height: height ? readFrameSide(Math.max(1, Math.round(fitted.height))) : null,
+        width: Math.min(columnPx, Math.max(1, Math.round(fitted.width))),
+        height: height ? Math.max(1, Math.round(fitted.height)) : null,
     };
 }
 
-// A picture's own crop and flips; its groups' flips are not read. A crop needs both sides of the frame it is drawn in,
-// so one on a picture without them is counted as dropped, as one that leaves nothing is.
+// A picture's own crop and flips; its groups' flips are not read. Half a turn is both flips, and LibreOffice saves a
+// vertical flip as a horizontal one and half a turn. A crop needs both sides of its frame, so one on a picture without
+// them is counted as dropped, as one that leaves nothing is.
 function cropAndFlips(
     reader: Reader,
     picture: XmlElement,
@@ -286,7 +289,9 @@ function cropAndFlips(
     if (crop !== '' && !drawn) reader.lost('crops-dropped');
     const spPr = xmlChild(picture, PIC_NS, 'spPr');
     const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
-    const flipped = (name: string) => (xfrm && isOn(xmlAttr(xfrm, '', name))) || null;
+    const attribute = (name: string) => xfrm && xmlAttr(xfrm, '', name);
+    const halfTurn = normalizeAngle(Number(attribute('rot')) / DEGREE) === 180;
+    const flipped = (name: string) => (isOn(attribute(name)) === true) !== halfTurn || null;
     return { crop: drawn, flipH: flipped('flipH'), flipV: flipped('flipV') };
 }
 
