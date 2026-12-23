@@ -92,12 +92,12 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
     );
 
     if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
-        if (!first.fa || formatKind(first.fa) !== 'date') return () => true;
-        const day = numberDisplay(first.value, 'YYYY-MM-DD');
+        if (typeof first.value !== 'number' || formatKind(first.fa ?? 'General') !== 'date') return () => true;
+        const day = Math.floor(first.value);
         return (sheet: Sheet, r: number, c: number) => {
             const value = sheet.date(r, c);
             if (value == null) return false;
-            const cellDay = numberDisplay(value, 'YYYY-MM-DD');
+            const cellDay = Math.floor(value);
             if (name === 'dateEqual') return cellDay === day;
             if (name === 'dateBefore') return cellDay < day;
             return cellDay > day;
@@ -319,10 +319,8 @@ function ownFilterHides(sheet: Sheet, col: number): (row: number) => boolean {
     };
 }
 
-// The cell and text colors a column's rows show, conditional formats included. A kind with one color offers none,
-// and a formula rule still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
-// A color is unchecked where the column's own filter hides one of its rows. A row out of view for another reason, by
-// hand or by another column's filter, says nothing about its color.
+// The cell and text colors a column's rows show, conditional formats included. A formula rule still waiting for answers
+// makes the column `late`: a row with no answer would filter wrongly.
 export function getFilterColumnColors(ctx: RuleView, col: number, startRow: number, endRow: number) {
     const bgMap = new Map<string, FilterColor>();
     const fcMap = new Map<string, FilterColor>();

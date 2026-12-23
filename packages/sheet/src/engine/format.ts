@@ -88,14 +88,13 @@ const ELAPSED = /\[(?:h+|m+|s+)\]/i;
 // The no-break spaces that text copied from a web page has where a person types a space, as in 5 €.
 const NO_BREAK_SPACE = /[\u00a0\u202f]/g;
 
-// A person's typed text as a number, a boolean or itself, with the number format a number brings: 1,000.50 is 1000.5
-// in #,##0.00, and 3.5 brings none, as in Excel. An amount and a date are what a formula reads in the same text; a date
-// without a year is of `year`, or text when none is given.
+// A person's typed text as a number, a boolean or itself, with the number format a number brings: 1,000.50 is 1000.5 in
+// #,##0.00, and 3.5 brings none, as in Excel. A date without a year is of `year`, or text when none is given.
 export function parseCellInput(text: string, year?: number): { value: string | number | boolean; fa?: string } {
     const typed = text.replace(NO_BREAK_SPACE, ' ').trim();
     if (/^(true|false)$/i.test(text)) return { value: text.toUpperCase() === 'TRUE' };
     if (ID_CARD_NUMBER.test(typed)) return { value: text };
-    if (isPlainNumber(typed)) return { value: Number(typed), fa: scientificFormat(Number(typed)) };
+    if (isPlainNumber(typed)) return { value: Number(typed) };
     const amount = AMOUNT.exec(typed);
     const number = amount ? parseNumber(typed) : undefined;
     if (amount && number !== undefined) return { value: number, fa: amountFormat(amount) };
@@ -129,14 +128,6 @@ function dateFormat(date: string): string {
         .replace(/\d+/, 'd');
 }
 
-// A plain number too long or too small to read in full brings E notation, with up to five of its decimals.
-function scientificFormat(value: number): string | undefined {
-    const size = Math.abs(value);
-    if (size === 0 || (size >= 1e-9 && size < 1e11)) return undefined;
-    const [, digits = ''] = /\.(\d+)e/.exec(value.toExponential()) ?? [];
-    return `#0.${'0'.repeat(Math.min(digits.length, 5))}E+00`;
-}
-
 // A currency brings two decimals however it was typed, or 7.50 typed over €5 would show €8.
 function amountFormat([, before, whole, fraction = '', behind]: RegExpExecArray): string | undefined {
     const grouped = whole.includes(',');
@@ -152,13 +143,13 @@ function amountFormat([, before, whole, fraction = '', behind]: RegExpExecArray)
 // the one the number brings. A time of day shows no duration, as 40:00 would be 16:00.
 export function formatAfter(held: string, brought = 'General'): string {
     if (held === 'General') return brought;
-    const kind = formatKind(held);
-    const typed = formatKind(brought);
+    const heldKind = formatKind(held);
+    const broughtKind = formatKind(brought);
     if (ELAPSED.test(brought) && !ELAPSED.test(held)) return brought;
     const own = currencyOf(held);
     const currency = currencyOf(brought);
-    if (kind === typed) return own && currency && !own.includes(currency) ? brought : held;
-    return kind === 'percent' && typed === 'amount' && !currency ? held : brought;
+    if (heldKind === broughtKind) return own && currency && !own.includes(currency) ? brought : held;
+    return heldKind === 'percent' && broughtKind === 'amount' && !currency ? held : brought;
 }
 
 // The currency a number format shows, such as € in €0.00 and in Excel's [$€-409]0.00, whose [$ is no dollar.

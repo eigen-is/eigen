@@ -87,11 +87,9 @@ function binaryFormat(op: number, left = PLAIN, right = PLAIN): string {
 
 function sumFormat(op: number, left: string, right: string): string {
     const kinds = [formatKind(left), formatKind(right)];
-    const days = kinds.filter((kind) => kind === 'date').length;
-    const times = kinds.filter((kind) => kind === 'time').length;
-    if (days === 2 && op === Token.Minus) return PLAIN;
-    if (days === 1 && times === 1) return DATE_TIME_FORMAT;
-    if (times === 2 || (kinds[0] === 'time' && op === Token.Minus)) return durationFormat(left, right);
+    if (op === Token.Minus && kinds[1] === 'date') return PLAIN;
+    if (kinds.includes('date') && kinds.includes('time')) return DATE_TIME_FORMAT;
+    if (kinds[0] === 'time' && (kinds[1] === 'time' || op === Token.Minus)) return durationFormat(left, right);
     return left === PLAIN ? right : left;
 }
 

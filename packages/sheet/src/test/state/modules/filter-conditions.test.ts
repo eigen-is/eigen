@@ -2,7 +2,7 @@
 // when both sides read as one, text ignores case, as Google Sheets does, dates compare by day on a number shown in a
 // date format, a negative condition keeps blanks in view, and a condition with an operand missing hides nothing.
 
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import type { FilterColumnRecord, Scalar } from '@workspace/lib/sheets/ops';
 import { parseCellInput } from '../../../engine/format';
 import { conditionHiddenRows, FILTER_CONDITION_ITEMS } from '../../../state/modules/filter-menu';
@@ -34,8 +34,11 @@ const counted = (cell: number): Held => ({ cell });
 
 function dated(iso: string): Held {
     const { value: cell, fa } = parseCellInput(iso);
+    if (typeof cell !== 'number') throw new Error(`${iso} is no date`);
     return { cell, fa };
 }
+
+afterEach(() => setSystemTime());
 
 describe('a condition', () => {
     test('isEmpty matches missing, null, empty and whitespace-only cells', () => {
@@ -165,6 +168,8 @@ describe('a condition', () => {
         expect(matches(cond('dateBefore', '2026-06-11'), dated('2026-06-11'))).toBe(false);
         expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-12'))).toBe(true);
         expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-11'))).toBe(false);
+        expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-11 23:59'))).toBe(false);
+        expect(matches(cond('dateEqual', '2026-06-11 8:00'), dated('2026-06-11 23:59'))).toBe(true);
     });
 
     test('date conditions never match non-date cells', () => {
@@ -174,11 +179,11 @@ describe('a condition', () => {
     });
 
     test('a date with its month written out is that day, of this year where it names none', () => {
-        const june = `${new Date().getFullYear()}-06-11`;
+        setSystemTime(new Date(2027, 0, 5));
         expect(matches(cond('dateEqual', '11 Jun 2026'), dated('2026-06-11'))).toBe(true);
         expect(matches(cond('dateEqual', '11 Jun 2026'), dated('2026-06-12'))).toBe(false);
-        expect(matches(cond('dateEqual', '11 June'), dated(june))).toBe(true);
-        expect(matches(cond('dateAfter', '11 June'), dated(june))).toBe(false);
+        expect(matches(cond('dateEqual', '11 June'), dated('2027-06-11'))).toBe(true);
+        expect(matches(cond('dateAfter', '11 June'), dated('2027-06-11'))).toBe(false);
         expect(matches(cond('greaterThan', '11 Jun 2026'), dated('2026-06-12'))).toBe(true);
     });
 
