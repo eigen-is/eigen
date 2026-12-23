@@ -118,6 +118,7 @@ Calendar does what people do in Google Calendar every day.
 - **One link card for Docs and Sheets** (M): Docs and Sheets each have their own. One card in `packages/ui`, on its own branch (owner).
 - **File History: email digests, and one history panel** ([FILE-HISTORY.md](FILE-HISTORY.md)) (M, migration): Mail about watched files at a pace you choose, and Activity inside Version History.
 - **Search: items shared into the home** ([SEARCH.md](SEARCH.md)) (M): A path another user shared with you is never searched.
+- **See who is in a document, and follow someone** ([proposal](proposals/PROPOSAL_FOLLOW.md)) (M): A row of pictures in every editor's toolbar shows who has the document open. A click makes your view go where theirs goes, scrolling included.
 - **Repair a drive from the admin pane** (S–M, route): A drive with damaged rows warns at every backup until someone fixes its database by hand ([BACKUP.md](BACKUP.md#an-unreadable-mount-fails-the-backup-a-lost-file-or-a-stray-row-is-a-warning)). A dry run, a copy of the database, then the backup's own rules.
 
 ### Comments and chat
