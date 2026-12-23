@@ -69,6 +69,10 @@ const REAL_RULES: [string, string, string][] = [
     ['every Monday, stepping seven days', 'FREQ=DAILY;INTERVAL=7;BYDAY=MO', '2026-03-09'],
     ['every other Monday, stepping fourteen days', 'FREQ=DAILY;INTERVAL=14;BYDAY=MO', '2026-03-16'],
     ['three times', 'FREQ=WEEKLY;COUNT=3', '2026-03-09'],
+    ['every day for ten years', 'FREQ=DAILY;COUNT=3650', '2036-02-27'],
+    ['every Monday for fifty years', 'FREQ=WEEKLY;COUNT=2600', '2075-12-23'],
+    ['a birthday, a hundred times', 'FREQ=YEARLY;COUNT=100', '2125-03-02'],
+    ['every hundred days, a thousand times', 'FREQ=DAILY;INTERVAL=100;COUNT=1000', '2026-06-10'],
     ['until a date', 'FREQ=DAILY;UNTIL=20260310T000000Z', '2026-03-05'],
     ['twice a day', 'FREQ=DAILY;BYHOUR=9,17', '2026-03-03'],
     [
@@ -89,6 +93,8 @@ const COSTLY_RULES: [string, string][] = [
     ['a step that misses every leap day', 'FREQ=YEARLY;INTERVAL=4;BYMONTH=2;BYMONTHDAY=29'],
     ['a position rrule refuses', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0'],
     ['more positions than a month has days', `FREQ=DAILY;BYSETPOS=${positions(32)}`],
+    ['more times than ten years have days', 'FREQ=DAILY;COUNT=3651'],
+    ['a count that takes centuries of days', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;COUNT=50'],
     ['every second of a day in daily words', `FREQ=DAILY;BYHOUR=${hours};BYMINUTE=${minutes};BYSECOND=${minutes}`],
 ];
 

@@ -56,7 +56,7 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     if (isOutOfRangeRecurrenceStart(dtstart)) return false;
     try {
         const options = RRule.parseString(rrule);
-        if (isSubDaily(options)) return false;
+        if (isSubDaily(options) || !endsInReach(options, dtstart)) return false;
         const stated = dtstart.getUTCFullYear();
         let year = Math.max(stated, RRULE_LAST_YEAR - CYCLE_YEARS * (options.interval ?? 1));
         year -= (year - stated) % 4;
@@ -69,6 +69,21 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     } catch {
         return false;
     }
+}
+
+// Ten years of a daily rule.
+const MAX_COUNTED_STEPS = 3650;
+
+// A rule that stops after a number of times is counted from its first date on every read, so it has to get there in few
+// steps. A month or a year is so long that 2200 comes first.
+function endsInReach(options: Partial<Options>, dtstart: Date): boolean {
+    if (!options.count) return true;
+    if (options.count > MAX_COUNTED_STEPS) return false;
+    if (options.freq !== RRule.DAILY && options.freq !== RRule.WEEKLY) return true;
+    const days = (options.freq === RRule.DAILY ? 1 : 7) * (options.interval || 1);
+    const end = dtstart.getTime() + MAX_COUNTED_STEPS * days * 24 * 60 * 60 * 1000;
+    if (end >= MAX_RECURRENCE_START) return true;
+    return new RRule({ ...options, dtstart, until: new Date(end) }, true).all().length === options.count;
 }
 
 // Far above any real calendar view.
