@@ -73,8 +73,8 @@ export async function createEvent(
     input: CreateEventRequest,
     user?: User,
 ): Promise<CalendarEvent> {
-    // Looked up before the lock, so no other write waits on the users database.
     const { call, ...fields } = input;
+    // Looked up before the lock, so no other write waits on the users database.
     const args = { ...fields, data: await stampPeople(input.data, new Map()) };
     validateEventInput(args);
     const uid = args.uid || crypto.randomUUID();
@@ -360,8 +360,7 @@ export function writeContext(actorIsOrganizer: boolean, revision?: Revision): Wr
     return { now: new Date(), actorIsOrganizer, sequence: revision?.sequence, dtstamp: revision?.dtstamp };
 }
 
-// What a scoped write did: the series before it and after it, a split's new series, and the event it answers with.
-// `changed` also says that its call has another type, which the event's file doesn't hold.
+// What a scoped write did. `changed` counts a new type of the call too, `born` is a split's new series, and
 // `recurrenceId` is the deleted date's as its own VEVENT stated it, for a guest's decline.
 type Written = {
     changed: boolean;

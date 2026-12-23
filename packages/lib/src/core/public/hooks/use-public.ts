@@ -31,9 +31,8 @@ export function useMailEnabled(): boolean {
     return data?.mailEnabled !== false;
 }
 
-// Whether an address, the signed-in user's unless one is given, has a mailbox here: hosted mail, and the mail domain,
-// which a member on a sign-in provider's domain lacks. Yes until the config lands, as above; with nobody signed in it
-// answers for the server.
+// Whether an address, the signed-in user's unless one is given, has a mailbox here, which a member on a sign-in
+// provider's domain lacks. Yes until the config lands, and with nobody signed in it answers for the server.
 export function useHasMailbox(email?: string): boolean {
     const { data: config } = usePublicConfig();
     const { user } = useAuth();

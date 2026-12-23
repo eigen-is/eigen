@@ -176,7 +176,7 @@ export async function removeFromCall(meeting: MeetingRef, user: User, identity: 
     await takeOut(call, identity);
 }
 
-// Everyone in the call hears of it through the room's metadata, which holds ids only, and then asks for the name.
+// Everyone in the call hears of it through the room's metadata, and then asks for the document's name.
 export async function showInCall(meeting: MeetingRef, user: User, path: DrivePathRef | null): Promise<void> {
     const { call, seat } = await seatedIn(meeting, user);
     if (path) {
@@ -356,7 +356,7 @@ function newCall(room: string, meeting: MeetingRef, title: string, access: Meeti
     };
 }
 
-// Everyone in the room can read it, so it holds ids and types only, never a title.
+// Everyone in the room can read it, so it never holds a title.
 function roomMetadata({ meeting, showing }: LiveCall): string {
     return JSON.stringify({ meeting, showing });
 }

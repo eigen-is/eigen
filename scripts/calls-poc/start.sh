@@ -33,8 +33,8 @@ elif [ ! -f dist/meet/index.html ]; then
     build $(ls apps | grep -v '^api$')
 fi
 
-# The shipped Caddy site, with only the two addresses it proxies to changed.
-sed -e 's/eigen-api:8000/host.docker.internal:8610/' docker/caddy/site.Caddyfile > "$STATE/caddy/site.Caddyfile"
+# The shipped Caddy site, with only the API's address changed.
+sed 's/eigen-api:8000/host.docker.internal:8610/' docker/caddy/site.Caddyfile > "$STATE/caddy/site.Caddyfile"
 cp docker/caddy/autoconfig.xml "$STATE/caddy/"
 cat > "$STATE/caddy/Caddyfile" <<CADDY
 {

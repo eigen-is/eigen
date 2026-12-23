@@ -1,4 +1,5 @@
-// The limits of a call that the API enforces and the call page or a form reads too.
+// The numbers of a call that the API and the browser share: the limits the API enforces and a form's field keeps to,
+// and how often a call page asks, from which the API tells that one went silent.
 
 export const CALL_MAX_PEOPLE = 25;
 export const MEETING_TITLE_MAX_LENGTH = 200;

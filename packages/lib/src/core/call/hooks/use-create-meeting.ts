@@ -1,4 +1,5 @@
-// Making a Meeting, the stored link of a call, such as from the New button on Meet's start page.
+// Makes a Meeting, the stored link of a call, in one owner's Home. Meet's start page calls it, such as from its New
+// button. A calendar event gets its Meeting from the API with the save of the event, never from here.
 
 import { useMutation } from '@tanstack/react-query';
 import { callsApi } from '@workspace/lib/api';

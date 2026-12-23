@@ -22,8 +22,7 @@ import type { Series } from './types';
 // What a write does to the call of one file, and the Meeting it is about. Null leaves the file as it is.
 type FileCall = { does: 'keep' | 'add' | 'remove'; callId: string } | null;
 
-// `live` is the Meeting the event has, unless it was deleted from the call itself. `removes` is the one whose line and
-// link go, and `makes` and `retypes` are the types of a new Meeting and of the one that stays.
+// `live` is the event's Meeting while that exists. `removes` names one that is gone too, since its line and link go.
 type CallPlan = {
     split: boolean;
     live: Meeting | null;
@@ -83,9 +82,9 @@ export async function withCall<T>(
     } catch (error) {
         if (made) await drop(made.id);
         throw error;
+    }
     if (removes && !split) await drop(removes);
     return written;
-    }
 }
 
 // Whether the Meeting has a new type now. A live call hears nothing from here: the next question of a colleague in it

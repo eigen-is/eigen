@@ -229,8 +229,7 @@ export abstract class Home {
     }
 
     // Keeps the home open until the returned release is called. A holder that must stop when the home closes, such as
-    // for a restore, passes onClosing, which runs before the parts close. A closing home refuses, and once the shutdown
-    // has begun every home refuses such a holder.
+    // for a restore, passes onClosing, which runs before the parts close.
     public hold(onClosing?: () => void): () => void {
         this.refuseIfClosing();
         if (onClosing && Home.shutdownBegun) throw new ApiError(503, 'Eigen is shutting down');

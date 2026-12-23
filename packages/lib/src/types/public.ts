@@ -6,9 +6,8 @@
 import { lightenColor, userColor } from '../constants/colors';
 import type { LandingLink } from './settings';
 
-// The lookup's answer for one reference. A former member keeps a name and never an address, and an address names
-// only itself, never the member who holds it today. A visitor without a login gets only a member's or a team's name
-// and photo, and nobody for the rest.
+// The lookup's answer for one reference. An address names only itself, never the member who holds it today. A visitor
+// without a login gets only a member's or a team's name and photo.
 export type Person =
     | { kind: 'member'; name: string; email: string; avatar: string }
     | { kind: 'former'; name: string }

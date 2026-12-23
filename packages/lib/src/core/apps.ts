@@ -1,7 +1,7 @@
 // The registry of Eigen's apps: each app's name, color token, home URL, icon and one-line pitch.
 // Every place that shows an app, such as the app switcher, the space index tiles and the help
-// center, reads its color and icon from here, so an app looks the same everywhere. Admin stands
-// apart from the list, because only an admin gets a way in.
+// center, reads its color and icon from here, so an app looks the same everywhere. Admin and Meet
+// stand apart from the list, since only an admin gets into the one and only some servers have calls.
 
 import {
     getAdminAppUrl,
@@ -116,7 +116,6 @@ const apps = [
 
 type AppEntry = (typeof apps)[number];
 
-// Apart from the list too, because a server offers calls only once its operator runs the media server.
 const meetApp = {
     name: 'Meet',
     color: 'var(--app-meet-color)',
