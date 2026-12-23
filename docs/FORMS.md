@@ -85,7 +85,7 @@ A server answer about one field shows under that field too. Its hook skips the t
 
 ## A running save shows a spinner in its button
 
-While a save runs, its button shows a spinner before its label, keeps the label and ignores a click; Cancel and the footer's tools wait too. `Button`'s `pending` prop draws it with `aria-disabled` and `aria-busy` rather than `disabled`, so the focus stays on the button instead of falling to the page. Every shell, `ConfirmDialog` and the pickers pass it, so no form writes "Saving...".
+While a save runs, its button keeps its label and ignores a click, and shows a spinner before the label once the save takes longer than 300 ms ([LAYOUT.md](LAYOUT.md#a-loader-waits-300-ms-before-it-shows)); Cancel and the footer's tools wait too. `Button`'s `pending` prop draws it with `aria-disabled` and `aria-busy` rather than `disabled`, so the focus stays on the button instead of falling to the page. Every shell, `ConfirmDialog` and the pickers pass it, so no form writes "Saving...".
 
 The shells get `pending` from `useDialogPending`, and `useDiscardChanges` takes it, so one value says a save runs everywhere it matters. A dialog's every close path waits for the save, and a failure keeps the form open with what was typed, so the user can try again. Only a yes/no confirm closes on a refusal ([NOTIFICATIONS.md § Apps never catch a mutation error to toast it](NOTIFICATIONS.md#apps-never-catch-a-mutation-error-to-toast-it)). An error no toast has shown is rethrown by `useDialogPending`, so it reaches the console instead of leaving a button that does nothing.
 

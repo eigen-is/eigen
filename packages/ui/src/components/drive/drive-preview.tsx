@@ -59,7 +59,7 @@ export function DrivePreview({ path, onActivate, className }: DrivePreviewProps)
     const hasEmlPreview = isEmlFile(path.mimeType, path.name) && path.size <= EML_MAX_BYTES;
     const hasIcsPreview = isIcsFile(path.mimeType, path.name) && path.size <= ICS_MAX_BYTES;
     // The server builds each of these one at a time. A row shows before its item's own answer, so a preview waits for that
-    // answer: an arrow key held down the list then asks for none of the rows it only passes.
+    // answer: an arrow key held down the list then asks for none of the rows it passes sooner than they answer.
     const awaitsAnswer =
         !usePathInfo(path.ownerId, path.mountId, path.id).isSuccess &&
         (hasTextPreview || hasVCardPreview || hasEmlPreview || hasIcsPreview);
