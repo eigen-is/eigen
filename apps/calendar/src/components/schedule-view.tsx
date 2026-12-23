@@ -4,6 +4,7 @@
 // names the one it has open.
 
 import { dayEvents, formatEventHours, useMyCalendarPerson } from '@workspace/lib/calendar';
+import { placeWithoutCall } from '@workspace/lib/call';
 import { softMark } from '@workspace/lib/constants/colors';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { ScheduleDay } from '@workspace/ui/components/calendar';
@@ -37,6 +38,7 @@ export function ScheduleView({ days, events, calendars, sharedCalendars, onEvent
                     {listed.map((event, idx) => {
                         const state = eventState(event, calendars, sharedCalendars, me);
                         const key = occurrenceKey(event);
+                        const place = placeWithoutCall(event.location);
                         return (
                             <li key={`${event.id}-${event.occurrenceDate}-${idx}`}>
                                 <button
@@ -59,9 +61,7 @@ export function ScheduleView({ days, events, calendars, sharedCalendars, onEvent
                                         {formatEventHours(event)}
                                     </span>
                                     <span className="truncate font-medium">{event.title}</span>
-                                    {event.location && (
-                                        <span className="truncate text-muted-foreground">{event.location}</span>
-                                    )}
+                                    {place && <span className="truncate text-muted-foreground">{place}</span>}
                                 </button>
                             </li>
                         );

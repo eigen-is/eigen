@@ -70,6 +70,15 @@ test('someone who is not told who is there reads nothing about it', async () => 
     expect(text()).not.toContain('No one else');
 });
 
+test('someone early reads that they join by themselves only once they clicked to', async () => {
+    await lobby({ status: 'not-started' });
+    expect(text()).toContain("The call hasn't started yet.");
+    expect(text()).not.toContain('You join as soon as it starts.');
+    await click(joinButton());
+    await answer(2, { status: 'not-started' });
+    expect(text()).toContain("The call hasn't started yet. You join as soon as it starts.");
+});
+
 test('waiting to be let in keeps the picture, and its buttons still work', async () => {
     await lobby({ status: 'ask-first' });
     await click(joinButton());

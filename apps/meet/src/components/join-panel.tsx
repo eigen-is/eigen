@@ -85,7 +85,7 @@ export function JoinPanel({ call, visitorName, onJoin }: JoinPanelProps) {
 
 function textOf({ phase, wantsIn, waitsLong, cantKnock }: CallSnapshot): string | undefined {
     if (phase === 'not-started') {
-        const text = "The call hasn't started yet. You join as soon as it starts.";
+        const text = `The call hasn't started yet.${wantsIn ? ' You join as soon as it starts.' : ''}`;
         return waitsLong ? `${text} ${CHECK_THE_LINK}` : text;
     }
     if (phase === 'waiting' && wantsIn) return 'Asking to be let in...';

@@ -1,11 +1,13 @@
 // The call itself: the card of a meeting nobody else came to yet, what a screen reader is told, letting someone in,
-// removing someone, the devices under More, and that Float's window goes with the call.
+// removing someone, the devices under More, what Share offers, that the people never dock on a phone, and that Float's
+// window goes with the call.
 
-import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { CallAnswer, CallKnock } from '@workspace/lib/types/call';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
 import { pressTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { PersonInCall } from '../../lib/call-session';
@@ -47,6 +49,7 @@ afterAll(() => {
 });
 
 const { act, useState } = await import('react');
+const { LayoutContext, useLayout } = await import('@workspace/ui/components/layout/app/layout-context');
 const { InCall } = await import('../../components/in-call');
 const { CallSession } = await import('../../lib/call-session');
 
@@ -62,20 +65,33 @@ const ANNA = inCall('Anna');
 const TOM = inCall('Tom', { kind: 'visitor' });
 const VERA: CallKnock = { identity: 'vera', name: 'Vera', kind: 'visitor' };
 
+const { mediaDevices } = navigator;
+const giveDevices = (more: object) =>
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { ...mediaDevices, ...more } });
+
 beforeEach(() => {
     sent.length = 0;
+});
+afterEach(() => {
+    giveDevices({});
+    Reflect.deleteProperty(window, 'documentPictureInPicture');
 });
 
 async function call(people: PersonInCall[], change: Partial<ComeIn> = {}) {
     const session = new CallSession(MEETING, true);
     const ask = mock(async () => {});
     Object.assign(session, { ask });
-    let show = (_people: PersonInCall[], _change?: Partial<ComeIn>) => {};
+    let show = (_people: PersonInCall[], _change?: Partial<ComeIn>, _isMobile?: boolean) => {};
     function Page() {
-        const [now, setNow] = useState({ people, change });
-        show = (nextPeople, nextChange = {}) => setNow({ people: nextPeople, change: nextChange });
+        const [now, setNow] = useState({ people, change, isMobile: false });
+        show = (nextPeople, nextChange = {}, isMobile = false) =>
+            setNow({ people: nextPeople, change: nextChange, isMobile });
         const snapshot = { ...session.getSnapshot(), phase: 'in-call' as const, people: now.people };
-        return <InCall meeting={MEETING} session={session} call={snapshot} answer={{ ...COME_IN, ...now.change }} />;
+        return (
+            <LayoutContext value={{ ...useLayout(), isMobile: now.isMobile }}>
+                <InCall meeting={MEETING} session={session} call={snapshot} answer={{ ...COME_IN, ...now.change }} />
+            </LayoutContext>
+        );
     }
     const { unmount } = await renderInDocument(<Page />);
     const update = (...next: Parameters<typeof show>) => act(async () => show(...next));
@@ -90,6 +106,11 @@ const click = (element: HTMLElement | null | undefined) =>
         if (!element) throw new Error('nothing to click');
         element.click();
     });
+const openMenu = async (label: string) => {
+    const trigger = named(label);
+    if (!trigger) throw new Error(`no ${label}`);
+    await pressTrigger(trigger);
+};
 const card = () => document.querySelector('[aria-label="Your meeting is ready"]');
 
 test.each<[ComeIn['access'], string]>([
@@ -143,10 +164,8 @@ test('the question before a removal keeps the name while it closes', async () =>
     const letGo = holdClosingDialogs();
     try {
         await call([ANNA, TOM]);
-        const menu = named('More actions for Tom');
-        if (!menu) throw new Error('Tom has no menu');
-        await pressTrigger(menu);
-        await click(document.querySelector<HTMLElement>('[role="menuitem"]'));
+        await openMenu('More actions for Tom');
+        await clickRow('Remove from call');
         await click(button('Remove'));
         await act(async () => reply());
         expect(sent).toEqual([{ meetingId: 'weekly', identity: 'Tom' }]);
@@ -158,24 +177,66 @@ test('the question before a removal keeps the name while it closes', async () =>
 
 test('More lists the devices, checks the one in use, and remembers a pick', async () => {
     const device = (kind: MediaDeviceKind, id: string) => ({ kind, deviceId: id, label: `The ${id}` });
-    const { mediaDevices } = navigator;
-    Object.defineProperty(navigator, 'mediaDevices', {
-        configurable: true,
-        value: {
-            ...mediaDevices,
-            enumerateDevices: async () => [device('audioinput', 'headset'), device('audioinput', 'desk mic')],
-        },
+    giveDevices({
+        enumerateDevices: async () => [device('audioinput', 'headset'), device('audioinput', 'desk mic')],
     });
     localStorage.setItem('eigen-call-devices', '{"audioinput":"desk mic"}');
     await call([ANNA]);
-    const checked = () => document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent;
-    const more = named('More');
-    if (!more) throw new Error('no More');
-    await pressTrigger(more);
-    expect(checked()).toBe('The desk mic');
-    await click(document.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="false"]'));
+    await openMenu('More');
+    expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent).toBe('The desk mic');
+    await clickRow('The headset');
     expect(localStorage.getItem('eigen-call-devices')).toBe('{"audioinput":"headset"}');
-    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: mediaDevices });
+});
+
+const SHOWING: ComeIn['showing'] = {
+    ownerId: 'anna',
+    mountId: 'default',
+    pathId: 'plan',
+    type: 'doc',
+    by: 'Tom',
+    name: 'Plan',
+};
+
+test('Share offers the screen only where the browser can share it, and goes when it is left with nothing', async () => {
+    const { unmount } = await call([ANNA]);
+    await openMenu('Share');
+    expect(menuRows()).toEqual(['Share a document']);
+    await unmount();
+    const guest = await call([inCall('Anna', { kind: 'guest' })]);
+    expect(named('Share')).toBeNull();
+    await guest.unmount();
+    giveDevices({ getDisplayMedia: async () => {} });
+    await call([ANNA]);
+    await openMenu('Share');
+    expect(menuRows()).toEqual(['Share a document', 'Share your screen']);
+});
+
+test('the people beside a document float again on a phone, which offers no sidebar', async () => {
+    const { update } = await call([ANNA, TOM], { showing: SHOWING });
+    await openMenu('More');
+    await clickRow('People in the sidebar');
+    expect(named('Float')).not.toBeNull();
+    await update([ANNA, TOM], { showing: SHOWING }, true);
+    expect(named('Float')).toBeNull();
+    expect(named('Hide')).not.toBeNull();
+    expect(named('Move to the sidebar')).toBeNull();
+    await openMenu('More');
+    expect(menuRows()).toEqual(['Back to the people', 'Copy link']);
+});
+
+test.each([
+    ['a computer docks', false],
+    ['a phone does not dock', true],
+])('%s the people that are dropped at an edge', async (_what, isMobile) => {
+    const { update } = await call([ANNA, TOM], { showing: SHOWING });
+    await update([ANNA, TOM], { showing: SHOWING }, isMobile);
+    // Nothing is laid out here, so every point is at the edge.
+    const panel = document.querySelector('aside[aria-label="People"]');
+    const pointer = (type: string, clientX = 0) =>
+        new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX });
+    await act(async () => panel?.dispatchEvent(pointer('pointerdown')));
+    for (const type of ['pointermove', 'pointerup']) await act(async () => document.dispatchEvent(pointer(type, -20)));
+    expect(named('Float') !== null).toBe(!isMobile);
 });
 
 test("leaving the call closes Float's window", async () => {
@@ -186,16 +247,10 @@ test("leaving the call closes Float's window", async () => {
         value: { requestWindow: async () => ({ document: floating.document, addEventListener: () => {}, close }) },
     });
     const { unmount } = await call([ANNA]);
-    const more = named('More');
-    if (!more) throw new Error('no More');
-    await pressTrigger(more);
-    const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((r) =>
-        r.textContent?.includes('Float above'),
-    );
-    await click(row);
+    await openMenu('More');
+    await clickRow('Float above other programs');
     expect(text()).toContain('The call floats in a small window.');
     expect(close).not.toHaveBeenCalled();
     await unmount();
     expect(close).toHaveBeenCalledTimes(1);
-    Reflect.deleteProperty(window, 'documentPictureInPicture');
 });

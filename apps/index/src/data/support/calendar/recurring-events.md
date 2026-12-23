@@ -31,7 +31,7 @@ The options name the day and month of the start date you set.
 2. Click **Edit event**, make your changes, and click **Save**.
 3. Calendar asks which occurrences to update:
    - **This event**: this occurrence only. It is then separate from the rest of the series.
-   - **This and following events**: this occurrence and all that come after it. They become a series of their own.
+   - **This and following events**: this occurrence and all that come after it. They become a series of their own. If the event has a video call, that series gets a new one with its own link.
    - **All events in series**: every occurrence.
 4. Click **OK**. If the event has guests who will hear of the change, Calendar then asks **Send update emails to guests?**. Click **Send** to save and tell them, or **Cancel** to change nothing.
 

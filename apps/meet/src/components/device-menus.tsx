@@ -1,4 +1,5 @@
-// The menus under your picture on "Ready to join?": which microphone, speaker and camera the call uses.
+// The menus under your picture on "Ready to join?", one per kind of device, such as the microphone. A pick counts at once,
+// also for the picture above them. In the call the same choices are under More.
 
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import type { CallSession, CallSnapshot } from '../lib/call-session';

@@ -47,18 +47,16 @@ const meeting = (title: string, startTime: Date, more: Partial<CalendarEventOccu
 const loaded = { isLoading: false, isError: false };
 const calendars = { ...loaded, data: [] as { id: string; visible: boolean }[] };
 const own = { ...loaded, data: [] as CalendarEventOccurrence[] };
+const sharedCalendars = { ...loaded, data: [] };
 const shared = { isLoading: false, data: [] as CalendarEventOccurrence[] };
 const asked: unknown[] = [];
-let isGuest = false;
 
-const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useIsGuest: () => isGuest }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
     useMyCalendarPerson: () => ({ ref: undefined, email: ME.email }),
     useCalendars: () => calendars,
-    useSharedCalendars: () => ({ ...loaded, data: [] }),
+    useSharedCalendars: () => sharedCalendars,
     useEvents: (...range: unknown[]) => {
         asked.push(range);
         return own;
@@ -66,7 +64,6 @@ mock.module('@workspace/lib/calendar', () => ({
     useAllSharedCalendarEvents: () => shared,
 }));
 afterAll(() => {
-    mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
     if (previousUrl === undefined) delete process.env.VITE_APP_MEET_URL;
     else process.env.VITE_APP_MEET_URL = previousUrl;
@@ -90,10 +87,10 @@ beforeEach(() => {
         { id: 'hidden', visible: false },
     ];
     Object.assign(calendars, loaded);
+    Object.assign(sharedCalendars, loaded);
     Object.assign(own, loaded, { data: [] });
     Object.assign(shared, { isLoading: false, data: [] });
     asked.length = 0;
-    isGuest = false;
 });
 afterEach(() => {
     setSystemTime();
@@ -144,6 +141,20 @@ test('a meeting on two calendars shows once, and another one at the same time be
     expect(listed()).toEqual([['13Oct, Tue', '12:00 – 13:00Mine', '12:00 – 13:00Other', '14:00 – 15:00Team']]);
 });
 
+test("a meeting the viewer declined stays out, a colleague's copy of it too, and one they accepted stays", async () => {
+    own.data = [
+        meeting('Declined', at(13, 12), { ...answered('declined'), location: HERE }),
+        meeting('Accepted', at(13, 14), { ...answered('accepted'), location: HERE }),
+    ];
+    // Their copy of the second still has the viewer's answer of before.
+    shared.data = [
+        meeting('Theirs', at(13, 12), { calendarId: 'team', location: HERE }),
+        meeting('Old answer', at(13, 14), { ...answered('declined'), calendarId: 'team', location: HERE }),
+    ];
+    await home();
+    expect(listed()).toEqual([['13Oct, Tue', '14:00 – 15:00Accepted']]);
+});
+
 test('Join opens a call here in this tab and one elsewhere in a new tab', async () => {
     own.data = [
         meeting('Here', at(13, 12), { location: 'Room 4', description: `Agenda\n${HERE}` }),
@@ -169,16 +180,12 @@ test('without a meeting the page says how to start one, once every calendar has 
     expect(text()).toContain(EMPTY);
 });
 
-test('a calendar that fails to load is no empty week', async () => {
-    own.isError = true;
+test.each([
+    ['the calendars', calendars],
+    ['the shared calendars', sharedCalendars],
+    ['the events', own],
+])('%s that fail to load are no empty week', async (_what, query) => {
+    query.isError = true;
     await home();
-    expect(text()).not.toContain(EMPTY);
-    expect(document.querySelectorAll('li').length).toBe(0);
-});
-
-test('a guest account has no calendar, so nothing is asked and the page is as empty', async () => {
-    isGuest = true;
-    await home();
-    expect(text()).toContain(EMPTY);
-    expect(asked).toEqual([]);
+    expect(text()).toBe('Encountering the null vector: a rendezvous with nothing at all.');
 });

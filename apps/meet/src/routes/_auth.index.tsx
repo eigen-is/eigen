@@ -1,4 +1,5 @@
-// The route of Meet's start page. Its sidebar holds New, as in every app.
+// The route of Meet's start page, for someone with an account of this server. It puts the list of coming meetings in
+// the app's frame, with New in the sidebar, as in every app.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { AppShell } from '@workspace/ui/components/layout/app';

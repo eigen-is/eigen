@@ -18,11 +18,11 @@ const KINDS = [
 type DeviceMenu = {
     label: string;
     used: string | undefined;
-    options: { value: string; label: string; icon: LucideIcon }[];
+    options: readonly { value: string; label: string; icon: LucideIcon }[];
     pick: (id: string) => void;
 };
 
-export function useCallDevices(session: CallSession, call: CallSnapshot): DeviceMenu[] {
+export function useCallDevices(session: CallSession, call: CallSnapshot): readonly DeviceMenu[] {
     const microphone = call.microphone.track;
     const camera = call.camera.track;
     const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -33,7 +33,7 @@ export function useCallDevices(session: CallSession, call: CallSnapshot): Device
             const found = await navigator.mediaDevices.enumerateDevices();
             setDevices(found.filter((device) => device.deviceId && device.label));
         };
-        void read();
+        read().catch(console.error);
         // A headset was plugged in, or pulled out.
         navigator.mediaDevices.addEventListener('devicechange', read);
         return () => navigator.mediaDevices.removeEventListener('devicechange', read);

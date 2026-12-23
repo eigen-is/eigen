@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, guests, sharing, access]
 related: [admin/get-started, drive/share-a-file]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Guests are people outside your organization who see the files you share with them. They sign in with a code sent to their email address, so they need no full account on your server.
@@ -25,7 +25,7 @@ Only the server owner sees these settings.
 
 **Allow open guest signup** is on by default: anyone can ask for a sign-in code, and sees an empty workspace until something is shared with them. Turn it off to send codes only to addresses that something was shared with.
 
-**Allow public links** is on by default: people can choose **Anyone with the link** in a **Share** dialog, so anyone with the link can view the item without signing in. See [Share with a public link](/support/drive/share-with-a-public-link). Turn it off, and every public link stops working until you turn it on again.
+**Allow public links** is on by default: people can choose **Anyone with the link** in a **Share** dialog, so anyone with the link can view the item without signing in. See [Share with a public link](/support/drive/share-with-a-public-link). Turn it off, and every public link stops working until you turn it on again. If your server has video calls, this setting also lets people join one, or ask to, without signing in.
 
 **Days of inactivity before deletion** removes guest accounts that have been inactive this long. The default is 7. The share stays, so the person gets their access back if they sign in again.
 

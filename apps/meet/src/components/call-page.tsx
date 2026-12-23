@@ -1,4 +1,6 @@
-// The page of one Meeting's call: "Ready to join?", then the call, then the page after it.
+// The page of one Meeting's call, which the call's route shows to anyone with the link: "Ready to join?", then the call,
+// then the page after it. It makes the call session, which lives as long as the page, and shows the screen its phase asks
+// for.
 
 import { useAuth } from '@workspace/lib/auth';
 import type { MeetingRef } from '@workspace/lib/types/call';

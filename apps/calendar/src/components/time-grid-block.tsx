@@ -3,6 +3,7 @@
 // block shows follows how tall it is. The time grid lays them out and owns every gesture over them.
 
 import type { TimedBlock } from '@workspace/lib/calendar';
+import { placeWithoutCall } from '@workspace/lib/call';
 import { formatTime } from '@workspace/lib/date';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { colorSurface } from '@workspace/ui/lib/color-surface';
@@ -39,6 +40,7 @@ export function TimedEventBlock({ block, className, onResizeStart, ...surfacePro
     const { event } = block;
     const height = minutesToPx(block.bottom - block.top);
     const lines = textLines(height);
+    const place = lines > 2 && placeWithoutCall(event.location);
     return (
         <EventSurface
             event={event}
@@ -61,7 +63,7 @@ export function TimedEventBlock({ block, className, onResizeStart, ...surfacePro
                     <span className="block truncate">
                         {`${formatTime(event.startTime)} – ${formatTime(event.endTime)}`}
                     </span>
-                    {lines > 2 && event.location && <span className="block truncate">{event.location}</span>}
+                    {place && <span className="block truncate">{place}</span>}
                 </>
             )}
             {onResizeStart && (
