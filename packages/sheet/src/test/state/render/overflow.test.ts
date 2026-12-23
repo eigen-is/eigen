@@ -45,6 +45,8 @@ function passOf(cells: Cells, { row = 0, count = 10, width = wide, more = {} as 
     // A canvas the layout only measures on.
     const canvas = {
         font: '',
+        save() {},
+        restore() {},
         measureText(text: string) {
             return { width: width(text, this.font), actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 };
         },
@@ -66,11 +68,11 @@ function spans(
 describe('computeCellOverflowMap', () => {
     test('text without a wrap setting spills over styled-but-empty neighbours', () => {
         const cells = { 0: 'Before September', 1: { look: STYLED }, 2: { look: STYLED }, 3: { look: STYLED } };
-        expect(spans(cells)).toEqual({ 0: { r: 0, stc: 0, edc: 3 } });
+        expect(spans(cells)).toEqual([{ source: 0, stc: 0, edc: 3 }]);
     });
 
     test('a neighbour with a value stops the spill', () => {
-        expect(spans({ 0: 'Before September', 2: 'x' })).toEqual({ 0: { r: 0, stc: 0, edc: 1 } });
+        expect(spans({ 0: 'Before September', 2: 'x' })).toEqual([{ source: 0, stc: 0, edc: 1 }]);
     });
 
     test('a space, a zero or an empty formula result is a value too', () => {
@@ -85,16 +87,16 @@ describe('computeCellOverflowMap', () => {
     });
 
     test('an empty text with no formula stops no spill, on either side, in view or past its edges', () => {
-        expect(spans({ 0: 'Before September', 1: '', 2: '' })).toEqual({ 0: { r: 0, stc: 0, edc: 3 } });
-        expect(spans({ 3: '', 4: '', 5: { v: 'Before September', look: { ht: 2 } } })).toEqual({
-            5: { r: 0, stc: 2, edc: 5 },
-        });
-        expect(spans({ 0: '', 1: { v: 'Before September', look: { ht: 2 } } }, { colStart: 1 })).toEqual({
-            1: { r: 0, stc: 0, edc: 1 },
-        });
-        expect(spans({ 0: 'Before September', 1: '' }, { colStart: 2 })).toEqual({ 0: { r: 0, stc: 0, edc: 3 } });
+        expect(spans({ 0: 'Before September', 1: '', 2: '' })).toEqual([{ source: 0, stc: 0, edc: 3 }]);
+        expect(spans({ 3: '', 4: '', 5: { v: 'Before September', look: { ht: 2 } } })).toEqual([
+            { source: 5, stc: 2, edc: 5 },
+        ]);
+        expect(spans({ 0: '', 1: { v: 'Before September', look: { ht: 2 } } }, { colStart: 1 })).toEqual([
+            { source: 1, stc: 0, edc: 1 },
+        ]);
+        expect(spans({ 0: 'Before September', 1: '' }, { colStart: 2 })).toEqual([{ source: 0, stc: 0, edc: 3 }]);
         const behind = { 8: '', 9: { v: 'Before September', look: { ht: 2 } } };
-        expect(spans(behind, { colEnd: 7 })).toEqual({ 9: { r: 0, stc: 6, edc: 9 } });
+        expect(spans(behind, { colEnd: 7 })).toEqual([{ source: 9, stc: 6, edc: 9 }]);
     });
 
     test('a merge past the view’s edge stops the source behind it, and one on another row stops nothing', () => {
@@ -102,22 +104,22 @@ describe('computeCellOverflowMap', () => {
         const right = { 9: { v: 'Before September', look: { ht: 2 } } };
         expect(spans(right, { colEnd: 6, more: { merges: ['H1:I1'] } })).toBe(undefined);
         expect(spans({ 0: 'Before September' }, { more: { merges: ['C2:D2'] } })?.[0]?.edc).toBe(3);
-        expect(spans(right, { colEnd: 7, more: { merges: ['B1:C1'] } })).toEqual({ 9: { r: 0, stc: 6, edc: 9 } });
+        expect(spans(right, { colEnd: 7, more: { merges: ['B1:C1'] } })).toEqual([{ source: 9, stc: 6, edc: 9 }]);
     });
 
     test('a merge stops the spill on its own rows only, and one in view hides no source scrolled off to the left', () => {
         expect(spans({ 0: 'Before September' }, { row: 1, more: { merges: ['C1:D1'] } })?.[0]?.edc).toBe(3);
         expect(spans({ 0: 'Before September' }, { row: 1, more: { merges: ['C1:D2'] } })?.[0]?.edc).toBe(1);
-        expect(spans({ 0: 'Before September' }, { colStart: 2, more: { merges: ['F1:G1'] } })).toEqual({
-            0: { r: 0, stc: 0, edc: 3 },
-        });
+        expect(spans({ 0: 'Before September' }, { colStart: 2, more: { merges: ['F1:G1'] } })).toEqual([
+            { source: 0, stc: 0, edc: 3 },
+        ]);
         expect(spans({ 0: 'Before September' }, { colStart: 5, more: { merges: ['B1:C1'] } })).toBe(undefined);
     });
 
     test('text in the view’s last column spills out of it, past a value before it', () => {
-        expect(spans({ 8: 'x', 9: 'Before September' }, { colEnd: 9, count: 12 })).toEqual({
-            9: { r: 0, stc: 9, edc: 11 },
-        });
+        expect(spans({ 8: 'x', 9: 'Before September' }, { colEnd: 9, count: 12 })).toEqual([
+            { source: 9, stc: 9, edc: 11 },
+        ]);
     });
 
     test('a merge stops the spill, and text in a merge stays in it', () => {
@@ -168,8 +170,8 @@ describe('computeCellOverflowMap', () => {
     });
 
     test('right-aligned text spills left, centred text both ways', () => {
-        expect(spans({ 5: { v: 'Before September', look: { ht: 2 } } })).toEqual({ 5: { r: 0, stc: 2, edc: 5 } });
-        expect(spans({ 5: { v: 'Before September', look: { ht: 0 } } })).toEqual({ 5: { r: 0, stc: 3, edc: 7 } });
+        expect(spans({ 5: { v: 'Before September', look: { ht: 2 } } })).toEqual([{ source: 5, stc: 2, edc: 5 }]);
+        expect(spans({ 5: { v: 'Before September', look: { ht: 0 } } })).toEqual([{ source: 5, stc: 3, edc: 7 }]);
     });
 
     test('a hidden column’s text does not spill', () => {
@@ -180,9 +182,9 @@ describe('computeCellOverflowMap', () => {
     // The painter lays text out 2px in from its side of a box that gives up 2px to the grid line.
     test('text that ends within 4px of its edge spills, whichever way it is aligned', () => {
         const width = () => 97;
-        expect(spans({ 5: 'Nearly' }, { width })).toEqual({ 5: { r: 0, stc: 5, edc: 6 } });
-        expect(spans({ 5: { v: 'Nearly', look: { ht: 2 } } }, { width })).toEqual({ 5: { r: 0, stc: 4, edc: 5 } });
-        expect(spans({ 5: { v: 'Nearly', look: { ht: 0 } } }, { width })).toEqual({ 5: { r: 0, stc: 4, edc: 6 } });
+        expect(spans({ 5: 'Nearly' }, { width })).toEqual([{ source: 5, stc: 5, edc: 6 }]);
+        expect(spans({ 5: { v: 'Nearly', look: { ht: 2 } } }, { width })).toEqual([{ source: 5, stc: 4, edc: 5 }]);
+        expect(spans({ 5: { v: 'Nearly', look: { ht: 0 } } }, { width })).toEqual([{ source: 5, stc: 4, edc: 6 }]);
         expect(spans({ 5: 'Nearly' }, { width: () => 96 })).toBe(undefined);
     });
 
@@ -191,12 +193,12 @@ describe('computeCellOverflowMap', () => {
     });
 
     test('a source scrolled off to the left still spills into the visible empty cells', () => {
-        expect(spans({ 0: 'Before September' }, { colStart: 2 })).toEqual({ 0: { r: 0, stc: 0, edc: 3 } });
+        expect(spans({ 0: 'Before September' }, { colStart: 2 })).toEqual([{ source: 0, stc: 0, edc: 3 }]);
     });
 
     test('a right-aligned source scrolled off to the right spills into the view', () => {
         const cells = { 9: { v: 'Before September', look: { ht: 2 } } };
-        expect(spans(cells, { colEnd: 7 })).toEqual({ 9: { r: 0, stc: 6, edc: 9 } });
+        expect(spans(cells, { colEnd: 7 })).toEqual([{ source: 9, stc: 6, edc: 9 }]);
     });
 
     test('an off-screen source behind a value cannot reach the view', () => {
@@ -212,7 +214,7 @@ describe('computeCellOverflowMap', () => {
         expect(far(OVERFLOW_REACH_COLUMNS + 1)).toBe(undefined);
         const right = { [count - 1]: { v: 'Very long', look: { ht: 2 } } };
         const farRight = (gap: number) => spans(right, { colEnd: count - 1 - gap, count, width: () => count * 100 });
-        expect(farRight(OVERFLOW_REACH_COLUMNS)?.[count - 1]?.edc).toBe(count - 1);
+        expect(farRight(OVERFLOW_REACH_COLUMNS)?.[0]?.edc).toBe(count - 1);
         expect(farRight(OVERFLOW_REACH_COLUMNS + 1)).toBe(undefined);
     });
 
@@ -221,13 +223,13 @@ describe('computeCellOverflowMap', () => {
         const asks = spyOn(sheet, 'nextInRow');
         expect(computeCellOverflowMap(pass, [], 0, 9, 1, 40)).toEqual({});
         expect(asks).not.toHaveBeenCalled();
-        expect(computeCellOverflowMap(pass, [], 0, 9, 0, 40)).toEqual({ 0: { 0: { r: 0, stc: 0, edc: 2 } } });
+        expect(computeCellOverflowMap(pass, [], 0, 9, 0, 40)).toEqual({ 0: [{ source: 0, stc: 0, edc: 2 }] });
     });
 });
 
 describe('overflowAt', () => {
     test('reads only its own row and marks the last spanned column', () => {
-        const map = { 0: { 0: { r: 0, stc: 0, edc: 3 } }, 1: { 0: { r: 1, stc: 0, edc: 5 } } };
+        const map = { 0: [{ source: 0, stc: 0, edc: 3 }], 1: [{ source: 0, stc: 0, edc: 5 }] };
         expect(overflowAt(map, 0, 2, 9)).toEqual({ source: 0, stc: 0, edc: 3, last: false });
         expect(overflowAt(map, 0, 3, 9)).toEqual({ source: 0, stc: 0, edc: 3, last: true });
         expect(overflowAt(map, 0, 4, 9)).toBe(undefined);
@@ -235,7 +237,12 @@ describe('overflowAt', () => {
     });
 
     test('where two spans cross a column, the first that ends there wins, else the last', () => {
-        const map = { 0: { 2: { r: 0, stc: 0, edc: 4 }, 6: { r: 0, stc: 3, edc: 6 } } };
+        const map = {
+            0: [
+                { source: 2, stc: 0, edc: 4 },
+                { source: 6, stc: 3, edc: 6 },
+            ],
+        };
         expect(overflowAt(map, 0, 4, 9)).toMatchObject({ source: 2, last: true });
         expect(overflowAt(map, 0, 3, 9)).toMatchObject({ source: 6, last: false });
     });

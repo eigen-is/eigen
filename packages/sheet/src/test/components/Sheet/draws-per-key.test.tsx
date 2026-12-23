@@ -154,9 +154,11 @@ test('an answer nobody asked for paints nothing', async () => {
 test('a key pressed right after a paint paints with the values that already waited', async () => {
     const grid = await mountGrid();
     patches.mockImplementationOnce(() => {
-        setTimeout(() => workers.deliver());
         const keydown = new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true, ...mod });
-        queueMicrotask(() => grid.input.dispatchEvent(keydown));
+        queueMicrotask(() => {
+            grid.input.dispatchEvent(keydown);
+            workers.deliver();
+        });
         return true;
     });
     await type(grid, '=1+1');

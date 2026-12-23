@@ -6,21 +6,18 @@ import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import { memoize } from 'es-toolkit';
 import { conditionalStyles } from './modules/condition-format';
-import { clearMeasureTextCache, defaultFont } from './modules/fonts';
+import { defaultFont } from './modules/fonts';
 import { drawCellBorders } from './render/borders';
 import { canvasColors } from './render/colors';
+import { fillCells } from './render/fills';
 import { drawFilterUI } from './render/filter-ui';
 import { mainVisibleRange } from './render/geometry';
 import { drawColumnHeader, drawRowHeader } from './render/headers';
 import { inViewLookup } from './render/in-view';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS } from './render/overflow';
-import { collectVisibleCells, renderCells, renderMergedCells } from './render/phases';
+import { renderCells } from './render/phases';
 import type { Painted, RenderPass } from './render/types';
 import { rgbToHex } from './utils';
-
-// The measured-text cache survives the multi-pass draw bursts; 100ms without a
-// drawMain call invalidates it.
-let renderCacheClearTimeout: ReturnType<typeof setTimeout> | undefined;
 
 export class Canvas {
     private canvasElement: HTMLCanvasElement;
@@ -61,8 +58,6 @@ export class Canvas {
     }) {
         const sheet = this.sheetCtx.book.sheet(this.sheetCtx.currentSheetId);
         if (!sheet) return;
-
-        clearTimeout(renderCacheClearTimeout);
 
         const renderCtx = this.canvasElement.getContext('2d');
         if (!renderCtx) return;
@@ -136,8 +131,8 @@ export class Canvas {
             if (!covers(window, row, column)) styled.push([row, column, row, column]);
         };
         for (const merge of merges) if (meets(merge, window)) outside(merge[0], merge[1]);
-        for (const [row, sources] of Object.entries(cellOverflowMap)) {
-            for (const column of Object.keys(sources ?? {})) outside(Number(row), Number(column));
+        for (const [row, spans] of Object.entries(cellOverflowMap)) {
+            for (const { source } of spans ?? []) outside(Number(row), source);
         }
 
         const pass: RenderPass = {
@@ -161,8 +156,8 @@ export class Canvas {
             gridLines: new Path2D(),
         };
 
-        const cells = collectVisibleCells(pass);
-        renderMergedCells(pass, renderCells(pass, cells));
+        fillCells(pass);
+        renderCells(pass);
         renderCtx.lineWidth = 1;
         renderCtx.strokeStyle = canvasColors(this.canvasElement).gridLine;
         renderCtx.stroke(pass.gridLines);
@@ -181,10 +176,6 @@ export class Canvas {
         drawFilterUI(pass);
 
         renderCtx.restore();
-
-        renderCacheClearTimeout = setTimeout(() => {
-            clearMeasureTextCache();
-        }, 100);
     }
 
     public drawFreezeLine({ horizontalTop, verticalLeft }: { horizontalTop?: number; verticalLeft?: number }) {

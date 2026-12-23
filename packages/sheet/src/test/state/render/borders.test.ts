@@ -108,7 +108,7 @@ describe('drawCellBorders shared-edge determinism', () => {
 
 describe('drawCellBorders under spilling text', () => {
     test('a span keeps the left side of its first column and the right side of its last', () => {
-        const strokes = strokesOf([['A1:C1', { bdl: RED, bdr: BLUE }]], {}, { 0: { 0: { r: 0, stc: 0, edc: 2 } } });
+        const strokes = strokesOf([['A1:C1', { bdl: RED, bdr: BLUE }]], {}, { 0: [{ source: 0, stc: 0, edc: 2 }] });
         expect(verticals(strokes).map(({ color, from }) => [color, from[0]])).toEqual([
             ['#f00', -1.5],
             ['#00f', 220.5],

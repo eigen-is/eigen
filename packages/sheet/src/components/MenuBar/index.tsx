@@ -19,7 +19,6 @@ import type { ReactNode, Ref } from 'react';
 import { useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
-import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
 import { copyActiveObject, flushPendingCopy, handleCopy, handleCut, handleFormatPainter, selectAll } from '../../state';
 import { clearCells } from '../../state/writers/cells';
 import { deleteLines } from '../../state/writers/lines';
@@ -44,8 +43,6 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
     const canRedo = useWorkbook((c) => c.steps[1] > 0);
     const selectionEmpty = useWorkbook((c) => !c.activeObject && !c.selections?.length);
     const refocusCellEditor = useCellEditorRefocus();
-    // Read once for the toolbar and the Format menu, so a caret move reads the editor once.
-    const caret = useEditorSelectionStyle();
 
     // A selected chart or image cuts and copies itself, through the clipboard event the Workbook listens to.
     const cutOrCopy = (cut: boolean) => {
@@ -141,7 +138,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                     contentClassName="w-64 sheet-mousedown-cancel"
                                     onCloseAutoFocus={refocusCellEditor}
                                 >
-                                    <FormatMenu caret={caret} />
+                                    <FormatMenu />
                                 </AppBarMenu>
 
                                 <AppBarMenu
@@ -155,7 +152,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                         )}
                     </Menubar>
                 }
-                center={<FormatToolbar caret={caret} />}
+                center={<FormatToolbar />}
                 right={rightItems}
             />
         </div>

@@ -35,6 +35,7 @@ import { insertTickBox } from '../../../state/writers/rules';
 import { typeCell, typedCells } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
+import { byCell } from '../../cell-styles';
 import { documentOf } from '../../document';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
 import { randomOf } from '../../engine/book/book-fixtures';
@@ -44,6 +45,8 @@ import { bookOf, refusalOf, sheetOf } from '../../engine/book/room-fixtures';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { workers } from '../../workers';
 import { blankView, installFrames } from './frames';
+
+const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 const frames = installFrames();
 // A grid that keeps the Session it runs: one handed in its place is never run.
@@ -233,7 +236,7 @@ describe('Session.load', () => {
             versions += 1;
         });
         // Two asks, two answers, one frame.
-        conditionalStyles(session.context(), [[0, 0, 5, 5]]);
+        stylesIn(session.context(), [[0, 0, 5, 5]]);
         expect(versions).toBe(0);
         expect(frames.run()).toBe(1);
         stop();
@@ -1247,7 +1250,7 @@ describe('a formula rule', () => {
             records: { conditionalFormat: { rule } },
         }).content(),
     );
-    const styled = (session: Session) => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]])).sort();
+    const styled = (session: Session) => Object.keys(stylesIn(session.context(), [[0, 0, 9, 3]])).sort();
 
     test('paints without its colors until the worker has answered, then with them', () => {
         const session = Session.load(blankView(), documentOf(text, []).stored);
@@ -1256,7 +1259,7 @@ describe('a formula rule', () => {
         const before = session.context();
         const read = { late: false };
         workers.keep(true);
-        expect(Object.keys(conditionalStyles(before, [[0, 0, 9, 3]], read))).toEqual([]);
+        expect(Object.keys(stylesIn(before, [[0, 0, 9, 3]], read))).toEqual([]);
         expect(read.late).toBe(true);
         expect(workers.started.at(-1)?.taken.at(-1)).toMatchObject({
             t: 'ask',
@@ -1276,11 +1279,7 @@ describe('a formula rule', () => {
         // No cell changed, so whoever holds the book keeps it.
         expect(session.context().book).toBe(before.book);
         const after = { late: false };
-        expect(Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]], after)).sort()).toEqual([
-            '2_0',
-            '3_0',
-            '4_0',
-        ]);
+        expect(Object.keys(stylesIn(session.context(), [[0, 0, 9, 3]], after)).sort()).toEqual(['2_0', '3_0', '4_0']);
         expect(after.late).toBe(false);
         expect(workers.started.at(-1)?.taken.length).toBe(asked);
         stop();
@@ -1400,18 +1399,18 @@ describe('a formula rule', () => {
         workers.keep(true);
         try {
             const draft = { sheetId: 'S', id: 'rule', rule: recolored };
-            const previewed = conditionalStyles(session.context(), [[0, 0, 9, 3]], undefined, draft);
+            const previewed = stylesIn(session.context(), [[0, 0, 9, 3]], undefined, draft);
             expect(Object.keys(previewed).sort()).toEqual(['2_0', '3_0', '4_0']);
             session.step((_, apply) =>
                 apply([
                     { kind: 'record', sheet: 'S', type: 'conditionalFormat', id: 'rule', set: recolored, whole: 1 },
                 ]),
             );
-            expect(conditionalStyles(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
+            expect(stylesIn(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
             // The edit's post, with the answer asked anew still on its way.
             workers.deliver(1);
             frames.run();
-            expect(conditionalStyles(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
+            expect(stylesIn(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
         } finally {
             workers.keep(false);
             workers.deliver();
@@ -1512,7 +1511,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
         try {
             frames.run();
             session.step((ctx) => view.changeSheet(ctx, 'T'));
-            const styled = () => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]]));
+            const styled = () => Object.keys(stylesIn(session.context(), [[0, 0, 9, 3]]));
             // The formulas are pending, so the first paint counts nothing.
             expect(styled()).toEqual([]);
             workers.started.at(-1)?.recalc();

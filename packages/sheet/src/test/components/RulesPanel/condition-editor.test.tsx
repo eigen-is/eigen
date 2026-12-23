@@ -20,6 +20,7 @@ const { useWorkbook } = await import('../../../context');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel, Workbook } = await import('../../../components');
 const { changeSheet } = await import('../../../state');
+const { byCell } = await import('../../cell-styles');
 const { conditionalStyles } = await import('../../../state/modules/condition-format');
 const { nextRuleOrder } = await import('@workspace/lib/sheets');
 
@@ -892,7 +893,7 @@ test('a scale that comes back from under another panel reads a value a peer type
     const panel = await mount({ scale: SCALE });
     const colors = () => {
         const ctx = panel.context();
-        const styles = conditionalStyles(ctx, [[0, 0, 2, 0]], undefined, ctx.draftRule);
+        const styles = byCell(conditionalStyles(ctx, [[0, 0, 2, 0]], undefined, ctx.draftRule));
         return [0, 1, 2].map((row) => styles?.[`${row}_0`]?.bg);
     };
     const typed = async (row: number, v: number) => {

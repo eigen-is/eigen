@@ -668,7 +668,7 @@ describe('a grab on a header edge or a freeze bar', () => {
 });
 
 describe('a freeze line drag', () => {
-    test('keeps its handle under the pointer on the main pane, even over a frozen pane', () => {
+    test('keeps its handle under the pointer however far the grid is scrolled', () => {
         const ctx = grid(FROZEN);
         ctx.colsFreezeDragging = true;
         ctx.scrolling = true;
@@ -677,7 +677,7 @@ describe('a freeze line drag', () => {
         handle.className = 'sheet-cols-freeze-handle';
         container.append(handle);
         handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, at(50, -5), noInput(), cellAreaAt(148), container);
-        expect(handle.style.left).toBe('198px');
+        expect(handle.style.left).toBe('50px');
     });
 });
 

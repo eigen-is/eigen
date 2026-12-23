@@ -85,28 +85,46 @@ const fillRule: ConditionalFormatRecord = {
     ranges: [[0, 1, 0, 1]],
 };
 
+// The color a pixel ends in: the last fill over it.
+const colorAt = ({ fills }: Painted, x: number, y: number) =>
+    fills.findLast(({ rect: [left, top, width, height] }) => {
+        return x >= left && x < left + width && y >= top && y < top + height;
+    })?.style;
+
 describe("a cell's background", () => {
-    test('each cell is filled with its own color, white without one', () => {
-        const { fills } = painted(grid({ cells: { B1: 1 }, looks: [['A1', { bg: '#ff0000' }]] }));
-        // The first fill clears the window.
-        expect(fills.slice(1)).toEqual([
+    test('each cell is filled with its own color from edge to edge, and stays the white ground without one', () => {
+        const paint = painted(grid({ cells: { B1: 1 }, looks: [['A1', { bg: '#ff0000' }]] }));
+        expect(paint.fills).toEqual([
+            { style: '#ffffff', rect: [-1, -1, 148, 40] },
             { style: '#ff0000', rect: [-1, -1, 74, 20] },
-            { style: '#FFFFFF', rect: [73, -1, 74, 20] },
-            { style: '#FFFFFF', rect: [-1, 19, 74, 20] },
-            { style: '#FFFFFF', rect: [73, 19, 74, 20] },
         ]);
     });
 
     test("a rule's fill paints over the cell's own", () => {
-        const { fills } = painted(
+        const paint = painted(
             grid({
                 cells: { B1: 1 },
                 looks: [['B1', { bg: '#ff0000' }]],
                 records: { conditionalFormat: { r: fillRule } },
             }),
         );
-        expect(fills).toContainEqual({ style: '#00ff00', rect: [73, -1, 74, 20] });
-        expect(fills.some(({ style }) => style === '#ff0000')).toBe(false);
+        expect(paint.fills).toContainEqual({ style: '#00ff00', rect: [73, -1, 74, 20] });
+        expect(colorAt(paint, 73, -1)).toBe('#00ff00');
+        expect(colorAt(paint, 72, -1)).toBe('#ffffff');
+    });
+
+    test('neighbors a rule gives one color are one fill, which a cell of another color breaks', () => {
+        const ctx = grid(
+            {
+                cells: { A1: 1, B1: 2, C1: 0, D1: 3 },
+                records: { conditionalFormat: { r: { ...fillRule, ranges: [[0, 0, 0, 3]] } } },
+            },
+            { visibledatacolumn: [20, 40, 60, 80] },
+        );
+        expect(painted(ctx).fills.filter(({ style }) => style === '#00ff00')).toEqual([
+            { style: '#00ff00', rect: [-1, -1, 40, 20] },
+            { style: '#00ff00', rect: [59, -1, 20, 20] },
+        ]);
     });
 
     test('a rule still being edited is painted before it is stored', () => {
@@ -115,11 +133,16 @@ describe("a cell's background", () => {
         expect(painted(ctx).fills).toContainEqual({ style: '#00ff00', rect: [73, -1, 74, 20] });
     });
 
-    test("a merge's fill covers its cells and stops a pixel short of its right edge", () => {
-        const { fills } = painted(
-            grid({ cells: { A1: 'x' }, merges: ['A1:B1'], looks: [['A1:B1', { bg: '#ff0000' }]] }),
-        );
-        expect(fills).toContainEqual({ style: '#ff0000', rect: [-1, -1, 147, 20] });
+    test("a merge's fill, white without one, covers the cells under it", () => {
+        const merged = (looks: SheetSpec['looks']) => painted(grid({ cells: { A1: 'x' }, merges: ['A1:B1'], looks }));
+        const red = merged([['A1', { bg: '#ff0000' }]]);
+        expect([colorAt(red, 0, 0), colorAt(red, 146, 0), colorAt(red, 0, 19)]).toEqual([
+            '#ff0000',
+            '#ff0000',
+            '#ffffff',
+        ]);
+        const plain = merged([['B1', { bg: '#ff0000' }]]);
+        expect([colorAt(plain, 0, 0), colorAt(plain, 146, 0)]).toEqual(['#ffffff', '#ffffff']);
     });
 });
 

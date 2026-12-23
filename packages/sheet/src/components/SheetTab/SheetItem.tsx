@@ -15,7 +15,6 @@ import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import type { Sheet } from '../../engine/book/handle';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import { useDialog } from '../../hooks/useDialog';
 import { lastShownSheetRefusal } from '../../state';
@@ -30,9 +29,9 @@ import {
     selectSheet,
 } from '../../state/writers/layout';
 
-export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
-    const { id } = sheet;
+export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const { name = '', color, hide } = useWorkbook((c) => c.book.sheet(id)?.fields) ?? {};
     const isActive = useWorkbook((c) => c.currentSheetId === id);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const [editing, setEditing] = useState(false);
@@ -42,11 +41,11 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
     const { showConfirm } = useDialog();
 
     useEffect(() => {
-        const name = editable.current;
-        if (!name || !editing) return;
-        name.focus();
+        const label = editable.current;
+        if (!label || !editing) return;
+        label.focus();
         const range = document.createRange();
-        range.selectNodeContents(name);
+        range.selectNodeContents(label);
         const selection = window.getSelection();
         selection?.removeAllRanges();
         selection?.addRange(range);
@@ -75,16 +74,16 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
         const input = editable.current;
         if (input) {
             setContext((ctx, apply) => {
-                input.innerText = renameSheet(ctx, apply, id, input.innerText) ?? sheet.fields.name;
+                input.innerText = renameSheet(ctx, apply, id, input.innerText) ?? name;
             });
         }
         setEditing(false);
-    }, [id, setContext, sheet.fields.name]);
+    }, [id, setContext, name]);
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLSpanElement>) => {
             // The blur saves, so Escape puts the old name back first. Either way the next keys go to the grid.
-            if (e.key === 'Escape' && editable.current) editable.current.innerText = sheet.fields.name;
+            if (e.key === 'Escape' && editable.current) editable.current.innerText = name;
             if (e.key === 'Enter' || e.key === 'Escape') {
                 e.preventDefault();
                 editable.current?.blur();
@@ -92,7 +91,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
             }
             e.stopPropagation();
         },
-        [refs.cellInput, sheet.fields.name],
+        [refs.cellInput, name],
     );
 
     const onDragStart = useCallback(
@@ -134,7 +133,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                 <>
                     <ColorPickerMenuItem
                         label="Change color"
-                        value={sheet.fields.color ?? ''}
+                        value={color ?? ''}
                         colors={IDENTITY_COLORS}
                         resetLabel="Reset color"
                         contentClassName="sheet-mousedown-cancel"
@@ -170,8 +169,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                             title: 'Delete sheet?',
                             description: (
                                 <>
-                                    Delete <strong>{sheet.fields.name}</strong>? Formulas that refer to it will show a
-                                    #REF! error.
+                                    Delete <strong>{name}</strong>? Formulas that refer to it will show a #REF! error.
                                 </>
                             ),
                             confirmText: 'Delete',
@@ -235,7 +233,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     ? 'bg-background text-foreground'
                     : 'text-muted-foreground hover:bg-background hover:text-foreground',
                 dragOver && 'border-l-2 border-primary',
-                sheet.fields.hide === 1 && 'hidden',
+                hide === 1 && 'hidden',
             )}
             onClick={select}
             onKeyDown={onRootKeyDown}
@@ -265,7 +263,7 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                 ref={editable}
                 style={dragOver ? { pointerEvents: 'none' } : undefined}
             >
-                {sheet.fields.name}
+                {name}
             </span>
             {allowEdit && (
                 <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -293,10 +291,10 @@ export const SheetItem: React.FC<{ sheet: Sheet }> = ({ sheet }) => {
                     </DropdownMenuContent>
                 </DropdownMenu>
             )}
-            {!!sheet.fields.color && (
+            {!!color && (
                 <span
                     className="absolute inset-x-0 bottom-0 h-1"
-                    style={{ backgroundColor: sheet.fields.color }}
+                    style={{ backgroundColor: color }}
                     aria-hidden="true"
                 />
             )}

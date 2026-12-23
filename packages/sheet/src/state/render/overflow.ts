@@ -51,7 +51,7 @@ export function computeCellOverflowMap(
                 return getCellTextInfo(parts, renderCtx, {})?.textWidthAll ?? 0;
             },
         );
-        if (spans) map[r] = spans;
+        if (spans.length > 0) map[r] = spans;
     }
     return map;
 }
@@ -59,17 +59,20 @@ export function computeCellOverflowMap(
 // The spilling text across column c of row r: its source column, its span, and whether c is the last column of the
 // span the view paints. Where two spans cross c, the first that ends there wins, else the last.
 export function overflowAt(map: CellOverflowMap, r: number, c: number, colEnd: number) {
-    let found: { source: number; stc: number; edc: number; last: boolean } | undefined;
-    for (const [source, { stc, edc }] of Object.entries(map[r] ?? {})) {
+    const spans = map[r];
+    if (!spans) return undefined;
+    let found: (CellOverflowItem & { last: boolean }) | undefined;
+    for (const { source, stc, edc } of spans) {
         if (c < stc || c > edc) continue;
-        found = { source: Number(source), stc, edc, last: c === edc || c === colEnd };
+        found = { source, stc, edc, last: c === edc || c === colEnd };
         if (found.last) break;
     }
     return found;
 }
 
-// The columns one row's spilling text covers, by source column, only the spans that reach the view. Past the view's
-// edges only the first value can reach in, since it blocks everything behind it. `merges` are the ones across the row.
+// The columns one row's spilling text covers, from left to right by source, only the spans that reach the view. Past
+// the view's edges only the first value can reach in, since it blocks everything behind it. `merges` are the ones
+// across the row.
 function rowOverflowSpans(
     sheet: Sheet,
     merges: readonly Rect[],
@@ -78,7 +81,7 @@ function rowOverflowSpans(
     colStart: number,
     colEnd: number,
     textWidth: (c: number, look: Readonly<CellAttrs>) => number,
-): Record<number, CellOverflowItem> | undefined {
+): CellOverflowItem[] {
     const lastColumn = edges.length - 1;
     // The first cell from `from` toward `to` that stops a spill, or -1. A value of any kind stops one, a space or a
     // formula's empty result included, and so does a merge; style doesn't. An empty text is no value.
@@ -96,7 +99,7 @@ function rowOverflowSpans(
         return found;
     };
     const blocks = (c: number) => blocker(c, c) >= 0;
-    let spans: Record<number, CellOverflowItem> | undefined;
+    const spans: CellOverflowItem[] = [];
 
     const consider = (c: number) => {
         const value = sheet.value(r, c);
@@ -123,10 +126,7 @@ function rowOverflowSpans(
         while (stc > 0 && textStart < colStartX(edges, stc, 0) && !blocks(stc - 1)) stc -= 1;
         while (edc < lastColumn && textEnd > colEndX(edges, edc, 0) && !blocks(edc + 1)) edc += 1;
 
-        if (stc < edc && stc <= colEnd && edc >= colStart) {
-            spans ??= {};
-            spans[c] = { r, stc, edc };
-        }
+        if (stc < edc && stc <= colEnd && edc >= colStart) spans.push({ source: c, stc, edc });
     };
 
     if (colStart > 0) {

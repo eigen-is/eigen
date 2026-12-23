@@ -121,7 +121,7 @@ describe('state/render/frame — planPatch', () => {
         });
 
         test('draws the frame whole when the rows fill most of it, and while a rule is in a draft', () => {
-            expect(plan(gridOf(), [2, 10, 18])).toBeDefined();
+            expect(plan(gridOf(), [2, 10, 18])?.stale).toHaveLength(3);
             expect(plan(gridOf(), [2, 6, 10, 14, 18, 22])).toBeUndefined();
             const ctx = gridOf();
             ctx.draftRule = {
@@ -130,7 +130,7 @@ describe('state/render/frame — planPatch', () => {
                 rule: { type: 'dataBar', order: 'a0', ranges: [[0, 0, 9, 0]], color: '#ff0000' },
             };
             expect(plan(ctx, [5])).toBeUndefined();
-            expect(plan(ctx, [])).toBeDefined();
+            expect(plan(ctx, [])).toEqual({ copies: [], stale: [] });
         });
     });
 

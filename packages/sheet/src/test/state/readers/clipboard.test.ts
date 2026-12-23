@@ -2,6 +2,7 @@
 // sides on a merge's outer edge, the cell's CSS, and the widths and heights of the lines it crosses.
 
 import { describe, expect, test } from 'bun:test';
+import type { ComputeMap } from '../../../engine/conditional-format';
 import { handleCopy } from '../../../state/events/copy';
 import { getStyleByCell } from '../../../state/modules/cell';
 import { consumePendingCopy, copy } from '../../../state/modules/clipboard';
@@ -96,15 +97,14 @@ describe('a copy of the book', () => {
 
     test('a conditional format colors a cell the book holds something for, and no empty cell', () => {
         const ctx = bookContext(sample());
-        const rule = { '0_0': { bg: '#0000ff' }, '9_9': { bg: '#0000ff' } };
+        const rule: ComputeMap = [[{ bg: '#0000ff' }]];
+        rule[9] = Array(10).fill({ bg: '#0000ff' });
         expect(getStyleByCell(ctx, 0, 0, rule)).toEqual({ background: '#0000ff' });
         expect(getStyleByCell(ctx, 9, 9, rule)).toEqual({});
     });
 
     test("a conditional format's bold, italic, underline and strikethrough reach the cell's CSS", () => {
-        const css = getStyleByCell(bookContext(sample()), 0, 0, {
-            '0_0': { fc: '#ff0000', bl: 1, it: 1, un: 1, cl: 1 },
-        });
+        const css = getStyleByCell(bookContext(sample()), 0, 0, [[{ fc: '#ff0000', bl: 1, it: 1, un: 1, cl: 1 }]]);
         expect(css).toEqual({
             fontWeight: 'bold',
             fontStyle: 'italic',

@@ -126,4 +126,17 @@ describe('a corner mark', () => {
         expect(paintedTriangles(grid({ rows: [[[0, 0], { hidden: 1 }]], records }))).toEqual([]);
         expect(paintedTriangles(grid({ columns: [[[0, 0], { hidden: 1 }]], records }))).toEqual([]);
     });
+
+    test('a row the filter leaves out paints none', () => {
+        const ctx = grid({
+            records: {
+                comment: { out: { row: 0, column: 0 }, shown: { row: 1, column: 0 } },
+                filter: { f: { rect: [0, 0, 1, 1] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[0, 0]] } },
+            },
+        });
+        // The filtered row has no height, so the row under it is at the top.
+        ctx.visibledatarow = [0, 20];
+        expect(paintedTriangles(ctx)).toHaveLength(1);
+    });
 });

@@ -1,7 +1,8 @@
 // The style at the open cell editor's caret or selection, so the format controls, such as the toolbar's
 // Bold, font, size and color, show the run the user is in rather than the cell's own style. It follows
 // the selection as it moves. Null while no cell is open, or while one is open on a formula, where the
-// controls show the cell. The menu bar reads it once and hands it to each control.
+// controls show the cell. Each control that shows it reads it itself, so a cell that opens or a caret that moves
+// renders that control and not the menu bar around it.
 
 import { useContext, useEffect, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../context';
