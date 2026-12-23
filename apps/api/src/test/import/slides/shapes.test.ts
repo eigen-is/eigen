@@ -1148,48 +1148,85 @@ describe('pictures', () => {
         expect(deck.warnings).toEqual([]);
     });
 
-    // Without decoding the picture the reader can't check its aspect, so any centered crop on one axis is a fit: past
-    // the picture it is contain, into it cover. Any other crop is drawn uncropped and counted.
-    test('a centered crop on one axis is contain or cover in the whole box; any other crop is counted', () => {
-        const fitOf = (srcRect: string) => {
-            const deck = deckOf({
-                slides: [
-                    {
-                        shapes: pic({ xfrm: box(10, 20, 30, 40), embed: 'rId2', srcRect }),
-                        rels: rel('rId2', 'image', '../media/a.png'),
-                    },
-                ],
-                files,
-            });
-            const [image] = deck.slides[0].elements;
-            expectBox(image, 10, 20, 30, 40);
-            return [image.objectFit, deck.warnings.map((warning) => warning.code).join()];
+    // What the reader makes of one picture: its crop, flips, turn and fit, and what it counts.
+    const pictureOf = (shapes: string) => {
+        const deck = deckOf({ slides: [{ shapes, rels: rel('rId2', 'image', '../media/a.png') }], files });
+        const [{ crop, flipH, flipV, objectFit, ...image }] = deck.slides[0].elements;
+        const angle = Math.round(Number(image.angle));
+        return { image, crop, flipH, flipV, objectFit, angle, warnings: deck.warnings };
+    };
+
+    test.each([
+        ['even on one axis', ' l="25000" r="25000"', '0.25 0 0.25 0'],
+        ['even on both axes', ' l="10000" r="10000" t="5000" b="5000"', '0.1 0.05 0.1 0.05'],
+        ['uneven', ' l="10000" r="20000"', '0.1 0 0.2 0'],
+        ['on one side', ' t="10000"', '0 0.1 0 0'],
+        ['as Google Slides rounds a centered one', ' b="30338" l="0" r="10" t="30338"', '0 0.30338 0.0001 0.30338'],
+        ['past the picture', ' l="-150000" r="-150000"', '-1.5 0 -1.5 0'],
+        ['in a Strict file', ' t="-12.5%" b="-12.5%" l="0" r="0"', '0 -0.125 0 -0.125'],
+        ['with a side that does not read', ' t="NaN" b="10000"', '0 0 0 0.1'],
+        // The four pictures of a deck PowerPoint on the web saved.
+        ['by PowerPoint, inward', ' l="10730" t="20036" r="29942" b="179"', '0.1073 0.20036 0.29942 0.00179'],
+        ['by PowerPoint, past the left edge', ' l="-10058" r="19653" b="301"', '-0.10058 0 0.19653 0.00301'],
+    ])('a crop %s is stored as the file has it, over the whole box', (_, srcRect, stored) => {
+        const { image, crop, objectFit, warnings } = pictureOf(
+            pic({ xfrm: box(10, 20, 30, 40), embed: 'rId2', srcRect }),
+        );
+        expectBox(image, 10, 20, 30, 40);
+        expect([crop, objectFit, warnings]).toEqual([stored, 'fill', []]);
+    });
+
+    test.each([
+        ['no side', ''],
+        ['sides of 0', ' l="0" t="0" r="0" b="0"'],
+        ['sides that do not read', ' t="-1e400" b="NaN"'],
+    ])('a crop with %s is none', (_, srcRect) => {
+        const { crop, objectFit, warnings } = pictureOf(pic({ xfrm: box(0, 0, 10, 10), embed: 'rId2', srcRect }));
+        expect([crop, objectFit, warnings]).toEqual(['', 'fill', []]);
+    });
+
+    test.each([
+        ['leaves nothing', ' l="50000" r="50000"'],
+        ['cuts more than the picture', ' t="70000" b="70000"'],
+        ['lies past what Eigen stores', ' l="-100000001"'],
+    ])('a crop that %s draws the whole picture and is counted', (_, srcRect) => {
+        const { image, crop, objectFit, warnings } = pictureOf(
+            pic({ xfrm: box(10, 20, 30, 40), embed: 'rId2', srcRect }),
+        );
+        expectBox(image, 10, 20, 30, 40);
+        expect([crop, objectFit, warnings]).toEqual(['', 'fill', [{ code: 'crops-dropped', count: 1 }]]);
+    });
+
+    // A vertical flip is a horizontal one and half a turn, and both flips are half a turn alone.
+    test.each([
+        ['flipH', ' flipH="1"', true, 0],
+        ['flipV', ' flipV="1"', true, 180],
+        ['both flips', ' flipH="1" flipV="1"', false, 180],
+        ['flipH turned 30 degrees, as PowerPoint writes it', ' rot="1800000" flipH="1"', true, 30],
+        ['flipV turned 30 degrees', ' rot="1800000" flipV="1"', true, 210],
+    ])('a picture with %s keeps its box and its crop, mirrored', (_, attributes, flipH, angle) => {
+        const srcRect = ' l="-116" t="20036" r="24111" b="301"';
+        const found = pictureOf(pic({ xfrm: box(10, 20, 30, 40, attributes), embed: 'rId2', srcRect }));
+        expectBox(found.image, 10, 20, 30, 40);
+        expect([found.crop, found.flipH, found.angle, found.warnings]).toEqual([
+            '-0.00116 0.20036 0.24111 0.00301',
+            flipH,
+            angle,
+            [],
+        ]);
+        expect(found.flipV ?? false).toBe(false);
+    });
+
+    test('a flipped group mirrors its picture, and flips a flipped one back', () => {
+        const group = groupXfrm([0, 0, 100 * PX, 100 * PX], [0, 0, 100 * PX, 100 * PX], ' flipH="1"');
+        const flipHIn = (attributes: string) => {
+            const { flipH, warnings } = pictureOf(
+                grp(group, pic({ xfrm: box(0, 0, 10, 10, attributes), embed: 'rId2' })),
+            );
+            return [flipH, warnings];
         };
-        expect(fitOf(' l="-150000" r="-150000"')).toEqual(['contain', '']);
-        expect(fitOf(' t="-12.5%" b="-12.5%" l="0" r="0"')).toEqual(['contain', '']);
-        expect(fitOf(' l="25000" r="25000"')).toEqual(['cover', '']);
-        expect(fitOf(' t="12.5%" b="12.5%" l="0" r="0"')).toEqual(['cover', '']);
-        expect(fitOf(' t="49999" b="49999"')).toEqual(['cover', '']);
-        // Google Slides' centered crop with a rounding leftover on one side, as a logo on a real deck has it.
-        expect(fitOf(' b="30338" l="0" r="10" t="30338"')).toEqual(['cover', '']);
-        expect(fitOf(' l="24369" r="24400"')).toEqual(['cover', '']);
-        expect(fitOf(' l="0" r="10" t="0" b="0"')).toEqual(['fill', '']);
-        // No crop, PowerPoint's empty one, and sides that don't read, which count as uncropped.
-        expect(fitOf('')).toEqual(['fill', '']);
-        expect(fitOf(' l="0" t="0" r="0" b="0"')).toEqual(['fill', '']);
-        expect(fitOf(' t="-1e400" b="-1e400"')).toEqual(['fill', '']);
-        expect(fitOf(' t="NaN" b="NaN"')).toEqual(['fill', '']);
-        for (const uneven of [
-            ' l="-10000" r="-20000"',
-            ' l="10000" r="20000"',
-            ' l="-10000" r="-10000" t="-5000" b="-5000"',
-            ' l="10000" r="10000" t="5000" b="5000"',
-            ' l="50000" r="50000"',
-            ' t="70000" b="70000"',
-            ' t="10000"',
-            ' t="NaN" b="10000"',
-        ])
-            expect(fitOf(uneven)).toEqual(['fill', 'crops-dropped']);
+        expect(flipHIn('')).toEqual([true, []]);
+        expect(flipHIn(' flipH="1"')).toEqual([false, []]);
     });
 
     test('a picture cropped to a rounded rectangle has curved corners', () => {
@@ -1256,17 +1293,6 @@ describe('pictures', () => {
             '<p>Picture not imported</p>',
         ]);
         expect(deck.warnings).toEqual([{ code: 'images-dropped', count: 1 }]);
-    });
-
-    test('a mirrored picture keeps its box and counts its lost mirror; flipped back by its group it is none', () => {
-        const mirrored = (shapes: string) =>
-            deckOf({ slides: [{ shapes, rels: rel('rId2', 'image', '../media/a.png') }], files }).warnings;
-        const flipped = pic({ xfrm: box(0, 0, 10, 10, ' flipH="1"'), embed: 'rId2' });
-        expect(mirrored(flipped + pic({ xfrm: box(0, 0, 10, 10, ' flipV="1"'), embed: 'rId2' }))).toEqual([
-            { code: 'mirrors-dropped', count: 2 },
-        ]);
-        const group = groupXfrm([0, 0, 100 * PX, 100 * PX], [0, 0, 100 * PX, 100 * PX], ' flipH="1"');
-        expect(mirrored(grp(group, flipped))).toEqual([]);
     });
 });
 

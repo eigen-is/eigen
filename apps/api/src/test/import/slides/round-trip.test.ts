@@ -754,7 +754,7 @@ describe('a bordered picture exported and read back', () => {
 });
 
 // A fitted picture is one picture in its own box, cropped with a centered srcRect: negative past the picture to contain
-// it, positive into it to cover. So it reads back as one picture with its fit.
+// it, positive into it to cover. PowerPoint has no fit, so it reads back as a crop that draws the same.
 describe('a contained or covered picture exported and read back', () => {
     const fitted: NewVectorElement = {
         type: 'image',
@@ -767,15 +767,15 @@ describe('a contained or covered picture exported and read back', () => {
         objectFit: 'contain',
     };
 
-    test('is one picture in its box, contained, with its border', () => {
+    test('is one picture in its box, its fit a crop, with its border', () => {
         const sent: NewVectorElement[] = [
             fitted,
             { ...fitted, x: 600, strokeColor: '#c0504d', strokeWidth: 4, strokeStyle: 'solid' },
         ];
         const back = roundTrip(sent).deck.slides[0].elements;
-        expect(back.map((found) => [found.type, found.objectFit, found.strokeColor])).toEqual([
-            ['image', 'contain', 'transparent'],
-            ['image', 'contain', '#c0504d'],
+        expect(back.map((found) => [found.type, found.objectFit, found.crop, found.strokeColor])).toEqual([
+            ['image', 'fill', '-0.38889 0 -0.38889 0', 'transparent'],
+            ['image', 'fill', '-0.38889 0 -0.38889 0', '#c0504d'],
         ]);
         for (const [i, found] of back.entries()) {
             expectPx(found.x, Number(sent[i].x));
@@ -786,7 +786,7 @@ describe('a contained or covered picture exported and read back', () => {
     });
 
     // The square picture is narrower than a wide box and wider than a tall one, so each fit crops both axes in turn.
-    test('keeps contain and cover on either axis', () => {
+    test('contain and cover on either axis come back as the crop that draws them', () => {
         const tall = { width: 180, height: 320 };
         const sent: NewVectorElement[] = [
             fitted,
@@ -795,7 +795,12 @@ describe('a contained or covered picture exported and read back', () => {
             { ...fitted, ...tall, x: 1200, objectFit: 'cover' },
         ];
         const back = roundTrip(sent).deck.slides[0].elements;
-        expect(back.map((found) => found.objectFit)).toEqual(['contain', 'contain', 'cover', 'cover']);
+        expect(back.map((found) => found.crop)).toEqual([
+            '-0.38889 0 -0.38889 0',
+            '0 -0.38889 0 -0.38889',
+            '0 0.21875 0 0.21875',
+            '0.21875 0 0.21875 0',
+        ]);
         for (const [i, found] of back.entries()) {
             expectPx(found.width, Number(sent[i].width));
             expectPx(found.height, Number(sent[i].height));
@@ -805,8 +810,36 @@ describe('a contained or covered picture exported and read back', () => {
     // A picture that already has its box's aspect draws the same stretched, so the export writes no crop to read.
     test('whose aspect matches its box comes back as fill', () => {
         const back = roundTrip([{ ...fitted, width: 200, height: 200 }]).deck;
-        expect(back.slides[0].elements.map((found) => found.objectFit)).toEqual(['fill']);
+        expect(back.slides[0].elements.map((found) => [found.objectFit, found.crop])).toEqual([['fill', '']]);
         expect(back.warnings).toEqual([]);
+    });
+});
+
+describe('a cropped, flipped picture exported and read back', () => {
+    const cropped: NewVectorElement = {
+        type: 'image',
+        x: 100,
+        y: 100,
+        width: 320,
+        height: 180,
+        angle: 30,
+        mediaName: 'pic.png',
+        objectFit: 'fill',
+        crop: '-0.00116 0.20036 0.24111 0.00301',
+    };
+
+    test.each([
+        ['as it was', { flipH: true }, { flipH: true, angle: 30 }],
+        ['with a vertical flip as a horizontal one half a turn round', { flipV: true }, { flipH: true, angle: 210 }],
+    ])('comes back %s', (_, flips, expected) => {
+        const { slides, warnings } = roundTrip([{ ...cropped, ...flips }]).deck;
+        const [back] = slides[0].elements;
+        expect([back.crop, back.flipH, Math.round(Number(back.angle))]).toEqual([
+            String(cropped.crop),
+            expected.flipH,
+            expected.angle,
+        ]);
+        expect(warnings).toEqual([]);
     });
 });
 

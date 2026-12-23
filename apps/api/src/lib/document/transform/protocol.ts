@@ -169,7 +169,6 @@ export const COUNTED_WARNING_CODES = [
     'blocks-flattened',
     'images-unshown',
     'images-dropped',
-    'mirrors-dropped',
     'crops-dropped',
     'tables-dropped',
     'tables-simplified',

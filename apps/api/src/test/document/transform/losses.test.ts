@@ -82,17 +82,7 @@ describe('an import summary', () => {
         ).toBe('1 data validation rule and 2 named ranges were not imported.');
     });
 
-    // A flipped picture comes in, unflipped.
-    test("a picture's flip is said to be what was not imported", () => {
-        expect(lossSummary([{ code: 'mirrors-dropped', count: 1 }], 'import')).toBe(
-            "1 picture's flip was not imported.",
-        );
-        expect(lossSummary([{ code: 'mirrors-dropped', count: 2 }], 'import')).toBe(
-            "2 pictures' flips were not imported.",
-        );
-    });
-
-    // A cropped picture comes in uncropped, unless its crop is a centered fit.
+    // A crop that leaves nothing comes in as the whole picture.
     test("a picture's crop is said to be what was not imported", () => {
         expect(lossSummary([{ code: 'crops-dropped', count: 1 }], 'import')).toBe("1 picture's crop was not imported.");
         expect(lossSummary([{ code: 'crops-dropped', count: 2 }], 'import')).toBe(
