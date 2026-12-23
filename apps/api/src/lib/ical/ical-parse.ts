@@ -133,20 +133,6 @@ export function ownAvailability(vevent: ICAL.Component): EventAvailability {
     return transp && holds(transp, 'TRANSPARENT') ? 'free' : 'busy';
 }
 
-export type EventMarks = { visibility: EventVisibility; availability: EventAvailability };
-
-// Reads the marks of a file's VEVENTs: a date is private by its own CLASS or its series', and free by its own TRANSP.
-export function marksReader(vevents: readonly ICAL.Component[]): (vevent: ICAL.Component) => EventMarks {
-    const isMaster = (vevent: ICAL.Component) => !vevent.getFirstProperty('recurrence-id');
-    const privateSeries = new Set(
-        vevents.filter((vevent) => isMaster(vevent) && ownVisibility(vevent) === 'private').map(uidOf),
-    );
-    return (vevent) => ({
-        visibility: privateSeries.has(uidOf(vevent)) ? 'private' : ownVisibility(vevent),
-        availability: ownAvailability(vevent),
-    });
-}
-
 export function propTzid(prop: ICAL.Property | null | undefined): string | null {
     const raw = prop?.getParameter('tzid') || null;
     const tzid = Array.isArray(raw) ? raw[0] : raw;
@@ -472,7 +458,11 @@ function readResource(
     const vevents = resource.getAllSubcomponents('vevent');
 
     const starts = seriesStarts(vevents);
-    const readMarks = marksReader(vevents);
+    // A date is private by its own CLASS or its series'.
+    const isMaster = (vevent: ICAL.Component) => !vevent.hasProperty('recurrence-id');
+    const privateSeries = new Set(
+        vevents.filter((vevent) => isMaster(vevent) && ownVisibility(vevent) === 'private').map(uidOf),
+    );
 
     const results: ReadEvent[] = [];
     let skipped = Math.max(vevents.length - maxEvents, 0);
@@ -538,7 +528,7 @@ function readResource(
             const status =
                 (['confirmed', 'tentative', 'cancelled'] as const).find((known) => known === rawStatus) ?? 'confirmed';
 
-            const marks = readMarks(vevent);
+            const visibility = privateSeries.has(uidOf(vevent)) ? 'private' : ownVisibility(vevent);
             const sequence = sequenceOf(vevent);
             const dtstamp = readTimestamp(vevent, 'dtstamp');
 
@@ -578,7 +568,8 @@ function readResource(
                     rrule,
                     timezone: tzid,
                     status,
-                    ...marks,
+                    visibility,
+                    availability: ownAvailability(vevent),
                     sequence,
                     dtstamp,
                     recurrenceDate,
@@ -641,7 +632,7 @@ function readResource(
                                 rrule: null,
                                 timezone: tzid,
                                 status: 'cancelled',
-                                visibility: marks.visibility,
+                                visibility,
                                 availability: 'busy',
                                 sequence,
                                 dtstamp,

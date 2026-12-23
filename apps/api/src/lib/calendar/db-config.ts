@@ -4,9 +4,7 @@
 
 import type { Database } from 'bun:sqlite';
 import type { DatabaseConfig } from '../core/managed-database';
-import { parseResource } from '../ical';
-import type { EventMarks } from '../ical/ical-parse';
-import { EIGEN, marksReader, readStamp } from '../ical/ical-parse';
+import { parseResource, projectResource } from '../ical';
 import * as schema from './schema';
 
 export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
@@ -192,44 +190,34 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
     ],
 };
 
-type EventRow = { id: string; parentEventId: string | null };
-
 // One file at a time, so memory stays bounded by the largest. A file is parsed only when it can hold a mark: Outlook
 // writes a CLASS:PUBLIC in every event, and that line says nothing.
 function fillMarks(db: Database): void {
     const fileOf = db.query<{ ics: Uint8Array }, [string]>('SELECT ics FROM resources WHERE id = ?');
-    const rowsOf = db.query<EventRow, [string]>('SELECT id, parentEventId FROM events WHERE resourceId = ?');
+    const rowsOf = db.query<{ id: string }, [string]>('SELECT id FROM events WHERE resourceId = ?');
     const mark = db.query('UPDATE events SET visibility = ?, availability = ? WHERE id = ?');
     for (const { id } of db.query<{ id: string }, []>('SELECT id FROM resources').all()) {
         const ics = new TextDecoder().decode(fileOf.get(id)?.ics);
         const text = ics.replaceAll('\r\n ', '').replaceAll('\r\nCLASS:PUBLIC\r\n', '\r\n');
         const hasClass = text.includes('CLASS');
         if (!hasClass && !/TRANSPARENT/i.test(text)) continue;
-        const marks = storedMarks(ics);
-        const unread: EventMarks = { visibility: hasClass ? 'private' : 'public', availability: 'busy' };
+        // Of two events with one id the first has the row, so it is set last.
+        const events = new Map(storedEvents(ics).map((event) => [event.eventId, event]));
         for (const row of rowsOf.all(id)) {
-            // A row no VEVENT names is a deleted date, which is as visible as its series.
-            const series = row.parentEventId ? marks?.get(row.parentEventId) : undefined;
-            const { visibility, availability } =
-                marks?.get(row.id) ?? (series ? { ...series, availability: 'busy' } : unread);
+            const { visibility, availability } = events.get(row.id) ?? {
+                visibility: hasClass ? 'private' : 'public',
+                availability: 'busy',
+            };
             if (visibility === 'private' || availability === 'free') mark.run(visibility, availability, row.id);
         }
     }
 }
 
-// The marks of a file's rows by their id, or null for a file that doesn't tell each of its VEVENTs by an id of its own.
-function storedMarks(ics: string): Map<string, EventMarks> | null {
+// The events of a file, the last one first, or none for a file nobody can read.
+function storedEvents(ics: string): ReturnType<typeof projectResource>['events'] {
     try {
-        const vevents = parseResource(ics).getAllSubcomponents('vevent');
-        const readMarks = marksReader(vevents);
-        const marks = new Map<string, EventMarks>();
-        for (const vevent of vevents) {
-            const id = readStamp(vevent, EIGEN.eventId);
-            if (!id || marks.has(id)) return null;
-            marks.set(id, readMarks(vevent));
-        }
-        return marks;
+        return projectResource(parseResource(ics)).events.reverse();
     } catch {
-        return null;
+        return [];
     }
 }
