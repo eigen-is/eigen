@@ -121,6 +121,10 @@ export function serverBackupNotUploadedTag(name: string): string {
     return `server-backup-upload-${name}`;
 }
 
+export function driveNotOpenTag(ownerId: string, mountId: string): string {
+    return `drive-not-open:${ownerId}:${mountId}`;
+}
+
 export function homeBackupUnverifiedTag(ownerId: string): string {
     return `backup-verify-${ownerId}`;
 }

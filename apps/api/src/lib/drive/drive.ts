@@ -5,6 +5,7 @@
 // public methods serve server code, such as chat, collab and the home relay.
 
 import { SWEEP_GRACE_MS } from '@workspace/lib/constants/sweep';
+import { driveNotOpenTag } from '@workspace/lib/notification/tags';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type {
     DriveCopyResult,
@@ -43,6 +44,7 @@ import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
+import { describeError } from '../backup/errors';
 import { ChatRoom } from '../chat';
 import { CollabDocument } from '../collab/collab-document';
 import { enforceMaxUploadSize, getMountRoom } from '../config/enforcement';
@@ -61,6 +63,7 @@ import type { FileBytes, StorageFile } from '../storage';
 import { writeTempWithHash } from '../storage';
 import type { Memberships, User } from '../user';
 import { getMemberships } from '../user';
+import { alertOwner } from '../user/alert-owner';
 import { deleteVersions } from '../versioning/delete';
 import { listVersions } from '../versioning/list';
 import { restoreContainer } from '../versioning/restore';
@@ -154,11 +157,20 @@ export class Drive {
     public async init(): Promise<void> {
         for (const [id, settings] of Object.entries(this.home.settings.get().mounts ?? {})) {
             if (!settings.enabled) continue;
+            const config = createMountConfig(id, settings);
             // One broken mount must not take the rest of the drive down with it.
             try {
-                await this.addMount(createMountConfig(id, settings));
+                await this.addMount(config);
             } catch (e) {
-                console.error(`[Drive] Failed to init mount '${id}':`, e instanceof Error ? e.message : e);
+                const reason = describeError(e);
+                console.error(`[Drive] Failed to init mount '${id}' of ${this.owner.id}:`, reason);
+                // A closing home refuses its mounts, which says nothing about the mount.
+                if (this.home.closing) continue;
+                alertOwner(
+                    "A drive can't open",
+                    `${config.name} (${this.owner.name}): ${reason}`,
+                    driveNotOpenTag(this.owner.id, id),
+                ).catch(() => {});
             }
         }
 

@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { driveNotOpenTag } from '@workspace/lib/notification/tags';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { MountSettingsView } from '@workspace/lib/types/settings';
 import { PATHS } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
-import { evictHome, getTeamHome } from '../../lib/home/get-home';
+import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
 import type { TeamHome } from '../../lib/home/team-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { FakeS3Server } from '../fake-s3-server';
@@ -241,5 +242,47 @@ describe('Changing a team mount', () => {
         });
         await closing;
         expect(home.settings.get().mounts ?? {}).toEqual({});
+    });
+
+    describe('A drive that is left out when its home opens', () => {
+        async function ownerAlert(tag: string) {
+            const { notifications } = await getHome(ctx.alice.user.id);
+            return notifications.list().find((notification) => notification.tag === tag);
+        }
+
+        test("tells the server's owner which drive can't open and whose it is", async () => {
+            const { ownerId, home } = await newTeam();
+            const broken = await home.addMount({ name: 'Broken', storageType: 'local' });
+            const whole = await home.addMount({ name: 'Whole', storageType: 'local' });
+            await home.close();
+            const database = join(home.homeDir, PATHS.DRIVE.ROOT, broken.id, PATHS.DRIVE.METADATA_DB);
+            rmSync(database);
+            mkdirSync(database);
+
+            const next = await getTeamHome(ownerId);
+
+            expect(next.drive.getMounts().map((mount) => mount.id)).toEqual([whole.id]);
+            const alert = await eventually(
+                async () => ownerAlert(driveNotOpenTag(ownerId, broken.id)),
+                'the alert to the owner',
+            );
+            expect(alert).toMatchObject({ type: 'admin-alert', title: "A drive can't open" });
+            expect(alert.body).toStartWith(`Broken (${home.user.name}): `);
+            expect(await ownerAlert(driveNotOpenTag(ownerId, whole.id))).toBeUndefined();
+        });
+
+        test('tells nobody when the home closed while it opened', async () => {
+            const { home } = await newTeam();
+            await home.addMount({ name: 'Interrupted', storageType: 'local' });
+            await home.close();
+            const alerts = await import('../../lib/user/alert-owner');
+            const alertOwner = spyOn(alerts, 'alertOwner').mockResolvedValue(true);
+            try {
+                await rejectionOf(home.drive.init());
+                expect(alertOwner).not.toHaveBeenCalled();
+            } finally {
+                alertOwner.mockRestore();
+            }
+        });
     });
 });
