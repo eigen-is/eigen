@@ -24,7 +24,10 @@ import {
     chartSvg,
     FOOTNOTE_PARAGRAPH,
     figureLayoutStyle,
+    figurePictureData,
+    figurePictureStyle,
     flattenNestedStories,
+    inlineStyle,
     isFigureFrameNode,
     isPositioned,
     isStoryNode,
@@ -218,19 +221,33 @@ function renderFigureNode(
     const height = Math.round(attrs.height ?? 0);
     const lazy = options?.lazy ? ' loading="lazy"' : '';
     if (!imgSrc) return renderFigureFrame(attrs, '');
-    const source = `src="${escapeHtml(imgSrc)}" alt="${alt}"${lazy}`;
-    // A stretched picture draws at its stored box, and keeps that shape when a narrower column shrinks it. WeasyPrint
-    // ignores aspect-ratio on an image, so on paper the picture fills a box whose padding gives it the stored ratio.
+    const data = Object.entries(figurePictureData(attrs)).map(([name, value]) => ` ${name}="${value}"`);
+    const source = `src="${escapeHtml(imgSrc)}" alt="${alt}"${lazy}${data.join('')}`;
+    const { flip, place } = figurePictureStyle(attrs);
+    // A stretched or cropped picture draws in its stored box, and keeps that shape when a narrower column shrinks it.
+    // WeasyPrint ignores aspect-ratio on an image and an SVG's ratio in a narrow cell, so on paper the box's padding
+    // gives it the ratio.
     if (options?.print && width && height) {
-        const ratio = `padding-top: ${(height / width) * 100}%`;
+        const box = inlineStyle({ width: '100%', 'padding-top': `${(height / width) * 100}%`, ...flip });
         return renderFigureFrame(
             attrs,
-            `<span style="display: inline-block; width: ${width}px; max-width: 100%"><span style="display: block; position: relative; ${ratio}"><img ${source} style="position: absolute; top: 0; left: 0; width: 100%; height: 100%" /></span></span>`,
+            `<span style="display: inline-block; width: ${width}px; max-width: 100%"><span class="figure-crop" style="${box}"><img ${source} style="${inlineStyle(place)}" /></span></span>`,
         );
     }
-    const stretch = width && height ? `aspect-ratio: ${width} / ${height}; ` : '';
-    const imgStyle = width ? `width: ${width}px; ${stretch}` : '';
-    return renderFigureFrame(attrs, `<img ${source} style="${imgStyle}max-width: 100%" />`);
+    if (attrs.crop) {
+        const turn = attrs.flipH || attrs.flipV ? ` style="${inlineStyle(flip)}"` : '';
+        const sizer = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"></svg>`;
+        // The width and the height are the frame's, which a paste of the download reads back.
+        const img = `<img ${source} width="${width}" height="${height}" style="${inlineStyle(place)}" />`;
+        return renderFigureFrame(attrs, `<span class="figure-crop"${turn}>${sizer}${img}</span>`);
+    }
+    const style = inlineStyle({
+        width: width ? `${width}px` : undefined,
+        'aspect-ratio': width && height ? `${width} / ${height}` : undefined,
+        'max-width': '100%',
+        ...flip,
+    });
+    return renderFigureFrame(attrs, `<img ${source} style="${style}" />`);
 }
 
 // Inline, so its labels draw in the page's fonts; an <img> of an SVG can't reach the page's @font-face.

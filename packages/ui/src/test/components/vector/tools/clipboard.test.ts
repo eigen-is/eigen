@@ -98,6 +98,20 @@ const mediaPath = {
 } as DrivePath;
 
 describe('buildSelectionData', () => {
+    test("a cropped, mirrored picture's image item carries its crop and flips, and a plain one none", () => {
+        const cropped = { ...image('i1', 'a0', 'a.png'), crop: '0.1 0 0.25 0', flipH: true, flipV: false };
+        const { data } = buildSelectionData(
+            [cropped, image('i2', 'a1', 'b.png')],
+            ['i1', 'i2'],
+            meta,
+            '',
+            () => mediaPath,
+        );
+        const items = JSON.parse(JSON.stringify(data.items)).filter((item: { type: string }) => item.type === 'image');
+        expect(items[0]).toMatchObject({ width: 100, height: 60, crop: '0.1 0 0.25 0', flipH: true });
+        for (const key of ['crop', 'flipH', 'flipV']) expect(items[1]).not.toHaveProperty(key);
+    });
+
     test('the selection round-trips losslessly through the elements item', () => {
         // Whole stored records ride the wire, so every field of every kind comes back — including the
         // rich-text color and the arrow's bindings, which the paste remaps across the pasted set.

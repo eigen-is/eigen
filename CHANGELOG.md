@@ -41,7 +41,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Cropped and flipped pictures from PowerPoint and Excel** — they look in Slides and Sheets as in the file, no longer squashed or the wrong way round, and stay so in a downloaded `.pptx` or `.xlsx`. The cut-off part stays in the document
+- **Cropped and flipped pictures from Office** — they look in Slides, Docs and Sheets as in the file, no longer squashed or the wrong way round, and stay so in a download and when you copy them. The cut-off part stays in the document
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too

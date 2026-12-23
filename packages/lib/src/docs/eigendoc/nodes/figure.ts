@@ -1,9 +1,13 @@
 // The Docs image node: an inline atom that names its image by media name, in the frame it shares with the chart. It
-// stores a width, and a height only when the picture is stretched off its own ratio. It reads an image back from
-// Eigen's own span, a <figure> or a bare <img>, so a copy, an export and another app's HTML paste as one.
+// stores a width, and a height only when the picture is stretched off its own ratio or cropped. A crop and a flip change
+// how the picture draws, never its file, and every surface that draws one, such as the editor or the export, takes the
+// place of the picture in its frame from here. It reads an image back from Eigen's own span, a <figure> or a bare <img>,
+// so a copy, an export and another app's HTML paste as one.
 
 import type { CommandProps } from '@tiptap/core';
 import { Node } from '@tiptap/core';
+import type { DOMOutputSpec } from '@tiptap/pm/model';
+import { cropPlacement, parseCrop } from '../../../vector';
 import type { FigureFrameAttrs } from './figure-frame';
 import {
     figureFrameAttributes,
@@ -15,13 +19,17 @@ import {
 } from './figure-frame';
 
 // The node's attribute set, as it comes back off a stored document (every attr defaults to null). With no height, the
-// picture's height follows its own ratio.
+// picture's height follows its own ratio. A crop is the text parseCrop reads, and its width and height are the frame the
+// rest of the picture is cut off at. A flip is true or null, as a stored null takes no room in the document.
 export type FigureAttrs = FigureFrameAttrs & {
     mediaName?: string | null;
     src?: string | null;
     alt?: string | null;
     width?: number | null;
     height?: number | null;
+    crop?: string | null;
+    flipH?: true | null;
+    flipV?: true | null;
 };
 
 declare module '@tiptap/core' {
@@ -34,21 +42,56 @@ declare module '@tiptap/core' {
 }
 
 // A figure's attributes off untyped ones (TipTap's getAttributes): a value of the wrong type reads as unset, and the
-// width and the height read as the frame reads every stored side.
+// width and the height read as the frame reads every stored side. A crop with no frame to draw it in reads as none.
 export function readFigureAttrs(attrs: Record<string, unknown>): FigureAttrs {
     const text = (key: keyof FigureAttrs) => {
         const value = attrs[key];
         return typeof value === 'string' ? value : null;
     };
+    const width = readFrameSide(attrs['width']);
+    const height = readFrameSide(attrs['height']);
     return {
         mediaName: text('mediaName'),
         src: text('src'),
         alt: text('alt'),
-        width: readFrameSide(attrs['width']),
-        height: readFrameSide(attrs['height']),
+        width,
+        height,
+        crop: width && height && parseCrop(attrs['crop']) ? text('crop') : null,
+        flipH: attrs['flipH'] === true || null,
+        flipV: attrs['flipV'] === true || null,
         ...readFigureFrameAttrs(attrs),
     };
 }
+
+// How a figure draws its picture, as CSS: the flip, which goes on the picture or on the frame that clips it, and the
+// whole picture's place in that frame, in shares of the frame.
+export function figurePictureStyle({ crop, flipH, flipV }: FigureAttrs) {
+    const { x, y, width, height } = cropPlacement(parseCrop(crop) ?? { l: 0, t: 0, r: 0, b: 0 });
+    return {
+        flip: flipH || flipV ? { transform: `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})` } : {},
+        place: { left: `${x * 100}%`, top: `${y * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` },
+    };
+}
+
+export const inlineStyle = (style: Record<string, string | undefined>) =>
+    Object.entries(style)
+        .flatMap(([name, value]) => (value ? [`${name}: ${value}`] : []))
+        .join('; ');
+
+// A crop and flips as the <img> carries them, so a copy or an export pastes back with them. The style that draws them
+// is never read back.
+export const figurePictureData = ({ crop, flipH, flipV }: FigureAttrs): Record<string, string> => ({
+    ...(crop && { 'data-crop': crop }),
+    ...(flipH && { 'data-flip-h': '' }),
+    ...(flipV && { 'data-flip-v': '' }),
+});
+
+const ownImg = (element: HTMLElement) => (isOwnSpan(element) ? element.querySelector('img') : null);
+
+const flipAttribute = (name: string) => ({
+    default: null,
+    parseHTML: (element: HTMLElement) => ownImg(element)?.hasAttribute(name) || null,
+});
 
 // Attributes of a `<figure>` or a `span.figure`; no img, no figure. The frame's attributes and width parse on their own.
 function figureAttrsOf(dom: HTMLElement): FigureAttrs | false {
@@ -94,10 +137,14 @@ export const FigureNode = Node.create({
             height: {
                 default: null,
                 parseHTML: (element: HTMLElement) =>
-                    isOwnSpan(element)
-                        ? readFrameSide(Number.parseFloat(element.querySelector('img')?.getAttribute('height') ?? ''))
-                        : null,
+                    readFrameSide(Number.parseFloat(ownImg(element)?.getAttribute('height') ?? '')),
             },
+            crop: {
+                default: null,
+                parseHTML: (element: HTMLElement) => ownImg(element)?.getAttribute('data-crop') ?? null,
+            },
+            flipH: flipAttribute('data-flip-h'),
+            flipV: flipAttribute('data-flip-v'),
             alignment,
             layout,
             offsetX,
@@ -135,9 +182,13 @@ export const FigureNode = Node.create({
     },
 
     renderHTML({ node, HTMLAttributes }) {
+        const attrs = readFigureAttrs(node.attrs);
+        const { width, height } = attrs;
+        const { flip, place } = figurePictureStyle(attrs);
         const imgAttrs: Record<string, unknown> = {
             src: HTMLAttributes['src'],
             alt: HTMLAttributes['alt'],
+            ...figurePictureData(attrs),
         };
         if (HTMLAttributes['data-media-name'] || HTMLAttributes['mediaName']) {
             imgAttrs['data-media-name'] = HTMLAttributes['data-media-name'] || HTMLAttributes['mediaName'];
@@ -148,7 +199,21 @@ export const FigureNode = Node.create({
         if (HTMLAttributes['height']) {
             imgAttrs['height'] = HTMLAttributes['height'];
         }
-        return figureFrameHTML({ class: 'figure' }, readFigureFrameAttrs(node.attrs), ['img', imgAttrs]);
+        // The stylesheet's height of auto would draw a stretched picture at its own ratio.
+        const shape = width && height ? `${width} / ${height}` : undefined;
+        const style = inlineStyle(attrs.crop ? place : { 'aspect-ratio': shape, ...flip });
+        if (style) imgAttrs['style'] = style;
+        const img: DOMOutputSpec = ['img', imgAttrs];
+        // An empty SVG gives the frame its size: a narrow column shrinks one as it does a picture, its ratio kept.
+        const picture: DOMOutputSpec = attrs.crop
+            ? [
+                  'span',
+                  { class: 'figure-crop', style: inlineStyle(flip) || null },
+                  ['http://www.w3.org/2000/svg svg', { width, height, viewBox: `0 0 ${width} ${height}` }],
+                  img,
+              ]
+            : img;
+        return figureFrameHTML({ class: 'figure' }, attrs, picture);
     },
 
     addCommands() {

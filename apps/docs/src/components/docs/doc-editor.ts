@@ -80,6 +80,10 @@ const lowlight = createLowlight(common);
 
 const NO_CARDS: ReadonlySet<string> = new Set();
 
+// What Replace image clears: the new picture takes its own size and ratio on load, and a crop was of the old one. The
+// flips stay, as in Google Slides.
+const NEW_PICTURE = { width: null, height: null, crop: null };
+
 function swapFigureMediaName(editor: Editor, pendingName: string, newName: string | null) {
     const positions: number[] = [];
     editor.state.doc.descendants((node, pos) => {
@@ -150,8 +154,11 @@ export function useDocMedia(path: DrivePath) {
             const target = editor();
             if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
             const { pendingName, promise } = startUpload(file);
-            // The new picture takes its own size and ratio on load, never the old one's stretched box.
-            target.chain().focus().updateFigure({ mediaName: pendingName, width: null, height: null }).run();
+            target
+                .chain()
+                .focus()
+                .updateFigure({ mediaName: pendingName, ...NEW_PICTURE })
+                .run();
             const result = await promise;
             const settled = settle();
             if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
@@ -164,7 +171,11 @@ export function useDocMedia(path: DrivePath) {
             const settled = editor();
             // The selection may have left the figure during the copy. The copied file then stays in media/, unused.
             if (result?.[0] && settled && !settled.isDestroyed && settled.isActive('figure', { mediaName: replaced })) {
-                settled.chain().focus().updateFigure({ mediaName: result[0].name, width: null, height: null }).run();
+                settled
+                    .chain()
+                    .focus()
+                    .updateFigure({ mediaName: result[0].name, ...NEW_PICTURE })
+                    .run();
             }
         },
         // The name a pasted image item is stored under: another document's file is re-uploaded into this

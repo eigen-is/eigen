@@ -1,13 +1,20 @@
 // The Docs editor's picture: the shared figure node with a view that resolves its media, draws a placeholder for a
-// missing file and resizes inside the figure frame. It draws at its own ratio, or stretched to a stored height, and
-// its grips keep that ratio while Keep aspect ratio is on. Shift and an arrow key resize a selected picture too.
+// missing file and resizes inside the figure frame. It draws at its own ratio, or stretched or cropped to a stored
+// height, and its grips keep that ratio while Keep aspect ratio is on. Shift and an arrow key resize a selected
+// picture too.
 
 import { NodeSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { NodeViewProps } from '@tiptap/react';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import type { FigureAttrs } from '@workspace/lib/docs/eigendoc';
-import { FigureNode, heightAtWidth, readFigureAttrs, setFigureAttributes } from '@workspace/lib/docs/eigendoc';
+import {
+    FigureNode,
+    figurePictureStyle,
+    heightAtWidth,
+    readFigureAttrs,
+    setFigureAttributes,
+} from '@workspace/lib/docs/eigendoc';
 import { useMediaResolver } from '@workspace/lib/drive';
 import type { Box } from '@workspace/lib/vector';
 import { ImagePlaceholder } from '@workspace/ui/components/media';
@@ -24,6 +31,7 @@ import {
     RERENDER_ON_DECORATIONS,
     useFigureResize,
 } from './figure-frame';
+import { FramedPicture } from './framed-picture';
 import { pageWidths } from './text-column';
 
 // The width a figure draws at when neither it nor its page gives one (px).
@@ -34,7 +42,8 @@ const FIGURE_RESIZE_KEYS = Object.keys(FIGURE_RESIZE_STEPS)
     .map((key) => `Shift+${key}`)
     .join(' ');
 
-// A picture's own ratio off its <img>: its natural size, or as drawn for an SVG that has none. None before it draws.
+// The whole picture's own ratio, not its crop's, off its <img>: its natural size, or as drawn for an SVG that has none.
+// None before it draws.
 export function pictureRatio(view: EditorView, pos: number): number | null {
     const dom = view.nodeDOM(pos);
     const img = dom instanceof Element ? dom.querySelector('img') : null;
@@ -63,14 +72,15 @@ function FigureView(props: NodeViewProps) {
         [editor, getPos],
     );
 
-    const { width, height, layout } = readFigureAttrs(node.attrs);
+    const figure = readFigureAttrs(node.attrs);
+    const { width, height, layout } = figure;
     const mediaName: string = node.attrs.mediaName ?? '';
     const src = resolveMediaUrl(mediaName) || node.attrs.src || '';
     const showPlaceholder = !src;
     const alt = node.attrs.alt || '';
     const isEditable = editor.isEditable;
     const locked = aspectLockedIn(decorations, 'figure');
-    // A stretched picture draws at its stored box, any other at its own ratio.
+    // A stretched or cropped picture draws at its stored box, any other at its own ratio.
     const ratio = width && height ? width / height : aspectRatio;
 
     // A new picture, such as Replace image puts in, loads again: its ratio is read anew, and a width it lacks is set.
@@ -145,6 +155,15 @@ function FigureView(props: NodeViewProps) {
             ? { x: 0, y: 0, width: displayWidth, height: displayWidth / displayRatio, angle: 0 }
             : null;
 
+    const img = {
+        ref: imageRef,
+        src,
+        onLoad: handleImageLoad,
+        onError: () => setFailedSrc(src),
+        draggable: false,
+        decoding: 'async',
+    } as const;
+
     return (
         <FigureFrame
             {...props}
@@ -159,20 +178,24 @@ function FigureView(props: NodeViewProps) {
                 <div style={{ width: `${displayWidth || FIGURE_DEFAULT_WIDTH}px`, aspectRatio: ratio ?? '16 / 10' }}>
                     <ImagePlaceholder missing={isMediaMissing(mediaName)} />
                 </div>
+            ) : figure.crop && !failed && displayWidth && displayRatio ? (
+                <FramedPicture
+                    {...img}
+                    alt={alt}
+                    figure={figure}
+                    width={displayWidth}
+                    height={displayWidth / displayRatio}
+                />
             ) : (
                 <img
-                    ref={imageRef}
-                    src={src}
+                    {...img}
                     alt={alt}
                     className={cn('max-w-full block', failed && 'min-w-full min-h-10 bg-muted')}
                     style={{
                         width: displayWidth ? `${displayWidth}px` : undefined,
                         aspectRatio: displayRatio ?? undefined,
+                        ...(!failed && figurePictureStyle(figure).flip),
                     }}
-                    onLoad={handleImageLoad}
-                    onError={() => setFailedSrc(src)}
-                    draggable={false}
-                    decoding="async"
                 />
             )}
         </FigureFrame>

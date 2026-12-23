@@ -72,6 +72,15 @@ describe('renderEigendocPreviewBody', () => {
         expect(body).toContain(`src="${MEDIA_URL}"`);
     });
 
+    test('a cropped, mirrored figure keeps its frame through the sanitizer', () => {
+        const attrs = { mediaName: GOLDEN_MEDIA_NAME, width: 200, height: 100, crop: '0.5 0 0 0', flipH: true };
+        const body = previewOf(docWithFigure(attrs));
+        expect(body).toMatch(
+            /<span class="figure-crop" style="transform: ?scale\(-1, 1\);?"><svg[^>]*viewBox="0 0 200 100"/,
+        );
+        expect(body).toMatch(/<img [^>]*style="left: ?-100%; ?top: ?0%; ?width: ?200%; ?height: ?100%;?"/);
+    });
+
     test('an external image reference never reaches a viewer', () => {
         const body = previewOf(docWithFigure({ src: 'https://evil.example/pixel.png', alt: '' }));
         expect(body).not.toContain('evil.example');

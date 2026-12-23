@@ -43,8 +43,9 @@ import { textOutsideStories } from './extensions/story';
 // lives in layout px. With nothing drawn yet it is the stored size.
 function figureClipboardBox(view: EditorView, pos: number, { width, height }: FigureAttrs): ClipboardBox {
     const dom = view.nodeDOM(pos);
-    const img = dom instanceof HTMLElement ? dom.querySelector('img') : null;
-    const drawn = img && img.clientWidth > 0 && img.clientHeight > 0 ? img.clientWidth : null;
+    // A cropped picture is laid out past its frame, so the frame is what is drawn.
+    const box = dom instanceof HTMLElement ? dom.querySelector('.figure-crop, img') : null;
+    const drawn = box && box.clientWidth > 0 && box.clientHeight > 0 ? box.clientWidth : null;
     const ratio =
         (width && height ? width / height : drawn && pictureRatio(view, pos)) ||
         DEFAULT_IMAGE_BOX.width / DEFAULT_IMAGE_BOX.height;
@@ -113,14 +114,18 @@ function copiedClipboardItems(
         if (node.type.name !== 'figure' || !node.attrs.mediaName) return;
         const mediaPath = resolveMediaPath(node.attrs.mediaName);
         if (!mediaPath) return;
+        const attrs = readFigureAttrs(node.attrs);
         push(
             pos,
             node.nodeSize,
             buildImageClipboardItem({
                 mediaName: node.attrs.mediaName,
                 source: mediaPath,
-                box: figureClipboardBox(view, pos, readFigureAttrs(node.attrs)),
+                box: figureClipboardBox(view, pos, attrs),
                 caption: node.attrs.caption || undefined,
+                crop: attrs.crop ?? undefined,
+                flipH: attrs.flipH ?? undefined,
+                flipV: attrs.flipV ?? undefined,
             }),
         );
     });
@@ -280,8 +285,11 @@ function atomContent(
     if (item.type === 'image') {
         const mediaName = storedNames.get(item.mediaName);
         if (!mediaName) return null;
-        const { width } = readClipboardBox(item);
-        return { type: 'figure', attrs: { mediaName, width, caption: item.caption } };
+        const { width, height } = readClipboardBox(item);
+        const flips = { flipH: item.flipH || null, flipV: item.flipV || null };
+        // A crop is drawn in the box, so it keeps the height; any other picture takes its own ratio.
+        const crop = item.crop ? { height, crop: item.crop } : {};
+        return { type: 'figure', attrs: { mediaName, width, caption: item.caption, ...crop, ...flips } };
     }
     if (item.type !== 'chart') return null;
     // Its parts as they came, an attribute each.

@@ -473,14 +473,18 @@ describe('readEigenClipboard — the forged-wire seam', () => {
         expect(readEigenClipboard(cd)?.items).toEqual([]);
     });
 
-    test('an image item carries its crop and its flips, and one whose crop or flip does not read is dropped', () => {
-        const read = (fields: object) =>
-            readEigenClipboard(raw({ version: 1, items: [{ ...sampleData().items[1], ...fields }] }))?.items;
-        const carried = { crop: '0.1 0 0.25 0', flipH: true, flipV: false };
-        expect(read(carried)).toEqual([{ ...sampleData().items[1], ...carried }]);
-        for (const forged of [{ crop: '' }, { crop: '2 0 0 0' }, { crop: 0.1 }, { flipH: 1 }, { flipV: 'yes' }]) {
-            expect(read(forged)).toEqual([]);
-        }
+    test('a cropped, mirrored image item keeps its crop and flips', () => {
+        const item = imageItem({ mediaName: 'a.png', crop: '0.1 0 0.25 0', flipH: true, flipV: false });
+        expect(readEigenClipboard(raw({ version: 1, items: [item] }))?.items).toEqual([item]);
+    });
+
+    test.each([
+        ['a crop that leaves nothing', { crop: '0.5 0 0.5 0' }],
+        ['a crop that is no text', { crop: [0.1, 0, 0, 0] }],
+        ['a flip that is no boolean', { flipH: 1 }],
+    ])('an image item with %s is dropped', (_, over) => {
+        const item = { ...imageItem({ mediaName: 'a.png' }), ...over };
+        expect(readEigenClipboard(raw({ version: 1, items: [item] }))?.items).toEqual([]);
     });
 
     test('one bad item does not take the good ones with it', () => {

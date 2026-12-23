@@ -40,7 +40,11 @@ import {
     setAspectLocked,
     setImageLayout,
 } from './extensions/figure-frame';
+import { FramedPicture } from './extensions/framed-picture';
 import { inBand, selectionDrawsInLine } from './extensions/positioned-figure';
+
+// The most the panel's thumbnail takes, in px, as its max-h-24 does before the picture's height is known.
+const PREVIEW_HEIGHT = 96;
 
 // A field that waits for Enter or a blur, unlike the panels' other fields, and Escape drops what was typed. A visit
 // writes nothing back, so an untouched Width keeps the stored px its cm rounds.
@@ -223,35 +227,44 @@ type FigurePropertiesPanelProps = {
 export function FigurePropertiesPanel({ editor, onReplaceImage }: FigurePropertiesPanelProps) {
     const { resolveMediaUrl } = useMediaResolver();
     // useEditor re-renders on no transaction, and a write that keeps the figure selected fires no selectionUpdate.
-    const { width, height, stretched, locked, layout, alignment, alt, caption, mediaName, inFlowOnly } = useEditorState(
-        {
-            editor,
-            selector: ({ editor: e }) => {
-                const attrs = readFigureAttrs(e.getAttributes('figure'));
-                // With no height stored, the picture draws at its own ratio, which its <img> knows once loaded.
-                const ratio = attrs.height ? null : pictureRatio(e.view, e.state.selection.from);
-                return {
-                    width: attrs.width ?? undefined,
-                    height: attrs.height ?? (attrs.width && ratio ? attrs.width / ratio : undefined),
-                    stretched: attrs.height !== null,
-                    locked: isAspectLocked(e.state, 'figure'),
-                    ...figurePlacement(attrs),
-                    alt: attrs.alt || '',
-                    caption: attrs.caption || '',
-                    mediaName: attrs.mediaName,
-                    inFlowOnly: selectionDrawsInLine(e),
-                };
-            },
+    const { figure, width, height, stretched, locked, layout, alignment, alt, caption, inFlowOnly } = useEditorState({
+        editor,
+        selector: ({ editor: e }) => {
+            const attrs = readFigureAttrs(e.getAttributes('figure'));
+            // With no height stored, the picture draws at its own ratio, which its <img> knows once loaded.
+            const ratio = attrs.height ? null : pictureRatio(e.view, e.state.selection.from);
+            return {
+                figure: attrs,
+                width: attrs.width ?? undefined,
+                height: attrs.height ?? (attrs.width && ratio ? attrs.width / ratio : undefined),
+                stretched: attrs.height !== null,
+                locked: isAspectLocked(e.state, 'figure'),
+                ...figurePlacement(attrs),
+                alt: attrs.alt || '',
+                caption: attrs.caption || '',
+                inFlowOnly: selectionDrawsInLine(e),
+            };
         },
-    );
-    const previewUrl = mediaName ? resolveMediaUrl(mediaName) : null;
+    });
+    const previewUrl = figure.mediaName ? resolveMediaUrl(figure.mediaName) : null;
+    const previewScale = height ? Math.min(1, PREVIEW_HEIGHT / height) : 1;
 
     return (
         <PropertiesPanel title="Image">
             {previewUrl && (
                 <PropertySection>
-                    <div className="rounded border overflow-hidden">
-                        <img src={previewUrl} alt="" className="max-h-24 mx-auto object-contain" />
+                    <div className="flex justify-center rounded border overflow-hidden">
+                        {width && height ? (
+                            <FramedPicture
+                                src={previewUrl}
+                                alt=""
+                                figure={figure}
+                                width={width * previewScale}
+                                height={height * previewScale}
+                            />
+                        ) : (
+                            <img src={previewUrl} alt="" className="max-h-24 object-contain" />
+                        )}
                     </div>
                 </PropertySection>
             )}

@@ -5,14 +5,19 @@ import { afterEach, expect, test } from 'bun:test';
 import { type as typeInto } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { answerUploads } from '../../fixtures/answered-upload';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useEffect } = await import('react');
 const { Editor, EditorContent } = await import('@tiptap/react');
 const { DEFAULT_PAGE_SETUP, getDocExtensions, mmToPx, setFigureAttributes } = await import(
     '@workspace/lib/docs/eigendoc'
 );
+const { AuthProvider } = await import('@workspace/lib/auth');
+const { MediaResolverProvider, useMediaResolver } = await import('@workspace/lib/drive');
+const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
+const { drivePath } = await import('@workspace/ui/test/drive-path');
 const { Figure } = await import('../../../components/docs/extensions/figure');
 const { PositionedFigures } = await import('../../../components/docs/extensions/positioned-figure');
 const { FigurePropertiesPanel } = await import('../../../components/docs/figure-properties-panel');
@@ -522,4 +527,45 @@ test.each([
     await mount({}, options);
     const labels = [...document.querySelectorAll('button[aria-pressed]')].map((t) => t.getAttribute('aria-label'));
     expect(labels).toEqual(['In line', 'Wrap left', 'Wrap right', 'Align left', 'Align center', 'Align right']);
+});
+
+// The frame's ratio is the crop's, not the picture's, so an edit of one side moves the other by it.
+test('a locked Width edit of a cropped image keeps its frame in ratio and its crop', async () => {
+    const editor = await mount({ height: 50, crop: '0.5 0 0 0' });
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Width"]');
+    if (!input) throw new Error('no Width field');
+    await type(input, '8');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({
+        width: mmToPx(80),
+        height: mmToPx(20),
+        crop: '0.5 0 0 0',
+    });
+});
+
+// A picture still uploading resolves in this tab, so the panel has a thumbnail of it.
+test("a cropped, mirrored image's thumbnail shows the part the page shows, at most 96 px tall", async () => {
+    const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
+    answerUploads(path);
+    const editor = await mount({ height: 100, crop: '0.5 0 0 0', flipH: true });
+    function Panel() {
+        const { startUpload } = useMediaResolver();
+        useEffect(() => {
+            const { pendingName } = startUpload(new File(['png'], 'a.png', { type: 'image/png' }));
+            editor.commands.updateFigure({ mediaName: pendingName });
+        }, [startUpload]);
+        return createElement(FigurePropertiesPanel, { editor, onReplaceImage: () => {} });
+    }
+    const media = { ownerId: path.ownerId, mountId: path.mountId, mediaFolderId: 'media', chatFolderId: null };
+    const provider = createElement(MediaResolverProvider, { ...media, children: createElement(Panel) });
+    const rendered = await renderInDocument(createElement(AuthProvider, null, provider));
+    const unmountEditor = unmount;
+    unmount = async () => {
+        await rendered.unmount();
+        await unmountEditor();
+    };
+    const frame = rendered.container.querySelector<HTMLElement>('.figure-crop');
+    expect(frame?.style.transform).toBe('scale(-1, 1)');
+    expect(['width', 'height'].map((side) => frame?.querySelector('svg')?.getAttribute(side))).toEqual(['192', '96']);
+    expect(frame?.querySelector('img')?.style.left).toBe('-100%');
 });

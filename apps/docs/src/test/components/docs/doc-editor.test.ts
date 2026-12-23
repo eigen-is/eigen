@@ -511,6 +511,46 @@ test('a body upload that settles after its editor was built anew swaps the name 
     expect(doc.getXmlFragment('default').toString()).toContain('mediaName="logo-1.png"');
 });
 
+// Google Slides keeps a flip on Replace image too. The new picture has its own size, so the old crop means nothing on it.
+test('Replace image drops the size and the crop and keeps the flips', async () => {
+    const doc = new Y.Doc();
+    const undoManager = createDocUndoManager(doc);
+    const rendered: { editor: InstanceType<typeof Editor> | null; media: Media | null } = { editor: null, media: null };
+    function Body() {
+        const media = useDocMedia(path);
+        const target = { undoManager, cardIds: () => new Set<string>() };
+        rendered.editor = useDocEditor({ media, yDoc: doc, provider: null, editable: true, target });
+        rendered.media = media;
+        return null;
+    }
+    ({ unmount } = await render(createElement(Body)));
+    const { editor, media } = rendered;
+    if (!editor || !media) throw new Error('no editor');
+    const old = { mediaName: 'old.png', width: 200, height: 100, crop: '0.5 0 0 0', flipH: true };
+    await act(async () => {
+        editor.commands.setContent({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'figure', attrs: old }] }],
+        });
+        editor.commands.setNodeSelection(1);
+    });
+    let replaced: Promise<void> | undefined;
+    await act(async () => {
+        replaced = media.replaceImage(() => editor, logo);
+    });
+    await act(async () => {
+        finishUpload('logo-3.png');
+        await replaced;
+    });
+    expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({
+        mediaName: 'logo-3.png',
+        width: null,
+        height: null,
+        crop: null,
+        flipH: true,
+    });
+});
+
 // A tab closed mid-upload leaves a pending name that a writer's tab sweeps a minute after opening the doc. A viewer's
 // deletion would be dropped by the server.
 test.each([
