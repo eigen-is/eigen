@@ -105,6 +105,8 @@ async function renderPanel(el: VectorElement | VectorElement[], slideWidth?: num
                 setSelectedIds: () => {},
                 undoManager: null,
                 aspectLocked: false,
+                croppingId: null,
+                setCroppingId: () => {},
                 onAspectLockChange: () => {},
             }),
         ),

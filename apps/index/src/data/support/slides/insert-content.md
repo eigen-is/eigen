@@ -1,11 +1,11 @@
 ---
 title: "Insert text and images"
-description: "Add text boxes, images, and charts to a slide, and edit a chart's numbers."
+description: "Add text boxes, images, and charts to a slide, crop an image, and edit a chart's numbers."
 type: how-to
 tags: [slides, text, images, charts, objects, canvas]
 related: [slides/get-started, slides/add-slides, slides/style-objects, slides/draw-shapes-and-arrows]
 order: 40
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 You build slides by placing text boxes, images, and charts on them. Add one from the toolbar or the **Insert** menu, then adjust it in the properties panel on the right.
@@ -28,6 +28,21 @@ A text box grows to fit its text. A rectangle, diamond, or ellipse holds text to
 You can also drag an image file onto the slide, or paste an image you copied in another app.
 
 With the image selected, the **Fit** dropdown in the properties panel sets how it fills its box: **Fit** shows the whole image, **Fill** fills the box and crops, and **Stretch** stretches it to the box.
+
+### Crop an image
+
+1. Double-click the image, or select it and click **Crop image** in the properties panel.
+2. Drag a black handle to choose what stays. The rest of the picture shows faded.
+3. Drag the picture to move it under the frame, or use the arrow keys.
+4. Press **Enter** or **Esc**, or click outside the picture.
+
+Double-click the image again to change the crop, or choose **Reset image** to see the whole picture.
+
+<div class="eigen-callout">
+
+A crop hides part of a picture and doesn't remove it. Anyone who can open the presentation, also through a public link, can still get the whole picture, and so can anyone you send a PowerPoint, PDF, or other copy of it. To keep something private, cut it out of the picture before you add it.
+
+</div>
 
 ## Add a chart
 

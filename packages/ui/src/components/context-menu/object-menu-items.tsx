@@ -1,6 +1,6 @@
 // The object menus' and Edit menus' shared rows, one set of labels and order for every host (the writes stay
-// host-side), plus the two download rows: an embedded image's original file and the image the browser draws of a
-// chart or a selection.
+// host-side), plus the rows of a picture: its crop, flips and reset, and the download of its original file or of the
+// image the browser draws of a chart or a selection.
 
 import {
     COPY_HOTKEY,
@@ -13,7 +13,7 @@ import {
 import { downloadDriveFile } from '@workspace/lib/download';
 import { hotkeyLabel } from '@workspace/lib/hotkey-label';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { ZOp } from '@workspace/lib/vector';
+import type { FlipAxis, ZOp } from '@workspace/lib/vector';
 import {
     ArrowDownToLine,
     ArrowUpToLine,
@@ -23,9 +23,13 @@ import {
     ClipboardType,
     Copy,
     CopyPlus,
+    Crop,
     Download,
+    FlipHorizontal,
+    FlipVertical,
     ImageDown,
     Layers,
+    RotateCcw,
     Scissors,
     TextSelect,
     Trash2,
@@ -133,6 +137,36 @@ export function ClipboardMenuItems({
                     <Trash2 className="h-4 w-4" /> Delete
                 </DropdownMenuItem>
             )}
+        </>
+    );
+}
+
+export type ImageActions = {
+    // Starts crop mode, or ends it.
+    onCrop: () => void;
+    // Only one picture at a time, once it is drawn and, if it is fitted into its box, its own size is known.
+    canCrop: boolean;
+    onFlip: (axis: FlipAxis) => void;
+    onReset: () => void;
+    // False without a crop to take off, and while the picture's own size isn't known.
+    canReset: boolean;
+};
+
+export function ImageMenuItems({ onCrop, canCrop, onFlip, onReset, canReset }: ImageActions) {
+    return (
+        <>
+            <DropdownMenuItem onClick={onCrop} disabled={!canCrop}>
+                <Crop className="h-4 w-4" /> Crop image
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onFlip('horizontal')}>
+                <FlipHorizontal className="h-4 w-4" /> Flip horizontally
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onFlip('vertical')}>
+                <FlipVertical className="h-4 w-4" /> Flip vertically
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onReset} disabled={!canReset}>
+                <RotateCcw className="h-4 w-4" /> Reset image
+            </DropdownMenuItem>
         </>
     );
 }

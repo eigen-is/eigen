@@ -28,7 +28,8 @@ import { ImagePanelSection } from './image';
 // `onChangeEach` a patch computed per element, such as a font size one step up from each element's own. The panel seals
 // each into one undo step. `scene` resolves an element the selection does not hold, such as an arrow's bound shape.
 // `onReplace` swaps a sole selected element for new ones and selects them in one undo step, as a chart's Convert to
-// shapes does. `slideWidth` is the deck's, so a size can show in pt. A drawing has none.
+// shapes does. `slideWidth` is the deck's, so a size can show in pt. A drawing has none. `croppingId` is the picture in
+// crop mode, which the canvas shows.
 export type KindPanelSectionProps = {
     elements: VectorElement[];
     scene: Map<string, VectorElement>;
@@ -36,6 +37,8 @@ export type KindPanelSectionProps = {
     onChange: (fields: VectorElementPatch) => void;
     onChangeEach: (patch: (el: VectorElement) => VectorElementPatch) => void;
     onReplace: (elements: NewVectorElement[]) => void;
+    croppingId: string | null;
+    setCroppingId: (id: string | null) => void;
 };
 
 // What a double-click opens for a kind edited in a dialog rather than in place (a chart's data).

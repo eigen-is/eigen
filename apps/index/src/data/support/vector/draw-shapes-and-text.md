@@ -6,7 +6,7 @@ category: Editing
 tags: [vector, drawing, shapes, text, images, charts]
 related: [vector/get-started, vector/connect-with-arrows, vector/style-objects]
 order: 20
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 You build a drawing by placing objects on the canvas. Pick a tool, then click or drag to add a shape, a freehand line, a text box, or an image. Charts come from the **Insert** menu.
@@ -45,6 +45,21 @@ A rectangle, diamond, or ellipse can hold text. Double-click the shape and type.
 2. In the **Insert image** dialog, click **Upload from device** to pick a file from your computer, or click an image in your Drive and click **Select**.
 
 You can also drag image files from your desktop onto the canvas. Vector places each one where you drop it.
+
+### Crop an image
+
+1. Double-click the image, or select it and click **Crop image** in the properties panel.
+2. Drag a black handle to choose what stays. The rest of the picture shows faded.
+3. Drag the picture to move it under the frame, or use the arrow keys.
+4. Press **Enter** or **Esc**, or click outside the picture.
+
+Double-click the image again to change the crop, or choose **Reset image** to see the whole picture.
+
+<div class="eigen-callout">
+
+A crop hides part of a picture and doesn't remove it. Anyone who can open the drawing, also through a public link, can still get the whole picture, and so can anyone you send an exported copy of it. To keep something private, cut it out of the picture before you add it.
+
+</div>
 
 ## Add a chart
 
