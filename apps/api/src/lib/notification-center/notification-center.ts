@@ -4,6 +4,7 @@
 // short time of it raises no new live alert, only a refresh of the bell.
 
 import type { Notification, NotificationPersistInput } from '@workspace/lib/types/notification';
+import { truncateText } from '@workspace/lib/validation';
 import { and, count, desc, eq, inArray, lt, or } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
@@ -14,6 +15,9 @@ import * as schema from './schema';
 import { buildNotificationChangedEvent, buildNotificationCreatedEvent } from './sse-events';
 
 const COALESCE_WINDOW_MS = 30_000;
+
+// A mail's subject, sender or event title may hold a megabyte, and the bell reads every unread notice at once.
+const TEXT_MAX_LENGTH = 500;
 
 export class NotificationCenter {
     private managedDb?: ManagedDatabase<typeof schema>;
@@ -30,7 +34,12 @@ export class NotificationCenter {
         await this.managedDb?.close();
     }
 
-    public persist(input: NotificationPersistInput): void {
+    public persist(notice: NotificationPersistInput): void {
+        const input = {
+            ...notice,
+            title: truncateText(notice.title, TEXT_MAX_LENGTH),
+            body: notice.body && truncateText(notice.body, TEXT_MAX_LENGTH),
+        };
         const now = new Date();
         // The earlier row is read before the upsert, because the upsert sets its createdAt to now.
         const prior =
