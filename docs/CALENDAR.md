@@ -211,7 +211,7 @@ An event ends at its `DTEND`, or at its `DURATION`, as Apple and Outlook both wr
 
 `rrule.between` steps from DTSTART to the window on the shared event loop, and a rule with no next date walks on to rrule's last year, 9999, whatever the window. rrule takes no step limit, so the cost follows the numbers a rule states, and `recurrence-limits.ts` bounds them before anything walks:
 
-- A sub-daily rule is a 400 at the REST boundary. In a parsed `.ics` it is stripped from the projection, because refusing a whole file or invite over it is worse.
+- A sub-daily rule, or one with more than 31 `BYSETPOS` values, which rrule tries at every step, is a 400 at the REST boundary. In a parsed `.ics` it is stripped from the projection, because refusing a whole file or invite over it is worse.
 - A recurring DTSTART must fall between 1900 and 2200, and a window starting past 2200 has no repeats.
 - A rule is tried once when its resource is stored (`isExpandableRrule`): from a start moved near 9999, rrule looks for one date. A rule with none, or one rrule refuses, is stripped like a sub-daily one. The verdict is the stored row, so a range read tries nothing.
 - One expansion yields at most `MAX_OCCURRENCES` and covers at most five years from the query's start or the series' own, whichever is later. So in a wider window, a series whose only dates lie past those five years is not found.

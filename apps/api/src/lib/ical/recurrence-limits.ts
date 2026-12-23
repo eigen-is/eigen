@@ -10,10 +10,13 @@ const SUB_DAILY_FREQUENCIES = new Set<number>([RRule.HOURLY, RRule.MINUTELY, RRu
 
 // RFC 5545's busiest daily example fires 24 times a day. More is a sub-daily rule in daily words.
 const MAX_TIMES_A_DAY = 24;
+// rrule tries every BYSETPOS value at every step, so a long list costs what a sub-daily rule does. A month has 31 days.
+const MAX_SET_POSITIONS = 31;
 
 function isSubDaily(options: Partial<Options>): boolean {
     const listed = (value: number | number[] | null | undefined) => (Array.isArray(value) ? value.length : 1);
     return (
+        listed(options.bysetpos) > MAX_SET_POSITIONS ||
         (options.freq !== undefined && SUB_DAILY_FREQUENCIES.has(options.freq)) ||
         listed(options.byhour) * listed(options.byminute) * listed(options.bysecond) > MAX_TIMES_A_DAY
     );
