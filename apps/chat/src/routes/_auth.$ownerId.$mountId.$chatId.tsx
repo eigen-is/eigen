@@ -92,7 +92,7 @@ function ChatRoomView() {
                             hasOlderMessages={chat.hasOlderMessages}
                             isFetchingOlderMessages={chat.isFetchingOlderMessages}
                             onLoadMore={chat.fetchOlderMessages}
-                            onEditMessage={(msg) => editing.setEditingMessageId(msg.id)}
+                            onEditMessage={editing.setEditingMessageId}
                             onDeleteMessage={editing.setDeleteTarget}
                             editingMessageId={editing.editingMessageId}
                             onSaveEdit={editing.handleSaveEdit}

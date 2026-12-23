@@ -129,7 +129,7 @@ test('Edit from the menu keeps the focus in the edit box', async () => {
                     viewer: ME,
                     roomMembers: [],
                     editingMessageId: editing,
-                    onEditMessage: (message: ChatMessage) => setEditing(message.id),
+                    onEditMessage: setEditing,
                     onSaveEdit: () => setEditing(null),
                     onCancelEdit: () => setEditing(null),
                     onDeleteMessage: () => {},
@@ -182,7 +182,7 @@ async function mountEditing(message: ChatMessage, wrap = (list: ReturnType<typeo
                     viewer: ME,
                     roomMembers,
                     editingMessageId: editing,
-                    onEditMessage: (m: ChatMessage) => setEditing(m.id),
+                    onEditMessage: setEditing,
                     onSaveEdit: (_id: string, content: string) => {
                         saved.push(content);
                         setEditing(null);

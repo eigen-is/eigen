@@ -94,7 +94,7 @@ function CommentThreadInner({
                 mediaFolderId={chat.mediaFolderId}
                 emptyMessage=""
                 className="flex-1 min-h-0"
-                onEditMessage={(msg) => editing.setEditingMessageId(msg.id)}
+                onEditMessage={editing.setEditingMessageId}
                 onDeleteMessage={editing.setDeleteTarget}
                 editingMessageId={editing.editingMessageId}
                 onSaveEdit={editing.handleSaveEdit}
