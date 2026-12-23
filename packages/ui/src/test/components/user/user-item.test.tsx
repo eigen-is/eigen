@@ -110,12 +110,13 @@ test("an address shows the caller's name before the lookup answers, so a long li
     await unmount();
 });
 
-test("a member's id waits for the lookup to show a name", async () => {
+test("a member's id waits for the lookup to show a name, in a row that already has their picture", async () => {
     lookupHeld = true;
     const { container, unmount } = await renderInDocument(
         createElement(UserItem, { reference: testRef('anna0123456789abcdefghijklmnopqr') }),
     );
     expect(container.querySelector('p')).toBeNull();
+    expect(container.querySelector('[data-slot="avatar"]')?.parentElement?.classList.contains('h-9')).toBe(true);
     await unmount();
 });
 
@@ -136,7 +137,10 @@ test("a team's row that opens its members is named by what it shows, the team's 
     const { container } = await renderInDocument(
         createElement(UserItem, { reference: TEAM, label: 'Viewer', popover: true }),
     );
-    await waitUntil(() => container.querySelector('button img') !== null, "the team's picture");
+    await waitUntil(
+        () => container.querySelector('button img') !== null && container.querySelector('p') !== null,
+        "the team's picture and name",
+    );
     expect(nameOf(container.querySelector('button'))).toBe('DesignTeamViewer');
 });
 
