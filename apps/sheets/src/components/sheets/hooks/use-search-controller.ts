@@ -15,13 +15,16 @@ export function useSheetSearchController(
     book: Book | null,
     canWrite: boolean,
 ): DocSearchController {
+    // The React Compiler drops the book, which only the memo's list names, and so never searches again.
+    'use no memo';
+
     return useMemo<DocSearchController>(() => {
+        // A new controller per book makes the provider search again.
+        void book;
         const toMatches = (results: readonly SearchResult[]): DocSearchMatch[] => results.map(toDocMatch);
 
         return {
             search(query, opts) {
-                // Read here, or the React Compiler drops the book from what this controller is made anew for.
-                if (!book) return [];
                 return toMatches(workbookRef.current?.searchAll(query, opts) ?? []);
             },
             highlightAll(found) {
