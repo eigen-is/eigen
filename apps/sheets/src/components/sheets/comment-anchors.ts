@@ -1,12 +1,12 @@
-// Where a sheet's comment cards sit, on any sheet of the workbook. The editor asks two things of them: which cards are
-// anchored and where, for the comments pane and its counts, which reads every sheet because a card on a tab that is
-// not open is still in use, and how a delete takes a card off its cells, which the workbook does.
+// Where a sheet's comment cards sit, on any sheet of the workbook. The editor asks which cards are anchored
+// and where, for the comments pane and its counts, which reads every sheet because a card on a tab that is not open is
+// still in use, whether an edit moved any of them, and how a delete takes a card off its cells, which the workbook does.
 
 import type { ActiveComments } from '@workspace/lib/types/comments';
 import type { SearchHighlight, WorkbookInstance } from '@workspace/sheet';
 import type { Sheet } from '@workspace/sheet/engine';
 
-type AnchoredComments = ActiveComments & {
+export type AnchoredComments = ActiveComments & {
     titlePrefixes: ReadonlyMap<string, string>;
     firstCells: ReadonlyMap<string, SearchHighlight>;
 };
@@ -24,6 +24,17 @@ export function anchoredComments(sheets: readonly Sheet[], currentSheetId: strin
         }
     }
     return { ids, titlePrefixes, firstCells };
+}
+
+// Whether every card sits where it did, on a tab of the same name.
+export function sameAnchors(a: AnchoredComments, b: AnchoredComments): boolean {
+    if (a.firstCells.size !== b.firstCells.size) return false;
+    for (const [cardId, { sheetId, r, c }] of a.firstCells) {
+        const cell = b.firstCells.get(cardId);
+        if (cell?.sheetId !== sheetId || cell.r !== r || cell.c !== c) return false;
+        if (a.titlePrefixes.get(cardId) !== b.titlePrefixes.get(cardId)) return false;
+    }
+    return true;
 }
 
 // A deleted card leaves every cell it was on.

@@ -37,17 +37,20 @@ import { DocumentShareCluster } from '@workspace/ui/components/layout/toolbar';
 import { readImageSizeFromUrl } from '@workspace/ui/components/media';
 import type { TransformFields } from '@workspace/ui/components/properties-panel';
 import { useAspectLock } from '@workspace/ui/components/properties-panel';
-import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
 import { useUpload } from '@workspace/ui/components/upload-provider';
 import { useFileDropTarget } from '@workspace/ui/hooks/use-file-drop-target';
 import { Image as ImageIcon } from 'lucide-react';
 import { startTransition, useCallback, useMemo, useRef, useState } from 'react';
-import { anchoredComments, stripCommentCard } from './comment-anchors';
+import type { AnchoredComments } from './comment-anchors';
+import { anchoredComments, sameAnchors, stripCommentCard } from './comment-anchors';
 import { FloatingObjectPanel } from './floating-object-panel';
 import { usePresence } from './hooks/use-presence';
-import { useSheetSearchController } from './hooks/use-search-controller';
 import { useSheet } from './hooks/use-sheet';
+import type { SheetSearchHandle } from './sheet-search';
+import { SheetSearch } from './sheet-search';
 import { ToolbarLeftItems } from './toolbar';
+
+const NO_COMMENTS = anchoredComments([], '');
 
 type SheetEditorProps = {
     path: DrivePath;
@@ -106,20 +109,20 @@ export function SheetEditor({
     const [addOpen, setAddOpen] = useState(false);
     const [addInitialTitle, setAddInitialTitle] = useState('');
     const [addTargetCell, setAddTargetCell] = useState<{ r: number; c: number } | null>(null);
-    const [book, setBook] = useState<Book | null>(null);
+    const searchRef = useRef<SheetSearchHandle>(null);
+    // Null until the workbook hands over a book it loaded.
+    const [anchored, setAnchored] = useState<AnchoredComments | null>(null);
     const [currentSheetId, setCurrentSheetId] = useState('');
-    // The find bar and the comments may trail the grid, so a held key's edits don't wait for this whole editor to render.
-    const handleWorkbookChange = useCallback((next: Book, sheetId: string) => {
+    // A version that moved no comment keeps the anchors it had, so an edit of a cell doesn't render this whole editor.
+    const handleWorkbookChange = useCallback((book: Book, sheetId: string) => {
+        searchRef.current?.showBook(book);
+        const next = anchoredComments(book.sheets(), sheetId);
         startTransition(() => {
-            setBook(next);
+            setAnchored((held) => (held && sameAnchors(held, next) ? held : next));
             setCurrentSheetId(sheetId);
         });
     }, []);
-    const searchController = useSheetSearchController(workbookRef, book, canWrite);
-    const activeComments = useMemo(
-        () => anchoredComments(book?.sheets() ?? [], currentSheetId),
-        [book, currentSheetId],
-    );
+    const activeComments = anchored ?? NO_COMMENTS;
     const { lifecycle, column } = useCommentsColumn({
         ownerId,
         mountId: path.mountId,
@@ -130,7 +133,7 @@ export function SheetEditor({
         activeCardIds: activeComments.ids,
         // The workbook hands its book over once it loaded, so the active set counts from then. A document it could
         // not load hands none: its blank cells anchor nothing, so every comment would read as deleted.
-        ready: book !== null,
+        ready: anchored !== null,
         // A list row, an activity row and a landing jump to the comment's first cell. The jump centers the cell, so it
         // stays in view as a thread narrows the grid.
         reveal: (cardId) => {
@@ -384,8 +387,10 @@ export function SheetEditor({
                         visit. The find bar floats in this wrapper, so it hides with the workbook. */}
                     <PhoneDetail detail={commentsColumn}>
                         <div className="flex-1 overflow-hidden">
-                            <DocSearchProvider
-                                controller={searchController}
+                            <SheetSearch
+                                ref={searchRef}
+                                workbookRef={workbookRef}
+                                canWrite={canWrite}
                                 commentSearch={commentSearch}
                                 initialSearchTerm={initialSearchTerm}
                                 onOpenChange={column.onSearchOpenChange}
@@ -449,7 +454,7 @@ export function SheetEditor({
                                         />
                                     )}
                                 </div>
-                            </DocSearchProvider>
+                            </SheetSearch>
                         </div>
                     </PhoneDetail>
                 </div>
