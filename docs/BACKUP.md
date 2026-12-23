@@ -418,6 +418,7 @@ The backup runs in the API, whose container mounts `data/`, `backups/` and `.env
 ## What we could add next
 
 - **Verify** on a server archive copied back from the bucket or another machine, once an operator asks. Such an archive lists with no verdict, cannot be uploaded (`startArchiveUpload` answers 409 without a readable record) and is checked only when `./eigen restore` stages it. The job would stream one member at a time into `extractArtifact`, run `verifyFolder` and wipe it, after a room check for the largest member. Retention skips an archive without a readable record (`pruneLocalArchives`), and the verify writes one, so it also marks the record and retention leaves a marked archive alone.
+- A user could move their own Home to another Eigen server, as Bluesky's PDS lets a user take their account elsewhere, if Eigen ever wants it. Today only a server's owner moves a home, by uploading its archive ([An archive from another machine goes in by upload or scp](#an-archive-from-another-machine-goes-in-by-upload-or-scp)). The hard part is identity: owner ids, shares and mail addresses belong to the old server.
 - A backup could hold only what changed since the last one, once full archives of a large server take too long. The manifest already has a hash per file to compare.
 
 ## See also
