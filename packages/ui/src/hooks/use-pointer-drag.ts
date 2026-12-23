@@ -1,7 +1,7 @@
-// The pointer-drag lifecycle for placing and resizing on a surface, such as a canvas handle's dot. One gesture
-// at a time under pointer capture, a travel threshold before the first move counts, Escape to cancel, and every
-// document listener torn down by one AbortController: on release, when the window loses the focus, on Escape or a
-// cancelled pointer, and on unmount if the host goes mid-drag. The caller keeps its own move, end and cancel bodies. It filters pointer types and
+// The pointer-drag lifecycle for placing and resizing on a surface, such as a canvas handle's dot. One gesture at a time
+// under pointer capture, a travel threshold before the first move counts, and every document listener torn down by one
+// AbortController. A release ends the gesture. Escape, a cancelled pointer and a window that loses the focus cancel it,
+// and an unmount only tears it down. The caller keeps its own move, end and cancel bodies. It filters pointer types and
 // buttons itself, since the hook prevents and stops the press at once.
 
 import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
@@ -51,30 +51,30 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
             }
             move(me);
         };
-        const finish = () => {
+        const abandon = () => {
+            release();
+            cancel();
+        };
+        const onUp = (pe: PointerEvent) => {
+            if (pe.pointerId !== pointerId) return;
             release();
             end();
         };
-        const onUp = (pe: PointerEvent) => {
-            if (pe.pointerId === pointerId) finish();
-        };
         const onCancel = (pe: PointerEvent) => {
-            if (pe.pointerId !== pointerId) return;
-            release();
-            cancel();
+            if (pe.pointerId === pointerId) abandon();
         };
         const onKey = (ke: KeyboardEvent) => {
             if (ke.key !== 'Escape') return;
             ke.preventDefault();
             ke.stopPropagation();
-            release();
-            cancel();
+            abandon();
         };
         document.addEventListener('pointermove', onMove, { signal });
         document.addEventListener('pointerup', onUp, { signal });
         document.addEventListener('pointercancel', onCancel, { signal });
         document.addEventListener('keydown', onKey, { signal, capture: true });
-        // Browsers can drop the pointerup when the window loses the focus, such as on Alt+Tab.
-        window.addEventListener('blur', finish, { signal });
+        // Browsers can drop the pointerup of a window that loses the focus, such as on Alt+Tab. Nobody let go, so nothing
+        // lands.
+        window.addEventListener('blur', abandon, { signal });
     };
 }
