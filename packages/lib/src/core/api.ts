@@ -95,13 +95,8 @@ const ADMIN_APP_URL = import.meta.env.VITE_APP_ADMIN_URL ?? '';
 // served same-origin at root, so an unset value falls back to a relative `/support` link.
 const INDEX_APP_URL = import.meta.env.VITE_APP_INDEX_URL ?? '';
 
-const trimTrailingSlash = (url: string) => url.replace(/\/+$/, '');
-
-const joinAppUrl = (baseUrl: string, path?: string) => {
-    const cleanBase = trimTrailingSlash(baseUrl);
-    if (!path) return cleanBase;
-    return `${cleanBase}/${path.replace(/^\/+/, '')}`;
-};
+// An app's own page ends in a slash: the web server answers `/mail` with a redirect to `/mail/`.
+const joinAppUrl = (baseUrl: string, path = '') => `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
 
 export const getSpaceAppUrl = (path?: string) => joinAppUrl(SPACE_APP_URL, path);
 export const getMailAppUrl = (path?: string) => joinAppUrl(MAIL_APP_URL, path);
