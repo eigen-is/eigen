@@ -37,8 +37,9 @@ type ElementLayerProps = {
 // A kind draws in its local frame, so a move, a turn or a fade re-places the body without redrawing it.
 const BODY_FIELDS = ELEMENT_FIELDS.filter((field) => !PLACEMENT_FIELDS.includes(field));
 
-// A pan or zoom re-renders without touching the elements, so one identity compare settles it. A drag and a Yjs update
-// hand over fresh objects, which need the field compare. Every stored field is a scalar or a string, so it is exact.
+// A pan, a zoom or an edit of another element hands over the same object, so one identity compare settles it. A drag and
+// a read of the whole scene hand over fresh ones, which need the field compare. Every stored field is a scalar or a
+// string, so it is exact.
 function sameFields(a: VectorElement, b: VectorElement, fields: readonly string[]): boolean {
     if (a === b) return true;
     // Widened, not copied: this runs per element per frame, so a spread here would allocate twice a frame.

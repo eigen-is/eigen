@@ -60,6 +60,37 @@ export function readVectorFromDoc(doc: Y.Doc): VectorScene {
     return { elements: ordered, frames, meta: { background, slideSize, slideWidth } };
 }
 
+// What the passes over the whole scene read of an element, besides its id and whether an arrow may bind to it.
+const SCENE_FIELDS = ['type', 'index', 'frameId', 'startBinding', 'endBinding'];
+
+// The scene after a change to the `elements` map, called inside its observeDeep handler. A change to an element's own
+// fields, such as a move or a typed letter, reads that element alone, and every other one keeps its object, so a memo
+// over it holds. Any other change reads the whole scene.
+export function readVectorChange(
+    doc: Y.Doc,
+    scene: VectorScene,
+    events: readonly Y.YEvent<Y.AbstractType<unknown>>[],
+): VectorScene {
+    const elements = [...scene.elements];
+    const positions = new Map(elements.map((el, i) => [el.id, i]));
+    for (const { target, path, keys } of events) {
+        const position = path.length === 1 ? positions.get(String(path[0])) : undefined;
+        if (position === undefined || SCENE_FIELDS.some((field) => keys.has(field))) return readVectorFromDoc(doc);
+        const previous = elements[position];
+        const el = readElementFromFields(target);
+        if (el?.id !== previous.id || isBindable(el) !== isBindable(previous)) return readVectorFromDoc(doc);
+        // The whole read may have repaired these, and the doc still stores the broken value.
+        el.index = previous.index;
+        el.frameId = previous.frameId;
+        if (el.type === 'arrow' && previous.type === 'arrow') {
+            el.startBinding = previous.startBinding;
+            el.endBinding = previous.endBinding;
+        }
+        elements[position] = el;
+    }
+    return { ...scene, elements };
+}
+
 // The deck's slide size and physical width alone, for a writer that fits what it adds to the deck's frames.
 export function readSlidePage(doc: Y.Doc): SlidePage {
     const meta = doc.getMap('meta');
