@@ -68,7 +68,7 @@ const realParts = await Promise.all(panelParts.map(async (part) => ({ ...(await 
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    usePathInfo: () => ({ data: plan }),
+    usePathInfo: () => ({ isFetched: true }),
     useBreadcrumb: (_ownerId: string, _mountId: string, pathId: string | undefined) => {
         breadcrumbReads.push(pathId);
         return { data: pathId ? chains.get(pathId) : undefined, isError: false };
