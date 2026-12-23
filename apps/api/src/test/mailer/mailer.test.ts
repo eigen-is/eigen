@@ -67,6 +67,16 @@ describe('createTransport', () => {
         expect(opts['tls']).toEqual({ rejectUnauthorized: false });
     });
 
+    test.each([
+        ['Postfix', '1'],
+        ['the relay', '0'],
+    ])('gives up on %s after ten seconds without a connection', (_server, mailEnabled) => {
+        relay('587');
+        process.env['MAIL_ENABLED'] = mailEnabled;
+        process.env['SMTP_HOST'] = 'postfix';
+        expect(transportOptions(createTransport())['connectionTimeout']).toBe(10_000);
+    });
+
     test('without hosted mail and without a relay it refuses to send, naming the missing key', () => {
         process.env['MAIL_ENABLED'] = '0';
         delete process.env['SMTP_RELAY_HOST'];

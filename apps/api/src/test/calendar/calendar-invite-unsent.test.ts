@@ -1,0 +1,227 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
+import type { Notification } from '@workspace/lib/types/notification';
+import { teamOwnerId } from '@workspace/lib/types/owner';
+import { eq } from 'drizzle-orm';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
+import * as imip from '../../lib/calendar/imip';
+import { getPublicConfig } from '../../lib/config/server-config';
+import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
+import { restoreEnvAfterEach } from '../env-test-helpers';
+import type { TestContext, TestUser } from '../setup';
+import { addMember, assertJson, call, createTeam, freshAddress, freshUser, getTestContext } from '../setup';
+import type { SmtpServer } from '../smtp-test-helpers';
+import { startSmtpServer } from '../smtp-test-helpers';
+import { findOrFail } from '../wait-test-helpers';
+
+const START = '2027-06-07T09:00:00.000Z';
+const MONDAYS = 'FREQ=WEEKLY;BYDAY=MO;COUNT=8';
+// More than the queue holds open while one mail follows another, and far fewer than the guests of the test.
+const CONNECTION_LIMIT = 6;
+
+let ctx: TestContext;
+let olivia: TestUser;
+let olivias: string;
+let smtp: SmtpServer;
+
+type Guest = { email: string; name?: string; ref?: string };
+
+beforeAll(async () => {
+    ctx = await getTestContext();
+    olivia = await freshUser('Olivia Organizer');
+    olivias = await defaultCalendarOf(olivia, olivia.id);
+});
+
+restoreEnvAfterEach(['MAIL_ENABLED', 'SMTP_HOST', 'SMTP_PORT']);
+
+beforeEach(() => {
+    smtp = startSmtpServer();
+    process.env['MAIL_ENABLED'] = '1';
+    process.env['SMTP_HOST'] = '127.0.0.1';
+    process.env['SMTP_PORT'] = String(smtp.port);
+});
+
+afterEach(() => smtp.stop());
+
+async function defaultCalendarOf(user: TestUser, ownerId: string): Promise<string> {
+    const calendars = await assertJson<CalendarItem[]>(await call(user, 'GET', `/calendar/${ownerId}/calendars`));
+    return findOrFail(calendars, (calendar) => calendar.isDefault).id;
+}
+
+const eventsUrl = (ownerId = olivia.id, calendarId = olivias) => `/calendar/${ownerId}/calendars/${calendarId}/events`;
+const outsider = (name: string): Guest => ({ name, email: `guest-${crypto.randomUUID()}@else.test` });
+const attendees = (guests: readonly Guest[]) =>
+    guests.map((guest) => ({ ...guest, status: 'pending', role: 'required' }));
+
+async function invite(
+    guests: readonly Guest[],
+    { by = olivia, url = eventsUrl(), rrule }: { by?: TestUser; url?: string; rrule?: string } = {},
+): Promise<CalendarEvent> {
+    const res = await call(by, 'POST', url, {
+        title: `Planning ${crypto.randomUUID()}`,
+        startTime: START,
+        endTime: '2027-06-07T10:00:00.000Z',
+        allDay: false,
+        timezone: 'Europe/Amsterdam',
+        rrule,
+        data: { attendees: attendees(guests) },
+    });
+    return assertJson<CalendarEvent>(res);
+}
+
+// The request waits for every delivery still running, so what a save has to say is in the list.
+async function unsentNotices(user: TestUser): Promise<Notification[]> {
+    const all = await assertJson<Notification[]>(await call(user, 'GET', `/notifications/${user.id}?limit=100`));
+    return all.filter((notice) => notice.type === 'calendar-invite-unsent');
+}
+
+const titlesFor = async (user: TestUser, event: CalendarEvent) =>
+    (await unsentNotices(user)).filter((notice) => notice.body === event.title).map((notice) => notice.title);
+
+describe('A guest whose invitation mail does not leave', () => {
+    test('is named to the organizer, and the guest who got theirs is not', async () => {
+        const [anna, ben] = [outsider('Anna'), outsider('Ben')];
+        smtp.refuse.set(ben.email, '550 5.1.1 User unknown');
+        const event = await invite([anna, ben]);
+        const [notice, ...more] = (await unsentNotices(olivia)).filter((n) => n.body === event.title);
+        expect(more).toEqual([]);
+        expect(notice).toMatchObject({
+            title: 'Invitation not sent to Ben',
+            actor: null,
+            details: null,
+            tag: `calendar-unsent:${event.id}:${Date.parse(START)}`,
+        });
+        expect(smtp.received).toEqual([anna.email]);
+    });
+
+    test('is named by address without a name, and the row says what the last save sent', async () => {
+        const nameless = { email: outsider('').email };
+        const event = await invite([outsider('Anna'), nameless]);
+        expect(await titlesFor(olivia, event)).toEqual([]);
+        smtp.stop();
+
+        const url = `${eventsUrl()}/${event.id}`;
+        expect((await call(olivia, 'PUT', url, { location: 'Room 1' })).status).toBe(200);
+        expect(await titlesFor(olivia, event)).toEqual([`Update not sent to Anna and ${nameless.email}`]);
+        expect((await call(olivia, 'DELETE', url)).status).toBe(200);
+        expect(await titlesFor(olivia, event)).toEqual([`Cancellation not sent to Anna and ${nameless.email}`]);
+    });
+
+    test('is an update when one save loses an invitation and a cancellation', async () => {
+        const [anna, ben] = [outsider('Anna'), outsider('Ben')];
+        const event = await invite([anna]);
+        smtp.stop();
+        const data = { attendees: attendees([ben]) };
+        expect((await call(olivia, 'PUT', `${eventsUrl()}/${event.id}`, { data })).status).toBe(200);
+        expect(await titlesFor(olivia, event)).toEqual(['Update not sent to Anna and Ben']);
+    });
+
+    test.each([
+        [4, 'Invitation not sent to Guest 1, Guest 2, Guest 3, and 1 other'],
+        [5, 'Invitation not sent to Guest 1, Guest 2, Guest 3, and 2 others'],
+    ])('is one of three names and a count, of %i guests', async (count, title) => {
+        smtp.stop();
+        const event = await invite(Array.from({ length: count }, (_, i) => outsider(`Guest ${i + 1}`)));
+        expect(await titlesFor(olivia, event)).toEqual([title]);
+    });
+
+    test('is not a member, who has the event, though the mail beside it fails', async () => {
+        const before = getServerSettings().notifications.email.userOnCalendarInvite;
+        await updateServerSettings({ notifications: { email: { userOnCalendarInvite: true } } });
+        try {
+            smtp.stop();
+            const { email, name, id } = await freshUser('Mia Member');
+            const member = { email, name, ref: id };
+            expect(await titlesFor(olivia, await invite([member]))).toEqual([]);
+            const both = await invite([member, outsider('Anna')]);
+            expect(await titlesFor(olivia, both)).toEqual(['Invitation not sent to Anna']);
+        } finally {
+            await updateServerSettings({ notifications: { email: { userOnCalendarInvite: before } } });
+        }
+    });
+
+    test('is named when the mail cannot be written', async () => {
+        const compose = spyOn(imip, 'composeInviteRequest').mockImplementation(() => {
+            throw new Error('no file');
+        });
+        try {
+            const event = await invite([outsider('Anna')]);
+            expect(await titlesFor(olivia, event)).toEqual(['Invitation not sent to Anna']);
+        } finally {
+            compose.mockRestore();
+        }
+    });
+
+    test('is one notice for a save that splits a series, and it opens the new series', async () => {
+        const series = await invite([outsider('Anna')], { rrule: MONDAYS });
+        smtp.stop();
+        const known = new Set((await unsentNotices(olivia)).map((notice) => notice.id));
+        const saved = await assertJson<CalendarEvent>(
+            await call(olivia, 'PUT', `${eventsUrl()}/${series.id}`, {
+                scope: 'this-and-following',
+                occurrence: '2027-06-21',
+                title: 'Later',
+            }),
+        );
+        expect(saved.id).not.toBe(series.id);
+        const notices = (await unsentNotices(olivia)).filter((notice) => !known.has(notice.id));
+        expect(notices.map(({ title, body, tag }) => [title, body, tag])).toEqual([
+            ['Update not sent to Anna', 'Later', `calendar-unsent:${saved.id}:${saved.startTime.getTime()}`],
+        ]);
+    });
+});
+
+describe('The notice of an unsent invitation', () => {
+    test('reaches the member who saved and the owner of the calendar, once each', async () => {
+        const editor = await freshUser('Eddy Editor');
+        const shared = await call(olivia, 'PUT', `/calendar/${olivia.id}/calendars/${olivias}`, {
+            shares: [{ targetId: editor.id, permission: 'write' }],
+        });
+        expect(shared.status).toBe(200);
+        smtp.stop();
+        const event = await invite([outsider('Anna')], { by: editor });
+        expect(await titlesFor(editor, event)).toEqual(['Invitation not sent to Anna']);
+        expect(await titlesFor(olivia, event)).toEqual(['Invitation not sent to Anna']);
+    });
+
+    // The team is named as the organizer by its mailbox's address, so without one its mail has no sender.
+    test('reaches the member who saved for a team, also when the team lost its mailbox', async () => {
+        const [member, colleague] = [await freshUser('Tom Team'), await freshUser('Cleo Colleague')];
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Unsent ${crypto.randomUUID()}`);
+        const owner = teamOwnerId(teamId);
+        const enabled = await call(ctx.alice.user, 'PUT', `/team/${owner}/settings`, { calendar: { enabled: true } });
+        expect(enabled.status).toBe(200);
+        for (const { id } of [member, colleague]) await addMember(ctx, teamId, id);
+        const db = getAuthDrizzleDb();
+        db.insert(mailAddress)
+            .values({ address: freshAddress('unsent-team'), teamId, mailbox: true })
+            .run();
+        const calendarId = await defaultCalendarOf(ctx.alice.user, owner);
+        const shares = [member, colleague].map(({ id }) => ({ targetId: id, permission: 'write' }));
+        const shared = await call(ctx.alice.user, 'PUT', `/calendar/${owner}/calendars/${calendarId}`, { shares });
+        expect(shared.status).toBe(200);
+
+        const url = eventsUrl(owner, calendarId);
+        const anna = outsider('Anna');
+        const event = await invite([anna], { by: member, url });
+        expect(await titlesFor(member, event)).toEqual([]);
+        expect(smtp.received).toEqual([anna.email]);
+
+        db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
+        expect((await call(member, 'PUT', `${url}/${event.id}`, { location: 'Room 1' })).status).toBe(200);
+        expect(await titlesFor(member, event)).toEqual(['Update not sent to Anna']);
+        expect(await titlesFor(colleague, event)).toEqual([]);
+        expect(smtp.received).toEqual([anna.email]);
+    });
+});
+
+describe('An invitation to more guests than the mail server takes connections', () => {
+    test('reaches every guest', async () => {
+        smtp.maxConnections = CONNECTION_LIMIT;
+        const guests = Array.from({ length: 4 * CONNECTION_LIMIT }, (_, i) => outsider(`Guest ${i}`));
+        const event = await invite(guests);
+        expect(await titlesFor(olivia, event)).toEqual([]);
+        expect(smtp.received.toSorted()).toEqual(guests.map((guest) => guest.email).toSorted());
+    });
+});

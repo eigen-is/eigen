@@ -3,6 +3,7 @@ import {
     accessRequestTag,
     calendarInviteTag,
     calendarShareTag,
+    calendarUnsentTag,
     chatActivityTag,
     chatMentionTag,
     chatThreadKey,
@@ -150,6 +151,12 @@ describe('tags that name no file', () => {
         expect(tag).toBe('calendar-invite:event-1:1700000000000');
         expect(parseCalendarInviteTag(tag)).toEqual({ eventId: 'event-1', startTime: 1700000000000 });
         expect(parseCalendarInviteTag(calendarShareTag('cal-1', 'owner-1'))).toBeNull();
+    });
+
+    test('an unsent invitation has a tag of its own that parses back the same way', () => {
+        const tag = calendarUnsentTag('event-1', new Date(1700000000000));
+        expect(tag).toBe('calendar-unsent:event-1:1700000000000');
+        expect(parseCalendarInviteTag(tag)).toEqual({ eventId: 'event-1', startTime: 1700000000000 });
     });
 
     test('the admin alerts are spelled as they are stored', () => {

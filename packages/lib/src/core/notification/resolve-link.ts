@@ -34,6 +34,7 @@ export function isClickableNotification(type: string, tag: string | null): boole
         'calendar-invite',
         'calendar-invite-updated',
         'calendar-invite-cancelled',
+        'calendar-invite-unsent',
         'mail',
         'access-request',
         'file-event',
@@ -57,7 +58,8 @@ export async function resolveNotificationLink(
 
         case 'calendar-invite':
         case 'calendar-invite-updated':
-        case 'calendar-invite-cancelled': {
+        case 'calendar-invite-cancelled':
+        case 'calendar-invite-unsent': {
             const parsed = parseCalendarInviteTag(tag);
             if (!parsed?.startTime) return getCalendarAppUrl();
             return calendarEventLink({ date: new Date(parsed.startTime), eventId: parsed.eventId });

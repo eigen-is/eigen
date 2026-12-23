@@ -3,6 +3,7 @@ import { isClickableNotification, resolveNotificationLink } from '../../../core/
 import {
     accessRequestTag,
     calendarInviteTag,
+    calendarUnsentTag,
     driveNotOpenTag,
     homeBackupUnverifiedTag,
     MAIL_QUEUE_BACKLOG_TAG,
@@ -27,6 +28,16 @@ describe('resolveNotificationLink', () => {
         const tag = calendarInviteTag('organizer-event-1', new Date(2026, 10, 20, 14));
         expect(await resolveNotificationLink({ type: 'calendar-invite', tag, details: null }, 'u1')).toBe(
             '/?date=2026-11-20&eventId=organizer-event-1',
+        );
+    });
+});
+
+describe('an invitation that was not sent', () => {
+    test("opens the organizer's event in Calendar", async () => {
+        const tag = calendarUnsentTag('event-1', new Date(2026, 10, 20, 14));
+        expect(isClickableNotification('calendar-invite-unsent', tag)).toBe(true);
+        expect(await resolveNotificationLink({ type: 'calendar-invite-unsent', tag, details: null }, 'u1')).toBe(
+            '/?date=2026-11-20&eventId=event-1',
         );
     });
 });

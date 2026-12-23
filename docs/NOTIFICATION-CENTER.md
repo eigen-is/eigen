@@ -31,6 +31,7 @@ The tag also carries the ids the link is built from, so each producer's tag deci
 | `share` / `unshare` | `receiveSharedPathChange` (`lib/drive/shared-with-me.ts`) | `share:{ownerId}:{mountId}:{pathId}` / none |
 | `calendar-share` / `calendar-unshare` | `lib/calendar/shares.ts` | `calendar-share:{calId}:{ownerUserId}` / none |
 | `calendar-invite`, `-updated`, `-cancelled` | `lib/calendar/invitations.ts` | `calendar-invite:{eventId}:{startTime}`, shared by all three, so one occurrence is one row |
+| `calendar-invite-unsent` | `noticeUnsent` (`lib/calendar/invite-propagation.ts`) | `calendar-unsent:{eventId}:{startTime}`, a tag of its own: a member who saves an event they are also a guest of has an invitation row for it, and under one tag the two would erase each other |
 | `mail` | `Mail` (`lib/mail/mail-domain.ts`) | `mail:new`, a constant, so all incoming mail folds into one row |
 | `mention-chat`, `mention-comment`, `chat-message`, `comment-reply` | `ChatRoom.postMessage` | built in `core/notification/tags.ts` ([the tags name the thread](#chat-and-comment-tags-name-the-thread)) |
 | `assigned` | `propagateAssignment` (`lib/drive/assignment-propagation.ts`), from `Drive.assignComment` | built in `core/notification/tags.ts` |
@@ -68,11 +69,11 @@ Accepted: an access request from a member deleted before the update keeps their 
 
 ## Your own actions and plain edits never notify
 
-Every producer skips the actor, so your own share, message or edit never notifies you. Collaborator edits to a document notify nobody directly: that would be too noisy. They reach people only through a watch (`file-event`) and the activity panels.
+Every producer skips the actor, so your own share, message or edit never notifies you. A notice about what your save failed to do is not such a row: `calendar-invite-unsent` goes to the member who saved, because only they think the invitation is on its way. Collaborator edits to a document notify nobody directly: that would be too noisy. They reach people only through a watch (`file-event`) and the activity panels.
 
 ## The actor is a reference, and a team or a mail has none
 
-`actor` names who caused the row by one reference ([IDENTITY.md](IDENTITY.md#a-reference-says-who-is-meant-and-nothing-else)): a member's id or a guest's address, written through `referenceOfUser`, so the sharer, author, requester, assigner or the member whose Home sent an invitation. A team is never an actor: a share from a team, a team calendar's share and an invitation from a team calendar store none and keep the team's name in the title. A mail stores none either, because its sender is only the From line, which anyone can write. An invitation by mail from outside names its organizer by address, so it has none too. An `admin-alert` has none. The bell shows the actor's picture through the lookup by reference ([ACTIVITY-ROWS.md](ACTIVITY-ROWS.md#an-actor-is-shown-by-reference)).
+`actor` names who caused the row by one reference ([IDENTITY.md](IDENTITY.md#a-reference-says-who-is-meant-and-nothing-else)): a member's id or a guest's address, written through `referenceOfUser`, so the sharer, author, requester, assigner or the member whose Home sent an invitation. A team is never an actor: a share from a team, a team calendar's share and an invitation from a team calendar store none and keep the team's name in the title. A mail stores none either, because its sender is only the From line, which anyone can write. An invitation by mail from outside names its organizer by address, so it has none too. An `admin-alert` has none, and neither has `calendar-invite-unsent`, since nobody caused it: the mail server did. The bell shows the actor's picture through the lookup by reference ([ACTIVITY-ROWS.md](ACTIVITY-ROWS.md#an-actor-is-shown-by-reference)).
 
 ## Titles are stored as display text
 

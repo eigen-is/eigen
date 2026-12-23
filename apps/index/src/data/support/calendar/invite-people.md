@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, attendees, invite, guests, rsvp]
 related: [calendar/create-event, calendar/respond-to-invitation, calendar/external-invitations]
 order: 40
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 Invite other people to any event you create. They get the invitation straight away, and you see who has accepted, declined, or not replied yet.
@@ -36,4 +36,4 @@ Open the event. Its details panel lists the guests under **Guests**, each with t
 
 ## Invite people outside Eigen
 
-You can add any email address. Guests who aren't on your Eigen get an invitation email they answer from their own calendar app. See [How invitations work with people outside Eigen](/support/calendar/external-invitations).
+You can add any email address. Guests who aren't on your Eigen get an invitation email they answer from their own calendar app. If Eigen can't send it, the bell tells you who got nothing. See [How invitations work with people outside Eigen](/support/calendar/external-invitations).

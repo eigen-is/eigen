@@ -1,13 +1,16 @@
 // The sending side of an invitation. After the organizer's own web write, guestMessages decides who hears what, and
 // this tells each guest as the stamp on their line says: a member gets the change in their own Home, a REQUEST taking
 // the decision a mailed one takes, and a line with no stamp gets an email, unless this server hosts its mailbox. A
-// stamp whose account is gone reaches nobody. A guest's answer goes back to the organizer as their copy's link says.
+// stamp whose account is gone reaches nobody. noticeUnsent tells the organizer whose mail did not leave. A guest's
+// answer goes back to the organizer as their copy's link says.
 
 import { guestKey, isAttendee } from '@workspace/lib/calendar/calendar-utils';
+import { calendarUnsentTag } from '@workspace/lib/notification/tags';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
+import { Semaphore } from '../../utils/semaphore';
 import { isHostedAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
@@ -15,24 +18,37 @@ import { pushToHomes } from '../home/home-relay';
 import type { EventToBuild } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 import { computeOccurrenceTimes } from '../ical/wall-clock';
-import type { OutboundICalEvent } from '../mailer/mailer';
+import type { OutboundICalEvent, OutboundMail } from '../mailer/mailer';
 import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
 import { calendarPersonOf, referenceOfUser, resolveReferences } from '../user/references';
 import { guestMessages } from './guest-messages';
 import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRsvpReply } from './imip';
-import type { InvitationRequest, Series } from './types';
+import type { GuestMessage, InvitationRequest, Series } from './types';
 
-// Once the organizer's own web write commits, each guest it concerns hears it once, the way their line reaches them.
-// The calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer.
-export async function tellGuests(organizerHome: Home, user: User, before: Series | null, after: Series): Promise<void> {
+// Every mail opens a connection of its own, and a mail server refuses a client that holds too many: Microsoft 365
+// takes three. First in, first out, so a cancellation doesn't overtake an invitation that waits.
+const MAILS_AT_ONCE = 3;
+const mailQueue = new Semaphore(MAILS_AT_ONCE);
+
+// How many guests a notice names before it counts the rest.
+const NAMED_GUESTS = 3;
+
+// Tells each guest a committed web write concerns once, and answers the messages whose mail did not leave. The
+// calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer.
+export async function tellGuests(
+    organizerHome: Home,
+    user: User,
+    before: Series | null,
+    after: Series,
+): Promise<GuestMessage[]> {
     // An event that lost its last guests names no organizer any more, so their cancellation names the one they held.
     const events = [after, before].flatMap((series) => (series ? [series.master, ...series.dates] : []));
     const organizer = organizerOf(organizerHome, user, events.find((e) => e.data?.organizer)?.data?.organizer);
     // The member who saves is a guest like any other, with a copy of their own.
     const self = referenceKind(organizer.userId) === 'team' ? organizer : calendarPersonOf(organizerHome.user);
     const messages = guestMessages(before, after).filter((m) => !isAttendee(m.guest, self));
-    if (messages.length === 0) return;
+    if (messages.length === 0) return [];
     const stamps = [organizer.ref, ...messages.map(({ guest }) => guest.ref)];
     const accounts = await resolveReferences(stamps.filter((ref) => ref !== undefined));
     const named = withTodaysAddress(organizerHome, organizer, accounts);
@@ -40,8 +56,10 @@ export async function tellGuests(organizerHome: Home, user: User, before: Series
     const listedOn = new Map(after.dates.map((date) => [date, new Set(date.data?.attendees?.map(guestKey))]));
     // Nothing in a mailed file differs per guest, and its size is guests × dates, so each item's is built once.
     const files = new Map<CalendarEvent | null, OutboundICalEvent>();
+    const mails: Promise<GuestMessage | null>[] = [];
 
-    for (const { guest, method, isNew, date, master } of messages) {
+    for (const message of messages) {
+        const { guest, method, isNew, date, master } = message;
         const event = date ?? master;
         const series = date ? master : undefined;
         try {
@@ -50,18 +68,16 @@ export async function tellGuests(organizerHome: Home, user: User, before: Series
                 if (!named.email) {
                     const what = method === 'CANCEL' ? 'cancel' : 'invitation';
                     console.warn(`Skipped the iMIP ${what} to ${guest.email}: the organizer has no address`);
+                    mails.push(Promise.resolve(message));
                     continue;
                 }
-                if (method === 'CANCEL') {
-                    sendMail(composeCancelEmail(event, named, [guest], series)).catch((err) =>
-                        console.error('Failed to send iMIP cancel:', err),
-                    );
-                    continue;
-                }
-                const file = files.get(date) ?? composeInviteRequest(event, named, series, date ? [] : after.dates);
-                files.set(date, file);
-                const mail = composeInviteEmail(event, named, [guest], file, !isNew);
-                sendMail(mail).catch((err) => console.error('Failed to send iMIP invite:', err));
+                const sent = mailInTurn(() => {
+                    if (method === 'CANCEL') return composeCancelEmail(event, named, [guest], series);
+                    const file = files.get(date) ?? composeInviteRequest(event, named, series, date ? [] : after.dates);
+                    files.set(date, file);
+                    return composeInviteEmail(event, named, [guest], file, !isNew);
+                });
+                mails.push(sent.then((left) => (left ? null : message)));
             } else if (reach && method === 'CANCEL') {
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:invitation-removal',
@@ -84,14 +100,49 @@ export async function tellGuests(organizerHome: Home, user: User, before: Series
                     getServerSettings().notifications.email.userOnCalendarInvite
                 ) {
                     // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
-                    const mail = composeInviteEmail(event, named, [{ ...guest, email: reach.member.email }]);
-                    sendMail(mail).catch((err) => console.error('Failed to send Eigen invite email:', err));
+                    const to = { ...guest, email: reach.member.email };
+                    mails.push(mailInTurn(() => composeInviteEmail(event, named, [to])).then(() => null));
                 }
             }
         } catch (error) {
             console.error(`Failed to send the ${method} to a guest:`, error);
         }
     }
+    return (await Promise.all(mails)).filter((message) => message !== null);
+}
+
+// Composed when its turn comes, so a long guest list never holds all its mails at once.
+async function mailInTurn(compose: () => OutboundMail): Promise<boolean> {
+    try {
+        return await mailQueue.run(async () => sendMail(compose()));
+    } catch (error) {
+        console.error('Failed to compose an invitation mail:', error);
+        return false;
+    }
+}
+
+// One notice for one save, to the member who saved and the calendar's owner. A cancellation comes before what is new,
+// so the last message names an event that still exists.
+export async function noticeUnsent(organizerHome: Home, user: User, unsent: readonly GuestMessage[]): Promise<void> {
+    const last = unsent.at(-1);
+    if (!last) return;
+    let what = 'Update';
+    if (unsent.every((message) => message.method === 'CANCEL')) what = 'Cancellation';
+    else if (unsent.every((message) => message.isNew)) what = 'Invitation';
+    const guests = [...new Map(unsent.map(({ guest }) => [guestKey(guest), guest.name || guest.email])).values()];
+    const names = guests.slice(0, NAMED_GUESTS);
+    const others = guests.length - names.length;
+    if (others) names.push(others === 1 ? '1 other' : `${others} others`);
+    const event = last.date ?? last.master;
+    await pushToHomes(new Set([user.id, organizerHome.user.id]), {
+        type: 'notification',
+        notification: {
+            type: 'calendar-invite-unsent',
+            title: `${what} not sent to ${new Intl.ListFormat('en').format(names)}`,
+            body: event.title,
+            tag: calendarUnsentTag(last.master.id, event.startTime),
+        },
+    });
 }
 
 // The copy's link decides who hears the answer: a sender by mail by mail, a Home on this server through it, and nobody

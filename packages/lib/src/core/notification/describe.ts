@@ -18,7 +18,7 @@ export const CHAT_TEXT_NOTIFICATION_TYPES: ReadonlySet<string> = new Set(
 // Notification.type is a plain string, so the details narrow by `in` rather than by the type.
 export function describeNotification(n: Notification, opts: ChatPreviewOpts): ActivityLines {
     const details = n.details;
-    let secondary: string | undefined;
+    let secondary = n.type === 'calendar-invite-unsent' ? 'Let them know another way.' : undefined;
     let primary = n.body ?? undefined;
     if (details) {
         switch (n.type) {

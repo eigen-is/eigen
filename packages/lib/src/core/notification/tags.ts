@@ -100,9 +100,14 @@ export function calendarInviteTag(organizerEventId: string, startTime: Date): st
     return `calendar-invite:${organizerEventId}:${startTime.getTime()}`;
 }
 
+// Not the invitation's tag: whoever saves an event they are a guest of holds that one too.
+export function calendarUnsentTag(eventId: string, startTime: Date): string {
+    return `calendar-unsent:${eventId}:${startTime.getTime()}`;
+}
+
 export function parseCalendarInviteTag(tag: string): { eventId: string; startTime: number } | null {
     const parts = tag.split(':');
-    if (parts[0] !== 'calendar-invite' || !parts[1]) return null;
+    if ((parts[0] !== 'calendar-invite' && parts[0] !== 'calendar-unsent') || !parts[1]) return null;
     return { eventId: parts[1], startTime: Number(parts[2]) || 0 };
 }
 

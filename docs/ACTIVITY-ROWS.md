@@ -33,7 +33,7 @@ A row's `actor` is a reference, a member's id or a guest's address ([IDENTITY.md
 
 `describeFileEvent` (`packages/lib/src/types/file-history.ts`) turns a file event into `{ action, primary, secondary }`. Its context decides how much the row repeats. `'own'` is an item's own panel, whose title already names the item, so the action leaves the name out. `'container'` is a folder's timeline or a notification, where the row must name the descendant it is about. The server composes every `file-event` notification with it in `'container'` context (`FileHistory.notifyWatchers`), and the panels render with it directly (`ActivityEventList`), so a watch notification reads like its panel row, except for the day an access expires (below).
 
-`describeNotification` (`packages/lib/src/core/notification/describe.ts`) maps a stored notification to the same shape, taking the secondary line from `details`.
+`describeNotification` (`packages/lib/src/core/notification/describe.ts`) maps a stored notification to the same shape, taking the secondary line from `details`. A `calendar-invite-unsent` row has no `details`: its secondary line is the same advice for everyone, so it comes from the type.
 
 ## The client formats what depends on the viewer
 
@@ -63,7 +63,7 @@ The targets live in two functions: `resolveNotificationLink` (`packages/lib/src/
 
 - A card or comment event deep-links into its document with `?card=` or `?chat=`. A removed card links to the board only, since the card is gone.
 - An `acl-changed` row in a panel and an access request open the share dialog (`?sharePathId=`). An access request also fills in the requester's reference (`?shareRef=`).
-- A calendar invite opens Calendar's default view on the day of its occurrence with `?eventId=` (`calendarEventLink`), taking the start time from the tag.
+- A calendar invite opens Calendar's default view on the day of its occurrence with `?eventId=` (`calendarEventLink`), taking the start time from the tag. So does the notice that an invitation was not sent, with the organizer's own event.
 - An admin alert opens a page in Admin: **Backups** for a server backup, and the page of the team or person for a drive that can't open or a home backup that did not verify. A mail queue backlog has no such page, so it links nowhere.
 - A panel row for a trashed or deleted item and an unshare link nowhere.
 
