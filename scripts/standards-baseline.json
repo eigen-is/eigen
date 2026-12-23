@@ -164,7 +164,6 @@
     "packages/sheet/src/test/components/ContextMenu/read-only-menu.test.ts": 1,
     "packages/sheet/src/test/components/ContextMenu/sheet-context-menu-comment.test.ts": 1,
     "packages/sheet/src/test/components/ContextMenu/sheet-context-menu-focus.test.ts": 1,
-    "packages/sheet/src/test/components/FloatingObjects/chart-content.test.tsx": 1,
     "packages/sheet/src/test/components/FloatingObjects/floating-objects.test.tsx": 3,
     "packages/sheet/src/test/components/FloatingObjects/missing-image.test.tsx": 1,
     "packages/sheet/src/test/components/InsertFunctionDialog/insert-function-dialog.test.ts": 1,
