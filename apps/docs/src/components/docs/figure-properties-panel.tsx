@@ -27,6 +27,7 @@ import {
     PropertySection,
     PropertyToggle,
     useCoupledSize,
+    usePropertyRowName,
 } from '@workspace/ui/components/properties-panel';
 import type { LucideIcon } from 'lucide-react';
 import { BringToFront, ImagePlus, PanelLeft, PanelRight, Rows3, SendToBack } from 'lucide-react';
@@ -59,6 +60,7 @@ export function FigureField({
     step?: number;
     onCommit: (value: string) => void;
 }) {
+    const name = usePropertyRowName();
     const [draft, setDraft] = useState<{ text: string; base: string } | null>(null);
     const shown = step === undefined || value === '' ? value : numberAtStep(Number(value), step);
     const commit = (next: string) => {
@@ -67,6 +69,7 @@ export function FigureField({
     };
     return (
         <Input
+            aria-label={name}
             className="h-7 text-xs"
             type={type}
             step={step}
@@ -208,7 +211,7 @@ export function FigureLayoutSection({
                 </PropertyRow>
             )}
             {caption !== undefined && !isPositioned(layout) && (
-                <PropertyRow label="Cap">
+                <PropertyRow label="Cap" aria-label="Caption">
                     <FigureField
                         value={caption}
                         placeholder="Caption"
@@ -292,7 +295,7 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
             />
 
             <PropertySection title="Image">
-                <PropertyRow label="Alt">
+                <PropertyRow label="Alt" aria-label="Alt text">
                     <FigureField
                         value={alt}
                         placeholder="Alt text"

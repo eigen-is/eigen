@@ -1,9 +1,14 @@
+// A slider of a properties panel with the number it sets beside it, such as an object's opacity: the slider for a drag or
+// the arrow keys, the number for an exact value. Over a mixed selection the thumb rests at the minimum with no filled
+// range, the number shows '—', and the first edit sets every selected object.
+
 import { Slider } from '@workspace/ui/components/slider';
 import { cn } from '@workspace/ui/lib/utils';
 import { useCallback } from 'react';
 import { MergedNumberInput } from './merged-number-input';
 import type { MergedValue } from './merged-value';
 import { isMixed } from './merged-value';
+import { usePropertyRowName } from './properties-panel';
 import { useHeldGesture } from './property-gesture';
 
 type MergedSliderProps = {
@@ -13,20 +18,13 @@ type MergedSliderProps = {
     min: number;
     max: number;
     step?: number;
-    'aria-label': string;
 };
 
-// A slider and the merged number input over one value, sized for a single PropertyRow. The slider is
-// the continuous edit (drag, or Arrow / Shift+Arrow for step / step×10); the input stays editable for
-// an exact number. A mixed selection parks the thumb at min and drops the filled range — the input's
-// '—' carries the meaning — and the first edit collapses the selection to one value, as typing does.
-export function MergedSlider({ value, onChange, min, max, step = 1, ...props }: MergedSliderProps) {
+export function MergedSlider({ value, onChange, min, max, step = 1 }: MergedSliderProps) {
+    const name = usePropertyRowName();
     const mixed = isMixed(value);
-    // The slider writes per drag frame, so the gesture opens on the first of them and stays open until
-    // a commit or a blur closes it — one drag is one undo step however long it lasts. The number field
-    // beside it holds its own gesture over a typed edit; both come from the panel. Radix commits on
-    // pointer-up only when the value actually changed, and per keypress for the arrows; the pointer-up
-    // below is the safety net that closes a gesture which ended where it started.
+    // A drag writes on every frame, so one gesture holds until its end and the drag is one undo step. Radix commits only
+    // a changed value, so the pointer-up closes a drag that ended where it started.
     const { hold, end: endGesture } = useHeldGesture();
     const write = useCallback(
         (v: number) => {
@@ -37,10 +35,10 @@ export function MergedSlider({ value, onChange, min, max, step = 1, ...props }: 
     );
 
     return (
-        // onBlur rides on the row rather than on either control: React's is the bubbling focusout, so
-        // one handler ends whichever gesture the user was in when they left it.
+        // React's onBlur bubbles, so one handler on the row ends the gesture of either control.
         <div className="flex items-center gap-2 h-7" onBlur={endGesture}>
             <Slider
+                aria-label={name}
                 value={[mixed || value === undefined ? min : value]}
                 min={min}
                 max={max}
@@ -51,7 +49,6 @@ export function MergedSlider({ value, onChange, min, max, step = 1, ...props }: 
                 onValueCommit={endGesture}
                 onPointerUp={endGesture}
                 onPointerCancel={endGesture}
-                {...props}
             />
             {/* Wide enough for "100" at the panel's 14px input text, with px-2 rather than the
                 default px-3 so the slider keeps most of the row. */}

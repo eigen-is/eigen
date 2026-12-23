@@ -240,9 +240,7 @@ test('keys pressed in an open File menu leave the selected shape and the tool al
 // row's options include Dashed, which a d typed on the focused select would pick.
 test('after a mouse pick in the properties panel the tool keys and the arrows work, and change no style', async () => {
     await render('select', ['box']);
-    const style = [...document.querySelectorAll<HTMLElement>('[role="combobox"]')].find(
-        (select) => select.textContent === 'Solid' && select.getAttribute('aria-label') === 'Style',
-    );
+    const style = document.querySelector<HTMLElement>('[role="combobox"][aria-label="Stroke: Style"]');
     if (!style) throw new Error('no stroke style');
     await pickOption(style, 'Dotted');
     const box = () => readVectorFromDoc(doc).elements[0];

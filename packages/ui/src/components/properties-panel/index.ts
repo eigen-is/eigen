@@ -9,7 +9,7 @@ export { MergedSelect } from './merged-select';
 export { MergedSlider } from './merged-slider';
 export { getMergedValue, isMixed, type MergedValue, MIXED } from './merged-value';
 export { CornersRow, FILL_STYLE_OPTIONS, PaintSections, StrokeRows, WidthRow } from './paint-sections';
-export { PropertiesPanel, PropertyRow, PropertySection } from './properties-panel';
+export { PropertiesPanel, PropertyRow, PropertySection, usePropertyRowName } from './properties-panel';
 export { PropertyCheckbox } from './property-checkbox';
 export {
     holdCapture,

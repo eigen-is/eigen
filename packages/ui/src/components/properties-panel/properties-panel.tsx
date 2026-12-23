@@ -5,6 +5,7 @@ import { ToolbarTitle } from '@workspace/ui/components/layout/toolbar/toolbar-ti
 import { ScrollArea } from '@workspace/ui/components/scroll-area';
 import { cn } from '@workspace/ui/lib/utils';
 import type { ReactNode } from 'react';
+import { createContext, useContext } from 'react';
 
 type PropertiesPanelProps = {
     children: ReactNode;
@@ -42,8 +43,17 @@ export function PropertySection({ title, children }: PropertySectionProps) {
     );
 }
 
+const PropertyRowNameContext = createContext<string | undefined>(undefined);
+
+// The name a field in a PropertyRow takes as its aria-label.
+export function usePropertyRowName(): string | undefined {
+    return useContext(PropertyRowNameContext);
+}
+
 type PropertyRowProps = {
     label: string;
+    // For a label that is short or that two rows of a panel share, e.g. "Letter spacing" for Letter.
+    'aria-label'?: string;
     children: ReactNode;
     className?: string;
     // Single-letter labels (X/Y/W/H) in a two-column grid, where the full label column would starve the input.
@@ -52,13 +62,21 @@ type PropertyRowProps = {
 
 // One row grammar for every panel: a fixed label column and the control filling the rest, so number
 // inputs, selects, color swatches and toggle groups all start on the same vertical line.
-export function PropertyRow({ label, children, className, compact }: PropertyRowProps) {
+export function PropertyRow({
+    label,
+    'aria-label': ariaLabel = label,
+    children,
+    className,
+    compact,
+}: PropertyRowProps) {
     return (
         <div className={cn('flex items-center gap-2', className)}>
             <span className={cn('text-xs text-muted-foreground shrink-0 truncate', compact ? 'w-5' : 'w-14')}>
                 {label}
             </span>
-            <div className="flex-1 min-w-0">{children}</div>
+            <div className="flex-1 min-w-0">
+                <PropertyRowNameContext.Provider value={ariaLabel}>{children}</PropertyRowNameContext.Provider>
+            </div>
         </div>
     );
 }

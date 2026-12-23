@@ -13,7 +13,6 @@ type MergedNumberInputProps = {
     step?: number;
     disabled?: boolean;
     className?: string;
-    'aria-label'?: string;
 };
 
 export function MergedNumberInput({ value, ...input }: MergedNumberInputProps) {
