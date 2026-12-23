@@ -1,5 +1,5 @@
 // The sidebar's unread counts come from the last mailbox list the server sent, so a refetch that fails, such as on a
-// burst of 429s, keeps them, and only a list that never arrived shows the mailboxes without counts. The Folders section
+// burst of 429s, keeps them, and a list that has yet to arrive, or never did, shows the mailboxes without counts. The Folders section
 // always shows, with a + to make one, and says so when the list failed to arrive; a custom folder has a pencil to edit
 // it and takes dropped mail, and a folder whose delete runs is hidden.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
@@ -36,12 +36,13 @@ const ACCOUNT = { ownerId: 'u1', name: 'Jan', address: 'jan@example.com', aliase
 // The last mailbox list the server sent, if any.
 let mailboxes: MaildirMailbox[] | undefined;
 let listError: Error | null = null;
+let listLoads = false;
 let beingDeleted: ReadonlySet<string> = new Set();
 const moves: { ids: string[]; mailbox: string }[] = [];
 const idle = { mutate: () => {}, mutateAsync: async () => {}, error: null, reset: () => {} };
 mock.module('@workspace/lib/mail', () => ({
     ...realMail,
-    useMailboxes: () => ({ data: mailboxes, isLoading: false, error: listError }),
+    useMailboxes: () => ({ data: mailboxes, isLoading: listLoads, error: listError }),
     useMailboxesBeingDeleted: () => beingDeleted,
     useCreateMailbox: () => idle,
     useRenameMailbox: () => idle,
@@ -66,6 +67,7 @@ afterEach(() => unmount());
 beforeEach(() => {
     beingDeleted = new Set();
     listError = null;
+    listLoads = false;
     moves.length = 0;
 });
 
@@ -93,6 +95,12 @@ test('a refetch that fails keeps the counts of the last list', async () => {
 
 test('a list that never arrived shows the mailboxes without counts', async () => {
     expect(await labels(undefined)).toContain('Inbox');
+});
+
+test('the standard folders stand while the list loads, and only the folders wait', async () => {
+    listLoads = true;
+    expect(await labels(undefined)).toEqual(['Inbox', 'Drafts', 'Sent', 'Spam', 'Trash', 'Archive']);
+    expect(document.querySelectorAll('[aria-label="Loading"]').length).toBe(1);
 });
 
 test('a list that failed to arrive says so under Folders, and a failed refetch keeps the folders', async () => {

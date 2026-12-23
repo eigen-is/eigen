@@ -1,6 +1,7 @@
 // The accounts in the Mail app, over the real hooks and a server of our own. The URL names the account: the start page
 // opens the first one's inbox, a link of before goes to the user's own mailbox, both with their search, and an owner
-// id that is no account of the user's shows not found and asks for none of its mail. The switcher shows for two
+// id that is no account of the user's shows not found and asks for none of its mail. The sidebar's column stands from
+// the start, empty until the account is known. The switcher shows for two
 // accounts or more, with each inbox's unread count and a dot while another account's inbox has unread mail, and
 // switches to an inbox. A team's account writes, replies and forwards as the team. Nothing of one account goes along
 // to the next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
@@ -39,8 +40,13 @@ const SALES_TEAM = {
 };
 
 const session = { isAuthenticated: true, user: { id: ME, email: 'jan@example.org', name: 'Jan' } };
+// A signed-out visitor in place of the session.
+let signedOut = false;
 const realAuth = { ...(await import('@workspace/lib/auth')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => (signedOut ? { isAuthenticated: false, user: null } : session),
+}));
 
 const message = (id: string, subject: string) => ({
     id,
@@ -193,6 +199,7 @@ beforeEach(() => {
     server.draft = undefined;
     server.held.clear();
     server.unread = { ...UNREAD };
+    signedOut = false;
     happyDOM.setViewport(DESKTOP);
 });
 afterEach(async () => {
@@ -327,6 +334,51 @@ test("a team's page waits for the teams, and shows no notice and no own mail mea
     expect(mailAskedOf(ME)).toEqual([]);
     await release(`/home/${ME}/my-teams`);
     await showing('A quote');
+});
+
+const sidebar = () => document.querySelector('.app-sidebar');
+
+test.each([
+    ['their own mailbox', `/${ME}/inbox`, 'jan@example.org', 'My plans'],
+    ["a team's mailbox", `/${SALES}/inbox`, 'jan@elsewhere.example', 'A quote'],
+])("while the accounts load, the sidebar's column already stands beside %s", async (_which, url, email, mail) => {
+    session.user = { ...session.user, email };
+    hold('/p/config');
+    hold(`/home/${ME}/my-teams`);
+    await open(url);
+    expect(sidebar()?.childElementCount).toBe(0);
+    const column = sidebar();
+    await release('/p/config');
+    await release(`/home/${ME}/my-teams`);
+    await showing(mail);
+    expect(sidebar()).toBe(column);
+    expect(column?.textContent).toContain('Inbox');
+});
+
+test('someone without a mailbox has no sidebar once that is known', async () => {
+    session.user = { ...session.user, email: 'jan@elsewhere.example' };
+    server.teams = [];
+    await open('/');
+    await showing('keeps no mailbox');
+    expect(sidebar()).toBeNull();
+});
+
+test('a signed-out visitor gets no column while the config loads', async () => {
+    signedOut = true;
+    hold('/p/config');
+    await open('/');
+    expect(document.querySelector('[aria-label="Loading"]')).not.toBeNull();
+    expect(sidebar()).toBeNull();
+    await release('/p/config');
+});
+
+test('on a phone the waiting column stays out of sight', async () => {
+    happyDOM.setViewport({ width: 390, height: 844 });
+    hold(`/home/${ME}/my-teams`);
+    await open(`/${SALES}/inbox`);
+    expect(sidebar()?.classList.contains('hidden')).toBe(true);
+    expect(document.querySelector('main')?.classList.contains('hidden')).toBe(false);
+    await release(`/home/${ME}/my-teams`);
 });
 
 test('one account shows no switcher', async () => {
