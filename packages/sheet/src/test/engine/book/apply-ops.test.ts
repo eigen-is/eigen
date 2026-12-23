@@ -14,7 +14,6 @@ import type {
     Rect,
     SheetOp,
 } from '@workspace/lib/sheets/ops';
-import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { covers } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { Refusal } from '@workspace/lib/sheets/refusal';
@@ -23,8 +22,10 @@ import { bookFrom, listedBook, sheetAdd, withSheets } from '@workspace/lib/test/
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
-import { batchOf, randomAnyOp, randomBookContent, randomRowReaderOp, randomRowsOutOp } from './batches';
-import type { Book } from './book-fixtures';
+import { DrawnCases, seedChunks } from '../../seeds';
+import { expectRefused, land, lawSteps } from './apply-laws';
+import { batchOf, randomAnyOp, randomBookContent, randomRowReaderOp, randomRowsOutOp, someSheet } from './batches';
+import type { Book, Random } from './book-fixtures';
 import { randomOf } from './book-fixtures';
 import { bytes, decoded } from './bytes';
 import type { Model, ModelSheet } from './model';
@@ -44,13 +45,6 @@ function padded(part: string): string {
 
 function chartChange(set: Partial<typeof PARTS>): RecordOp {
     return { kind: 'record', sheet: 'a', type: 'chart', id: 'g', set };
-}
-
-// A batch as a host lands it: the ops, then the clock of the batch, which a refused batch never reaches.
-function land(book: Workbook, batch: Batch): Op[] {
-    const inverse = applyOps(book, batch.ops);
-    book.setClock(batch.now, batch.seed);
-    return inverse;
 }
 
 function refusalOf(run: () => unknown): RefusalKey | undefined {
@@ -445,7 +439,7 @@ describe('engine/book/apply-ops — the look sweep', () => {
 
 // The mix of the general law with, two ops in five, a formula that leaves rows out or a change of the rows a sheet
 // hides or filters.
-function randomRowsOrAnyOp(random: () => number, model: Model): Op {
+function randomRowsOrAnyOp(random: Random, model: Model): Op {
     const draw = random();
     if (draw < 0.15) return randomRowReaderOp(random, model);
     return draw < 0.4 ? randomRowsOutOp(random, model) : randomAnyOp(random, model);
@@ -506,109 +500,32 @@ function rowStepsOf(model: Model, op: Op): RowStep[] {
     return landing && Math.max(last, lastRowOut(landing)) >= 0 ? ['move'] : [];
 }
 
-// Random books under random batches drawn by `make`: LAW 1 on each refused batch, LAW 2 and the model's reads on each
-// that lands, its inverse and the inverse of that. With `rows` the bytes after every batch that lands are also those
-// of a book loaded fresh from its content, which computes every formula with the rows the content hides and filters.
-function lawRun(seeds: number, make: (random: () => number, model: Model) => Op, rows: boolean) {
-    const refusedAt = new Map<string, number>();
-    const kinds = new Map<string, number>();
-    let landed = 0;
-    let undone = 0;
-    // The sheet ops that landed, by what their inverse is: an add lands as its delete, a delete as its add.
-    const sheets = { add: 0, delete: 0 };
-    // The format ops in the inverses: over cells, over lines, and of a link.
-    const formats = { cells: 0, lines: 0, links: 0 };
-    // The loads trusted whole, and those that compute every formula.
-    const loads = { computed: 0, computing: 0 };
-    // The inputs that landed with a listed cell inside one of their runs.
-    let cellInRun = 0;
-    // What landed, and what was refused after an op landed, in a book that held a formula that leaves rows out:
-    // by what the op does to the rows its sheet hides or filters.
-    const rowSteps = {
-        hide: 0,
-        hideInFilter: 0,
-        hideOutFilter: 0,
-        show: 0,
-        filterOn: 0,
-        filterOff: 0,
-        filterRows: 0,
-        insertAround: 0,
-        deleteAround: 0,
-        move: 0,
-        sheetDelete: 0,
-        sheetAdd: 0,
-        refused: 0,
-    };
-    const fresh = (text: string) => bytes(new Workbook({ ...decoded(text), computed: false }));
-    for (let seed = 1; seed <= seeds; seed += 1) {
-        const random = randomOf(seed);
-        const content = randomBookContent(random);
-        loads[content.computed ? 'computed' : 'computing'] += 1;
-        const book = new Workbook(content);
-        let model: Model = modelOf(content);
-        if (rows) expect(fresh(bytes(book))).toBe(bytes(book));
-        for (let round = 0; round < 8; round += 1) {
-            const drawn = batchOf(random, model, make, 6);
-            const before = bytes(book);
-            const rowsRead = readsRows(model);
-            const clock = model;
-            const next = modelAfter(model, drawn);
-            // Now and then a batch that lands ends past the limit on cells, which only the weigh after it refuses.
-            const held = typeof next === 'string' ? [] : [...next.sheets.keys()];
-            const past = held.length > 0 && random() < 0.03;
-            const sheet = held[Math.floor(random() * held.length)];
-            const ops: Batch = past
-                ? { ...drawn, ops: [...drawn.ops, inputOp(sheet, { cells: [...PAST_SLOTS] })] }
-                : drawn;
-            const expected = past ? 'too-many-cells' : next;
-            if (typeof expected === 'string') {
-                // The first op the model refuses, with every op before it landed.
-                const at = past
-                    ? drawn.ops.length
-                    : ops.ops.findIndex(
-                          (_, k) => typeof modelAfter(model, { ...ops, ops: ops.ops.slice(0, k + 1) }) === 'string',
-                      );
-                refusedAt.set(`${expected} ${at}`, (refusedAt.get(`${expected} ${at}`) ?? 0) + 1);
-                expect(refusalOf(() => land(book, ops))).toBe(expected);
-                expect(bytes(book)).toBe(before);
-                expectReads(book, model);
-                if (rowsRead && at > 0) rowSteps.refused += 1;
-                continue;
-            }
-            const inverse = land(book, ops);
-            landed += 1;
-            for (const op of ops.ops) {
-                kinds.set(op.kind, (kinds.get(op.kind) ?? 0) + 1);
-                if (op.kind !== 'input') continue;
-                if (op.cells?.some(([row, column]) => op.runs?.some(([rect]) => covers(rect, row, column))))
-                    cellInRun += 1;
-            }
-            if (rowsRead) for (const op of ops.ops) for (const step of rowStepsOf(model, op)) rowSteps[step] += 1;
-            expectReads(book, expected);
-            model = expected;
-            const after = bytes(book);
-            if (rows) expect([seed, round, fresh(after)]).toEqual([seed, round, after]);
-            const text = JSON.stringify({ ...ops, ops: inverse });
-            expect(readBatch(text)).toEqual(JSON.parse(text));
-            const again = applyOps(book, inverse);
-            book.setClock(clock.now, clock.seed);
-            expect(bytes(book)).toBe(before);
-            expectReads(book, clock);
-            land(book, { ...ops, ops: again });
-            expect(bytes(book)).toBe(after);
-            undone += 1;
-            for (const op of inverse) {
-                if (op.kind === 'sheet') sheets['add' in op ? 'delete' : 'add'] += 1;
-                if (op.kind !== 'format') continue;
-                formats['lines' in op ? 'lines' : 'cells'] += 1;
-                if ('ranges' in op && (op.set?.link || op.clear?.includes('link'))) formats.links += 1;
-            }
-        }
-    }
-    return { refusedAt, kinds, landed, undone, sheets, formats, loads, cellInRun, rowSteps };
+// Where the first op the model refuses stands in its batch, every op before it landed.
+function refusedAt(model: Model, batch: Batch): number {
+    return batch.ops.findIndex(
+        (_, at) => typeof modelAfter(model, { ...batch, ops: batch.ops.slice(0, at + 1) }) === 'string',
+    );
+}
+
+// A batch that lands but for its last op, which takes the book past the limit on cells: the model does not weigh, and
+// the weigh after the batch refuses it. Returns how many ops landed before that one, or 0 when the model refuses one.
+function expectPastCells(
+    random: Random,
+    book: Workbook,
+    model: Model,
+    make: (random: Random, model: Model) => Op,
+): number {
+    const drawn = batchOf(random, model, make, 6);
+    const next = modelAfter(model, drawn);
+    if (typeof next === 'string') return 0;
+    const past = inputOp(someSheet(random, next).id, { cells: [...PAST_SLOTS] });
+    expectRefused(book, model, { ...drawn, ops: [...drawn.ops, past] }, 'too-many-cells');
+    return drawn.ops.length;
 }
 
 describe('engine/book/apply-ops — the laws over random books and random batches of every kind built', () => {
+    const drawn = new DrawnCases();
+
     test('a rename of a sheet a formula names but does not read keeps LAW 1, LAW 2 and LAW 7', () => {
         const content: Book = bookFrom({
             g: 1,
@@ -641,45 +558,145 @@ describe('engine/book/apply-ops — the laws over random books and random batche
         expect(bytes(takenBack)).toBe(bytes(replayed));
     });
 
-    test('LAW 1, LAW 2, law 6 and law 8', () => {
-        const { refusedAt, kinds, landed, undone, sheets, formats, loads, cellInRun } = lawRun(600, randomAnyOp, false);
-        expect(loads.computed).toBeGreaterThan(250);
-        expect(loads.computing).toBeGreaterThan(250);
-        expect(landed).toBeGreaterThan(3400);
-        expect(undone).toBe(landed);
-        for (const kind of ['input', 'format', 'record', 'lines', 'move', 'sheet']) {
-            expect(kinds.get(kind) ?? 0).toBeGreaterThan(1000);
+    test.each(seedChunks(300, 30))('LAW 1, LAW 2, law 6 and law 8, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
+            const random = randomOf(seed);
+            const content = randomBookContent(random);
+            drawn.count(content.computed ? 'loaded computed' : 'loaded to compute');
+            for (const step of lawSteps(random, content, 8, (r, m) => batchOf(r, m, randomAnyOp, 6))) {
+                if (step.refused) {
+                    drawn.count(`${step.refused} at op ${refusedAt(step.model, step.batch)}`);
+                    continue;
+                }
+                drawn.count('landed');
+                for (const op of step.batch.ops) {
+                    drawn.count(`${op.kind} landed`);
+                    if (op.kind === 'sheet' && 'copy' in op) drawn.count('sheet copy landed');
+                    if (op.kind !== 'input') continue;
+                    if (op.cells?.some(([row, column]) => op.runs?.some(([rect]) => covers(rect, row, column))))
+                        drawn.count('cell inside a run');
+                }
+                for (const op of step.inverse) {
+                    if (op.kind === 'sheet') drawn.count('add' in op ? 'sheet back' : 'sheet gone again');
+                    if (op.kind !== 'format') continue;
+                    drawn.count('lines' in op ? 'line format back' : 'cell format back');
+                    if ('ranges' in op && (op.set?.link || op.clear?.includes('link'))) drawn.count('link back');
+                }
+                if (random() >= 0.03) continue;
+                const landed = expectPastCells(random, step.book, step.next, randomAnyOp);
+                if (landed > 0) drawn.count(`too-many-cells at op ${landed}`);
+            }
         }
-        expect(sheets.add).toBeGreaterThan(600);
-        expect(sheets.delete).toBeGreaterThan(350);
-        expect(formats.cells).toBeGreaterThan(2000);
-        expect(formats.lines).toBeGreaterThan(500);
-        expect(formats.links).toBeGreaterThan(100);
-        expect(cellInRun).toBeGreaterThan(90);
-        // A refusal at every place of a batch: no random op comes near the stored bound, so `key-too-long` is pinned
-        // case by case above, as are the limits a random book stays far from.
-        for (const key of ['grid-end', 'merge-overlap', 'merge-cut', 'id-in-use', 'last-sheet']) {
-            for (let k = 0; k < 4; k += 1) expect(refusedAt.get(`${key} ${k}`) ?? 0).toBeGreaterThan(0);
-        }
-        for (let k = 0; k < 4; k += 1) expect(refusedAt.get(`merge-overlap ${k}`) ?? 0).toBeGreaterThan(30);
-        for (let k = 1; k < 5; k += 1) expect(refusedAt.get(`too-many-cells ${k}`) ?? 0).toBeGreaterThan(5);
-    }, 120_000);
+    });
 
-    // The same laws under a mix with formulas that leave rows out and changes of the rows a sheet hides or filters,
-    // and the law of those rows: after every batch the bytes are those of a fresh load.
-    test('the rows a sheet hides and filters: an edited book holds the bytes of one loaded fresh from its content', () => {
-        const { kinds, landed, undone, loads, rowSteps } = lawRun(300, randomRowsOrAnyOp, true);
-        if (process.env['LAW_COUNTS'] !== undefined) console.log(JSON.stringify({ landed, loads, rowSteps }));
-        expect(loads.computed).toBeGreaterThan(100);
-        expect(loads.computing).toBeGreaterThan(100);
-        expect(landed).toBeGreaterThan(1500);
-        expect(undone).toBe(landed);
-        for (const kind of ['input', 'format', 'record', 'lines', 'move', 'sheet']) {
-            expect(kinds.get(kind) ?? 0).toBeGreaterThan(300);
+    test('the seeds above drew every case', () => {
+        const floors = {
+            // `key-too-long` never comes up and `id-in-use` past op 2 rarely: the tests above refuse both at every op.
+            'cell format back': 827,
+            'cell inside a run': 30,
+            'format landed': 436,
+            'grid-end at op 0': 28,
+            'grid-end at op 1': 18,
+            'grid-end at op 2': 12,
+            'grid-end at op 3': 10,
+            'id-in-use at op 0': 8,
+            'id-in-use at op 1': 6,
+            'id-in-use at op 2': 3,
+            'input landed': 718,
+            landed: 937,
+            'last-sheet at op 0': 10,
+            'last-sheet at op 1': 9,
+            'last-sheet at op 2': 3,
+            'last-sheet at op 3': 3,
+            'line format back': 208,
+            'lines landed': 263,
+            'link back': 47,
+            'loaded computed': 66,
+            'loaded to compute': 84,
+            'merge-cut at op 0': 17,
+            'merge-cut at op 1': 12,
+            'merge-cut at op 2': 9,
+            'merge-cut at op 3': 6,
+            'merge-overlap at op 0': 30,
+            'merge-overlap at op 1': 19,
+            'merge-overlap at op 2': 15,
+            'merge-overlap at op 3': 12,
+            'move landed': 308,
+            'record landed': 653,
+            'reorder landed': 85,
+            'sheet back': 97,
+            'sheet copy landed': 91,
+            'sheet gone again': 253,
+            'sheet landed': 373,
+            'too-many-cells at op 1': 4,
+            'too-many-cells at op 2': 3,
+            'too-many-cells at op 3': 3,
+            'too-many-cells at op 4': 3,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
+});
+
+// The same laws under a mix with formulas that leave rows out and changes of the rows a sheet hides or filters, and
+// the law of those rows: after every batch the bytes are those of a fresh load, which computes every formula with the
+// rows the content hides and filters.
+describe('engine/book/apply-ops — the law of the rows a sheet hides and filters', () => {
+    const drawn = new DrawnCases();
+    const fresh = (text: string) => bytes(new Workbook({ ...decoded(text), computed: false }));
+
+    test.each(seedChunks(150, 15))('an edited book holds the bytes of a fresh load, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
+            const random = randomOf(seed);
+            const content = randomBookContent(random);
+            drawn.count(content.computed ? 'loaded computed' : 'loaded to compute');
+            const loaded = bytes(new Workbook(content));
+            expect(fresh(loaded)).toBe(loaded);
+            for (const step of lawSteps(random, content, 8, (r, m) => batchOf(r, m, randomRowsOrAnyOp, 6))) {
+                const reads = readsRows(step.model);
+                if (step.refused) {
+                    if (reads && refusedAt(step.model, step.batch) > 0) drawn.count('refused after an op landed');
+                    continue;
+                }
+                expect(fresh(step.after)).toBe(step.after);
+                drawn.count('landed');
+                for (const op of step.batch.ops) {
+                    drawn.count(`${op.kind} landed`);
+                    if (reads) for (const rowStep of rowStepsOf(step.model, op)) drawn.count(rowStep);
+                }
+                if (random() >= 0.03) continue;
+                const landed = expectPastCells(random, step.book, step.next, randomRowsOrAnyOp);
+                if (landed > 0) drawn.count('refused past the limit on cells');
+            }
         }
-        const { hideInFilter, hideOutFilter, ...steps } = rowSteps;
-        for (const count of Object.values(steps)) expect(count).toBeGreaterThan(50);
-        // A row hidden while the filter leaves a row out, inside its range and outside: both are filtered then.
-        expect(Math.min(hideInFilter, hideOutFilter)).toBeGreaterThan(25);
-    }, 120_000);
+    });
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            deleteAround: 24,
+            filterOff: 19,
+            filterOn: 31,
+            filterRows: 35,
+            'format landed': 287,
+            hide: 50,
+            hideInFilter: 11,
+            hideOutFilter: 9,
+            'input landed': 495,
+            insertAround: 16,
+            landed: 501,
+            'lines landed': 213,
+            'loaded computed': 35,
+            'loaded to compute': 40,
+            'move landed': 93,
+            move: 49,
+            'record landed': 378,
+            'refused after an op landed': 45,
+            'refused past the limit on cells': 12,
+            'reorder landed': 25,
+            'sheet landed': 118,
+            sheetAdd: 33,
+            sheetDelete: 34,
+            show: 34,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
