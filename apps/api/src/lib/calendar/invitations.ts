@@ -111,7 +111,7 @@ export async function cancelInvitationOccurrences(
                     const key = occurrenceKey(occurrence, linked);
                     const held = revisions.get(key) ?? null;
                     if (!isNewerRevision(occurrence, held)) continue;
-                    // A date the copy already holds as cancelled goes again only for a newer revision, never a redelivery.
+                    // A date already cancelled here counts only at a newer revision, so a redelivery tells nobody.
                     if (held && !live.has(key) && isNewerRevision(held, occurrence)) continue;
                     // A copy of single dates has no series to remove a date from, only the dates it holds.
                     const date = linked.recurrenceDate
@@ -627,8 +627,8 @@ async function rsvpForOccurrence(
 
         const key = occurrenceKey(occurrence, parent);
         const held = seriesOf(calendar, parent).dates.find((date) => date.recurrenceDate === key);
-        // A deleted occurrence is an EXDATE, which carries no attendee list to record a PARTSTAT in, so a date the guest
-        // restores starts from the series. A date the rule doesn't yield is no occurrence, and no answer makes it one.
+        // A deleted occurrence is an EXDATE, which carries no attendee list to record a PARTSTAT in, so a date
+        // the guest restores starts from the series. No answer makes a date the rule doesn't yield one.
         const own = held?.status === 'cancelled' ? null : held;
         if (held && !own && !restoreCancelled) return null;
         if (!held && !ruleYields(parent.rrule, parent.startTime, parent.timezone, [key]).yields(key)) return null;

@@ -30,7 +30,7 @@ export function sanitizeEventUri(raw: string): string | null {
     return sanitizeResourceUri(raw, ICS_SUFFIX);
 }
 
-// Every row of a file repeats its UID, and it travels into sync deltas, so an unprintable or endless one is never stored.
+// Every row of a file repeats its UID and sync deltas carry it, so an unprintable or endless one is never stored.
 const UID_MAX_LENGTH = 255;
 export function isStorableUid(uid: string): boolean {
     return uid.length <= UID_MAX_LENGTH && !CONTROL_CHARS.test(uid);
@@ -96,7 +96,7 @@ export function prepareResource(
         return { event, id };
     });
 
-    // A master leads its overrides whatever order the file lists them in; a second master is malformed, the first still leads.
+    // A master leads its overrides in whatever order the file lists them. Of two masters the first leads.
     const masterIdByUid = new Map<string, string>();
     let duplicateMaster = false;
     for (const { event, id } of identified) {
