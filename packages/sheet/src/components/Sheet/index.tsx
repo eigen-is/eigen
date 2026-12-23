@@ -1,27 +1,30 @@
 // The open sheet's grid: the canvas the cells are painted on and the overlay above it. It sizes the canvas to its
-// placeholder and repaints at most once a frame. It listens to the Session itself, outside React's render, and a
-// version paints only when a field the painter reads changed: an edit draws the frame whole, while a selection
-// paints nothing. A scroll alone moves the frame drawn before and paints what came into view.
+// placeholder and repaints at most once a frame. It listens to the Session itself, outside React's render, and adds up
+// the cells each version changed until a frame shows them: an edit paints its rows into the frame drawn before, a
+// scroll moves that frame and paints what came into view, and a selection paints nothing. A field that changes the
+// whole picture, such as a column's width, draws the frame whole.
 
 import type React from 'react';
 import { memo, useCallback, useContext, useEffect, useRef } from 'react';
 import { WorkbookContext } from '../../context';
 import { freezeOf, updateContextWithCanvas, watchFontFaces } from '../../state';
 import type { ScrollPos } from '../../state/render/frame';
-import { drawFrame, scrollFrame } from '../../state/render/frame';
+import { drawFrame, patchFrame } from '../../state/render/frame';
 import type { Painted } from '../../state/render/types';
-import { PAINTED_KEYS } from '../../state/render/types';
+import { WHOLE_KEYS } from '../../state/render/types';
+import type { Changed } from '../../state/view';
+import { bothChanged } from '../../state/view';
 import { SheetOverlay } from '../SheetOverlay';
 
-// What the canvas shows. When only the scroll changed since, scrollFrame moves it instead of drawing it again.
-type DrawnFrame = { ctx: Painted; scroll: ScrollPos };
+// What the canvas shows, and the cells that changed since.
+type DrawnFrame = { ctx: Painted; scroll: ScrollPos; changed: Changed };
 
 const MemoizedSheetOverlay = memo(SheetOverlay);
 
-// Whether `ctx` paints another picture than the canvas shows: only when a field the painter reads was replaced, or the
-// canvas was cleared.
-function paintedChanged(drawn: DrawnFrame | undefined, ctx: Painted) {
-    return !drawn || PAINTED_KEYS.some((key) => drawn.ctx[key] !== ctx[key]);
+// The cells to paint anew for `ctx`, or 'all' when it shares no pixels with the frame drawn: a field that changes the
+// whole picture was replaced, or the canvas was cleared.
+function staleCells(drawn: DrawnFrame | undefined, ctx: Painted): Changed {
+    return !drawn || WHOLE_KEYS.some((key) => drawn.ctx[key] !== ctx[key]) ? 'all' : drawn.changed;
 }
 
 export const Sheet: React.FC = () => {
@@ -33,6 +36,8 @@ export const Sheet: React.FC = () => {
     const catchUpRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     // Sizing the canvas clears its bitmap, even to the same size, so whatever sizes it forgets the frame.
     const drawnRef = useRef<DrawnFrame | undefined>(undefined);
+    // Where a patch paints before its pixels land on the canvas.
+    const spareRef = useRef<HTMLCanvasElement | undefined>(undefined);
     // Set by resize, so the redraw skips a hidden surface.
     const visibleRef = useRef(true);
 
@@ -83,16 +88,22 @@ export const Sheet: React.FC = () => {
                 scrollTop: refs.globalCache.scrollTop,
             };
             const drawn = drawnRef.current;
-            if (!drawn || paintedChanged(drawn, ctx) || !scrollFrame(canvas, ctx, freeze, drawn.scroll, scroll)) {
+            spareRef.current ??= document.createElement('canvas');
+            const stale = staleCells(drawn, ctx);
+            if (
+                !drawn ||
+                stale === 'all' ||
+                !patchFrame(canvas, spareRef.current, ctx, freeze, drawn.scroll, scroll, stale)
+            ) {
                 drawFrame(canvas, ctx, scroll, freeze);
             }
-            drawnRef.current = { ctx, scroll };
+            drawnRef.current = { ctx, scroll, changed: [] };
             // The browser runs key presses and frames before the worker's messages, so a key held on a busy page would
             // paint old values over and over while the new ones wait. A timer lands after the messages already waiting,
             // and until it does a new version books no frame.
             catchUpRef.current ??= setTimeout(() => {
                 catchUpRef.current = undefined;
-                if (paintedChanged(drawnRef.current, getContext())) book();
+                if (staleCells(drawnRef.current, getContext()).length > 0) book();
             });
         };
         const book = () => {
@@ -117,13 +128,15 @@ export const Sheet: React.FC = () => {
         };
     }, [refs.canvas, scheduleRedraw]);
 
-    // A version from before the subscription, such as the first sizing or a new Session's, paints too.
+    // A version from before the subscription, such as the first sizing or a new Session's, told nobody what it changed.
     useEffect(() => {
-        const onVersion = () => {
+        const onVersion = (changed: Changed) => {
+            const drawn = drawnRef.current;
+            if (drawn) drawn.changed = bothChanged(drawn.changed, changed);
             if (catchUpRef.current !== undefined) return;
-            if (paintedChanged(drawnRef.current, getContext())) scheduleRedraw();
+            if (staleCells(drawn, getContext()).length > 0) scheduleRedraw();
         };
-        onVersion();
+        onVersion('all');
         return subscribe(onVersion);
     }, [subscribe, getContext, scheduleRedraw]);
 

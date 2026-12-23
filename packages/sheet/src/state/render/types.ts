@@ -1,6 +1,7 @@
 // The types the canvas painter's passes share: the Context fields it paints from, the pass itself, which drawMain
-// builds once per pane, the cells it collects, and the map of text that spills into empty neighbors. The grid books a
-// frame only when one of those fields changed, and the painter takes no other, so a field it reads is on the list.
+// builds once per pane, the cells it collects, and the map of text that spills into empty neighbors. The painter takes
+// no other field, so one it reads is on a list here: a new value of a field of the first draws the grid whole, while
+// what changed in the cells and in the rule answers comes with each version, as rectangles.
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import type { LookSpan } from '../../engine/book/bands';
@@ -9,8 +10,7 @@ import type { ComputeMap } from '../../engine/conditional-format';
 import type { Context } from '../context';
 import type { DataValidationRule } from '../types';
 
-export const PAINTED_KEYS = [
-    'book',
+export const WHOLE_KEYS = [
     'currentSheetId',
     'visibledatarow',
     'visibledatacolumn',
@@ -22,10 +22,9 @@ export const PAINTED_KEYS = [
     'filterOptions',
     'filterButtonHover',
     'commentCards',
-    'rules',
 ] as const satisfies readonly (keyof Context)[];
 
-export type Painted = Pick<Context, (typeof PAINTED_KEYS)[number]>;
+export type Painted = Pick<Context, (typeof WHOLE_KEYS)[number] | 'book' | 'rules'>;
 
 // The text that spills, by row and then by its source column, each with the first and last column it covers. A row
 // with none has no entry.

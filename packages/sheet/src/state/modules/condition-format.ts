@@ -62,6 +62,21 @@ export function conditionalStyles(
     return map;
 }
 
+// Asks the worker for each answer the stored rules over the rectangle lack for the values of now, as a paint of all of
+// it would: a paint after an edit draws a few rows, and a rule of any other row may read the edited cell.
+export function askRules(ctx: RuleView, rect: Rect): void {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    for (const { rule, ranges } of sheet?.rulesIn('conditionalFormat', rect) ?? []) {
+        withLimits(rule, (key) => ctx.rules.limit(ctx.currentSheetId, key, undefined));
+        if (rule.type !== 'default' || rule.conditionName !== 'formula') continue;
+        for (const range of ranges) {
+            const part = intersect(range, rect);
+            const formula = String(rule.conditionValue[0]);
+            if (part) ctx.rules.blocks(ctx.currentSheetId, range, part, formula, undefined);
+        }
+    }
+}
+
 // The rules with a range in the rectangle, first to last, with a draft of the sheet's in place of the rule it edits.
 function rulesOver(sheet: Sheet, rect: Rect, draft: Context['draftRule']) {
     const stored = sheet.rulesIn('conditionalFormat', rect);

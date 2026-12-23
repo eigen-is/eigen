@@ -1,17 +1,22 @@
 // One frame of the sheet canvas: the panes of cells, the row and column headers and the freeze lines, painted in one
-// order. drawFrame paints a frame whole, as after an edit or a resize. After a scroll alone, scrollFrame moves the
-// pixels of each pane that scrolled and repaints what came into view, plus a thin band at the pane's ends. Every
-// painter places the sheet by a plain offset, and each pane of cells is clipped to its own rect, so both give the same
-// picture but for a level or two of shading where two strokes meet.
+// order. drawFrame paints a frame whole, as after a resize or a new column width. patchFrame keeps the pixels of the
+// frame before, moved where a pane scrolled, and repaints the rest: what came into view, with a thin band at the pane's
+// ends, and the rows an edit changed. Both give the same picture: every painter places the sheet by a plain offset,
+// each pane of cells is clipped to its own rect, and a part is painted on a spare canvas, where no clip cuts it.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { Canvas } from '../canvas';
+import { askRules } from '../modules/condition-format';
 import type { Freeze } from '../types';
+import type { ChangedCells } from '../view';
+import { canvasColors } from './colors';
+import { mainVisibleRange } from './geometry';
+import { changedRows, staleRows } from './stale-rows';
 import type { Painted } from './types';
 
 export type ScrollPos = { scrollLeft: number; scrollTop: number };
 
-// A rect on the canvas, end exclusive. A layer's boxes are in CSS pixels; what a scroll moves and repaints
+// A rect on the canvas, end exclusive. A layer's boxes are in CSS pixels; what a patch moves and repaints
 // is in device pixels, so it lands on whole pixels.
 export type Box = { x0: number; y0: number; x1: number; y1: number };
 
@@ -27,9 +32,9 @@ type Layer = {
     followsY: boolean;
 };
 
-// What a scroll does to the frame: the pixels to copy, each from `shiftX`, `shiftY` device pixels away,
+// What a patch does to the frame: the pixels to copy, each from `shiftX`, `shiftY` device pixels away,
 // then the boxes to repaint.
-type ScrollPlan = { copies: { box: Box; shiftX: number; shiftY: number }[]; stale: Box[] };
+type Patch = { copies: { box: Box; shiftX: number; shiftY: number }[]; stale: Box[] };
 
 // A painter draws a pane's first and last line a little differently, so a scroll moves only the pixels this far inside
 // its ends and repaints the rest. In CSS pixels.
@@ -51,40 +56,64 @@ export function drawFrame(canvas: HTMLCanvasElement, ctx: Painted, scroll: Scrol
     drawFreezeLines(painter, freeze);
 }
 
-// Moves the frame drawn at `from` to `to` and repaints what that leaves out of date. Returns false when
-// the frame must be drawn whole instead.
-export function scrollFrame(
+// Turns the frame drawn at `from`, before the cells in `changed` did, into the one at `to`. Returns false when the
+// frame must be drawn whole instead. What to repaint is painted on `spare` first.
+export function patchFrame(
     canvas: HTMLCanvasElement,
+    spare: HTMLCanvasElement,
     ctx: Painted,
     freeze: Freeze | undefined,
     from: ScrollPos,
     to: ScrollPos,
+    changed: ChangedCells,
 ): boolean {
     const renderCtx = canvas.getContext('2d');
-    const plan = planScroll(ctx, freeze, from, to, canvas.width, canvas.height);
-    if (!renderCtx || !plan) return false;
-    for (const { box, shiftX, shiftY } of plan.copies) {
+    const patch = planPatch(ctx, freeze, from, to, changed, canvas.width, canvas.height);
+    const spareCtx = spare.getContext('2d');
+    if (!renderCtx || !spareCtx || !patch) return false;
+    for (const { box, shiftX, shiftY } of patch.copies) {
         copyBox(renderCtx, canvas, box, shiftX, shiftY);
     }
-    const painter = new Canvas(canvas, ctx);
+    if (spare.width !== canvas.width || spare.height !== canvas.height) {
+        spare.width = canvas.width;
+        spare.height = canvas.height;
+    }
+    // The painters read the theme off the canvas they draw on, once per draw, and the spare one has no styles.
+    canvasColors(canvas);
+    const painter = new Canvas(spare, ctx);
     const layers = frameLayers(ctx, to, freeze);
-    for (const box of plan.stale) {
-        repaint(painter, renderCtx, ctx, freeze, layers, box);
+    for (const box of patch.stale) {
+        repaint(painter, spareCtx, ctx, freeze, layers, box);
+        copyBox(renderCtx, spare, box, 0, 0);
+    }
+    // A formula rule reads any cell, so its answers in view are asked again though most of its cells are not painted.
+    if (changed.length > 0) {
+        for (const { kind, box, left, top } of layers) {
+            if (kind !== 'cells') continue;
+            const rows = mainVisibleRange(ctx.visibledatarow, top, box.y1 - box.y0);
+            const columns = mainVisibleRange(ctx.visibledatacolumn, left, box.x1 - box.x0);
+            askRules(ctx, [rows.start, columns.start, rows.end, columns.end]);
+        }
     }
     return true;
 }
 
-// The copies and repaints of a scroll on a canvas of `width` by `height` device pixels, or undefined when the frame
-// must be drawn whole: the scroll moved by part of a device pixel, or by more than half the canvas.
-export function planScroll(
+// The copies and repaints that patch a canvas of `width` by `height` device pixels, or undefined when the frame must be
+// drawn whole: the scroll moved by part of a device pixel or by more than half the canvas, or the change takes most of
+// the rows in view.
+export function planPatch(
     ctx: Painted,
     freeze: Freeze | undefined,
     from: ScrollPos,
     to: ScrollPos,
+    changed: ChangedCells,
     width: number,
     height: number,
-): ScrollPlan | undefined {
+): Patch | undefined {
     const dpr = ctx.devicePixelRatio;
+    // A rule in a draft may count what changed. At a broken pixel ratio lines lie between two pixels, and the browser
+    // shades those in a small draw unlike in a whole one.
+    if (changed.length > 0 && (ctx.draftRule || !isWholePixel(dpr))) return undefined;
     const dx = (to.scrollLeft - from.scrollLeft) * dpr;
     const dy = (to.scrollTop - from.scrollTop) * dpr;
     if (!isWholePixel(dx) || !isWholePixel(dy)) return undefined;
@@ -92,8 +121,9 @@ export function planScroll(
 
     const bounds = { x0: 0, y0: 0, x1: width, y1: height };
     const edge = Math.ceil(EDGE * dpr);
-    const plan: ScrollPlan = { copies: [], stale: [] };
-    for (const layer of frameLayers(ctx, to, freeze)) {
+    const patch: Patch = { copies: [], stale: [] };
+    const layers = frameLayers(ctx, to, freeze);
+    for (const layer of layers) {
         const shiftX = layer.followsX ? Math.round(dx) : 0;
         const shiftY = layer.followsY ? Math.round(dy) : 0;
         if (shiftX === 0 && shiftY === 0) continue;
@@ -103,14 +133,30 @@ export function planScroll(
         // two layers would each copy it. Only the ends across the scroll look different from the pane's middle.
         const whole = intersect(wholePixels(layer.paint, dpr), bounds);
         const inside = whole && shrink(whole, shiftX ? edge : 0, shiftY ? edge : 0, bounds);
-        const kept = inside && intersect(inside, translate(inside, -shiftX, -shiftY));
-        if (kept) plan.copies.push({ box: kept, shiftX, shiftY });
-        // Two panes that share a pixel line both list it; it is repainted once.
-        for (const box of subtract(area, kept)) {
-            if (!plan.stale.some((other) => sameBox(other, box))) plan.stale.push(box);
+        // The canvas's last line of pixels lacks the faint edge of a letter that lies just past it, so it is not moved in.
+        const [endX, endY] = [shiftX ? 1 : 0, shiftY ? 1 : 0];
+        const source = inside && intersect(inside, { x0: endX, y0: endY, x1: width - endX, y1: height - endY });
+        const kept = source && intersect(inside, translate(source, -shiftX, -shiftY));
+        if (kept) patch.copies.push({ box: kept, shiftX, shiftY });
+        for (const box of subtract(area, kept)) join(patch.stale, box);
+    }
+
+    const rows = changedRows(ctx, changed);
+    let drawn = 0;
+    // A row header stands beside each band of panes, frozen or not, so a row's box runs from there over all of them.
+    for (const { kind, box, paint, top } of layers) {
+        if (kind !== 'rowHeader') continue;
+        const y = (sheetY: number) => Math.min(Math.max(paint.y0 + sheetY - top, paint.y0), paint.y1);
+        for (const [first, last] of staleRows(ctx, rows, top, box.y1 - box.y0)) {
+            const y0 = y(ctx.visibledatarow[first - 1] ?? 0);
+            const y1 = y(ctx.visibledatarow[last]);
+            const row = intersect(coveredPixels({ x0: paint.x1, y0, x1: width / dpr, y1 }, dpr), bounds);
+            if (!row) continue;
+            join(patch.stale, row);
+            drawn += row.y1 - row.y0 + 2 * MARGIN * dpr;
         }
     }
-    return plan;
+    return drawn > height / 2 ? undefined : patch;
 }
 
 // The frame's painter calls in paint order: the panes of cells, main first, then the column and row headers.
@@ -248,7 +294,8 @@ function copyBox(
 }
 
 // Paints `box`, in device pixels, as drawFrame would. Each layer is drawn a margin past the box, so what it draws
-// differently at the ends of a partial paint falls outside it.
+// differently at the ends of a partial paint falls outside it. Nothing is clipped to the box: the browser shades a line
+// or a letter that a clip cuts in another way, and a line along the clip's edge even lands a little outside it.
 function repaint(
     painter: Canvas,
     renderCtx: CanvasRenderingContext2D,
@@ -264,17 +311,12 @@ function repaint(
         x1: box.x1 / dpr + margin,
         y1: box.y1 / dpr + margin,
     });
-    renderCtx.save();
-    renderCtx.beginPath();
-    renderCtx.rect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
-    renderCtx.clip();
     renderCtx.clearRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
     for (const layer of layers) {
         const part = intersect(layer.box, reach(layer.kind === 'columnHeader' ? HEADER_MARGIN : MARGIN));
         if (part) paintLayer(painter, renderCtx, ctx, layer, part);
     }
     drawFreezeLines(painter, freeze);
-    renderCtx.restore();
 }
 
 function isWholePixel(n: number) {
@@ -311,8 +353,25 @@ function intersect(a: Box, b: Box): Box | undefined {
     return box.x0 < box.x1 && box.y0 < box.y1 ? box : undefined;
 }
 
-function sameBox(a: Box, b: Box) {
-    return a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
+// Adds a box, as one with a box it lies against along a whole side, such as a header's strip beside the cells': each
+// box costs a paint of its margin and a copy. Two panes that share a line of pixels list it twice, which is one too.
+function join(boxes: Box[], box: Box) {
+    const at = boxes.findIndex(
+        (other) =>
+            (other.y0 === box.y0 && other.y1 === box.y1 && other.x0 <= box.x1 && box.x0 <= other.x1) ||
+            (other.x0 === box.x0 && other.x1 === box.x1 && other.y0 <= box.y1 && box.y0 <= other.y1),
+    );
+    if (at < 0) {
+        boxes.push(box);
+        return;
+    }
+    const [other] = boxes.splice(at, 1);
+    join(boxes, {
+        x0: Math.min(other.x0, box.x0),
+        y0: Math.min(other.y0, box.y0),
+        x1: Math.max(other.x1, box.x1),
+        y1: Math.max(other.y1, box.y1),
+    });
 }
 
 function translate(box: Box, x: number, y: number): Box {

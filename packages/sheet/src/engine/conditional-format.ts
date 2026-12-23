@@ -235,7 +235,7 @@ function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): Ra
 // Places out of order are sorted and the colors stay in theirs, as Excel draws them.
 function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly ScaleStop<number>[]): RangeStyler {
     // A count reads every cell, and a stop at a plain number needs none.
-    const counts = stops.some(({ at }) => at === 'min' || at === 'max' || !('number' in at));
+    const counts = stops.some(isCounted);
     const numbers = counts ? numbersIn(sheet, ranges) : [];
     const { min, max } = extremes(numbers) ?? { min: 0, max: 0 };
     let sorted: number[] | undefined;
@@ -271,6 +271,29 @@ function percentile(sorted: readonly number[], percent: number): number {
     const below = Math.floor(rank);
     const above = Math.min(below + 1, sorted.length - 1);
     return sorted[below] + (sorted[above] - sorted[below]) * (rank - below);
+}
+
+// Whether a scale's stop stands at a place among the values, such as their middle, and not at a number of its own.
+function isCounted({ at }: ScaleStop): boolean {
+    return typeof at === 'string' || !('number' in at);
+}
+
+// Whether the rule styles a cell by the other cells of its ranges too, such as their largest value or their average.
+export function countsRanges(rule: Readonly<ConditionalFormatRecord>): boolean {
+    if (rule.type === 'dataBar') return true;
+    if (rule.type === 'colorGradation') return rule.stops.some(isCounted);
+    switch (rule.conditionName) {
+        case 'duplicateValue':
+        case 'aboveAverage':
+        case 'belowAverage':
+        case 'top10':
+        case 'top10_percent':
+        case 'last10':
+        case 'last10_percent':
+            return true;
+        default:
+            return false;
+    }
 }
 
 // duplicateValue, the rankings and the averages count one range at a time.
