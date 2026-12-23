@@ -101,7 +101,8 @@ export function useFileActionRunner(
     const isPending = convertDocument.isPending || importContacts.isPending || importMail.isPending;
 
     const run = (action: FileAction) => {
-        if (!subject) return;
+        // The command palette opens over a progress box, and a second convert would drop the first one's answer.
+        if (!subject || isPending) return;
         switch (action.id) {
             case 'quick-look':
                 openPreview(subject, siblings);
@@ -154,7 +155,7 @@ export function useFileActionRunner(
                     onClose={() => setPickerOpen(false)}
                     // A convert row acts on one file, so its save made one.
                     onSaved={([path]) => {
-                        if (picker.convert && path) convertPath(path, picker.convert.targetType);
+                        if (picker.convert) convertPath(path, picker.convert.targetType);
                     }}
                     onPartialFailure={(failed) => openPicker(failed, picker.convert)}
                 />
@@ -175,7 +176,6 @@ export function useFileActionRunner(
                         onOpenChange={converted.setOpen}
                         title={CONVERT_TITLES[converted.value.targetType].done}
                         description={converted.value.summary}
-                        size="lg"
                         cancelText="Close"
                         confirmText="Open"
                         onConfirm={() => converted.value && openDocument(converted.value.path)}

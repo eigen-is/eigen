@@ -163,7 +163,7 @@ export type DocumentTransformRequest =
     | ReferencesJob
     | MailBodyJob;
 
-// The warnings that count what a read skipped, an import left out or an export cut.
+// The warnings that count what a read skipped, an import left out or left as a fixed value, or an export cut.
 export const COUNTED_WARNING_CODES = [
     'corrupt-blobs-skipped',
     'blocks-flattened',

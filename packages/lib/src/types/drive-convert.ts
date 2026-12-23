@@ -25,12 +25,17 @@ export function isConvertSource(name: string, target: ConvertTarget): boolean {
 // What an import answers: `summary` says what the file held that did not come over, or null when all of it did.
 export type ImportResult = { success: true; summary: string | null };
 
-// What a convert answers: the document it made, and the summary an import of the same file would give.
+// What a convert answers: the document it made, and what the file held that did not come over, or null when all of it
+// did.
 export type ConvertResult = { path: DrivePath; summary: string | null };
 
 // An export answers with the file alone, so what the file left out rides in this header beside it, percent-encoded,
 // for the toast after a download or a print. A file that lost nothing has no such header.
 export const EXPORT_SUMMARY_HEADER = 'Eigen-Export-Summary';
+
+// How long the toast of an import or an export that lost something shows: its sentence can run to twenty words, which
+// take longer to read than a toast's usual 4 seconds.
+export const LOSS_TOAST_MS = 10_000;
 
 // File › Import… puts the file beside what the document holds, such as slides after `afterFrameId`, or in its place
 // after saving a version. A doc is only ever replaced: the file's page setup and headers can't sit beside the doc's.

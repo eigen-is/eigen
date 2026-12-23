@@ -85,7 +85,7 @@ export const driveContentRouter = new Elysia({ name: 'drive-content' })
             const { mount, path } = await drive.resolveFile(params.mountId, params.pathId);
             const { priority } = await drive.readerAccess(params.mountId, params.pathId, user);
             // An export nobody waits for is worth nothing, so the signal lets the runner drop the job or stop
-            // its Worker.
+            // its child process.
             const result = await drive.withHomeHeld(() =>
                 exportDocument(mount, path, params.format, priority, request.signal),
             );

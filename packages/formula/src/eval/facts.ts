@@ -109,7 +109,7 @@ export function shapeFacts(node: FormulaNode, functions: Registry): number {
 }
 
 // Whether a cell loaded with this formula and a value keeps that value whatever cell is edited: this build cannot
-// evaluate the formula, and the formula reads nothing whose change would have a pass try.
+// evaluate the formula, and nothing it reads can change.
 export function staysFixed(node: FormulaNode, functions: Registry): boolean {
     const facts = shapeFacts(node, functions);
     if ((facts & Fact.Kept) !== 0) return true;

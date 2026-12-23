@@ -51,7 +51,7 @@ const REPLACE: DocumentImportOptions = { mode: 'replace' };
 // Route contract of docx import and conversion: what lands in the document, what
 // the media folder gets, and the exact error statuses and bodies. Pinned here so
 // moving the parsing and the ProseMirror-to-Yjs conversion into the
-// document-transform Worker cannot change what the routes hand back.
+// document-transform child process cannot change what the routes hand back.
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -302,7 +302,7 @@ describe('Eigendoc docx import/convert', () => {
         expect(rows.map((row) => row?.name)).toContain(await docImageName(docPath.id));
     });
 
-    // The Worker reads no config: the job carries the origin, so a link into this instance comes back root-relative.
+    // The child process reads no config: the job carries the origin, so a link into this instance comes back root-relative.
     test('import makes a link to this instance root-relative', async () => {
         const docPath = await createDoc('origin-import-target');
         const docx = await buildDocxWithBody(

@@ -1,7 +1,8 @@
 // The one sentence a user reads about what a transform left out or drew simpler, built from the counted warnings a
-// reader or a writer returns. An Import… answers with it for its toast, and the export route sends it in a header for
-// the toast after a download or a print. Each kind of loss has one noun and one outcome here, so it reads alike in
-// every format and both ways. The sentence holds counts and fixed words only, never a name from the document.
+// reader or a writer returns. An Import… answers with it for its toast, a Convert for its dialog, and the export
+// route sends it in a header for the toast after a download or a print. Each kind of loss has one noun and one outcome
+// here, so it reads alike in every format and both ways. The sentence holds counts and fixed words only, never a name
+// from the document.
 
 import type { CountedWarningCode, TransformWarning } from './protocol';
 

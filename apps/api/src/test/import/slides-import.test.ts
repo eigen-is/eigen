@@ -33,7 +33,7 @@ import { present } from '../wait-test-helpers';
 const INSERT: DocumentImportOptions = { mode: 'insert' };
 
 // Route contract of Convert to Slides and Import… into a deck: what a deck holds after each, what its media folder
-// gets, the summary Import… answers with, and what is refused before anything is written.
+// gets, the summary both answer with, and what is refused before anything is written.
 
 const TABLE_URI = 'http://schemas.openxmlformats.org/drawingml/2006/table';
 

@@ -5,6 +5,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getDriveImportFromDriveUrl, getDriveImportUrl } from '@workspace/lib/api';
 import type { DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
+import { LOSS_TOAST_MS } from '@workspace/lib/types/drive-convert';
 import { toast } from 'sonner';
 import { appErrorFrom, onMutationError } from '../../api-error';
 import { invalidateVersions } from '../../versioning/hooks/keys';
@@ -22,7 +23,7 @@ async function importResultOf(response: Response): Promise<ImportResult> {
 }
 
 function toastSummary({ summary }: ImportResult): void {
-    if (summary) toast.info(summary);
+    if (summary) toast.info(summary, { duration: LOSS_TOAST_MS });
 }
 
 export function useImportDocument(ownerId: string, mountId: string) {

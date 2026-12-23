@@ -1,12 +1,8 @@
-// A host whose subject is state (a right-clicked chip, a right-clicked row) has none left by the time the
-// picker the row opened is confirmed: choosing the row closes the menu, which nulls the item. What is
-// pinned here is that the runner acts on the subject the row was run for, not on whatever the host holds
-// when the dialog is confirmed. A convert opens what it made at once, unless the file held something that did
-// not come over: then a dialog says so first.
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { getMailAttachmentUrl } from '@workspace/lib/api';
 import { fileActionsFor } from '@workspace/lib/file-actions';
 import { subjectFromMailAttachment } from '@workspace/lib/file-subject';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import type { FileActionId, FileSubject } from '@workspace/lib/types/file-subject';
 import { drivePath } from '../../drive-path';
@@ -20,16 +16,22 @@ const opened: string[] = [];
 const realApi = { ...(await import('@workspace/lib/api')) };
 mock.module('@workspace/lib/api', () => ({ ...realApi, openDocument: (path: { id: string }) => opened.push(path.id) }));
 
-// What the server says a convert left out.
+// What the server says a convert left out, the converts it was asked for, and what holds its answer.
 let summary: string | null = null;
+let converts = 0;
+let held: Promise<void> | undefined;
 const root = drivePath({ id: 'root', name: 'Drive', mimeType: DRIVE_MIME_FOLDER, type: 'folder' });
 beforeEach(() => {
     opened.length = 0;
     summary = null;
+    converts = 0;
+    held = undefined;
     globalThis.fetch = Object.assign(
         async (input: string | URL | Request) => {
             const url = input instanceof Request ? input.url : String(input);
             if (url.includes('/convert/')) {
+                converts += 1;
+                await held;
                 const path = drivePath({ id: `converted-${url.split('/').at(-3)}`, name: 'Made', mimeType: 'made' });
                 return Response.json({ path, summary });
             }
@@ -79,9 +81,9 @@ const subject = subjectFromMailAttachment('owner-1', 'message-1', 0, {
 
 const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: false };
 
-// A chip host in miniature: its subject is state, and running the row is what a menu click does.
 type HostProps = { subject: FileSubject; action: FileActionId; onDropSubject: (drop: () => void) => void };
 
+// A chip host in miniature: its subject is state, and running the row is what a menu click does.
 function Host({ subject, action, onDropSubject }: HostProps) {
     const [held, setHeld] = useState<FileSubject | null>(subject);
     const runner = useFileActionRunner(held);
@@ -109,9 +111,12 @@ async function mount(subject: FileSubject, action: FileActionId) {
         ),
     );
 
+    const button = (label: string) =>
+        [...document.querySelectorAll('button')].find((el) => el.textContent?.trim() === label && !el.disabled);
     const click = async (label: string) => {
-        const target = [...document.querySelectorAll('button')].find((el) => el.textContent?.trim() === label);
-        if (!target) throw new Error(`no "${label}" button; saw ${document.body.textContent}`);
+        await waitUntil(() => button(label) !== undefined, `the "${label}" button`);
+        const target = button(label);
+        if (!target) throw new Error(`the "${label}" button went away`);
         await act(async () => {
             target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
@@ -121,11 +126,8 @@ async function mount(subject: FileSubject, action: FileActionId) {
         const open = document.querySelector('[role="dialog"]');
         return open && [open.querySelector('h2')?.textContent, open.querySelector('p')?.textContent];
     };
-    // A request and what follows it take a few turns to land.
-    const settle = async () => {
-        for (let i = 0; i < 4; i++) await act(async () => new Promise((resolve) => setImmediate(resolve)));
-    };
-    return { click, dialog, settle, dropSubject: () => act(async () => drop()) };
+    const shows = (title: string) => waitUntil(() => dialog()?.[0] === title, `the "${title}" dialog`);
+    return { click, dialog, shows, dropSubject: () => act(async () => drop()) };
 }
 
 test('the calendar picker imports the subject its row was run for, not the host’s current one', async () => {
@@ -151,11 +153,11 @@ describe('a convert', () => {
     });
 
     test('of a file that lost nothing opens the document at once', async () => {
-        const { click, dialog, settle } = await mount(fileOf('budget.xlsx'), 'convert-to-sheet');
+        const { click, dialog } = await mount(fileOf('budget.xlsx'), 'convert-to-sheet');
         await click('Run the row');
-        await settle();
+        await waitUntil(() => opened.length > 0, 'the document to open');
         expect(opened).toEqual(['converted-file-1']);
-        expect(dialog()).toBeNull();
+        await waitUntil(() => dialog() === null, 'the progress box to close');
     });
 
     test.each([
@@ -164,9 +166,9 @@ describe('a convert', () => {
         ['pitch.pptx', 'convert-to-slides', 'Converted to slides'],
     ] as const)('of %s says what it left out before the document opens', async (name, action, title) => {
         summary = SUMMARY;
-        const { click, dialog, settle } = await mount(fileOf(name), action);
+        const { click, dialog, shows } = await mount(fileOf(name), action);
         await click('Run the row');
-        await settle();
+        await shows(title);
         expect(dialog()).toEqual([title, SUMMARY]);
         expect(opened).toEqual([]);
         await click('Open');
@@ -175,12 +177,27 @@ describe('a convert', () => {
 
     test('whose message is closed leaves the document unopened', async () => {
         summary = SUMMARY;
-        const { click, dialog, settle } = await mount(fileOf('budget.xlsx'), 'convert-to-sheet');
+        const { click, dialog, shows } = await mount(fileOf('budget.xlsx'), 'convert-to-sheet');
         await click('Run the row');
-        await settle();
+        await shows('Converted to sheet');
         await click('Close');
         expect(dialog()).toBeNull();
         expect(opened).toEqual([]);
+    });
+
+    // The command palette opens over the progress box, so its rows can still be run.
+    test('is not started again while it runs, and still says what it left out', async () => {
+        summary = SUMMARY;
+        const answer = Promise.withResolvers<void>();
+        held = answer.promise;
+        const { click, dialog, shows } = await mount(fileOf('budget.xlsx'), 'convert-to-sheet');
+        await click('Run the row');
+        await shows('Converting to sheet');
+        await click('Run the row');
+        answer.resolve();
+        await shows('Converted to sheet');
+        expect(dialog()).toEqual(['Converted to sheet', SUMMARY]);
+        expect(converts).toBe(1);
     });
 
     test('of an attachment saves it to Drive first and says what it left out too', async () => {
@@ -190,11 +207,10 @@ describe('a convert', () => {
             filename: 'budget.xlsx',
             size: 2048,
         });
-        const { click, dialog, settle } = await mount(attachment, 'convert-to-sheet');
+        const { click, dialog, shows } = await mount(attachment, 'convert-to-sheet');
         await click('Run the row');
-        await settle();
         await click('Save and convert');
-        await settle();
+        await shows('Converted to sheet');
         expect(dialog()).toEqual(['Converted to sheet', SUMMARY]);
         await click('Open');
         expect(opened).toEqual(['converted-saved']);

@@ -214,7 +214,7 @@ describe('Sheets xlsx import/convert', () => {
 
     test('convert completes even when the client has disconnected (aborted request signal)', async () => {
         // A page reload aborts every in-flight fetch, and a large workbook needs
-        // 40-70s of Worker time — the conversion must detach from the connection
+        // 40-70s of transform time — the conversion must detach from the connection
         // and finish anyway (the new sheet surfaces via the drive SSE refresh).
         const buffer = buildXlsxBuffer([{ a1: 'A1', value: 'survives' }]);
         const xlsxFile = new File([buffer], 'detached.xlsx', { type: XLSX_MIME });
@@ -792,7 +792,7 @@ describe('Sheets xlsx import/convert', () => {
     test('import into a plain file wearing an eigen mime is refused before the transform', async () => {
         // mimeType is caller-controlled on upload (the multipart part's Content-Type lands in the row
         // verbatim), so the container TYPE gates the dispatch, exactly as it does for export and
-        // extraction: without it the xlsx Worker runs over the caller's bytes before the collab
+        // extraction: without it the xlsx transform runs over the caller's bytes before the collab
         // lookup can 404 on the missing data.db.
         const spoofed = await driveUpload<DrivePath>(
             ctx.alice.user.sessionToken,

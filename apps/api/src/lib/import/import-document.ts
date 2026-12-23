@@ -51,7 +51,6 @@ import { CONTAINER_MEDIA_FOLDER } from '../mount/container-dbs';
 import type { User } from '../user';
 import { IMPORT_MESSAGES, PRESENTATION_EMPTY } from './messages';
 
-// Answers the new document and the summary of what the file held that did not come over, for the dialog before it opens.
 // No signal parameter by design: a conversion detaches from the request, so a page reload can't kill a minute of
 // transform progress.
 export async function convertToDocument(
@@ -89,36 +88,44 @@ export async function convertToDocument(
     const buffer = Buffer.from(bytes);
     const name = sourcePath.name.slice(0, -`.${format}`.length);
 
-    if (targetType === 'eigensheets') {
-        const { snapshotJson, images, warnings } = await importXlsxSnapshot(buffer, undefined, priority);
+    const create = async (
+        images: TransformMedia[],
+        warnings: TransformWarning[],
+        write: (doc: Y.Doc) => void,
+    ): Promise<ConvertResult> => {
         // Refused before the create, so a file whose pictures can't fit makes no document. saveImportedImages charges
         // again.
         await enforceMountQuota(sourcePath.ownerId, sourcePath.mountId, imagesSize(images));
-        const newPath = await drive.create(sourcePath.mountId, parentId, name, type, user);
-        await fillNewDocument(drive, newPath, user, images, (doc) => writeImportedBook(doc, snapshotJson, undefined));
-        return { path: newPath, summary: lossSummary(warnings, 'import') };
+        const path = await drive.create(sourcePath.mountId, parentId, name, type, user);
+        try {
+            await saveImportedImages(drive, path, images, user);
+            write((await drive.getCollabDocument(path.mountId, path.id)).doc);
+        } catch (error) {
+            // Such as on quota another write spent: no half-filled document stays behind.
+            await drive.deletePath(path.mountId, path.id, user).catch((deleteError: unknown) => {
+                console.warn(`[import] convert cleanup failed for ${path.id}:`, deleteError);
+            });
+            throw error;
+        }
+        return { path, summary: lossSummary(warnings, 'import') };
+    };
+
+    if (targetType === 'eigensheets') {
+        const { snapshotJson, images, warnings } = await importXlsxSnapshot(buffer, undefined, priority);
+        return create(images, warnings, (doc) => writeImportedBook(doc, snapshotJson, undefined));
     }
 
     if (targetType === 'eigenslides') {
         // No deck: the new one takes the slide size nearest the file's and the file's width, so a 4:3 file makes a 4:3
-        // deck.
+        // deck. A file with no slides makes a deck with none, which the Slides editor seeds as it does a new one.
         const { update, images, warnings } = await importPptxUpdate(buffer, undefined, priority);
-        await enforceMountQuota(sourcePath.ownerId, sourcePath.mountId, imagesSize(images));
-        const newPath = await drive.create(sourcePath.mountId, parentId, name, type, user);
-        // A file with no slides makes a deck with none, which the Slides editor seeds as it does a new one.
-        await fillNewDocument(drive, newPath, user, images, (doc) =>
-            replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update))),
-        );
-        return { path: newPath, summary: lossSummary(warnings, 'import') };
+        return create(images, warnings, (doc) => replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update))));
     }
 
     const { update, page, style, images, warnings } = await importDocxUpdate(buffer, priority);
-    await enforceMountQuota(sourcePath.ownerId, sourcePath.mountId, imagesSize(images));
-    const newPath = await drive.create(sourcePath.mountId, parentId, name, type, user);
-    await fillNewDocument(drive, newPath, user, images, (doc) =>
+    return create(images, warnings, (doc) =>
         commitEigendocImport(doc, { update: new Uint8Array(update), page, style }),
     );
-    return { path: newPath, summary: lossSummary(warnings, 'import') };
 }
 
 // Answers the summary of what the file held that did not come over, for the toast. A replace saves a version first, so
@@ -301,24 +308,4 @@ async function saveImportedImages(
 
 function imagesSize(images: TransformMedia[]): number {
     return images.reduce((sum, image) => sum + image.data.byteLength, 0);
-}
-
-// A convert that fails after its create, such as on quota another write spent, trashes the document it made, so the
-// error it answers leaves no half-filled document behind.
-async function fillNewDocument(
-    drive: DriveLike,
-    newPath: DrivePath,
-    user: User,
-    images: TransformMedia[],
-    write: (doc: Y.Doc) => void,
-): Promise<void> {
-    try {
-        await saveImportedImages(drive, newPath, images, user);
-        write((await drive.getCollabDocument(newPath.mountId, newPath.id)).doc);
-    } catch (error) {
-        await drive.deletePath(newPath.mountId, newPath.id, user).catch((deleteError: unknown) => {
-            console.warn(`[import] convert cleanup failed for ${newPath.id}:`, deleteError);
-        });
-        throw error;
-    }
 }
