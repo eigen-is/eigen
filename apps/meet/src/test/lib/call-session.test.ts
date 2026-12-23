@@ -126,7 +126,7 @@ test('a page the browser brings back as it kept it looks again, with its devices
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
     expect((await nthQuestion(2)).asked.join).toBe(false);
     await waitUntil(() => tracks.length === 4, 'the preview again');
-    expect(session.getSnapshot().camera.track).toBeDefined();
+    expect(session.getSnapshot().camera.track?.mediaStreamTrack.id).toBe(tracks[3]?.mediaStreamTrack.id);
 });
 
 test('opening the page of a call that goes on in another tab leaves that call alone until the click', async () => {
@@ -403,7 +403,7 @@ test('a call that sends the person back to "Ready to join?" previews the devices
     await waitUntil(() => tracks.length === 4, 'the preview');
     session.microphone.toggle();
     await settled();
-    expect(session.getSnapshot().camera.track).toBeDefined();
+    expect(session.getSnapshot().camera.track?.mediaStreamTrack.id).toBe(tracks[3]?.mediaStreamTrack.id);
     expect(tracks.filter(({ live }) => live).map(({ source }) => source)).toEqual(['camera']);
 });
 

@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption, pressTrigger, selectTrigger } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -347,25 +348,9 @@ test('there is no form until the calendars have loaded', async () => {
 });
 
 const sentCall = () => createEvent.mutateAsync.mock.calls[0]?.[0].call;
-// Radix opens its Select and picks an option on the pointer events, not on click.
-const pointAt = (element: Element) =>
-    act(async () => {
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-const callTypes = async () => {
-    await pointAt(field('Who can join'));
-    return [...document.querySelectorAll('[role="option"]')];
-};
 // What a screen reader says after the type.
 const callHint = () =>
     document.getElementById(field('Who can join').getAttribute('aria-describedby') ?? '')?.textContent;
-const pickType = async (label: string) => {
-    const option = (await callTypes()).find((o) => o.textContent === label);
-    if (!option) throw new Error(`the call has no ${label}`);
-    await pointAt(option);
-};
 const openWithCall = async () => {
     ({ unmount } = await renderInDocument(createElement(CreateEventDialog, { open: true, onOpenChange, call: true })));
 };
@@ -392,7 +377,7 @@ test('the picked type goes out, and Remove call takes the call back', async () =
     await type(titleField(), 'Standup');
     await act(async () => button('Add call')?.click());
     expect(callHint()).toBe('Colleagues and invited people can join');
-    await pickType('Restricted');
+    await pickOption(selectTrigger('Who can join'), 'Restricted');
     expect(callHint()).toBe('Only invited people can join');
     await create();
     expect(sentCall()).toEqual({ access: 'restricted' });
@@ -445,7 +430,8 @@ test('a dialog opened with a call sends it', async () => {
 test('Open is offered only while public links are on', async () => {
     const labels = async () => {
         await openWithCall();
-        const shown = (await callTypes()).map((option) => option.textContent);
+        await pressTrigger(selectTrigger('Who can join'));
+        const shown = [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent);
         await unmount();
         return shown;
     };

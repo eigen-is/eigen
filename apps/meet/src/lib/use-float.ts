@@ -30,7 +30,7 @@ export function useFloat(): Float | null {
 
     return {
         body: floating?.document.body ?? null,
-        toggle: () => (floating ? floating.close() : void open()),
+        toggle: () => (floating ? floating.close() : open().catch(console.error)),
     };
 }
 
