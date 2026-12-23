@@ -1,11 +1,12 @@
-// Meet's start page, which lists the meetings of the coming week, and New in its sidebar, which makes a meeting for now
-// or for later, or joins one by its link. A meeting for now opens at once, one for later shows its link to send, and one
+// Meet's start page, which lists the meetings of the coming week, or of other days, under the same toolbar as Calendar's
+// views, and New in its sidebar, which makes a meeting for now or for later, or joins one by its link. A meeting for now opens at once, one for later shows its link to send, and one
 // for a set time is made in Calendar.
 
-import { newCallEventLink } from '@workspace/lib/calendar';
+import { addDays, daysTitle, newCallEventLink } from '@workspace/lib/calendar';
 import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';
 import type { MeetingRef } from '@workspace/lib/types/call';
 import { DEFAULT_MEETING_ACCESS } from '@workspace/lib/types/call';
+import { DateToolbar } from '@workspace/ui/components/calendar';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import {
     DropdownMenu,
@@ -19,16 +20,49 @@ import { SidebarBody, SidebarPrimaryButton } from '@workspace/ui/components/layo
 import type { SidebarProps } from '@workspace/ui/components/layout/sidebar/sidebar-container';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
+import { useNow } from '@workspace/ui/hooks/use-now';
 import { CalendarPlus, Keyboard, Link, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { markInstant } from '../lib/visitor';
 import { MeetingList } from './meeting-list';
 
-export function MeetHome({ ownerId }: { ownerId: string }) {
+const VIEWS = [
+    { value: 'day', label: 'Day', days: 1 },
+    { value: 'week', label: 'Week', days: 7 },
+] as const;
+export type MeetView = (typeof VIEWS)[number]['value'];
+
+type MeetHomeProps = {
+    ownerId: string;
+    view: MeetView;
+    // The first day shown, or undefined for today, which moves on at midnight.
+    date: Date | undefined;
+    onShow: (view: MeetView, date: Date | undefined) => void;
+};
+
+export function MeetHome({ ownerId, view, date, onShow }: MeetHomeProps) {
+    const now = useNow();
+    const first = date ?? now;
+    const span = VIEWS.find(({ value }) => value === view)?.days ?? 7;
+    const days = Array.from({ length: span }, (_, i) => addDays(first, i));
     return (
         <ColumnLayout>
-            <Column id="meetings" width="flex" onBack="sidebar">
-                <MeetingList ownerId={ownerId} />
+            <Column
+                id="meetings"
+                width="flex"
+                onBack="sidebar"
+                toolbar={
+                    <DateToolbar
+                        title={daysTitle(days)}
+                        view={view}
+                        views={VIEWS}
+                        onView={(picked) => onShow(picked, date)}
+                        onToday={() => onShow(view, undefined)}
+                        onStep={(direction) => onShow(view, addDays(first, span * direction))}
+                    />
+                }
+            >
+                <MeetingList ownerId={ownerId} days={days} />
             </Column>
         </ColumnLayout>
     );

@@ -64,9 +64,12 @@ export function stepFocus(mode: CalendarViewMode, focus: Date, dir: 1 | -1): Dat
 
 export function viewTitle(mode: CalendarViewMode, focus: Date): string {
     if (mode === 'month') return `${formatMonth(focus, 'long')} ${focus.getFullYear()}`;
-    if (mode === 'day') return formatDayMonth(focus, { weekday: 'long', year: true });
-    const days = viewDays(mode, focus);
+    return daysTitle(viewDays(mode, focus));
+}
+
+export function daysTitle(days: readonly Date[]): string {
     const first = days[0];
+    if (days.length === 1) return formatDayMonth(first, { weekday: 'long', year: true });
     const last = days[days.length - 1];
     if (first.getFullYear() !== last.getFullYear()) {
         return `${formatDayMonth(first, { year: true })} – ${formatDayMonth(last, { year: true })}`;

@@ -666,7 +666,7 @@ test('a schedule lists only the days with events, all-day first, and a multi-day
     expect([...container.querySelectorAll('li button')].map((row) => row.textContent)).toEqual([
         '09:00 – 10:00Team sync',
         'All dayRetreat',
-        '08:00 – 09:00Early',
+        '08:00 – 09:00EarlyGoogle Meet',
         '16:00 – 17:00LateRoom 4',
         'All dayRetreat',
     ]);

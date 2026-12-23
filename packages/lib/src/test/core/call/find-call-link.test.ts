@@ -1,5 +1,5 @@
 // An event's Join comes from text anybody may have written, such as an invitation's, so only this server's calls,
-// Google Meet and Microsoft Teams count, by their parsed host. A line that holds nothing but the link can be left out
+// Google Meet, Microsoft Teams and Zoom count, by their parsed host. A line that holds nothing but the link can be left out
 // of the text, and a sentence around the link stays whole.
 import { afterAll, expect, test } from 'bun:test';
 import { installHappyDom } from '../../happy-dom';
@@ -17,18 +17,22 @@ const { findCallLink, placeWithoutCall, withoutLinkLine } = await import('../../
 
 const HERE = 'http://localhost:3000/meet/anna/weekly';
 const GOOGLE = 'https://meet.google.com/abc-defg-hij';
+const ZOOM = 'https://us02web.zoom.us/j/85499630183?pwd=ZHJ2.1';
 const TEAMS =
     'https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%22Tid%22%3a%221%22%7d';
 
 test.each([
-    ["this server's call", HERE],
-    ['Google Meet', GOOGLE],
-    ['Google Meet for one account', `${GOOGLE}?authuser=0`],
-    ['Teams', TEAMS],
-    ['a short Teams link', 'https://teams.microsoft.com/meet/2345?p=abc'],
-    ['Teams for a personal account', 'https://teams.live.com/meet/9345?p=abc'],
-])('%s is found in the location and in the description', (_what, link) => {
-    expect(findCallLink(link, null)).toEqual({ written: link, href: link });
+    ["this server's call", HERE, undefined],
+    ['Google Meet', GOOGLE, 'Google Meet'],
+    ['Google Meet for one account', `${GOOGLE}?authuser=0`, 'Google Meet'],
+    ['Teams', TEAMS, 'Teams'],
+    ['a short Teams link', 'https://teams.microsoft.com/meet/2345?p=abc', 'Teams'],
+    ['Teams for a personal account', 'https://teams.live.com/meet/9345?p=abc', 'Teams'],
+    ['Zoom', 'https://zoom.us/j/85499630183', 'Zoom'],
+    ["a company's Zoom", ZOOM, 'Zoom'],
+    ["a person's own Zoom room", 'https://zoom.us/my/anna', 'Zoom'],
+])('%s is found in the location and in the description', (_what, link, service) => {
+    expect(findCallLink(link, null)).toEqual({ written: link, href: link, service });
     expect(findCallLink('Room 1', `Agenda\nJoin: ${link}.\nBye`)?.href).toBe(link);
 });
 
@@ -42,6 +46,9 @@ test.each([
     ["Google Meet's own page", 'https://meet.google.com/landing'],
     ['a host that starts as Teams', 'https://teams.microsoft.com.evil.example/meet/2345'],
     ['a chat in Teams', 'https://teams.microsoft.com/l/chat/0/0'],
+    ['a host that ends as Zoom', 'https://evilzoom.us/j/85499630183'],
+    ['a host that starts as Zoom', 'https://zoom.us.evil.example/j/85499630183'],
+    ["Zoom's own page", 'https://zoom.us/pricing'],
     ["another server's call", 'https://eigen.example/meet/anna/weekly'],
     ['another app of this server', 'http://localhost:3000/drive/anna/weekly'],
     ['a script', 'javascript:alert(1)//meet.google.com/abc-defg-hij'],
@@ -64,6 +71,7 @@ test('the first link wins, and the location comes before the description', () =>
 
 test.each([
     [HERE, ''],
+    [ZOOM, 'Zoom'],
     [`${GOOGLE}\nRoom 1`, 'Room 1'],
     [`Room 1 or ${HERE}`, `Room 1 or ${HERE}`],
     ['https://maps.example/room', 'https://maps.example/room'],

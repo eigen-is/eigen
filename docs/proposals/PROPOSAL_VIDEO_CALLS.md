@@ -73,7 +73,7 @@ Meet's home is for colleagues. A guest account has no calendar and makes no Meet
 - **Schedule in Calendar** opens a new event that already has a call ([Meetings in the calendar](#meetings-in-the-calendar)).
 - **Join with a link** opens a dialog with a field for the link. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. Google Meet keeps this field on the page, but a link is mostly clicked where it was sent, so here it takes no room.
 
-The page itself lists the meetings from your calendar for today and the week after it, today's first, each with Join until it ends ([CALENDAR.md](../CALENDAR.md#an-events-call-is-a-meeting-in-the-calendars-home)). Without any, the page shows the same sentence as an empty folder in Drive. The page doesn't list calls that are going on, past calls or Meetings without an event. You come back to one of those through its link, as in Google Meet.
+The page itself shows the meetings from your calendar for the coming week, or for other days, as Calendar's schedule does and under the same toolbar, each with Join ([CALENDAR.md](../CALENDAR.md#an-events-call-is-a-meeting-in-the-calendars-home)). One that is on now stands out, and so does one with people in its call, whom it names. Without any, the page shows the same sentence as an empty folder in Drive. The page doesn't list Meetings without an event. You come back to one of those through its link, as in Google Meet.
 
 ### Ready to join?
 
@@ -166,7 +166,7 @@ A leaked link is cured by deleting the Meeting, which also ends its call, and ma
 - **Whoever may write the event decides about its call.** They can add it, pick its type and remove it. Remove call deletes the Meeting and takes the line and the link out.
 - **The server makes the Meeting in the same request as the save.** A save may ask for a new one, keep its own or remove it, so no save can point an event at somebody else's. A removed Meeting goes after the event is written. When the save is refused, a new row goes again. A crash in between leaves one unused row.
 
-**Join is one reader of links.** The event card, and Meet's home for today and the coming week, show Join when Location or the description holds a link to a call on this server, a Google Meet link or a Teams link, matched on the parsed address. The last two work on a server without calls too.
+**Join is one reader of links.** The event card, and Meet's home for today and the coming week, show Join when Location or the description holds a link to a call on this server, or to one on Google Meet, Teams or Zoom, matched on the parsed address. On the event card the last three work on a server without calls too.
 
 ## Huddles
 

@@ -1,20 +1,13 @@
-// The toolbar above Calendar's views: Today and the title with the view's days at the left, previous and next with the
-// view choice at the right, away from a phone's back. On a phone, Today folds into a kebab menu and the sidebar picks
-// the view. The URL holds the view and its focused day, so each control navigates to a new one, and switching the view
-// keeps the day. It also binds Google's keys for the same moves, and c for New event, while no dialog or menu is open
-// and the focus is not in the event's column.
+// The toolbar above Calendar's views. The URL holds the view and its focused day, so each control navigates to a new one,
+// and switching the view keeps the day. It also binds Google's keys for the same moves, and c for New event, while no
+// dialog or menu is open and the focus is not in the event's column. On a phone the sidebar picks the view.
 
 import { CALENDAR_VIEW_LABELS, stepFocus, useCalendarShortcuts, viewTitle } from '@workspace/lib/calendar';
 import type { CalendarViewMode } from '@workspace/lib/types/calendar';
 import { CALENDAR_VIEW_MODES } from '@workspace/lib/types/calendar';
-import { Button } from '@workspace/ui/components/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
-import { useLayout } from '@workspace/ui/components/layout/app';
-import { KebabTrigger, Toolbar, ToolbarTitle, TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { OptionSelect } from '@workspace/ui/components/option-select';
+import { DateToolbar } from '@workspace/ui/components/calendar';
 import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useFocusInDetail } from '@workspace/ui/hooks/use-focus-in-detail';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useShowView } from './hooks/use-show-view';
 
 const VIEW_OPTIONS = CALENDAR_VIEW_MODES.map((value) => ({ value, label: CALENDAR_VIEW_LABELS[value] }));
@@ -26,11 +19,9 @@ type CalendarToolbarProps = {
 };
 
 export function CalendarToolbar({ mode, focus, onCreateEvent }: CalendarToolbarProps) {
-    const { isMobile } = useLayout();
     const show = useShowView();
     // Today is read at the press, so a tab left open past midnight doesn't go to yesterday.
     const showToday = () => show(mode, new Date());
-    const step = CALENDAR_VIEW_LABELS[mode].toLowerCase();
     const dialogOpen = useDialogOpen();
     const menuOpen = useMenuOpen();
     const focusInDetail = useFocusInDetail();
@@ -44,46 +35,13 @@ export function CalendarToolbar({ mode, focus, onCreateEvent }: CalendarToolbarP
     });
 
     return (
-        <Toolbar>
-            <div className="flex items-center gap-2">
-                {!isMobile && (
-                    <Button variant="outline" size="sm" onClick={showToday}>
-                        Today
-                    </Button>
-                )}
-                <ToolbarTitle>{viewTitle(mode, focus)}</ToolbarTitle>
-            </div>
-
-            <div className="flex items-center gap-2">
-                <div className="flex items-center">
-                    <TooltipButton
-                        icon={ChevronLeft}
-                        tooltipText={`Previous ${step}`}
-                        onClick={() => show(mode, stepFocus(mode, focus, -1))}
-                    />
-                    <TooltipButton
-                        icon={ChevronRight}
-                        tooltipText={`Next ${step}`}
-                        onClick={() => show(mode, stepFocus(mode, focus, 1))}
-                    />
-                </div>
-                {isMobile ? (
-                    <DropdownMenu>
-                        <KebabTrigger title="View options" />
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={showToday}>Today</DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                ) : (
-                    <OptionSelect
-                        aria-label="View"
-                        value={mode}
-                        onChange={(value) => show(value, focus)}
-                        options={VIEW_OPTIONS}
-                        className="w-28 h-8"
-                    />
-                )}
-            </div>
-        </Toolbar>
+        <DateToolbar
+            title={viewTitle(mode, focus)}
+            view={mode}
+            views={VIEW_OPTIONS}
+            onView={(picked) => show(picked, focus)}
+            onToday={showToday}
+            onStep={(direction) => show(mode, stepFocus(mode, focus, direction))}
+        />
     );
 }

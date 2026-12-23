@@ -6,7 +6,7 @@ import type { CallAnswer } from '@workspace/lib/types/call';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import { api, blocked, installCallDoubles, MEETING, nthQuestion, ready, tracks } from '../call-doubles';
+import { api, blocked, installCallDoubles, MEETING, nthQuestion, person, ready, tracks } from '../call-doubles';
 
 installHappyDom();
 await installCallDoubles();
@@ -24,7 +24,7 @@ afterAll(() => {
 
 const { act } = await import('react');
 const { CallPage } = await import('../../components/call-page');
-const { whoIsThere } = await import('../../components/join-panel');
+const { whoIsThere } = await import('../../components/who-is-there');
 
 const text = () => document.body.textContent ?? '';
 const joinButton = () => document.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -60,7 +60,7 @@ test.each([
     [['Tom', 'Kim'], 'Tom and Kim are in this call'],
     [['Tom', 'Kim', 'Ada', 'Bob', 'Eve'], 'Tom, Kim and 3 more are in this call'],
 ])('%j reads as "%s"', (names, words) => {
-    expect(whoIsThere(names)).toBe(words);
+    expect(whoIsThere(names.map(person))).toBe(words);
 });
 
 test('someone who is not told who is there reads nothing about it', async () => {

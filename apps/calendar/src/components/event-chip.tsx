@@ -8,6 +8,7 @@ import type { LaneBar } from '@workspace/lib/calendar';
 import { formatEventTime, inAllDayLane, useMyCalendarPerson } from '@workspace/lib/calendar';
 import { softMark } from '@workspace/lib/constants/colors';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
+import { EventDot } from '@workspace/ui/components/calendar';
 import { colorSurface } from '@workspace/ui/lib/color-surface';
 import { cn } from '@workspace/ui/lib/utils';
 import type { CSSProperties, ReactNode } from 'react';
@@ -126,16 +127,6 @@ export function EventChip({ className, ...props }: PlacedEventProps) {
             </span>
             <span className="truncate">{event.title}</span>
         </button>
-    );
-}
-
-// A pending invitation is a ring, not yet a filled dot.
-export function EventDot({ color, pending, className }: { color: string; pending: boolean; className: string }) {
-    return (
-        <span
-            className={cn('shrink-0 rounded-full', pending ? 'ring-1 ring-current' : 'bg-current', className)}
-            style={{ color: softMark(color) }}
-        />
     );
 }
 

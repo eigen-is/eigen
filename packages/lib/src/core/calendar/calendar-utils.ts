@@ -38,7 +38,7 @@ export function formatEventTime(event: CalendarEventOccurrence): string {
     return formatTime(event.startTime);
 }
 
-export function formatEventHours(event: CalendarEventOccurrence): string {
+export function formatEventHours(event: Pick<CalendarEventOccurrence, 'startTime' | 'endTime' | 'allDay'>): string {
     return event.allDay ? 'All day' : `${formatTime(event.startTime)} – ${formatTime(event.endTime)}`;
 }
 

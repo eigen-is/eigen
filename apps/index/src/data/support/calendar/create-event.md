@@ -18,7 +18,7 @@ Add an event to your calendar, fill in when it is and who comes, and change or d
 4. To make it repeat, open the dropdown that shows **Does not repeat** and pick how often. See [Create a recurring event](/support/calendar/recurring-events).
 5. To invite people, type a name or email address into **Add guests** and click **+**. See [Invite people and manage attendees](/support/calendar/invite-people).
 6. For a video call, click **Add call** and pick who can join without asking. See [Add a video call](#add-a-video-call).
-7. Add a room or address in **Add location** and notes in **Add description**, if you want. A web address you add there opens with a click from the event's details. The details show a **Join** button for the event's video call, and for a Google Meet or Microsoft Teams link you put there.
+7. Add a room or address in **Add location** and notes in **Add description**, if you want. A web address you add there opens with a click from the event's details. The details show a **Join** button for the event's video call, and for a Google Meet, Microsoft Teams, or Zoom link you put there.
 8. If you have more than one calendar, choose the one the event belongs to in the picker at the bottom. It also lists calendars others shared with you that you can edit.
 9. Click **Create**.
 
@@ -34,7 +34,7 @@ Everyone else asks to join, and someone in the call lets them in or refuses. Peo
 
 To change who can join, open **Edit event** and pick another choice. To remove the call, click **Remove call** (the cross) and **Save**. Its link then stops working.
 
-The start page of Meet lists your meetings of today and the next seven days, each with **Join**.
+The start page of Meet lists your meetings of the coming week, each with **Join**. A meeting that is on now is marked **Now**, and you see who is already in the call.
 
 ## Edit an event
 

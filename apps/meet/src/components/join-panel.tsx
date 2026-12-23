@@ -6,10 +6,8 @@ import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { TextField } from '@workspace/ui/components/text-field';
-import { UserAvatar } from '@workspace/ui/components/user';
 import type { CallSnapshot, JoinOptions } from '../lib/call-session';
-
-const FACES_SHOWN = 3;
+import { Faces, whoIsThere } from './who-is-there';
 
 export const CHECK_THE_LINK = 'Check the link and the time with the person who invited you.';
 
@@ -32,7 +30,7 @@ export function JoinPanel({ call, visitorName, onJoin }: JoinPanelProps) {
     const pending = wantsIn || phase === 'asking';
     const people = phase === 'busy' ? undefined : ready?.call?.people;
     const name = visitorName?.value.trim();
-    const text = textOf(call) ?? (people && whoIsThere(people.map((person) => person.name)));
+    const text = textOf(call) ?? (people && whoIsThere(people));
 
     return (
         <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center lg:w-80">
@@ -40,18 +38,7 @@ export function JoinPanel({ call, visitorName, onJoin }: JoinPanelProps) {
                 <h1 className="eigen-heading">
                     {phase === 'busy' ? 'Leave your other call and join this one?' : 'Ready to join?'}
                 </h1>
-                {people && people.length > 0 && (
-                    <div className="flex -space-x-2">
-                        {people.slice(0, FACES_SHOWN).map((person) => (
-                            <UserAvatar
-                                key={person.identity}
-                                reference={person.ref}
-                                name={person.name}
-                                className="ring-2 ring-background"
-                            />
-                        ))}
-                    </div>
-                )}
+                {people && <Faces people={people} />}
                 {text && <p className="text-sm text-muted-foreground">{text}</p>}
                 {problem && <p className="text-sm text-destructive">{problem}</p>}
             </div>
@@ -109,12 +96,4 @@ function joinLabel({ phase, ready }: Pick<CallSnapshot, 'phase' | 'ready'>): str
         default:
             return ready?.alreadyIn ? 'Switch here' : 'Join now';
     }
-}
-
-export function whoIsThere(names: readonly string[]): string {
-    const [first, second, ...others] = names;
-    if (first === undefined) return 'No one else is here';
-    if (second === undefined) return `${first} is in this call`;
-    if (others.length === 0) return `${first} and ${second} are in this call`;
-    return `${first}, ${second} and ${others.length} more are in this call`;
 }

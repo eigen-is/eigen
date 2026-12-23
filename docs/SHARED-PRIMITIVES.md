@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2858 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2866 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (350)
+## Components (353)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -45,9 +45,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Button` | `@workspace/ui/components/button` | packages/ui/src/components/button.tsx |
 | `AttendeeItem` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/attendee-list.tsx |
 | `AttendeeList` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/attendee-list.tsx |
+| `DateToolbar` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/date-toolbar.tsx |
 | `EventDetailCard` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/event-detail-card.tsx |
+| `EventDot` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/schedule-day.tsx |
 | `ImportToCalendarPicker` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/import-to-calendar-picker.tsx |
 | `ScheduleDay` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/schedule-day.tsx |
+| `ScheduleEvent` | `@workspace/ui/components/calendar` | packages/ui/src/components/calendar/schedule-day.tsx |
 | `Card` | `@workspace/ui/components/card` | packages/ui/src/components/card.tsx |
 | `CardContent` | `@workspace/ui/components/card` | packages/ui/src/components/card.tsx |
 | `CardDescription` | `@workspace/ui/components/card` | packages/ui/src/components/card.tsx |
@@ -406,7 +409,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (370)
+## Hooks (371)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -504,6 +507,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useUpdateSharedCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useAnswerKnock` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-call-actions.ts |
 | `useCreateMeeting` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-create-meeting.ts |
+| `useLiveCalls` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-live-calls.ts |
 | `useRemoveFromCall` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-call-actions.ts |
 | `useShowInCall` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-call-actions.ts |
 | `useAllChats` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat.ts |
@@ -781,7 +785,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (562)
+## Types (564)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -808,6 +812,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EventTimes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `LaneBar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `TimedBlock` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
+| `CallLink` | `@workspace/lib/call` | packages/lib/src/core/call/find-call-link.ts |
+| `LiveCall` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-live-calls.ts |
 | `ChatPreviewOpts` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `ChatRoomState` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat-room.ts |
 | `ClassifiedSvg` | `@workspace/lib/clipboard` | packages/lib/src/core/clipboard/classify.ts |
@@ -1348,7 +1354,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1546)
+## Utilities & constants (1548)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1560,6 +1566,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CALENDAR_VIEW_LABELS` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `calendarEventLink` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `dayEvents` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
+| `daysTitle` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `defaultCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `eventDaySpan` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `formatEventHours` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
@@ -1611,6 +1618,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `findCallLink` | `@workspace/lib/call` | packages/lib/src/core/call/find-call-link.ts |
 | `isFramedInCall` | `@workspace/lib/call` | packages/lib/src/core/call/call-frame.ts |
 | `linkOfMeeting` | `@workspace/lib/call` | packages/lib/src/core/call/call-link.ts |
+| `liveCallOf` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-live-calls.ts |
 | `meetingOfLink` | `@workspace/lib/call` | packages/lib/src/core/call/call-link.ts |
 | `openCall` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
 | `parseCallLink` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
