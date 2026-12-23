@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import MarkdownIt from 'markdown-it';
-import type { MediaBlock } from '../../../../scripts/lib/content-types';
+import type { MediaBlock, MediaSize } from '../../../../scripts/lib/content-types';
 import { markdownBlocks } from '../../../../scripts/lib/markdown-blocks';
 import { renderMarkdown } from '../../../../scripts/lib/render-markdown';
 
@@ -21,9 +21,14 @@ beforeAll(() => {
 afterAll(() => rmSync(publicDir, { recursive: true, force: true }));
 
 // The HTML of the Markdown, and what each media block it left a marker for shows.
-function build(markdown: string, pageBlocks: ReadonlySet<string> = new Set()) {
+function build(
+    markdown: string,
+    pageBlocks: ReadonlySet<string> = new Set(),
+    sizes: ReadonlyMap<string, MediaSize> = new Map(),
+) {
     const media: MediaBlock[] = [];
-    const html = new MarkdownIt({ html: true }).use(markdownBlocks, { publicDir, pageBlocks, media }).render(markdown);
+    const options = { publicDir, sizes, pageBlocks, media };
+    const html = new MarkdownIt({ html: true }).use(markdownBlocks, options).render(markdown);
     return { html, media };
 }
 
@@ -184,6 +189,32 @@ describe('carousel', () => {
     test('text after a block renders as usual', () => {
         expect(render('::: carousel\n![a](/a.webp)\n:::\n\nAfter **this**.')).toContain('<strong>this</strong>');
     });
+});
+
+test('each picture and film carries the size of the picture the page shows for it', () => {
+    const film = { width: 1120, height: 630 };
+    const picture = { width: 1342, height: 975 };
+    const small = { width: 512, height: 372 };
+    const sizes = new Map([
+        ['/data/about/media/a.webp', film],
+        ['/film.webp', film],
+        ['/mail.webp', picture],
+        ['/mail-small.webp', small],
+    ]);
+    const { media } = build(
+        [
+            '::: video src="/data/about/media/a" caption="A film"\n:::',
+            '::: carousel\n![A film](/data/about/media/a)\n![Mail](/mail.webp)\n:::',
+            '::: grid columns="3"\n![Mail](/mail.webp "/mail-small.webp")\n![Mail](/mail.webp)\n![A film](/film.mp4 "/film.webp")\n:::',
+        ].join('\n\n'),
+        new Set(),
+        sizes,
+    );
+    expect(media).toMatchObject([
+        { kind: 'video', size: film },
+        { kind: 'carousel', slides: [{ size: film }, { size: picture }] },
+        { kind: 'grid', items: [{ size: small }, { size: picture }, { size: film }] },
+    ]);
 });
 
 describe('mistakes fail the build', () => {

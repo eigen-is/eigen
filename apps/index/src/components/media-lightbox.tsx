@@ -38,7 +38,8 @@ export function MediaLightbox({ items, index, onIndexChange, onClose }: MediaLig
     );
 }
 
-// The site stores no sizes, so a picture or film fits the lightbox once it has loaded enough to give its shape.
+// An item's size is that of its thumbnail, so a picture or film fits the lightbox once it has loaded enough to give its
+// own shape.
 function LightboxMedia({ item }: { item: LightboxItem }) {
     const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
     const [ratio, setRatio] = useState<number>();
