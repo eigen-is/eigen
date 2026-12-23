@@ -326,6 +326,9 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                             mediaName: image.mediaName,
                             source,
                             box: { width: image.width, height: image.height, angle: image.angle },
+                            crop: image.crop,
+                            flipH: image.flipH === 1,
+                            flipV: image.flipV === 1,
                         });
                         writeEigenClipboard(e, { version: 1, items: [item] });
                         if (e.type === 'cut') setContext(cutActiveObject);

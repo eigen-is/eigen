@@ -4,7 +4,7 @@
 // sheet engine, the editor and the server share one vocabulary without React.
 
 import type { ChartLook, ChartSpecPartKey } from '../types/chart';
-import type { CellAttrs, CellLink, ConditionalFormat, DataValidationRule, Rect, RunStyle } from './types';
+import type { CellAttrs, CellLink, ConditionalFormat, DataValidationRule, Rect, RunStyle, SheetPicture } from './types';
 
 // The leaf shapes an op carries, so a writer of ops finds their whole vocabulary here.
 export type { CellAttrs, Rect, RunStyle, SheetRef } from './types';
@@ -88,7 +88,7 @@ export type ConditionalFormatRecord = RuleRecord & ConditionalFormat;
 export type DefaultRuleRecord = Extract<ConditionalFormatRecord, { type: 'default' }>;
 export type ValidationRecord = RuleRecord & { rule: DataValidationRule };
 type Floating = { index: string; x: number; y: number; width: number; height: number; angle?: number };
-export type ImageRecord = Floating & { mediaName: string };
+export type ImageRecord = Floating & SheetPicture;
 export type ChartRecord = Floating & Partial<ChartLook> & Record<ChartSpecPartKey, string>;
 export type Records = {
     sheet: SheetFields;

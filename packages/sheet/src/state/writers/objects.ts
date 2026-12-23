@@ -13,9 +13,9 @@ import {
     readChartSpec,
 } from '@workspace/lib/charts';
 import { floatingOf, sheetFloatingBox } from '@workspace/lib/sheets';
-import type { ChartRecord, RecordOp } from '@workspace/lib/sheets/ops';
+import type { ChartRecord, ImageRecord, RecordOp } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
-import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
+import type { EigenClipboardChartItem, EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { Box, ZOp } from '@workspace/lib/vector';
 import { DUPLICATE_OFFSET, generateNKeysBetween, randomSeed, zOrderKeys } from '@workspace/lib/vector';
 import { isEqual, pickBy } from 'es-toolkit';
@@ -37,7 +37,10 @@ import { clipToUsedExtent } from '../utils';
 const BOX_FIELDS = ['x', 'y', 'width', 'height', 'angle'] as const;
 
 // An image whose upload has settled, at the size it goes in at.
-export type ImageInsert = { mediaName: string; width: number; height: number; angle?: number };
+export type ImageInsert = Pick<
+    EigenClipboardImageItem,
+    'mediaName' | 'width' | 'height' | 'angle' | 'crop' | 'flipH' | 'flipV'
+>;
 
 // Images land on the selected cell, each scaled down whole to the largest side an object may have, in one batch. It
 // answers whether they landed, so the host can say an uploaded image did not.
@@ -47,10 +50,17 @@ export function insertImages(ctx: Context, apply: Apply, images: readonly ImageI
     const origin = cellOrigin(ctx, sheet);
     const keys = keysAbove(sheet, images.length);
     return apply(
-        images.map(({ mediaName, width, height, angle = 0 }, at) => {
+        images.map(({ mediaName, width, height, angle = 0, crop, flipH, flipV }, at) => {
             const scale = Math.min(1, CHART_MAX_SIDE / width, CHART_MAX_SIDE / height);
             const box = sheetFloatingBox({ ...origin, width: width * scale, height: height * scale, angle });
-            const set = { index: keys[at], mediaName, ...box };
+            const set: ImageRecord = {
+                index: keys[at],
+                mediaName,
+                ...box,
+                ...(crop && { crop }),
+                ...(flipH && { flipH: 1 }),
+                ...(flipV && { flipV: 1 }),
+            };
             return { kind: 'record', sheet: sheet.id, type: 'image', id: crypto.randomUUID(), set, whole: 1 } as const;
         }),
     );

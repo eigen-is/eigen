@@ -37,6 +37,12 @@ export function cropPlacement({ l, t, r, b }: ImageCrop): { x: number; y: number
     return { x: -l * width, y: -t * height, width, height };
 }
 
+// The whole picture's box as CSS, for an absolutely placed picture inside the box that clips it.
+export function cropCss(crop: ImageCrop): { left: string; top: string; width: string; height: string } {
+    const { x, y, width, height } = cropPlacement(crop);
+    return { left: `${x * 100}%`, top: `${y * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` };
+}
+
 // The crop that draws a picture of this size in the box as the fit does. A fit past the ratio a stored crop allows is
 // drawn at it. Null for a stretched picture and one whose size isn't known.
 export function fitCrop(fit: ObjectFit, picture: Partial<ImageSize>, box: ImageSize): ImageCrop | null {

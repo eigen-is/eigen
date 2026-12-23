@@ -1264,6 +1264,25 @@ describe('8. record', () => {
         }
     });
 
+    test('an image holds a crop as the one text the writer writes and a flip as 1, and null clears each', () => {
+        const picture = { ...BOX, mediaName: 'a.png' };
+        const changed = (set: object) => accepts(record('image', { set }));
+        expect(
+            accepts(record('image', { whole: 1, set: { ...picture, crop: '0.21189 0 0 -0.5', flipH: 1, flipV: 1 } })),
+        ).toBe(true);
+        for (const set of [{ crop: '0 0.1 0 0' }, { flipH: 1 }, { crop: null }, { flipH: null, flipV: null }]) {
+            expect(changed(set)).toBe(true);
+        }
+        for (const crop of ['', '0 0 0 0', '0.5 0 0.5 0', '1e-1 0 0 0', '0.1 0 0', ' 0.1 0 0 0', 0.1, [0.1, 0, 0, 0]]) {
+            expect(changed({ crop })).toBe(false);
+        }
+        for (const flip of [0, true, false, '1', 2]) {
+            expect([changed({ flipH: flip }), changed({ flipV: flip })]).toEqual([false, false]);
+        }
+        expect(accepts(record('image', { whole: 1, set: { ...picture, crop: null } }))).toBe(false);
+        expect(accepts(record('chart', { set: { crop: '0.1 0 0 0' } }))).toBe(false);
+    });
+
     test('a floating box is finite', () => {
         expect(acceptsText('{"kind":"record","sheet":"s1","type":"image","id":"i1","set":{"x":1e400}}')).toBe(false);
         expect(accepts(record('chart', { set: { strokeStyle: 'wavy' } }))).toBe(false);

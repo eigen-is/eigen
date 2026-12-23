@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cropPlacement, fitCrop, parseCrop, serializeCrop } from '../../vector/image-crop';
+import { cropCss, cropPlacement, fitCrop, parseCrop, serializeCrop } from '../../vector/image-crop';
 
 const crop = (l: number, t: number, r: number, b: number) => ({ l, t, r, b });
 
@@ -70,6 +70,15 @@ describe('where the whole picture lies on its frame', () => {
         ['mixed', crop(-0.25, 0.5, 0.75, -0.5), { x: 0.5, y: -0.5, width: 2, height: 1 }],
     ])('%s crop', (_, value, placement) => {
         expect(cropPlacement(value)).toEqual(placement);
+    });
+});
+
+test('a crop in CSS places the whole picture around its frame in percentages', () => {
+    expect(cropCss(crop(0.25, 0, 0.25, -1))).toEqual({
+        left: '-50%',
+        top: '0%',
+        width: '200%',
+        height: '50%',
     });
 });
 

@@ -14,7 +14,7 @@ The async writer takes its HTML as a promise. The write must start inside the us
 
 ## Every field on the wire is typed and has a reader
 
-An item is `text`, `image`, `elements` or `chart`. Geometry (`width`, `height`, `angle`) and text `typography` are typed fields, with no untyped bag beside them. Every field has a producer and a consumer, and anything an app wants to carry earns a typed field with a reader. Producers build items with `buildImageClipboardItem`, `buildTextClipboardItem` and `buildChartClipboardItem`, and consumers read the box with `readClipboardBox`.
+An item is `text`, `image`, `elements` or `chart`. Geometry (`width`, `height`, `angle`) and text `typography` are typed fields, with no untyped bag beside them. Every field has a producer and a consumer, and anything an app wants to carry earns a typed field with a reader. Producers build items with `buildImageClipboardItem`, `buildTextClipboardItem` and `buildChartClipboardItem`, and consumers read the box with `readClipboardBox`. An image item may also carry a `crop`, the text a picture stores ([CANVAS.md](CANVAS.md#a-crop-says-which-part-of-a-picture-its-box-shows)), and a `flipH` and `flipV`; its box is then the cropped frame. Sheets writes and reads all three.
 
 Text, image and chart items carry no position: each app pastes at its own caret, cell or viewport center. The `elements` item is the exception, because a canvas paste lands relative to where it was copied from.
 
@@ -36,7 +36,7 @@ Text re-measures. Every consumer measures a text item with its own fonts, becaus
 
 ## The reader validates every item against its own variant
 
-`readEigenClipboard` checks each item before a consumer sees it: finite geometry, a string `text` on a text item, the five source identifiers on an image item, an array on an elements item, and on a chart item parts within the spec's limits that read with inline data. A chart item's look is read through the chart look validators rather than checked, a missing one reading flat, so a hostile look degrades to what a canvas reader would keep. A bad item is dropped and the good ones survive (`packages/lib/src/test/core/clipboard/clipboard.test.ts`). Consumers read the typed fields with no fallbacks, inside a paste handler that has already called `preventDefault`. An item that passed and then threw would eat the paste, and the user would see nothing.
+`readEigenClipboard` checks each item before a consumer sees it: finite geometry, a string `text` on a text item, the five source identifiers on an image item and a crop and flips that read when it has them, an array on an elements item, and on a chart item parts within the spec's limits that read with inline data. A chart item's look is read through the chart look validators rather than checked, a missing one reading flat, so a hostile look degrades to what a canvas reader would keep. A bad item is dropped and the good ones survive (`packages/lib/src/test/core/clipboard/clipboard.test.ts`). Consumers read the typed fields with no fallbacks, inside a paste handler that has already called `preventDefault`. An item that passed and then threw would eat the paste, and the user would see nothing.
 
 A text item with no content is valid but useless. The canvas writes one for an empty rich-text box, and a forged payload may too, so every consumer filters with `clipboardTextItemHasContent`.
 

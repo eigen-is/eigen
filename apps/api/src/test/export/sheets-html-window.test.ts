@@ -95,6 +95,24 @@ describe('Sheets HTML export — floating images', () => {
         expect(classesFor(out, 'transform:rotate(30deg);transform-origin:center center')).toHaveLength(1);
     });
 
+    // As the grid draws it: the picture placed around the frame that clips it, mirrored, then turned.
+    test('a cropped image is clipped to its box, and a flip mirrors it before the turn', () => {
+        const box = { mediaName: 'chart.png', x: 0, y: 0, width: 100, height: 40 };
+        const out = renderSheetsHtml(
+            withImages([
+                { id: 'img_1', ...box, crop: '0.25 0 0.25 -1', flipH: 1, angle: 30 },
+                { id: 'img_2', ...box, flipV: 1 },
+            ]),
+            MEDIA,
+            'screen',
+        );
+        const [frame] = classesFor(out, 'overflow:hidden;transform:rotate(30deg) scale(-1, 1)');
+        const [picture] = classesFor(out, 'position:absolute;left:-50%;top:0%;width:200%;height:50%');
+        expect(out.html).toContain(`<div class="${frame}"><img class="${picture}" src="${PIXEL}" alt=""></div>`);
+        const [flipped] = classesFor(out, 'height:40px;transform:scale(1, -1)');
+        expect(out.html).toContain(`<img class="${flipped}" src="${PIXEL}" alt="">`);
+    });
+
     // Geometry is schemaless at the Yjs boundary: a peer can store a string, which reaches the CSS as its number only.
     test('a stored string draws as its number and an angle that is no number draws unrotated', () => {
         const stored = JSON.parse('{"x":"12","y":"8","width":"40","height":"30","angle":"red;position:fixed"}');

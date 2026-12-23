@@ -473,6 +473,16 @@ describe('readEigenClipboard — the forged-wire seam', () => {
         expect(readEigenClipboard(cd)?.items).toEqual([]);
     });
 
+    test('an image item carries its crop and its flips, and one whose crop or flip does not read is dropped', () => {
+        const read = (fields: object) =>
+            readEigenClipboard(raw({ version: 1, items: [{ ...sampleData().items[1], ...fields }] }))?.items;
+        const carried = { crop: '0.1 0 0.25 0', flipH: true, flipV: false };
+        expect(read(carried)).toEqual([{ ...sampleData().items[1], ...carried }]);
+        for (const forged of [{ crop: '' }, { crop: '2 0 0 0' }, { crop: 0.1 }, { flipH: 1 }, { flipV: 'yes' }]) {
+            expect(read(forged)).toEqual([]);
+        }
+    });
+
     test('one bad item does not take the good ones with it', () => {
         // The old filter ran inside the try, so a null entry threw and nulled the WHOLE payload.
         const good: EigenClipboardTextItem = { type: 'text', text: 'keep me', width: 10, height: 10 };

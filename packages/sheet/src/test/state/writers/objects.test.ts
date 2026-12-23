@@ -149,6 +149,22 @@ describe('insertImages', () => {
         expect([...sheet().records('image').keys()]).toEqual(['i1']);
     });
 
+    test('a pasted image keeps its crop and its flips, and one without stores neither', () => {
+        const { ctx, apply, sheet } = grid(at(0, 0), { id: 's1' });
+        const box = { width: 100, height: 50 };
+        insertImages(ctx, apply, [
+            { mediaName: 'a.png', ...box, crop: '0.1 0 0.25 0', flipH: true, flipV: false },
+            { mediaName: 'b.png', ...box, flipV: true },
+            { mediaName: 'c.png', ...box },
+        ]);
+        const stored = [...sheet().records('image').values()].map(({ index: _index, x, y, angle, ...image }) => image);
+        expect(stored).toEqual([
+            { mediaName: 'a.png', ...box, crop: '0.1 0 0.25 0', flipH: 1 },
+            { mediaName: 'b.png', ...box, flipV: 1 },
+            { mediaName: 'c.png', ...box },
+        ]);
+    });
+
     test('none, or a viewer, writes nothing, and a viewer is told the images did not land', () => {
         const editor = grid(at(0, 0), objects);
         expect(insertImages(editor.ctx, editor.apply, [])).toBe(false);
@@ -216,6 +232,22 @@ describe.each([
         reorderFloatingObject(ctx, apply, { kind, id }, 'toFront');
         expect(batches).toEqual([]);
     });
+});
+
+test('a cropped, flipped image keeps both in a duplicate, a copy of its sheet, and the undo of its delete', () => {
+    const cropped: ImageRecord = { ...image, crop: '0.1 0 0.25 0', flipH: 1, flipV: 1 };
+    const { index: _index, x: _x, y: _y, ...kept } = cropped;
+    const { ctx, apply, sheet, undo } = grid(at(0, 0), { id: 's1', records: { image: { i1: cropped } } });
+    duplicateFloatingObject(ctx, apply, { kind: 'image', id: 'i1' });
+    apply([{ kind: 'sheet', copy: 's1', id: 's2', order: 'a5' }]);
+    for (const id of ['s1', 's2']) {
+        const images = [...sheet(id).records('image').values()];
+        expect(images).toHaveLength(2);
+        for (const each of images) expect(each).toMatchObject(kept);
+    }
+    deleteFloatingObject(ctx, apply, { kind: 'image', id: 'i1' });
+    undo();
+    expect(sheet().records('image').get('i1')).toEqual(cropped);
 });
 
 describe('reorderFloatingObject', () => {
