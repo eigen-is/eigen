@@ -825,8 +825,8 @@ describe('a held gesture', () => {
         expect(tab.log.steps()).toEqual([1, 0]);
     });
 
-    // Each op of a step is cut against the book as one batch, so a field change joined to the delete of its record
-    // would find the record gone and leave it back with the fields the gesture wrote.
+    // A step that makes or deletes a record goes back whole or not at all, so a field change joined to it would no
+    // longer go back field by field once a peer changed the record.
     test('only writes that change fields of records join: a delete, a make or a cell is a step of its own and ends the join', () => {
         const tab = tabOf(pictured);
         const before = sheets(bytes(tab.fresh()));

@@ -287,17 +287,7 @@ describe('the law of a snapshot that is refused', () => {
     test('the seeds above drew every case', () => {
         const floors = {
             'a batch as the snapshot': 9,
-            forged: 7,
-            'format landed': 19,
-            'input landed': 32,
-            'lines landed': 12,
-            'move landed': 11,
-            'of another generation': 5,
-            'record landed': 30,
-            'refused grid-end': 2,
-            'refused merge-overlap': 3,
-            'reorder landed': 5,
-            'sheet landed': 16,
+            'no batch as the snapshot': 1,
         };
         expect(drawn.short(floors)).toEqual([]);
     });

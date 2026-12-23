@@ -693,6 +693,26 @@ describe('engine/book/still-holding — stillHolding', () => {
             expect(stillHolding(remade.book, remade.apply, written)).toEqual([]);
         });
 
+        test('a record I made and then changed goes back whole, or not at all once a peer changed any field of it', () => {
+            const peer: RecordOp = { kind: 'record', sheet: 'a', type: 'comment', id: 'd', set: { column: 7 } };
+            const written: RecordOp[] = [
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'd', set: { row: 1, column: 1 }, whole: 1 },
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'd', set: { row: 5 } },
+            ];
+            const alone = edited(written);
+            expect(stillHolding(alone.book, alone.apply, written)).toEqual(alone.apply);
+            const shared = edited(written, peer);
+            expect(stillHolding(shared.book, shared.apply, written)).toEqual([]);
+
+            // The same where the make took the place of a record I had changed.
+            const replaced: RecordOp[] = [
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9 } },
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 3, column: 3 }, whole: 1 },
+            ];
+            const over = edited(replaced, { ...peer, id: 'c' });
+            expect(stillHolding(over.book, over.apply, replaced)).toEqual([]);
+        });
+
         test('a sheet has one filter: the old one comes back only while mine is the live one', () => {
             const written: RecordOp[] = [
                 { kind: 'record', sheet: 'a', type: 'filter', id: 'g', set: { rect: [0, 0, 9, 3] }, whole: 1 },
@@ -827,14 +847,17 @@ describe('engine/book/still-holding — stillHolding', () => {
                 // The edit's own rename and the peers' typing draw from a stream of their own, so the others stay.
                 const extra = randomOf(seed * 7_919);
                 const written = Array.from({ length: 2 + below(random, 4) }, () => mine(random, model));
-                // Now and then the edit renames a sheet to the name a book's formula waits for, which binds it, or
-                // deletes a comment.
+                // Now and then the edit renames a sheet to the name a book's formula waits for, which binds it,
+                // deletes a comment, or moves one it made.
                 const [renamed] = model.sheets.keys();
                 if (extra() < 0.2)
                     written.push({ kind: 'record', sheet: renamed, type: 'sheet', id: renamed, set: { name: LATER } });
                 const [comment] = model.sheets.get(renamed)?.records.comment.keys() ?? [];
                 if (comment !== undefined && extra() < 0.15)
                     written.push({ kind: 'record', sheet: renamed, type: 'comment', id: comment });
+                const made = written.find((op) => op.kind === 'record' && op.type === 'comment' && op.whole);
+                if (made?.kind === 'record')
+                    written.push({ kind: 'record', sheet: made.sheet, type: 'comment', id: made.id, set: { row: 11 } });
                 const after = modelAfter(model, { now: 1, seed: 1, ops: written });
                 const bound = written.some(
                     (op) => op.kind === 'record' && op.type === 'sheet' && op.set.name === LATER,
@@ -850,8 +873,8 @@ describe('engine/book/still-holding — stillHolding', () => {
                     if (lands(book, ops) && typeof next !== 'string') model = next;
                 }
                 // A peer writes over what I wrote: rich text typed into a range my format gave a run-style key, or
-                // text onto a formula my rename bound, a comment I deleted made again, and now and then a size, a sheet's
-                // fields or its new name.
+                // text onto a formula my rename bound, a comment I deleted made again, another field of one I made, and
+                // now and then a size, a sheet's fields or its new name.
                 const over: [what: string, op: Op][] = [];
                 const format = written.find(
                     (op) => op.kind === 'format' && 'ranges' in op && RUN_KEYS.some((key) => names(op, key)),
@@ -893,6 +916,11 @@ describe('engine/book/still-holding — stillHolding', () => {
                     const { sheet, id } = gone;
                     const set = { row: 9, column: 9 };
                     over.push(['made what I deleted', { kind: 'record', sheet, type: 'comment', id, set, whole: 1 }]);
+                }
+                if (made?.kind === 'record' && model.sheets.get(made.sheet)?.records.comment.has(made.id)) {
+                    const { sheet, id } = made;
+                    const set = { column: 13 };
+                    over.push(['changed what I made', { kind: 'record', sheet, type: 'comment', id, set }]);
                 }
                 if (bound && extra() < 0.3) {
                     const set = { name: 'Elsewhere' };
@@ -1013,6 +1041,8 @@ describe('engine/book/still-holding — stillHolding', () => {
                     )
                         continue;
                     if (json(rp) === json(r1)) expect(json(rf), `${where} ${key}`).toBe(json(r0));
+                    // What was not there before my edit is the peer's once a peer changed it: all of it stays.
+                    else if (!r0) expect(json(rf), `${where} ${key}`).toBe(json(rp));
                     else {
                         for (const name of names) {
                             if (field(rp, name) !== field(r1, name))
@@ -1027,6 +1057,7 @@ describe('engine/book/still-holding — stillHolding', () => {
             const floors = {
                 'bound formula back': 10,
                 'bound formula kept': 4,
+                'changed what I made': 4,
                 cut: 93,
                 'cut cells': 39,
                 'cut fields': 25,

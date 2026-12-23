@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { GRID_COLUMNS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { BAND_WEIGHT, formatsOf, MAX_RECORDS_PER_TYPE, MAX_SHEETS, MAX_STYLE_RUNS } from '@workspace/lib/sheets/limits';
 import type {
@@ -16,7 +16,6 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { covers } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -31,8 +30,8 @@ import { bytes, decoded } from './bytes';
 import type { Model, ModelSheet } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
 import { formulaRule } from './records-fixtures';
+import { LAST_ROW, refusalOf, sheetOf } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // A sheet id as long as an id may be, so a formula bound to it grows.
 const B = 'b'.repeat(60);
@@ -47,23 +46,8 @@ function chartChange(set: Partial<typeof PARTS>): RecordOp {
     return { kind: 'record', sheet: 'a', type: 'chart', id: 'g', set };
 }
 
-function refusalOf(run: () => unknown): RefusalKey | undefined {
-    try {
-        run();
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
-}
-
 function batch(...ops: Op[]): Batch {
     return { g: 1, now: 46_000.25, seed: 99, ops };
-}
-
-function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order: 'a0' };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
 // Two sheets, the second hidden, with a merge, a filter with a column, a comment, a chart one padded part short of its

@@ -202,7 +202,7 @@ describe('engine/book/apply-reorder — the laws over random books and batches o
     const draw = (random: Random, model: Model): Batch =>
         batchOf(random, model, (r, m) => (r() < 0.6 ? randomReorderOp(r, m) : randomAnyOp(r, m)), 3);
 
-    test.each(seedChunks(150, 50))('LAW 1, LAW 2, law 6 and law 8, seeds %i to %i', (first, last) => {
+    test.each(seedChunks(150, 25))('LAW 1, LAW 2, law 6 and law 8, seeds %i to %i', (first, last) => {
         for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
             for (const step of lawSteps(random, randomBookContent(random), 6, draw)) {

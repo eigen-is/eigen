@@ -524,6 +524,13 @@ describe('engine/book/shift-ops — shiftOps', () => {
                     const set = { filter, column: below(random, 5), rows };
                     return { kind: 'record', sheet, type: 'filterColumn', id: `${sheet}k`, set, whole: 1 };
                 }
+                // One formula filled down lines, so an insert among them cuts the block, and where each reads a line
+                // below, a delete does too.
+                if (random() < 0.05) {
+                    const [row, column] = [below(random, 6), below(random, 6)];
+                    const f = random() < 0.5 ? '=RC[1]' : '=R[2]C[1]';
+                    return inputOp(sheet, { runs: [[[row, column, row + 8, column], { f }]] });
+                }
                 const makes = [
                     randomInputOp,
                     randomFormatOp,
@@ -553,7 +560,7 @@ describe('engine/book/shift-ops — shiftOps', () => {
                 const random = randomOf(seed * 15_485_863);
                 const content = randomBookContent(random);
                 const model = modelOf(content);
-                const ops = Array.from({ length: 2 + below(random, 5) }, () => draw(random, model));
+                const ops = Array.from({ length: 1 + below(random, 6) }, () => draw(random, model));
                 const edit = randomLinesOp(random, model);
                 // Half the edits land among the first lines of the sheet of an op, where they move what it names.
                 if ('sheet' in ops[0] && random() < 0.5) {
@@ -572,6 +579,7 @@ describe('engine/book/shift-ops — shiftOps', () => {
                         op.kind === 'record' &&
                         op.type !== 'sheet' &&
                         op.set !== undefined &&
+                        !op.whole &&
                         model.sheets.get(op.sheet)?.records[op.type].has(op.id) &&
                         !second.records.records(op.sheet, op.type).has(op.id),
                 );
@@ -635,33 +643,33 @@ describe('engine/book/shift-ops — shiftOps', () => {
         test('the seeds above drew every case', () => {
             const floors = {
                 'chart moved': 2,
-                columns: 89,
-                'comment moved': 5,
+                columns: 83,
+                'comment moved': 3,
                 'conditionalFormat moved': 6,
-                delete: 145,
-                equal: 230,
-                'equal outside the new lines': 5,
-                'filled block cut': 3,
-                'filter moved': 6,
-                'filterColumn moved': 16,
-                format: 136,
-                'format cut': 3,
-                'formula rewritten': 49,
-                input: 367,
+                delete: 151,
+                equal: 225,
+                'equal outside the new lines': 4,
+                'filled block cut': 6,
+                'filter moved': 3,
+                'filterColumn moved': 13,
+                format: 115,
+                'format cut': 5,
+                'formula rewritten': 43,
+                input: 328,
                 'input of another sheet changed': 11,
-                insert: 95,
-                'merge moved': 7,
-                'record chart': 32,
-                'record comment': 37,
-                'record conditionalFormat': 27,
-                'record filter': 32,
-                'record filterColumn': 80,
-                'record image': 35,
-                'record merge': 24,
-                'record sheet': 146,
-                'record validation': 28,
-                'sheet moved': 13,
-                'validation moved': 7,
+                insert: 80,
+                'merge moved': 4,
+                'record chart': 23,
+                'record comment': 22,
+                'record conditionalFormat': 20,
+                'record filter': 15,
+                'record filterColumn': 69,
+                'record image': 23,
+                'record merge': 15,
+                'record sheet': 142,
+                'record validation': 22,
+                'sheet moved': 9,
+                'validation moved': 4,
             };
             expect(drawn.short(floors)).toEqual([]);
             expect([...moved].sort()).toEqual([

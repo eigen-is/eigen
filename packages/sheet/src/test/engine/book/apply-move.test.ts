@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type {
     Batch,
     CellAttrs,
@@ -14,8 +14,8 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import { covers, meets, within } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
@@ -42,9 +42,8 @@ import { bytes } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
 import { formulaRule } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW, refusalOf } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
 const OTHER: CellLink = { type: 'range', ref: { sheet: 'a', rect: [0, 0, 1, 1] } };
 const RICH = [
@@ -95,16 +94,6 @@ function expectLaw2(content: Book, ops: readonly Op[]): Op[] {
     expect(bytes(book)).toBe(after);
     expectReads(book, expected);
     return inverse;
-}
-
-function refusalOf(book: Workbook, ops: readonly Op[]): RefusalKey | undefined {
-    try {
-        applyOps(book, ops);
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
 }
 
 // Sheet a: the block A1:B4 holds values, formulas, a rich linked cell, a marked one, a merge, a comment and a rule
@@ -226,15 +215,15 @@ describe('engine/book/apply-move — what a move writes', () => {
             whole: 1,
         });
         const twin = sheetOf('n', { records: { merge: { in: { rect: [0, 0, 1, 1] } } } });
-        expect(refusalOf(book, [make('a')])).toBe('id-in-use');
-        expect(refusalOf(book, [sheetAdd([twin])])).toBe('id-in-use');
+        expect(refusalOf(() => applyOps(book, [make('a')]))).toBe('id-in-use');
+        expect(refusalOf(() => applyOps(book, [sheetAdd([twin])]))).toBe('id-in-use');
         expect(bytes(book)).toBe(after);
         // On the sheet that holds it now, the make replaces the comment, and its undo puts it back.
         applyOps(book, applyOps(book, [make('b')]));
         expect(bytes(book)).toBe(after);
         applyOps(book, undo);
         expect(bytes(book)).toBe(before);
-        expect(refusalOf(book, [make('b')])).toBe('id-in-use');
+        expect(refusalOf(() => applyOps(book, [make('b')]))).toBe('id-in-use');
         expect(book.records.comments('a', 0, 1)).toEqual(['bc']);
     });
 
@@ -466,7 +455,7 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
             const book = new Workbook(content);
             const before = bytes(book);
             const landing: InputOp = inputOp('a', { cells: [[20, 20, { v: 9 }]] });
-            expect(refusalOf(book, [landing, op])).toBe(key);
+            expect(refusalOf(() => applyOps(book, [landing, op]))).toBe(key);
             expect(bytes(book)).toBe(before);
             expect(modelAfter(modelOf(content), { now: 1, seed: 1, ops: [landing, op] })).toBe(key);
             expectReads(book, modelOf(content));
@@ -483,14 +472,14 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
             records: { merge: { m: { rect: [9, 9, 9, 10] } } },
         });
         const book = new Workbook(bookOf(source, first));
-        expect(refusalOf(book, [moveOf([0, 0, 1, 2], 4, 4, 'b')])).toBe('merge-cut');
+        expect(refusalOf(() => applyOps(book, [moveOf([0, 0, 1, 2], 4, 4, 'b')]))).toBe('merge-cut');
     });
 
     test('the sheet the block leaves plans whole first, so its rule past the bound refuses before a cut where it lands', () => {
         const source = sheetOf('a', { records: { conditionalFormat: { r: formulaRule([[40, 0, 40, 0]], LONG) } } });
         const content = bookOf(source, sheetOf(ID, { records: { merge: { m: { rect: [5, 5, 5, 6] } } } }));
         const op = moveOf([0, 0, 0, 0], 5, 5, ID);
-        expect(refusalOf(new Workbook(content), [op])).toBe('key-too-long');
+        expect(refusalOf(() => applyOps(new Workbook(content), [op]))).toBe('key-too-long');
         expect(modelAfter(modelOf(content), { now: 1, seed: 1, ops: [op] })).toBe('key-too-long');
     });
 
@@ -628,9 +617,6 @@ function randomMoveOrOtherOp(random: Random, model: Model): Op {
 function chartsMet(model: Model, { sheet, toSheet, from, toRow, toColumn }: MoveOp): string[] {
     if (!model.sheets.has(sheet) || !model.sheets.has(toSheet)) return [];
     const target: Rect = [toRow, toColumn, toRow + from[2] - from[0], toColumn + from[3] - from[1]];
-    const within = (inner: Rect, outer: Rect) =>
-        inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
-    const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
     const parts = new Set<string>();
     for (const range of chartRefsOn(model, sheet)) {
         if (within(range, from)) parts.add(sheet === toSheet ? 'chart along' : 'chart across');
@@ -665,8 +651,7 @@ function partsOf(model: Model, op: MoveOp, inverse: readonly Op[]): string[] {
     const target: Rect = [op.toRow, op.toColumn, op.toRow + bottom - top, op.toColumn + right - left];
     const held = [...(model.sheets.get(op.toSheet)?.cells.keys() ?? [])].some((place) => {
         const [row, column] = place.split(',').map(Number);
-        const inside = (rect: Rect) => row >= rect[0] && row <= rect[2] && column >= rect[1] && column <= rect[3];
-        return inside(target) && !(op.sheet === op.toSheet && inside(op.from));
+        return covers(target, row, column) && !(op.sheet === op.toSheet && covers(op.from, row, column));
     });
     if (held) parts.push('part content');
     if (inverse.filter((part) => part.kind === 'input').length > (held ? 1 : 0)) parts.push('part lost');

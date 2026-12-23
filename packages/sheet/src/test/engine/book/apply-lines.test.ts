@@ -14,7 +14,6 @@ import type {
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -42,9 +41,8 @@ import { bytes, decoded } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
 import { chartAtBound, chartOf, formulaRule, ref } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW, refusalOf } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 const RICH = [
     { v: 'bold ', bl: 1 as const },
@@ -75,16 +73,6 @@ function bookOf(...sheets: ListedSheet[]): Book {
 function lines(rows: boolean, insert: boolean, index: number, count = 1, like?: number, sheet = 'a'): LinesOp {
     const beside = like === undefined ? undefined : like === index ? 'after' : 'before';
     return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]], ...(beside && { like: beside }) };
-}
-
-function refusalOf(run: () => unknown): RefusalKey | undefined {
-    try {
-        run();
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
 }
 
 // The whole look of a cell as a format says it: the look set, every other look key cleared.
@@ -1091,7 +1079,6 @@ describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books a
             'column delete': 81,
             'column insert': 46,
             'content back': 67,
-            drawn: 900,
             'filter to the end': 10,
             'format landed': 102,
             'input landed': 187,
