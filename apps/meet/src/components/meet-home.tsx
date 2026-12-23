@@ -2,7 +2,6 @@
 // or for later, or joins one by its link. A meeting for now opens at once, one for later shows its link to send, and one
 // for a set time is made in Calendar.
 
-import { useIsGuest } from '@workspace/lib/auth';
 import { newCallEventLink } from '@workspace/lib/calendar';
 import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';
 import type { MeetingRef } from '@workspace/lib/types/call';
@@ -23,14 +22,13 @@ import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { CalendarPlus, Keyboard, Link, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { markInstant } from '../lib/visitor';
-import { MeetingList, NoMeetings } from './meeting-list';
+import { MeetingList } from './meeting-list';
 
 export function MeetHome({ ownerId }: { ownerId: string }) {
-    const isGuest = useIsGuest(); // and so without a calendar
     return (
         <ColumnLayout>
             <Column id="meetings" width="flex" onBack="sidebar">
-                {isGuest ? <NoMeetings /> : <MeetingList ownerId={ownerId} />}
+                <MeetingList ownerId={ownerId} />
             </Column>
         </ColumnLayout>
     );

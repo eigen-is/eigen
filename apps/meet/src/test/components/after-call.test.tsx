@@ -1,5 +1,5 @@
-// After a call: someone with an account goes back to Meet's home by themselves after a minute, a visitor has no home
-// here and stays, and Rejoin opens "Ready to join?" again.
+// After a call: a colleague goes back to Meet's home by themselves after a minute, a guest or a visitor has no home here
+// and stays, Rejoin opens "Ready to join?" again, and Sign in leads back to the same call.
 
 import { afterAll, afterEach, beforeEach, expect, jest, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -11,11 +11,20 @@ process.env.VITE_APP_MEET_URL = 'http://localhost:3000/meet';
 installHappyDom();
 await installCallDoubles();
 
-const auth: { user: { id: string; name: string } | null } = { user: null };
+type User = { id: string; name: string; role?: 'guest' };
+const auth: { user: User | null } = { user: null };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => auth }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => auth,
+    useIsGuest: () => auth.user?.role === 'guest',
+}));
+const navigate = mock((_to: unknown): void => {});
+const realRouter = { ...(await import('@tanstack/react-router')) };
+mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () => navigate }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
+    mock.module('@tanstack/react-router', () => realRouter);
     if (previousUrl === undefined) delete process.env.VITE_APP_MEET_URL;
     else process.env.VITE_APP_MEET_URL = previousUrl;
 });
@@ -64,8 +73,11 @@ test('after a minute the page goes back to the home screen', async () => {
     expect(opened).toEqual(['http://localhost:3000/meet']);
 });
 
-test('a visitor can only rejoin, and nothing counts down', async () => {
-    await after('left', null);
+test.each<[string, User | null]>([
+    ['a visitor', null],
+    ['a guest', { id: 'gert', name: 'Gert', role: 'guest' }],
+])('%s can only rejoin, and nothing counts down', async (_who, user) => {
+    await after('left', user);
     expect(actions()).toEqual(['Rejoin']);
     await pass(61);
     expect(text()).not.toContain('Returning');
@@ -77,12 +89,22 @@ test.each<[Phase, string, string[]]>([
     ['moved', 'You joined this call in another tab', ['Rejoin', 'Return to home screen']],
     ['ended', 'You are no longer in this call', ['Rejoin', 'Return to home screen']],
     ['never-started', 'Check the link and the time', ['Try again', 'Return to home screen']],
-    ['refused', 'Someone in the call denied your request.', ['Return to home screen']],
+    ['refused', 'Someone in the call refused your request.', ['Return to home screen']],
 ])('%s offers what makes sense', async (phase, words, offered) => {
     await after(phase, { id: 'anna', name: 'Anna' });
     expect(text()).toContain(words);
     expect(actions()).toEqual(offered);
     expect(text().includes('Returning to home screen')).toBe(phase === 'left');
+});
+
+test('a call that asks for a login offers one that leads back to it', async () => {
+    await after('sign-in', null);
+    expect(text()).toContain('Sign in to join this call');
+    expect(actions()).toEqual(['Sign in']);
+    await act(async () => document.querySelector('button')?.click());
+    expect(navigate.mock.calls).toEqual([
+        [{ to: '/login', search: { redirect: 'http://localhost:3000/meet/anna/weekly' } }],
+    ]);
 });
 
 test('Rejoin looks at the call first', async () => {

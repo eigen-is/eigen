@@ -1,22 +1,23 @@
-// The page after a call, for whoever left it, was refused, opened it somewhere else, lost it or waited in vain for it.
-// Someone who left goes back to Meet's home by themselves after a minute. A visitor has no home here, so they can only
-// rejoin.
+// The page after a call, for whoever is no longer in it or never got in, such as someone who left or was refused. It says
+// why, and what they can do next. Someone who left goes back to Meet's start page by themselves after a minute. A guest
+// or a visitor has no start page, so they can only rejoin or sign in.
 
+import { useNavigate } from '@tanstack/react-router';
 import { getMeetAppUrl } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
+import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { Button } from '@workspace/ui/components/button';
 import { Column, ColumnLayout } from '@workspace/ui/components/layout/app';
+import { loginLocation } from '@workspace/ui/components/layout/pages';
 import { useEffect, useState } from 'react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
 import { CHECK_THE_LINK } from './join-panel';
-import { SignInButton } from './sign-in-button';
 
 type AfterPhase = Extract<CallSnapshot['phase'], 'left' | 'moved' | 'refused' | 'ended' | 'never-started' | 'sign-in'>;
 
 const TEXTS: Record<AfterPhase, { title: string; hint?: string }> = {
     left: { title: "You've left the meeting" },
     moved: { title: 'You joined this call in another tab', hint: 'This tab is no longer in it.' },
-    refused: { title: "You can't join this call", hint: 'Someone in the call denied your request.' },
+    refused: { title: "You can't join this call", hint: 'Someone in the call refused your request.' },
     ended: { title: 'You are no longer in this call', hint: 'It ended, or your access was taken away.' },
     'never-started': { title: "The call hasn't started", hint: CHECK_THE_LINK },
     'sign-in': { title: 'Sign in to join this call' },
@@ -24,24 +25,34 @@ const TEXTS: Record<AfterPhase, { title: string; hint?: string }> = {
 
 export function AfterCall({ session, phase }: { session: CallSession; phase: AfterPhase }) {
     const { user } = useAuth();
+    const isGuest = useIsGuest();
+    const hasHome = user !== null && !isGuest;
+    const navigate = useNavigate();
     const { title, hint } = TEXTS[phase];
     return (
         <ColumnLayout>
             <Column id="after" width="flex">
                 <div className="relative flex h-full flex-col items-center justify-center gap-8 p-6 text-center">
-                    {phase === 'left' && user && <Countdown />}
+                    {phase === 'left' && hasHome && <Countdown />}
                     <div className="space-y-2" role="status">
                         <h1 className="eigen-heading">{title}</h1>
                         {hint && <p className="text-muted-foreground">{hint}</p>}
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                        {phase === 'sign-in' && <SignInButton />}
+                        {phase === 'sign-in' && (
+                            <Button
+                                variant="outline"
+                                onClick={() => navigate(loginLocation({ publicHref: window.location.href }))}
+                            >
+                                Sign in
+                            </Button>
+                        )}
                         {phase !== 'sign-in' && phase !== 'refused' && (
                             <Button variant="outline" onClick={() => session.look()}>
                                 {phase === 'never-started' ? 'Try again' : 'Rejoin'}
                             </Button>
                         )}
-                        {user && (
+                        {hasHome && (
                             <Button asChild>
                                 <a href={getMeetAppUrl()}>Return to home screen</a>
                             </Button>

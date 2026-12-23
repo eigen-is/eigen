@@ -1,6 +1,6 @@
 // The list on Meet's start page: the meetings in the viewer's calendars for today and the week after it, under their
 // days as in Calendar's schedule, each with Join. It reads the calendars Calendar shows, so one hidden there stays out
-// here too. A call on this server opens in this tab, as every call does, and one elsewhere in a new one.
+// here too. A call on this server opens in this tab, and one elsewhere in a new one.
 
 import {
     addDays,
@@ -38,17 +38,18 @@ export function MeetingList({ ownerId }: { ownerId: string }) {
     const events = shownEvents(own.data ?? [], calendars.data ?? [], shared.data);
     const upcoming = upcomingMeetings(events, days, viewer, now);
     if (upcoming.length === 0) {
-        if (calendars.isError || own.isError) return <ErrorState />;
+        if ([calendars, sharedCalendars, own].some((query) => query.isError)) return <ErrorState />;
         const isLoading = [calendars, sharedCalendars, own, shared].some((query) => query.isLoading);
-        return isLoading ? <LoadingState /> : <NoMeetings />;
+        if (isLoading) return <LoadingState />;
+        return <EmptyState hint="Use the “New” button to start a meeting or to join one with a link." />;
     }
 
     return (
         <div className="h-full overflow-auto">
             {upcoming.map(({ day, meetings }) => (
                 <ScheduleDay key={day.getTime()} day={day}>
-                    {meetings.map((meeting) => (
-                        <MeetingRow key={`${meeting.event.startTime.getTime()} ${meeting.href}`} {...meeting} />
+                    {meetings.map(({ key, event, href }) => (
+                        <MeetingRow key={key} event={event} href={href} />
                     ))}
                 </ScheduleDay>
             ))}
@@ -56,11 +57,7 @@ export function MeetingList({ ownerId }: { ownerId: string }) {
     );
 }
 
-export function NoMeetings() {
-    return <EmptyState hint="Use the “New” button to start a meeting or to join one with a link." />;
-}
-
-function MeetingRow({ event, href }: UpcomingMeeting) {
+function MeetingRow({ event, href }: Pick<UpcomingMeeting, 'event' | 'href'>) {
     const title = event.title || '(No title)';
     const elsewhere = !parseCallLink(href) && { target: '_blank', rel: 'noopener noreferrer' };
     return (
