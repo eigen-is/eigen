@@ -201,11 +201,12 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
             };
             socket.on('status', handleStatus);
 
-            // Every update applied while the socket is down, a sibling tab's included, is one the server may still
-            // lack. Updates y-websocket applied itself, with the provider as origin, are never ours to deliver.
+            // The server may lack every update applied while the socket is down, a sibling tab's included, and this tab's
+            // own until the sync is done. y-websocket applies the server's and a sibling's with itself as origin.
             const handleUpdate = (_update: Uint8Array, origin: unknown) => {
-                if (origin !== socket) pendingUpdateRef.current = true;
-                if (!socket.wsconnected) setUnsyncedEdits(true);
+                const own = origin !== socket;
+                if (own) pendingUpdateRef.current = true;
+                if (!socket.wsconnected || (own && !socket.synced)) setUnsyncedEdits(true);
             };
             socketCtx.doc.on('update', handleUpdate);
 

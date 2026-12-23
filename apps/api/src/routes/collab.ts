@@ -177,7 +177,7 @@ export const collabRouter = new Elysia({
 
             let stopHeartbeat: (() => void) | undefined;
             try {
-                // y-websocket gives up on a socket silent for 30 seconds, and a cold Home is the slowest step, so the
+                // A proxy or y-websocket may give up on a silent socket, and a cold Home is the slowest step, so the
                 // heartbeat starts first. Its frame is a constant, so it reveals nothing before the access check.
                 const rawWs = ws.raw;
                 stopHeartbeat = startLoadingHeartbeat(rawWs);

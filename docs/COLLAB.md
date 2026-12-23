@@ -14,7 +14,7 @@ The sections follow the places where this picture needs care: big documents and 
 
 - The blobs in `data.db` are zstd on disk and raw on the wire, and the reader takes compressed and raw rows alike ([§ Yjs blobs](#yjs-blobs-are-zstd-on-disk-and-raw-on-the-wire)).
 - A read-only peer can still send awareness, so it is validated before it is applied ([§ Awareness frames](#awareness-frames-are-validated-before-apply)).
-- The route sends a heartbeat during a cold load, or the client would close the silent socket and retry forever ([§ The route speaks first](#the-route-speaks-first-during-a-cold-load)).
+- The route sends a heartbeat during a cold load, or a proxy or the client could close the silent socket and pay the whole load again ([§ The route speaks first](#the-route-speaks-first-during-a-cold-load)).
 - A socket that falls behind is closed on purpose, and its reconnect heals it, so no tab asks for a periodic resync ([§ A socket that falls behind](#a-socket-that-falls-behind-is-closed-and-its-reconnect-heals-it)).
 - The WebSocket uses Bun's shared deflate compressor, which is safe for Safari since Bun 1.4.4 and costs no per-socket zlib state ([§ Deflated frames](#a-deflated-frame-never-ends-the-deflate-stream)).
 - A backup restore rotates the home's data epoch, an id that changes only when the home's data is replaced or the server is updated, so a reconnecting tab reloads instead of syncing its old state over the restored copy ([§ Home replacement](#home-replacement-closes-every-socket)).
@@ -51,7 +51,7 @@ Accepted: every open of a large document pays the deflate of its sync step 2 in 
 
 ## The route speaks first during a cold load
 
-y-websocket hard-closes a connection that stays silent for 30 s (a hardcoded client constant) and reconnects on a ~2.5 s backoff, and every retry re-pays the full load. That spiral feeds itself and can degrade the whole server. So `apps/api/src/lib/collab/loading-heartbeat.ts` sends an empty awareness frame immediately and every 10 s until sync-step-1 takes over. Clients apply it as a no-op; it exists only to reset their silence timer.
+y-websocket hard-closes a connection that stays silent for 30 s (a hardcoded client constant), a proxy may drop one too, and every retry pays the full load again. That spiral feeds itself and can degrade the whole server. So `apps/api/src/lib/collab/loading-heartbeat.ts` sends an empty awareness frame immediately and every 10 s until sync-step-1 takes over. Clients apply it as a no-op.
 
 The same 30 s would bound the whole-state sync reply, because a frame only counts once it has fully arrived. A large sheet's reply is 12 MB or more raw, which a slow link can't deliver in 30 s, and each reconnect would start it again. So while a sync is on its way, `useCollabDoc` keeps y-websocket's `wsLastMessageReceived` fresh, for at most `SYNC_WAIT_MS`, five minutes, from each connect. The browser shows nothing of a message that is still arriving, so a slow line and a dead one look the same, and the limit is what still finds the dead one.
 
@@ -221,7 +221,7 @@ The share cluster's offline icon waits 1.5 s after a disconnect, so a blip or th
 
 ## Unacknowledged edits guard the tab
 
-Nothing persists in the browser, so a reload loses whatever the server has not acknowledged. `unsyncedEdits` arms on an update while the socket is down. It also arms on the disconnect event when this tab made updates since the last handshake: a silently dead socket looks connected until y-websocket's 30 s silence check, so the close is the first honest signal. For that check, updates y-websocket applied itself (from the server or a sibling tab) don't count, so a reader is never warned about someone else's edits. The flag clears on the next sync. Every editor renders `UnsyncedEditsGuard` once, which asks before a reload, a close or an in-app navigation to another page. A change of the page's search, such as opening a comment thread at `?chat=`, keeps the editor and its document, so it passes (`allowSearchChange`); a page form's guard still asks on one, since a switch such as Admin's `?userId=` replaces its draft.
+Nothing persists in the browser, so a reload loses whatever the server has not acknowledged. `unsyncedEdits` arms on an update while the socket is down, and on this tab's own while a sync is still on its way. It also arms on the disconnect event when this tab made updates since the last handshake: a silently dead socket looks connected until y-websocket's 30 s silence check, so the close is the first honest signal. For that check, updates y-websocket applied itself (from the server or a sibling tab) don't count, so a reader is never warned about someone else's edits. The flag clears on the next sync. Every editor renders `UnsyncedEditsGuard` once, which asks before a reload, a close or an in-app navigation to another page. A change of the page's search, such as opening a comment thread at `?chat=`, keeps the editor and its document, so it passes (`allowSearchChange`); a page form's guard still asks on one, since a switch such as Admin's `?userId=` replaces its draft.
 
 ## What we could add next
 

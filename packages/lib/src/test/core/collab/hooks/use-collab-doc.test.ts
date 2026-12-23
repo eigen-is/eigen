@@ -260,6 +260,30 @@ describe('useCollabDoc connection state', () => {
         expect(heldFor(HOLD_MS)).toBe(true);
         act(() => h.provider.finishSync());
         expect(heldFor(HOLD_MS)).toBe(false);
+
+        // The document can have been rewritten whole meanwhile, so a loaded tab may need as long again.
+        act(() => h.provider.close());
+        act(() => h.provider.open());
+        expect(heldFor(HOLD_MS)).toBe(true);
+    });
+
+    test('an edit made while a reconnect still syncs is unsynced until the sync, and a peer edit is not', () => {
+        active = mount(OPTIONS);
+        const h = active;
+        act(() => {
+            h.provider.open();
+            h.provider.finishSync();
+            h.provider.close();
+        });
+        act(() => h.provider.open());
+        const doc = h.doc;
+        act(() => doc.transact(() => doc.getMap('items').set('peer', 1), h.provider));
+        expect(h.state.unsyncedEdits).toBe(false);
+
+        act(() => doc.getMap('items').set('own', 1));
+        expect(h.state.unsyncedEdits).toBe(true);
+        act(() => h.provider.finishSync());
+        expect(h.state.unsyncedEdits).toBe(false);
     });
 
     test('an editor that goes while its sync is on the way stops holding the silence check off', () => {
