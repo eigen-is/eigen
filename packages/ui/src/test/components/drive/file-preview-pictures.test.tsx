@@ -83,6 +83,8 @@ test('a picture the browser already holds shows without its thumbnail', async ()
     held = true;
     await open(photo('a'), [photo('a')]);
     expect(pictures()).toEqual(['a']);
+    // Firefox draws the empty box while it decodes one that may decode later.
+    expect(document.querySelector('[data-slot="preview-lightbox"] img')?.getAttribute('decoding')).toBe('sync');
 });
 
 test('a picture that fails to load leaves its thumbnail', async () => {

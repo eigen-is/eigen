@@ -269,11 +269,13 @@ function ProgressiveImage({
             {thumbnailUrl && !loaded && (
                 <img src={thumbnailUrl} alt={alt} className="absolute inset-0 w-full h-full rounded object-contain" />
             )}
-            {/* Invisible until it has loaded, so one that fails leaves the thumbnail and no broken-image icon. */}
+            {/* Invisible until it has loaded, so one that fails leaves the thumbnail and no broken-image icon. Loaded is not
+                decoded, and Firefox would draw the empty box meanwhile, so it decodes before it is drawn. */}
             <img
                 ref={previewRef}
                 src={previewUrl}
                 alt={alt}
+                decoding="sync"
                 className={cn('absolute inset-0 w-full h-full rounded object-contain', !loaded && 'opacity-0')}
                 onLoad={(e) => showLoaded(e.currentTarget)}
             />
