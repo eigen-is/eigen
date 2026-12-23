@@ -148,10 +148,12 @@ test("a typed value and the worker's posts for it paint two frames", async () =>
 test('a key pressed right after a draw paints with the values that already waited', async () => {
     const { input, press } = await mountGrid();
     draws.mockImplementationOnce(() => {
-        setTimeout(() => workers.deliver());
         const bold = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
         const keydown = new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true, ...bold });
-        queueMicrotask(() => input.dispatchEvent(keydown));
+        queueMicrotask(() => {
+            input.dispatchEvent(keydown);
+            workers.deliver();
+        });
     });
     await press('q');
     input.textContent = 'q';
