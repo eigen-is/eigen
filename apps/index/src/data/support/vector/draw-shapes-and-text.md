@@ -6,7 +6,7 @@ category: Editing
 tags: [vector, drawing, shapes, text, images, charts]
 related: [vector/get-started, vector/connect-with-arrows, vector/style-objects]
 order: 20
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 You build a drawing by placing objects on the canvas. Pick a tool, then click or drag to add a shape, a freehand line, a text box, or an image. Charts come from the **Insert** menu.
@@ -53,7 +53,7 @@ You can also drag image files from your desktop onto the canvas. Vector places e
 3. Drag the picture to move it under the frame, or use the arrow keys.
 4. Press **Enter** or **Esc**, or click outside the picture.
 
-Double-click the image again to change the crop, or choose **Reset image** to see the whole picture.
+Double-click the image again to change the crop, or choose **Reset image** to [see the whole picture](/support/vector/arrange-and-align#flip-or-reset-an-image).
 
 <div class="eigen-callout">
 

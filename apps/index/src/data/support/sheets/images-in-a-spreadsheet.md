@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, images, pictures, media]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 145
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Put a picture on top of a spreadsheet. It floats over the grid, and you move and size it with the mouse or with the panel on the right.
@@ -33,6 +33,8 @@ To remove an image, select it and press Delete.
 While an image is selected, the **Image** panel on the right gives you exact numbers: **X** and **Y** for its position, **W** and **H** for its size, and **Angle** for its rotation. Type a value to change it.
 
 ## Crop an image
+
+On a computer, you can choose which part of an image shows. A phone shows the crop but can't change it.
 
 1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
 2. Drag a black handle to choose what stays. The rest of the picture shows faded.

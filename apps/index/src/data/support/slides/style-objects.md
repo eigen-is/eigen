@@ -6,7 +6,7 @@ category: Editing
 tags: [slides, styling, fill, stroke, colors, text]
 related: [slides/insert-content, slides/draw-shapes-and-arrows, slides/arrange-and-align]
 order: 50
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Select an object on a slide and the panel on the right shows its style controls. This page lists each section, top to bottom, and what its controls do.
@@ -61,7 +61,7 @@ Crops or mirrors a picture and sets how it sits in its box.
 | **Fill** | Fills the box, cropping the overflow |
 | **Stretch** | Stretches the picture to the box, ignoring its proportions |
 | **Cropped** | Shows for a cropped picture. Pick another option to take the crop off |
-| **Reset image** | Takes the crop off and gives the picture its own proportions back |
+| **Reset image** | Takes the crop off. See [Flip or reset an image](/support/slides/arrange-and-align#flip-or-reset-an-image) |
 
 ## Arrows
 
