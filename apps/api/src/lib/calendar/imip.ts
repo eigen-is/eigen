@@ -253,9 +253,8 @@ export async function processInboundImip(
             }
             for (const parsed of named) {
                 const { recurrenceDate } = parsed;
-                if (!recurrenceDate || ++replyDates > IMIP_MAX_REPLY_DATES) continue;
                 const answer = statusIn(parsed);
-                if (!answer) continue;
+                if (!recurrenceDate || !answer || ++replyDates > IMIP_MAX_REPLY_DATES) continue;
                 const occurrence = { ...parsed, recurrenceDate };
                 await calendar.receiveRsvpForOccurrence(ownerEvent.id, answerer, answer, occurrence);
             }

@@ -893,6 +893,23 @@ describe('What one verified mail writes', () => {
         expect(answered.sort()).toEqual(['2026-05-10', '2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14']);
     });
 
+    test('a REPLY that repeats the deleted dates of its series keeps the answer for one date', async () => {
+        const { uid, guest } = await meetingWith('FREQ=DAILY;COUNT=20');
+        const answer = (partstat: string, lines: string[]) =>
+            vevent(uid, [...lines, `ATTENDEE;PARTSTAT=${partstat}:mailto:${guest}`]);
+        const deleted = Array.from({ length: 6 }, (_, i) => `2026050${i + 4}T100000Z`);
+        const series = ['DTSTART:20260504T100000Z', 'RRULE:FREQ=DAILY;COUNT=20', `EXDATE:${deleted.join(',')}`];
+        const date = ['RECURRENCE-ID:20260515T100000Z', 'DTSTART:20260515T100000Z'];
+
+        await process(message('REPLY', answer('ACCEPTED', series), answer('DECLINED', date)), guest);
+
+        const answers = (await storedOf(alice, uid)).map((e) => [e.recurrenceDate, e.data?.attendees?.[0]?.status]);
+        expect(answers.sort()).toEqual([
+            [null, 'accepted'],
+            ['2026-05-15', 'declined'],
+        ]);
+    });
+
     // The series' answer is the sender's answer on every date, so it goes first and a date's own answer stands.
     test("a REPLY's answer for one date stands whichever of its events the file lists first", async () => {
         const { uid, guest } = await meetingWith('FREQ=DAILY;COUNT=5');
