@@ -34,10 +34,10 @@ const RESIZE_HANDLES = [
 
 // The same handles on the frame of a crop: a black bracket or bar on the frame's own edge.
 const CROP_HANDLES = {
-    'resize-nw': '-top-px -left-px size-5 border-t-4 border-l-4',
-    'resize-ne': '-top-px -right-px size-5 border-t-4 border-r-4',
-    'resize-sw': '-bottom-px -left-px size-5 border-b-4 border-l-4',
-    'resize-se': '-bottom-px -right-px size-5 border-r-4 border-b-4',
+    'resize-nw': '-top-px -left-px size-1/3 max-h-5 max-w-5 border-t-4 border-l-4',
+    'resize-ne': '-top-px -right-px size-1/3 max-h-5 max-w-5 border-t-4 border-r-4',
+    'resize-sw': '-bottom-px -left-px size-1/3 max-h-5 max-w-5 border-b-4 border-l-4',
+    'resize-se': '-bottom-px -right-px size-1/3 max-h-5 max-w-5 border-r-4 border-b-4',
     'resize-n': '-top-px left-1/2 h-3 w-6 -translate-x-1/2 border-t-4',
     'resize-s': '-bottom-px left-1/2 h-3 w-6 -translate-x-1/2 border-b-4',
     'resize-w': 'top-1/2 -left-px h-6 w-3 -translate-y-1/2 border-l-4',
