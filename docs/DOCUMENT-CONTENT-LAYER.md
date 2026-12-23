@@ -57,7 +57,7 @@ Each type reads its content as its editor does, so a shape the editor never show
 - A doc and a workbook are walked whole for any `mediaName` and any anchor field, whatever node or cell holds it, so a node type the reader does not know still names its parts.
 - A workbook is read as stored, its snapshot plus every pending op and no replay, so an image or a comment an op removed stays named until the next compaction. A snapshot it can't decode, such as broken JSON or another format, throws, and so does an op it can't read.
 - The canvas reads its scene through `readVectorFromDoc`, which drops an element its editor can't read, so that element names nothing and draws nothing either.
-- A board reads its cards through `boardCardIds`, as the board does: an id that no column lists, or that the `tasks` map holds as no card, is not in use.
+- A board's cards are the ones `boardCardIds` lists, the same the open board shows: an id that no column lists, or that the `tasks` map holds as no card, is not in use.
 
 The cards are read strictly in every type. A card that is no map, or whose thread name or attachment list has a shape the editor never writes, throws, because dropping it could drop a part it names.
 
