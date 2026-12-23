@@ -173,7 +173,7 @@ A mail app such as Thunderbird asks the domain of an address which servers to us
 
 With hosted mail off (`MAIL_ENABLED=0`) the snippet matches nothing. Thunderbird trusts this answer over its own list of providers, so a server without mailboxes that named itself would break mail that lives elsewhere.
 
-Accepted: the `autoconfig.` site is on every install with the bundled Caddy, so without its DNS record Caddy keeps asking for a certificate in vain and logs the errors, as it does for `www.`. Each name has its own certificate, so the web address does not wait for it. An on-demand certificate would avoid the attempts, but Caddy does not renew those in the background, and Thunderbird waits only five seconds for an answer. Reopen if the failed attempts delay another name's certificate or operators keep reporting the log lines.
+Accepted: the `autoconfig.` site is on every install with the bundled Caddy, so without its DNS record Caddy asks for a certificate in vain and logs the errors, as it does for `www.`: less and less often, up to six hours apart, and it gives up 30 days after its start. Each name has its own certificate, so the web address does not wait for it. An on-demand certificate would avoid the attempts, but Caddy does not renew those in the background, and Thunderbird waits only five seconds for an answer. Reopen if the failed attempts delay another name's certificate or operators keep reporting the log lines.
 
 ## Firewall
 

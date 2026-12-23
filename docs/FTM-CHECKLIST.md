@@ -375,7 +375,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 215 | Calendar in Outlook, Apple Calendar and Thunderbird | Partly | Apple Calendar and Thunderbird. Outlook has no CalDAV, so only .ics files work there | None |
 | 216 | Contacts in Outlook, Apple Contacts and Thunderbird | Partly | Apple Contacts and DAVx5 are documented; Thunderbird works without a guide. Outlook has no CardDAV, so only .vcf files | None |
 | 217 | Automatic mail setup through Autoconfig | Yes | Caddy serves the settings on the web address and on `autoconfig.` before the mail domain | |
-| 218 | Automatic setup in Outlook through Autodiscover | No | Left out on purpose. Hosting guides say current Outlook no longer uses Autodiscover to set up an IMAP account, and that versions up to 2019 did. No Microsoft source we found confirms it | None |
+| 218 | Automatic setup in Outlook through Autodiscover | No | Left out on purpose: hosting guides report that current Outlook ignores Autodiscover for an IMAP account, which Microsoft has not confirmed | None |
 
 ## Migration
 

@@ -36,7 +36,8 @@ The same page shows your username under **Sign-in** and the servers under **Mail
 2. Enter your name and your Eigen email address, and click **Continue**. Thunderbird looks up the servers.
 3. Check that the servers it shows are the ones on the Integrations page, and click **Continue**.
 4. Enter the app password and click **Continue**.
-5. When the account is connected, click **Finish**. Thunderbird downloads your folders. A folder you make in Eigen shows up in your mail app too, as [Make, rename, and delete folders](/support/mail/make-rename-and-delete-folders) explains.
+5. If Thunderbird offers your calendars and address books, pick the ones you want and click **Continue**, or click **Skip**.
+6. Click **Finish**. Thunderbird downloads your folders. A folder you make in Eigen shows up in your mail app too, as [Make, rename, and delete folders](/support/mail/make-rename-and-delete-folders) explains.
 
 ### If Thunderbird doesn't find the servers
 
@@ -44,7 +45,7 @@ Then you enter them yourself. If Thunderbird shows other servers, click **Edit c
 
 1. For the incoming server, enter the server from the Integrations page as **Hostname** and your Eigen email address as **Username**. Set **Port** to `993`, **Connection security** to **SSL/TLS**, and **Authentication method** to **Normal password**.
 2. For the outgoing server, enter the same, but with port `465`.
-3. Click **Connect**. If your version has a **Test** button instead, click that and then **Continue**.
+3. Click **Connect**, check the settings, and click **Connect** again. If your version shows only the incoming server first, click **Continue** there. After the outgoing server, click **Test** and then **Continue**.
 4. Enter the app password and click **Continue**.
 
 ## Set up in Apple Mail
