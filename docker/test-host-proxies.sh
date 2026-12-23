@@ -9,25 +9,19 @@
 set -euo pipefail
 
 . "$(dirname "$0")/probe-lib.sh"
-ADMIN_EMAIL=alice@eigen.test
 
-# probe_large_body <origin>: a 2 MB request, past nginx's default 1 MB limit, reaches the API whole. The setup route
-# reads the whole body before it refuses the missing token with 403; a web server that caps the body answers 413.
+# probe_large_body <origin>: a 2 MB request gets the API's own answer, which is 401 for so much without a login. nginx
+# answers 413 past its default 1 MB limit. The API answers from the size alone, before the upload ends, so curl may
+# report an error next to the code.
 probe_large_body() {
-    local body="$SCRATCH/large-body.json" got_code
-    if [ ! -f "$body" ]; then
-        {
-            printf '{%s,"orgName":"' "$(admin_fields probe-password)"
-            head -c 2097152 /dev/zero | tr '\0' a
-            printf '"}'
-        } >"$body"
-    fi
-    got_code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 30 -X POST -H 'Content-Type: application/json' \
-        --data-binary "@$body" "$1/eigen/setup/complete" || echo 000)
-    if [ "$got_code" = 403 ]; then
-        ok "a 2 MB request body → 403 (the body reached the API)"
+    local body="$SCRATCH/large-body" got_code
+    head -c 2097152 /dev/zero >"$body"
+    got_code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 30 -X POST --data-binary "@$body" \
+        "$1/eigen/setup/complete" || true)
+    if [ "$got_code" = 401 ]; then
+        ok "a 2 MB request body → 401 (from the API, not the web server's 413)"
     else
-        fail "a 2 MB request body → $got_code, expected 403"
+        fail "a 2 MB request body → $got_code, expected 401"
     fi
 }
 
