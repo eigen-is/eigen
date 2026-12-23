@@ -13,7 +13,7 @@ afterAll(() => {
     else process.env.VITE_APP_MEET_URL = previous;
 });
 
-const { findCallLink, withoutLinkLine } = await import('../../../core/call');
+const { findCallLink, placeWithoutCall, withoutLinkLine } = await import('../../../core/call');
 
 const HERE = 'http://localhost:3000/meet/anna/weekly';
 const GOOGLE = 'https://meet.google.com/abc-defg-hij';
@@ -60,6 +60,16 @@ test('the first link wins, and the location comes before the description', () =>
     expect(findCallLink(GOOGLE, HERE)?.href).toBe(GOOGLE);
     expect(findCallLink('https://maps.example/x', `${HERE}\n${GOOGLE}`)?.href).toBe(HERE);
     expect(findCallLink(null, null)).toBeNull();
+});
+
+test.each([
+    [HERE, ''],
+    [`${GOOGLE}\nRoom 1`, 'Room 1'],
+    [`Room 1 or ${HERE}`, `Room 1 or ${HERE}`],
+    ['https://maps.example/room', 'https://maps.example/room'],
+    [null, ''],
+])('the place in %j is %j', (location, place) => {
+    expect(placeWithoutCall(location)).toBe(place);
 });
 
 test('only a line that holds just the link is left out', () => {

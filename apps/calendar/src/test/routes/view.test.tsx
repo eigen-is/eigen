@@ -628,6 +628,9 @@ test('a day shows that day alone', async () => {
     expect([!!pill(container, 'Today'), !!pill(container, 'Tomorrow')]).toEqual([true, false]);
 });
 
+// A call's link is no place, so a row and a block leave it out.
+const MEET = 'https://meet.google.com/abc-defg-hij';
+
 // The schedule's day headings and the titles of its rows, in the order they draw.
 const scheduleDays = (container: HTMLElement) =>
     [...container.querySelectorAll('section h3')].map((h) => h.textContent);
@@ -637,8 +640,8 @@ const scheduleRow = (title: string) =>
 test('a schedule lists only the days with events, all-day first, and a multi-day event on each of its days', async () => {
     ownEvents.data = [
         event({ title: 'Before', startTime: at(12, 9) }),
-        event({ title: 'Late', startTime: at(20, 16), location: 'Room 4' }),
-        event({ title: 'Early', startTime: at(20, 8) }),
+        event({ title: 'Late', startTime: at(20, 16), location: `Room 4\n${MEET}` }),
+        event({ title: 'Early', startTime: at(20, 8), location: MEET }),
         event({
             title: 'Retreat',
             allDay: true,
@@ -753,7 +756,7 @@ test('a timed event is a block at its minutes, with its title, time and place', 
             title: 'Planning',
             startTime: at(13, 9),
             endTime: new Date(2026, 9, 13, 10, 30),
-            location: 'Room 4',
+            location: `${MEET}\nRoom 4`,
         }),
     ];
     const { container } = await open('/view/day/2026-10-13');
