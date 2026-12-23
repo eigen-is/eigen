@@ -31,6 +31,11 @@ const STORAGE_RETRY_MS = 5_000;
 // offline verdict this long so neither flashes the icon.
 const OFFLINE_GRACE_MS = 1_500;
 
+// y-websocket closes a socket that brings no complete message for 30 s, and a sync brings the whole document as one, so
+// a slow line would start a large one again without end. A sync may take this long before that check counts.
+const SYNC_WAIT_MS = 5 * 60_000;
+const SYNC_WAIT_TICK_MS = 10_000;
+
 type CollabDocContext = {
     doc: Y.Doc;
     // Null for a reader who gets no socket.
@@ -173,9 +178,15 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
             };
             socket.on('sync', handleSync);
 
+            let syncDeadline = 0;
+            const syncWaitTimer = setInterval(() => {
+                if (!socket.synced && Date.now() < syncDeadline) socket.wsLastMessageReceived = Date.now();
+            }, SYNC_WAIT_TICK_MS);
+
             let offlineTimer: ReturnType<typeof setTimeout> | undefined;
             const handleStatus: Parameters<typeof socket.on<'status'>>[1] = ({ status }) => {
                 if (status === 'connected') {
+                    syncDeadline = Date.now() + SYNC_WAIT_MS;
                     clearTimeout(offlineTimer);
                     offlineTimer = undefined;
                     setConnected(true);
@@ -234,6 +245,7 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
                 socket.off('status', handleStatus);
                 socket.off('sync', handleSync);
                 socket.off('connection-close', handleConnectionClose);
+                clearInterval(syncWaitTimer);
                 clearTimeout(offlineTimer);
                 clearTimeout(retryTimer);
             };

@@ -25,6 +25,8 @@ class FakeProvider {
     public static instances: FakeProvider[] = [];
     public wsconnected = false;
     public synced = false;
+    // When y-websocket last heard from the server: it closes a socket 30 s after this.
+    public wsLastMessageReceived = 0;
     public destroyed = false;
     public messageHandlers: ((encoder: unknown, decoder: decoding.Decoder) => void)[] = [];
     public params: Record<string, string> = {};
@@ -233,6 +235,42 @@ describe('useCollabDoc connection state', () => {
     test('the provider asks for no periodic resync', () => {
         active = mount(OPTIONS);
         expect(active.provider.options['resyncInterval'] ?? -1).toBeLessThanOrEqual(0);
+    });
+
+    // The document comes as one message, so y-websocket hears nothing while a slow line brings it.
+    test('a sync gets five minutes before the silence check counts, on a reconnect too, and a synced socket gets none', () => {
+        active = mount(OPTIONS);
+        const h = active;
+        const heldFor = (ms: number) => {
+            h.provider.wsLastMessageReceived = 0;
+            act(() => void jest.advanceTimersByTime(ms));
+            return h.provider.wsLastMessageReceived > 0;
+        };
+        const HOLD_MS = 20_000;
+
+        act(() => h.provider.open());
+        expect(heldFor(HOLD_MS)).toBe(true);
+        act(() => void jest.advanceTimersByTime(4 * 60_000));
+        expect(heldFor(HOLD_MS)).toBe(true);
+        act(() => void jest.advanceTimersByTime(60_000));
+        expect(heldFor(HOLD_MS)).toBe(false);
+
+        act(() => h.provider.close());
+        act(() => h.provider.open());
+        expect(heldFor(HOLD_MS)).toBe(true);
+        act(() => h.provider.finishSync());
+        expect(heldFor(HOLD_MS)).toBe(false);
+    });
+
+    test('an editor that goes while its sync is on the way stops holding the silence check off', () => {
+        active = mount(OPTIONS);
+        const { provider, unmount } = active;
+        act(() => provider.open());
+        unmount();
+        active = null;
+        provider.wsLastMessageReceived = 0;
+        jest.advanceTimersByTime(20_000);
+        expect(provider.wsLastMessageReceived).toBe(0);
     });
 
     test('a socket that reconnects within the grace window never reports offline', () => {
