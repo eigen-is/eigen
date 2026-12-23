@@ -28,6 +28,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, which an older Eigen shows as unreadable. A recent edit that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset
 - **Big spreadsheets** — moving around a big workbook with many tabs in Sheets is smoother
+- **Opening Mail and Drive** — both build up in fewer steps, nothing moves aside as Mail loads, and Drive's **New** button has its full color at once. A loading sign shows only when a wait lasts
+- **Cards and comments** — a card without replies keeps its size as you open it, where it made room for a loading sign and shrank again
+- **Long chats, big drawings and long docs** — writing in a long chat, moving through a big folder in Drive, panning a drawing with thousands of elements and pressing Enter in a long doc are smoother
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 - **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones
 - **Softer colors** — Stickies cards, comments, calendar events, drop-down pills and the ready highlight styles in Sheets share one soft tint per color. Color scales and data bars are calmer, and the color picker has a soft row and a dull row. Its rows run gray, 500, soft, dull, 300, 400, 600, 800 and 950, and the calendar, label and sheet-tab pickers leave out the soft and dull rows
