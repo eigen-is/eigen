@@ -7,6 +7,7 @@ import {
     chatMentionTag,
     chatThreadKey,
     commentAssignedTag,
+    driveNotOpenTag,
     fileEventTag,
     homeBackupUnverifiedTag,
     MAIL_QUEUE_BACKLOG_TAG,
@@ -160,5 +161,6 @@ describe('tags that name no file', () => {
         expect(serverBackupNotUploadedTag('eigen-1.tar')).toBe('server-backup-upload-eigen-1.tar');
         expect(serverBackupNotUploadedTag('interrupted')).toBe('server-backup-upload-interrupted');
         expect(homeBackupUnverifiedTag('owner-1')).toBe('backup-verify-owner-1');
+        expect(driveNotOpenTag('team-1', 'mount-1')).toBe('drive-not-open:team-1:mount-1');
     });
 });

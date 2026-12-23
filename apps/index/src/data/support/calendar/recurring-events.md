@@ -1,11 +1,11 @@
 ---
 title: "Create a recurring event"
-description: "Set an event to repeat daily, weekly, monthly, yearly or every weekday, and control what changes when you edit or delete one occurrence."
+description: "Set an event to repeat daily, weekly, monthly, yearly, or on a schedule of your own, and control what changes when you edit or delete one occurrence."
 type: how-to
 tags: [calendar, events, recurring, repeat]
 related: [calendar/create-event]
 order: 80
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 Set up an event once and Calendar repeats it on a schedule. Later you can change or delete one occurrence, all of them from a given date, or the whole series.
@@ -21,9 +21,20 @@ Set up an event once and Calendar repeats it on a schedule. Later you can change
    - **Monthly on the [ordinal] [day]**: for example, "Monthly on the second Tuesday".
    - **Annually on [day] [month]**: the same date each year, for example "Annually on 8 June".
    - **Every weekday (Monday to Friday)**: each working day.
+   - **Custom…**: a schedule of your own, such as every two weeks on Monday and Thursday.
 5. Click **Create**. On an existing event, click **Save** and choose which occurrences to update, as below.
 
 The options name the day and month of the start date you set.
+
+## Set a custom schedule
+
+1. In the recurrence dropdown, choose **Custom…**.
+2. Under **Repeat every**, fill in a number and pick **day**, **week**, **month**, or **year**.
+3. For weeks, pick the days under **Repeat on**. For months, choose the day of the month, or a day such as "Monthly on the fourth Thursday".
+4. Under **Ends**, choose **Never**, **On** with a last date, or **After** with a number of occurrences.
+5. Click **Done**, and save the event as usual.
+
+The first occurrence falls on the first day your schedule names. When you pick only Mondays for an event that starts on a Thursday, it begins the Monday after.
 
 ## Change one occurrence or several
 
@@ -37,7 +48,7 @@ The options name the day and month of the start date you set.
 
 You get all three choices on every occurrence, also on one you already changed on its own. When you change how the event repeats, **This event** is left out, since the choice is for the series. Only the changes you make are copied to the other occurrences, so an occurrence keeps its own title or time unless you change that too.
 
-To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day. Occurrences you changed or deleted on their own move along with it.
+To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A schedule with several weekdays keeps its days: to change them, choose **Custom…** again.
 
 To stop a series from a given date, open an occurrence after the first one, set the dropdown to **Does not repeat** and choose **This and following events**. That occurrence becomes a single event, and the ones after it are deleted.
 

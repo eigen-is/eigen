@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2815 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2822 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1330,7 +1330,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1521)
+## Utilities & constants (1528)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1542,6 +1542,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `dayEvents` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `defaultCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `eventDaySpan` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
+| `firstRepeatDay` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `formatEventTime` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `formatEventWhen` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `formatFreeBusyTitle` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
@@ -1579,6 +1580,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `viewerTimeZone` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `viewRange` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `viewTitle` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
+| `wallClockDate` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
+| `wallClockRule` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `WEEK_STARTS_ON` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `weekdayHeader` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `writableShares` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
@@ -1811,6 +1814,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LANDING_LINK_URL_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `LANDING_LINKS_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `lightenColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `LONGEST_REPEAT_GAP_YEARS` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `MAIL_PAGE_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `MAIL_PREVIEW_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `MAILBOX_ARCHIVE` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
@@ -1830,6 +1834,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_BULK_IDS` | `@workspace/lib/constants` | packages/lib/src/constants/bulk.ts |
 | `MAX_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `MAX_PUBLIC_USERS_PER_BATCH` | `@workspace/lib/constants` | packages/lib/src/constants/public.ts |
+| `MAX_RECURRENCE_COUNT` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `MAX_REQUEST_BODY_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `MAX_SEND_RECIPIENTS` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `MAX_SEND_REFERENCES` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
@@ -2135,6 +2140,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chatThreadKey` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `commentAssignedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `describeNotification` | `@workspace/lib/notification` | packages/lib/src/core/notification/describe.ts |
+| `driveNotOpenTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `fileEventTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `handleNotificationSSEvent` | `@workspace/lib/notification` | packages/lib/src/core/notification/sse-handlers.ts |
 | `homeBackupUnverifiedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
@@ -2142,6 +2148,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAIL_QUEUE_BACKLOG_TAG` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `NEW_MAIL_TAG` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseAccessRequestTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
+| `parseAdminAlertTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseCalendarInviteTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseChatNotificationThread` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseNotificationPath` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |

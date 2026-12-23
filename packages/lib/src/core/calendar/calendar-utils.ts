@@ -1,9 +1,10 @@
 // Pure calendar helpers the Calendar app, its cards and the API share: local days, time zones and an instant's wall
-// time in one, how an event's time and recurrence read, the occurrences of a range read's events, invitations, and a
-// monthly rule's weekday prefix.
+// time in one, how an event's time and recurrence read, the days a repeat rule names and ends on, the occurrences of a
+// range read's events, and invitations.
 
+import type { Options } from 'rrule';
 import { RRule } from 'rrule';
-import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
+import { DEFAULT_CALENDAR_COLOR, LONGEST_REPEAT_GAP_YEARS } from '../../constants/calendar';
 import type {
     Attendee,
     CalendarEventOccurrence,
@@ -38,7 +39,7 @@ export function formatEventTime(event: CalendarEventOccurrence): string {
     return formatTime(event.startTime);
 }
 
-// The grid lays events out with local Date getters, so every surface labelling a zone-less event must resolve it here
+// The grid lays events out with local Date getters, so every surface labeling a zone-less event must resolve it here
 // too.
 export function viewerTimeZone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -77,6 +78,12 @@ export function utcToLocal(date: Date, tz: string): LocalComponents {
         minute: get('minute'),
         second: get('second'),
     };
+}
+
+// rrule's own tzid handling is broken, so expansion runs in this wall-clock space instead.
+export function wallClockDate(date: Date, tz: string): Date {
+    const local = utcToLocal(date, tz);
+    return new Date(Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second));
 }
 
 export function localToUtc(
@@ -217,24 +224,39 @@ function ordinalSuffix(n: number): string {
     return 'th';
 }
 
-// A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed. rrule
-// prints UNTIL as its UTC date, but a timed one is an instant whose last day is the wall date in the event's zone.
+// RFC 5545 makes a UTC UNTIL beside a zoned start an instant, so it moves into the wall clock the rule steps in. A
+// date-only or floating UNTIL names wall-clock time already, and rrule parses all three alike.
+export function wallClockRule(rrule: string, tz: string | null): Partial<Options> {
+    const options = RRule.parseString(rrule);
+    if (tz && options.until && /UNTIL=\d{8}T\d{6}Z/i.test(rrule)) options.until = wallClockDate(options.until, tz);
+    return options;
+}
+
+// A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed.
 export function rruleToText(rrule: string | null | undefined, timezone: string | null | undefined): string | null {
     if (!rrule) return null;
     try {
-        const options = RRule.parseString(rrule);
-        const tz = normalizeTimezone(timezone);
-        if (options.until && tz && /UNTIL=\d{8}T\d{6}Z/i.test(rrule)) {
-            const { year, month, day } = utcToLocal(options.until, tz);
-            options.until = new Date(Date.UTC(year, month - 1, day));
-        }
-        const text = new RRule(options)
+        const text = new RRule(wallClockRule(rrule, normalizeTimezone(timezone)))
             .toText(undefined, undefined, (year, month, day) => `${day} ${month} ${year}`)
-            .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`);
+            .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`)
+            // rrule leaves out a word: "every 2 years December on the 24th" and "every 2 weeks days".
+            .replace(/(\d years) (?=[A-Z])/, '$1 in ')
+            .replace(/(\d weeks) days/, '$1 on every day');
         return text[0].toUpperCase() + text.slice(1);
     } catch {
         return rrule;
     }
+}
+
+// The first day a rule names on or after a day (YYYY-MM-DD), whatever its end, or undefined for a rule that names none,
+// such as every 30 February. An interval counts from that day, and without one no week, month or year is skipped.
+export function firstRepeatDay(rrule: string, day: string, interval = 1): string | undefined {
+    const dtstart = new Date(`${day}T00:00:00Z`);
+    const until = new Date(dtstart);
+    until.setUTCFullYear(until.getUTCFullYear() + LONGEST_REPEAT_GAP_YEARS * interval);
+    const options = { ...RRule.parseString(rrule), interval, count: null };
+    const first = new RRule({ ...options, dtstart, until }, true).after(dtstart, true);
+    return first ? occurrenceDateToString(first) : undefined;
 }
 
 // Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since

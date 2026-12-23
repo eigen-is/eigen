@@ -12,14 +12,12 @@ export type TeamQueries = {
 
 // No handler checks a user, since their callers ask only the teams the user belongs to.
 export const answerTeam: Answerers<TeamQueries> = {
-    'team:mounts': (home) => {
-        const mounts = Object.entries(home.settings.get().mounts ?? {}).filter(([, mount]) => mount.enabled);
-        return Promise.all(
-            mounts.map(async ([id, mount]) => {
+    'team:mounts': (home) =>
+        Promise.all(
+            home.drive.getMounts().map(async ({ id, name }) => {
                 const root = await home.drive.getRootFolder(id);
-                return { id, name: mount.name || id, rootPathId: root.id };
+                return { id, name, rootPathId: root.id };
             }),
-        );
-    },
+        ),
     'team:quota-overrides': async (home) => home.memberOverrides,
 };

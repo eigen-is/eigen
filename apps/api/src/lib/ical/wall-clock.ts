@@ -1,22 +1,22 @@
-// Calendar time in a zone's wall clock: an RRULE read and expanded in local time, which keys it yields, an
+// Calendar time in a zone's wall clock: an RRULE expanded in local time, which keys it yields, an
 // occurrence's start from its key, the day a series' rule counts from, and the `YYYY-MM-DD` key an override, an
 // exclusion or an RSVP names an occurrence by. Callers such as the iCalendar parser, the builder and the calendar store
 // share it. It sits on the format side of the one-way edge, so `calendar` imports `ical`, never the reverse.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
-import { localToUtc, occurrenceDateToString, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
+import {
+    localToUtc,
+    occurrenceDateToString,
+    utcToLocal,
+    wallClockDate,
+    wallClockRule,
+} from '@workspace/lib/calendar/calendar-utils';
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
 import type { EventToBuild } from './ical-component';
 import { inYear, isExpandableRrule, MAX_OCCURRENCES, MAX_RECURRENCE_START } from './recurrence-limits';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
-
-// rrule's own tzid handling is broken, so expansion runs in this wall-clock space instead.
-export function wallClockDate(date: Date, tz: string): Date {
-    const local = utcToLocal(date, tz);
-    return new Date(Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second));
-}
 
 // Four digits, or `Date.parse` reads the year as no date.
 export function recurrenceKey(year: number, month: number, day: number): string {
@@ -96,14 +96,6 @@ export function ruleYields(
     const yielded = new Set(dates.map(({ occurrenceDate }) => occurrenceDate));
     const last = dates.length === MAX_OCCURRENCES ? dates[MAX_OCCURRENCES - 1].occurrenceDate : null;
     return (key) => yielded.has(key) || (last !== null && key > last);
-}
-
-// RFC 5545 makes a UTC UNTIL beside a zoned start an instant, so it moves into the wall clock the rule steps in. A
-// date-only or floating UNTIL names wall-clock time already, and rrule parses all three alike.
-export function wallClockRule(rrule: string, tz: string | null): Partial<Options> {
-    const options = RRule.parseString(rrule);
-    if (tz && options.until && /UNTIL=\d{8}T\d{6}Z/i.test(rrule)) options.until = wallClockDate(options.until, tz);
-    return options;
 }
 
 export function computeOccurrenceTimes(

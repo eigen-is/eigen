@@ -12,6 +12,24 @@
     }
 }
 
+# The settings a mail app such as Thunderbird looks up for an address, at each path it may ask.
+(autoconfig) {
+    # Not without hosted mail: a mail app believes this answer over what it knows of the address's real provider.
+    @autoconfig {
+        path /.well-known/autoconfig/mail/config-v1.1.xml /.well-known/client-autoconfig.xml /mail/config-v1.1.xml
+        expression `"{$MAIL_ENABLED:1}" != "0"`
+    }
+    handle @autoconfig {
+        root * /etc/caddy
+        rewrite * /autoconfig.xml
+        templates {
+            mime application/xml
+        }
+        header Content-Type "application/xml"
+        file_server
+    }
+}
+
 (site) {
     encode gzip zstd
 
@@ -69,17 +87,8 @@
         redir * /dav/ 301
     }
 
-    # Email autodiscovery — Apple Mail + Thunderbird autoconfig
-    handle /.well-known/autoconfig/mail/config-v1.1.xml {
-        root * /etc/caddy
-        rewrite * /autoconfig.xml
-        # templates only renders HTML and plain text unless told otherwise.
-        templates {
-            mime text/html text/plain application/xml text/xml
-        }
-        header Content-Type "application/xml"
-        file_server
-    }
+    # Above the apps: Caddy keeps the file's order for a block with several paths, and Mail answers all of /mail/*.
+    import autoconfig
 
     # CalDAV discovery — Apple Calendar sends PROPFIND/OPTIONS to the root URL
     @caldav_root {

@@ -155,6 +155,7 @@ export async function putCard(
                 uid: schema.contacts.uid,
                 eigenId: schema.contacts.eigenId,
                 etag: schema.contacts.etag,
+                data: schema.contacts.data,
                 size: cardBytes,
             })
             .from(schema.contacts)
@@ -210,13 +211,13 @@ export async function putCard(
         // A self-card PUT renames the user org-wide; a DAV PUT stages no avatar, so the profile photo is the derived
         // webp cache.
         if (eigenId === contacts.home.user.id) {
-            let avatarWebP: Buffer | null = null;
-            if (avatarUrl) {
-                const data = await downloadAvatar(contacts, avatarNameOf(avatarUrl));
-                if (data) avatarWebP = Buffer.from(data);
-            }
             try {
-                await writeUserProfile(contacts.home.user.id, contactFullName(parsed), avatarWebP);
+                let photo: Buffer | null | undefined;
+                if (avatarUrl !== existing?.data?.avatar) {
+                    const webp = avatarUrl ? await downloadAvatar(contacts, avatarNameOf(avatarUrl)) : null;
+                    photo = webp && Buffer.from(webp);
+                }
+                await writeUserProfile(contacts.home.user.id, contactFullName(parsed), photo);
             } catch (e) {
                 console.error(`contacts: failed to propagate the profile of ${contacts.home.user.id}:`, e);
             }

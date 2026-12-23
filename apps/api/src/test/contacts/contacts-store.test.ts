@@ -1,13 +1,17 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { eq } from 'drizzle-orm';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
+import { avatarNameOf } from '../../lib/contacts/card-store';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
-import { cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
+import { avatarsDirOf, cardTextOf, makeContacts, stageAvatar, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer } from '../setup';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { present } from '../wait-test-helpers';
 
 const rowOf = (db: Contacts['db'], id: string) =>
@@ -315,6 +319,55 @@ describe('self-profile propagation', () => {
         }
 
         expect(names).toEqual(['Augusta']);
+    });
+
+    test('the profile photo follows the photo of the own card, and a rename leaves it alone', async () => {
+        const { instance: contacts, user, dir } = await makeContacts();
+        const me = present(await contacts.getMe(), 'the own card');
+        const { uri } = rowOf(contacts.db, me.id);
+        const phoneSave = (body: string) => contacts.putCard(uri, body, { ifMatch: null, ifNoneMatch: null });
+
+        const profile = await import('../../lib/user/profile');
+        const pushed: [string, 'set' | 'removed' | 'kept'][] = [];
+        const push = spyOn(profile, 'writeUserProfile').mockImplementation(async (_userId, name, photo) => {
+            pushed.push([name, photo ? 'set' : photo === null ? 'removed' : 'kept']);
+        });
+        try {
+            const inApp = (firstName: string, avatar: string) =>
+                contacts.updateContact(me.id, validContact({ firstName, lastName: '', email: [user.email], avatar }));
+            await inApp('Ada', await stageAvatar(contacts));
+            const withPhoto = await cardTextOf(contacts, uri);
+
+            // The picture behind the card's photo is gone, which says nothing about the photo itself.
+            const avatar = present((await contacts.getMe())?.avatar, 'the photo');
+            rmSync(join(avatarsDirOf(dir), avatarNameOf(avatar)));
+            await inApp('Augusta', avatar);
+            await phoneSave(withPhoto.replaceAll('Ada', 'Byron'));
+
+            await inApp('Ada', '');
+            await phoneSave(withPhoto);
+            await phoneSave(withPhoto.replace(/PHOTO[^\r]*\r\n(?: [^\r]*\r\n)*/, ''));
+        } finally {
+            push.mockRestore();
+        }
+
+        expect(pushed).toEqual([
+            ['Ada', 'set'],
+            ['Augusta', 'kept'],
+            ['Byron', 'kept'],
+            ['Ada', 'removed'],
+            ['Ada', 'set'],
+            ['Ada', 'removed'],
+        ]);
+    });
+
+    testUnlessRoot("a photo the disk can't read is an error, not a missing photo", async () => {
+        const { instance: contacts, dir } = await makeContacts();
+        const name = avatarNameOf(await stageAvatar(contacts));
+        const failure = await whileUnreadable(join(avatarsDirOf(dir), name), 'file', () =>
+            rejectionOf(contacts.downloadAvatar(name)),
+        );
+        expect(failure.message).toContain('EACCES');
     });
 });
 

@@ -72,19 +72,17 @@ function redrawn(removed: HTMLElement | null): HTMLElement | null {
     return key ? document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`) : null;
 }
 
-// Gives the focus back to `target` as a dialog or a menu closes. Whatever took the focus meanwhile keeps it, such as a
-// dialog that a menu or palette row opened, or a field the row focused. Pulling the focus out of a dialog that just
-// opened would make its focus trap take it back and select its text. The row that opened that dialog is gone, so the
-// dialog gives the focus back to `target` when it closes. Pass ring false for a target that had no focus ring as it
-// left, and none is drawn.
+// A field or a dialog that took the focus meanwhile keeps it, or its focus trap would take it back and select its text.
+// The dialog's own box around `target` gives it up, since it only caught a focus that fell.
 export function returnFocusTo(target: HTMLElement, ring?: boolean) {
-    if (focusedElement()) handFocusReturnTo(target, ring);
+    const focused = focusedElement();
+    if (focused && focused !== target.closest('[role="dialog"]')) handFocusReturnTo(target, ring);
     // A list taller than the window keeps its scroll, as Radix's own focus does.
     else target.focus({ preventScroll: true, ...(ring === false ? { focusVisible: false } : {}) });
 }
 
-// What had the focus as a pointer opened a select or a bar menu, the body if nothing did. The list gives the focus back
-// to it as it closes, since a trigger that keeps the focus also keeps the page's single-key shortcuts to itself.
+// Where a closing list gives the focus back: what had it as a pointer opened the list, since a focused trigger keeps
+// the page's single-key shortcuts to itself, or the select's own trigger after a key or in a form.
 type FocusOrigin = { target: HTMLElement; ring: boolean };
 
 export function focusOrigin(): FocusOrigin {
@@ -92,8 +90,8 @@ export function focusOrigin(): FocusOrigin {
     return { target, ring: hasFocusRing(target) };
 }
 
-// A list's trigger notes the origin here on a pointer's press, and the closing list reads and clears it. It is empty
-// for a list the keyboard opened, whose trigger gets the focus.
+// A list's trigger notes the origin here as it opens the list, and the closing list reads and clears it. A bar menu the
+// keyboard opened leaves it empty, and its trigger gets the focus.
 export const FocusOriginContext = createContext<RefObject<FocusOrigin | undefined>>({ current: undefined });
 
 // Tells a closing menu whether a dialog holds the focus, such as one its row opened, so the menu leaves the focus

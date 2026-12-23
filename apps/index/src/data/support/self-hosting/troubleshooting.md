@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, troubleshooting, logs, https, mail, docker]
 related: [self-hosting/commands-and-files, self-hosting/behind-your-web-server, self-hosting/mail-relay]
 order: 130
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Start with `./eigen status`, which shows every service and its health, the disk, and the certificate. `./eigen logs` shows what the services say, and `./eigen logs <service>` shows one. When a step of `./eigen` fails, it prints the last lines of its output, and the full output is in `.eigen/last-step.log`.
@@ -72,7 +72,7 @@ Eigen's own web server gets the certificate by itself. When it does not, it is u
 - A firewall blocks port 80 or 443.
 - Another program already uses port 80 or 443. Then either stop it, or let it forward to Eigen: see [Run Eigen behind your own web server](/support/self-hosting/behind-your-web-server).
 
-`./eigen logs caddy` shows what the web server tried.
+`./eigen logs caddy` shows what the web server tried. Errors about a `www.` or `autoconfig.` name that has no DNS record are harmless.
 
 ## Live editing does not connect
 

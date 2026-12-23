@@ -36,7 +36,7 @@ export function handleNotificationSSEvent(event: SSEvent, queryClient: QueryClie
                 });
             }
             const options: ExternalToast = description ? { description } : {};
-            if (tag && isClickableNotification(notificationType)) {
+            if (tag && isClickableNotification(notificationType, tag)) {
                 options.action = {
                     label: 'View',
                     onClick: () => {

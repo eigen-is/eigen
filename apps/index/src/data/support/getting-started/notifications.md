@@ -36,6 +36,8 @@ You get a notification when:
 - Someone asks for access to a file you own.
 - Something changes in a file or folder you are watching.
 
+The owner of the server also gets one when a backup fails or a drive can't open. Clicking it opens the right page in Admin.
+
 ## Watch a file or folder
 
 To hear about changes to a particular file or folder, open its menu in Drive and choose **Watch**. You then get a notification when it changes. **Stop watching** turns it off again. Everything you watch is listed under **Watched** in the Drive sidebar.

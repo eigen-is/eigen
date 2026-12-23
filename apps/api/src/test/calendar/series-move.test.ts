@@ -6,6 +6,7 @@ import { shiftRRuleDays } from '../../lib/calendar/recurrence';
 import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
+import { seriesDay } from '../../lib/ical/wall-clock';
 import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
@@ -115,7 +116,7 @@ async function editedSeries(o: Organizer): Promise<CalendarEvent> {
 async function moveSeries(o: Organizer, opened: CalendarEvent, to: Partial<CalendarEvent>): Promise<CalendarEvent> {
     const master = findOrFail(await o.calendar.getEventsByUid(opened.uid), (e) => e.id === opened.id);
     const moved = { ...master, ...to };
-    const rrule = master.rrule && shiftRRuleDays(master.rrule, master, moved);
+    const rrule = master.rrule && shiftRRuleDays(master.rrule, seriesDay(master), seriesDay(moved), master, moved);
     const { startTime, endTime, allDay, timezone } = moved;
     return o.calendar.updateEvent(
         o.calendarId,

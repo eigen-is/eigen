@@ -13,7 +13,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **A series in a time zone only its file defines drifts an hour across summer time** (M): Such as Outlook's "Customized Time Zone". It is expanded in UTC, while single events read right through `vtimezoneOffset` (`apps/api/src/lib/ical/vtimezone.ts`).
 - **A team calendar shared by name with someone outside the team never loads for them** (S, a product choice): It shows in their list, but its events answer 403 (`checkCalendarAccess`). Refuse such a share, or let them in.
 - **A series that repeats several times a day treats each day as one date** (M, a design, a *migration*): A date is keyed by its day (`occurrenceDate`), so a delete or an edit of the 20:00 one hides 08:00 too, and the file then names 08:00, which a synced phone drops instead. Only an import, a CalDAV client or a mail makes such a series.
-- **A Custom repeat can't be picked back** (S): `RecurrencePicker` lists **Custom** only while it is picked, so after you try another repeat it is gone until you cancel. Keep the option while the dialog is open.
+- **A megabytes-long repeat rule holds up the server for seconds** (S): A signed-in user can send one, since `rrule` may be as long as a whole event (`CreateEventSchema` in `apps/api/src/routes/calendar.ts`), and a `BYMONTHDAY` list of 5 MB takes about two seconds. Cap it at a few KB.
+- **A monthly weekday series that moves can lose or gain its last date** (S): Its rule counts the weekday again, such as from the second Monday to the third Wednesday, which can fall later or earlier in the last month than the `UNTIL` moved (`shiftRRuleDays` in `apps/api/src/lib/calendar/recurrence.ts`). Set the end to the new rule's date in that month.
 
 ## Mail
 
@@ -24,6 +25,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **A slow download reads as slow storage** (S, copy): After 10 s the loading screen of an editor says "Storage is responding slowly, still connecting…", also while a slow connection is still bringing a large document. The words are the owner's choice, and the help article `working-offline.md` quotes them.
 - **An upload to S3 cannot be aborted** (S–M): Eigen sets no time limit on a direct PUT, and an overwrite holds the path's lock until it ends ([STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline)). It isn't tried again when the bucket refuses. `signedS3Request` already takes a signal and may be the way; unchecked on MinIO and Hetzner. A `test.failing` in `storage/upload-queue-stall.test.ts` pins it.
+- **A drive that lost its `metadata.db` opens empty** (S, a design choice): When the file is missing or 0 bytes, `Mount.open` makes a new one, so the drive opens with no files and nobody is told, while the files are still in its `data/`. Refusing to open when `data/` holds files would raise the alert a damaged one raises, but says nothing about an S3 drive.
+- **A home that can't open as a whole alerts nobody** (S, a small design): When a team's `shared.db`, `calendar.db` or `mail.db` is damaged, its drives and calendars vanish from everyone's lists with only a log line (`getFromHomes`), where one damaged drive alerts the owner.
 
 ## Sharing, teams and accounts
 
@@ -38,6 +41,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 ## Code and tests
 
 - **The longest domain docs need a cut** (M per doc): EXPORT.md first, then SHEETS and DOCS, through the [domain-doc skill](../.claude/skills/domain-doc/SKILL.md). ARCHITECTURE.md still carries facts that belong in SELF-HOSTING.md, BACKUP.md and EXPORT.md.
+- **A restore test can lose a race** (S): "a document whose stored object is gone is restored over its crash temp" (`restore.test.ts`) failed once in a full check and never in 90 runs alone. By the logs, a background text extraction opened the sheet while the test faked the crash. The test should wait for that extraction first.
 
 ## Parked for now
 

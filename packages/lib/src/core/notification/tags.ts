@@ -4,8 +4,8 @@
 // starts with `mention:`, while its types are `mention-chat` and `mention-comment`.
 
 import type { ChatNotificationThread, NotificationPath, NotificationType } from '../../types/notification';
-import type { Reference } from '../../types/owner';
-import { parseReference } from '../../types/owner';
+import type { ParsedOwnerId, Reference } from '../../types/owner';
+import { parseOwnerId, parseReference } from '../../types/owner';
 
 export const CHAT_NOTIFICATION_TYPES: readonly NotificationType[] = [
     'chat-message',
@@ -121,6 +121,17 @@ export function serverBackupNotUploadedTag(name: string): string {
     return `server-backup-upload-${name}`;
 }
 
+export function driveNotOpenTag(ownerId: string, mountId: string): string {
+    return `drive-not-open:${ownerId}:${mountId}`;
+}
+
 export function homeBackupUnverifiedTag(ownerId: string): string {
     return `backup-verify-${ownerId}`;
+}
+
+// What an admin alert is about: the server's backups, or one owner's home.
+export function parseAdminAlertTag(tag: string): 'server-backups' | ParsedOwnerId | null {
+    if (tag.startsWith('server-backup-')) return 'server-backups';
+    const ownerId = /^(?:drive-not-open:|backup-verify-)([^:]+)/.exec(tag)?.[1];
+    return ownerId ? parseOwnerId(ownerId) : null;
 }

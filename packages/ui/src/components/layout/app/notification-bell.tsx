@@ -56,7 +56,7 @@ function NotificationItem({ ownerId, notification, previewOpts, onMarkRead, onDi
             secondary={lines.secondary}
             createdAt={notification.createdAt}
             unread={!notification.read}
-            onOpen={isClickableNotification(notification.type) ? handleOpen : undefined}
+            onOpen={isClickableNotification(notification.type, notification.tag) ? handleOpen : undefined}
             trailing={
                 <Button
                     variant="ghost"

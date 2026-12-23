@@ -4,7 +4,7 @@ import type { ExternalToast } from 'sonner';
 import { getDriveShareUrl } from '../../../core/api';
 import { contactKeys } from '../../../core/contacts/hooks/keys';
 import { notificationKeys } from '../../../core/notification/hooks/keys';
-import { chatActivityTag, chatMentionTag, commentAssignedTag } from '../../../core/notification/tags';
+import { chatActivityTag, chatMentionTag, commentAssignedTag, driveNotOpenTag } from '../../../core/notification/tags';
 import { publicUserKeys } from '../../../core/public/hooks/keys';
 import { DRIVE_MIME_CHAT, DRIVE_MIME_DOC } from '../../../types/drive';
 import type { NotificationType } from '../../../types/notification';
@@ -19,9 +19,9 @@ const START_URL = window.location.href;
 
 // The toast is what this file is about, so sonner is swapped for a recorder.
 const realSonnerModule = { ...(await import('sonner')) };
-const toasts: { title: string; description: ExternalToast['description'] }[] = [];
+const toasts: { title: string; description: ExternalToast['description']; action?: ExternalToast['action'] }[] = [];
 mock.module('sonner', () => ({
-    toast: (title: string, options: ExternalToast) => toasts.push({ title, description: options.description }),
+    toast: (title: string, { description, action }: ExternalToast) => toasts.push({ title, description, action }),
 }));
 afterAll(() => {
     mock.module('sonner', () => realSonnerModule);
@@ -196,4 +196,16 @@ test('a comment thread toasts again once another one opens or it closes', () => 
     expect(toastsAt(docUrl('comment-2.eigenchat'), 'comment-reply', tag)).toEqual(['New']);
     expect(toastsAt(threadUrl, 'comment-reply', tag)).toEqual([]);
     expect(toastsAt(docUrl(), 'comment-reply', tag)).toEqual(['New']);
+});
+
+test('an admin alert offers View when Admin has a page for it', () => {
+    const show = (tag: string) =>
+        handleNotificationSSEvent(
+            { type: SSEventType.NOTIFICATION_CREATED, title: 'Alert', notificationType: 'admin-alert', tag },
+            new QueryClient(),
+            OWNER,
+        );
+    show(driveNotOpenTag('Bob0123456789abcdefABCDEFghijklm', 'm1'));
+    show('mail-queue-backlog');
+    expect(toasts.map((shown) => shown.action !== undefined)).toEqual([true, false]);
 });

@@ -4,6 +4,7 @@
 
 import {
     driveApi,
+    getAdminAppUrl,
     getCalendarAppUrl,
     getDriveAppUrl,
     getDriveItemUrl,
@@ -18,12 +19,14 @@ import type { ChatNotificationThread, Notification, NotificationPath } from '@wo
 import {
     CHAT_NOTIFICATION_TYPES,
     parseAccessRequestTag,
+    parseAdminAlertTag,
     parseCalendarInviteTag,
     parseChatNotificationThread,
     parsePathTag,
 } from './tags';
 
-export function isClickableNotification(type: string): boolean {
+export function isClickableNotification(type: string, tag: string | null): boolean {
+    if (type === 'admin-alert') return !!tag && adminAlertLink(tag) !== null;
     return [
         ...CHAT_NOTIFICATION_TYPES,
         'share',
@@ -92,6 +95,22 @@ export async function resolveNotificationLink(
             return getDriveAppUrl(`fs/${parsed.ownerId}/${parsed.mountId}/${path.parentId ?? path.id}?pid=${path.id}`);
         }
 
+        case 'admin-alert':
+            return adminAlertLink(tag);
+
+        default:
+            return null;
+    }
+}
+
+function adminAlertLink(tag: string): string | null {
+    const about = parseAdminAlertTag(tag);
+    if (about === 'server-backups') return getAdminAppUrl('backups');
+    switch (about?.type) {
+        case 'team':
+            return getAdminAppUrl(`teams?teamId=${about.id}`);
+        case 'user':
+            return getAdminAppUrl(`users?userId=${about.id}`);
         default:
             return null;
     }

@@ -107,6 +107,7 @@ One verb per job lets a user predict what a button will do before pressing it.
 | A job with its own verb | Send, Import, Rename, Sort, Insert, Select, Reset password, Move here, Copy here, Save here |
 | A format dialog in an editor, such as Page setup, a link or a chart's data | Apply |
 | A rule in Sheets' rules panel, which goes back to the list | Done |
+| The calendar's Custom recurrence, which goes back to the event form | Done |
 | The calendar's recurring choice | OK |
 
 One word per job, so a label never says "Save changes", "Save settings" or "Let's chat". Import events and Import contacts say Import, Edit calendar says Save where New calendar says Create, and a form whose create and edit share one component switches the label with its mode. Add is not a softer Create: a card, a comment or a column lives inside its board or document, so its dialog says Add card, Add comment or Add column, while the dialogs that make an event, a folder or a team say Create.

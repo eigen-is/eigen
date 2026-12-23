@@ -4,7 +4,7 @@
 // cards, not a cache.
 
 import { PATHS } from '../config/paths';
-import { ApiError } from '../core';
+import { ApiError, isEnoent } from '../core';
 import { generateImagePreview } from '../shared/thumbnails';
 import type { ParsedCardPhoto } from '../vcard/types';
 import type { EmbedFormat } from './card-store';
@@ -19,46 +19,41 @@ import {
 import type { Contacts } from './contacts';
 import * as schema from './schema';
 
-// A staged upload has no card referencing it yet, so the sweep must leave it alone while the user is still filling in the form.
+// No card uses a staged upload yet, so the sweep leaves it alone while the user fills in the form.
 const AVATAR_STAGE_GRACE_MS = 60 * 60 * 1000;
 
-// One shape for every contact-photo encode; the staged embed sibling spreads it with format:'jpeg'/'png'/'gif' for Apple-safe PHOTO bytes.
 const AVATAR_PREVIEW = { maxSize: 512, quality: 80, fit: 'cover' } as const;
 
-// An embedded GIF rides along in every device sync of its card, so past this the embed falls back to a first-frame JPEG; the served webp stays animated.
+// Every device sync of a card carries its embedded GIF, so past this size the embed is a JPEG of the first frame.
 const AVATAR_EMBED_GIF_MAX_BYTES = 2 * 1024 * 1024;
 
 // The embed is what a save writes verbatim into PHOTO; the webp sibling is what it promotes to the cache.
 export type StagedAvatarPair = { embed: { bytes: Uint8Array; mediaType: string }; webp: Uint8Array };
 
-// Both siblings decode from the pristine upload, never through one another, so the vCard PHOTO and the served webp are each generation one.
+// Both images come from the upload itself, never from one another, so neither is compressed twice.
 export async function uploadAvatar(contacts: Contacts, file: File): Promise<string> {
     contacts.sweepAvatars();
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const webp = await generateImagePreview(buffer, file.type, file.name, '', 'avatar', AVATAR_PREVIEW);
-    if (!webp) throw new ApiError(400, 'Failed to generate avatar thumbnail');
+    const encode = async (format: EmbedFormat | 'webp') => {
+        const options = { ...AVATAR_PREVIEW, format };
+        const image = await generateImagePreview(buffer, file.type, file.name, '', 'avatar', options);
+        if (!image) throw new ApiError(400, 'Failed to generate avatar thumbnail');
+        return image;
+    };
+    const webp = await encode('webp');
 
     // Animation wins over alpha because a GIF always reports hasAlpha.
     let format: EmbedFormat = webp.frameCount > 1 ? 'gif' : webp.hasAlpha ? 'png' : 'jpeg';
-    let embed = await generateImagePreview(buffer, file.type, file.name, '', 'avatar', {
-        ...AVATAR_PREVIEW,
-        format,
-    });
-    if (!embed) throw new ApiError(400, 'Failed to generate avatar thumbnail');
+    let embed = await encode(format);
     if (format === 'gif' && embed.data.byteLength > AVATAR_EMBED_GIF_MAX_BYTES) {
-        const jpeg = await generateImagePreview(buffer, file.type, file.name, '', 'avatar', {
-            ...AVATAR_PREVIEW,
-            format: 'jpeg',
-        });
-        if (!jpeg) throw new ApiError(400, 'Failed to generate avatar thumbnail');
-        embed = jpeg;
         format = 'jpeg';
+        embed = await encode(format);
     }
 
     const webpName = `${crypto.randomUUID()}.webp`;
     const embedName = stagedEmbedName(webpName, format);
-    // The encodes stay outside the lock; the writes and their byte delta take it, so the sweep's recount can't land between them.
+    // Under the lock, so the sweep's recount can't land between a write and its byte count.
     await contacts.writeLock.run(async () => {
         await contacts.storage.write(`${PATHS.CONTACTS.AVATARS}/${webpName}`, webp.data);
         await contacts.storage.write(`${PATHS.CONTACTS.AVATARS}/${embedName}`, embed.data);
@@ -72,14 +67,16 @@ export async function downloadAvatar(contacts: Contacts, filename: string): Prom
     if (!AVATAR_FILENAME.test(filename)) {
         return null;
     }
-    const file = contacts.storage.file(`${PATHS.CONTACTS.AVATARS}/${filename}`);
-    if (!(await file.exists())) {
-        return null;
+    try {
+        return await contacts.storage.file(`${PATHS.CONTACTS.AVATARS}/${filename}`).arrayBuffer();
+    } catch (error) {
+        // Null means no photo, so a file the disk can't read is an error.
+        if (isEnoent(error)) return null;
+        throw error;
     }
-    return file.arrayBuffer();
 }
 
-// A non-empty url whose webp or embed sibling is gone throws, so the caller re-uploads instead of silently dropping a photo the user meant to set.
+// A staged file that is gone is an error, so the user uploads it again instead of losing the photo they chose.
 export async function resolveStagedAvatar(
     contacts: Contacts,
     stagedUrl: string | undefined,
@@ -87,27 +84,18 @@ export async function resolveStagedAvatar(
     if (!stagedUrl) return null;
     const webpName = avatarNameOf(stagedUrl);
     const webp = await downloadAvatar(contacts, webpName);
-    let embed: { bytes: Uint8Array; mediaType: string } | null = null;
     if (webp) {
-        // The candidate names derive from a webp name the allowlist already accepted, so the embed path is safe by construction.
-        for (const cand of stagedEmbedCandidates(webpName)) {
-            const path = `${PATHS.CONTACTS.AVATARS}/${cand.name}`;
-            if (await contacts.storage.exists(path)) {
-                embed = {
-                    bytes: new Uint8Array(await contacts.storage.file(path).arrayBuffer()),
-                    mediaType: cand.mediaType,
-                };
-                break;
-            }
+        for (const { name, mediaType } of stagedEmbedCandidates(webpName)) {
+            const path = `${PATHS.CONTACTS.AVATARS}/${name}`;
+            if (!(await contacts.storage.exists(path))) continue;
+            const bytes = new Uint8Array(await contacts.storage.file(path).arrayBuffer());
+            return { embed: { bytes, mediaType }, webp: new Uint8Array(webp) };
         }
     }
-    if (!webp || !embed) {
-        throw new ApiError(400, 'Avatar upload could not be found — please upload it again');
-    }
-    return { embed, webp: new Uint8Array(webp) };
+    throw new ApiError(400, 'Avatar upload could not be found — please upload it again');
 }
 
-// The cache name hashes the EMBED bytes, the same name a later reindex derives from the card's PHOTO, so only a changed photo re-derives.
+// The name hashes the embedded bytes, as deriveCardPhotoCache does from the card's PHOTO, so both agree on one file.
 export async function promoteAvatarCache(
     contacts: Contacts,
     contactId: string,
@@ -121,44 +109,29 @@ export async function promoteAvatarCache(
     return avatarUrl(contacts.home.user.id, name);
 }
 
-// Regenerates only when the hash-named file is missing: a phone re-PUTs the whole card for a name edit, and that must keep the first-generation cache.
+// Makes the picture only when it is missing: a phone sends the whole card for a name edit, and the first one is the
+// best copy. A photo that is a URL is never fetched, since the card could name any address.
 export async function deriveCardPhotoCache(
     contacts: Contacts,
     id: string,
     photo: ParsedCardPhoto | null,
 ): Promise<string> {
     if (photo?.kind !== 'inline') return '';
-    const cacheName = avatarCacheName(id, photo.bytes);
-    if (await contacts.storage.exists(`${PATHS.CONTACTS.AVATARS}/${cacheName}`)) {
-        return avatarUrl(contacts.home.user.id, cacheName);
-    }
-    return cacheCardPhoto(contacts, id, photo);
-}
-
-// Naming by the embedded bytes' hash lets a superseded photo fall out of reference for the sweep; a uri-kind photo caches nothing, as SSRF bars the fetch.
-async function cacheCardPhoto(contacts: Contacts, contactId: string, photo: ParsedCardPhoto | null): Promise<string> {
-    if (photo?.kind !== 'inline') return '';
-    const result = await generateImagePreview(
-        Buffer.from(photo.bytes),
-        photo.mediaType ?? 'image/jpeg',
-        'avatar',
-        '',
-        'avatar',
-        AVATAR_PREVIEW,
-    );
-    if (!result) return '';
-    const name = avatarCacheName(contactId, photo.bytes);
+    const name = avatarCacheName(id, photo.bytes);
     const path = `${PATHS.CONTACTS.AVATARS}/${name}`;
-    // Re-deriving the same photo overwrites the hash-named file rather than adding one, so credit the bytes it replaces.
-    const replaced = (await contacts.storage.size(path)) ?? 0;
-    await contacts.storage.write(path, result.data);
-    contacts.avatarsBytes += result.data.byteLength - replaced;
+    if (!(await contacts.storage.exists(path))) {
+        const mediaType = photo.mediaType ?? 'image/jpeg';
+        const bytes = Buffer.from(photo.bytes);
+        const image = await generateImagePreview(bytes, mediaType, 'avatar', '', 'avatar', AVATAR_PREVIEW);
+        if (!image) return '';
+        await contacts.storage.write(path, image.data);
+        contacts.avatarsBytes += image.data.byteLength;
+    }
     return avatarUrl(contacts.home.user.id, name);
 }
 
-// It runs under the write lock, which every other change to avatarsBytes holds too, so the recount at its end can't
-// overwrite a change made in between. A sweep still waiting for the lock leaves the queue when the contacts close. A
-// running one checks the signal after each read, so it stops before it reads the closed index.
+// Under the write lock, as every change to avatarsBytes is, so the recount at its end overwrites none. A running sweep
+// checks the signal after each read, so it stops before it reads the closed index.
 export function cleanupAvatarImages(contacts: Contacts, signal: AbortSignal): Promise<void> {
     return contacts.writeLock.run(async () => {
         await contacts.storage.mkdir(PATHS.CONTACTS.AVATARS);
