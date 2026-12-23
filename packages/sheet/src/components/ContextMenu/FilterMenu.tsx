@@ -84,6 +84,7 @@ const DateSelectTreeItem: React.FC<{
                     <span className="w-3.5 shrink-0" />
                 )}
                 <Checkbox
+                    aria-label={item.text}
                     checked={checked}
                     onCheckedChange={(v) => onChange(item, !!v)}
                     onClick={(e) => e.stopPropagation()}

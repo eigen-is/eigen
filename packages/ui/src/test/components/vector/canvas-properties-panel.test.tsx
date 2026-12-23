@@ -13,6 +13,7 @@ import {
     DEFAULT_ELEMENT_PROPS,
     ELEMENT_KINDS,
     SLIDES_STYLE_DEFAULTS,
+    serializeFill,
     solidFill,
     textBoxDefaults,
     VECTOR_STYLE_DEFAULTS,
@@ -209,12 +210,19 @@ describe('the names a screen reader hears', () => {
         ]);
     });
 
-    test("a filled text box's colors say what they paint", async () => {
-        const { container } = await renderPanel(textBox('t', { fill: solidFill('#ff0000') }));
+    test.each([
+        ['one color', solidFill('#ff0000'), ['Fill: Color']],
+        [
+            'a gradient',
+            serializeFill({ type: 'gradient', from: '#ff0000', to: '#0000ff', angle: 180, style: 'solid' }),
+            ['Fill: From', 'Fill: To'],
+        ],
+    ])('the colors of a text box filled with %s say what they paint', async (_, fill, fillNames) => {
+        const { container } = await renderPanel(textBox('t', { fill }));
         const names = [...container.querySelectorAll('button[aria-description]')].map((button) =>
             button.getAttribute('aria-label'),
         );
-        expect(names).toEqual(['Text color', 'Color', 'Stroke: Color']);
+        expect(names).toEqual(['Text color', ...fillNames, 'Stroke: Color']);
     });
 
     // Its border and its axes both have a line, and each of its parts a color.
@@ -237,6 +245,7 @@ describe('the names a screen reader hears', () => {
                 'Axes and gridlines: Width',
                 'Axes and gridlines: Style',
                 'Label color',
+                'Background: Color',
                 'Background: Style',
                 'Border: Color',
                 'Border: Width',

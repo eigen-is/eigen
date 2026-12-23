@@ -1,6 +1,6 @@
 // Handles the calendar events from the stream. A change to a calendar refetches the calendar list, and the reader's
 // list of shared calendars when it is another owner's, such as a team's. A change to an event refetches the event
-// ranges of the owner the event names. A burst of event changes refetches once.
+// ranges of the owner the event names, and so does a new or changed share. A burst of event changes refetches once.
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { SSEvent } from '@workspace/lib/types/sse';
@@ -42,10 +42,9 @@ export function handleCalendarSSEvent(event: SSEvent, queryClient: QueryClient, 
         case SSEventType.CALENDAR_SHARED:
         case SSEventType.CALENDAR_UNSHARED:
             invalidateSharedCalendarUpdated(queryClient, userId);
-            // The event names the sharing owner, whose events the reader may now see more or less of, and whose share
-            // dialog lists who has access.
-            invalidateEventList(queryClient, event.ownerId);
             invalidateCalendarAccess(queryClient, event.ownerId);
+            // An unshared calendar takes its events along as it leaves the list, and a refetch of them would be refused.
+            if (event.type === SSEventType.CALENDAR_SHARED) invalidateEventList(queryClient, event.ownerId);
             break;
 
         // An invitation event names the organizer's home, so these refetch the reader's own ranges.
