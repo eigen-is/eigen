@@ -22,9 +22,8 @@
     handle @autoconfig {
         root * /etc/caddy
         rewrite * /autoconfig.xml
-        # templates only renders HTML and plain text unless told otherwise.
         templates {
-            mime text/html text/plain application/xml text/xml
+            mime application/xml
         }
         header Content-Type "application/xml"
         file_server

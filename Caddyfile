@@ -11,9 +11,7 @@ www.{$DOMAIN} {
 # Mail apps look here first for the settings of an address on the mail domain.
 autoconfig.{$MAIL_DOMAIN} {
     import autoconfig
-    handle {
-        respond 404
-    }
+    respond 404
 }
 
 {$DOMAIN} {
