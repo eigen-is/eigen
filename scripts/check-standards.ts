@@ -1,8 +1,8 @@
 // Counts the mechanical code standards that Biome can't express, over the workspaces, for `bun run check`. A hard
 // zero fails on any hit. A ratcheted count fails when it rises above its allowance in the baseline file: one total,
-// or one allowance per file, as for casts, `!`, a test's clock reads and sleeps, and an API or sheet test's timeouts and
-// loose asserts, so a new one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that fell, so
-// a cleanup needs no second step. `--verbose` prints each file's counts.
+// or one allowance per file, as for casts, `!`, a test's clock reads and sleeps, and an API or sheet test's timeouts
+// and loose asserts, so a new one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that
+// fell, so a cleanup needs no second step. `--verbose` prints each file's counts.
 
 import { dialogFooterHits } from './dialog-footer';
 import { sentenceCaseHits } from './sentence-case';
@@ -185,28 +185,24 @@ function handDrawnMenuChecks({ path, code }: SourceFile): number {
     return hits;
 }
 
-const API_TESTS = 'apps/api/src/test/';
-// The harness files that wait on behalf of every test, exempt from the counts of waits and own deadlines.
+// The harness files that wait on behalf of every test, exempt from the count of sleeps and timers.
 const WAITING_HARNESS = new Set([
     // waitUntil() and eventually() poll for the state a test awaits.
     'packages/lib/src/test/wait-until.ts',
-    `${API_TESTS}wait-test-helpers.ts`,
+    'apps/api/src/test/wait-test-helpers.ts',
     // A spawned API is polled until it listens or exits.
-    `${API_TESTS}api-process-helpers.ts`,
-    // The teardown's own deadline names a stuck one, which bun reports as "(unnamed)".
-    `${API_TESTS}preload.ts`,
+    'apps/api/src/test/api-process-helpers.ts',
     // A benchmark, no test: its timers pace the probes it measures with.
-    `${API_TESTS}transform-benchmark.ts`,
+    'apps/api/src/test/transform-benchmark.ts',
 ]);
 const TEST_WAIT = /\bBun\.sleep\(|\bsetTimeout\(/g;
 // A test, a suite or a hook called by name, up to its first `(`, which for `.each(table)` or `.skipIf(cond)` opens
 // that group rather than the arguments.
 const TEST_CALL = /(?<![\w$.])(?:(test|it|describe)|beforeAll|afterAll|beforeEach|afterEach)(?:\s*\.\s*\w+)*\s*\(/g;
 const CURRIED_CALL = /\s*(?:\.\s*\w+\s*)*\(/y;
-// An API test file, one of the two suites held to no timeouts and no loose asserts, and the assertions that a wrong
-// value passes as well.
-const API_TEST_FILE = /^apps\/api\/src\/test\/.*\.test\.ts$/;
-const STRICT_TESTS = /^(?:apps\/api|packages\/sheet)\/src\/test\//;
+// The test files of the two suites held to no timeouts, no `.rejects` and no loose asserts.
+const STRICT_TEST_FILE = /^(?:apps\/api|packages\/sheet)\/src\/test\/.*\.test\.tsx?$/;
+// The assertions that a wrong value passes as well.
 const WEAK_ASSERT = /\.(?:toBeDefined|toBeTruthy)\(\)/g;
 
 // The top-level arguments of the call whose `(` sits at `open`, and the index of its `)`. Strings are blank in `code`,
@@ -230,7 +226,7 @@ function callArguments(code: string, open: number): { args: string[]; close: num
 // A deadline after the callback: a test or suite's third argument or a hook's second, a number, a name, an expression
 // or an options object with `timeout`. A `setTimeout` inside the callback sits deeper and never counts.
 function testTimeoutArgs({ path, code }: SourceFile): number {
-    if (!STRICT_TESTS.test(path) || WAITING_HARNESS.has(path)) return 0;
+    if (!STRICT_TEST_FILE.test(path)) return 0;
     let hits = 0;
     for (const match of code.matchAll(TEST_CALL)) {
         let call = callArguments(code, match.index + match[0].length - 1);
@@ -477,11 +473,11 @@ const METRICS: readonly Metric[] = [
     },
     {
         id: 'test-rejects',
-        label: '`.rejects` in API tests',
+        label: '`.rejects` in API and sheet tests',
         hardZero: true,
         tests: true,
-        count: ({ path, code }) => (API_TEST_FILE.test(path) ? countMatches(code, /\.rejects\b/g) : 0),
-        fix: 'Read a rejection with rejectionOf, or a refusal with statusOf, from rejection-test-helpers.ts, and assert its message or status. See docs/TESTING.md § Every API test meets a seven-point checklist.',
+        count: ({ path, code }) => (STRICT_TEST_FILE.test(path) ? countMatches(code, /\.rejects\b/g) : 0),
+        fix: "Read a rejection with rejectionOf, or a refusal with statusOf, from the API's rejection-test-helpers.ts, or catch it in a sheet test, and assert its message or status. See docs/TESTING.md § Every API test meets a seven-point checklist.",
     },
     {
         id: 'test-weak-asserts',
@@ -489,7 +485,7 @@ const METRICS: readonly Metric[] = [
         hardZero: false,
         perFile: true,
         tests: true,
-        count: ({ path, code }) => (STRICT_TESTS.test(path) ? countMatches(code, WEAK_ASSERT) : 0),
+        count: ({ path, code }) => (STRICT_TEST_FILE.test(path) ? countMatches(code, WEAK_ASSERT) : 0),
         fix: 'Compare the value: toBe, toEqual or toMatchObject with what the code must return, so a wrong value fails too. See docs/TESTING.md § Every API test meets a seven-point checklist.',
     },
 ];
