@@ -60,7 +60,8 @@ export function parseCalendarStream(ics: string): ICAL.Component[] {
     for (let depth = 0; level.length; depth++) {
         if (depth === MAX_NESTING) throw new ICAL.parse.ParserError('Calendar nested too deep');
         // ical.js reads `END;VALUE=UNKNOWN:VEVENT` as a property and writes it back as the end of the component.
-        for (const component of level) component[1] = component[1].filter(([name]) => !isNamed(name, 'BEGIN', 'END'));
+        for (const component of level)
+            component[1] = component[1].filter(([name]) => !['begin', 'end'].includes(bareName(name)));
         level = level.flatMap((component) => component[2]);
     }
     return roots.map((root) => hydrated(new ICAL.Component(root)));
@@ -97,22 +98,21 @@ export function projectResource(resource: ICAL.Component): ProjectedResource {
 }
 
 // ical.js keeps a vCard-style group in the name (RFC 5545 §3.1), so `A.ATTENDEE` is an ATTENDEE that
-// `getFirstProperty('attendee')` misses.
+// `getFirstProperty('attendee')` misses. It writes a name in upper case, which turns a dotless i into a plain one, so
+// the name is read as it will be written.
 export function bareName(name: string): string {
-    return name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+    return name
+        .slice(name.lastIndexOf('.') + 1)
+        .toUpperCase()
+        .toLowerCase();
 }
 
 export function isEigenName(name: string): boolean {
     return bareName(name).startsWith(EIGEN_PREFIX);
 }
 
-// ical.js writes a name in upper case, which turns a letter such as the dotless i into a plain one.
-function isNamed(name: string, ...names: string[]): boolean {
-    return names.includes(bareName(name).toUpperCase());
-}
-
 export function isClass(prop: ICAL.Property): boolean {
-    return isNamed(prop.name, 'CLASS');
+    return bareName(prop.name) === 'class';
 }
 
 // Whether a property holds this one word. The value is read undecoded, because decoding one under a wrong VALUE type

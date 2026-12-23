@@ -7,7 +7,7 @@ import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { eventsUrl } from '../calendar-test-helpers';
-import { vcal } from '../ics-test-helpers';
+import { vcal, veventOf } from '../ics-test-helpers';
 import { lyingReferences } from '../lying-references';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
@@ -145,6 +145,26 @@ describe('a CalDAV PUT', () => {
         expect(stampOn(text, 'ORGANIZER', olivia.email)).toBe(olivia.id);
         expect(stampOn(text, 'ATTENDEE', mira.email)).toBe(mira.id);
         expect(stampOn(text, 'ATTENDEE', 'jan@other.org')).toBeNull();
+    });
+
+    // ical.js writes a name in upper case, so the dotless i comes back from the file as a plain one.
+    test('names no creator and no organizer in a stamp spelled with a dotless i', async () => {
+        const { calendar } = await getHome(olivia.id);
+        const uid = `dotless-${crypto.randomUUID()}`;
+        const lines = [
+            'DTSTART:20261201T090000Z',
+            'SUMMARY:Mine',
+            `X-EıGEN-CREATED-BY:${mira.id}`,
+            'X-EıGEN-ORGANIZER-EVENT:forged',
+        ];
+        const body = vcal(veventOf(uid, lines));
+        const put = await calendar.putResource(calendarId, `${uid}.ics`, body, { ifMatch: null, ifNoneMatch: null });
+        expect(put.ok).toBe(true);
+        const [event] = await calendar.getEventsByUid(uid);
+
+        const saved = await calendar.updateEvent(calendarId, event.id, { title: 'Still mine' });
+        expect(saved).toMatchObject({ title: 'Still mine', createByUserId: null, invitation: false });
+        expect(await storedText(olivia.id, uid)).not.toContain('forged');
     });
 });
 
