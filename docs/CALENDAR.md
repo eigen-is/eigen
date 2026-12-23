@@ -183,8 +183,6 @@ A guest's copy walks no rule: an inbound update that moves the series is the tru
 
 Accepted: an outside organizer who moves a series without sending its edited dates resets them in the guest's copy, since the copy follows the message rather than guessing a shift. A guessed shift would disagree with the organizer whenever their app moves dates another way. Reopen if a calendar app is found that sends a moved series without its exceptions.
 
-A series moved before edited dates moved along keeps the stray dates it had ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#calendar)).
-
 ## A RECURRENCE-ID names the original date
 
 An override's `RECURRENCE-ID` and an `EXDATE` both name the date the series would have had, computed from the master in its own DTSTART form, value type included. It is never the override's moved start, and never `VALUE=DATE` because the override was toggled to all day. Either would match no date and orphan the override (RFC 5545 §3.8.4.4). The master is read from the file after its own patch, so an override that arrives in the message that moves the series names the new time.
@@ -514,7 +512,7 @@ The file routes reach only the caller's own home and team homes: `resolveTransfe
 
 ## Export splices the stored lines
 
-`exportEvents` lifts the `VTIMEZONE` and `VEVENT` blocks out of each stored resource as text (`spliceBlocks`, `blocks.ts`) and drops every line with an Eigen name. It parses and re-serializes only a line that carries an Eigen parameter, and a file whose zone clashes, because ical.js rewrites parameter quoting and order, and bytes Eigen only stored are not Eigen's to rewrite. The result is one VCALENDAR, because many readers take only the first object of a stream, so one export holds one definition per TZID. A name only the file explains, such as Outlook's `Customized Time Zone`, can mean another offset in another file, so `withOwnZoneNames` gives a file whose definition differs its own zone names, or a re-import would move the time. Nothing bounds the size of a whole-calendar export ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#calendar)).
+`exportEvents` lifts the `VTIMEZONE` and `VEVENT` blocks out of each stored resource as text (`spliceBlocks`, `blocks.ts`) and drops every line with an Eigen name. It parses and re-serializes only a line that carries an Eigen parameter, and a file whose zone clashes, because ical.js rewrites parameter quoting and order, and bytes Eigen only stored are not Eigen's to rewrite. The result is one VCALENDAR, because many readers take only the first object of a stream, so one export holds one definition per TZID. A name only the file explains, such as Outlook's `Customized Time Zone`, can mean another offset in another file, so `withOwnZoneNames` gives a file whose definition differs its own zone names, or a re-import would move the time. Nothing bounds the size of a whole-calendar export ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#parked-for-now)).
 
 ## What we could add next
 
