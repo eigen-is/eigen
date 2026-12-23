@@ -3,6 +3,8 @@
 // its event stays, without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and
 // the expansion takes its bounds from here.
 
+import { LONGEST_REPEAT_GAP_YEARS } from '@workspace/lib/calendar/calendar-utils';
+import { MAX_RECURRENCE_COUNT } from '@workspace/lib/constants/calendar';
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
 
@@ -41,9 +43,6 @@ export function isOutOfRangeRecurrenceStart(startTime: Date): boolean {
     return !(t >= MIN_RECURRENCE_START && t <= MAX_RECURRENCE_START);
 }
 
-// The rarest date, a 29 February on a given weekday, comes back within 40 years, 2100 included.
-const LONGEST_GAP_YEARS = 40;
-
 export function inYear(date: Date, year: number): Date {
     const moved = new Date(date);
     moved.setUTCFullYear(year);
@@ -57,7 +56,7 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     try {
         const options = RRule.parseString(rrule);
         if (isSubDaily(options) || !endsInReach(options, dtstart)) return false;
-        const last = dtstart.getUTCFullYear() + LONGEST_GAP_YEARS * (options.interval ?? 1);
+        const last = dtstart.getUTCFullYear() + LONGEST_REPEAT_GAP_YEARS * (options.interval ?? 1);
         const until = inYear(dtstart, Math.min(last, LAST_YEAR));
         return new RRule({ ...options, dtstart, count: null, until }, true).after(dtstart, true) !== null;
     } catch {
@@ -65,17 +64,14 @@ export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     }
 }
 
-// Ten years of a daily rule.
-const MAX_COUNTED_STEPS = 3650;
-
 // A rule that stops after a number of times is counted from its first date on every read, so it has to get there in few
 // steps. A month or a year is so long that 2200 comes first.
 function endsInReach(options: Partial<Options>, dtstart: Date): boolean {
     if (!options.count) return true;
-    if (options.count > MAX_COUNTED_STEPS) return false;
+    if (options.count > MAX_RECURRENCE_COUNT) return false;
     if (options.freq !== RRule.DAILY && options.freq !== RRule.WEEKLY) return true;
     const days = (options.freq === RRule.DAILY ? 1 : 7) * (options.interval || 1);
-    const end = dtstart.getTime() + MAX_COUNTED_STEPS * days * 24 * 60 * 60 * 1000;
+    const end = dtstart.getTime() + MAX_RECURRENCE_COUNT * days * 24 * 60 * 60 * 1000;
     if (end >= MAX_RECURRENCE_START) return true;
     return new RRule({ ...options, dtstart, until: new Date(end) }, true).all().length === options.count;
 }

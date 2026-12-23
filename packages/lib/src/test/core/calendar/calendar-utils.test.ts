@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+    firstRepeatDay,
     formatEventWhen,
     getInviteStatus,
     guestKey,
@@ -231,6 +232,28 @@ describe('rruleToText', () => {
 
     test('a count and an interval are numbers, not ordinals', () => {
         expect(rruleToText('FREQ=WEEKLY;INTERVAL=2;COUNT=13', null)).toBe('Every 2 weeks for 13 times');
+    });
+
+    // rrule leaves the word out: "Every 2 years December on the 24th".
+    test.each([
+        ['FREQ=YEARLY;INTERVAL=2;BYMONTH=12;BYMONTHDAY=24', 'Every 2 years in December on the 24th'],
+        ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR,SA,SU', 'Every 2 weeks on every day'],
+    ])('an interval of %s reads as English', (rrule, text) => {
+        expect(rruleToText(rrule, null)).toBe(text);
+    });
+});
+
+describe('firstRepeatDay', () => {
+    // 24 December 2026 is a Thursday.
+    test.each([
+        ['the day itself when the rule names it', 'FREQ=WEEKLY;BYDAY=MO,TH', '2026-12-24'],
+        ['the next day the rule names', 'FREQ=WEEKLY;BYDAY=MO', '2026-12-28'],
+        ['the next one too when the rule skips weeks', 'FREQ=WEEKLY;INTERVAL=3;BYDAY=MO', '2026-12-28'],
+        ['a day past the end of the rule', 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20261225', '2026-12-28'],
+        ['a 29 February, years on', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', '2028-02-29'],
+        ['nothing for a day no month has', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30', undefined],
+    ])('%s', (_name, rrule, first) => {
+        expect(firstRepeatDay(rrule, '2026-12-24')).toBe(first);
     });
 });
 

@@ -17,6 +17,9 @@ export const DEFAULT_CALENDAR_COLOR = '#4285f4';
 // when that start leaves it less than 15 minutes, in New event and Edit event alike.
 export const NEW_EVENT_MINUTES = 60;
 
+// The most dates a repeat may end after, ten years of a daily one. The server drops the repeats of a rule past it.
+export const MAX_RECURRENCE_COUNT = 3650;
+
 // The words for each share permission, in this order wherever a person picks one.
 export const CALENDAR_PERMISSION_LABELS: Record<CalendarShare['permission'], string> = {
     write: 'Can edit',

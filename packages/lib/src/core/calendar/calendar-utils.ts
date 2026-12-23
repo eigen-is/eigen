@@ -218,11 +218,28 @@ export function rruleToText(rrule: string | null | undefined, timezone: string |
         }
         const text = new RRule(options)
             .toText(undefined, undefined, (year, month, day) => `${day} ${month} ${year}`)
-            .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`);
+            .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`)
+            // rrule leaves out a word: "every 2 years December on the 24th" and "every 2 weeks days".
+            .replace(/(\d years) (?=[A-Z])/, '$1 in ')
+            .replace(/(\d weeks) days/, '$1 on every day');
         return text[0].toUpperCase() + text.slice(1);
     } catch {
         return rrule;
     }
+}
+
+// The rarest date, a 29 February on a given weekday, comes back within 40 years, 2100 included.
+export const LONGEST_REPEAT_GAP_YEARS = 40;
+
+// The first day a rule names on or after a day (YYYY-MM-DD), whatever its interval and its end, or undefined for a rule
+// that names none, such as every 30 February.
+export function firstRepeatDay(rrule: string, day: string): string | undefined {
+    const dtstart = new Date(`${day}T00:00:00Z`);
+    const until = new Date(dtstart);
+    until.setUTCFullYear(until.getUTCFullYear() + LONGEST_REPEAT_GAP_YEARS);
+    const options = { ...RRule.parseString(rrule), interval: 1, count: null };
+    const first = new RRule({ ...options, dtstart, until }, true).after(dtstart, true);
+    return first ? occurrenceDateToString(first) : undefined;
 }
 
 // Which of its month's weekdays a day of the month is, as a monthly rule's prefix. A fifth repeats as the last, since
