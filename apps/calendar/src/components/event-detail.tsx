@@ -30,7 +30,7 @@ import { DetailColumn, DetailSection } from '@workspace/ui/components/layout/app
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserNameCard } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { Calendar, Check, Download, HelpCircle, Pencil, Trash2, X as XIcon } from 'lucide-react';
+import { Briefcase, Calendar, Check, Download, HelpCircle, Lock, Pencil, Trash2, X as XIcon } from 'lucide-react';
 import type { Ref } from 'react';
 import { useImperativeHandle, useMemo, useState } from 'react';
 import { EditEventDialog } from './edit-event-dialog';
@@ -80,6 +80,8 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
 
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
+    const isPrivate = event.visibility === 'private';
+    const isFree = event.availability === 'free';
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
     const edit = () => {
         if (!canEdit) return;
@@ -180,19 +182,35 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                     organizer={event.data?.organizer}
                     attendees={attendees}
                     meta={
-                        calendarName && (
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                <Calendar className="h-3 w-3 shrink-0" />
-                                <span className="min-w-0 truncate">
-                                    {calendarName}
-                                    {sharedCalendar && !event.invitation && event.createByUserId && (
-                                        <>
-                                            {' '}
-                                            · Created by <UserNameCard reference={event.createByUserId} />
-                                        </>
-                                    )}
-                                </span>
-                            </span>
+                        (calendarName || isPrivate || isFree) && (
+                            <div className="min-w-0 space-y-1">
+                                {calendarName && (
+                                    <div className="flex items-center gap-1.5">
+                                        <Calendar className="h-3 w-3 shrink-0" />
+                                        <span className="min-w-0 truncate">
+                                            {calendarName}
+                                            {sharedCalendar && !event.invitation && event.createByUserId && (
+                                                <>
+                                                    {' '}
+                                                    · Created by <UserNameCard reference={event.createByUserId} />
+                                                </>
+                                            )}
+                                        </span>
+                                    </div>
+                                )}
+                                {isPrivate && (
+                                    <div className="flex items-center gap-1.5">
+                                        <Lock className="h-3 w-3 shrink-0" />
+                                        <span>Private</span>
+                                    </div>
+                                )}
+                                {isFree && (
+                                    <div className="flex items-center gap-1.5">
+                                        <Briefcase className="h-3 w-3 shrink-0" />
+                                        <span>Free</span>
+                                    </div>
+                                )}
+                            </div>
                         )
                     }
                 >

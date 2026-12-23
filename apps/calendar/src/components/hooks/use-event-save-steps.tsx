@@ -28,6 +28,8 @@ import type { ReactNode } from 'react';
 import { RecurringActionDialog } from '../recurring-action-dialog';
 
 const SERIES_SCOPES = RECURRENCE_SCOPES.filter((scope) => scope !== 'this');
+// Only the organizer splits a series.
+const GUEST_SCOPES = RECURRENCE_SCOPES.filter((scope) => scope !== 'this-and-following');
 
 // `scope` is null until the user picks one, and stays null for an event that doesn't repeat. A move names its target,
 // and `notes` say what it does beyond the move.
@@ -84,6 +86,12 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
     const { open, value: question, setOpen, openDialog } = useDialogValue<Question>();
     const repeats = isSeriesOccurrence(event);
 
+    // A date holds no rule of its own and private is for a series: both are for this and the following dates, or all.
+    const scopesFor = (changes: EventChanges) => {
+        if (event.invitation) return GUEST_SCOPES;
+        return 'rrule' in changes || changes.visibility ? SERIES_SCOPES : undefined;
+    };
+
     // A move to another owner is a new event there, so the user hears first what each side is told.
     const moveNotes = (changes: EventChanges, target: CalendarOption, scope: RecurrenceScope | null) => {
         const crossHome = target.ownerId !== ownerId;
@@ -98,9 +106,13 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
         ];
     };
 
-    // A move to another owner asks no send question: its notes said what each side hears.
+    // A move to another owner asks no send question: its notes said what each side hears. A change to an invitation is
+    // the guest's own. Free alone is no news to guests, unless it splits the series and invites them to a new one.
     const sends = ({ changes, scope, target }: Write) =>
-        (!target || (target.ownerId === ownerId && Object.keys(changes).length > 0)) && mailsGuests(changes, scope);
+        !event.invitation &&
+        (!target || target.ownerId === ownerId) &&
+        (scope === 'this-and-following' || Object.keys(changes).some((field) => field !== 'availability')) &&
+        mailsGuests(changes, scope);
 
     // The one write, at a scope or, for an event that doesn't repeat, null, or the move to `target`.
     const write = ({ changes, scope, target }: Write) =>
@@ -136,7 +148,9 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
 
     return {
         save: (changes, target) => {
-            const scope = target && repeats ? ('all' as const) : null;
+            // A guest's copy of a series is private as a whole.
+            const whole = target || (event.invitation && changes.visibility);
+            const scope = whole && repeats ? ('all' as const) : null;
             const saving = { changes, scope, target, notes: target ? moveNotes(changes, target, scope) : [] };
             const step = saving.notes.length ? 'move' : repeats && !scope ? 'scope' : sends(saving) && 'send';
             if (!step) return write(saving);
@@ -166,8 +180,7 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
                     onOpenChange={closed}
                     title="Edit recurring event"
                     onConfirm={(scope) => next({ ...question, scope })}
-                    // A date holds no rule of its own, so a new rule is for this and the following dates, or all.
-                    options={'rrule' in question.changes ? SERIES_SCOPES : undefined}
+                    options={scopesFor(question.changes)}
                 />
                 <ConfirmDialog
                     open={open && question.step === 'send'}
