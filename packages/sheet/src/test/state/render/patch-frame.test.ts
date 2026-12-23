@@ -44,13 +44,17 @@ const rule: ConditionalFormatRecord = {
 // The painters keep the theme's colors until the running task ends.
 const taskEnd = () => Promise.resolve();
 
-const type = (text: string): Op => ({ kind: 'input', sheet: 's1', cells: [[5, 2, { v: text }]] });
+// A new text in C6, and a thick line above it, which reaches into row 5.
+const edit: Op[] = [
+    { kind: 'input', sheet: 's1', cells: [[5, 2, { v: 'new' }]] },
+    { kind: 'format', sheet: 's1', ranges: [[5, 2, 5, 2]], set: { bdt: { style: 13, color: 'thick' } } },
+];
 
 // The grid ends after column D, so part of the canvas lies past it. The spare canvas holds pixels of an earlier patch.
 async function editedFrame(to = TOP_LEFT) {
     const workbook = workbookOf({
         cells: { C5: 'above', C6: 'old words', C7: 'below' },
-        looks: [['C6', { bdb: { style: 8, color: 'thick' } }]],
+        looks: [['C6', { bdb: { style: 13, color: 'thick' } }]],
         columns: [[[4, 16_383], { hidden: 1 }]],
         fields: { frozenColumns: 1 },
         records: { conditionalFormat: { rule } },
@@ -66,7 +70,7 @@ async function editedFrame(to = TOP_LEFT) {
     await taskEnd();
     asks.length = 0;
 
-    applyOps(workbook, [type('new')]);
+    applyOps(workbook, edit);
     ctx.book = cellsOf(workbook, workbook.engine);
     settleView(ctx, [['s1', [5, 2, 5, 2]]], false);
     const spare = pixelCanvas(WIDTH, HEIGHT);

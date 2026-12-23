@@ -47,6 +47,9 @@ const EDGE = 4;
 const MARGIN = 8;
 const HEADER_MARGIN = 32;
 
+// How far a row's thickest border reaches into the rows beside it, in CSS pixels.
+const BORDER_REACH = 2;
+
 export function drawFrame(canvas: HTMLCanvasElement, ctx: Painted, scroll: ScrollPos, freeze: Freeze | undefined) {
     const renderCtx = canvas.getContext('2d');
     if (!renderCtx) return;
@@ -153,8 +156,8 @@ export function planPatch(
         if (kind !== 'rowHeader') continue;
         const y = (sheetY: number) => Math.min(Math.max(paint.y0 + sheetY - top, paint.y0), paint.y1);
         for (const [first, last] of staleRows(ctx, rows, top, box.y1 - box.y0)) {
-            const y0 = y(ctx.visibledatarow[first - 1] ?? 0);
-            const y1 = y(ctx.visibledatarow[last]);
+            const y0 = y((ctx.visibledatarow[first - 1] ?? 0) - BORDER_REACH);
+            const y1 = y((ctx.visibledatarow[last] ?? Infinity) + BORDER_REACH);
             const row = intersect(coveredPixels({ x0: paint.x1, y0, x1: width / dpr, y1 }, dpr), bounds);
             if (!row) continue;
             join(patch.stale, row);

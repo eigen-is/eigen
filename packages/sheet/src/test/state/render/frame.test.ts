@@ -87,12 +87,12 @@ describe('state/render/frame — planPatch', () => {
                 size[1] * ctx.devicePixelRatio,
             );
 
-        test('repaints the row and its neighbors, right of the row header, and moves nothing', () => {
-            expect(plan(gridOf(), [5])).toEqual({ copies: [], stale: [{ x0: 45, y0: 99, x1: 1000, y1: 159 }] });
+        test('repaints the row and what its borders reach into, right of the row header, and moves nothing', () => {
+            expect(plan(gridOf(), [5])).toEqual({ copies: [], stale: [{ x0: 45, y0: 117, x1: 1000, y1: 141 }] });
         });
 
         test('takes the same rows in device pixels, and draws whole at a broken pixel ratio', () => {
-            expect(plan(gridOf(2), [5])?.stale).toEqual([{ x0: 90, y0: 198, x1: 2000, y1: 318 }]);
+            expect(plan(gridOf(2), [5])?.stale).toEqual([{ x0: 90, y0: 234, x1: 2000, y1: 282 }]);
             expect(plan(gridOf(1.25), [5])).toBeUndefined();
             expect(plan(gridOf(1.25), [])).toEqual({ copies: [], stale: [] });
         });
@@ -106,7 +106,7 @@ describe('state/render/frame — planPatch', () => {
         test('a scroll in the same frame moves the pixels, and the row is repainted where it now lies', () => {
             const patch = plan(gridOf(), [10], { scrollLeft: 0, scrollTop: 40 });
             expect(patch?.copies.length).toBeGreaterThan(0);
-            expect(patch?.stale.at(-1)).toEqual({ x0: 45, y0: 159, x1: 1000, y1: 219 });
+            expect(patch?.stale.at(-1)).toEqual({ x0: 45, y0: 177, x1: 1000, y1: 201 });
         });
 
         test('repaints a row in the band of panes that shows it: the frozen one, the other, or neither', () => {
@@ -114,15 +114,15 @@ describe('state/render/frame — planPatch', () => {
             const scrolled = { scrollLeft: 0, scrollTop: 100 };
             const boxes = (row: number) =>
                 planPatch(gridOf(), freeze, scrolled, scrolled, [['s1', [row, 0, row, 0]]], ...size)?.stale;
-            expect(boxes(1)).toEqual([{ x0: 45, y0: 19, x1: 1000, y1: 79 }]);
-            expect(boxes(10)).toEqual([{ x0: 45, y0: 99, x1: 1000, y1: 159 }]);
-            // Row 5 is scrolled behind the frozen rows, and so are its neighbors.
+            expect(boxes(1)).toEqual([{ x0: 45, y0: 37, x1: 1000, y1: 61 }]);
+            expect(boxes(10)).toEqual([{ x0: 45, y0: 117, x1: 1000, y1: 141 }]);
+            // Row 5 is scrolled behind the frozen rows.
             expect(boxes(5)).toEqual([]);
         });
 
         test('draws the frame whole when the rows fill most of it, and while a rule is in a draft', () => {
             expect(plan(gridOf(), [2, 10, 18])?.stale).toHaveLength(3);
-            expect(plan(gridOf(), [2, 6, 10, 14, 18, 22])).toBeUndefined();
+            expect(plan(gridOf(), [2, 5, 8, 11, 14, 17, 20, 23])).toBeUndefined();
             const ctx = gridOf();
             ctx.draftRule = {
                 sheetId: 's1',

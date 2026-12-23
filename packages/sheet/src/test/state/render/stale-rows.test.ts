@@ -107,29 +107,23 @@ describe('changedRows', () => {
 
 // Rows are 20 px high, so a view of 200 px from the top shows rows 0 to 10.
 describe('staleRows', () => {
-    test('is a changed row and the ones its borders reach into, cut to the view', () => {
+    test('is the changed rows, those past the end of the grid left out', () => {
         const ctx = contextOf({});
-        expect(staleRows(ctx, [[4, 4]], 0, 200)).toEqual([[3, 5]]);
-        expect(staleRows(ctx, [[0, 0]], 0, 200)).toEqual([[0, 1]]);
-        expect(staleRows(ctx, [[40, 41]], 0, 200)).toEqual([]);
-        expect(staleRows(ctx, [[40, 41]], 780, 200)).toEqual([[39, 42]]);
-    });
-
-    test('reaches past rows too low to hold a border', () => {
-        const ctx = contextOf({ rows: [[[3, 3], { size: 1 }]] });
-        expect(staleRows(ctx, [[4, 4]], 0, 200)).toEqual([[2, 5]]);
+        const last = ctx.visibledatarow.length - 1;
+        const changed = [
+            [4, 4],
+            [last, last + 5],
+            [last + 7, last + 9],
+        ] as const;
+        expect(staleRows(ctx, changed, 0, 200)).toEqual([
+            [4, 4],
+            [last, last + 5],
+        ]);
     });
 
     test('takes the whole of a merge it meets, and of one that meets', () => {
         const ctx = contextOf({ merges: ['A5:A7', 'C7:C9'] });
-        // Row 3 changed: row 4 beside it lies in the first merge, whose last row lies in the second.
-        expect(staleRows(ctx, [[3, 3]], 0, 400)).toEqual([[2, 8]]);
-    });
-
-    test('names no row past the end of the grid', () => {
-        const ctx = contextOf({});
-        const last = ctx.visibledatarow.length - 1;
-        expect(staleRows(ctx, [[last, last]], last * 20 - 100, 200)).toEqual([[last - 1, last]]);
-        expect(staleRows(ctx, [[last + 5, last + 9]], last * 20 - 100, 200)).toEqual([]);
+        expect(staleRows(ctx, [[5, 5]], 0, 400)).toEqual([[4, 8]]);
+        expect(staleRows(ctx, [[3, 3]], 0, 400)).toEqual([[3, 3]]);
     });
 });
