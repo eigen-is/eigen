@@ -79,7 +79,7 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
 
     return (
         <DetailColumn width="detail" actions={bar} onClose={onClose}>
-            <DrivePreview key={path.id} path={path} onActivate={onHeroClick} className="mb-4" />
+            <DrivePreview path={path} onActivate={onHeroClick} className="mb-4" />
             <h2 className="eigen-title truncate mb-3">{stripEigenExtension(path.name)}</h2>
             <div className="flex items-center gap-2 mb-4">
                 {open && (

@@ -145,8 +145,15 @@ export function DriveLayout({
                 <Column id="list" width="flex" onBack="sidebar" toolbar={listToolbar}>
                     <DriveList {...listProps} />
                 </Column>
+                {/* A column of its own per item, so the next one opens at its top with its sharing list folded. */}
                 {detailPath && (
-                    <DriveDetail path={detailPath} siblings={sortedContents} actions={actions} onClose={onClose} />
+                    <DriveDetail
+                        key={detailPath.id}
+                        path={detailPath}
+                        siblings={sortedContents}
+                        actions={actions}
+                        onClose={onClose}
+                    />
                 )}
             </ColumnLayout>
 

@@ -1,5 +1,6 @@
 // Which item a Drive listing's detail column shows: the open row at once, before the item's own answer is there, and
-// that answer once it is. A folder shows only its own rows, and a feed also an item its link names but it doesn't list.
+// that answer once it is, in the same column. Another item gets a column of its own. A folder shows only its own rows,
+// and a feed also an item its link names but it doesn't list.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
@@ -12,6 +13,7 @@ installHappyDom();
 const folder = drivePath({ id: 'folder', name: 'Projects', type: 'folder', mimeType: DRIVE_MIME_FOLDER });
 const row = drivePath({ id: 'plan', name: 'plan.txt', mimeType: 'text/plain' });
 const answer = drivePath({ ...row, name: 'renamed.txt' });
+const nextRow = drivePath({ id: 'report', name: 'report.txt', mimeType: 'text/plain' });
 const elsewhere = drivePath({ id: 'memo', name: 'memo.txt', mimeType: 'text/plain' });
 
 const realDrive = { ...(await import('@workspace/lib/drive')) };
@@ -39,33 +41,37 @@ afterAll(() => {
     });
 });
 
+const { act, useState } = await import('react');
 const { DRIVE_CAPABILITIES } = await import('../../../components/drive/drive-capabilities');
 const { DriveLayout } = await import('../../../components/drive/drive-layout');
 const { LayoutContext, useLayout } = await import('../../../components/layout/app/layout-context');
 
 type Opened = { pid?: string; selectedPath?: DrivePath; currentPath?: DrivePath };
 
+function Page({ opened, isMobile = false }: { opened: Opened; isMobile?: boolean }) {
+    const layout = useLayout();
+    return (
+        <LayoutContext.Provider value={{ ...layout, isMobile }}>
+            <DriveLayout
+                {...opened}
+                ownerId="owner-1"
+                mountId="default"
+                folderContents={[row, nextRow]}
+                isLoading={false}
+                error={null}
+                onRowSelect={() => {}}
+                onRowActivate={() => {}}
+                capabilities={DRIVE_CAPABILITIES.readOnly}
+            />
+        </LayoutContext.Provider>
+    );
+}
+
+const detail = () => document.querySelector('[data-detail]');
+
 async function shownDetail(isMobile: boolean, opened: Opened): Promise<string | undefined> {
-    function Page() {
-        const layout = useLayout();
-        return (
-            <LayoutContext.Provider value={{ ...layout, isMobile }}>
-                <DriveLayout
-                    {...opened}
-                    ownerId="owner-1"
-                    mountId="default"
-                    folderContents={[row]}
-                    isLoading={false}
-                    error={null}
-                    onRowSelect={() => {}}
-                    onRowActivate={() => {}}
-                    capabilities={DRIVE_CAPABILITIES.readOnly}
-                />
-            </LayoutContext.Provider>
-        );
-    }
-    await renderInDocument(<Page />);
-    return document.querySelector('[data-detail]')?.textContent ?? undefined;
+    await renderInDocument(<Page opened={opened} isMobile={isMobile} />);
+    return detail()?.textContent ?? undefined;
 }
 
 test.each<[string, Opened, string | undefined]>([
@@ -84,4 +90,20 @@ test('a file moved out of the folder closes its detail', async () => {
 
 test('a tapped row opens at once on a phone', async () => {
     expect(await shownDetail(true, { pid: 'plan', currentPath: folder })).toBe('plan.txt');
+});
+
+test("another item opens at the top of a column of its own, and an item's answer keeps the one it has", async () => {
+    let open = (_opened: Opened) => {};
+    function Browsing() {
+        const [opened, setOpened] = useState<Opened>({ pid: 'plan', currentPath: folder });
+        open = setOpened;
+        return <Page opened={opened} />;
+    }
+    await renderInDocument(<Browsing />);
+    const column = detail();
+    await act(async () => open({ pid: 'plan', selectedPath: answer, currentPath: folder }));
+    expect(detail() === column).toBe(true);
+    await act(async () => open({ pid: 'report', currentPath: folder }));
+    expect(detail()?.textContent).toBe('report.txt');
+    expect(detail() === column).toBe(false);
 });

@@ -82,7 +82,7 @@ mock.module('@workspace/lib/public', () => ({
     usePerson: () => ({ displayName: 'Alice Example' }),
 }));
 // The rest of the panel reads the server; only the details are under test.
-mock.module(panelParts[0], () => ({ ...realParts[0], DrivePreview: () => createElement('img') }));
+mock.module(panelParts[0], () => ({ ...realParts[0], DrivePreview: () => null }));
 mock.module(panelParts[1], () => ({ ...realParts[1], DriveAccessList: () => null }));
 mock.module(panelParts[2], () => ({ ...realParts[2], RecentActivity: () => null }));
 mock.module(panelParts[3], () => ({ ...realParts[3], WatchToggleButton: () => null }));
@@ -100,7 +100,7 @@ afterAll(() => {
     });
 });
 
-const { act, createElement, useState } = await import('react');
+const { act, createElement } = await import('react');
 const { DRIVE_CAPABILITIES } = await import('../../../components/drive/drive-capabilities');
 const { DriveDetail } = await import('../../../components/drive/drive-detail');
 
@@ -168,23 +168,6 @@ test('a visitor sees the public folder below its owner, and no sharing section',
     expect(value.textContent).toBe('Alice Example › Holiday');
     expect([...document.querySelectorAll('h3')].map((label) => label.textContent)).toEqual(['Details']);
     session.user = { id: 'owner-1' };
-});
-
-test("another item gets a preview of its own, so the last one's picture never stands above its name", async () => {
-    function Panel() {
-        const [path, setPath] = useState(plan);
-        return createElement(
-            'div',
-            null,
-            createElement('button', { id: 'next', onClick: () => setPath(brief) }),
-            createElement(DriveDetail, { path, siblings: [plan, brief], actions, onClose }),
-        );
-    }
-    ({ unmount } = await renderInDocument(createElement(Panel)));
-    const picture = document.querySelector('img');
-    await act(async () => document.querySelector<HTMLElement>('#next')?.click());
-    expect(document.querySelector('h2')?.textContent).toBe('brief.txt');
-    expect(document.querySelector('img') === picture).toBe(false);
 });
 
 test('X and Esc close the panel', async () => {
