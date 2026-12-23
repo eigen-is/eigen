@@ -125,7 +125,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 29 | Audit or admin logs | No | Nothing records admin actions | [Security pack](ROADMAP.md#security-pack) |
 | 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |
 | 31 | Accounts with weak security, such as no 2FA | Partly | The users table has a 2FA column that sorts everyone without 2FA together. Nothing else about an account's security shows | [Security pack](ROADMAP.md#security-pack) |
-| 32 | Alerts on possible incidents or compromised accounts | No | The owner is alerted only about backups and the mail queue | [Security pack](ROADMAP.md#security-pack) |
+| 32 | Alerts on possible incidents or compromised accounts | No | The owner is alerted only about backups, the mail queue and a drive that can't open | [Security pack](ROADMAP.md#security-pack) |
 | 33 | Require 2FA for everyone or for some groups | No | No setting | [Security pack](ROADMAP.md#security-pack) |
 | 34 | Require hardware keys for some users | No | Hardware keys are not supported (row 2) | [Security pack](ROADMAP.md#security-pack) |
 | 35 | A central password policy | No | Only a fixed minimum of 8 characters | [Security pack](ROADMAP.md#security-pack) |

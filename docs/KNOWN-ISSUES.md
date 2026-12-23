@@ -25,6 +25,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **A slow download reads as slow storage** (S, copy): After 10 s the loading screen of an editor says "Storage is responding slowly, still connecting…", also while a slow connection is still bringing a large document. The words are the owner's choice, and the help article `working-offline.md` quotes them.
 - **An upload to S3 cannot be aborted** (S–M): Eigen sets no time limit on a direct PUT, and an overwrite holds the path's lock until it ends ([STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline)). It isn't tried again when the bucket refuses. `signedS3Request` already takes a signal and may be the way; unchecked on MinIO and Hetzner. A `test.failing` in `storage/upload-queue-stall.test.ts` pins it.
+- **A drive that lost its `metadata.db` opens empty** (S, a design choice): When the file is missing or 0 bytes, `Mount.open` makes a new one, so the drive opens with no files and nobody is told, while the files are still in its `data/`. Refusing to open when `data/` holds files would raise the alert a damaged one raises, but says nothing about an S3 drive.
+- **A home that can't open as a whole alerts nobody** (S, a small design): When a team's `shared.db`, `calendar.db` or `mail.db` is damaged, its drives and calendars vanish from everyone's lists with only a log line (`getFromHomes`), where one damaged drive alerts the owner.
 
 ## Sharing, teams and accounts
 

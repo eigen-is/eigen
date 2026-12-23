@@ -129,7 +129,7 @@ export function homeBackupUnverifiedTag(ownerId: string): string {
     return `backup-verify-${ownerId}`;
 }
 
-// What an admin alert is about: the server's backups, or one owner's home. A mail queue backlog is about neither.
+// What an admin alert is about: the server's backups, or one owner's home.
 export function parseAdminAlertTag(tag: string): 'server-backups' | ParsedOwnerId | null {
     if (tag.startsWith('server-backup-')) return 'server-backups';
     const ownerId = /^(?:drive-not-open:|backup-verify-)([^:]+)/.exec(tag)?.[1];

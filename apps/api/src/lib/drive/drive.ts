@@ -127,6 +127,9 @@ type ChangedPath = { path: DrivePath; chain: readonly DrivePath[] };
 
 const UNKNOWN_TYPE = 'application/octet-stream';
 
+// The UTC day the owner last heard of each drive that can't open, by the alert's tag. A home reopens many times a day.
+const alertedOn = new Map<string, string>();
+
 export class Drive {
     // A live WebDAV lock holds the home, so only a close for another reason, such as a restore, drops it.
     public readonly lockManager = new LockManager(() => this.home.hold());
@@ -164,13 +167,11 @@ export class Drive {
             } catch (e) {
                 const reason = describeError(e);
                 console.error(`[Drive] Failed to init mount '${id}' of ${this.owner.id}:`, reason);
-                // A closing home refuses its mounts, which says nothing about the mount.
-                if (this.home.closing) continue;
-                alertOwner(
-                    "A drive can't open",
-                    `${config.name} (${this.owner.name}): ${reason}`,
-                    driveNotOpenTag(this.owner.id, id),
-                ).catch(() => {});
+                const tag = driveNotOpenTag(this.owner.id, id);
+                const day = new Date().toISOString().slice(0, 10);
+                if (alertedOn.get(tag) === day) continue;
+                alertedOn.set(tag, day);
+                alertOwner("A drive can't open", `${config.name} (${this.owner.name}): ${reason}`, tag).catch(() => {});
             }
         }
 
