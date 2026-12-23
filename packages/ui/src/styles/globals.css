@@ -310,7 +310,7 @@
         --app-chat-color: var(--color-fuchsia-700);
         --app-slides-color: var(--color-pink-600);
         --app-vector-color: var(--color-orange-600);
-        --app-meet-color: var(--color-red-600);
+        --app-meet-color: var(--color-rose-600);
         --app-admin-color: var(--color-slate-600);
 
         /* `-soft` is the saturated app color washed 10% over the current
