@@ -39,6 +39,16 @@ describe('ValueView.land', () => {
         expect(view.land({ all: ['s'], runs: [], news: NO_NEWS, text: 0 })).toBe('all');
     });
 
+    // A scale or a filter over a column posts it whole though few rows, or none, read differently.
+    test('names only the rows that differ in a run of any length', () => {
+        const long = () => Array.from({ length: 5000 }, (_, row) => row);
+        const kinds = long().map(() => CellKind.Number);
+        const view = viewOf(run(0, 0, kinds, 5000, long()));
+        const landed = (nums: number[]) => view.land({ runs: [run(0, 0, kinds, 5000, nums)], news: NO_NEWS, text: 0 });
+        expect(landed(long())).toEqual([]);
+        expect(landed(long().with(2000, -1).with(3000, -1))).toEqual([['s', [2000, 0, 3000, 0]]]);
+    });
+
     test('names a cell that keeps its id when the text under the id is another one', () => {
         const texts = (text: string): News => ({
             ...NO_NEWS,
