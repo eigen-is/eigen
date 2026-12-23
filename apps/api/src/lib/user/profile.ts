@@ -9,7 +9,9 @@ import { LocalFilesystem } from '../core';
 import { updateUser } from './user';
 
 // When homes live in several processes, this becomes a call to the central server.
-export async function writeUserProfile(userId: string, name: string, avatarWebP: Buffer | null): Promise<void> {
+// Null removes the photo, and undefined keeps the one the user has.
+export async function writeUserProfile(userId: string, name: string, avatarWebP?: Buffer | null): Promise<void> {
+    if (avatarWebP === undefined) return updateUser(userId, name);
     await writeAvatar(userId, avatarWebP);
     await updateUser(userId, name, avatarWebP ? `${SERVER_DIR}/${SERVER_FILES.avatars}/${avatarFileName(userId)}` : '');
 }

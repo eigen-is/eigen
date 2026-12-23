@@ -75,7 +75,7 @@ export async function downloadAvatar(contacts: Contacts, filename: string): Prom
     try {
         return await contacts.storage.file(`${PATHS.CONTACTS.AVATARS}/${filename}`).arrayBuffer();
     } catch (error) {
-        // Null means no photo, and on the user's own card that removes their profile photo.
+        // Null means no photo, so a file the disk can't read is an error.
         if (isEnoent(error)) return null;
         throw error;
     }

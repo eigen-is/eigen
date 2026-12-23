@@ -155,6 +155,7 @@ export async function putCard(
                 uid: schema.contacts.uid,
                 eigenId: schema.contacts.eigenId,
                 etag: schema.contacts.etag,
+                data: schema.contacts.data,
                 size: cardBytes,
             })
             .from(schema.contacts)
@@ -211,8 +212,12 @@ export async function putCard(
         // webp cache.
         if (eigenId === contacts.home.user.id) {
             try {
-                const photo = avatarUrl ? await downloadAvatar(contacts, avatarNameOf(avatarUrl)) : null;
-                await writeUserProfile(contacts.home.user.id, contactFullName(parsed), photo && Buffer.from(photo));
+                let photo: Buffer | null | undefined;
+                if (avatarUrl !== existing?.data?.avatar) {
+                    const webp = avatarUrl ? await downloadAvatar(contacts, avatarNameOf(avatarUrl)) : null;
+                    photo = webp && Buffer.from(webp);
+                }
+                await writeUserProfile(contacts.home.user.id, contactFullName(parsed), photo);
             } catch (e) {
                 console.error(`contacts: failed to propagate the profile of ${contacts.home.user.id}:`, e);
             }

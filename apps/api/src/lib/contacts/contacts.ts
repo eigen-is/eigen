@@ -357,19 +357,9 @@ export class Contacts {
                 throw new ApiError(412, 'Contact was changed elsewhere');
             }
 
-            // A self-card edit renames the user org-wide; its photo is read before the write swaps the staged URL, and
-            // the profile written after the commit.
             const isSelf = row.eigenId === this.home.user.id;
-            const selfName = contactFullName(contact);
-            let selfAvatarBuffer: Buffer | null = null;
-            if (isSelf) {
-                if (contact.avatar) {
-                    const data = await this.downloadAvatar(avatarNameOf(contact.avatar));
-                    if (data) selfAvatarBuffer = Buffer.from(data);
-                }
-                if (!contact.email.map(cleanAddress).includes(cleanAddress(this.home.user.email))) {
-                    contact.email = [this.home.user.email, ...contact.email];
-                }
+            if (isSelf && !contact.email.map(cleanAddress).includes(cleanAddress(this.home.user.email))) {
+                contact.email = [this.home.user.email, ...contact.email];
             }
 
             const card = parseVCard(new TextDecoder().decode(row.vcard));
@@ -423,11 +413,12 @@ export class Contacts {
                 },
             });
 
-            // Propagation is downstream of a settled mutation: reporting its failure hands back a stale etag, so the
-            // client's retry 412s on an edit that succeeded.
+            // A self-card edit renames the user org-wide. Propagation is downstream of a settled mutation: reporting its
+            // failure hands back a stale etag, so the client's retry 412s on an edit that succeeded.
             if (isSelf) {
                 try {
-                    await writeUserProfile(this.home.user.id, selfName, selfAvatarBuffer);
+                    const photo = avatarChanged ? staged && Buffer.from(staged.webp) : undefined;
+                    await writeUserProfile(this.home.user.id, contactFullName(contact), photo);
                 } catch (e) {
                     console.error(`contacts: failed to propagate the profile of ${this.home.user.id}:`, e);
                 }
