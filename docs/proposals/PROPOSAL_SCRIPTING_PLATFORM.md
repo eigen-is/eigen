@@ -41,7 +41,7 @@ The document exists twice, as it does for every browser tab: the real one on the
 
 An action is a name, a description, an input schema, the permissions it needs and a function. The function calls the code a route calls, so business logic and access rules stay in one place. The schemas are Elysia's `t`, and the typed declarations that the editor and an agent read come from the same list.
 
-Most access rules are in lib already, such as `getSharedDrive` for Drive and documents. Calendars are the exception: `checkCalendarAccess` only answers which permission the person has, and the handlers in `apps/api/src/routes/calendar.ts` refuse a reader's write and hide the details of a free-busy calendar. Those checks move into lib first, so a route and an action share them. Mail keeps its two guards: `requireMailEnabled`, and `resolveMail`, which opens the person's own mailbox or that of a team they are in.
+Most access rules are in lib already, such as `getSharedDrive` for Drive and documents. Calendars are the exception: `checkCalendarAccess` only answers which permission the person has, the handlers in `apps/api/src/routes/calendar.ts` refuse a reader's write, and `apps/api/src/lib/calendar/event-visibility.ts` hides the details of a free-busy calendar and of a private event. Those checks move into lib first, so a route and an action share them. Mail keeps its two guards: `requireMailEnabled`, and `resolveMail`, which opens the person's own mailbox or that of a team they are in.
 
 | Permission | Covers |
 |---|---|
