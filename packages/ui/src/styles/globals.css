@@ -608,6 +608,11 @@
         animation: eigen-late 0.3s;
     }
 
+    /* What a late loader takes the place of, such as a button's icon: it goes in the frame the loader shows. */
+    .eigen-until-late {
+        animation: eigen-late 0s 0.3s forwards;
+    }
+
     @keyframes eigen-late {
         from,
         to {

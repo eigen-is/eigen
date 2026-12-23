@@ -1,5 +1,6 @@
 // A loader that stands for a wait shows only after 300 ms, which the class eigen-late does in CSS. happy-dom runs no
-// animation, so this pins who takes the class. EigenLoader alone shows at once, as a steady part of a page needs.
+// animation, so this pins who takes the class. EigenLoader alone shows at once, as a steady part of a page needs. What a
+// late loader takes the place of, such as a button's icon, goes only as the loader shows.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { ReactElement } from 'react';
 import { installHappyDom } from '../happy-dom';
@@ -22,6 +23,8 @@ const { StorageUsage } = await import('../../components/home');
 const { LoadingState } = await import('../../components/layout/app');
 const { LoadingScreen } = await import('../../components/layout/pages/loading-screen');
 const { SidebarSection } = await import('../../components/layout/sidebar');
+const { TooltipButton } = await import('../../components/layout/toolbar');
+const { LogOut } = await import('lucide-react');
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -42,6 +45,17 @@ test.each([
     ['the storage bar', <StorageUsage key="usage" />],
 ])('%s shows no loader for a short wait', async (_what, element) => {
     expect(await isLate(element)).toBe(true);
+});
+
+test.each([
+    ['an idle icon button keeps its icon', false],
+    ['a pending icon button keeps its icon until its spinner shows', true],
+])('%s', async (_what, pending) => {
+    const rendered = await renderInDocument(<TooltipButton icon={LogOut} tooltipText="Sign out" pending={pending} />);
+    unmount = rendered.unmount;
+    const icon = rendered.container.querySelector('.lucide-log-out');
+    expect(icon?.classList.contains('eigen-until-late')).toBe(pending);
+    expect(rendered.container.querySelectorAll('.eigen-late')).toHaveLength(pending ? 1 : 0);
 });
 
 test('a loader that is part of the page shows at once', async () => {
