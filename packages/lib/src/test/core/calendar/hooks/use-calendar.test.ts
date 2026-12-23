@@ -46,7 +46,13 @@ describe('the occurrence date a read hook hands out', () => {
     ): Promise<CalendarEventOccurrence | undefined> {
         spyOn(globalThis, 'fetch').mockResolvedValue(
             Response.json([
-                { id: 's1', etag: 'v1', dates: [{ startTime: '2026-10-09T14:00:00.000Z', occurrenceDate: day }] },
+                {
+                    id: 's1',
+                    etag: 'v1',
+                    startTime: '2026-10-09T14:00:00.000Z',
+                    endTime: '2026-10-09T15:00:00.000Z',
+                    dates: [{ startTime: '2026-10-09T14:00:00.000Z', occurrenceDate: day }],
+                },
             ]),
         );
         let first: CalendarEventOccurrence | undefined;
@@ -93,6 +99,8 @@ describe('the guests of a repeating event', () => {
                 {
                     id: 's1',
                     etag: status,
+                    startTime: '2026-10-09T14:00:00.000Z',
+                    endTime: '2026-10-09T15:00:00.000Z',
                     data: {
                         attendees: [
                             { email: 'a@x.example', status },

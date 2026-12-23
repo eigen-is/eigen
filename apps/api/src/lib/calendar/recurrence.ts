@@ -28,19 +28,15 @@ const NEAREST_DAYS = 14;
 export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEnd: Date): EventInRange['dates'] {
     if (!event.rrule) return [];
 
-    const durationMs = event.endTime.getTime() - event.startTime.getTime();
     const tz = event.timezone;
     // A zoned rule iterates in wall-clock space, so the window is padded a day each way for the offset and filtered
     // back after.
     const from = tz ? wallClockDate(new Date(rangeStart.getTime() - DAY_MS), tz) : rangeStart;
     const to = tz ? wallClockDate(new Date(rangeEnd.getTime() + DAY_MS), tz) : rangeEnd;
 
-    const dates: EventInRange['dates'] = [];
-    for (const { startTime, occurrenceDate } of expandWallClock(event.rrule, event.startTime, tz, from, to)) {
-        if (startTime < rangeStart || startTime > rangeEnd) continue;
-        dates.push({ startTime, endTime: new Date(startTime.getTime() + durationMs), occurrenceDate });
-    }
-    return dates;
+    return expandWallClock(event.rrule, event.startTime, tz, from, to).filter(
+        ({ startTime }) => startTime >= rangeStart && startTime <= rangeEnd,
+    );
 }
 
 type Schedule = Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>;

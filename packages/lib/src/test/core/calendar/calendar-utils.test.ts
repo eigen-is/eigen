@@ -64,7 +64,6 @@ describe('occurrencesOf', () => {
         updatedAt: new Date(0),
         dates: days.map((day) => ({
             startTime: new Date(Date.UTC(2026, 2, day, 9)),
-            endTime: new Date(Date.UTC(2026, 2, day, 10)),
             occurrenceDate: `2026-03-0${day}`,
         })),
     });
@@ -73,12 +72,12 @@ describe('occurrencesOf', () => {
     test('gives each date of each event in order of start, and events of one start as the answer lists them', () => {
         const drawn = occurrencesOf([stored('b', 'Lunch', 3), stored('c', 'Daily', 2, 3, 4), stored('a', 'Moved', 3)]);
 
-        expect(drawn.map((o) => `${o.occurrenceDate} ${o.title} ${o.startTime.getUTCDate()}`)).toEqual([
-            '2026-03-02 Daily 2',
-            '2026-03-03 Lunch 3',
-            '2026-03-03 Daily 3',
-            '2026-03-03 Moved 3',
-            '2026-03-04 Daily 4',
+        expect(drawn.map((o) => `${o.occurrenceDate} ${o.title} ends ${o.endTime.toISOString()}`)).toEqual([
+            '2026-03-02 Daily ends 2026-03-02T10:00:00.000Z',
+            '2026-03-03 Lunch ends 2026-03-03T10:00:00.000Z',
+            '2026-03-03 Daily ends 2026-03-03T10:00:00.000Z',
+            '2026-03-03 Moved ends 2026-03-03T10:00:00.000Z',
+            '2026-03-04 Daily ends 2026-03-04T10:00:00.000Z',
         ]);
         expect(drawn[0]).not.toHaveProperty('dates');
     });

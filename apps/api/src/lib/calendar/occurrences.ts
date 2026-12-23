@@ -72,11 +72,8 @@ export async function getEventsInRange(
         const replacedByParent = Map.groupBy(exceptions, (exception) => exception.parentEventId);
 
         for (const event of nonRecurring) {
-            const { startTime, endTime } = event;
-            results.push({
-                ...event,
-                dates: [{ startTime, endTime, occurrenceDate: occurrenceDateToString(startTime) }],
-            });
+            const { startTime } = event;
+            results.push({ ...event, dates: [{ startTime, occurrenceDate: occurrenceDateToString(startTime) }] });
         }
 
         for (const event of recurring) {
@@ -94,9 +91,7 @@ export async function getEventsInRange(
             if (exception.status === 'cancelled') continue;
             if (startTime > to || endTime < from) continue;
             // The stored key, not the moved startTime: the FE round-trips occurrenceDate into scope='this' RSVPs.
-            if (recurrenceDate) {
-                results.push({ ...exception, dates: [{ startTime, endTime, occurrenceDate: recurrenceDate }] });
-            }
+            if (recurrenceDate) results.push({ ...exception, dates: [{ startTime, occurrenceDate: recurrenceDate }] });
         }
     }
 

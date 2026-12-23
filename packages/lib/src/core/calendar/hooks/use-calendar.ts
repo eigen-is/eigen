@@ -118,8 +118,8 @@ export function useEvents(ownerId: string, from: number, to: number) {
     });
 }
 
-// A range read answers occurrences; only the stored row holds what the series itself has, such as its guests. `id` is
-// null while nothing needs it.
+// The lists hold occurrences; only the stored row holds what the series itself has, such as its guests. `id` is null
+// while nothing needs it.
 export function useEvent(ownerId: string, calendarId: string, id: string | null) {
     return useQuery({
         queryKey: calendarKeys.event(ownerId, calendarId, id ?? ''),
@@ -258,7 +258,7 @@ export function useAllSharedCalendarEvents(
                         invitation: false,
                         createdAt: new Date(0),
                         updatedAt: new Date(0),
-                        dates: [{ startTime, endTime, occurrenceDate: occurrenceDateToString(startTime) }],
+                        dates: [{ startTime, occurrenceDate: occurrenceDateToString(startTime) }],
                     };
                 });
                 return occurrencesOf(events);

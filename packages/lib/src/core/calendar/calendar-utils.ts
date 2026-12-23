@@ -169,11 +169,13 @@ export function isSeriesOccurrence(event: { rrule: string | null; parentEventId:
     return !!event.rrule || !!event.parentEventId;
 }
 
-// Every date of a range read's events as an occurrence, in order of start. Dates of one event share its guest list, and
-// events that start together keep the order they came in.
+// Every date of a range read's events as an occurrence, in order of start. Dates of one event share its guest list.
 export function occurrencesOf(events: readonly EventInRange[]): CalendarEventOccurrence[] {
     return events
-        .flatMap(({ dates, ...event }) => dates.map((date) => ({ ...event, ...date })))
+        .flatMap(({ dates, ...event }) => {
+            const length = event.endTime.getTime() - event.startTime.getTime();
+            return dates.map((date) => ({ ...event, ...date, endTime: new Date(date.startTime.getTime() + length) }));
+        })
         .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
 }
 
