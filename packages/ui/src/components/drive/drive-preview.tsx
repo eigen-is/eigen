@@ -45,11 +45,6 @@ type DrivePreviewProps = {
 // The image types that may be animated. Their thumbnail is a still, so the hero shows their preview, which plays.
 const ANIMATABLE_MIME_TYPES = new Set(['image/gif', 'image/webp']);
 
-// A body that comes after the box's 400 ms of animate-preview-wait fades in, and a sooner one is there at once. Safari
-// reads no animated value in a starting style, so there each body is there at once.
-const FADE_AFTER_WAIT_CLASS =
-    'transition-opacity duration-200 starting:opacity-(--preview-fade-from) motion-reduce:transition-none';
-
 // The fixed 16:9 box keeps the panel's height steady as the user clicks through files.
 export function DrivePreview({ path, onActivate, className }: DrivePreviewProps) {
     const presentation = getFilePresentation(path.mimeType, path.type, path.name);
@@ -76,7 +71,7 @@ export function DrivePreview({ path, onActivate, className }: DrivePreviewProps)
             type={interactive ? 'button' : undefined}
             onClick={onActivate}
             className={cn(
-                'relative w-full aspect-[16/9] overflow-hidden rounded-lg block text-left [--preview-fade-from:1] animate-preview-wait',
+                'relative w-full aspect-[16/9] overflow-hidden rounded-lg block text-left',
                 interactive && 'cursor-pointer hover:ring-2 hover:ring-ring transition-shadow',
                 className,
             )}
@@ -134,12 +129,7 @@ const HERO_CARD_LIMIT = 3;
 // app tint the wrapper already paints.
 function HeroBody({ children }: { children: ReactNode }) {
     return (
-        <div
-            className={cn(
-                'absolute inset-0 flex flex-col justify-center gap-2 overflow-hidden px-4 pt-8 pb-3',
-                FADE_AFTER_WAIT_CLASS,
-            )}
-        >
+        <div className="absolute inset-0 flex flex-col justify-center gap-2 overflow-hidden px-4 pt-8 pb-3">
             {children}
         </div>
     );
@@ -318,7 +308,6 @@ function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }
             ref={setContainer}
             className={cn(
                 'drive-preview-hero absolute inset-0 bg-background pointer-events-none',
-                FADE_AFTER_WAIT_CLASS,
                 // A doc thumbnail is its page, light like the editor's; the prose inside escapes the dark rules.
                 data.mode === 'eigendoc' && 'eigen-paper',
             )}

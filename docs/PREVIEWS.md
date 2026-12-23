@@ -182,8 +182,6 @@ A board arrives with the Tailwind utilities `CardTile` and the board's `Column` 
 
 The drive hero asks for a body the server has to build, an Eigen document's, a text file's, a `.vcf`'s, an `.eml`'s or an `.ics`'s, only once the item's own answer (`usePathInfo`) is there. The detail draws a row before that answer, so an arrow key held down a list would otherwise ask for a build of every row it passes, and with one transform child other people's previews would be refused with a 503. It costs a first preview one round trip. A key that repeats slower than the round trip still builds every row, since nothing cancels a build.
 
-In the drive hero a body that arrives more than 400 ms after its box fades in, and a sooner one is there at once: a cached preview takes a few milliseconds, and an Eigen document's first one half a second or more. CSS alone tells them apart, with no timer or state: the box runs `animate-preview-wait` from the moment it mounts, so `DriveLayout` gives each item a column of its own, and the body's starting style reads what that animation says. Accepted: Safari reads no animated value in a starting style, so there every body appears at once.
-
 Drive's inline editor shows the same body read-only and loads CodeMirror only on Edit (`apps/drive/src/components/editor/text-file-page.tsx`).
 
 ## A message body is never rewritten as text
