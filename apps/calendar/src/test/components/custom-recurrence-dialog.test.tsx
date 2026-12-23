@@ -44,7 +44,9 @@ const box = (label: string) => {
 };
 const errors = () => [...document.querySelectorAll('[data-slot="field-error"]')].map((error) => error.textContent);
 const pressedDays = () =>
-    [...document.querySelectorAll('[role="dialog"] [aria-pressed="true"]')].map((day) => day.getAttribute('title'));
+    [...document.querySelectorAll('[role="dialog"] [aria-pressed="true"]')].map((day) =>
+        day.getAttribute('aria-label'),
+    );
 
 test('the custom repeat keeps the dialog contract', async () => {
     await expectFormContract({
@@ -103,7 +105,7 @@ test('no weekday picked says so after Done, and the first day has the focus', as
     expect(errors()).toEqual([]);
     await done();
     expect(errors()).toEqual(['Pick at least one day']);
-    expect(document.activeElement?.getAttribute('title')).toBe('Monday');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Monday');
     expect(onDone).not.toHaveBeenCalled();
     await pickOption(field('Unit'), 'day');
     await done();
