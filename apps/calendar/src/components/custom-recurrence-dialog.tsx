@@ -206,7 +206,7 @@ function WeekdaysField({ weekdays, onChange, problem }: WeekdaysFieldProps) {
                         value={String(day)}
                         aria-label={name}
                         aria-invalid={!!shown || undefined}
-                        className="flex-1 px-0 data-[state=on]:border-y-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                        className="flex-1 px-0 data-[state=on]:border-(--app-current-color) data-[state=on]:bg-(--app-current-color-soft) data-[state=on]:not-first:shadow-[-1px_0_0_0_var(--app-current-color)]"
                     >
                         {name.slice(0, 3)}
                     </ToggleGroupItem>
