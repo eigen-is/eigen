@@ -341,17 +341,16 @@ describe('a series that began long ago', () => {
         expect(ratio).toBeLessThan(7); // about 1, and about 50 when the walk starts at the series' first date
     });
 
-    test('one whose step never meets its own dates costs what one that meets them does', async () => {
-        const december = (step: number) => ({
+    // Every 27 days from this start never falls on a 29 February that is a Monday.
+    test('a rule with no date in the window stops at the end of it', async () => {
+        const december = (rrule: string, times: number) => ({
             run: () => {
-                const row = rowWith(
-                    `FREQ=DAILY;INTERVAL=${step};BYDAY=MO;BYMONTH=2;BYMONTHDAY=29`,
-                    new Date('1990-01-01'),
-                );
-                for (let i = 0; i < 5; i++) expandRecurrence(row, new Date('2026-12-01'), new Date('2027-01-01'));
+                const row = rowWith(rrule, new Date('1990-01-01'));
+                for (let i = 0; i < times; i++) expandRecurrence(row, new Date('2026-12-01'), new Date('2027-01-01'));
             },
         });
-        const ratio = await costRatio(december(27), december(1));
-        expect(ratio).toBeLessThan(4); // about 1, and about 19 when the walk goes on to the year 9999
+        const never = december('FREQ=DAILY;INTERVAL=27;BYDAY=MO;BYMONTH=2;BYMONTHDAY=29', 3);
+        const ratio = await costRatio(never, december('FREQ=DAILY', 300));
+        expect(ratio).toBeLessThan(0.3); // about 0.003, and about 24 without our patch of rrule
     });
 });
