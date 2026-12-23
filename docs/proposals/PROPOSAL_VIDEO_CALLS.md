@@ -61,13 +61,14 @@ The owner asked on 23 December 2026 that these screens copy Google Meet: the sam
 
 ### Meet's home
 
-The sidebar holds **New**, as in every app. At the top of the page stands a field **Enter a meeting link** with **Join** in it. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. Join stays disabled while the field is empty, as in Google Meet. **New** opens a menu:
+The sidebar holds **New**, as in every app. **New** opens a menu:
 
 - **Create a meeting for later** makes a Meeting and shows its link in a dialog, "Here's your joining information", with **Copy link**. Nobody is in it yet. The link works whenever you want.
 - **Start an instant meeting** makes a Meeting and takes you into its call at once, in the same tab.
+- **Join with a link** opens a dialog with a field for the link. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. Google Meet keeps this field on the page, but a link is mostly clicked where it was sent, so here it takes no room.
 - **Schedule in Calendar** opens a new event that already has a call. It comes with [the calendar](#meetings-in-the-calendar).
 
-Below the field stand the meetings from your calendar, today's first, each with Join. Without any, the page shows the same sentence as an empty folder in Drive. The page doesn't list calls that are going on, past calls or Meetings without an event. You come back to one of those through its link, as in Google Meet.
+The page itself lists the meetings from your calendar, today's first, each with Join. Without any, the page shows the same sentence as an empty folder in Drive. The page doesn't list calls that are going on, past calls or Meetings without an event. You come back to one of those through its link, as in Google Meet.
 
 ### Ready to join?
 
@@ -204,7 +205,7 @@ It works by the huddle's rule: whoever the document is shared with by name walks
 
 | App | What it gets |
 |---|---|
-| Meet | A field for a link, New with its three ways to make a meeting, and the meetings from your calendar |
+| Meet | New with its three ways to make a meeting and one to join by a link, and the meetings from your calendar |
 | Calendar | Add call on an event, and Join on its card |
 | Mail | **Insert meeting link** when you write |
 | Space | Your default microphone, camera and speaker, and the sound of a ring |

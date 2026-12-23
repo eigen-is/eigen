@@ -1,5 +1,5 @@
-// Meet's start page: a field for the link of a meeting, and New in the sidebar, which makes a meeting for now or for
-// later. A meeting for now opens at once, and one for later shows its link to send.
+// Meet's start page, and New in its sidebar, which makes a meeting for now or for later, or joins one by its link. A
+// meeting for now opens at once, and one for later shows its link to send.
 
 import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';
 import { copyToClipboard } from '@workspace/lib/clipboard';
@@ -11,9 +11,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { FormDialog } from '@workspace/ui/components/form-dialog';
-import { FormShell } from '@workspace/ui/components/form-shell';
-import { InputGroupButton } from '@workspace/ui/components/input-group';
+import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Column, ColumnLayout, EmptyState } from '@workspace/ui/components/layout/app';
 import { SidebarBody, SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar';
 import type { SidebarProps } from '@workspace/ui/components/layout/sidebar/sidebar-container';
@@ -27,13 +25,7 @@ export function MeetHome() {
     return (
         <ColumnLayout>
             <Column id="meetings" width="flex" onBack="sidebar">
-                <div className="flex h-full flex-col overflow-y-auto">
-                    {/* On one line with New in the sidebar. */}
-                    <div className="app-gutter-x pt-[calc((var(--app-toolbar-h)-2.25rem)/2)]">
-                        <JoinByLink />
-                    </div>
-                    <EmptyState hint="Use the “New” button to start a meeting." />
-                </div>
+                <EmptyState hint="Use the “New” button to start a meeting or to join one with a link." />
             </Column>
         </ColumnLayout>
     );
@@ -42,6 +34,7 @@ export function MeetHome() {
 export function MeetSidebar({ ownerId, condensed }: SidebarProps & { ownerId: string }) {
     const createMeeting = useCreateMeeting(ownerId);
     const later = useDialogValue<MeetingRef>();
+    const [joining, setJoining] = useState(false);
     const create = (use: (meeting: MeetingRef) => void) =>
         createMeeting.mutate(
             { title: '', access: 'trusted' },
@@ -71,43 +64,52 @@ export function MeetSidebar({ ownerId, condensed }: SidebarProps & { ownerId: st
                         <Plus />
                         Start an instant meeting
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setJoining(true)}>
+                        <Keyboard />
+                        Join with a link
+                    </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
             {later.value && <JoiningInfo meeting={later.value} open={later.open} onOpenChange={later.setOpen} />}
+            <JoinDialog open={joining} onOpenChange={setJoining} />
         </SidebarBody>
     );
 }
 
-function JoinByLink() {
+type JoinDialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
+
+export function JoinDialog({ open, onOpenChange }: JoinDialogProps) {
+    return (
+        <FormDialog open={open} onOpenChange={onOpenChange} title="Join with a link">
+            <JoinForm />
+        </FormDialog>
+    );
+}
+
+function JoinForm() {
     const [link, setLink] = useState('');
-    const isEmpty = link.trim() === '';
     const meeting = parseCallLink(link);
     return (
-        <FormShell
-            className="max-w-md"
+        <FormDialogForm
+            changed={link !== ''}
+            submitLabel="Join"
             onSubmit={() => {
                 if (!meeting) return false;
                 openCall(meeting);
             }}
         >
             <TextField
-                label="Enter a meeting link"
-                labelClassName="sr-only"
-                placeholder="Enter a meeting link"
+                label="Meeting link"
                 inputMode="url"
                 autoCapitalize="none"
                 spellCheck={false}
                 value={link}
                 onChange={setLink}
-                problem={!isEmpty && !meeting && "That isn't a link of a meeting on this server."}
-                addon={<Keyboard />}
-                endAddon={
-                    <InputGroupButton type="submit" size="sm" disabled={isEmpty}>
-                        Join
-                    </InputGroupButton>
+                problem={
+                    !meeting && (link.trim() ? "That isn't a link of a meeting on this server" : 'Enter a meeting link')
                 }
             />
-        </FormShell>
+        </FormDialogForm>
     );
 }
 

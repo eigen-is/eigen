@@ -31,8 +31,8 @@ afterAll(() => {
     else process.env.VITE_APP_MEET_URL = previousUrl;
 });
 
-const { act } = await import('react');
-const { MeetHome, MeetSidebar } = await import('../../components/meet-home');
+const { act, useState } = await import('react');
+const { JoinDialog, MeetSidebar } = await import('../../components/meet-home');
 const { takeInstantMark } = await import('../../lib/visitor');
 
 beforeEach(() => {
@@ -42,16 +42,16 @@ beforeEach(() => {
 });
 afterEach(() => sessionStorage.clear());
 
-const WRONG = "That isn't a link of a meeting on this server.";
+const WRONG = "That isn't a link of a meeting on this server";
 const text = () => document.body.textContent ?? '';
 const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label);
-const home = () => renderInDocument(<MeetHome />);
 const sidebar = () => renderInDocument(<MeetSidebar ownerId="anna" condensed={false} />);
 
 async function join(link: string) {
-    await home();
-    await type('Enter a meeting link', link);
-    await act(async () => pressEnter(field('Enter a meeting link')));
+    await sidebar();
+    await pickFromNew('Join with a link');
+    await type('Meeting link', link);
+    await act(async () => pressEnter(field('Meeting link')));
 }
 
 test.each([
@@ -80,29 +80,21 @@ test.each([
     expect(text()).toContain(WRONG);
 });
 
-test('Join waits for a link', async () => {
-    await home();
-    expect(button('Join')?.disabled).toBe(true);
-    await type('Enter a meeting link', 'weekly');
-    expect(button('Join')?.disabled).toBe(false);
-});
-
-test('the link field keeps the rules of every form', async () => {
+test('the dialog for a link keeps the rules of every form', async () => {
+    function Opened() {
+        const [open, setOpen] = useState(true);
+        return <JoinDialog open={open} onOpenChange={setOpen} />;
+    }
     await expectFormContract({
-        kind: 'page',
-        noDraft: true,
+        kind: 'dialog',
         savesAtOnce: true,
-        render: () => <MeetHome />,
+        render: () => <Opened />,
         submitLabel: 'Join',
-        firstField: 'Enter a meeting link',
+        firstField: 'Meeting link',
         onSubmit: openCall,
-        makeChanged: () => type('Enter a meeting link', 'http://localhost:3000/meet/anna/weekly'),
-        makeInvalid: () => type('Enter a meeting link', 'weekly'),
-        invalidField: 'Enter a meeting link',
-        except: {
-            focus: 'The page is not only this form, and a phone would open its keyboard',
-            enter: 'A second Enter only opens the same call again, while the page already leaves for it',
-        },
+        makeChanged: () => type('Meeting link', 'http://localhost:3000/meet/anna/weekly'),
+        makeInvalid: () => type('Meeting link', 'weekly'),
+        invalidField: 'Meeting link',
     });
 });
 
@@ -110,7 +102,7 @@ async function pickFromNew(label: string) {
     const trigger = button('New');
     if (!trigger) throw new Error('no New button');
     await pressTrigger(trigger);
-    expect(menuRows()).toEqual(['Create a meeting for later', 'Start an instant meeting']);
+    expect(menuRows()).toEqual(['Create a meeting for later', 'Start an instant meeting', 'Join with a link']);
     const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((r) => r.textContent === label);
     await act(async () => row?.click());
 }
