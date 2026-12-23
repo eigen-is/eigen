@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, public-link]
 related: [drive/share-a-file, getting-started/how-sharing-works, admin/guests]
 order: 25
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 A public link lets anyone who has it view a file, a folder or a document, without an account and without signing in. Use it for a link on a website, in a newsletter or in a group chat, where you can't name the readers.
@@ -41,7 +41,7 @@ Someone who opens the link without signing in can:
 - Look at a file in its preview and download it.
 - Browse a public folder, open what is in it, and download a folder in it or several files as one zip file.
 - Read a document. In Docs they can also print it.
-- See the comments on a document, with who wrote each one.
+- See the comments on a document, with who wrote each one. Someone who commented as a guest is named by their email address.
 
 The top bar has a **Log in** button that brings them back to the same item after they sign in.
 

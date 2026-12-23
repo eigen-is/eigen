@@ -124,7 +124,6 @@ Calendar does what people do in Google Calendar every day.
 - **Comments: a mention sends no mail** (S): Someone without an account, or a guest who isn't signed in, hears nothing. The mail needs a rate limit of its own.
 - **Mention someone in a card's description** (S–M, stored format): Only messages can mention today. The message box's mention pill can be reused in the description field.
 - **A card shows its column, author and time** (S): An opened sticky doesn't say which column it is in, and a comment card shows its author and time only once opened (owner: that part probably later).
-- **A visitor on a public link receives a guest's address** (S–M): A card names a guest by address, and the visitor's browser gets the whole document. The server hides the address from a visitor. Members are named by id, so theirs never shows.
 - **Images in chat show as pictures** ([CHAT.md](CHAT.md)) (S–M): A picture is a small chip now. Show it inline; a view of all media in a room comes later.
 - **Search: full chat history** ([SEARCH.md](SEARCH.md)) (M, migration): Only about the newest 100 KB of a room is searchable.
 
