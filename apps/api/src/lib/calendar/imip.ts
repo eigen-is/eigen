@@ -24,8 +24,7 @@ const IMIP_MAX_EVENTS = 50;
 // A few bytes of an EXDATE become a row and a stamped line, so a mail deletes this many dates: four years of weekdays.
 const IMIP_MAX_EXCLUSIONS = 1000;
 
-// A REPLY's date counts only when the rule yields it, and checking that expands the series from its start to that
-// date, so a REPLY answers this many.
+// Each date of a REPLY is checked against the rule, so one answers this many.
 const IMIP_MAX_REPLY_DATES = 5;
 
 // A scheduling message is small, far below what a saved event may hold.

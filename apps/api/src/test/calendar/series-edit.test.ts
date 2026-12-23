@@ -683,6 +683,18 @@ describe('Splitting a series at a date', () => {
         ]);
     });
 
+    test('a series as old as 1900 keeps what is left of its count', async () => {
+        const o = await organizer();
+        const { id } = await series(o, {
+            startTime: new Date('1900-01-04T09:00:00Z'),
+            endTime: new Date('1900-01-04T10:00:00Z'),
+            rrule: 'FREQ=YEARLY;COUNT=130',
+        });
+        await update(o, id, { scope: 'this-and-following', occurrence: '2027-01-04', title: 'Later' });
+        const rules = storedEvents(o.calendar, o.calendarId).map((row) => row.rrule);
+        expect(rules).toContain('FREQ=YEARLY;COUNT=3');
+    });
+
     test('with "Does not repeat" the new series is one date, and the later edited and cancelled dates go', async () => {
         const o = await organizer();
         const old = await editedSeries(o);

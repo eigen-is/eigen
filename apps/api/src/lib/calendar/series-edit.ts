@@ -9,10 +9,10 @@ import type ICAL from 'ical.js';
 import { ApiError } from '../core';
 import { copyResource } from '../ical';
 import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-component';
-import type { RuleWalk } from '../ical/wall-clock';
 import {
     computeOccurrenceTimes,
     DAY_MS,
+    expandWallClock,
     fromWallClock,
     ruleYields,
     seriesDay,
@@ -24,6 +24,9 @@ import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
 type Edits = Map<string | null, VEventEdit>;
+
+// Whether the series' rule, as it was before the edit, yields a date by its key.
+type Yields = ReturnType<typeof ruleYields>;
 
 // `scope` and `key` are what the write took: a split from the first date is the whole series. `edits` null means the
 // whole series goes.
@@ -47,16 +50,15 @@ export function editSeries(
     const keys = series.dates.flatMap((date) => date.recurrenceDate ?? []);
     const first = master.recurrenceDate ?? occurrenceDateToString(seriesDay(master));
     const at = key ?? first;
-    // One walk answers whether the rule yields the date, how many dates come before it, and which edited dates it held.
-    const walked = ruleYields(master.rrule, master.startTime, master.timezone, [at, ...keys]);
-    if (at !== first && !keys.includes(at) && !walked.yields(at)) throw new ApiError(404, 'Event not found');
+    const yields = ruleYields(master.rrule, master.startTime, master.timezone, [at, ...keys]);
+    if (at !== first && !keys.includes(at) && !yields(at)) throw new ApiError(404, 'Event not found');
 
     if (master.recurrenceDate || (scope === 'this' && master.rrule)) {
         return { scope: 'this', key: at, edits: dateEdits(series, at, patch, ctx) };
     }
-    const alone = master.rrule && patch?.rrule === null ? dateAlone(series, walked, at, patch, ctx) : null;
+    const alone = master.rrule && patch?.rrule === null ? dateAlone(series, yields, at, patch, ctx) : null;
     if (!master.rrule || scope === 'all' || at === first) {
-        const edits = alone ?? (patch && seriesEdits(master, series, walked, key, patch, ctx, new Map()));
+        const edits = alone ?? (patch && seriesEdits(master, series, yields, key, patch, ctx, new Map()));
         return { scope: 'all', key: at, edits };
     }
     const later = new Map(keys.filter((date) => date >= at).map((date) => [date, null]));
@@ -64,7 +66,9 @@ export function editSeries(
     const cut: Edits = new Map([[null, { kind: 'patch', patch: { rrule }, ctx, moves: later }]]);
     if (!patch) return { scope: 'this-and-following', key: at, edits: cut };
     // The later half starts at the date's own slot, and a COUNT keeps what the earlier half didn't spend.
-    const left = master.rrule.replace(/COUNT=(\d+)/i, (_, count) => `COUNT=${Number(count) - walked.before(at)}`);
+    const before = new Date(Date.parse(at) - 1);
+    const spent = expandWallClock(master.rrule, master.startTime, master.timezone, seriesDay(master), before).length;
+    const left = master.rrule.replace(/COUNT=(\d+)/i, (_, count) => `COUNT=${Number(count) - spent}`);
     const rest = {
         master: { ...master, ...computeOccurrenceTimes(master, at), rrule: left },
         dates: series.dates.filter((date) => later.has(date.recurrenceDate ?? '')),
@@ -72,7 +76,7 @@ export function editSeries(
     const gone = new Map(keys.filter((date) => !later.has(date)).map((date) => [date, null]));
     // An RDATE's date stays with the earlier half alone, or a client would show it twice.
     const copy = copyResource(file, crypto.randomUUID(), ['rdate']);
-    const edits = alone ?? seriesEdits(master, rest, walked, at, patch, ctx, gone);
+    const edits = alone ?? seriesEdits(master, rest, yields, at, patch, ctx, gone);
     return { scope: 'this-and-following', key: at, edits: cut, split: { file: copy, edits } };
 }
 
@@ -92,7 +96,7 @@ export function exceptionEdit(parent: CalendarEvent, input: CreateEventArgs, ctx
 
 // "Does not repeat" leaves the date the user opened as the one event in the series' place, as it shows with what the
 // save typed, and every other date goes.
-function dateAlone(series: Series, walked: RuleWalk, at: string, typed: EventPatch, ctx: WriteContext): Edits {
+function dateAlone(series: Series, yields: Yields, at: string, typed: EventPatch, ctx: WriteContext): Edits {
     const { master } = series;
     const edited: Partial<CalendarEvent> =
         series.dates.find((date) => date.recurrenceDate === at && date.status !== 'cancelled') ?? {};
@@ -101,7 +105,7 @@ function dateAlone(series: Series, walked: RuleWalk, at: string, typed: EventPat
     const shown = { ...own, ...typed, data: data ? { ...data, ...typed.data } : typed.data };
     const one = { master: { ...master, ...computeOccurrenceTimes(master, at), rrule: null }, dates: [] };
     const gone = new Map(series.dates.flatMap((date) => date.recurrenceDate ?? []).map((date) => [date, null]));
-    return seriesEdits(master, one, walked, at, shown, ctx, gone);
+    return seriesEdits(master, one, yields, at, shown, ctx, gone);
 }
 
 // One date as the write leaves it: its own VEVENT patched, a new one from the date as it shows, or an EXDATE. A date
@@ -128,7 +132,7 @@ function dateEdits(series: Series, key: string, patch: EventPatch | null, ctx: W
 function seriesEdits(
     stored: CalendarEvent,
     series: Series,
-    walked: RuleWalk,
+    yields: Yields,
     key: string | null,
     typed: EventPatch,
     ctx: WriteContext,
@@ -167,7 +171,7 @@ function seriesEdits(
 
     const after = { startTime, endTime, allDay, timezone, rrule };
     const { moves, patches } = isSeriesMove(master, after)
-        ? seriesMoves(series, walked, after)
+        ? seriesMoves(series, yields, after)
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;
     const patch = {
