@@ -54,13 +54,13 @@ export async function resolveTransferCalendar(
     ownerId: string,
     calendarId: string,
     need: 'read' | 'write',
-): Promise<Calendar> {
+): Promise<{ calendar: Calendar; permission: CalendarShare['permission'] }> {
     if (parseOwnerId(ownerId).type !== 'team') requireSelf(ownerId, user.id);
     const { calendar, permission } = await checkCalendarAccess(user, ownerId, calendarId);
     if (permission === 'free-busy' || (need === 'write' && permission !== 'write')) {
         throw new ApiError(403, need === 'write' ? 'Write permission required' : 'Read permission required');
     }
-    return calendar;
+    return { calendar, permission };
 }
 
 // A team home's calendar collection is admin-only: a member's write share on a team calendar is event-level.

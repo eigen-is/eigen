@@ -524,9 +524,13 @@ export class Calendar {
         return importEvents(this, calendarId, bytes);
     }
 
-    // One calendar, or the series `ids` name, as one `.ics`.
-    public async exportEvents(calendarId: string, ids?: string[]): Promise<string> {
-        return exportEvents(this, calendarId, ids);
+    // One calendar, or the series `ids` name, as one `.ics`, without what `permission` doesn't let the caller see.
+    public async exportEvents(
+        calendarId: string,
+        permission: CalendarShare['permission'],
+        ids?: string[],
+    ): Promise<string> {
+        return exportEvents(this, calendarId, permission, ids);
     }
 
     // --- Shared calendars ---

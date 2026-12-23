@@ -3,6 +3,7 @@
 // device sync would, so the same rules and limits apply. Routes for "import" and "export" call it.
 
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
+import type { CalendarShare } from '@workspace/lib/types/calendar';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { cleanAddress } from '@workspace/lib/validation';
@@ -21,9 +22,11 @@ import {
 } from '../core';
 import { keepProperties, newVCalendar, PRODID, parseCalendarStream, serializeResource, spliceBlocks } from '../ical';
 import { bareName, calAddress, uidOf } from '../ical/ical-parse';
+import { readMarks } from '../ical/marks';
 import { referenceOfUser, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
+import { seesWhole } from './event-visibility';
 import * as schema from './schema';
 
 // A VTIMEZONE is copied into every series that names it, so an upload well inside its own ceiling can ask for many
@@ -182,8 +185,14 @@ function referencedZones(
 
 // --- Export ---
 
-// One VCALENDAR, never a concatenation of objects: many readers take only the first object of a stream.
-export async function exportEvents(calendar: Calendar, calendarId: string, ids?: string[]): Promise<string> {
+// One VCALENDAR, never a concatenation of objects: many readers take only the first object of a stream. A file travels
+// whole, so one with a private event the caller may not see is left out, and asked for by id it is a missing event.
+export async function exportEvents(
+    calendar: Calendar,
+    calendarId: string,
+    permission: CalendarShare['permission'],
+    ids?: string[],
+): Promise<string> {
     if (!calendar.calendarRow(calendarId)) throw new ApiError(404, 'Calendar not found');
 
     const uris = exportedUris(calendar, calendarId, ids);
@@ -196,7 +205,10 @@ export async function exportEvents(calendar: Calendar, calendarId: string, ids?:
             .from(schema.resources)
             .where(and(eq(schema.resources.calendarId, calendarId), eq(schema.resources.uri, uri)))
             .get();
-        if (row) spliceBlocks(new TextDecoder().decode(row.ics), zones, events);
+        if (!row) continue;
+        const ics = new TextDecoder().decode(row.ics);
+        if (seesWhole(permission, { private: readMarks(ics).holdsPrivate })) spliceBlocks(ics, zones, events);
+        else if (ids) throw new ApiError(404, 'Event not found');
     }
 
     return [

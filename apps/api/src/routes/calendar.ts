@@ -2,7 +2,6 @@
 // Calendar of the owner in the URL, checks that the caller may use it, and passes the work to it. A team has a
 // calendar of its own too.
 
-import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import { CALENDAR_NAME_MAX_LENGTH, EVENT_MAX_BYTES, ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import type {
     CalendarEvent,
@@ -19,6 +18,7 @@ import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { truncateText } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
+import { seesWhole, visibleEvents } from '../lib/calendar/event-visibility';
 import {
     checkCalendarAccess,
     resolveAdministeredCalendar,
@@ -203,8 +203,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
 
     .get(
         '/calendar/:ownerId/calendars/:calId/event-range/:from/:to',
-        // The explicit union annotation stabilizes the Eden type: a free-busy caller gets the redacted shape.
-        async ({ params, user }): Promise<EventInRange[] | FreeBusyBlock[]> => {
+        async ({ params, user }): Promise<(EventInRange | FreeBusyBlock)[]> => {
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             const events = await calendar.getEventsInRange(
@@ -212,15 +211,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
                 fromUnixSeconds(params.to),
                 params.calId,
             );
-            if (permission === 'free-busy') {
-                // A cancelled event's existence must not leak into a free/busy view.
-                return occurrencesOf(events).flatMap((e): FreeBusyBlock[] =>
-                    e.status === 'cancelled'
-                        ? []
-                        : [{ startTime: e.startTime, endTime: e.endTime, allDay: e.allDay, status: e.status }],
-                );
-            }
-            return events;
+            return visibleEvents(permission, events);
         },
         {
             params: t.Object({ ownerId: t.String(), calId: t.String(), from: integerParam, to: integerParam }),
@@ -236,7 +227,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission === 'free-busy') throw new ApiError(403, 'Read permission required');
             const event = await calendar.getEventById(params.calId, params.id);
-            if (!event) throw new ApiError(404, 'Event not found');
+            if (!event || !seesWhole(permission, event)) throw new ApiError(404, 'Event not found');
             return event;
         },
         { auth: true },
@@ -380,8 +371,13 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
         '/calendar/:ownerId/export',
         async ({ params, body, user, set }): Promise<string> => {
             requireNonGuest(user);
-            const calendar = await resolveTransferCalendar(user, params.ownerId, body.calendarId, 'read');
-            const text = await calendar.exportEvents(body.calendarId, body.ids);
+            const { calendar, permission } = await resolveTransferCalendar(
+                user,
+                params.ownerId,
+                body.calendarId,
+                'read',
+            );
+            const text = await calendar.exportEvents(body.calendarId, permission, body.ids);
             // The clamp keeps one absurd title out of the header. contentDisposition strips path and control
             // characters.
             const only = body.ids?.length === 1 ? await calendar.getEventById(body.calendarId, body.ids[0]) : null;
@@ -408,7 +404,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
         '/calendar/:ownerId/import',
         async ({ params, query, request, user, server }): Promise<ImportCountsResult> => {
             requireNonGuest(user);
-            const calendar = await resolveTransferCalendar(user, params.ownerId, query.calendarId, 'write');
+            const { calendar } = await resolveTransferCalendar(user, params.ownerId, query.calendarId, 'write');
             // A thousand-event file writes a row apiece before this answers, longer than any server-wide idleTimeout.
             server?.timeout(request, 0);
             return await calendar.home.withHomeHeld(async () => {
@@ -423,7 +419,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
         '/calendar/:ownerId/import-from-drive',
         async ({ params, body, request, user, server }): Promise<ImportCountsResult> => {
             requireNonGuest(user);
-            const calendar = await resolveTransferCalendar(user, params.ownerId, body.calendarId, 'write');
+            const { calendar } = await resolveTransferCalendar(user, params.ownerId, body.calendarId, 'write');
             // The same idle-timeout exemption as the raw import route: silent until the last event lands.
             server?.timeout(request, 0);
             return await calendar.home.withHomeHeld(async () => {
