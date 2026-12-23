@@ -131,13 +131,11 @@ Locally: `cd apps/api && EIGEN_DATA_ROOT=/abs/data MAIL_DOMAIN=tuimel.example bu
 
 ## The About films show only what the demo holds
 
-The About pages film the demo world ([HELP-CENTER.md § Filming the demo](HELP-CENTER.md#filming-the-demo)), so a feature the seed never uses can't be filmed. The filming found these gaps, each checked against `apps/api/src/scripts/demo/content.ts` and `seed-demo.ts`. None is approved: each waits for the owner, the first two under [§ Every seeded word belongs to the Tuimel crew](#every-seeded-word-belongs-to-the-tuimel-crew). Sizes are S and M as in [ROADMAP.md](ROADMAP.md).
+The About pages film the demo world ([HELP-CENTER.md § Filming the demo](HELP-CENTER.md#filming-the-demo)), so a feature the seed never uses can't be filmed. The filming found this gap, checked against `apps/api/src/scripts/demo/content.ts` and `seed-demo.ts`. It is not approved and waits for the owner, under [§ Every seeded word belongs to the Tuimel crew](#every-seeded-word-belongs-to-the-tuimel-crew). The size is as in [ROADMAP.md](ROADMAP.md).
 
 | App | What the demo lacks | Who would write it, and why it fits the festival | Size |
 |---|---|---|---|
 | Drive | No file has an edit history, so Version history is empty: each document is written once | Saar's production plan, edited over days | M |
-| Admin | One admin, the setup account | Anouk as the second admin. The visitor pool takes plain members only (`getDemoPersonaPool`), so she leaves the pool of 20 | S |
-| Admin | No backup in any list. Backups sit beside the data root (`backupsDirPath`), outside the hourly wipe, so a seeded backup needs the reset to clear them too | The office account's nightly backup | M |
 
 An S3 team drive is not on the list: an `s3` mount keeps its bytes outside the data root, where the hourly wipe cannot reach ([§ The hourly reset runs outside the app](#the-hourly-reset-runs-outside-the-app)).
 

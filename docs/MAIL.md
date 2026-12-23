@@ -22,7 +22,7 @@ Accepted: someone whose only mailbox is a team's is offered no "Import to mail",
 
 ## Only the store knows a message's file name
 
-`Mail` calls `MaildirStore` for every read and write. No file name gets past the store, so a second backend, such as [JMAP](proposals/PROPOSAL_STALWART_MAIL.md) or [the user's own provider over IMAP](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), can take its interface from that class.
+`Mail` calls `MaildirStore` for every read and write. No file name gets past the store, so a second backend, such as JMAP or [the user's own provider over IMAP](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md), can take its interface from that class.
 
 The row the list, the search and the live events return (`EmailSummary`) leaves the file name out. The name changes with every flag, so a row that carried it would never equal the tab's own patched copy, and every echo of a "mark all read" would draw the list again.
 
@@ -447,12 +447,11 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 
 - Forwarding and filter rules, a conversation view, and aliases for a person.
 - The refusal of mail to a deactivated person naming a colleague or a team to write to instead, set by an admin, once somebody asks for it ([#38](https://github.com/eigen-is/eigen/issues/38)).
-- Separate away replies for people inside and outside the organization.
 - rspamd rejecting the worst spam at the door, where it only goes to Junk today. The score, and whether to greylist, wait until real servers have measured theirs, because a rejected good mail is lost for good ([#18](https://github.com/eigen-is/eigen/issues/18)).
 - rspamd learning from a move into or out of Junk in a mail client, through a Dovecot hook that applies the web app's rule.
 - rspamd signing outbound DKIM and ARC in place of OpenDKIM, with automatic key rotation, for a DNS change on every server. It may add no `Authentication-Results` above the one invitations rely on ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).
 - rspamd on a network of its own: it parses every message other servers send, inside the subnet Postfix and the API trust ([#23](https://github.com/eigen-is/eigen/pull/23)).
-- JMAP, through Stalwart in place of Postfix and Dovecot, once a user asks for it ([PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md)).
+- JMAP, through Stalwart in place of Postfix and Dovecot, once a user asks for it.
 
 Forwarding, filters, the conversation view and the next steps for aliases are planned, with their sizes and decisions, in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack). The rspamd items and naming whom to write instead are not planned.
 

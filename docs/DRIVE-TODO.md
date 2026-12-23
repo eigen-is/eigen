@@ -6,6 +6,8 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 ## Features
 
+- **Upload a whole folder** (S–M): The browser's upload takes files only, so a folder with subfolders has to go over WebDAV. Take a dropped or chosen folder and make its subfolders. Do the row on uploads of many files under Speed first, since a folder brings thousands at once.
+
 - **Shared by me lists items that are only public** (S): `Drive.getSharedPathsByMe` (`apps/api/src/lib/drive/drive.ts`) lists the paths with an ACL, so an item whose only sharing is "Anyone with the link" or "Anyone signed in with the link" is missing from Drive's **Shared by me**. List a path whose `visibility` is not `private` too, read as `toDrivePath` gives it, so an ended link doesn't list ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)).
 
 ## Speed
@@ -29,7 +31,3 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 - **Search lets a recent body hit outrank an exact name match** (S): The index ranks names first (`apps/api/src/lib/mount/search-index.ts`), then `Drive.search` and `aggregate.ts` sort by date again. Merge by rank, and by date only inside one; the rank has to travel with each result through the relay for ⌘K.
 
 - **The file picker opens any folder the arrow keys land on after a pick** (S): With a file picked, every arrow move counts as a select (`useDriveItemController`), and `DriveBrowser.handleItemClick` opens a folder on select. A key should select a folder, and only Enter or a click open it.
-
-## Clean-up
-
-- **Routes hand `user` to `SharedDrive` methods that ignore it** (S): `getSharedDrive` (`apps/api/src/lib/drive/get-drive.ts`) returns the owner's own `Drive`, whose methods take `user`, or a `SharedDrive`, which holds its user and drops the argument (`receiveCopy` names it `_user`). So every route in `apps/api/src/routes/drive.ts` passes `user` to a slot that half its callees ignore. Give `Drive` its user when it is opened for a request, or say why not.

@@ -212,14 +212,6 @@ You     [lounge]
 
 ---
 
-## Future Considerations
-
-- **Open/federated protocol:** Long-term vision is open, non-proprietary, privacy-first.
-- **End-to-end encryption for private/group rooms.**
-- **Mobile support:** Room model maps cleanly to mobile tabs or drawer navigation.
-- **Rich integrations:** Custom bots, file sharing, search, etc.—modular, not intrusive.
-- **Themeable UI for accessibility/brand use.**
-
 ---
 
 ## Example User Stories

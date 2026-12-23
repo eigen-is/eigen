@@ -184,12 +184,6 @@ The admin route has `requireAdmin`, a 400 for your own account and a 400 for the
 
 A team's teardown reaches into no other home either, so recipients' **Shared with me** rows of the team stay and list nothing ([ACL.md](ACL.md#shared-with-me-reads-each-path-from-its-owner)).
 
-## What we could add next
-
-- An admin could turn a shared account such as `sales@` into a team's address in one step.
-
-The detail, sizes and decisions are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).
-
 ## See also
 
 - [ACL.md](ACL.md): sharing, team entries and reconciliation

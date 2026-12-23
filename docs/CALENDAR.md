@@ -383,6 +383,8 @@ Accepted: a member who takes themselves off a team's event, or deletes one they 
 
 Accepted: two messages to one guest can land out of order. Each write fans out on its own, and a message to a closed Home waits in the relay's queue while one to a loaded Home goes straight in, so an invitation removal can land before an earlier invitation and the guest keeps a copy until they delete it. It takes an invite and its removal within the few seconds a closed Home waits to open.
 
+Accepted: a guest's answers are applied in the order they arrive, because a REPLY carries no revision of its own. So an accept that arrives after the decline that replaced it, such as a delayed mail, marks the guest as coming again until they answer once more. Ordering them needs a stored stamp per guest. Reopen if an organizer reports a wrong answer.
+
 ## One ORGANIZER line, written once
 
 The calendar's owner organizes its events, and an editor with a write share acts as the owner. A guest answers the `ORGANIZER`, and only that Home holds the event, so every message names the one organizer the file stores (`organizerOf`), and its mail goes out from that address. Each organizer's write ends in one pass over every VEVENT of the file (`keepOrganizers`, `ical-component.ts`), so a VEVENT names an `ORGANIZER` exactly while it has guests, since RFC 5546 clients expect one on a group-scheduled event and RFC 5545 gives an event on one person's calendar none. A VEVENT that gains guests takes a copy of the line the file holds, else the saver's, so the line is written once and no later save rewrites it. A file that names none, such as one a client stored with guests and no line, is organized by the calendar's owner, and its next save writes the line, which mails nobody.

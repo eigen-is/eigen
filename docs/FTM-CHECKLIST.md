@@ -52,7 +52,6 @@ Most gaps have no plan. The proposals that do exist cover a handful of rows each
 | [PROPOSAL_CALENDAR_IMPORT.md](proposals/PROPOSAL_CALENDAR_IMPORT.md) | File import built, subscriptions not; ROADMAP.md row "Calendar subscriptions" | Subscribing to an outside calendar feed (row 82) | Sharing a calendar with outside people (row 81) |
 | [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) | Not built; ROADMAP.md row | A document downloaded as one file and uploaded on any Eigen server (row 55, in part) | Chat rooms have no export |
 | [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) | Not built, waits for SSO's Microsoft and Google sign-in; a [ROADMAP.md](ROADMAP.md#p1-high-value-per-effort-start-next) P1 row | Eigen's Mail on a mailbox at another provider, which eases a migration | A one-shot IMAP import (row 220), which it calls separate, smaller work |
-| [PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md) | Not built; [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) names it, waiting until a user asks for JMAP | Its open questions list Sieve, which would bring mail rules (row 63) | Sieve is deferred inside the proposal too |
 | [DOCS-TODO.md](DOCS-TODO.md) "Suggesting mode (track changes)" | Not built, size XL | Suggested changes in Docs (row 128), and part of who changed what (row 112) | |
 | ROADMAP.md "Search: full chat history", "Search: calendar events", "Comments: a mention sends no mail" | Not built, each small | Rows 187, 92 and 127 | |
 
@@ -230,7 +229,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 107 | Download documents | Yes | Uploaded files as they are; Eigen documents as docx, xlsx, pptx, PDF or HTML | |
 | 108 | Team folders the organisation owns | Yes | Team drives, owned by the team | |
 | 109 | Edit together at the same time | Yes | Docs, sheets, slides, boards and drawings, with live cursors ([COLLAB.md](COLLAB.md)) | |
-| 110 | View earlier versions | Partly | Version history lists versions by time, and picking one asks to restore it. An old version can't be looked at first, and uploaded files have no versions | ROADMAP.md "File History: email digests, and one history panel" |
+| 110 | View earlier versions | Partly | Version history lists versions by time, and picking one asks to restore it. An old version can't be looked at first, and uploaded files have no versions | ROADMAP.md "Look at an old version before you restore it" |
 | 111 | Restore earlier versions | Yes | A restore saves the current state as a version first | |
 | 112 | See who made which change | Partly | The Activity panel shows who edited and when. Nothing shows who wrote which text, and versions can't be compared | [DOCS-TODO.md](DOCS-TODO.md) "Suggesting mode (track changes)" |
 | 113 | Transfer ownership of documents | No | A move never leaves its drive; a copy to another drive is a new file with new sharing | [Admin pack](ROADMAP.md#admin-pack) |
@@ -286,7 +285,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 148 | Import, edit and export .pptx | Yes | A pptx table comes in as a placeholder box, and speaker notes are dropped | |
 | 149 | Import, edit and export .odp | No | | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "OpenDocument import and export" |
 | 150 | Export to PDF | Yes | | |
-| 151 | Text, images, shapes, tables and charts on slides | Partly | All but tables: slides have no table element | None |
+| 151 | Text, images, shapes, tables and charts on slides | Partly | All but tables: slides have no table element | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: tables on a slide" |
 | 152 | Slide layouts | No | A new slide is blank; a pptx import flattens its layouts onto each slide | None |
 | 153 | Speaker notes | No | | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: speaker notes" |
 | 154 | Present mode | Yes | Full screen, with click, keyboard and clicker | |
@@ -367,7 +366,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 207 | A Linux desktop app | No | | None |
 | 208 | An iOS app | No | The web app works on phones, and the phone's own mail, calendar and contacts apps connect over IMAP, CalDAV and CardDAV | ROADMAP.md "Mobile: next round", web only |
 | 209 | An Android app | No | Same as row 208; the help center points to DAVx5 | ROADMAP.md "Mobile: next round", web only |
-| 210 | Notifications on desktop and phone | Partly | The bell and toasts while a tab is open, and notifications by mail. No push and no system notifications | None |
+| 210 | Notifications on desktop and phone | Partly | The bell and toasts while a tab is open, and notifications by mail. No push and no system notifications | ROADMAP.md "Push notifications on a phone and a desktop" |
 | 211 | Mail over IMAP and SMTP | Yes | When Eigen hosts the mail ([IMAP.md](IMAP.md)), with app passwords | |
 | 212 | Calendar over CalDAV | Yes | [CALDAV.md](CALDAV.md) | |
 | 213 | Contacts over CardDAV | Yes | [CARDDAV.md](CARDDAV.md) | |
@@ -384,7 +383,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 219 | Migrate user accounts in bulk | No | Admins add members one at a time. Only a restore of a whole Eigen server moves every account | Single sign-on ([SSO.md](SSO.md)) makes accounts on first sign-in; [Admin pack](ROADMAP.md#admin-pack) |
 | 220 | Migrate mail with its folders or labels | Partly | The web app imports single .eml files. Folders move over IMAP with a client or `imapsync`, with no guide | [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) names a one-shot IMAP import as separate work |
 | 221 | Migrate calendars and contacts | Yes | .ics and .vcf import per user, and CalDAV and CardDAV. No bulk tool | |
-| 222 | Migrate files and folder trees | Partly | No Google Drive import and no folder upload in the browser; folder trees copy over WebDAV or rclone ([WEBDAV.md](WEBDAV.md)). Office files convert one at a time | None |
+| 222 | Migrate files and folder trees | Partly | No Google Drive import and no folder upload in the browser; folder trees copy over WebDAV or rclone ([WEBDAV.md](WEBDAV.md)). Office files convert one at a time | [DRIVE-TODO.md](DRIVE-TODO.md) "Upload a whole folder" |
 | 223 | Move shared folders and their rights | No | | None |
 
 ## Integrations

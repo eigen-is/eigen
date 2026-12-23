@@ -273,9 +273,7 @@ What SSO could gain is in these rows and not in the roadmap (owner, 8 Dec 2026).
 | **SAML** | M | The plugin speaks it, Eigen adds only OpenID Connect providers. Needs a form in Admin and a SAML login system in the tests. Every login system asked for so far speaks OpenID Connect. |
 | **A server without password sign-in** | S | A setting that hides the password form ([#81](https://github.com/eigen-is/eigen/issues/81)). The owner and admins still need theirs. |
 | **The login system's groups become teams** | M | Until a server asks, admins add people to teams by hand and SCIM refuses groups. Owner (21 Dec 2026): in its own issue. |
-| **Eigen's 2FA on top of the login system's** | S | A rule per provider, for a login system that has no second factor. |
 | **Admins may use SSO, only the owner keeps a password** | S | Suggested in issue #16. The owner's account stays the one that works when the login system is down. |
-| **A step in the setup wizard** | S | If new installs ask for it. The owner now adds a provider after setup. |
 
 ## See also
 
