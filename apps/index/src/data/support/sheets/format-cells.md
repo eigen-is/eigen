@@ -31,7 +31,7 @@ Select the cells, then open the **Format** menu:
 
 ## Number format
 
-A number format changes how a value is shown, not the value itself. Typing an amount or a date, such as `€5` or `15 Jun 2024`, sets one for you. See [Enter and edit data](/support/sheets/enter-and-edit-data). To choose one yourself, select the cells, open **Format → Number**, and choose one:
+A number format changes how a value is shown, not the value itself. Typing an amount or a date, such as `€5` or `15 Jun 2024`, sets one for you. See [Enter and edit data](/support/sheets/enter-and-edit-data). Typing another kind of number can change it again: `7` typed over a date shows `7`, and `$5` typed over euros shows dollars. To choose one yourself, select the cells, open **Format → Number**, and choose one:
 
 | Format | What it shows |
 |--------|--------------|

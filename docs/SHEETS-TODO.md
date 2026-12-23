@@ -45,6 +45,8 @@ Verified, user-visible, bounded.
 
 - [ ] **A plain number typed into a percent cell is not a percent**: in a cell formatted as a percent, a typed `7` is held as 7 and shows as 700%, where Google Sheets shows 7.00% and Excel 7%. `formatAfter` (`engine/format.ts`) keeps the percent format, and the typing writer (`typedValue` in `state/writers/typing.ts`) would divide the plain number by 100. **S**
 
+- [ ] **Replace turns a date into text, or gives it this year**: Replace rewrites a date as the cell shows it (`matchText` in `state/modules/search-replace.ts`) and types the result (`replaceCells` in `state/writers/cells.ts`). In `dd/MM/yyyy`, replacing 2024 leaves a text such as `15/06/2025`, and in a format without a year, such as `d MMM`, the date gets this year. **S**
+
 - [ ] **A merge throws filled cells away without asking**: a merge keeps the block's first value and drops the rest (`mergeCells` in `state/writers/looks.ts`). Google Sheets asks first. Ask only when more than one cell is filled. **S**
 
 - [ ] **By-values checkboxes do nothing while a condition is set**: the filter menu (`FilterMenu` in `components/ContextMenu/FilterMenu.tsx`) shows the value list under a condition, but Apply (`applyFilter`) uses the condition alone. A user unticks values, picks a condition and applies, and the ticks do nothing. Disable or collapse the list while a condition is set. **S**

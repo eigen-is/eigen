@@ -136,21 +136,21 @@ There is no locale. A point is the decimal sign, a comma groups thousands and mo
 
 These stay text, as a wrong guess changes what the person typed:
 
-- A month that touches its day, or has a hyphen or a slash before a number that may be a day or a year: `MAR1`, `SEP-12`, `Jun-24`. They are codes, or June 2024. Google and Excel make each a day of this year.
+- A month right before a number of one or two digits, or with only a hyphen or a slash between them: `MAR1`, `SEP-12`, `Jun-24`. They are codes, or June 2024, where Google and Excel make each a day of this year. `Jun-2024` is a date.
 - An all-digit date that is not year first, such as `5/1/2026`, as nothing says which number is the month ([SHEETS-TODO.md, Q13](SHEETS-TODO.md#q13-should-a-typed-512026-become-a-date-and-in-which-order)).
 - A date before 1900, as in Excel: `15 Jun 1850`, `1850-06-15`. A smaller number of four digits is a part of a code more often than a year, as in `1234-5-6` and `DEC1000`.
 - A day the month does not have: `31 Jun 2024`, and `Feb 29` typed in 2029, which the engine reads as February 2029.
 - What a formula reads but a person may mean otherwise: `1/2`, `1 1/2`, `4 PM`. A ratio such as `16:9` is one too, as a time needs two digits for its minutes.
 
-The year of a date without one comes from the caller, since only typing and a filter's Apply happen once. A conditional format's date runs on every reader, at any time, so it gets no year and such a text is no date there.
+The year of a date without one comes from the caller, since only typing and a filter's Apply happen once. A conditional format's date runs on every reader, at any time, so it gets no year and such a text is no date there. Nor is it one in a table pasted from another program: a `15-Jun` copied from an older workbook would get this year unseen.
 
 **In a cell that has a format, the kind of number decides** (`formatAfter`). The kinds are a date, a time, a percent and any other number (`formatKind` in `@workspace/formula/format`). A number of the cell's own kind keeps the cell's format, so €5 in a `0.00` cell shows 5.00, but another currency than the cell's replaces it, and so does a duration in a time of day, as `h:mm` would show `40:00` as 16:00. A number of another kind brings its own format, and a plain 7 typed over a date clears the format, as in Google Sheets, where Excel shows 7 January 1900. A plain number in a percent cell keeps the percent. A cell in the text format keeps everything as text.
 
-**A cell's own text typed back is no edit.** The editor can open with less than the cell holds, such as `12%` for 12.345%, and Enter would store the shorter one. So `typeCell` writes nothing when the text is the one the editor opens with (`cellEditText` in `state/modules/cell-editor.ts`). That text must also read back: a date opens as the cell shows it where that reads as the same day, and else year first, so a cell in the menu's Date, `dd/MM/yyyy`, opens as `2008-09-26`.
+**A number's own text typed back is no edit**, nor is that of a text behind an apostrophe. The editor can open with less than the cell holds, such as `12%` for 12.345%, and Enter would store the shorter one. So `typeCell` writes nothing when the text is the one the editor opens with (`cellEditText` in `state/modules/cell-editor.ts`). Any other text is read again, so a `€5` that a file holds as text becomes a number. A date or a time opens as the cell shows it only where that reads back to within a minute of its value, and else in full: a time as `[h]:mm:ss`, so 40 hours shown as 16:00 opens as `40:00:00`, and anything else year first, so a cell in the menu's Date, `dd/MM/yyyy`, opens as `2008-09-26`.
 
-**A text typed behind a quote opens with its quote**, in the editor and the formula bar, as in Excel. The cell holds the text and a mark, `qp`, so without the quote an unchanged `'15 Jun 2024` or `'007` would become a date or a 7. Rich text drops the quote and needs no mark, since runs are never read as a number. A cell in the text format reads no quote: there it is a character like any other, and none is shown.
+**A text typed behind a quote opens with its quote**, in the editor and the formula bar, as in Excel. The cell holds the text and a mark, `qp`, so without the quote an unchanged `'15 Jun 2024` or `'007` would become a date or a 7. A text that itself starts with an apostrophe, such as `'s-Hertogenbosch` from a file or a pasted table, opens with one more, or Enter would take its own for the quote. Rich text drops the quote and needs no mark, since runs are never read as a number, and a cell that already holds runs opens without one, so an edit of it drops none. A cell in the text format reads no quote: there it is a character like any other, and none is shown.
 
-**A rule that names the text keeps the text.** Where a validation rule accepts the typed text but not the number it reads as, the cell holds the text: `€5` or `05` picked from a list that has it as an option, or a tick box's own value. The number is compared as the typed text's own format shows it, not the cell's, so a 5 picked in a `0.00` cell stays the number 5. A rule on the length names no text, so it checks the number.
+**A rule that names the text keeps the text**, unless the text is a plain number or the cell would show the number as exactly that text, in the format it ends with (`typedValue` in `state/writers/typing.ts`). So `€5` or `05` picked from a list stays text, `25%` in a General cell is a number, and a 7 picked in a `0.00` cell is the number 7. `May 2026` picked in an empty cell is a date, and `June 2026` picked after it is text, as the cell's `MMM yyyy` would show `Jun 2026`, which is no option. A tick box and a text rule compare the value and not what the cell shows, so for them the number must also pass the rule. A rule on the length names no text, so it checks the number. The drop-down ticks what the cell shows, the text the list rule checks.
 
 `packages/sheet/src/test/engine/format.test.ts` lists what is read and what stays text.
 
@@ -162,7 +162,7 @@ This is Excel's way. Google derives the format each time it shows the cell, so i
 
 A cell with a format of its own keeps it. One exception takes away Excel's own drawback, a plain formula typed over `=TODAY()` that still shows a date: a date or time format that is the one the old formula gives goes with that formula. A currency stays, as in both apps.
 
-What a formula gives is a small table in the code: a reference its cell's format, a sum the first operand's that has one, a day minus a day a plain number, and a function its own rule or none. Five rules differ from Google, Excel or both on purpose:
+What a formula gives is a small table in the code: a reference its cell's format, a sum the first operand's that has one, anything less a day a plain number, as a text or an empty cell less `TODAY()` is no day either, and a function its own rule or none. Five rules differ from Google, Excel or both on purpose:
 
 - **Only a currency lives through `*` and `/`.** Both apps keep a time too, so `=(B2-A2)*24`, the hours between two times, shows 6:00 there for an hour and a quarter. Eigen shows 1.25.
 - **Times added or subtracted make a duration**, `[h]:mm`, or 40 hours would show as 16:00, as they do in both apps. So does a time less a number, such as `=D1-8/24` for the hours over eight.
@@ -173,6 +173,8 @@ What a formula gives is a small table in the code: a reference its cell's format
 `packages/sheet/src/test/engine/formula-format.test.ts` lists every rule.
 
 Accepted: a formula typed before its inputs have a format stays plain until it is typed again, as in Excel, and so does one pasted as text together with its inputs, as it reads the formats from before the paste. Following them live is the derived design. Reopen if people keep formatting such cells by hand.
+
+Accepted: a date format that an old formula gave stays when the cell was emptied before the new formula was typed, or when the old one's source got another format since, as in Excel. Nothing says then that a formula gave it. Reopen if people meet a number shown as a date this way.
 
 Accepted: a literal has no say in a branch, nor has `NA()`, so `=IF(A1>0,B1,0)` over a date in B1 shows the 0 as 30/12/1899. Giving a literal a say would make `=IF(A1>0,B1,"")`, the common form, plain. Reopen if people meet that date.
 

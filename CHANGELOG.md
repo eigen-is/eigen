@@ -35,7 +35,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the photos before and after load ahead, so an arrow key shows them sooner
 - **Long chats, big drawings and long docs** — sending a message in a long chat, moving through a big folder in Drive, panning a big drawing, typing in a big drawing or a long deck, and pressing Enter in a long doc are smoother
 - **Menus** — menus, submenus and dropdown lists open at once, without a fade
-- **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, where they stayed text. Type the decimals with a point: €12,50 stays text. A cell that already holds such a text changes once you type it again
+- **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, and **Filter by condition** reads €5, 25% and 15 Jun 2024 too. Type the decimals with a point: €12,50 stays text. A cell that already holds such a text changes once you type it again
+- **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, $5 over euros shows dollars, and 5% in a cell with two decimals shows 5%
 - **Currency as text in formulas** — a formula such as `=A1*2` counts a text such as £5 or 5 €, where it gave `#VALUE!`
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 - **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones
@@ -54,7 +55,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so, and Admin's add dialog says which domain to enter. Admin's login page shows only the password form
 - **PDF export on a busy server** — a server short on processor time no longer says WeasyPrint is missing when it is installed
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost. Enter and Tab step over hidden rows and columns, where you can't type
-- **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, 12.345% shown as 12% became 12%, and `'007` became 7
+- **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its number, date or quoted text. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%. Dates typed in January and February 1900 no longer show the day before
 - **Filter by color in Sheets** — a color stays ticked when another column's filter, or you, hid a row with it, so **Apply** no longer hides the rest of that color
 - **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses
 - **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space

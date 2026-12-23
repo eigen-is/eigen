@@ -23,7 +23,7 @@ To keep a reference fixed when you copy the formula to another cell, put the cur
 
 ## How the result looks
 
-A formula takes its number format from the cells it uses. A sum of euros shows euros, a date plus 30 shows a date, and `=TODAY()` shows today's date. A cell that already has a number format keeps it. A date at the top of a range, such as a `Jan 2026` header above amounts, doesn't count.
+A formula takes its number format from the cells it uses. A sum of euros shows euros, a date plus 30 shows a date, and `=TODAY()` shows today's date. A cell that already has a number format keeps it, except a date or time format that the old formula gave. A date at the top of a range, such as a `Jan 2026` header above amounts, doesn't count.
 
 If you format the cells after you write the formula, the result stays a plain number. Choose a format for it under **Format → Number**.
 
