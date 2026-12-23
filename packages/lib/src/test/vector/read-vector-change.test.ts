@@ -160,6 +160,18 @@ describe('readVectorChange', () => {
         expect(live.scene).not.toEqual(before);
     });
 
+    test('a change inside a map nested in an element is no change of that element', () => {
+        const doc = deck();
+        const nested = new Y.Map<unknown>([
+            ['id', 'box'],
+            ['type', 'rectangle'],
+        ]);
+        set(doc, 'box', { x: 500, forged: nested });
+        const live = watch(doc);
+        nested.set('x', 7);
+        expect(live.scene).toEqual(readVectorFromDoc(doc));
+    });
+
     test('an element a peer broke comes back once its field is valid again', () => {
         const doc = deck();
         set(doc, 'path', { path: 'broken' });
