@@ -325,6 +325,8 @@ async function decideInboundRequest(
 
     const revisions = storedRevisions(component);
     const cut = guestCutOf(component);
+    // A date new to the copy is as private as the copy, or the next date of a guest who hid one would be open.
+    const isPrivate = [...held.values()].some((copy) => !copy.parentEventId && copy.visibility === 'private');
     const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
     const seriesAnswer = answerOf(series, isMe);
     const masterAnswer = master && answerOf(master, isMe);
@@ -342,7 +344,8 @@ async function decideInboundRequest(
         const apart = moving && answerOf(parsed, isMe) !== masterAnswer;
         const own = existing ? answerOf(existing, isMe) : apart ? undefined : seriesAnswer;
         const attendees = keepOwnAnswer(isMe, parsed, own, revisions.get(key) ?? revisions.get(null) ?? null, cut);
-        const edit = requestedEdit(series, existing, parsed, attendees, key, revisions, cut);
+        const asked = !existing && isPrivate ? { ...parsed, visibility: 'private' as const } : parsed;
+        const edit = requestedEdit(series, existing, asked, attendees, key, revisions, cut);
         if (edit) edits.set(key, edit);
     }
     const masterEdit = edits.get(null);
@@ -399,8 +402,8 @@ function requestedEdit(
     const exception = {
         ...parsed,
         timezone,
-        // A cancelled date's row holds none of its own.
-        availability: series.availability,
+        // A cancelled date's row always says busy, so a date that comes back takes its series' value.
+        availability: series.recurrenceDate ? parsed.availability : series.availability,
         recurrenceDate: key,
         data: { ...series.data, attendees: attendees ?? (existing ?? series).data?.attendees ?? [] },
         createByUserId: series.createByUserId,
@@ -409,7 +412,7 @@ function requestedEdit(
 }
 
 // The caller holds the write lock. A new copy is built from the message in the default calendar. A copy of single dates
-// the series replaces keeps its file, reminders, color and free, and each date's row and answer go to that occurrence.
+// the series replaces keeps its file, reminders and color, and each date's row, answer and free go to that occurrence.
 async function fileNewInvitation(
     calendar: Calendar,
     requested: readonly ParsedEvent[],
@@ -460,7 +463,7 @@ async function fileNewInvitation(
             input: {
                 ...parsed,
                 visibility: heldPrivate ? 'private' : parsed.visibility,
-                availability: (held ?? kept)?.availability ?? parsed.availability,
+                availability: held?.availability ?? parsed.availability,
                 data: {
                     ...parsed.data,
                     organizer: { ...organizer, userId: link.organizerUserId },

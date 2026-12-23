@@ -782,6 +782,28 @@ describe('an invitation that is private', () => {
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [1, 2, 3, 4, 5] });
     });
 
+    test('to one more single date is hidden when the guest hid one, and is free only when its message says so', async () => {
+        const { guest, cal } = await guestWithColleague();
+        const uid = newUid();
+        const dated = (day: string) => [...at(day), `RECURRENCE-ID:202703${day}T090000Z`, 'SEQUENCE:0'];
+        await mailTo(guest, uid, dated('02'));
+        await mailTo(guest, uid, dated('03'));
+        const hidden = dateOf(await heldBy(cal), '2027-03-03');
+        await save(guest, cal, hidden.id, { visibility: 'private', availability: 'free' });
+        const first = dateOf(await heldBy(cal), '2027-03-02');
+        await save(guest, cal, first.id, { availability: 'free' });
+
+        await mailTo(guest, uid, dated('04'));
+        await mailTo(guest, uid, [...dated('05'), 'TRANSP:TRANSPARENT']);
+        const marks = (await heldBy(cal)).map((row) => [row.recurrenceDate, row.visibility, row.availability]);
+        expect(marks.toSorted()).toEqual([
+            ['2027-03-02', 'public', 'free'],
+            ['2027-03-03', 'private', 'free'],
+            ['2027-03-04', 'private', 'busy'],
+            ['2027-03-05', 'private', 'free'],
+        ]);
+    });
+
     test('to one date that arrives twice shows a colleague only the newest', async () => {
         const { guest, cal } = await guestWithColleague();
         const uid = crypto.randomUUID();
@@ -926,7 +948,7 @@ describe('an invitation that is private', () => {
         expect(dateOf(await heldBy(cal), '2027-03-03')).toMatchObject({ status: 'confirmed', availability: 'free' });
     });
 
-    test('to single dates the guest made free stays free once the whole series replaces them', async () => {
+    test('to a single date the guest made free keeps that date free once its series replaces it, and frees no other', async () => {
         const { guest, cal } = await guestWithColleague();
         const uid = newUid();
         const third = [...at('03'), 'RECURRENCE-ID:20270303T090000Z'];
@@ -935,7 +957,10 @@ describe('an invitation that is private', () => {
         await save(guest, cal, copy.id, { availability: 'free' });
 
         await mailTo(guest, uid, [...DAILY, 'SEQUENCE:1'], [...third, 'SEQUENCE:1']);
-        expect((await heldBy(cal)).map((row) => row.availability)).toEqual(['free', 'free']);
+        expect((await heldBy(cal)).map((row) => [row.recurrenceDate, row.availability])).toEqual([
+            [null, 'busy'],
+            ['2027-03-03', 'free'],
+        ]);
     });
 
     test("is the guest's to mark in the web app, and nothing else of it", async () => {
