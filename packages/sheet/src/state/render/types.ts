@@ -32,18 +32,6 @@ export type Painted = Pick<Context, (typeof PAINTED_KEYS)[number]>;
 export type CellOverflowItem = { source: number; stc: number; edc: number };
 export type CellOverflowMap = Record<number, readonly CellOverflowItem[] | undefined>;
 
-// A visible cell to render. The first-seen cell of a merge carries the merge's extent on screen, and the merge pass
-// renders it over that extent.
-export type CellRenderItem = {
-    r: number;
-    c: number;
-    startX: number;
-    startY: number;
-    endY: number;
-    endX: number;
-    merge?: Rect;
-};
-
 export type RenderPass = {
     sheetCtx: Painted;
     // The book's current sheet, which every cell read goes through.

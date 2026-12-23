@@ -9,12 +9,13 @@ import { conditionalStyles } from './modules/condition-format';
 import { clearMeasureTextCache, defaultFont } from './modules/fonts';
 import { drawCellBorders } from './render/borders';
 import { canvasColors } from './render/colors';
+import { fillCells } from './render/fills';
 import { drawFilterUI } from './render/filter-ui';
 import { mainVisibleRange } from './render/geometry';
 import { drawColumnHeader, drawRowHeader } from './render/headers';
 import { inViewLookup } from './render/in-view';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS } from './render/overflow';
-import { collectVisibleCells, renderCells, renderMergedCells } from './render/phases';
+import { renderCells } from './render/phases';
 import type { Painted, RenderPass } from './render/types';
 import { rgbToHex } from './utils';
 
@@ -161,8 +162,8 @@ export class Canvas {
             gridLines: new Path2D(),
         };
 
-        const cells = collectVisibleCells(pass);
-        renderMergedCells(pass, renderCells(pass, cells));
+        fillCells(pass);
+        renderCells(pass);
         renderCtx.lineWidth = 1;
         renderCtx.strokeStyle = canvasColors(this.canvasElement).gridLine;
         renderCtx.stroke(pass.gridLines);

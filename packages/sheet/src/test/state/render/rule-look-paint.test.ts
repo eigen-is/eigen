@@ -117,6 +117,5 @@ test.each<[string, string, RuleLook, string]>([
             }),
         ),
     );
-    // The sheet's white ground comes first, then the cells from A1.
-    expect(fills[1]).toBe(fill);
+    expect(fills.at(-1)).toBe(fill);
 });
