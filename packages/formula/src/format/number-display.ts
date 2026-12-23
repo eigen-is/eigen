@@ -24,6 +24,8 @@ export function numberDisplay(value: Shown, fa = 'General'): string {
         return typeof value === 'object' && value !== null ? value.text : (value ?? '');
     }
     if (!Number.isFinite(value)) return value.toString();
+    // The format that hides every number, which heat maps wear on all their cells.
+    if (fa === ';;;') return '';
     const size = Math.abs(value);
     const general = fa === 'General';
     let decimals = 0;
