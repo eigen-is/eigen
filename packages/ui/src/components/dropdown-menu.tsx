@@ -531,8 +531,9 @@ function DropdownMenuSubContent({
     return (
         <Parts.SubContent
             data-slot="dropdown-menu-sub-content"
+            // No exit animation: moving to the next submenu, which opens at once, would leave the last one fading.
             className={cn(
-                'bg-popover text-popover-foreground data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 z-50 min-w-[8rem] overflow-hidden rounded-md border p-1 shadow-lg',
+                'bg-popover text-popover-foreground z-50 min-w-[8rem] overflow-hidden rounded-md border p-1 shadow-lg',
                 className,
             )}
             {...props}

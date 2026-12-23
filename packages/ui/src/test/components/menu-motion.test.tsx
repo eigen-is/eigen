@@ -1,5 +1,5 @@
-// A menu shows at once as it opens, with no fade, zoom or slide in, and still fades as it closes. A bar menu has no
-// fade at all. happy-dom runs no animation, so this pins the classes. A dialog keeps its opening fade.
+// A menu shows at once as it opens, with no fade, zoom or slide in, and still fades as it closes. A bar menu and a
+// submenu have no fade at all. happy-dom runs no animation, so this pins the classes. A dialog keeps its opening fade.
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';
@@ -29,7 +29,7 @@ const dropdown = (
 
 test.each([
     ['dropdown-menu-content', dropdown, false, true],
-    ['dropdown-menu-sub-content', dropdown, false, true],
+    ['dropdown-menu-sub-content', dropdown, false, false],
     [
         'menubar-content',
         <Menubar key="menubar" value="file">

@@ -223,7 +223,7 @@ A context menu closes in one step, without the fade a dropdown has. Its rows are
 
 ## A menu opens at once
 
-Dropdown menus, their submenus, context menus, selects, popovers, bar menus and the app switcher have no opening motion. shadcn's fade, zoom and slide take 150 ms, a wait added to an action that is otherwise instant, so a component copied from shadcn loses its `data-[state=open]` animation and its `slide-in-from-*` classes. Closing still fades, except for a context menu and a bar menu. Dialogs, tooltips and hover cards keep their opening motion.
+Dropdown menus, their submenus, context menus, selects, popovers, bar menus and the app switcher have no opening motion. shadcn's fade, zoom and slide take 150 ms, a wait added to an action that is otherwise instant, so a component copied from shadcn loses its `data-[state=open]` animation and its `slide-in-from-*` classes. Closing still fades, except for a context menu, a bar menu and a submenu, which would still fade while the next submenu already stands. Dialogs, tooltips and hover cards keep their opening motion.
 
 ## The app bar's menus are one Radix Menubar
 
