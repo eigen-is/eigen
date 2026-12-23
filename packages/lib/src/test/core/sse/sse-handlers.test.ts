@@ -89,7 +89,6 @@ const SAMPLES: { [T in SSEventTypeName]: SSEvent & { type: T } } = {
     [SSEventType.LABEL_UPDATED]: label(SSEventType.LABEL_UPDATED),
     [SSEventType.LABEL_DELETED]: label(SSEventType.LABEL_DELETED),
     [SSEventType.BACKUP_JOB_UPDATED]: { type: SSEventType.BACKUP_JOB_UPDATED, jobId: 'job-1', ownerId: OWNER },
-    [SSEventType.CALL_CHANGED]: { type: SSEventType.CALL_CHANGED, ownerId: OWNER },
     [SSEventType.HOME_DATA_EPOCHS]: { type: SSEventType.HOME_DATA_EPOCHS, epochs: { [OWNER]: 'epoch-1' } },
     [SSEventType.SERVER_RESTART_NOTICE]: {
         type: SSEventType.SERVER_RESTART_NOTICE,

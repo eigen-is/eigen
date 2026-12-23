@@ -1,18 +1,15 @@
-// A call belongs to a place: a document or a chat, whose access list is its guest list, or a Meeting, a stored link.
-// These are the shapes the API and the browser share: the place, a Meeting, who is in a call, and the answer to the one
-// question a call window keeps asking, whether it may be in this call.
+// Every call is the call of a Meeting, a small stored row with a link. These are the shapes the API and the browser
+// share: the Meeting, who is in its call, and the answer to the one question a call page keeps asking, whether it may
+// be in this call.
 
 import type { DrivePathType } from './drive';
 import type { Reference } from './owner';
 
-export type CallPlace =
-    | { ownerId: string; mountId: string; pathId: string; meetingId?: never }
-    | { ownerId: string; meetingId: string; mountId?: never; pathId?: never };
+// What a Meeting's link holds: whose Home keeps it, and which one it is.
+export type MeetingRef = { ownerId: string; meetingId: string };
 
-export function callPlaceKey(place: CallPlace): string {
-    return place.meetingId
-        ? `${place.ownerId}/${place.meetingId}`
-        : `${place.ownerId}/${place.mountId}/${place.pathId}`;
+export function meetingKey({ ownerId, meetingId }: MeetingRef): string {
+    return `${ownerId}/${meetingId}`;
 }
 
 // Open: anyone with the link walks in. Trusted: colleagues walk in. Restricted: only its owner walks in. Everyone else
@@ -29,7 +26,7 @@ export type Meeting = {
     createdAt: Date;
 };
 
-export type CallPersonKind = 'colleague' | 'guest' | 'visitor';
+type CallPersonKind = 'colleague' | 'guest' | 'visitor';
 
 // What the others in a call learn of a person. Only a colleague has a reference, which finds their photo.
 export type CallPerson = { identity: string; name: string; kind: CallPersonKind; ref?: Reference };
@@ -47,28 +44,24 @@ export type ShownDocument = {
     name?: string;
 };
 
-export type OngoingCall = { place: CallPlace; title: string; people: CallPerson[] };
-
 export type CallAnswer =
     // `ask-first` is someone who may knock and has not yet.
     | { status: 'not-started' | 'sign-in' | 'ask-first' | 'waiting' | 'refused' | 'full' | 'ended' }
-    | { status: 'cant-knock'; reason: 'nobody-can-share' | 'too-many' }
+    | { status: 'cant-knock'; reason: 'nobody-lets-in' | 'too-many' }
     | {
           status: 'come-in';
           room: string;
           identity: string;
           token: string;
           title: string;
-          // A Meeting has none.
-          type?: DrivePathType;
-          // Lets this person back in without knocking while the call goes on. A document's call has none.
-          pass?: string;
+          // Lets this person back in without knocking while the call goes on.
+          pass: string;
           letsIn: boolean;
-          // The place's owner or a member of the team that owns it, who may also remove a colleague.
-          ownsPlace: boolean;
+          // The Meeting's owner or a member of the team that owns it, who may also remove a colleague.
+          ownsMeeting: boolean;
           knocks: CallKnock[];
           showing: ShownDocument | null;
       };
 
-export const KNOCK_ANSWERS = ['let-in', 'view', 'edit', 'refuse'] as const;
+export const KNOCK_ANSWERS = ['let-in', 'refuse'] as const;
 export type KnockAnswer = (typeof KNOCK_ANSWERS)[number];

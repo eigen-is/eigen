@@ -1,8 +1,8 @@
 // What a browser keeps for someone in a call: a visitor's random key and the name they typed, the pass that lets a
 // person back in after they were let in, and the devices they picked last.
 
-import type { CallPlace } from '@workspace/lib/types/call';
-import { callPlaceKey } from '@workspace/lib/types/call';
+import type { MeetingRef } from '@workspace/lib/types/call';
+import { meetingKey } from '@workspace/lib/types/call';
 
 const VISITOR_KEY = 'eigen-call-visitor';
 const DEVICES_KEY = 'eigen-call-devices';
@@ -21,13 +21,13 @@ export function saveVisitor(name: string): Visitor {
     return visitor;
 }
 
-export function readPass(place: CallPlace): string | undefined {
-    return sessionStorage.getItem(passKey(place)) ?? undefined;
+export function readPass(meeting: MeetingRef): string | undefined {
+    return sessionStorage.getItem(passKey(meeting)) ?? undefined;
 }
 
-export function savePass(place: CallPlace, pass: string | undefined): void {
-    if (pass) sessionStorage.setItem(passKey(place), pass);
-    else sessionStorage.removeItem(passKey(place));
+export function savePass(meeting: MeetingRef, pass: string | undefined): void {
+    if (pass) sessionStorage.setItem(passKey(meeting), pass);
+    else sessionStorage.removeItem(passKey(meeting));
 }
 
 export function readDevices(): Devices {
@@ -38,6 +38,6 @@ export function saveDevice(kind: MediaDeviceKind, id: string): void {
     localStorage.setItem(DEVICES_KEY, JSON.stringify({ ...readDevices(), [kind]: id }));
 }
 
-function passKey(place: CallPlace): string {
-    return `eigen-call-pass:${callPlaceKey(place)}`;
+function passKey(meeting: MeetingRef): string {
+    return `eigen-call-pass:${meetingKey(meeting)}`;
 }

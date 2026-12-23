@@ -2,7 +2,7 @@
 // tiles move to a strip beside it. The sound isn't here: the call session plays it.
 
 import { removeFromCall } from '@workspace/lib/call';
-import type { CallPlace } from '@workspace/lib/types/call';
+import type { MeetingRef } from '@workspace/lib/types/call';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { KebabTrigger } from '@workspace/ui/components/layout/toolbar';
@@ -14,9 +14,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { PersonInCall } from '../lib/call-session';
 
 type CallTilesProps = {
-    place: CallPlace;
+    meeting: MeetingRef;
     people: PersonInCall[];
-    ownsPlace: boolean;
+    ownsMeeting: boolean;
     letsIn: boolean;
 };
 
@@ -27,14 +27,13 @@ const COLUMNS = [
     'grid-cols-3 lg:grid-cols-5',
 ];
 
-export function CallTiles({ place, people, ownsPlace, letsIn }: CallTilesProps) {
+export function CallTiles({ meeting, people, ownsMeeting, letsIn }: CallTilesProps) {
     const [removing, setRemoving] = useState<PersonInCall | null>(null);
     const sharing = people.find((person) => person.screen);
     const columns = COLUMNS[people.length === 1 ? 0 : people.length <= 4 ? 1 : people.length <= 9 ? 2 : 3];
 
     const tiles = people.map((person) => {
-        // In a document's call the Share dialog takes access away instead.
-        const mayRemove = place.meetingId && letsIn && !person.isMe && (ownsPlace || person.kind !== 'colleague');
+        const mayRemove = letsIn && !person.isMe && (ownsMeeting || person.kind !== 'colleague');
         return (
             <Tile
                 key={person.identity}
@@ -67,7 +66,7 @@ export function CallTiles({ place, people, ownsPlace, letsIn }: CallTilesProps) 
                 description="They can ask to join again."
                 confirmText="Remove"
                 destructive
-                onConfirm={() => removing && removeFromCall(place, removing.identity)}
+                onConfirm={() => removing && removeFromCall(meeting, removing.identity)}
             />
         </div>
     );

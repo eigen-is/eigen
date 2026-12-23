@@ -1,5 +1,5 @@
 // Meet's entry point. It builds the router over Meet's route tree under /meet and mounts it inside EigenApp. A call
-// window, which has a place in its path, runs without Eigen's event stream; Meet's start page is a page like any other.
+// page, which has a Meeting in its path, runs without Eigen's event stream; Meet's start page is a page like any other.
 
 import { createEigenAppRouter, mountEigenApp } from '@workspace/ui/lib/eigenAppRouter';
 import { routeTree } from './routeTree.gen';
@@ -15,7 +15,7 @@ declare module '@tanstack/react-router' {
     }
 }
 
-// /meet/<ownerId>/<meetingId> or /meet/<ownerId>/<mountId>/<pathId>
-const isCallWindow = window.location.pathname.split('/').filter(Boolean).length >= 3;
+// /meet/<ownerId>/<meetingId>
+const isCallPage = window.location.pathname.split('/').filter(Boolean).length === 3;
 
-mountEigenApp(router, { eventStream: !isCallWindow });
+mountEigenApp(router, { eventStream: !isCallPage });

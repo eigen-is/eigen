@@ -1,5 +1,5 @@
-// The one table of a home's calls.db: its Meetings, each a random link to a call that has no document or chat of its
-// own. Who is in a call now is never stored.
+// The one table of a home's calls.db: its Meetings, each a random link to a call. Who is in a
+// call now is never stored.
 
 import { MEETING_ACCESS } from '@workspace/lib/types/call';
 import type { Reference } from '@workspace/lib/types/owner';

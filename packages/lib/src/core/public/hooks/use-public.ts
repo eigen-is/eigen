@@ -65,8 +65,8 @@ export function useDemoMode(): boolean {
     return data?.demoMode ?? prerenderedDemo;
 }
 
-// Off until the config lands, so a server without calls never flashes a Talk button.
-export function useCallsEnabled(): boolean {
+// Off until the config lands, so a server without calls never flashes Meet.
+function useCallsEnabled(): boolean {
     const { data } = usePublicConfig();
     return data?.callsEnabled === true;
 }

@@ -2,15 +2,15 @@
 
 import { callUrl } from '@workspace/lib/call';
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import type { CallPlace } from '@workspace/lib/types/call';
+import type { MeetingRef } from '@workspace/lib/types/call';
 import { Button } from '@workspace/ui/components/button';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Copy, FileText, X } from 'lucide-react';
 
-type ReadyCardProps = { place: CallPlace; onShareDocument: () => void; onClose: () => void };
+type ReadyCardProps = { meeting: MeetingRef; onShareDocument: () => void; onClose: () => void };
 
-export function ReadyCard({ place, onShareDocument, onClose }: ReadyCardProps) {
-    const url = callUrl(place);
+export function ReadyCard({ meeting, onShareDocument, onClose }: ReadyCardProps) {
+    const url = callUrl(meeting);
     return (
         <section
             aria-label="Your meeting is ready"

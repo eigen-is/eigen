@@ -25,7 +25,7 @@ import { ThemeProvider } from './theme-provider';
 const HOTKEY_DEFAULTS: HotkeysProviderOptions = { hotkey: { conflictBehavior: 'allow' } };
 
 type EigenAppProps = {
-    // Off in the call window, which must not reload after a restore and leaves a connection free for other tabs.
+    // Off on the call page, which must not reload after a restore and leaves a connection free for other tabs.
     eventStream?: boolean;
     children: React.ReactNode;
 };

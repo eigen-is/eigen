@@ -19,7 +19,7 @@
     header X-Frame-Options SAMEORIGIN
     header X-Content-Type-Options nosniff
     header Referrer-Policy "strict-origin-when-cross-origin"
-    # Only the call window may use the camera and the microphone.
+    # Only Meet may use the camera and the microphone.
     @not_meet not path /meet/*
     header @not_meet Permissions-Policy "camera=(), microphone=(), geolocation=()"
     header /meet/* Permissions-Policy "camera=(self), microphone=(self), geolocation=()"

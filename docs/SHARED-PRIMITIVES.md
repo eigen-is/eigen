@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2795 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2823 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -404,7 +404,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (364)
+## Hooks (365)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -500,6 +500,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useUpdateCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useUpdateEvent` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useUpdateSharedCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
+| `useCreateMeeting` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-create-meeting.ts |
 | `useAllChats` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat.ts |
 | `useAssignComment` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-comments.ts |
 | `useAutoMarkChatRead` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat-unread.ts |
@@ -773,7 +774,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (546)
+## Types (554)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1111,6 +1112,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ServerArchiveManifest` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `ServerArchiveSidecar` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `ServerArchiveUpload` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
+| `CallAnswer` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `CallKnock` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `CallPerson` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `KnockAnswer` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `Meeting` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `MeetingAccess` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `MeetingRef` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `ShownDocument` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `CellRangeRef` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartAxis` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartBlanks` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1324,7 +1333,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1507)
+## Utilities & constants (1526)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1410,6 +1419,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `API_HOST` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `backupApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `calendarApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
+| `callsApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `chatApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `collabApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `contactsApi` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
@@ -1455,6 +1465,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getMailExportUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailImportUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailMessageDownloadUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
+| `getMeetAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getPublicAvatarUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSheetsAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getSlidesAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
@@ -1498,6 +1509,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `adminApp` | `@workspace/lib/apps` | packages/lib/src/core/apps.ts |
 | `apps` | `@workspace/lib/apps` | packages/lib/src/core/apps.ts |
 | `isMailApp` | `@workspace/lib/apps` | packages/lib/src/core/apps.ts |
+| `meetApp` | `@workspace/lib/apps` | packages/lib/src/core/apps.ts |
 | `authClient` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-auth-client.ts |
 | `isExpiredSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `isRefusedAccount` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
@@ -1573,6 +1585,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `WEEK_STARTS_ON` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `weekdayHeader` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `writableShares` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
+| `answerKnock` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
+| `askForCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
+| `CALL_FRAME_NAME` | `@workspace/lib/call` | packages/lib/src/core/call/call-frame.ts |
+| `callUrl` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
+| `isFramedInCall` | `@workspace/lib/call` | packages/lib/src/core/call/call-frame.ts |
+| `openCall` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
+| `removeFromCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
+| `showInCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
 | `applyChartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `BAR_GROUP_WIDTH` | `@workspace/lib/charts` | packages/lib/src/charts/scales.ts |
 | `canonicalChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
@@ -1877,6 +1897,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VCARD_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
 | `WAITLIST_NOTES_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/public.ts |
 | `XLSX_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
+| `CALL_ASK_INTERVAL_MS` | `@workspace/lib/constants/call` | packages/lib/src/constants/call.ts |
+| `CALL_MAX_PEOPLE` | `@workspace/lib/constants/call` | packages/lib/src/constants/call.ts |
+| `KNOCK_ASK_INTERVAL_MS` | `@workspace/lib/constants/call` | packages/lib/src/constants/call.ts |
+| `MEETING_TITLE_MAX_LENGTH` | `@workspace/lib/constants/call` | packages/lib/src/constants/call.ts |
+| `VISITOR_NAME_MAX_LENGTH` | `@workspace/lib/constants/call` | packages/lib/src/constants/call.ts |
 | `EMOJI_COMPONENTS` | `@workspace/lib/constants/font-slices` | packages/lib/src/constants/font-slices.ts |
 | `FIRST_NON_ASCII` | `@workspace/lib/constants/font-slices` | packages/lib/src/constants/font-slices.ts |
 | `FONT_SLICES` | `@workspace/lib/constants/font-slices` | packages/lib/src/constants/font-slice-data.gen.ts |
@@ -2332,6 +2357,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BACKUP_LEVELS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_REASONS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_VERIFY_STATUSES` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
+| `KNOCK_ANSWERS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `MEETING_ACCESS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `meetingKey` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `CHART_BLANKS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_LOOK_FIELDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_ORIENTATIONS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |

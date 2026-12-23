@@ -1,5 +1,5 @@
 // The call as Float draws it in its small window: a shared screen or up to four people, mute and Leave. Its buttons
-// carry no tooltip, which would open in the call window instead.
+// carry no tooltip, which would open in the call's tab instead.
 
 import { Button } from '@workspace/ui/components/button';
 import { cn } from '@workspace/ui/lib/utils';

@@ -1,12 +1,11 @@
-// One call window's call, from the first question to the goodbye. It asks the API whether it may be in the call, on the
-// clock each answer sets, joins the LiveKit room once it may, and tells the other Eigen pages of this browser who is in
-// it. The window draws the snapshot this hands out after every change.
+// One call page's call, from the first question to the goodbye. It asks the API whether it may be in the call, on the
+// clock each answer sets, and joins the LiveKit room once it may. A browser lock keeps it to one call per browser. The
+// page draws the snapshot this hands out after every change.
 
-import type { CallChannel, CurrentCall } from '@workspace/lib/call';
-import { askForCall, CALL_LOCK, openCallChannel } from '@workspace/lib/call';
+import { askForCall } from '@workspace/lib/call';
 import { CALL_ASK_INTERVAL_MS, KNOCK_ASK_INTERVAL_MS } from '@workspace/lib/constants/call';
-import type { CallAnswer, CallPerson, CallPlace } from '@workspace/lib/types/call';
-import { callPlaceKey } from '@workspace/lib/types/call';
+import type { CallAnswer, CallPerson, MeetingRef } from '@workspace/lib/types/call';
+import { meetingKey } from '@workspace/lib/types/call';
 import type { LocalAudioTrack, Participant } from 'livekit-client';
 import { DisconnectReason, MediaDeviceFailure, Room, RoomEvent, Track } from 'livekit-client';
 import type { Visitor } from './visitor';
@@ -14,8 +13,9 @@ import { readDevices, readPass, readVisitor, saveDevice, savePass, saveVisitor }
 
 const NOT_STARTED_ASK_MS = 15_000;
 const RETRY_MS = 5000;
-// How long the window that has the call may take to say which one it is.
-const OTHER_WINDOW_MS = 400;
+// The page in a call holds this lock, which the browser frees when the page closes or crashes, and says which call it is.
+const CALL_LOCK = 'eigen-call';
+const LOCKED_CALL_KEY = 'eigen-call-now';
 // From this many others on, a newcomer joins muted.
 const JOIN_MUTED_FROM = 5;
 
@@ -32,7 +32,7 @@ export type PersonInCall = CallPerson & {
 export type CallSnapshot = {
     phase:
         | 'asking'
-        // Another call of this browser goes on in another window.
+        // Another call of this browser goes on in another tab.
         | 'busy'
         | 'connecting'
         | 'in-call'
@@ -52,12 +52,10 @@ export type CallSnapshot = {
 };
 
 export class CallSession {
-    private readonly place: CallPlace;
+    private readonly meeting: MeetingRef;
     private readonly listeners = new Set<() => void>();
     private snapshot: CallSnapshot = { phase: 'asking', people: [], soundBlocked: false };
     private visitor: Visitor | null;
-    private channel: CallChannel | undefined;
-    private otherCall: CurrentCall | null = null;
     private room: Room | undefined;
     // Kept while a dropped connection is made again, since the person is still in the call.
     private roomName: string | undefined;
@@ -67,8 +65,8 @@ export class CallSession {
     private timer: ReturnType<typeof setTimeout> | undefined;
     private freeLock: (() => void) | undefined;
 
-    public constructor(place: CallPlace, signedIn: boolean) {
-        this.place = place;
+    public constructor(meeting: MeetingRef, signedIn: boolean) {
+        this.meeting = meeting;
         this.visitor = signedIn ? null : readVisitor();
     }
 
@@ -81,32 +79,23 @@ export class CallSession {
     public readonly getSnapshot = (): CallSnapshot => this.snapshot;
 
     public start(): () => void {
-        this.channel = openCallChannel((message) => {
-            if (message.type === 'state') this.otherCall = message.call;
-            if (message.type === 'hello') this.tellPages();
-            if (message.type === 'toggle-microphone') void this.toggleMicrophone();
-            if (message.type === 'leave' && this.room) void this.leave();
-        });
         const goodbye = () => void this.disconnect();
         window.addEventListener('pagehide', goodbye);
         void this.join();
         return () => {
             window.removeEventListener('pagehide', goodbye);
             goodbye();
-            this.channel?.close();
         };
     }
 
-    // One window of a browser has the call. The same call moves here at once, and another one only when the person says
-    // so, with `leaveOther`.
+    // One tab of a browser has the call. The same call moves here at once, and another one only when the person says so,
+    // with `leaveOther`.
     public async join(leaveOther = false): Promise<void> {
         this.set({ phase: 'asking', reason: undefined, deviceProblem: undefined });
         const hasLock = this.freeLock !== undefined || (await this.takeLock(leaveOther));
         if (!hasLock) {
-            this.channel?.post({ type: 'hello' });
-            await new Promise((resolve) => setTimeout(resolve, OTHER_WINDOW_MS));
-            const isSameCall = this.otherCall && callPlaceKey(this.otherCall.place) === callPlaceKey(this.place);
-            if (!isSameCall) return this.set({ phase: 'busy', reason: this.otherCall?.title });
+            const isSameCall = localStorage.getItem(LOCKED_CALL_KEY) === meetingKey(this.meeting);
+            if (!isSameCall) return this.set({ phase: 'busy' });
             await this.takeLock(true);
         }
         await this.ask();
@@ -126,15 +115,16 @@ export class CallSession {
         this.asking = true;
         clearTimeout(this.timer);
         try {
-            const answer = await askForCall(this.place, {
+            const answer = await askForCall(this.meeting, {
                 visitor: this.visitor ?? undefined,
                 knock: this.wantsIn,
-                pass: readPass(this.place),
+                pass: readPass(this.meeting),
                 room: this.roomName,
             });
-            // The window may have left while it asked.
+            // The page may have left while it asked.
             if (this.freeLock) await this.act(answer);
         } catch (error) {
+            if (!this.freeLock) return;
             // An error is no refusal, so a call that goes on goes on.
             if (!this.roomName) this.set({ phase: 'failed', reason: messageOf(error) });
             this.askIn(RETRY_MS);
@@ -190,19 +180,15 @@ export class CallSession {
     private async act(answer: CallAnswer): Promise<void> {
         if (answer.status === 'come-in') {
             this.wantsIn = false;
-            savePass(this.place, answer.pass);
+            savePass(this.meeting, answer.pass);
             this.set({ answer });
             this.askIn(CALL_ASK_INTERVAL_MS);
             if (!this.room || this.roomName !== answer.room) await this.connect(answer);
-            this.tellPages();
             return;
         }
-        if (this.roomName) {
-            await this.closeRoom();
-            this.channel?.post({ type: 'state', call: null });
-        }
+        if (this.roomName) await this.closeRoom();
         if (answer.status === 'ended') {
-            savePass(this.place, undefined);
+            savePass(this.meeting, undefined);
             // A second question would come from someone who is not in the call, and ask them to knock.
             this.askAgain = false;
         }
@@ -295,11 +281,12 @@ export class CallSession {
                 const held = new Promise<void>((free) => {
                     this.freeLock = free;
                 });
+                localStorage.setItem(LOCKED_CALL_KEY, meetingKey(this.meeting));
                 resolve(true);
                 return held;
             };
             navigator.locks.request(CALL_LOCK, steal ? { steal } : { ifAvailable: true }, hold).catch(async () => {
-                // Another window took it.
+                // Another tab took it.
                 this.freeLock = undefined;
                 clearTimeout(this.timer);
                 await this.closeRoom();
@@ -310,11 +297,10 @@ export class CallSession {
 
     private async disconnect(): Promise<void> {
         clearTimeout(this.timer);
-        if (this.freeLock) {
-            this.freeLock();
-            this.freeLock = undefined;
-            this.channel?.post({ type: 'state', call: null });
-        }
+        // A question still on its way must not be followed by another, which would take a place in the call again.
+        this.askAgain = false;
+        this.freeLock?.();
+        this.freeLock = undefined;
         await this.closeRoom();
     }
 
@@ -352,30 +338,6 @@ export class CallSession {
             ),
             microphone: localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack,
             soundBlocked: !room.canPlaybackAudio,
-        });
-        this.tellPages();
-    }
-
-    private tellPages(): void {
-        const { answer, people, phase } = this.snapshot;
-        if (!answer || (phase !== 'in-call' && phase !== 'reconnecting')) return;
-        this.channel?.post({
-            type: 'state',
-            call: {
-                place: this.place,
-                title: answer.title,
-                // Not the tracks, which can't cross to another window.
-                people: people.map(({ identity, name, kind, ref, speaking }) => ({
-                    identity,
-                    name,
-                    kind,
-                    ref,
-                    speaking,
-                })),
-                muted: people.find((person) => person.isMe)?.muted ?? true,
-                knocks: answer.knocks,
-                showing: answer.showing,
-            },
         });
     }
 

@@ -3,9 +3,8 @@
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { answerKnock, showInCall } from '@workspace/lib/call';
-import type { CallAnswer, CallKnock, CallPlace, KnockAnswer } from '@workspace/lib/types/call';
-import type { DrivePathType } from '@workspace/lib/types/drive';
-import { isChatType, isDocumentType } from '@workspace/lib/types/drive';
+import type { CallAnswer, CallKnock, KnockAnswer, MeetingRef } from '@workspace/lib/types/call';
+import { isDocumentType } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
 import { DriveFilePicker } from '@workspace/ui/components/drive/drive-file-picker';
 import { AppShell, EmptyState, useLayout } from '@workspace/ui/components/layout/app';
@@ -26,7 +25,7 @@ import { ReadyCard } from './ready-card';
 import { SharedDocument } from './shared-document';
 
 type InCallProps = {
-    place: CallPlace;
+    meeting: MeetingRef;
     session: CallSession;
     call: CallSnapshot;
     answer: Extract<CallAnswer, { status: 'come-in' }>;
@@ -40,11 +39,11 @@ export function InCall(props: InCallProps) {
     );
 }
 
-function CallRoom({ place, session, call, answer }: InCallProps) {
+function CallRoom({ meeting, session, call, answer }: InCallProps) {
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const { setDocumentTitle } = useLayout();
-    const { title, type, knocks } = answer;
+    const { title, knocks, showing: shown } = answer;
     const float = useFloat();
     const [view, setView] = useState<PeopleView>(FLOATING);
     const [closedDocument, setClosedDocument] = useState<string>();
@@ -52,14 +51,9 @@ function CallRoom({ place, session, call, answer }: InCallProps) {
     const [cardClosed, setCardClosed] = useState(false);
     const me = call.people.find((person) => person.isMe);
 
-    // A call that started from a document shows that document until somebody shares another.
-    const shown =
-        answer.showing ??
-        (place.pathId && type && isDocumentType(type) ? { ...place, type, by: '', name: title } : null);
     const screenShared = call.people.some((person) => person.screen);
     const documentOpen = shown !== null && shown.pathId !== closedDocument && !screenShared;
-    const barTitle =
-        documentOpen && shown.by ? `${shown.name ?? 'A document'} · ${shown.by} shares` : title || 'Meeting';
+    const barTitle = documentOpen ? `${shown.name ?? 'A document'} · ${shown.by} shares` : title || 'Meeting';
 
     useEffect(() => setDocumentTitle(barTitle), [barTitle, setDocumentTitle]);
     useKeepCallOnThisPage();
@@ -67,7 +61,7 @@ function CallRoom({ place, session, call, answer }: InCallProps) {
     const mayShare = user !== null && !isGuest;
     const share: ShareControls = {
         document: mayShare ? () => setPicking(true) : undefined,
-        stopDocument: answer.showing && answer.showing.by === me?.name ? () => showInCall(place, null) : undefined,
+        stopDocument: shown && shown.by === me?.name ? () => showInCall(meeting, null) : undefined,
     };
 
     return (
@@ -88,17 +82,15 @@ function CallRoom({ place, session, call, answer }: InCallProps) {
                             </Button>
                         }
                     >
-                        {shown.by ? `${shown.by} shares ` : ''}
-                        {shown.name ?? 'A document'}
+                        {shown.by} shares {shown.name ?? 'a document'}
                     </Notice>
                 )}
                 {knocks.map((knock) => (
                     <Knock
                         key={knock.identity}
                         knock={knock}
-                        shares={place.meetingId ? undefined : { title, type }}
                         onAnswer={async (picked) => {
-                            await answerKnock(place, knock.identity, picked);
+                            await answerKnock(meeting, knock.identity, picked);
                             await session.ask();
                         }}
                     />
@@ -118,24 +110,24 @@ function CallRoom({ place, session, call, answer }: InCallProps) {
                         />
                     ) : (
                         <CallTiles
-                            place={place}
+                            meeting={meeting}
                             people={call.people}
-                            ownsPlace={answer.ownsPlace}
+                            ownsMeeting={answer.ownsMeeting}
                             letsIn={answer.letsIn}
                         />
                     ))}
                 {documentOpen && !float?.body && <PeoplePanel people={call.people} view={view} onChange={setView} />}
                 {float?.body && createPortal(<FloatingCall session={session} call={call} />, float.body)}
-                {place.meetingId && call.people.length === 1 && !shown && !cardClosed && (
+                {call.people.length === 1 && !shown && !cardClosed && (
                     <ReadyCard
-                        place={place}
+                        meeting={meeting}
                         onShareDocument={() => setPicking(true)}
                         onClose={() => setCardClosed(true)}
                     />
                 )}
             </div>
             <CallControls
-                place={place}
+                meeting={meeting}
                 session={session}
                 call={call}
                 float={float}
@@ -153,7 +145,7 @@ function CallRoom({ place, session, call, answer }: InCallProps) {
                     onSelect={([path]) => {
                         if (!path) return;
                         setClosedDocument(undefined);
-                        void showInCall(place, { ownerId: path.ownerId, mountId: path.mountId, pathId: path.id });
+                        void showInCall(meeting, { ownerId: path.ownerId, mountId: path.mountId, pathId: path.id });
                     }}
                 />
             )}
@@ -190,14 +182,11 @@ function Notice({ children, action }: { children: ReactNode; action?: ReactNode 
 
 type KnockProps = {
     knock: CallKnock;
-    // The document or chat that letting them in shares, or nothing at a Meeting.
-    shares?: { title: string; type?: DrivePathType };
     onAnswer: (answer: KnockAnswer) => void;
 };
 
-function Knock({ knock, shares, onAnswer }: KnockProps) {
+function Knock({ knock, onAnswer }: KnockProps) {
     const { name, email, kind, ref } = knock;
-    const isChat = shares?.type && isChatType(shares.type);
     return (
         <section
             aria-label={`${name} wants to join`}
@@ -216,32 +205,15 @@ function Knock({ knock, shares, onAnswer }: KnockProps) {
                     )}{' '}
                     wants to join.
                 </p>
-                {shares && (
-                    <p className="text-muted-foreground">
-                        This also shares {shares.title} with them, and they keep it after the call.
-                        {isChat && ' They can read everything written before.'}
-                    </p>
-                )}
                 {kind === 'visitor' && <p className="text-muted-foreground">A visitor. Nobody checked this name.</p>}
             </div>
             <div className="flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => onAnswer('refuse')}>
-                    {shares ? 'Not now' : 'Refuse'}
+                    Refuse
                 </Button>
-                {shares ? (
-                    <>
-                        <Button variant="outline" size="sm" onClick={() => onAnswer('view')}>
-                            Can view
-                        </Button>
-                        <Button size="sm" onClick={() => onAnswer('edit')}>
-                            Can edit
-                        </Button>
-                    </>
-                ) : (
-                    <Button size="sm" onClick={() => onAnswer('let-in')}>
-                        Let in
-                    </Button>
-                )}
+                <Button size="sm" onClick={() => onAnswer('let-in')}>
+                    Let in
+                </Button>
             </div>
         </section>
     );

@@ -2,7 +2,7 @@
 
 import { callUrl } from '@workspace/lib/call';
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import type { CallPlace } from '@workspace/lib/types/call';
+import type { MeetingRef } from '@workspace/lib/types/call';
 import { Button } from '@workspace/ui/components/button';
 import {
     ChoiceMenuItems,
@@ -43,7 +43,7 @@ import { FLOATING } from './people-panel';
 export type ShareControls = { document?: () => void; stopDocument?: () => void };
 
 type CallControlsProps = {
-    place: CallPlace;
+    meeting: MeetingRef;
     session: CallSession;
     call: CallSnapshot;
     float: Float | null;
@@ -55,7 +55,7 @@ type CallControlsProps = {
 
 const BUTTON = 'size-10 rounded-full';
 
-export function CallControls({ place, session, call, float, share, people, onCloseDocument }: CallControlsProps) {
+export function CallControls({ meeting, session, call, float, share, people, onCloseDocument }: CallControlsProps) {
     const me = call.people.find((person) => person.isMe);
     const muted = me?.muted ?? true;
 
@@ -82,7 +82,7 @@ export function CallControls({ place, session, call, float, share, people, onClo
                 />
                 <ShareMenu session={session} sharingScreen={me?.screen !== undefined} share={share} />
                 <MoreMenu
-                    place={place}
+                    meeting={meeting}
                     session={session}
                     float={float}
                     people={people}
@@ -144,9 +144,9 @@ const KINDS: { kind: MediaDeviceKind; label: string }[] = [
     { kind: 'audiooutput', label: 'Speaker' },
 ];
 
-type MoreMenuProps = Pick<CallControlsProps, 'place' | 'session' | 'float' | 'people' | 'onCloseDocument'>;
+type MoreMenuProps = Pick<CallControlsProps, 'meeting' | 'session' | 'float' | 'people' | 'onCloseDocument'>;
 
-function MoreMenu({ place, session, float, people, onCloseDocument }: MoreMenuProps) {
+function MoreMenu({ meeting, session, float, people, onCloseDocument }: MoreMenuProps) {
     const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
     // Read as the menu opens, since a headset may have been plugged in.
     const read = async (open: boolean) => {
@@ -183,7 +183,7 @@ function MoreMenu({ place, session, float, people, onCloseDocument }: MoreMenuPr
                         Float above other programs
                     </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onClick={() => copyToClipboard(callUrl(place), 'Link copied')}>
+                <DropdownMenuItem onClick={() => copyToClipboard(callUrl(meeting), 'Link copied')}>
                     <Link />
                     Copy link
                 </DropdownMenuItem>

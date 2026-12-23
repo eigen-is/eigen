@@ -55,7 +55,6 @@ export const SSEventType = {
     LABEL_UPDATED: 'contacts:label-updated',
     LABEL_DELETED: 'contacts:label-deleted',
     BACKUP_JOB_UPDATED: 'backup:job-updated',
-    CALL_CHANGED: 'call:changed',
     HOME_DATA_EPOCHS: 'home:data-epochs',
     SERVER_RESTART_NOTICE: 'server:restart-notice',
 } as const;
@@ -73,7 +72,6 @@ export type SSEvent =
     | SSEventContactsChanged
     | SSEventLabel
     | SSEventBackup
-    | SSEventCall
     | SSEventHomeDataEpochs
     | SSEventRestartNotice;
 
@@ -154,12 +152,6 @@ export type SSEventLabel = {
 export type SSEventBackup = {
     type: typeof SSEventType.BACKUP_JOB_UPDATED;
     jobId: string;
-    ownerId: string;
-};
-
-// Somebody joined or left a call, or it ended. The tab asks which calls it may see, so the event says no more.
-export type SSEventCall = {
-    type: typeof SSEventType.CALL_CHANGED;
     ownerId: string;
 };
 

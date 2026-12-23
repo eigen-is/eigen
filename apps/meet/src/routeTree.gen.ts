@@ -13,7 +13,6 @@ import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OwnerIdMeetingIdRouteImport } from './routes/$ownerId.$meetingId'
 import { Route as AuthIndexRouteImport } from './routes/_auth.index'
-import { Route as OwnerIdMountIdPathIdRouteImport } from './routes/$ownerId.$mountId.$pathId'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
@@ -34,23 +33,16 @@ const AuthIndexRoute = AuthIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthRoute,
 } as any)
-const OwnerIdMountIdPathIdRoute = OwnerIdMountIdPathIdRouteImport.update({
-  id: '/$ownerId/$mountId/$pathId',
-  path: '/$ownerId/$mountId/$pathId',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthIndexRoute
   '/login': typeof LoginRoute
   '/$ownerId/$meetingId': typeof OwnerIdMeetingIdRoute
-  '/$ownerId/$mountId/$pathId': typeof OwnerIdMountIdPathIdRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/$ownerId/$meetingId': typeof OwnerIdMeetingIdRoute
   '/': typeof AuthIndexRoute
-  '/$ownerId/$mountId/$pathId': typeof OwnerIdMountIdPathIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -58,28 +50,19 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/$ownerId/$meetingId': typeof OwnerIdMeetingIdRoute
   '/_auth/': typeof AuthIndexRoute
-  '/$ownerId/$mountId/$pathId': typeof OwnerIdMountIdPathIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    '/' | '/login' | '/$ownerId/$meetingId' | '/$ownerId/$mountId/$pathId'
+  fullPaths: '/' | '/login' | '/$ownerId/$meetingId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/$ownerId/$meetingId' | '/' | '/$ownerId/$mountId/$pathId'
-  id:
-    | '__root__'
-    | '/_auth'
-    | '/login'
-    | '/$ownerId/$meetingId'
-    | '/_auth/'
-    | '/$ownerId/$mountId/$pathId'
+  to: '/login' | '/$ownerId/$meetingId' | '/'
+  id: '__root__' | '/_auth' | '/login' | '/$ownerId/$meetingId' | '/_auth/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthRoute: typeof AuthRouteWithChildren
   LoginRoute: typeof LoginRoute
   OwnerIdMeetingIdRoute: typeof OwnerIdMeetingIdRoute
-  OwnerIdMountIdPathIdRoute: typeof OwnerIdMountIdPathIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -112,13 +95,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthIndexRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/$ownerId/$mountId/$pathId': {
-      id: '/$ownerId/$mountId/$pathId'
-      path: '/$ownerId/$mountId/$pathId'
-      fullPath: '/$ownerId/$mountId/$pathId'
-      preLoaderRoute: typeof OwnerIdMountIdPathIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -136,7 +112,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRouteWithChildren,
   LoginRoute: LoginRoute,
   OwnerIdMeetingIdRoute: OwnerIdMeetingIdRoute,
-  OwnerIdMountIdPathIdRoute: OwnerIdMountIdPathIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,4 +1,4 @@
-// What the call window says while the person is not in the call: before it starts, at the door, and after it ended. A
+// What the call page says while the person is not in the call: before it starts, at the door, and after it ended. A
 // visitor types a name here, and whoever may not walk in asks to join.
 
 import { useNavigate } from '@tanstack/react-router';
@@ -6,7 +6,6 @@ import { getMeetAppUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { VISITOR_NAME_MAX_LENGTH } from '@workspace/lib/constants/call';
 import { usePublicConfig } from '@workspace/lib/public';
-import type { CallPlace } from '@workspace/lib/types/call';
 import { EigenLogo } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
 import { FormShell } from '@workspace/ui/components/form-shell';
@@ -17,14 +16,14 @@ import { useState } from 'react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
 import { readVisitor } from '../lib/visitor';
 
-type DoorstepProps = { place: CallPlace; session: CallSession; call: CallSnapshot };
+type DoorstepProps = { session: CallSession; call: CallSnapshot };
 
 const KNOCK_PROBLEMS: Record<string, string> = {
-    'nobody-can-share': 'Nobody in the call can let you in. Ask someone to share it with you.',
+    'nobody-lets-in': 'Nobody in the call can let you in right now. Try again in a minute.',
     'too-many': 'Too many people are waiting to join. Try again in a few minutes.',
 };
 
-export function Doorstep({ place, session, call }: DoorstepProps) {
+export function Doorstep({ session, call }: DoorstepProps) {
     const { user } = useAuth();
     const isVisitor = !user;
     const again = (label: string, leaveOther = false) => (
@@ -42,22 +41,12 @@ export function Doorstep({ place, session, call }: DoorstepProps) {
             // Someone early types their name now, and knocks by itself once the call goes on.
             if (isVisitor && !readVisitor()) return <NameStep session={session} started={false} />;
             return (
-                <Step
-                    title="The call hasn't started yet"
-                    hint="Keep this window open. You join as soon as it starts."
-                />
+                <Step title="The call hasn't started yet" hint="Keep this tab open. You join as soon as it starts." />
             );
         case 'ask-first':
             if (isVisitor) return <NameStep session={session} started />;
             return (
-                <Step
-                    title="Ask to join this call"
-                    hint={
-                        place.meetingId
-                            ? 'Someone in the call lets you in.'
-                            : "It isn't shared with you. Someone in the call can share it and let you in."
-                    }
-                >
+                <Step title="Ask to join this call" hint="Someone in the call lets you in.">
                     <Button onClick={() => session.askToJoin()}>Ask to join</Button>
                 </Step>
             );
@@ -75,17 +64,14 @@ export function Doorstep({ place, session, call }: DoorstepProps) {
             return <Step title="This call is full" hint="You join as soon as somebody leaves." />;
         case 'busy':
             return (
-                <Step
-                    title="Leave your other call and join this one?"
-                    hint={call.reason ? `You are in the call of ${call.reason}.` : undefined}
-                >
+                <Step title="Leave your other call and join this one?">
                     <HomeButton />
                     {again('Leave and join', true)}
                 </Step>
             );
         case 'moved':
             return (
-                <Step title="You joined a call in another window" hint="This window is no longer in it.">
+                <Step title="You joined a call in another tab" hint="This tab is no longer in it.">
                     {again('Join here instead', true)}
                 </Step>
             );

@@ -31,7 +31,7 @@ import { isGuest } from '../user';
 import { acceptReference } from '../user/references';
 import { isVersionsFolder } from '../versioning/versions-folder';
 
-export type ReaderAccess = DrivePathPermissions & { byName: boolean; live: boolean; priority: TransformPriority };
+export type ReaderAccess = DrivePathPermissions & { live: boolean; priority: TransformPriority };
 
 // While public links are off a link is private to everyone. Its value stays, so turning them on opens it again.
 export function grantsPublicRead(visibility: DriveVisibility, publicLinks: boolean): boolean {
@@ -129,25 +129,19 @@ export function readerAccess(chain: readonly DrivePath[], caller: Caller, public
     return {
         canRead,
         canWrite,
-        byName: readsByName,
         live: readsByName || (canWrite && canRead),
         priority: readsByName ? 'foreground' : 'background',
     };
 }
 
-// What a call at a document or a chat asks of one person: whether they walk in, and whether they may let somebody else
-// in, which shares the path. A link gives neither. Null where no call can be, such as in a comment thread, which counts
-// as its document, or in the trash.
-export type CallAccess = { name: string; type: DrivePathType; canRead: boolean; byName: boolean; canShare: boolean };
+// What a call asks before it shows a document to one person. Null where nothing can be shown, such as a folder, a comment
+// thread, which counts as its document, or a path in the trash.
+export type CallAccess = { name: string; type: DrivePathType; canRead: boolean };
 
 export function callAccess(chain: readonly DrivePath[], caller: Caller, publicLinks: boolean): CallAccess | null {
     const path = chain.at(-1);
     if (!path || !isDocumentType(path.type) || isInsideDocument(chain) || isTrashedChain(chain)) return null;
-    const { canRead, byName } = readerAccess(chain, caller, publicLinks);
-    const owner = parseOwnerId(path.ownerId);
-    const owns = path.ownerId === caller.id || (owner.type === 'team' && caller.teamIds.includes(owner.id));
-    const mayShare = owns || (!path.sharingRestricted && holdsByName(chain, caller, 'write'));
-    return { name: path.name, type: path.type, canRead, byName, canShare: !caller.isGuest && mayShare };
+    return { name: path.name, type: path.type, canRead: readerAccess(chain, caller, publicLinks).canRead };
 }
 
 // The merge runs on the server, so two people who share at once keep each other's entries. An id the list holds keeps

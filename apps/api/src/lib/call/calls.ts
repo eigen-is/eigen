@@ -1,11 +1,11 @@
-// Calls is the part of a user's or a team's Home that keeps its Meetings, the links somebody can send for a call that
-// belongs to no document or chat. The calls routes make and change them here, and a call that is asked for reads its
+// Calls is the part of a user's or a team's Home that keeps its Meetings, each a link somebody can send for a call. The
+// calls routes make and change them here, and a call that is asked for reads its
 // Meeting through the home relay. The live calls themselves are not in it.
 
 import * as path from 'node:path';
 import type { Meeting, MeetingAccess } from '@workspace/lib/types/call';
 import type { Reference } from '@workspace/lib/types/owner';
-import { desc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { PATHS } from '../config/paths';
 import type { ManagedDatabase } from '../core';
 import { ApiError } from '../core';
@@ -13,20 +13,11 @@ import type { Home } from '../home';
 import { CALLS_DB_CONFIG } from './db-config';
 import * as schema from './schema';
 
-const MEETINGS_SHOWN = 50;
-
 export class Calls {
     private readonly home: Home;
 
     public constructor(home: Home) {
         this.home = home;
-    }
-
-    public async listMeetings(): Promise<Meeting[]> {
-        const managed = await this.openIfMade();
-        if (!managed) return [];
-        const rows = managed.db.select().from(schema.meetings);
-        return rows.orderBy(desc(schema.meetings.createdAt)).limit(MEETINGS_SHOWN).all().map(this.toMeeting);
     }
 
     public async getMeeting(id: string): Promise<Meeting | null> {
@@ -63,8 +54,7 @@ export class Calls {
         return made ? this.open() : null;
     }
 
-    private readonly toMeeting = (row: typeof schema.meetings.$inferSelect): Meeting => ({
-        ...row,
-        ownerId: this.home.user.id,
-    });
+    private toMeeting(row: typeof schema.meetings.$inferSelect): Meeting {
+        return { ...row, ownerId: this.home.user.id };
+    }
 }

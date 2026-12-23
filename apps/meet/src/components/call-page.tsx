@@ -1,17 +1,17 @@
-// The call window at one place, a document, a chat or a Meeting: the doorstep until the person is in, then the call.
-// It lives outside the login, since a Meeting's visitors open it too.
+// The page of one Meeting's call: the doorstep until the person is in, then the call. It lives outside the login, since
+// visitors open it too.
 
 import { useAuth } from '@workspace/lib/auth';
-import type { CallPlace } from '@workspace/lib/types/call';
+import type { MeetingRef } from '@workspace/lib/types/call';
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CallSession } from '../lib/call-session';
 import { Doorstep } from './doorstep';
 import { InCall } from './in-call';
 
-export function CallWindow({ place }: { place: CallPlace }) {
+export function CallPage({ meeting }: { meeting: MeetingRef }) {
     const { user } = useAuth();
-    const [session] = useState(() => new CallSession(place, user !== null));
+    const [session] = useState(() => new CallSession(meeting, user !== null));
     const call = useSyncExternalStore(session.subscribe, session.getSnapshot);
     const title = call.answer?.title || 'Call';
 
@@ -28,7 +28,7 @@ export function CallWindow({ place }: { place: CallPlace }) {
         );
     }
     if (call.answer && (call.phase === 'in-call' || call.phase === 'reconnecting')) {
-        return <InCall place={place} session={session} call={call} answer={call.answer} />;
+        return <InCall meeting={meeting} session={session} call={call} answer={call.answer} />;
     }
-    return <Doorstep place={place} session={session} call={call} />;
+    return <Doorstep session={session} call={call} />;
 }

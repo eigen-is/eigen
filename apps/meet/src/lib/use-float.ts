@@ -1,5 +1,5 @@
 // Float puts the call in a small window that stays on top of every program, through the browser's Document
-// Picture-in-Picture. The call itself stays in the call window; only what is drawn moves. A browser without it, such as
+// Picture-in-Picture. The call itself stays in its tab; only what is drawn moves. A browser without it, such as
 // Safari, has no Float button.
 
 import { useState } from 'react';

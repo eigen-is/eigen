@@ -7,7 +7,6 @@ import type { DrivePathRef } from '@workspace/lib/types/drive';
 import { Activity, MessageSquare, Pencil, UserRoundPlus, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../../button';
-import { TalkButton, TalkMenuItem } from '../../call/talk-button';
 import { MenuSections } from '../../context-menu/menu-sections';
 import { CountBadge } from '../../count-badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '../../dropdown-menu';
@@ -103,7 +102,6 @@ export function DocumentShareCluster(props: DocumentShareClusterProps) {
                     <CountBadge count={assignedCommentCount ?? 0} />
                 </div>
             )}
-            {watchTarget && <TalkButton place={watchTarget} />}
             {canWrite ? (
                 <TooltipButton icon={UserRoundPlus} tooltipText="Share" onClick={onAccessDialogOpen} />
             ) : (
@@ -147,7 +145,6 @@ function MobileClusterKebab({
                         }
                         collaborate={
                             <>
-                                {watchTarget && <TalkMenuItem place={watchTarget} />}
                                 {onToggleActivity && (
                                     <DropdownMenuItem onClick={onToggleActivity}>
                                         <Activity />

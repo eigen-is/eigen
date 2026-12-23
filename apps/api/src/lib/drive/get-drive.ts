@@ -47,5 +47,5 @@ export async function getReaderAccess(
 ): Promise<ReaderAccess> {
     if (user) return (await getSharedDrive(ownerId, user)).readerAccess(mountId, pathId, user);
     const canRead = await getLinkDrive(ownerId).canRead(mountId, pathId);
-    return { canRead, canWrite: false, byName: false, live: false, priority: 'background' };
+    return { canRead, canWrite: false, live: false, priority: 'background' };
 }
