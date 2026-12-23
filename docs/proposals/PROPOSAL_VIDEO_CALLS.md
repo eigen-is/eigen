@@ -164,7 +164,7 @@ A leaked link is cured by deleting the Meeting, which also ends its call, and ma
 - **An event that loses its line,** such as when it moves to another owner, still carries the link as text. The link works on, but the server can't tell who the guests of the event are.
 - **Deleting the event keeps the Meeting,** since the link may be in other people's mail. No screen can delete it after that yet. The menu in the call is planned to, for whoever owns it.
 - **Whoever may write the event decides about its call.** They can add it, pick its type and remove it. Remove call deletes the Meeting and takes the line and the link out.
-- **The server makes the Meeting in the same request as the save.** A save may ask for a new one, keep its own or remove it, so no save can point an event at somebody else's. A removed Meeting goes before the event is written too. When the save is refused, a new row goes again and a removed one comes back. A crash in between leaves one unused row or a dead link.
+- **The server makes the Meeting in the same request as the save.** A save may ask for a new one, keep its own or remove it, so no save can point an event at somebody else's. A removed Meeting goes after the event is written. When the save is refused, a new row goes again. A crash in between leaves one unused row.
 
 **Join is one reader of links.** The event card, and Meet's home for today and the coming week, show Join when Location or the description holds a link to a call on this server, a Google Meet link or a Teams link, matched on the parsed address. The last two work on a server without calls too.
 

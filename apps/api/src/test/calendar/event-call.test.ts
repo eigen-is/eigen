@@ -9,8 +9,6 @@ import type { MeetingAccess } from '@workspace/lib/types/call';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { textWithCall } from '../../lib/calendar/event-call';
 import * as propagation from '../../lib/calendar/invite-propagation';
-import { CALLS_DB_CONFIG } from '../../lib/call/db-config';
-import { meetings } from '../../lib/call/schema';
 import { getPublicAppUrl } from '../../lib/config/env';
 import { PATHS } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
@@ -248,6 +246,8 @@ describe('A save of an event with a call', () => {
             series: [link, 'Agenda'],
             '2027-01-18': ['Room 9', `${link}\nAgenda`],
         });
+    });
+
     test.each([
         ['keeps the call', {}],
         ['gives it another type', { call: { access: 'open' } }],
@@ -279,8 +279,6 @@ describe('A save of an event with a call', () => {
         await save(event.id, { scope: 'this', occurrence: '2027-01-18', location: 'Room 9', description });
         await save(event.id, { title: 'Renamed', description: 'Notes' });
         expect((await textsOf(anna.id, event.uid))['2027-01-18']).toEqual(['Room 9', description]);
-    });
-
     });
 
     test('adding one to an event that has none tells its guests of the new Location', async () => {
@@ -324,6 +322,22 @@ describe('A save of an event with a call', () => {
         expect(born).toMatchObject({ location: own, description: others.replace('LINK', own) });
     });
 
+    test('the links of a long description are replaced in one pass', async () => {
+        const { calendar } = await getHome(anna.id);
+        const old = linkOf('other', 'one');
+        const sliced = spyOn(String.prototype, 'slice');
+        const { description } = textWithCall(
+            calendar,
+            { location: 'Room 4', description: `${old} `.repeat(500) },
+            { does: 'add', callId: 'new' },
+        );
+        // What was cut out of the text, all links together, is no more than the few passes a reader makes over it.
+        const cut = sliced.mock.results.reduce((sum, { value }) => sum + String(value).length, 0);
+        sliced.mockRestore();
+        expect(description).toBe(`${linkOf(anna.id, 'new')} `.repeat(500));
+        expect(cut).toBeLessThan(10 * String(description).length);
+    });
+
     test('a description typed while adding one reaches a date with its own Location too', async () => {
         const event = await create(weekly);
         await save(event.id, { scope: 'this', occurrence: '2027-01-11', location: 'Room 1' });
@@ -355,22 +369,6 @@ describe('A save of an event with a call', () => {
 
 describe('Removing the call', () => {
     test('deletes the Meeting and takes the line and the link out, and leaves the rest of the text', async () => {
-    test('the links of a long description are replaced in one pass', async () => {
-        const { calendar } = await getHome(anna.id);
-        const old = linkOf('other', 'one');
-        const sliced = spyOn(String.prototype, 'slice');
-        const { description } = textWithCall(
-            calendar,
-            { location: 'Room 4', description: `${old} `.repeat(500) },
-            { does: 'add', callId: 'new' },
-        );
-        // What was cut out of the text, all links together, is no more than the few passes a reader makes over it.
-        const cut = sliced.mock.results.reduce((sum, { value }) => sum + String(value).length, 0);
-        sliced.mockRestore();
-        expect(description).toBe(`${linkOf(anna.id, 'new')} `.repeat(500));
-        expect(cut).toBeLessThan(10 * String(description).length);
-    });
-
         const event = await create({
             ...weekly,
             location: 'Room 4',
@@ -468,47 +466,37 @@ describe('A refused save leaves no Meeting', () => {
 });
 
 describe('The Meeting and the event are written one after the other', () => {
-    // The next write of an event fails at once, after `first` looked at what is stored by then.
-    async function refuseWrite(first: () => Promise<unknown> = async () => null): Promise<void> {
+    async function refuseWrite(): Promise<void> {
         const { calendar } = await getHome(anna.id);
-        spyOn(calendar, 'writeResource').mockImplementationOnce(async () => {
-            await first();
-            throw new ApiError(507, 'Full');
-        });
+        spyOn(calendar, 'writeResource').mockRejectedValueOnce(new ApiError(507, 'Full'));
     }
 
-    test('a removed Meeting goes first, and a refused write puts the same row back', async () => {
+    test('a removed Meeting goes after the event, so a refused save leaves it as it was', async () => {
         const event = await create({ ...single, call: { access: 'restricted' } });
-        const home = await getHome(anna.id);
-        const { db } = await home.getLocalDatabase(CALLS_DB_CONFIG, PATHS.CALLS.DB);
-        db.update(meetings)
-            .set({ createdAt: new Date('2026-01-01') })
-            .run();
         const before = await meetingsOf(anna.id);
-        const held: unknown[] = [];
-        await refuseWrite(async () => held.push(await home.calls.getMeeting(String(event.callId))));
+        await refuseWrite();
         expect((await call(anna, 'PUT', `${url}/${event.id}`, { call: null })).status).toBe(507);
-        expect(held).toEqual([null]);
         expect(await meetingsOf(anna.id)).toEqual(before);
         expect(await read(event.id)).toMatchObject({ etag: event.etag, callAccess: 'restricted' });
     });
 
-    test.each([
-        ['making', undefined, { access: 'open' }, 'deleteMeeting'],
-        ['removing', { access: 'open' }, null, 'restoreMeeting'],
-    ] as const)(
-        'a refused save says its own error when %s its Meeting can not be undone',
-        async (_, had, asked, undo) => {
-            const event = await create({ ...single, call: had });
-            const { calls } = await getHome(anna.id);
-            await refuseWrite(async () => {
-                spyOn(calls, undo).mockRejectedValueOnce(new Error('no undo'));
-            });
-            const logged = spyOn(console, 'error').mockImplementation(() => {});
-            expect((await call(anna, 'PUT', `${url}/${event.id}`, { call: asked })).status).toBe(507);
-            expect(logged).toHaveBeenCalledTimes(1);
-        },
-    );
+    test('a removal is saved although its Meeting can not be deleted', async () => {
+        const event = await create({ ...single, call: { access: 'open' } });
+        spyOn((await getHome(anna.id)).calls, 'deleteMeeting').mockRejectedValueOnce(new Error('locked'));
+        const logged = spyOn(console, 'error').mockImplementation(() => {});
+        expect(await save(event.id, { call: null })).toMatchObject({ callId: null, location: null });
+        expect(logged).toHaveBeenCalledTimes(1);
+    });
+
+    test('a refused save says its own error when the Meeting it made can not be deleted', async () => {
+        const event = await create(single);
+        const { calls } = await getHome(anna.id);
+        await refuseWrite();
+        spyOn(calls, 'deleteMeeting').mockRejectedValueOnce(new Error('no undo'));
+        const logged = spyOn(console, 'error').mockImplementation(() => {});
+        expect((await call(anna, 'PUT', `${url}/${event.id}`, { call: { access: 'open' } })).status).toBe(507);
+        expect(logged).toHaveBeenCalledTimes(1);
+    });
 
     test.each(['create', 'update'])('a %s that fails once its event is stored keeps the Meeting', async (kind) => {
         const event = kind === 'update' ? await create(single) : null;

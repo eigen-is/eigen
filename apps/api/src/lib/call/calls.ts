@@ -41,16 +41,9 @@ export class Calls {
         return row ? this.toMeeting(row) : null;
     }
 
-    public async deleteMeeting(id: string): Promise<Meeting | null> {
+    public async deleteMeeting(id: string): Promise<void> {
         const { db } = await this.open();
-        const row = db.delete(schema.meetings).where(eq(schema.meetings.id, id)).returning().get();
-        return row ? this.toMeeting(row) : null;
-    }
-
-    // Puts back what deleteMeeting took, under the same link.
-    public async restoreMeeting(meeting: Meeting): Promise<void> {
-        const { db } = await this.open();
-        db.insert(schema.meetings).values(meeting).run();
+        db.delete(schema.meetings).where(eq(schema.meetings.id, id)).run();
     }
 
     private open(): Promise<ManagedDatabase<typeof schema>> {

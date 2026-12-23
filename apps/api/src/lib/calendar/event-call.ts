@@ -1,8 +1,8 @@
 // The call of a calendar event. The event's file names a Meeting in the calendar's Home, and its Location or
 // description holds the Meeting's link, which any calendar app and any invitation carries. The event writes ask here
-// what a save does to the Meeting, let it be made or deleted around the write that names it or stops naming it, and
-// hand over a file's edits with the link kept, put in or taken out. Who of the event's guests may walk in is another
-// module's question.
+// what a save does to the Meeting, let it be made before the write that names it or deleted after the one that stops
+// naming it, and hand over a file's edits with the link kept, put in or taken out. Who of the event's guests may walk in
+// is another module's question.
 
 import { linkOfMeeting, meetingOfLink, withoutLinkLine } from '@workspace/lib/call/call-link';
 import { MEETING_TITLE_MAX_LENGTH } from '@workspace/lib/constants/call';
@@ -32,9 +32,8 @@ type CallPlan = {
     retypes?: MeetingAccess;
 };
 
-// What a save does to the call of an event whose file names the Meeting `held`. A split's later half never shares the
-// Meeting of the earlier one, and an event whose Meeting was deleted from the call itself keeps the dead link until a
-// save asks for a call or for none.
+// `held` is the Meeting the event's file names. A split's later half never shares it, and once it is gone the dead link
+// stays until a save asks for a call or for none.
 export async function planCall(
     calendar: Calendar,
     held: string | null,
@@ -63,8 +62,8 @@ export function keptCall(live: Meeting | null): FileCall {
     return live && { does: 'keep', callId: live.id };
 }
 
-// Makes or deletes the Meeting before the event is written, and undoes that when the write fails. A split's Meeting
-// stays with the earlier half.
+// Makes the Meeting before the event is written and deletes one after it, so a write that fails takes back only the new
+// one. A split's Meeting stays with the earlier half.
 export async function withCall<T>(
     calendar: Calendar,
     { split, removes, makes }: CallPlan,
@@ -75,16 +74,17 @@ export async function withCall<T>(
     const { calls, user: owner } = calendar.home;
     const name = truncateText(title.trim(), MEETING_TITLE_MAX_LENGTH);
     const made = makes ? await calls.createMeeting(name, makes, referenceOfUser(user ?? owner)) : null;
-    const deleted = removes && !split ? await calls.deleteMeeting(removes) : null;
+    // What is left behind is a Meeting that no event names.
+    const drop = (id: string) =>
+        calls.deleteMeeting(id).catch((err) => console.error(`calendar: deleting Meeting ${id} failed:`, err));
+    let written: T;
     try {
-        return await write(made?.id ?? null);
+        written = await write(made?.id ?? null);
     } catch (error) {
-        const undo = async () => {
-            if (made) await calls.deleteMeeting(made.id);
-            if (deleted) await calls.restoreMeeting(deleted);
-        };
-        await undo().catch((err) => console.error('calendar: undoing the call of a failed save failed:', err));
+        if (made) await drop(made.id);
         throw error;
+    if (removes && !split) await drop(removes);
+    return written;
     }
 }
 
