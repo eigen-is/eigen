@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { CHART_MAX_SIDE, readChartSpec } from '@workspace/lib/charts';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
 import type { ChartRecord, SheetContent } from '@workspace/lib/sheets/ops';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import { CHART_SPEC_PART_KEYS } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../../lib/core/zip';
 import { MAX_MEDIA_PARTS } from '../../../lib/import/image-types';
 import { IMPORT_MESSAGES } from '../../../lib/import/messages';
-import { CHART_SHEET_SIZE, placeDrawings, readSheetDrawing } from '../../../lib/import/sheets/drawing';
+import { CHART_SHEET_SIZE, drawingPath, placeDrawings } from '../../../lib/import/sheets/drawing';
 import { readXlsx } from '../../../lib/import/sheets/from-xlsx';
 import { MAX_XLSX_ELEMENTS } from '../../../lib/import/sheets/package';
 import { drawingTheme, IMAGE_EXTENSION_BY_MIME } from '../../../lib/ooxml/drawingml';
@@ -18,6 +19,7 @@ import { openPackage, optional } from '../../../lib/ooxml/opc';
 import { PIXEL_PNG } from '../../fixtures/pptx';
 import type { FixtureSheet } from '../../fixtures/xlsx';
 import { OFFICE_COLORS, xlsxFixture } from '../../fixtures/xlsx';
+import { countXmlScans } from '../../fixtures/xml-scans';
 import { present } from '../../wait-test-helpers';
 
 // A sheet's drawing: each chart anchored on a worksheet a SheetChart over the cells Excel draws it over, its refs by
@@ -74,34 +76,33 @@ const wsDr = (anchors: string) =>
 const DATA =
     '<row r="1"><c r="A1" t="inlineStr"><is><t>Region</t></is></c><c r="B1" t="inlineStr"><is><t>Sales</t></is></c></row><row r="2"><c r="B2"><v>1</v></c></row><row r="3"><c r="B3"><v>2</v></c></row><row r="4"><c r="B4"><v>3</v></c></row>';
 
-// Sheet `drawn` (from 0) shows `anchors` naming chart`N`.xml by rIdN, for each part given; `more` are the drawing's
-// other relationships.
+// The sheets `drawn` (from 0) show one drawing of `anchors` naming chart`N`.xml by rIdN, for each part given; `more`
+// are the drawing's other relationships.
 function workbook({
     sheets,
-    drawn = 0,
+    drawn = [0],
     anchors,
     charts,
     more = [],
 }: {
     sheets: FixtureSheet[];
-    drawn?: number;
+    drawn?: number[];
     anchors: string;
     charts: string[];
     more?: [id: string, type: string, target: string][];
 }) {
     const drawing = (sheet: FixtureSheet) => ({ ...sheet, after: `${sheet.after ?? ''}<drawing r:id="rIdD"/>` });
-    const folder = sheets[drawn].chartSheet ? 'chartsheets' : 'worksheets';
     return xlsxFixture({
-        sheets: sheets.map((sheet, index) => (index === drawn ? drawing(sheet) : sheet)),
+        sheets: sheets.map((sheet, index) => (drawn.includes(index) ? drawing(sheet) : sheet)),
         colors: OFFICE_COLORS,
         types: charts
             .map((_, i) => `<Override PartName="/xl/charts/chart${i + 1}.xml" ContentType="${CHART_CONTENT_TYPE}"/>`)
             .join(''),
         parts: [
-            {
-                name: `xl/${folder}/_rels/sheet${drawn + 1}.xml.rels`,
+            ...drawn.map((index) => ({
+                name: `xl/${sheets[index].chartSheet ? 'chartsheets' : 'worksheets'}/_rels/sheet${index + 1}.xml.rels`,
                 data: rels(['rIdD', 'drawing', '../drawings/drawing1.xml']),
-            },
+            })),
             { name: 'xl/drawings/drawing1.xml', data: wsDr(anchors) },
             {
                 name: 'xl/drawings/_rels/drawing1.xml.rels',
@@ -126,16 +127,6 @@ const chartsOf = (sheet: SheetContent) =>
     Object.entries(sheet.records.chart ?? {}).map(([id, chart]) => ({ id, ...chart }));
 const imagesOf = (sheet: SheetContent) =>
     Object.entries(sheet.records.image ?? {}).map(([id, image]) => ({ id, ...image }));
-const emptySheet = (): SheetContent => ({
-    id: 'sheet-0',
-    fields: { name: 'Data', order: 'a0' },
-    cells: [],
-    looks: [],
-    bands: [],
-    rows: [],
-    columns: [],
-    records: {},
-});
 
 describe('a worksheet chart', () => {
     // B is 140 px and C hidden, the rest Excel's 64 px default; row 2 is 40 px, the rest 20 px.
@@ -381,13 +372,22 @@ describe('a worksheet chart', () => {
             }),
             IMPORT_MESSAGES.xlsx,
         );
-        const drawing = present(
-            readSheetDrawing(pkg, pkg.part('xl/worksheets/sheet1.xml'), pkg.relationships('xl/worksheets/sheet1.xml')),
+        const path = present(
+            drawingPath(pkg.part('xl/worksheets/sheet1.xml'), pkg.relationships('xl/worksheets/sheet1.xml')),
             'the drawing',
         );
-        const sheet = emptySheet();
+        const sheet: SheetContent = {
+            id: 'sheet-0',
+            fields: { name: 'Data', order: 'a0' },
+            cells: [],
+            looks: [],
+            bands: [],
+            rows: [],
+            columns: [],
+            records: {},
+        };
         const charged: number[] = [];
-        placeDrawings([{ sheet, chartSheet: false, ...drawing }], {
+        placeDrawings([{ sheet, chartSheet: false, path }], {
             pkg,
             theme: drawingTheme(optional(() => pkg.part('xl/theme/theme1.xml'))),
             sheetId: (name) => (name.toLowerCase() === 'data' ? 'sheet-0' : undefined),
@@ -449,9 +449,15 @@ describe('a worksheet chart', () => {
 });
 
 // A drawing of pictures, each `[id, target]` relationship an image part with these bytes, beside a column chart as rId1.
-function pictures(anchors: string, images: [id: string, target: string, data: Uint8Array][]): Uint8Array {
+// Every sheet shows it.
+function pictures(
+    anchors: string,
+    images: [id: string, target: string, data: Uint8Array][],
+    sheets: FixtureSheet[] = [{ name: 'Data', data: DATA }],
+): Uint8Array {
     const base = workbook({
-        sheets: [{ name: 'Data', data: DATA }],
+        sheets,
+        drawn: sheets.map((_, index) => index),
         anchors,
         charts: [column('Data')],
         more: images.map(([id, target]): [string, string, string] => [id, 'image', target]),
@@ -594,35 +600,28 @@ describe('a worksheet picture', () => {
         expect(warnings).toEqual([{ code: 'crops-dropped', count: 1 }]);
     });
 
-    // Sheets may share one drawing, and each scans its pictures' fills for a crop.
-    test('a picture is charged what its fill holds, and left out when the budget is short of it', () => {
-        const spent = (junk: number) => {
-            const picture = pic('rIdP').replace('<a:stretch>', `${'<a:x/>'.repeat(junk)}<a:stretch>`);
-            const pkg = openPackage(
-                pictures(twoCell([0, 0, 0, 0], [1, 0, 1, 0], picture), [['rIdP', '../media/image1.png', PIXEL_PNG]]),
-                IMPORT_MESSAGES.xlsx,
-            );
-            const rels = pkg.relationships('xl/worksheets/sheet1.xml');
-            const drawing = present(readSheetDrawing(pkg, pkg.part('xl/worksheets/sheet1.xml'), rels), 'the drawing');
-            const sheet = emptySheet();
-            let total = 0;
-            placeDrawings([{ sheet, chartSheet: false, ...drawing }], {
-                pkg,
-                theme: drawingTheme(undefined),
-                sheetId: () => undefined,
-                spend: (count) => {
-                    total += count;
-                    return total <= 1000;
-                },
-                charge: () => {},
-                mediaName: () => 'a.png',
-                lost: () => {},
-            });
-            return { total, images: imagesOf(sheet).length };
-        };
-        const plain = spent(0);
-        expect(plain.images).toBe(1);
-        expect(spent(1000)).toEqual({ total: plain.total + 1000, images: 0 });
+    // 10,000 junk elements at every level a picture is read from: once a sheet, 50 sheets scan millions of them.
+    test('sheets that share a drawing read it once, each placing and counting its pictures by itself', async () => {
+        const junk = '<a:x/>'.repeat(10_000);
+        const picture = pic('rIdP', `${junk}<a:xfrm rot="1800000" flipH="1"/>`)
+            .replace('<xdr:blipFill>', `${junk}<xdr:blipFill>${junk}`)
+            .replace('<a:stretch>', `<a:srcRect l="60000" r="40000"/>${junk}<a:stretch>`);
+        const anchors = `${junk}${'<xdr:oneCellAnchor/>'.repeat(10_000)}${twoCell([0, 0, 0, 0], [1, 0, 1, 0], `${junk}${picture}`)}`;
+        const sheets = Array.from({ length: 50 }, (_, i) => ({
+            name: `S${i}`,
+            before: `<sheetFormatPr defaultColWidth="${10 + i}" defaultRowHeight="15"/>`,
+        }));
+        const bytes = pictures(anchors, [['rIdP', '../media/image1.png', PIXEL_PNG]], sheets);
+        const scanned = await countCalls(2_000_000, countXmlScans, () => {
+            const book = read(bytes);
+            const images = book.sheets.map(imagesOf);
+            expect(images.map((held) => held.length)).toEqual(sheets.map(() => 1));
+            expect(new Set(images.map(([image]) => image.width)).size).toBe(50);
+            expect(images.every(([image]) => image.angle === 30 && image.flipH === 1)).toBe(true);
+            expect(book.media).toHaveLength(1);
+            expect(book.warnings).toEqual([{ code: 'crops-dropped', count: 50 }]);
+        });
+        expect(scanned).toBeLessThan(2_000_000);
     });
 
     test("an SVG comes in as its svgBlip; EMF, WMF and TIFF, and a part that isn't there, are left out and counted", () => {
@@ -723,7 +722,7 @@ describe('a chart sheet', () => {
         const { sheets } = read(
             workbook({
                 sheets: [{ name: 'Data', data: DATA }, chartSheet('Chart1'), { name: 'Notes' }],
-                drawn: 1,
+                drawn: [1],
                 anchors: absolute(10 * PX, 10 * PX, 977 * PX, 638 * PX, graphicFrame('rId1')),
                 charts: [column('Data')],
             }),

@@ -39,7 +39,7 @@ import { IMPORT_MESSAGES, importError, TOO_MANY_CELLS, TOO_MUCH_TEXT } from '../
 import type { Grid, GridCell } from './cells';
 import { cellKey, readGrid, spanAt } from './cells';
 import type { Drawing } from './drawing';
-import { placeDrawings, readSheetDrawing } from './drawing';
+import { drawingPath, placeDrawings } from './drawing';
 import { MAX_CELLS, MAX_INLINED_TEXT, MAX_TEXT } from './limits';
 import { nameInliner } from './names';
 import { readBudget, readInBatches, readXlsxPackage } from './package';
@@ -193,8 +193,8 @@ export function readXlsx(
                 },
             };
             sheets.push(sheet);
-            const drawing = readSheetDrawing(book.pkg, rest, rels);
-            if (drawing) drawings.push({ sheet, chartSheet, ...drawing });
+            const drawing = drawingPath(rest, rels);
+            if (drawing) drawings.push({ sheet, chartSheet, path: drawing });
         }
         // An import replaces the document's sheets: none read is a file it can't read, never an empty spreadsheet.
         if (sheets.length === 0) throw new ApiError(400, IMPORT_MESSAGES.xlsx.invalid);
