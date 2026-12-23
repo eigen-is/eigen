@@ -555,6 +555,52 @@ describe('doc export — figures', () => {
         expect(html).toContain(IMG.replace(' />', '>'));
     });
 
+    // Half is cut off on the left, so the picture is twice its frame's width and starts one frame to the left. The flip
+    // turns the frame, never the caption.
+    test.each(['html', 'pdf-html'] as const)('%s draws a cropped, mirrored figure in its frame', async (format) => {
+        const attrs = {
+            mediaName: 'chart.png',
+            width: 320,
+            height: 80,
+            crop: '0.5 0 0 0',
+            flipH: true,
+            caption: 'Half',
+        };
+        const doc = seededDoc({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'figure', attrs }] }] });
+        const { data } = await renderEigendocExport(doc, format, 'Report.eigendoc', async () => media, undefined);
+        const { document } = new JSDOM(new TextDecoder().decode(data)).window;
+        const frame = document.querySelector<HTMLElement>('.figure .figure-crop');
+        const { left, top, width, height } = frame?.querySelector('img')?.style ?? {};
+        expect([left, top, width, height]).toEqual(['-100%', '0%', '200%', '100%']);
+        expect(frame?.style.transform).toBe('scale(-1, 1)');
+        expect(frame?.textContent).toBe('');
+        expect(document.querySelector('.figcaption')?.textContent).toBe('Half');
+        // A browser shrinks an SVG as it does a picture; WeasyPrint loses its ratio, so there padding gives the shape.
+        if (format === 'html') expect(frame?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 320 80');
+        else expect(frame?.style.paddingTop).toBe('25%');
+    });
+
+    test.each(['html', 'pdf-html'] as const)('%s mirrors a figure that has no crop and no height', async (format) => {
+        const attrs = { mediaName: 'chart.png', width: 320, flipV: true };
+        const doc = seededDoc({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'figure', attrs }] }] });
+        const { data } = await renderEigendocExport(doc, format, 'Report.eigendoc', async () => media, undefined);
+        const { document } = new JSDOM(new TextDecoder().decode(data)).window;
+        expect(document.querySelector<HTMLElement>('.figure img')?.style.transform).toBe('scale(1, -1)');
+    });
+
+    test('a cropped figure pasted from the HTML download keeps its frame, crop and flip', async () => {
+        const attrs = { mediaName: 'chart.png', width: 320, height: 80, crop: '0.5 0 0 0', flipH: true };
+        const html = await exportHtml({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'figure', attrs }] }],
+        });
+        const { document } = new JSDOM(html).window;
+        const img = document.querySelector('.figure img');
+        expect(['width', 'height', 'data-crop', 'data-flip-h', 'data-flip-v'].map((n) => img?.getAttribute(n))).toEqual(
+            ['320', '80', '0.5 0 0 0', '', null],
+        );
+    });
+
     test("a wrapped figure floats by the stylesheet's rule, which the docx writer reads too", async () => {
         const figure = (layout: string) => ({
             type: 'paragraph',
