@@ -10,6 +10,9 @@ export type MailSearchOptions = {
     mailboxes?: string[];
     from?: string;
     to?: string;
+    after?: Date;
+    before?: Date;
+    hasAttachment?: boolean;
 };
 
 export type MailFlag = 'seen' | 'replied' | 'flagged' | 'draft' | 'trashed' | 'forwarded';

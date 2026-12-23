@@ -66,7 +66,6 @@ The mail basics people expect on day one.
 
 - **Mail's To field suggests a team by name** (S, not the checklist): Typing "Sales" suggests its members, never `sales@`. `GET /home/:ownerId/my-teams` gives only a team mailbox's address, so it also needs the address of a team whose mail is copied, and the picker must not offer a team as a calendar guest.
 - **Recent recipients in the address fields** (S–M, route, from the feedback board, not the checklist): An outside address you mailed last week must be typed again. Read recents from the Sent index; no contact is made automatically (owner).
-- **Search mail by date and attachment** (S): `after:`, `before:` and `has:attachment`, as `from:` and `to:` work today. The index already holds both.
 - **Answer an invitation and save a sender from the mail** (S): An invitation in Mail only links to Calendar. Add its answer buttons, and Add to contacts on a sender.
 - **Forwarding** (M, [#76](https://github.com/eigen-is/eigen/issues/76)): A check in the API's delivery, as the away reply runs, with no Sieve. What is still open is in the issue.
 - **Filters** ([proposal](proposals/PROPOSAL_MAIL_FILTERS.md), [#77](https://github.com/eigen-is/eigen/issues/77)) (L): A filter made from a message moves mail like it to a folder at delivery, with no Sieve. Filters by mailing list come after that and need a route.

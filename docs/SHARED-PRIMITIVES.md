@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2803 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2807 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -774,7 +774,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (547)
+## Types (549)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1044,6 +1044,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `S3HardenResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3LifecycleState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3VersioningState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `SearchFilters` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
+| `SearchQuery` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SearchResponse` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SearchSource` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SendDraftOptions` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
@@ -1326,7 +1328,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1513)
+## Utilities & constants (1515)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2148,7 +2150,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `setPrerenderedDemo` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `shownPerson` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-person.ts |
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
+| `isSearchQueryEnabled` | `@workspace/lib/search` | packages/lib/src/core/search/hooks/use-search.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
+| `parseSearchFilters` | `@workspace/lib/search` | packages/lib/src/core/search/parse-search-filters.ts |
 | `checkFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `isRefusedSsoAdd` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |

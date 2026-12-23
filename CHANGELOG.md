@@ -21,6 +21,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access
 - **Server metrics for Prometheus** — put `EIGEN_METRICS_TOKEN` in `.env.production`, and a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`
 - **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and your login system, such as authentik, creates accounts for new people on your SSO domain and deactivates the ones you disable or remove there. Reactivating stays in Admin
+- **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in a search. The box above Mail's list takes these too, and `from:` and `to:`, which only ⌘K read before
 
 ### Changed
 

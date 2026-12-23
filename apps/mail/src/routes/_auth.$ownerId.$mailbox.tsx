@@ -1,8 +1,9 @@
 // The mail app's one page: a mailbox's message list beside the open message or the composer, in a detail column.
 // It reads the mailbox and the message from the URL, whose account the root route provides, and the compose
 // prefill from history state. It hands them to the list, the reader and the composer, which share one set of mail
-// actions and shortcuts. A line above the list says when Spam deletes mail, or, in the user's own mailbox, that
-// their away reply is on. A folder list that arrives without the folder on screen sends the tab to the Inbox.
+// actions and shortcuts. A line above the list says when Spam deletes mail, that a search shows only its first hits,
+// or, in the user's own mailbox, that their away reply is on. A folder list that arrives without the folder on screen
+// sends the tab to the Inbox.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
 import { AppError, isRefusal } from '@workspace/lib/api-error';
@@ -18,11 +19,12 @@ import {
     useMailboxes,
     useMailboxesBeingDeleted,
 } from '@workspace/lib/mail';
-import { useSearchQuery } from '@workspace/lib/search';
+import { isSearchQueryEnabled, parseSearchFilters, useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isEmailDraft } from '@workspace/lib/types/mail';
+import type { SearchQuery } from '@workspace/lib/types/search';
 import { awayReplyState } from '@workspace/lib/types/settings';
 import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
@@ -40,6 +42,9 @@ import { useMailActions } from '../components/mail/hooks/use-mail-actions';
 import { useMailList } from '../components/mail/hooks/use-mail-list';
 import { useMailShortcuts } from '../components/mail/hooks/use-mail-shortcuts';
 import { MailShortcutsDialog } from '../components/mail/mail-shortcuts-dialog';
+
+// The most messages one search lists, the search route's own maximum.
+const SEARCH_LIMIT = 50;
 
 type MailSearchParams = {
     mailId?: string;
@@ -149,21 +154,16 @@ function MailRoute() {
     const replyState = awayReplyState(ownReply, Date.now());
     const awayReply = replyState === 'scheduled' || replyState === 'running' ? ownReply : undefined;
 
-    // Search asks the server's index for this mailbox, capped at the search route's 50 hits, and its results
-    // replace the paged list while it runs.
-    const isSearching = searchQuery.trim().length > 0;
-    const {
-        data: searchData,
-        isLoading: isSearchLoading,
-        error: searchError,
-    } = useSearchQuery({
+    // Search asks the server's index for this mailbox, and its results replace the paged list while it runs.
+    const search: SearchQuery = {
+        ...parseSearchFilters(searchQuery),
         ownerId,
-        q: searchQuery,
         sources: ['mail'],
         mailbox,
-        limit: 50,
-        enabled: isSearching,
-    });
+        limit: SEARCH_LIMIT,
+    };
+    const isSearching = isSearchQueryEnabled(search);
+    const { data: searchData, isLoading: isSearchLoading, error: searchError } = useSearchQuery(search);
     const listEmails = isSearching ? (searchData?.mail ?? []) : emails;
     const isListLoading = isSearching ? isSearchLoading : isEmailsLoading;
 
@@ -421,9 +421,11 @@ function MailRoute() {
                         onForward={actions.handleForwardEmail}
                         onSetRead={actions.handleSetReadByIds}
                         notice={
-                            canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
-                                ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
-                                : awayReply && <AwayReplyNotice reply={awayReply} />
+                            isSearching && listEmails.length === SEARCH_LIMIT
+                                ? `Showing first ${SEARCH_LIMIT} results`
+                                : canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
+                                  ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
+                                  : awayReply && <AwayReplyNotice reply={awayReply} />
                         }
                     />
                 </ListDetailLayout>

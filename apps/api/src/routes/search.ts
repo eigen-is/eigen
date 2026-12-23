@@ -17,6 +17,10 @@ function isSource(value: string): value is SearchSource {
     return SEARCH_SOURCES.some((source) => source === value);
 }
 
+function dateOf(seconds: number | undefined): Date | undefined {
+    return seconds === undefined ? undefined : new Date(seconds * 1000);
+}
+
 export const searchRouter = new Elysia({ name: 'search' })
     .use(betterAuth)
 
@@ -37,7 +41,16 @@ export const searchRouter = new Elysia({ name: 'search' })
                 ?.split(',')
                 .map((mailbox) => mailbox.trim())
                 .filter((mailbox) => mailbox.length > 0);
-            const mailSearch = { q: query.q, limit, mailboxes, from: query.from, to: query.to };
+            const mailSearch = {
+                q: query.q,
+                limit,
+                mailboxes,
+                from: query.from,
+                to: query.to,
+                after: dateOf(query.after),
+                before: dateOf(query.before),
+                hasAttachment: query.hasAttachment,
+            };
 
             if (parseOwnerId(params.ownerId).type === 'team' && searchMail && !searchFile) {
                 const teamMail = await resolveMail(user, params.ownerId);
@@ -65,6 +78,9 @@ export const searchRouter = new Elysia({ name: 'search' })
                 mailbox: t.Optional(t.String()),
                 from: t.Optional(t.String({ maxLength: 256 })),
                 to: t.Optional(t.String({ maxLength: 256 })),
+                after: t.Optional(t.Integer()),
+                before: t.Optional(t.Integer()),
+                hasAttachment: t.Optional(t.Boolean()),
                 limit: t.Optional(t.Integer({ minimum: 1, maximum: 50 })),
                 teams: t.Optional(t.String()),
             }),

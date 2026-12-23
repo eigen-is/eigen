@@ -243,6 +243,8 @@ mock.module('@workspace/lib/space', () => ({
     ...realSpace,
     useSpaceSettings: () => ({ data: { email: settings } }),
 }));
+// What the search box asked the server for last.
+let lastSearch: Parameters<typeof realSearch.useSearchQuery>[0] | undefined;
 // Any search finds the message in Spam, and a test can have it refetch, find nothing or fail.
 const searchState: { isFetching: boolean; hits: Email[]; error: Error | null } = {
     isFetching: false,
@@ -251,12 +253,16 @@ const searchState: { isFetching: boolean; hits: Email[]; error: Error | null } =
 };
 mock.module('@workspace/lib/search', () => ({
     ...realSearch,
-    useSearchQuery: ({ enabled }: { enabled: boolean }) => ({
-        data: enabled && !searchState.error ? { mail: searchState.hits } : undefined,
-        error: enabled ? searchState.error : null,
-        isLoading: false,
-        isFetching: enabled && searchState.isFetching,
-    }),
+    useSearchQuery: (options: Parameters<typeof realSearch.useSearchQuery>[0]) => {
+        const enabled = realSearch.isSearchQueryEnabled(options);
+        if (enabled) lastSearch = options;
+        return {
+            data: enabled && !searchState.error ? { mail: searchState.hits } : undefined,
+            error: enabled ? searchState.error : null,
+            isLoading: false,
+            isFetching: enabled && searchState.isFetching,
+        };
+    },
 }));
 afterAll(() => {
     if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
@@ -719,11 +725,46 @@ test("a search row in Spam offers Not spam, though the list is the inbox's", asy
     expect(moves).toEqual(['INBOX']);
 });
 
+test('the search box reads the filters, and takes a palette prefix as a word', async () => {
+    await open(`/${ME}/inbox`);
+    await typeSearch('from:ada has:attachment mail: plans');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to replace the list');
+    expect(lastSearch).toMatchObject({ from: 'ada', hasAttachment: true, q: 'mail: plans', mailbox: 'inbox' });
+});
+
+test('a filter without a word searches too', async () => {
+    await open(`/${ME}/inbox`);
+    await typeSearch('has:attachment');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to replace the list');
+    expect(lastSearch).toMatchObject({ hasAttachment: true, q: '' });
+});
+
 test('a search keeps its rows on screen while it refetches', async () => {
     searchState.isFetching = true;
     await open(`/${ME}/inbox`);
     await typeSearch('prize');
     await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to list the message in Spam');
+});
+
+test('a search that fills the list says it shows the first 50, and a shorter one does not', async () => {
+    const hits = Array.from({ length: 50 }, (_, i) => email(`h${i}`, 'Prize', new Date('2026-01-05T13:00:00Z')));
+    const listed = () => document.body.textContent?.includes('Showing first 50 results');
+    searchState.hits = hits;
+    // A folder that happens to hold as many is no search.
+    LISTS['full'] = hits;
+    folderList.current = [...MAILBOXES, mailboxRow('full')];
+    await open(`/${ME}/full`);
+    expect(row(0)?.textContent).toContain('Prize');
+    expect(listed()).toBe(false);
+    await typeSearch('prize');
+    await waitUntil(() => listed() === true, 'the line above a full list');
+    await unmount();
+
+    searchState.hits = hits.slice(1);
+    await open(`/${ME}/inbox`);
+    await typeSearch('prize');
+    await waitUntil(() => row(0)?.textContent?.includes('Prize') === true, 'the search to replace the list');
+    expect(listed()).toBe(false);
 });
 
 test('a search that fails says so, and not that it found nothing', async () => {

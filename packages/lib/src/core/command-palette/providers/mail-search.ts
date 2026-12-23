@@ -3,9 +3,10 @@
 
 import { getMailboxUrl } from '@workspace/lib/api';
 import type { CommandContext, PaletteResult, PaletteScope } from '@workspace/lib/types/command-palette';
+import type { SearchQuery } from '@workspace/lib/types/search';
 import { Mail } from 'lucide-react';
 import { useMemo } from 'react';
-import { useSearchQuery } from '../../search';
+import { isSearchQueryEnabled, useSearchQuery } from '../../search';
 import { useDebouncedValue } from '../../use-debounced-value';
 import { parseQuery } from '../parse-query';
 
@@ -22,28 +23,24 @@ export function useMailSearchResults(
 } {
     const { mailOwnerId } = ctx;
     const debouncedInput = useDebouncedValue(input, MAIL_SEARCH_DEBOUNCE_MS);
-    const parsed = parseQuery(debouncedInput);
+    const { scope: _typedScope, ...search } = parseQuery(debouncedInput);
 
     // Nothing to search without a mailbox, or in a scope of another kind, typed or set with Tab.
     const scopeBlocks = !mailOwnerId || (!!scope && scope !== 'mail');
-    // A lone operator, such as `from:alice@x`, searches too.
-    const willSearch = !scopeBlocks && (parsed.q.length > 0 || !!parsed.from || !!parsed.to);
-
-    const { data, isFetching } = useSearchQuery({
+    const query: SearchQuery = {
+        ...search,
         ownerId: mailOwnerId ?? '',
-        q: parsed.q,
         sources: ['mail'],
-        from: parsed.from,
-        to: parsed.to,
         limit: 6,
-        enabled: willSearch,
-    });
+    };
+    const willSearch = !scopeBlocks && isSearchQueryEnabled(query);
+    const { data, isFetching } = useSearchQuery({ ...query, enabled: willSearch });
 
     const results = useMemo<PaletteResult[]>(() => {
         if (!data || !mailOwnerId) return [];
         return data.mail.map((email, i) => {
             const params: Record<string, string> = { mailId: email.id };
-            if (parsed.q) params.q = parsed.q;
+            if (search.q) params.q = search.q;
             return {
                 kind: 'mail' as const,
                 id: `mail.${email.id}`,
@@ -55,7 +52,7 @@ export function useMailSearchResults(
                 run: (rctx) => rctx.navigate(getMailboxUrl(mailOwnerId, email.mailbox, params)),
             };
         });
-    }, [data, parsed.q, mailOwnerId]);
+    }, [data, search.q, mailOwnerId]);
 
     const isDebouncing = !scopeBlocks && input.trim().length > 0 && input !== debouncedInput;
     return { results, isPending: (willSearch && isFetching) || isDebouncing };

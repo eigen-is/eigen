@@ -1,11 +1,9 @@
-import type { PaletteScope } from '@workspace/lib/types/command-palette';
+// Reads what is typed into the command palette: a prefix such as `mail:` or `@` names the one source to search, and the
+// rest is the search text with its filters.
 
-export type ParsedQuery = {
-    scope?: PaletteScope;
-    from?: string;
-    to?: string;
-    q: string;
-};
+import type { PaletteScope } from '@workspace/lib/types/command-palette';
+import type { SearchFilters } from '@workspace/lib/types/search';
+import { parseSearchFilters } from '../search';
 
 const SCOPE_PREFIXES: { prefix: string; scope: PaletteScope }[] = [
     { prefix: 'mail:', scope: 'mail' },
@@ -16,37 +14,9 @@ const SCOPE_PREFIXES: { prefix: string; scope: PaletteScope }[] = [
     { prefix: '?', scope: 'help' },
 ];
 
-// Matches `from:<value>` / `to:<value>` where the value runs until the next
-// whitespace. The value must be non-empty to count — `from:` with no value falls
-// through to plain text. Word-boundary anchored so consecutive operators
-// (`from:a to:b`) both match in one pass with the /g flag.
-const OPERATOR_RE = /\b(from|to):(\S+)/giu;
-
-export function parseQuery(input: string): ParsedQuery {
-    let remaining = input.trim();
-    if (remaining.length === 0) return { q: '' };
-
-    let scope: PaletteScope | undefined;
-    for (const { prefix, scope: candidate } of SCOPE_PREFIXES) {
-        if (remaining.toLowerCase().startsWith(prefix)) {
-            scope = candidate;
-            remaining = remaining.slice(prefix.length).trimStart();
-            break;
-        }
-    }
-
-    let from: string | undefined;
-    let to: string | undefined;
-    remaining = remaining.replace(OPERATOR_RE, (_match, name: string, value: string) => {
-        if (name.toLowerCase() === 'from') from = value;
-        else to = value;
-        return '';
-    });
-
-    return {
-        ...(scope && { scope }),
-        ...(from && { from }),
-        ...(to && { to }),
-        q: remaining.trim().replace(/\s+/g, ' '),
-    };
+export function parseQuery(input: string): SearchFilters & { q: string; scope?: PaletteScope } {
+    const typed = input.trimStart();
+    const match = SCOPE_PREFIXES.find(({ prefix }) => typed.toLowerCase().startsWith(prefix));
+    if (!match) return parseSearchFilters(typed);
+    return { scope: match.scope, ...parseSearchFilters(typed.slice(match.prefix.length)) };
 }

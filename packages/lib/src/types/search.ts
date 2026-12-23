@@ -19,3 +19,23 @@ export type HelpSearchDoc = {
     excerpt: string;
     meta: { title?: string; section?: string };
 };
+
+// What narrows a mail search beside its words. The times are Unix seconds: `after` is the first one that matches,
+// `before` the first one that no longer does.
+export type SearchFilters = {
+    from?: string;
+    to?: string;
+    after?: number;
+    before?: number;
+    hasAttachment?: boolean;
+};
+
+export type SearchQuery = SearchFilters & {
+    ownerId: string;
+    q: string;
+    sources?: SearchSource[];
+    mailbox?: string;
+    limit?: number;
+    // '1' fans the file source out over the caller's team drives server-side.
+    teams?: string;
+};
