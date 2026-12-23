@@ -21,6 +21,7 @@ import { boxDir, makeEml, seedMaildirFolder } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer, freshUser } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { whileUnreadable } from '../unreadable-test-helpers';
 import { eventually, present } from '../wait-test-helpers';
 
 // Durability can only be proven by killing the machine, so what these tests pin is the protocol that buys
@@ -244,6 +245,45 @@ describe('Maildir write durability', () => {
             expect(draftFiles(draft.id)).toEqual([landed]);
             expect(await home.mail.size()).toBe(await readMailTotalSize(home.fs));
         });
+
+        test.skipIf(process.getuid?.() === 0)(
+            'a sync that cannot read the age of a draft deletes neither file',
+            async () => {
+                const { home, box, saveDraft, draftFiles } = await mailUser();
+                const draft = await saveDraft('Unreadable newer file', 'the new words');
+                const cur = join(box(MAILBOX_DRAFTS), 'cur');
+                const [file] = draftFiles(draft.id);
+                const raw = readFileSync(join(cur, file), 'utf8').replace('the new words', 'the old words 12345');
+                const stray = `${draft.id},S=${raw.length}:2,DS`;
+
+                // The index has a row of the folder, so no list waits for the sync, and only the log says it failed.
+                const logged = spyOn(console, 'error');
+                try {
+                    await whileUnreadable(join(cur, file), 'folder', async () => {
+                        writeFileSync(join(cur, stray), raw);
+                        utimesSync(join(cur, stray), OLD_MTIME, OLD_MTIME);
+                        await eventually(async () => {
+                            await home.mail.mailboxGet(MAILBOX_DRAFTS);
+                            const failed = logged.mock.calls.some(
+                                ([what, error]) =>
+                                    String(what).endsWith('mailbox sync failed') && String(error).includes('EACCES'),
+                            );
+                            return failed || draftFiles(draft.id).length === 1;
+                        }, 'a sync of both files');
+                        expect(draftFiles(draft.id).toSorted()).toEqual([file, stray].toSorted());
+                    });
+                } finally {
+                    logged.mockRestore();
+                }
+
+                await eventually(async () => {
+                    await home.mail.mailboxGet(MAILBOX_DRAFTS);
+                    return draftFiles(draft.id).length === 1;
+                }, 'the stray removed');
+                expect(draftFiles(draft.id)).toEqual([file]);
+                expect(present(await home.mail.messageGet(draft.id), 'the draft').text).toContain('the new words');
+            },
+        );
 
         test('a draft deleted after the crash does not come back', async () => {
             const { home, box, saveDraft, draftFiles } = await mailUser();

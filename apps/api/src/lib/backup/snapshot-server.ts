@@ -11,7 +11,7 @@ import { stageAuthDbCopy } from '../auth/auth';
 import { getEnvFile } from '../config/env';
 import { getDataRoot, getServerDataPath, ORG_HOMES_DIR, SERVER_DATABASES, SERVER_FILES } from '../config/paths';
 import { getOrgName, getPublicConfig } from '../config/server-config';
-import { isEnoent } from '../core';
+import { isEnoent, isGone } from '../core';
 import { stageEigenDbCopy } from '../share/db';
 import { stageWaitlistDbCopy } from '../waitlist/waitlist';
 import type { ServerArchiveWriter } from './archive';
@@ -50,7 +50,7 @@ export async function snapshotServer(
     const stagers = Object.entries(STAGE_SERVER_DATABASE);
     for (const [index, [name, stage]] of stagers.entries()) {
         // waitlist.db is created the first time the waitlist is used; staging would create it empty.
-        if (fs.existsSync(getServerDataPath(name))) {
+        if (!isGone(getServerDataPath(name))) {
             const destPath = path.join(folder, archiveServerPath(name));
             fs.mkdirSync(path.dirname(destPath), { recursive: true });
             await stage(destPath);
@@ -72,12 +72,12 @@ export async function snapshotServer(
     };
     for (const name of Object.values(SERVER_FILES)) {
         const source = getServerDataPath(name);
-        if (!fs.existsSync(source)) continue;
+        if (isGone(source)) continue;
         if (fs.statSync(source).isDirectory()) copyTree(source, archiveServerPath(name));
         else copies.push({ source, rel: archiveServerPath(name) });
     }
     const orgDir = path.join(getDataRoot(), ORG_HOMES_DIR);
-    if (fs.existsSync(orgDir)) copyTree(orgDir, ORG_HOMES_DIR);
+    if (!isGone(orgDir)) copyTree(orgDir, ORG_HOMES_DIR);
     for (const [index, { source, rel }] of copies.entries()) {
         // An avatar replaced mid-capture is gone by the time it is copied.
         const captured = await captureUnlessGone(Bun.file(source), path.join(folder, rel), rel);

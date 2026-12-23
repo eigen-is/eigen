@@ -45,7 +45,7 @@ At boot `assertMailDomainUnchanged()` compares `MAIL_DOMAIN` with the recorded v
 `JsonStore` (`apps/api/src/lib/core/json-store.ts`) is the persistence behind `settings.json`, `config.json` and every Home's `UserSettings` and `TeamSettings`.
 
 - `load()` deep-merges the file onto the typed defaults, so a key added to the defaults gets its value without a migration.
-- A file that does not parse rejects the load, so the Home or the server fails to boot. Loading defaults instead would let the next `set()` write them over the real bytes.
+- A file that can't be read or doesn't parse rejects the load, so the Home or the server fails to boot. Only a missing file (`ENOENT`) loads the defaults. Loading them on any other error, such as `EACCES`, would let the next `set()` write them over the real bytes.
 - The merge recurses into plain objects only. An array or `null` in an update replaces the stored value whole, and an explicit `undefined` clears the key. That is how `routes/team.ts` clears a member override.
 - `set()` writes a temp file and renames it over the old one, and rolls the in-memory state back when the write fails.
 - The file appears at the first `set()`, not at `load()`.

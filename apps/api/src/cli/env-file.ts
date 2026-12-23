@@ -2,12 +2,13 @@
 // changed and appends new keys, so a rerun of setup keeps the operator's own lines and comments, and a write with
 // nothing new leaves the file alone.
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 
 export function readEnvFile(path: string): Map<string, string> {
     const entries = new Map<string, string>();
-    if (!existsSync(path)) return entries;
-    for (const line of parseEnvLines(readFileSync(path, 'utf8'))) {
+    const text = readIfPresent(path);
+    if (text === null) return entries;
+    for (const line of parseEnvLines(text)) {
         if (line.key !== null) entries.set(line.key, line.value);
     }
     return entries;
@@ -17,7 +18,7 @@ export function readEnvFile(path: string): Map<string, string> {
 // stays byte-for-byte, and keys the file did not have are appended in insertion order. Unchanged text leaves the
 // file alone: the running eigen-api mounts it by inode, and Compose recreates it only when a value changes.
 export function writeEnvFile(path: string, entries: Map<string, string>): void {
-    const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    const before = readIfPresent(path);
     const text = before?.replace(/\n$/, '') ?? '';
     const lines = text ? parseEnvLines(text) : [];
     const out: string[] = [];
@@ -40,6 +41,11 @@ export function writeEnvFile(path: string, entries: Map<string, string>): void {
     const temp = `${path}.${process.pid}.tmp`;
     writeFileSync(temp, after, { mode: 0o600 });
     renameSync(temp, path);
+}
+
+// Throws on a file that is there but can't be read: taken as missing, it would be replaced and its secrets lost.
+function readIfPresent(path: string): string | null {
+    return statSync(path, { throwIfNoEntry: false }) ? readFileSync(path, 'utf8') : null;
 }
 
 type EnvLine = { raw: string; key: string | null; value: string };

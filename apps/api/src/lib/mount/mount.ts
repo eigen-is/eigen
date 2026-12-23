@@ -24,7 +24,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { DatabaseConfig, Tx as DatabaseTx, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, computeEtag, inChunks, matchesIfMatch, StaleWriteError } from '../core';
+import { ApiError, computeEtag, inChunks, isGone, matchesIfMatch, StaleWriteError } from '../core';
 import { FileHistory } from '../drive/history';
 import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
@@ -1008,10 +1008,11 @@ export class Mount {
         return file ? readStorageFile(file, { signal: this.downloads.signal }) : null;
     }
 
-    // Synchronous, so a caller can copy the staged file before an await lets a new enqueue unlink it.
+    // Synchronous, so a caller can copy the staged file before an await lets a new enqueue unlink it. One that can't be
+    // read is answered too: the caller must fail, as the stored object is older.
     public pendingStagedCopy(storageKey: string): string | null {
         const staged = this.uploadQueue?.getPendingStagingPath(storageKey) ?? null;
-        return staged && fs.existsSync(staged) ? staged : null;
+        return staged && !isGone(staged) ? staged : null;
     }
 
     // ---- Overwriting ----

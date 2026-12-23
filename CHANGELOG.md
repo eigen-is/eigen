@@ -56,6 +56,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
 - **Editing events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. Saving an event you didn't change no longer asks which dates to change or whether to mail the guests
 - **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off
+- **Settings after a disk error** — a settings file the disk can't read for a moment is no longer replaced by the defaults: Eigen, or that one account, stays closed until it can be read. Waiting uploads and unsaved edits are kept too, and a backup that can't read something says so instead of ending as complete
 
 ### Security
 

@@ -944,11 +944,8 @@ export class MaildirStore {
     // delete. A name a rename just retired stats as absent, so its live twin wins.
     private async keepNewerDraftFile(a: string, b: string): Promise<string> {
         const cur = this.curOf(MAILBOX_DRAFTS);
-        const modified = (name: string) =>
-            this.storage.stat(path.join(cur, name)).then(
-                (stats) => stats.mtimeMs,
-                () => 0,
-            );
+        const modified = async (name: string) =>
+            (await unlessGone(this.storage.stat(path.join(cur, name))))?.mtimeMs ?? 0;
         const [newer, older] = (await modified(a)) > (await modified(b)) ? [a, b] : [b, a];
         await this.storage.unlinkDurable(path.join(cur, older));
         return newer;
