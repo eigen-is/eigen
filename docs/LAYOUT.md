@@ -219,6 +219,8 @@ Shared rows know their group: a `FileAction` names one, and `FileActionMenuItems
 
 Bar menus (File, Edit, Format) keep Google's order, which users know from Docs, except that their delete rows go last and red.
 
+A context menu closes in one step, without the fade a dropdown has. Its rows are drawn from the item its host holds, and closing clears that item, so a fade would show the menu shrinking to an empty bar. `ContextMenuAnchor` hides the closed menu, which Radix then removes at once. `animate-none` would lose there, since `animate-out` comes later in the built stylesheet.
+
 ## The app bar's menus are one Radix Menubar
 
 **The menus at the left of a document app's bar are one shadcn `Menubar`, each menu an `AppBarMenu`.** They are non-modal, as Google's are: a press outside closes the menu and also reaches what is under it, so it focuses an input or selects a cell. Where that press would change something, it only closes the menu: the canvas and a formula being composed ask `pressClosesMenu` (`menubar.tsx`) on their pointerdown, which runs before Radix closes the menu. The icon row's dropdowns and the share kebab are `modal={false}` for the same reason.
