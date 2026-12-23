@@ -90,6 +90,9 @@ describe('sceneLayers', () => {
             index: 'a0',
             corners: 'straight',
             objectFit: 'contain',
+            crop: '',
+            flipH: false,
+            flipV: false,
             mediaName: 'pic.png',
         };
         const pending = sceneLayers(scene([img]));

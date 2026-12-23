@@ -11,6 +11,7 @@ export * from './font-metrics';
 export * from './fractional-index';
 export * from './frames';
 export * from './geometry';
+export * from './image-crop';
 export * from './image-fit';
 export * from './kinds';
 // A chart in a document or on a sheet, which has no canvas element to paint from.

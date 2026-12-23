@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, text, images, charts, objects, canvas]
 related: [slides/get-started, slides/add-slides, slides/style-objects, slides/draw-shapes-and-arrows]
 order: 40
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 You build slides by placing text boxes, images, and charts on them. Add one from the toolbar or the **Insert** menu, then adjust it in the properties panel on the right.
@@ -27,7 +27,7 @@ A text box grows to fit its text. A rectangle, diamond, or ellipse holds text to
 
 You can also drag an image file onto the slide, or paste an image you copied in another app.
 
-With the image selected, the **Fit** dropdown in the properties panel sets how it fills its box: **Fit** shows the whole image, **Fill** fills the box and crops, and **Stretch** stretches it to the box.
+With the image selected, the **Fit** dropdown in the properties panel sets how it fills its box: **Fit** shows the whole image, **Fill** fills the box and crops, and **Stretch** stretches it to the box. A picture that came in cropped shows **Cropped** there, and picking another option takes the crop off.
 
 ## Add a chart
 

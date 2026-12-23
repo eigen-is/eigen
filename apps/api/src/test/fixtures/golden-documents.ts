@@ -743,6 +743,9 @@ export function buildGoldenDeckScene(): VectorScene {
         strokeWidth: 4,
         mediaName: GOLDEN_MEDIA_NAME,
         objectFit: 'contain',
+        crop: '',
+        flipH: false,
+        flipV: false,
         corners: 'round',
     });
 
@@ -968,6 +971,9 @@ export function buildGoldenVectorScene(): VectorScene {
             mediaName: GOLDEN_MEDIA_NAME,
             corners: 'round',
             objectFit: 'contain',
+            crop: '',
+            flipH: false,
+            flipV: false,
         },
         // A bound elbow arrow (no label) — its orthogonal route is DERIVED at render time, so preview
         // and export exercise the server-side elbowRoute path end-to-end.

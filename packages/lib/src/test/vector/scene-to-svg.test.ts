@@ -532,6 +532,9 @@ describe('sceneToSvg', () => {
             index: 'a0',
             corners: 'straight',
             objectFit: 'contain',
+            crop: '',
+            flipH: false,
+            flipV: false,
             mediaName: 'pic.png',
         };
         const resolved = sceneToSvg(scene([img]), { resolveMedia: () => 'data:image/png;base64,AAA' });
@@ -553,6 +556,9 @@ describe('sceneToSvg', () => {
             index: 'a0',
             corners: 'straight',
             objectFit: 'contain',
+            crop: '',
+            flipH: false,
+            flipV: false,
             mediaName: "Bob's photo.png",
         };
         const href = eigenMediaHref(img.mediaName);

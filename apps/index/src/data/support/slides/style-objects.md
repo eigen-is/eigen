@@ -6,7 +6,7 @@ category: Editing
 tags: [slides, styling, fill, stroke, colors, text]
 related: [slides/insert-content, slides/draw-shapes-and-arrows, slides/arrange-and-align]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Select an object on a slide and the panel on the right shows its style controls. This page lists each section, top to bottom, and what its controls do.
@@ -58,6 +58,7 @@ Sets how a picture sits in its box.
 | **Fit** | Fits the whole picture inside the box |
 | **Fill** | Fills the box, cropping the overflow |
 | **Stretch** | Stretches the picture to the box, ignoring its proportions |
+| **Cropped** | Shows for a cropped picture. Pick another option to take the crop off |
 
 ## Arrows
 

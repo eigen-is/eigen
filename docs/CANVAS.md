@@ -24,6 +24,8 @@ An element is a flat Yjs map of scalars and strings (`packages/lib/src/vector/ty
 
 `fill` is paint and hatch style in one scalar (`fill.ts`). Colors are hex or the `transparent` token only, so no `url(...)` paint server reaches an export. Anything malformed reads as `TRANSPARENT_FILL`, so a corrupt peer write never throws on a render path.
 
+A picture's `crop` is one string too, the share of the source cut off its left, top, right and bottom, such as `0.1 0 0.25 0` (`image-crop.ts`), so two people who crop at once never mix halves of two crops ([§ A crop says which part of a picture its box shows](#a-crop-says-which-part-of-a-picture-its-box-shows)).
+
 A missing `roughness` reads as 0, so an old element stays crisp. A missing `seed` reads as 1, because roughjs picks a random seed for 0 and would redraw the jitter on every render.
 
 A frame's size is the deck's slide size, `meta.slideSize` read through `SLIDE_SIZES` (1920×1080 or 1920×1440), and is never stored on the frame ([SLIDES.md](SLIDES.md#a-deck-has-one-slide-size-and-a-change-moves-nothing)). An element with a `frameId` stores `x`/`y` relative to the frame origin, so frame mode needs no coordinate translation. Elements may overhang; the frame clips them. A deck also has a physical width, `meta.slideWidth`, which only converts its px to pt ([SLIDES.md](SLIDES.md#a-deck-has-a-physical-width-so-its-text-sizes-read-in-pt)); a drawing has none, and both store the same px.
@@ -95,6 +97,16 @@ The canvas fills a path nonzero, the SVG default that browsers and WeasyPrint dr
 A closed path is hit inside whatever its fill, as a rectangle, ellipse or pie is; an open path is hit on its stroke only. Hit test, outline, bounds and anchors sample each curve into chords within a fixed tolerance, with a cap on chords per curve so a path stretched to the coordinate cap stays cheap. The samples are cached per element object, because hover hit-tests every element and docking outlines every candidate on each pointer move; an edit makes a new object, so the cache never goes stale. The bounds are the samples rotated as drawn plus half the stroke, because a control point may pull a curve past the box: the export viewBox, the marquee and the selection ring read them, and the hit test rejects a probe outside them first. The snap and dock anchors are the points of the outer contour nearest the box's side midpoints, so the dots sit on the drawn edge.
 
 The outline is the outer contour, the subpath with the largest area, with every edge moved out by the binding gap and an arc round each corner, so an arrow docks the gap off the drawn edge, never in a hole and never far out past a sharp tip, where a miter would put it. In a slot or notch narrower than twice the gap the two moved walls cross, so the grown outline self-intersects and parts of the slot and its mouth fall outside it: an arrow aimed into the slot can dock in it, nearer the walls than the gap. There is no cheap exact fix, since a true offset needs a polygon union of the moved edges. No tool draws a path.
+
+## A crop says which part of a picture its box shows
+
+A picture's box is its frame: position, size, border, corners, snapping and arrows follow it, cropped or not. `crop` says which part of the source fills that box, in the picture's own unflipped space, and a negative side is empty space past that edge. It is Office's own form, so a PowerPoint crop comes in and goes out unchanged, and drawing it needs no source size: `cropPlacement` gives the whole picture's box as shares of the frame. Every surface keeps one order: place the whole picture, clip it to the frame, mirror it about the frame's middle for `flipH` and `flipV`, then turn. The border is drawn after the mirror, so a sketched border keeps its strokes.
+
+A crop already says what fills the box, so while there is one `objectFit` is not read. The two never both apply: whatever writes a crop writes `objectFit: 'fill'` with it, so a crop dragged back to the whole picture draws the same, and picking a fit in the panel writes an empty `crop` with it. The Fit row shows Cropped meanwhile, which is a state and no fit a user can pick.
+
+`parseCrop` takes only the text `serializeCrop` writes, so any other spelling, a crop that leaves nothing and one past the bounds read as no crop. A crop hides and never deletes: the source file stays whole, and anyone who can open the document, a visitor on a public link too, can fetch it.
+
+Accepted: a crop by one person and a resize by another at the same moment merge field by field, so the picture can come out squashed. It is rare, and one drag repairs it. Reopen if users report it.
 
 ## Capabilities are asked of the element
 

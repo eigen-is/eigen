@@ -6,6 +6,7 @@ import { MAX_SKETCH_POINTS, newChartSpecParts, sampleChartSpec } from '@workspac
 import type {
     VectorChartElement,
     VectorElement,
+    VectorImageElement,
     VectorPathElement,
     VectorRectangleElement,
 } from '@workspace/lib/vector';
@@ -253,6 +254,56 @@ describe('the names a screen reader hears', () => {
                 'Sketch style',
             ]),
         );
+    });
+});
+
+describe("an image's Fit", () => {
+    const image = (id: string, over: Partial<VectorImageElement> = {}): VectorImageElement => ({
+        ...DEFAULT_ELEMENT_PROPS,
+        ...ELEMENT_KINDS.image.defaults(VECTOR_STYLE_DEFAULTS),
+        id,
+        type: 'image',
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 100,
+        angle: 0,
+        index: 'a0',
+        mediaName: 'a.png',
+        ...over,
+    });
+    const crop = '0.1 0 0.25 0';
+    const shown = (container: HTMLElement) =>
+        container.querySelector('[data-slot="select-trigger"][aria-label="Fit"]')?.textContent;
+
+    test.each([
+        ['uncropped', [image('a')], 'Fit'],
+        ['cropped', [image('a', { crop, objectFit: 'fill' })], 'Cropped'],
+        ['cropped, each its own way', [image('a', { crop }), image('b', { crop: '0 0.5 0 0' })], 'Cropped'],
+        ['cropped and not', [image('a', { crop }), image('b')], '—'],
+    ])('of pictures %s', async (_, images, text) => {
+        expect(shown((await renderPanel(images)).container)).toBe(text);
+    });
+
+    test('a picked fit takes the crop off in the same write', async () => {
+        const { container, writes } = await renderPanel([
+            image('a', { crop, objectFit: 'fill' }),
+            image('b', { crop }),
+        ]);
+        await choose(container, 'Fit', 'Stretch');
+        const fields = { objectFit: 'fill', crop: '' };
+        expect(writes).toEqual([
+            [
+                { id: 'a', fields },
+                { id: 'b', fields },
+            ],
+        ]);
+    });
+
+    test('Cropped itself is no fit to pick', async () => {
+        const { container, writes } = await renderPanel(image('a', { crop }));
+        await choose(container, 'Fit', 'Cropped');
+        expect(writes).toEqual([]);
     });
 });
 
