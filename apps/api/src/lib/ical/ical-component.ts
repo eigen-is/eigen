@@ -727,9 +727,11 @@ export function dropEigenParameters(prop: ICAL.Property): boolean {
 }
 
 // RFC 5546 shape: the organizer rides as an ACCEPTED attendee and a REQUEST asks for replies. No VALARM ever, or an
-// `email` reminder would mail the organizer from every guest's client.
+// `email` reminder would mail the organizer from every guest's client. Private and free on a copy are the guest's own,
+// so a REPLY names neither.
 function shapeForImip(vevent: ICAL.Component, method: ImipMethod): void {
     keepSubcomponents(vevent, (sub) => sub.name !== 'valarm');
+    if (method === 'REPLY') keepProperties(vevent, (prop) => prop.name !== 'class' && prop.name !== 'transp');
     if (method !== 'REQUEST') return;
 
     const attendees = vevent.getAllProperties('attendee');

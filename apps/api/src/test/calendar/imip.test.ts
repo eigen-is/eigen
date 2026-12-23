@@ -353,6 +353,12 @@ describe('iMIP Outbound Email Composition', () => {
         expect(mail.icalEvent?.content).not.toContain('RECURRENCE-ID');
     });
 
+    test("a reply keeps the guest's own private and free to themselves", () => {
+        const marked: CalendarEvent = { ...MOCK_EVENT, visibility: 'private', availability: 'free' };
+        const mail = composeRsvpReply(marked, 'bob@external.com', 'Bob', 'accepted');
+        expect(mail.icalEvent?.content).not.toMatch(/^(CLASS|TRANSP)/m);
+    });
+
     // An organizer moving ONE occurrence mails a message about that instance: RECURRENCE-ID names the
     // ORIGINAL slot, which only the series knows once the override has moved — echo back the moved start
     // and the guest's client matches no occurrence and renders a second event beside the original.
