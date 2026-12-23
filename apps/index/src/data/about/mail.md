@@ -20,7 +20,7 @@ Any attachment opens in a preview, and you [save it to a folder in Drive](/suppo
 
 ## Search and invitations
 
-The search at the top [looks through all your mail](/support/mail/search-your-email), and `from:` and `to:` narrow it to a person. An invitation from someone's calendar shows as [a card in the message](/support/mail/get-started) that opens it in Calendar. That is how the culture fund invited Bram to walk the field.
+The search at the top [looks through all your mail](/support/mail/search-your-email), `from:` and `to:` narrow it to a person, and `after:` and `before:` to a period. An invitation from someone's calendar shows as [a card in the message](/support/mail/get-started) that opens it in Calendar. That is how the culture fund invited Bram to walk the field.
 
 ::: carousel
 ![Saar searches her inbox for the generator and opens the last reply](/data/about/media/mail-search)

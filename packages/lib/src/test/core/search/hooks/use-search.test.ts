@@ -1,12 +1,19 @@
 import { describe, expect, test } from 'bun:test';
+import { searchKeys } from '../../../../core/search/hooks/keys';
 import { isSearchQueryEnabled } from '../../../../core/search/hooks/use-search';
 
 const base = { ownerId: 'owner-1', q: '' };
 
 describe('isSearchQueryEnabled', () => {
-    test('a lone from: or to: filter is a query on its own', () => {
-        expect(isSearchQueryEnabled({ ...base, from: 'alice@test.eigen.is' })).toBe(true);
-        expect(isSearchQueryEnabled({ ...base, to: 'bob@test.eigen.is' })).toBe(true);
+    test.each([
+        { from: 'alice@test.eigen.is' },
+        { to: 'bob@test.eigen.is' },
+        // Midnight on 1 January 1970 in UTC.
+        { after: 0 },
+        { before: 0 },
+        { hasAttachment: true },
+    ])('the filter %j is a query on its own', (filter) => {
+        expect(isSearchQueryEnabled({ ...base, ...filter })).toBe(true);
     });
 
     test('typed text alone runs, nothing at all does not', () => {
@@ -18,4 +25,16 @@ describe('isSearchQueryEnabled', () => {
         expect(isSearchQueryEnabled({ ...base, from: 'alice@test.eigen.is', enabled: false })).toBe(false);
         expect(isSearchQueryEnabled({ ...base, ownerId: '', q: 'invoice' })).toBe(false);
     });
+});
+
+test('searches that differ in one filter are cached apart', () => {
+    const searches = [
+        base,
+        { ...base, from: 'a' },
+        { ...base, to: 'a' },
+        { ...base, after: 1 },
+        { ...base, before: 1 },
+        { ...base, hasAttachment: true },
+    ];
+    expect(new Set(searches.map((search) => JSON.stringify(searchKeys.query(search)))).size).toBe(searches.length);
 });

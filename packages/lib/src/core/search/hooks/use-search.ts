@@ -1,48 +1,35 @@
+// Asks the server's search for the mail and files that hold what was typed, for one owner. Mail's search box and the
+// command palette's mail and file sources use it, and both ask here whether there is anything to search for.
+
 import { useQuery } from '@tanstack/react-query';
 import { searchApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { SearchSource } from '@workspace/lib/types/search';
+import type { SearchQuery } from '@workspace/lib/types/search';
 import { AppError } from '../../api-error';
 import { searchKeys } from './keys';
 
-export type UseSearchQueryOptions = {
-    ownerId: string;
-    q: string;
-    sources?: SearchSource[];
-    mailbox?: string;
-    from?: string;
-    to?: string;
-    limit?: number;
-    // '1' fans the file source out over the caller's team drives server-side.
-    teams?: string;
-    enabled?: boolean;
-};
+type UseSearchQueryOptions = SearchQuery & { enabled?: boolean };
 
-// A lone `from:`/`to:` filter is a query on its own — the palette's mail search runs with an empty q.
+// A filter without a word, such as a lone `from:`, is a search too.
 export function isSearchQueryEnabled(opts: UseSearchQueryOptions): boolean {
-    return opts.enabled !== false && !!opts.ownerId && (opts.q.length > 0 || !!opts.from || !!opts.to);
+    const hasFilter =
+        !!opts.from || !!opts.to || opts.after !== undefined || opts.before !== undefined || !!opts.hasAttachment;
+    return opts.enabled !== false && !!opts.ownerId && (opts.q.length > 0 || hasFilter);
 }
 
-export function useSearchQuery(opts: UseSearchQueryOptions) {
+export function useSearchQuery({ enabled, ...search }: UseSearchQueryOptions) {
     return useQuery({
-        queryKey: searchKeys.query(opts),
+        queryKey: searchKeys.query(search),
         queryFn: async ({ signal }) => {
-            const response = await searchApi({ ownerId: opts.ownerId }).get({
-                query: {
-                    q: opts.q,
-                    sources: opts.sources?.join(','),
-                    mailbox: opts.mailbox,
-                    from: opts.from,
-                    to: opts.to,
-                    limit: opts.limit,
-                    teams: opts.teams,
-                },
+            const { ownerId, sources, ...query } = search;
+            const response = await searchApi({ ownerId }).get({
+                query: { ...query, sources: sources?.join(',') },
                 fetch: { signal },
             });
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        enabled: isSearchQueryEnabled(opts),
+        enabled: isSearchQueryEnabled({ ...search, enabled }),
         staleTime: STALE_TIME.THIRTY_SECONDS,
     });
 }

@@ -21,7 +21,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Mail
 
-- **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:` or `to:` search without a word scans them all, about 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
+- **`from:` and `to:` miss a capital outside ASCII** (S, a product choice): `from:Özlem` and `from:Иван` find nothing, though the plain word does, since `searchMail` compares with SQLite's `lower()`, which folds ASCII only. Asking the word index for the sender instead would fix it and end the slow scan of a rare sender, but it matches the start of a word, so `from:bank` no longer finds rabobank.
+- **The body lives in the `emails` row** (M, migration): A read of many rows that no index covers pages through every body, and a `from:`, `to:` or `has:attachment` search without a word scans them all, 0.1 to 0.4 s at 100,000 messages. The fix is a side table for the body, filled in the update pass.
 
 ## Single sign-on
 
