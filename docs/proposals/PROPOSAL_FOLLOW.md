@@ -19,17 +19,17 @@ The row of pictures is useful without Follow. Today you see someone only when th
 
 ## What the user sees
 
-**The row** sits in the document's toolbar, left of the share buttons. It shows one picture per person, however many tabs they have open, with a ring in their cursor color and their name as the tooltip. You are not in it. After three people the rest goes behind "+2", which opens a list. When you are alone there is no row.
+**The row** sits in the document's toolbar, left of the share buttons. It shows one picture per person, however many tabs they have open, with a ring in their cursor color and their name as the tooltip. You are not in it. The pictures overlap, and after three people the rest goes behind "+2", which opens a list. When the bar gets narrow, the row is one picture with a count. When you are alone there is no row, so the bar only gets fuller when there is something to show.
 
 It is in the toolbar and not in the top bar, because the toolbar's right end is what all five editors share. The calls work on `poc/calls` also shows a shared document without the top bar, and Follow is most useful there.
 
-**On a phone** the row is one picture with a count, left of the menu button. A tap opens the list.
+**On a phone** the row is that one picture with a count, left of the menu button. A tap opens the list.
 
 **To follow**, click a picture. Your view goes to that person's view and stays with it. The picture's ring gets thicker, and a small bar low over the document says "Following Anna", with a **Stop** button. The bar is the same on a phone.
 
 **To stop**, click the picture again, press **Stop** or Esc, or do something yourself: scroll, click or type. Moving the mouse doesn't stop it, and neither does a mute in a call. Follow also ends when the person leaves. When they reload the page or lose their connection for a moment, your view waits up to ten seconds for them.
 
-**The person who is followed sees it.** The picture of someone who follows you gets a small eye, and its tooltip says "Tom is following you". You then know that scrolling takes others along.
+**The person who is followed doesn't see it** (owner, 23 December 2026). Nothing on their screen says that someone follows.
 
 **Your selection and cursor stay where they are.** Follow moves only your view.
 
@@ -64,14 +64,14 @@ A movement of a fixed 300 ms that starts again at each update was the first idea
 
 **Two fields on the awareness state,** the small live state per tab that already carries the name and the cursor:
 
-- `following`: the user id of the person this tab follows, or nothing.
+- `following`: the user id of the person this tab follows, or nothing. No screen shows it, but it does reach the browser of everyone in the document, as all awareness does.
 - `view`: where this tab is looking, in the app's own shape.
 
 **A tab publishes its `view` only while someone follows its user.** It sees that in the others' `following`. It publishes at once when the first follower comes, then at most ten times a second and always the last place (`useThrottledAwarenessField`), and it clears the field when the last one goes. A hidden tab and a tab that follows someone itself publish no view.
 
 **Follow is on a person, not on a tab.** A reload gives a tab a new awareness id. When someone has the document open in two visible tabs, their followers watch the one that changed its view last.
 
-**A chain ends at its last person.** When Anna follows Tom and you click Anna, you follow Tom, so nobody follows a copy of a view. When the chain comes back to you, the click does nothing and the tooltip says "Anna is following you". When two people click each other at the same moment, both stop.
+**A chain ends at its last person.** When Anna follows Tom and you click Anna, you follow Tom, so nobody follows a copy of a view. When two people follow each other, neither publishes a view and both screens stand still. The first one to scroll stops following by doing so, and the other one goes along. So a chain that comes back to you needs no rule of its own, only a stop in the walk along it.
 
 **What stops Follow is your input, not a scroll event,** because the browser sends the same scroll event for your wheel and for Follow's own movement. `useFollow` listens on the window, before anything else does, for a wheel, a mouse press, a touch and a key:
 
@@ -102,7 +102,7 @@ What each app adds:
 
 - **Always publishing the view.** It is simpler: no first follower to wait for and nothing to clear. But the server checks each frame and sends it to everyone in the document, so 30 people who scroll would cost thousands of frames a second while nobody follows, and Docs would measure its layout at each scroll.
 - **Spotlight,** which asks everyone to follow you. Add it when people ask for it; `following` is what it needs.
-- **Turning off being followed.** Everyone in the document can already see your cursor, and you see who follows you.
+- **Turning off being followed.** Everyone in the document can already see your cursor.
 - **Chat.** A chat has no live state of this kind, and everyone reads at the bottom.
 - **Following someone from one document into another.**
 
@@ -119,14 +119,13 @@ Step 1 is useful by itself. The help articles about working together come with e
 
 ## Tests
 
-- `useFollow` with fake people: a chain, a loop, two who click each other, a person who leaves and comes back, two tabs, each input that stops it and each that doesn't, and no `view` when nobody follows.
+- `useFollow` with fake people: a chain, two who follow each other until one scrolls, a person who leaves and comes back, two tabs, each input that stops it and each that doesn't, and no `view` when nobody follows.
 - A dropped socket on either side: the row keeps everyone, and Follow goes on.
 - Each app: what one window reads, a window of another size shows with the same thing at the top.
 - Sheets: text being typed in a cell is saved when the followed person goes to another sheet.
 - A broken view changes nothing.
 - In the browser, two windows of different sizes in each app: the follower lands on the same place and then stands still.
 
-## Questions for the owner
+## Still open
 
-1. **Does the person see who follows them?** Recommended: yes, as a small eye on the picture.
-2. **Is the row in the document's toolbar right?** Recommended: yes, because all five editors share that place and a document shared in a call has no top bar.
+**Where the row goes.** The toolbar is already full, and the owner isn't sure about it. It is still the most logical place: all five editors share it, the share button beside it is about the same people, and a document shared in a call has no top bar. Step 1 shows screenshots of it at a wide, a narrow and a phone width before it is merged.
