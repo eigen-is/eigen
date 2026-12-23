@@ -31,7 +31,8 @@ let doc = new Y.Doc();
 let undoManager: Y.UndoManager | null = null;
 // The board's column mounts, so a remount shows.
 let mounts = 0;
-// How often a memoized card, such as SortableCard, was drawn.
+// How often the board drew its column, and a memoized card in it, such as SortableCard.
+let columnRenders = 0;
 let cardRenders = 0;
 
 const { act, createElement, memo, useEffect, useSyncExternalStore } = await import('react');
@@ -117,6 +118,7 @@ const DraggableCard = memo(function DraggableCard() {
 });
 mock.module('../../../components/stickies/column', () => ({
     Column: (props: { onCardOpen?: (id: string) => void; cards: { title: string }[] }) => {
+        columnRenders++;
         seen.onCardOpen = props.onCardOpen;
         seen.cardTitles = props.cards.map((card) => card.title);
         useEffect(() => {
@@ -256,9 +258,10 @@ test.each([
     ['a reader', false],
 ])('a render of the board leaves the cards of %s alone', async (_who, canWrite) => {
     await openBoard(['/'], { canWrite });
-    const before = cardRenders;
+    const before = { columnRenders, cardRenders };
     await setSynced(false);
-    expect(cardRenders).toBe(before);
+    expect(columnRenders).toBeGreaterThan(before.columnRenders);
+    expect(cardRenders).toBe(before.cardRenders);
 });
 
 // A card with no thread is no card, such as one an older board stored, so the board leaves it out.

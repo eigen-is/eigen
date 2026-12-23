@@ -342,7 +342,7 @@ test('a visitor reads the card above the thread, with no loader and no reply box
                 mountId: 'm1',
                 pathId: 'doc',
                 chatName: 'first',
-                hasReplies: false,
+                hasReplies: true,
                 lead: createElement('p', null, 'The card'),
             }),
         ),
