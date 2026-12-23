@@ -12,7 +12,7 @@
 // retried as one call. Copying an invitation's guests saves nothing. A save hands back what the server stored and where
 // the occurrence starts now. An emptied date keeps the form and its old date. A Save with nothing changed before the
 // calendars load writes nothing, and an event on a calendar the picker doesn't list is saved where it is. Spaces a
-// client stored around the text are no edit, for Save and for Escape.
+// client stored around the text are no edit, for Save and for Escape, nor is a guest added and removed again.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -782,6 +782,17 @@ test("All events from a date with its own list leaves the series' guests and dat
     expect(savedForSeries()).toMatchObject({ id: 's1', scope: 'all' });
     expect(JSON.stringify(savedForSeries())).not.toContain('example.org');
     expect(JSON.stringify(savedForSeries())).not.toContain('https://date.test');
+});
+
+test('a guest added and removed again is no edit, so Save only closes the dialog', async () => {
+    await open({ ...standup, data: guests });
+    await addGuest('dee@example.org');
+    await click('Remove dee@example.org');
+    await save();
+    await settle();
+    expect(dialogTitles()).toEqual(['Edit event']);
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
 test('All events from a date with its own list sends that list as the user left it, for the server to apply', async () => {
