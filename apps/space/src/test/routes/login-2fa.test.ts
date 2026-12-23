@@ -9,10 +9,10 @@ installHappyDom();
 
 const { Route } = await import('../../routes/login-2fa');
 
-const search = (redirect: string) => {
+const search = (redirect: unknown) => {
     const { validateSearch } = Route.options;
-    if (!validateSearch || !('parse' in validateSearch)) throw new Error('no search schema');
-    return validateSearch.parse({ redirect });
+    if (typeof validateSearch !== 'function') throw new Error('no search check');
+    return validateSearch({ redirect });
 };
 
 for (const target of ['javascript:alert(1)', '//evil.example', 'https://evil.example', 'data:text/html,x']) {
@@ -20,6 +20,13 @@ for (const target of ['javascript:alert(1)', '//evil.example', 'https://evil.exa
         expect(search(target)).toEqual({ redirect: '/' });
     });
 }
+
+test.each([[undefined], [''], [5], [['https://evil.example', '/user']]])(
+    'a redirect of %p counts as none',
+    (target) => {
+        expect(search(target)).toEqual({ redirect: undefined });
+    },
+);
 
 test('a page of Eigen, or a path on this origin, stays the way back', () => {
     expect(search('http://localhost:3000/mail/box/inbox')).toEqual({

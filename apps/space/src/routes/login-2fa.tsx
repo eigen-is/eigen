@@ -4,19 +4,15 @@
 
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { safeRedirect } from '@workspace/lib/api';
-import { z } from 'zod';
 import { LoginFa2Page } from '../components/space/login-fa2';
 
 const fallback = '/';
 
 export const Route = createFileRoute('/login-2fa')({
     component: LoginFa2Route,
-    validateSearch: z.object({
-        redirect: z
-            .string()
-            .optional()
-            .catch('')
-            .transform((target) => target && safeRedirect(target)),
+    // The param gets a value even when it is none, as the router keeps the raw one of a param this leaves out.
+    validateSearch: ({ redirect: target }: Record<string, unknown>): { redirect?: string } => ({
+        redirect: typeof target === 'string' && target ? safeRedirect(target) : undefined,
     }),
     beforeLoad: async ({ context, search }) => {
         if (!context.auth.isAuthenticated) return;
