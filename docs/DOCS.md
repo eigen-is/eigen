@@ -70,6 +70,14 @@ The HTML of a copy, a closed note and the download carries `data-crop`, `data-fl
 
 Flip toggles one of the two flags, and Reset image takes off the crop and the height, so the picture draws whole at its own ratio and keeps its width and its flips. The Image panel, the picture's right-click menu and Format › Image share one set of actions, `imageActions` (`image-actions.tsx`), each one write that keeps the picture selected.
 
+### Crop mode is the selected figure's state, and the page holds still until the drop
+
+A double-click, Enter on a selected picture and Crop image start the canvas's crop mode ([CANVAS.md](CANVAS.md#crop-mode-moves-the-frame-or-the-picture-and-the-crop-follows)) for a writer, off a phone, once the picture has loaded, as its own size is what a crop is a share of (`figure-crop.tsx`). `selectedFigurePlugin` holds the name of the picture being cropped, so the mode ends with the selection and when a peer or Replace image puts another picture there, and it survives a peer's edit above, which draws the node view anew. Esc, Enter and a click beside the page end it too. The focus stays in the editor, so the keys are an extension's, at a priority ahead of the arrows and Esc that leave a positioned figure, a band or a note.
+
+`FigureCrop` draws in the slot of the grips, in percentages of the figure's box, which keeps its stored size through a drag. So the text around it never reflows under the pointer, and it reflows once at the drop, which writes the width, the height, the crop and a positioned figure's offsets in one `resizeFigure`. A dragged frame is first fitted to the column, half of it for a wrap, or to the paper, and the crop follows from the fitted frame. A picture already wider than its room keeps that width. The frame is not rounded to whole pixels, unlike a grip's box, because a rounded edge next to the picture's own would leave a sliver of crop, and a crop dragged open again could never store as none. The page's own `<img>` is hidden meanwhile and prints in the overlay's place, as browser print clones the page as it stands.
+
+Accepted: ⌘Z inside a note or a text box ends the mode, as the story takes the change in whole. Two drops within the undo manager's half second are one undo step, as two edits of any kind are. A table scrolled sideways jumps to its start while a picture in it is cropped, because its scroll box would clip the cut-off part. Reopen if users report one.
+
 A crop hides and never deletes: anyone who can open the document can fetch the whole picture. A tab older than the crop drops it on its next edit of the figure and keeps the frame's height, so the whole picture then draws squeezed into the frame.
 
 ## A chart is a node of its own in the figure's frame

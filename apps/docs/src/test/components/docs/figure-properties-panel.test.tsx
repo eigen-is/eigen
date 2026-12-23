@@ -118,7 +118,7 @@ const styleToggles = () => [...document.querySelectorAll<HTMLButtonElement>('but
 // A band holds no float, as a docx import reads an anchored picture in a header as one on its own line.
 test('in a band the panel offers alignment alone, which puts a wrapped figure on its own line', async () => {
     const editor = await mount({ layout: 'wrap-left' }, { band: true });
-    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed][aria-label]')];
     expect(toggles.map((t) => t.getAttribute('aria-label'))).toEqual(['Align left', 'Align center', 'Align right']);
 
     await act(async () => toggles[0]?.click());
@@ -525,7 +525,9 @@ test.each([
     ['a table cell', { inCell: true }],
 ])("%s's panel offers no place in front of or behind the text", async (_where, options) => {
     await mount({}, options);
-    const labels = [...document.querySelectorAll('button[aria-pressed]')].map((t) => t.getAttribute('aria-label'));
+    const labels = [...document.querySelectorAll('button[aria-pressed][aria-label]')].map((t) =>
+        t.getAttribute('aria-label'),
+    );
     expect(labels).toEqual(['In line', 'Wrap left', 'Wrap right', 'Align left', 'Align center', 'Align right']);
 });
 
@@ -568,6 +570,16 @@ test.each([
         expect(reset.disabled).toBe(true);
     },
 );
+
+test('Crop image starts and ends the crop', async () => {
+    await mount();
+    const crop = button('Crop image');
+    for (const on of [true, false]) {
+        await act(async () => crop?.click());
+        expect(document.querySelector('[data-crop-overlay]') !== null).toBe(on);
+        expect(crop?.getAttribute('aria-pressed')).toBe(String(on));
+    }
+});
 
 // A picture still uploading resolves in this tab, so the panel has a thumbnail of it.
 test("a cropped, mirrored image's thumbnail shows the part the page shows, at most 96 px tall", async () => {

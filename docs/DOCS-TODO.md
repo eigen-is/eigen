@@ -36,8 +36,6 @@ The backlog for the Docs app: the editor, its docx and PDF round trip, and the p
 
 - **A View menu** (S): Docs has no View menu, so Show outline sits in Tools (`apps/docs/src/components/docs/tools-menu.tsx`). As Google ([LAYOUT.md](LAYOUT.md#the-bars-menus-come-in-googles-order)), View holds Show outline. The shared Help menu with keyboard shortcuts is a [ROADMAP.md](ROADMAP.md) row.
 
-- **Crop a picture** (M): A figure stores, draws and exports a crop, and one from Word comes in ([DOCS.md](DOCS.md#a-cropped-figure-stores-its-frame-and-the-picture-stays-whole)), but nothing in Docs makes or changes one, so cutting a picture still means editing it outside Eigen and uploading again. As in Google Docs, a double-click opens a crop mode. Asked on the feedback board.
-
 - **A figure with only an external `src` vanishes from every export** (M): `restrictToDataRefs` (`apps/api/src/lib/export/sanitize.ts`) strips every non-`data:` source against SSRF, so a figure pasted from the web exports as its caption only. Import the image into the doc's `media/` on paste. That needs a server-side fetch route with SSRF guards: owner's yes first. The browser can't fetch it, since few sites allow CORS.
 
 ## Bugs and small fixes

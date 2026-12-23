@@ -2,11 +2,12 @@
 // page's figure rules lay out, its selection ring, its grips and its comment mark. A figure in front of or behind the
 // text is that wrapper placed at its offsets, with its grips in a sibling above every layer, where a press drags it.
 // Its plugins handle a click beside the box and a drag out of its paragraph, and track the selected figure: its Keep
-// aspect ratio, and the turn of its selection, which keys its panel's rows. Each node view draws inside.
+// aspect ratio, whether its picture is being cropped, and the turn of its selection, which keys its panel's rows. Each
+// node view draws inside.
 
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import type { EditorState } from '@tiptap/pm/state';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import type { Decoration as PMDecoration } from '@tiptap/pm/view';
@@ -29,6 +30,7 @@ import {
 import type { Box } from '@workspace/lib/vector';
 import { CommentIndicator } from '@workspace/ui/components/comments';
 import type { CoupledSize } from '@workspace/ui/components/properties-panel';
+import type { ObjectTransformProps } from '@workspace/ui/components/transform/object-transform';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
 import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
@@ -123,7 +125,7 @@ const placeStyle = (top: number, left: number, width: number | undefined): Recor
 });
 
 // A grip's readout, in cm as Docs' fields show a size.
-const figureSize = ({ width, height }: Box) => `${cmText(pxToMm(width), 1)} × ${cmText(pxToMm(height), 1)} cm`;
+export const figureSize = ({ width, height }: Box) => `${cmText(pxToMm(width), 1)} × ${cmText(pxToMm(height), 1)} cm`;
 
 // TipTap re-renders a React node view only when its node changes, and a comment mark's color arrives as a decoration,
 // so this re-renders on every update. True keeps the view, where false would make ProseMirror draw a new one.
@@ -145,7 +147,7 @@ export type FigureFrameOptions = {
 type FigureShift = { dx: number; dy: number };
 
 // The offsets of a positioned figure whose grip moved its edges by `shift`; none for a figure in the flow.
-function shiftedOffsets({ layout, offsetX, offsetY }: FigureFrameAttrs, { dx, dy }: FigureShift) {
+export function shiftedOffsets({ layout, offsetX, offsetY }: FigureFrameAttrs, { dx, dy }: FigureShift) {
     if (!isPositioned(layout) || (dx === 0 && dy === 0)) return {};
     return { offsetX: Math.round((offsetX ?? 0) + dx), offsetY: Math.round((offsetY ?? 0) + dy) };
 }
@@ -157,7 +159,7 @@ const shiftOf = (next: Box, start: Box, size: FigureSize): FigureShift => ({
 });
 
 // The dragged box with its west, east and north edges no further out than `room` from where they were pressed.
-function keptOnPaper(next: Box, start: Box, room: PaperRoom | null): Box {
+export function keptOnPaper(next: Box, start: Box, room: PaperRoom | null): Box {
     if (!room) return next;
     const left = Math.max(next.x, start.x - room.west);
     const right = Math.min(next.x + next.width, start.x + start.width + room.east);
@@ -311,6 +313,9 @@ type FigureFrameProps = Pick<NodeViewProps, 'node' | 'selected' | 'editor' | 'ex
     // A text box's: a move, a drag or a selection starts on a band along its edge alone, in the border and padding of
     // `text`, and a press inside goes to `onInsidePress`, or to its open editor when there is none.
     dragSurface?: { onInsidePress: ((e: React.PointerEvent) => void) | null; text: HTMLElement | null };
+    // A picture's crop mode, drawn in place of the grips, which holds the figure where it is.
+    cropChrome?: (screenDeltaToScene: ObjectTransformProps['screenDeltaToScene']) => ReactNode;
+    onDoubleClick?: () => void;
     children: ReactNode;
 };
 
@@ -351,6 +356,8 @@ export function FigureFrame({
     keyShortcuts,
     className,
     dragSurface,
+    cropChrome,
+    onDoubleClick,
     children,
 }: FigureFrameProps) {
     const { onContextMenu, onOpenComment }: FigureFrameOptions = extension.options;
@@ -384,7 +391,7 @@ export function FigureFrame({
     });
     const chrome = place && box;
 
-    const transform = box && (
+    const grips = box && (
         <ObjectTransform
             box={box}
             boxToStyle={fillFrame}
@@ -399,9 +406,10 @@ export function FigureFrame({
             onGestureEnd={resize.onGestureEnd}
         />
     );
+    const transform = cropChrome ? cropChrome(screenDeltaToScene) : grips;
     // After the transform, whose top-right grip would cover it. A button, so ProseMirror selects no node, and a
     // prevented press keeps the focus in the editor and starts no drag.
-    const comment = commentCardId && (
+    const comment = commentCardId && !cropChrome && (
         <button
             type="button"
             className="absolute top-0 right-0"
@@ -445,11 +453,11 @@ export function FigureFrame({
                 // A text box is draggable only from its edge, which ProseMirror's own press makes draggable, as WebKit
                 // starts the browser's drag from a draggable box even inside its open editor.
                 data-drag-handle={place ? undefined : ''}
-                draggable={!place && isEditable && !dragSurface}
+                draggable={!place && isEditable && !dragSurface && !cropChrome}
                 style={
                     place
                         ? placeStyle(place.top, place.left, place.width)
-                        : { cursor: isEditable && !dragSurface ? 'grab' : undefined }
+                        : { cursor: isEditable && !dragSurface && !cropChrome ? 'grab' : undefined }
                 }
                 onPointerDown={place || dragSurface ? press(place ? startMove : undefined) : undefined}
                 onContextMenu={openMenu}
@@ -458,8 +466,15 @@ export function FigureFrame({
                     the editor's keymap resizes the selected figure, and a press stays free to start a drag. */}
                 <div
                     ref={contentRef}
-                    className={cn('relative', className, selected && !box && 'eigen-selection-ring')}
+                    // Above the figures and stories after it, which the cut-off part of a picture being cropped lies over.
+                    className={cn(
+                        'relative',
+                        className,
+                        selected && !box && 'eigen-selection-ring',
+                        cropChrome && 'z-2',
+                    )}
                     onPointerDownCapture={measureScale}
+                    onDoubleClick={onDoubleClick}
                     role={selected && isEditable ? 'group' : undefined}
                     aria-label={selected && isEditable ? label : undefined}
                     aria-keyshortcuts={selected && isEditable ? keyShortcuts : undefined}
@@ -481,7 +496,8 @@ export function FigureFrame({
                         aspectRatio: `${box.width} / ${box.height}`,
                     }}
                     onPointerDownCapture={measureScale}
-                    onPointerDown={press(startMove)}
+                    onPointerDown={cropChrome ? undefined : press(startMove)}
+                    onDoubleClick={onDoubleClick}
                     onContextMenu={openMenu}
                 >
                     {transform}
@@ -496,14 +512,16 @@ export function FigureFrame({
 // as a node has no id to remember it by.
 const ASPECT_LOCKED_BY_DEFAULT: Record<FigureFrameNode, boolean> = { figure: true, chart: false, textBox: false };
 // `turn` counts the selections, so it changes when another figure is selected. A null `locked` is the kind's default.
-type SelectedFigure = { pos: number | null; turn: number; locked: boolean | null };
+// `cropping` names the picture in crop mode, so the mode ends when a peer or Replace image puts another in its place.
+type SelectedFigure = { pos: number | null; turn: number; locked: boolean | null; cropping: string | null };
+type SelectedFigureChange = Partial<Pick<SelectedFigure, 'locked' | 'cropping'>>;
 const SELECTED_FIGURE_KEYS: Record<FigureFrameNode, PluginKey<SelectedFigure>> = {
     figure: new PluginKey('selectedFigure'),
     chart: new PluginKey('selectedChart'),
     textBox: new PluginKey('selectedTextBox'),
 };
 
-const selectedFigureAt = (state: EditorState, name: FigureFrameNode) =>
+export const selectedFigureAt = (state: EditorState, name: FigureFrameNode) =>
     state.selection instanceof NodeSelection && state.selection.node.type.name === name ? state.selection.from : null;
 
 export const isAspectLocked = (state: EditorState, name: FigureFrameNode): boolean =>
@@ -514,7 +532,18 @@ export const selectedFigureTurn = (state: EditorState, name: FigureFrameNode): n
     SELECTED_FIGURE_KEYS[name].getState(state)?.turn;
 
 export const setAspectLocked = (editor: Editor, name: FigureFrameNode, locked: boolean) =>
-    editor.view.dispatch(editor.state.tr.setMeta(SELECTED_FIGURE_KEYS[name], locked));
+    editor.view.dispatch(editor.state.tr.setMeta(SELECTED_FIGURE_KEYS[name], { locked }));
+
+// The name of a figure's picture in the document, or the address of one from elsewhere.
+export const pictureOf = ({ attrs }: PMNode): string | null => attrs.mediaName ?? attrs.src ?? null;
+
+export const isCropping = (state: EditorState): boolean => !!SELECTED_FIGURE_KEYS.figure.getState(state)?.cropping;
+
+export const setCropping = (tr: Transaction, picture: string | null) =>
+    tr.setMeta(SELECTED_FIGURE_KEYS.figure, { cropping: picture });
+
+export const croppingIn = (decorations: readonly PMDecoration[]): boolean =>
+    decorations.some((d) => d.spec.cropping === true);
 
 // The lock a node view's grips follow, which the selected figure carries as a decoration.
 export function aspectLockedIn(decorations: readonly PMDecoration[], name: FigureFrameNode): boolean {
@@ -529,16 +558,19 @@ function selectedFigurePlugin(name: FigureFrameNode): Plugin<SelectedFigure> {
     return new Plugin<SelectedFigure>({
         key,
         state: {
-            init: () => ({ pos: null, turn: 0, locked: null }),
+            init: () => ({ pos: null, turn: 0, locked: null, cropping: null }),
             apply(tr, last, _oldState, state) {
                 const pos = selectedFigureAt(state, name);
-                if (pos === null) return { pos, turn: last.turn, locked: null };
+                if (pos === null) return { pos, turn: last.turn, locked: null, cropping: null };
                 const same = last.pos !== null && (tr.getMeta(ySyncPluginKey) || tr.mapping.map(last.pos) === pos);
-                const locked: unknown = tr.getMeta(key);
+                const change: SelectedFigureChange = tr.getMeta(key) ?? {};
+                const { locked = null, cropping = null } = { ...(same && last), ...change };
+                const node = state.doc.nodeAt(pos);
                 return {
                     pos,
                     turn: same ? last.turn : last.turn + 1,
-                    locked: typeof locked === 'boolean' ? locked : same ? last.locked : null,
+                    locked,
+                    cropping: node && pictureOf(node) === cropping ? cropping : null,
                 };
             },
         },
@@ -546,8 +578,8 @@ function selectedFigurePlugin(name: FigureFrameNode): Plugin<SelectedFigure> {
             decorations(state) {
                 const at = selectedFigureAt(state, name);
                 if (at === null) return null;
-                const decoration = Decoration.node(at, at + 1, {}, { aspectLocked: isAspectLocked(state, name) });
-                return DecorationSet.create(state.doc, [decoration]);
+                const spec = { aspectLocked: isAspectLocked(state, name), cropping: !!key.getState(state)?.cropping };
+                return DecorationSet.create(state.doc, [Decoration.node(at, at + 1, {}, spec)]);
             },
         },
     });

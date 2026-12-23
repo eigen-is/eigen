@@ -36,7 +36,7 @@ import type {
 } from '@workspace/lib/types/clipboard';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DEFAULT_IMAGE_BOX, oneOf, TEXT_ALIGNS } from '@workspace/lib/vector';
-import { pictureRatio } from './extensions/figure';
+import { pictureRatio } from './extensions/figure-crop';
 import { textOutsideStories } from './extensions/story';
 
 // A figure's box as drawn, in layout px: clientWidth, since a narrow viewport scales the page and the stored width

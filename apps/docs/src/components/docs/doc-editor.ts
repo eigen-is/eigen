@@ -61,8 +61,8 @@ import type { ChartOptions } from './extensions/chart';
 import { Chart } from './extensions/chart';
 import type { EquationOptions } from './extensions/equation';
 import { Equation } from './extensions/equation';
+import type { FigureOptions } from './extensions/figure';
 import { Figure } from './extensions/figure';
-import type { FigureFrameOptions } from './extensions/figure-frame';
 import type { FootnoteOptions } from './extensions/footnote';
 import { Footnote } from './extensions/footnote';
 import { PageNumber } from './extensions/page-number';
@@ -259,7 +259,7 @@ type DocEditorOptions = {
     // A column's border drags with a mouse only: prosemirror-tables reads mouse events, so a finger
     // drags nothing, and a tap beside a border would start a drag that swallows the caret.
     coarsePointer: boolean;
-    figure?: Partial<FigureFrameOptions>;
+    figure?: Partial<FigureOptions>;
     chart?: Partial<ChartOptions>;
     equation?: Partial<EquationOptions>;
     // A right-click in a cell, at `pos`: true when the host opened the table menu.

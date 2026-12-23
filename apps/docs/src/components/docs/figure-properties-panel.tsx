@@ -20,6 +20,7 @@ import { Input } from '@workspace/ui/components/input';
 import type { CoupledSize } from '@workspace/ui/components/properties-panel';
 import {
     AlignmentPicker,
+    CropImageButton,
     FlipRow,
     numberAtStep,
     PropertiesPanel,
@@ -34,7 +35,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { BringToFront, ImagePlus, PanelLeft, PanelRight, Rows3, SendToBack } from 'lucide-react';
 import { useState } from 'react';
-import { pictureRatio } from './extensions/figure';
+import { pictureRatio } from './extensions/figure-crop';
 import {
     figureMaxWidth,
     fitFigureSize,
@@ -230,27 +231,31 @@ type FigurePropertiesPanelProps = {
 export function FigurePropertiesPanel({ editor, onReplaceImage }: FigurePropertiesPanelProps) {
     const { resolveMediaUrl } = useMediaResolver();
     // useEditor re-renders on no transaction, and a write that keeps the figure selected fires no selectionUpdate.
-    const { figure, width, height, stretched, locked, layout, alignment, alt, caption, inFlowOnly } = useEditorState({
-        editor,
-        selector: ({ editor: e }) => {
-            const attrs = readFigureAttrs(e.getAttributes('figure'));
-            // With no height stored, the picture draws at its own ratio, which its <img> knows once loaded.
-            const ratio = attrs.height ? null : pictureRatio(e.view, e.state.selection.from);
-            return {
-                figure: attrs,
-                width: attrs.width ?? undefined,
-                height: attrs.height ?? (attrs.width && ratio ? attrs.width / ratio : undefined),
-                stretched: attrs.height !== null,
-                locked: isAspectLocked(e.state, 'figure'),
-                ...figurePlacement(attrs),
-                alt: attrs.alt || '',
-                caption: attrs.caption || '',
-                inFlowOnly: selectionDrawsInLine(e),
-            };
-        },
-    });
+    const { cropping, canCrop, figure, width, height, stretched, locked, layout, alignment, alt, caption, inFlowOnly } =
+        useEditorState({
+            editor,
+            selector: ({ editor: e }) => {
+                const attrs = readFigureAttrs(e.getAttributes('figure'));
+                // With no height stored, the picture draws at its own ratio, which its <img> knows once loaded.
+                const ratio = attrs.height ? null : pictureRatio(e.view, e.state.selection.from);
+                const { cropping, canCrop } = imageActions(e);
+                return {
+                    cropping,
+                    canCrop,
+                    figure: attrs,
+                    width: attrs.width ?? undefined,
+                    height: attrs.height ?? (attrs.width && ratio ? attrs.width / ratio : undefined),
+                    stretched: attrs.height !== null,
+                    locked: isAspectLocked(e.state, 'figure'),
+                    ...figurePlacement(attrs),
+                    alt: attrs.alt || '',
+                    caption: attrs.caption || '',
+                    inFlowOnly: selectionDrawsInLine(e),
+                };
+            },
+        });
     const previewUrl = figure.mediaName ? resolveMediaUrl(figure.mediaName) : null;
-    const { onFlip, canReset, onReset } = imageActions(editor);
+    const { onCrop, onFlip, canReset, onReset } = imageActions(editor);
     const previewScale = height ? Math.min(1, PREVIEW_HEIGHT / height) : 1;
 
     return (
@@ -301,6 +306,7 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
             />
 
             <PropertySection title="Image">
+                <CropImageButton onCrop={onCrop} disabled={!canCrop} cropping={cropping} />
                 <FlipRow onFlip={onFlip} />
                 <ResetImageButton onReset={onReset} disabled={!canReset} />
                 <PropertyRow label="Alt" aria-label="Alt text">

@@ -83,6 +83,7 @@ import {
     updateCommentDecorations,
 } from './extensions/comment-mark';
 import type { EquationOptions } from './extensions/equation';
+import { endCropping } from './extensions/figure-crop';
 import type { FigureFrameOptions } from './extensions/figure-frame';
 import { insertNote } from './extensions/footnote';
 import { TextBoxContext } from './extensions/text-box';
@@ -316,7 +317,7 @@ const TiptapEditor = ({
             provider,
             editable: canWrite,
             target: { undoManager, cardIds: () => new Set(Object.keys(cardsRef.current)) },
-            figure: figureFrame,
+            figure: { ...figureFrame, crop: !isMobile },
             chart: { ...figureFrame, onEditData: () => setChartDataOpen(true) },
             equation: { ...equation, onOpenComment: openComment },
             table: { onContextMenu: (...args) => tableContextMenuRef.current(...args) },
@@ -848,6 +849,10 @@ const TiptapEditor = ({
                                         needsScale && 'overflow-x-hidden',
                                     )}
                                     onClick={(e) => {
+                                        // A press in the text changes the selection, which ends a crop too.
+                                        if (e.target instanceof Element && !activeEditor.view.dom.contains(e.target)) {
+                                            endCropping(activeEditor);
+                                        }
                                         if (e.target === scrollContainerRef.current && !editingBand) {
                                             editor.commands.blur();
                                         }

@@ -1,10 +1,9 @@
 // The Docs editor's picture: the shared figure node with a view that resolves its media, draws a placeholder for a
 // missing file and resizes inside the figure frame. It draws at its own ratio, or stretched or cropped to a stored
 // height, and its grips keep that ratio while Keep aspect ratio is on. Shift and an arrow key resize a selected
-// picture too.
+// picture too, and a double-click or Enter crops it.
 
 import { NodeSelection } from '@tiptap/pm/state';
-import type { EditorView } from '@tiptap/pm/view';
 import type { NodeViewProps } from '@tiptap/react';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import type { FigureAttrs } from '@workspace/lib/docs/eigendoc';
@@ -20,10 +19,12 @@ import type { Box } from '@workspace/lib/vector';
 import { ImagePlaceholder } from '@workspace/ui/components/media';
 import { cn } from '@workspace/ui/lib/utils';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CropKeys, FigureCrop, startCropping } from './figure-crop';
 import type { FigureFrameOptions, FigureSize } from './figure-frame';
 import {
     aspectLockedIn,
     clampFigureWidth,
+    croppingIn,
     FigureFrame,
     figureFramePlugins,
     figureMaxWidth,
@@ -41,16 +42,6 @@ const FIGURE_RESIZE_STEPS = { ArrowLeft: -10, ArrowRight: 10, ArrowUp: 10, Arrow
 const FIGURE_RESIZE_KEYS = Object.keys(FIGURE_RESIZE_STEPS)
     .map((key) => `Shift+${key}`)
     .join(' ');
-
-// The whole picture's own ratio, not its crop's, off its <img>: its natural size, or as drawn for an SVG that has none.
-// None before it draws.
-export function pictureRatio(view: EditorView, pos: number): number | null {
-    const dom = view.nodeDOM(pos);
-    const img = dom instanceof Element ? dom.querySelector('img') : null;
-    if (!img) return null;
-    if (img.naturalWidth > 0 && img.naturalHeight > 0) return img.naturalWidth / img.naturalHeight;
-    return img.clientWidth > 0 && img.clientHeight > 0 ? img.clientWidth / img.clientHeight : null;
-}
 
 function FigureView(props: NodeViewProps) {
     const { node, selected, editor, getPos, decorations } = props;
@@ -104,14 +95,14 @@ function FigureView(props: NodeViewProps) {
     const resize = useFigureResize({ editor, getPos, node, getMaxWidth, fit, stored });
 
     const handleImageLoad = useCallback(() => {
+        // The Image panel reads the picture's own size off this <img>, and a load is no transaction that tells it.
+        if (selected) editor.view.dispatch(editor.state.tr);
         if (!imageRef.current || imageProcessed.current) return;
 
         const { naturalWidth, naturalHeight } = imageRef.current;
         const hasIntrinsicSize = naturalWidth > 0 && naturalHeight > 0;
         // A natural size needs no layout, so the grips get their ratio even from a load in a hidden editor.
         if (hasIntrinsicSize) setAspectRatio(naturalWidth / naturalHeight);
-        // The Image panel reads the picture's own ratio off this <img>, and a load is no transaction that tells it.
-        if (selected && !height) editor.view.dispatch(editor.state.tr);
 
         // A new image fits the page's column, though a page-less doc's may then be grown past it.
         const maxWidth = Math.min(getMaxWidth(), pageWidths(editor).column);
@@ -139,7 +130,7 @@ function FigureView(props: NodeViewProps) {
             const h = imageRef.current.clientHeight;
             if (w > 0 && h > 0) setAspectRatio(w / h);
         });
-    }, [getMaxWidth, setAttributes, width, selected, height, editor]);
+    }, [getMaxWidth, setAttributes, width, selected, editor]);
 
     const drawn = resize.preview?.size;
     const displayWidth = drawn?.width ?? width;
@@ -155,6 +146,8 @@ function FigureView(props: NodeViewProps) {
             ? { x: 0, y: 0, width: displayWidth, height: displayWidth / displayRatio, angle: 0 }
             : null;
 
+    const cropBox = croppingIn(decorations) ? box : null;
+
     const img = {
         ref: imageRef,
         src,
@@ -162,6 +155,8 @@ function FigureView(props: NodeViewProps) {
         onError: () => setFailedSrc(src),
         draggable: false,
         decoding: 'async',
+        // The overlay draws the picture meanwhile, and paper takes it from here. It keeps its room.
+        className: cropBox ? 'invisible print:visible' : undefined,
     } as const;
 
     return (
@@ -170,9 +165,28 @@ function FigureView(props: NodeViewProps) {
             box={box}
             resize={resize}
             resizeMode={locked ? 'aspect' : 'free'}
-            label="Resize image"
-            keyShortcuts={FIGURE_RESIZE_KEYS}
+            label={cropBox ? 'Crop image' : 'Resize image'}
+            keyShortcuts={cropBox ? undefined : FIGURE_RESIZE_KEYS}
             className={cn(failed && 'min-w-[min(10rem,100%)]')}
+            cropChrome={
+                cropBox
+                    ? (screenDeltaToScene) => (
+                          <FigureCrop
+                              editor={editor}
+                              getPos={getPos}
+                              figure={figure}
+                              src={src}
+                              size={cropBox}
+                              getMaxWidth={getMaxWidth}
+                              screenDeltaToScene={screenDeltaToScene}
+                          />
+                      )
+                    : undefined
+            }
+            onDoubleClick={() => {
+                const pos = getPos();
+                if (pos !== undefined) startCropping(editor, pos);
+            }}
         >
             {showPlaceholder ? (
                 <div style={{ width: `${displayWidth || FIGURE_DEFAULT_WIDTH}px`, aspectRatio: ratio ?? '16 / 10' }}>
@@ -190,7 +204,7 @@ function FigureView(props: NodeViewProps) {
                 <img
                     {...img}
                     alt={alt}
-                    className={cn('max-w-full block', failed && 'min-w-full min-h-10 bg-muted')}
+                    className={cn('max-w-full block', img.className, failed && 'min-w-full min-h-10 bg-muted')}
                     style={{
                         width: displayWidth ? `${displayWidth}px` : undefined,
                         aspectRatio: displayRatio ?? undefined,
@@ -202,9 +216,24 @@ function FigureView(props: NodeViewProps) {
     );
 }
 
-export const Figure = FigureNode.extend<FigureFrameOptions>({
+declare module '@tiptap/core' {
+    interface Storage {
+        figure: { crop: boolean };
+    }
+}
+
+// Whether a picture can be cropped here, which it can't on a phone.
+export type FigureOptions = FigureFrameOptions & { crop: boolean };
+
+export const Figure = FigureNode.extend<FigureOptions, { crop: boolean }>({
     addOptions() {
-        return { onContextMenu: () => {}, onOpenComment: () => {} };
+        return { onContextMenu: () => {}, onOpenComment: () => {}, crop: true };
+    },
+    addStorage() {
+        return { crop: this.options.crop };
+    },
+    addExtensions() {
+        return [CropKeys];
     },
     addKeyboardShortcuts() {
         // Shift+Arrow would extend the selection from the figure; on a selected figure it resizes instead.
