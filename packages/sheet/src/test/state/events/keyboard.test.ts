@@ -91,13 +91,13 @@ describe('handleGlobalKeyDown — Alt+Down over a list cell', () => {
     test('a plain Down still moves the selection', () => {
         const ctx = listContext();
         keyDown(ctx, 'ArrowDown');
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 
     test('a cell with no list rule falls through to the normal arrow handling', () => {
         const ctx = listContext(null);
         keyDown(ctx, 'ArrowDown', { altKey: true });
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 
     test('a read-only viewer gets no list', () => {
@@ -105,7 +105,7 @@ describe('handleGlobalKeyDown — Alt+Down over a list cell', () => {
         const ctx = listContext();
         ctx.allowEdit = false;
         keyDown(ctx, 'ArrowDown', { altKey: true });
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 });
 

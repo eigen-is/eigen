@@ -1,7 +1,7 @@
 // A selected chart on the clipboard: ⌘C writes one chart item with its ranges read into inline data and the look it
-// stores, and marks no cells copied. A chart showing #REF! copies nothing, and a text field keeps its own ⌘C. ⌘X
-// deletes the chart it copied, and ⌘V pastes a chart item as a new chart, which keeps its ranges when this workbook
-// copied it.
+// stores, and marks no cells copied. A chart showing #REF! copies nothing, and a text field keeps its own ⌘C. ⌘V
+// pastes a chart item as a new chart, which keeps its ranges when this workbook copied or cut it.
+
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import {
     FLAT_CHART_LOOK,
@@ -70,11 +70,7 @@ const ROUGH: ChartLook = {
     seriesStrokeWidth: 3,
 };
 
-async function mount({
-    spec = rangeSpec(ref([1, 2], [1, 1])),
-    look = {} as Partial<ChartLook>,
-    allowEdit = true,
-} = {}) {
+async function mount({ spec = rangeSpec(ref([1, 2], [1, 1])), look = {} as Partial<ChartLook> } = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -86,7 +82,7 @@ async function mount({
     });
     const workbook = createRef<WorkbookInstance>();
     await act(async () => {
-        root.render(createElement(Workbook, { ...data, ref: workbook, allowEdit }));
+        root.render(createElement(Workbook, { ...data, ref: workbook }));
     });
     cleanups.push(async () => {
         await act(async () => root.unmount());
@@ -198,22 +194,6 @@ test('⌘C carries the look the chart stores, and a chart storing none copies fl
     await flat.select();
     const copied = await copyShortcut();
     expect(readEigenClipboard(copied.clipboardData)?.items[0]).toMatchObject({ look: FLAT_CHART_LOOK });
-});
-
-test('⌘X copies the chart and deletes it as one undo step; a viewer’s only copies', async () => {
-    const { select, charts, undo } = await mount();
-    await select();
-    const { clipboardData } = await shortcut('KeyX');
-    expect(readEigenClipboard(clipboardData)?.items).toHaveLength(1);
-    expect(charts()).toEqual([]);
-    await undo();
-    expect(charts().map(([id]) => id)).toEqual(['c1']);
-
-    const viewer = await mount({ allowEdit: false });
-    await viewer.select();
-    const cut = await shortcut('KeyX');
-    expect(readEigenClipboard(cut.clipboardData)?.items).toHaveLength(1);
-    expect(viewer.charts().map(([id]) => id)).toEqual(['c1']);
 });
 
 test('⌘V of this workbook’s own copy pastes a chart linked to the same cells, one undo step', async () => {

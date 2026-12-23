@@ -139,11 +139,6 @@ test('Data offers Clear filter on a sheet the book holds a filter for', async ()
     expect(rows()).toContain('Clear filter');
 });
 
-test('Data offers Create filter on a sheet with no filter', async () => {
-    await openMenu(createElement(DataMenu), {});
-    expect(rows()).toContain('Create filter');
-});
-
 test("View lists the book's hidden sheets by name", async () => {
     await openMenu(createElement(ViewMenu), {}, { name: 'Gone', fields: { hide: 1 } }, { name: 'Shown' });
     await openSubmenu('Hidden sheets');

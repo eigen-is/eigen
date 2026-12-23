@@ -33,6 +33,9 @@ function textOf(...ops: Op[]): string {
     if (!readEntry(text)) throw new Error(`no valid batch: ${text.slice(0, 200)}`);
     return text;
 }
+// The ops of an entry the log made.
+const opsOf = (made: string | undefined): Op[] | undefined => made && JSON.parse(made).ops;
+
 const typed = (address: [row: number, column: number], v: string | number, sheet = 'S'): Op => ({
     kind: 'input',
     sheet,
@@ -313,8 +316,10 @@ describe('undo and redo', () => {
         tab.end(true, typed([0, 0], 'new'), { kind: 'format', sheet: 'S', ranges: [[0, 0, 3, 3]], clear: ['bl'] });
         const after = encodeBook(tab.book.content());
         expect(tab.log.steps()).toEqual([1, 0]);
-        const undone = tab.press();
-        expect(undone.made).toBeDefined();
+        expect(opsOf(tab.press().made)).toEqual([
+            { kind: 'format', sheet: 'S', ranges: [[0, 0, 1, 0]], set: { bl: 1 } },
+            typed([0, 0], 'old'),
+        ]);
         expect(tab.log.steps()).toEqual([0, 1]);
         // The clock is the press's, so the bytes are compared on the cells.
         const cells = (text: string) => JSON.stringify(JSON.parse(text).sheets);
@@ -591,7 +596,7 @@ describe('an edit the worker built for the tab', () => {
         tab.end(true, typed([0, 0], 'mine'));
         tab.press();
         expect(tab.log.steps()).toEqual([0, 1]);
-        expect(derive(tab, typed([1, 0], 'built')).made).toBeDefined();
+        expect(opsOf(derive(tab, typed([1, 0], 'built')).made)).toEqual([typed([1, 0], 'built')]);
         expect(tab.log.steps()).toEqual([1, 0]);
         tab.same();
     });

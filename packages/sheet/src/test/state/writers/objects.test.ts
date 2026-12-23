@@ -242,7 +242,7 @@ describe('reorderFloatingObject', () => {
             },
         };
         const { ctx, apply, sheet } = grid({}, tied);
-        expect(() => reorderFloatingObject(ctx, apply, { kind: 'image', id: 'i1' }, 'forward')).not.toThrow();
+        reorderFloatingObject(ctx, apply, { kind: 'image', id: 'i1' }, 'forward');
         const keys = [
             sheet().records('image').get('i1')?.index,
             sheet().records('image').get('i2')?.index,

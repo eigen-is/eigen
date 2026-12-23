@@ -2159,7 +2159,7 @@ describe('the door: a tab added or moved shows at once', () => {
         expect(session.context().book.sheets()).toHaveLength(MAX_SHEETS);
         land();
         expect(session.context().book.sheets()).toHaveLength(MAX_SHEETS);
-        expect(session.context().book.sheet('P')).toBeDefined();
+        expect(session.context().book.sheet('P')?.fields.name).toBe('Peer');
         expect(session.context().currentSheetId).toBe(ids(session)[0]);
         expect(session.context().warning).toBe('This edit would give the spreadsheet more sheets than Eigen can hold.');
     });
@@ -2216,10 +2216,10 @@ describe('the door: a sheet that leaves the copy', () => {
         const ctx = session.context();
         for (const sheet of ctx.book.sheets()) {
             expect(sheet.fields.name).toBeString();
-            expect(sheet.column(0)).toBeDefined();
+            expect(sheet.column(0)).toEqual({});
         }
         expect(ctx.currentSheetId).toBe(current);
-        expect(ctx.book.sheet(current)?.column(0)).toBeDefined();
+        expect(ctx.book.sheets().map(({ id }) => id)).toContain(current);
     };
 
     test('the tab on screen deleted stays listed and readable until the frame, which shows the next tab', () => {

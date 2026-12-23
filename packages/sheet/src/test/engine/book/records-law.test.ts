@@ -10,6 +10,8 @@ import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { listRule } from '../../state/factories/validations';
+import type { Random } from './book-fixtures';
+import { below, randomOf } from './book-fixtures';
 import {
     applyRecordOps,
     chartOf,
@@ -26,20 +28,6 @@ import {
 
 const CASES = 1500;
 const FORMULAS = ['=A1>0', '=$C$3+B2', '=SUM(A1:B4)', '=T!A2*2', '=S!$B$5', '=A1:A3', '=R1+$A2'];
-
-// mulberry32: the same cases on every run.
-function randomFrom(seed: number) {
-    let state = seed;
-    return () => {
-        state = (state + 0x6d2b79f5) | 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-type Random = () => number;
-const below = (random: Random, n: number) => Math.floor(random() * n);
 
 // A line near the start of the axis or near its end.
 function lineOn(random: Random, lines: number): number {
@@ -144,7 +132,7 @@ type Case = { build: () => BookRecords; run: (store: BookRecords) => RecordOp[] 
 // The line edits the law holds for: the applier refuses an insert that would push a record off the grid, and an edit
 // that would make a key too long. The case runs the edit and then its inverse, returning the edit's record ops.
 function* lineCases(): Generator<Case> {
-    const random = randomFrom(7);
+    const random = randomOf(7);
     for (let i = 0; i < CASES; i += 1) {
         const build = bookOn(random);
         const rows = random() < 0.5;
@@ -174,7 +162,7 @@ function* lineCases(): Generator<Case> {
 }
 
 function* moveCases(): Generator<Case> {
-    const random = randomFrom(11);
+    const random = randomOf(11);
     for (let i = 0; i < CASES; i += 1) {
         const build = bookOn(random);
         const [top, left] = [below(random, 12), below(random, 12)];
@@ -199,45 +187,35 @@ function* moveCases(): Generator<Case> {
     }
 }
 
-// Runs a case through the law and returns every record op the store handed back: the edit's, then the inverses of
-// its record ops as they were applied.
-function holds({ build, run }: Case): RecordOp[] {
-    const store = build();
-    const restore = run(store);
-    const inverses = applyRecordOps(store, build(), restore);
-    const before = build();
-    for (const id of ['S', 'T']) expect(contentOf(store, id)).toEqual(contentOf(before, id));
-    return [...restore, ...inverses];
-}
-
-test('a line edit, its inverse and its record ops give back every record', () => {
+// Runs every case through the law, and reads every record op the store handed back, the edit's and then the inverses
+// of its record ops as they were applied, back from a batch. Returns how many cases and ops it held.
+function hold(cases: Iterable<Case>): { checked: number; read: number } {
     let checked = 0;
-    for (const lineCase of lineCases()) {
-        holds(lineCase);
-        checked += 1;
-    }
-    expect(checked).toBeGreaterThan(CASES / 2);
-});
-
-test('a move, the reverse move and its record ops give back every record', () => {
-    let checked = 0;
-    for (const moveCase of moveCases()) {
-        holds(moveCase);
-        checked += 1;
-    }
-    expect(checked).toBeGreaterThan(CASES / 3);
-});
-
-test('every record op the store hands back reads back from a batch', () => {
     let read = 0;
-    for (const lawCase of [...lineCases(), ...moveCases()]) {
-        for (const op of holds(lawCase)) {
-            expect({ op, read: readBatch(JSON.stringify({ g: 1, now: 0, seed: 0, ops: [op] })) !== null }).toEqual({
-                op,
-                read: true,
-            });
+    for (const { build, run } of cases) {
+        const store = build();
+        const restore = run(store);
+        const inverses = applyRecordOps(store, build(), restore);
+        const before = build();
+        for (const id of ['S', 'T']) expect(contentOf(store, id)).toEqual(contentOf(before, id));
+        for (const op of [...restore, ...inverses]) {
+            const text = JSON.stringify({ g: 1, now: 0, seed: 0, ops: [op] });
+            expect({ op, read: readBatch(text) !== null }).toEqual({ op, read: true });
             read += 1;
         }
+        checked += 1;
     }
+    return { checked, read };
+}
+
+test('a line edit, its inverse and its record ops give back every record, and each record op reads back from a batch', () => {
+    const { checked, read } = hold(lineCases());
+    expect(checked).toBeGreaterThan(CASES / 2);
+    expect(read).toBeGreaterThan(CASES);
+});
+
+test('a move, the reverse move and its record ops give back every record, and each record op reads back from a batch', () => {
+    const { checked, read } = hold(moveCases());
+    expect(checked).toBeGreaterThan(CASES / 3);
     expect(read).toBeGreaterThan(CASES);
 });

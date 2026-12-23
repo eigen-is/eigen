@@ -7,6 +7,8 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { RectIndex } from '../../../engine/book/rect-index';
+import type { Random } from './book-fixtures';
+import { below, randomOf } from './book-fixtures';
 import { LAST_COLUMN, LAST_ROW } from './records-fixtures';
 
 const CASES = 150;
@@ -33,20 +35,7 @@ const ROW_EDGES = [
 const COLUMN_EDGES = [0, 3, 4, 7, 8, 15, 16, 31, 32, 8191, 8192, LAST_COLUMN - 8, LAST_COLUMN - 7, LAST_COLUMN];
 const SIZES = [1, 1, 2, 3, 4, 5, 8, 9, 16, 17, 32, 33, 64, 65, 1000, 8192, 8193];
 
-// mulberry32: the same cases on every run.
-function randomFrom(seed: number) {
-    let state = seed;
-    return () => {
-        state = (state + 0x6d2b79f5) | 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-type Random = () => number;
 type Model = Map<string, Rect[]>;
-const below = (random: Random, n: number) => Math.floor(random() * n);
 const pick = <T>(random: Random, list: readonly T[]): T => list[below(random, list.length)];
 const clamp = (value: number, last: number) => Math.max(0, Math.min(last, value));
 const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
@@ -114,7 +103,7 @@ function expectReads(index: RectIndex, model: Model, random: Random): void {
 }
 
 test('a read lists the rectangles the model lists, each once, through writes, replaces and deletes', () => {
-    const random = randomFrom(41);
+    const random = randomOf(41);
     const seen = { tall: 0, wide: 0, whole: 0, several: 0, deleted: 0 };
     for (let i = 0; i < CASES; i += 1) {
         const index = new RectIndex();

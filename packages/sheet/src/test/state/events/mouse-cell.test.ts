@@ -254,8 +254,8 @@ describe('cell glyphs over the selection drag handles', () => {
         expect(glyphAt(ctx, 68, 13)).toBe('dropdown');
         mouseDownAt(ctx, 68, 13);
         expect(ctx.validationListOpen).toBe(true);
-        expect(ctx.cellSelectExtending).toBeFalsy();
-        expect(ctx.cellSelectMoving).toBeFalsy();
+        expect(ctx.cellSelectExtending).toBeUndefined();
+        expect(ctx.cellSelectMoving).toBeUndefined();
     });
 
     test('a corner mark under the move band is no glyph, so the band keeps its press', () => {

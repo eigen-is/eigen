@@ -43,14 +43,15 @@ describe('state/render/frame — planScroll', () => {
                         Math.ceil(1000 * dpr),
                         Math.ceil(600 * dpr),
                     );
-                    expect(plan, `${name}, ${dx},${dy}`).toBeDefined();
-                    const copies = plan?.copies ?? [];
+                    if (!plan) throw new Error(`no plan: ${name}, ${dx},${dy}`);
+                    const { copies } = plan;
+                    expect(copies.length, `${name}, ${dx},${dy}: no copy`).toBeGreaterThan(0);
                     for (const [i, a] of copies.entries()) {
                         for (const b of copies.slice(i + 1)) {
                             expect(overlaps(a.box, b.box), `${name}, ${dx},${dy}`).toBe(false);
                         }
                     }
-                    const stale = (plan?.stale ?? []).map((box) => JSON.stringify(box));
+                    const stale = plan.stale.map((box) => JSON.stringify(box));
                     expect(new Set(stale).size, `${name}, ${dx},${dy}: a box repainted twice`).toBe(stale.length);
                 }
             }
