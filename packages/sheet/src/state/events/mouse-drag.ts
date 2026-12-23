@@ -66,7 +66,7 @@ export function handleOverlayMouseUp(
     cellInput: HTMLDivElement | null,
     fxInput: HTMLDivElement | null,
 ) {
-    const { x, y, viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
+    const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
     onFormulaRangeDragEnd(ctx);
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
     if (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow) {
@@ -112,12 +112,12 @@ export function handleOverlayMouseUp(
 
     if (ctx.colsFreezeDragging) {
         ctx.colsFreezeDragging = false;
-        dropFreeze(ctx, apply, false, x, container);
+        dropFreeze(ctx, apply, false, Math.min(viewX, width - LINE_RIGHT_MARGIN), container);
     }
 
     if (ctx.rowsFreezeDragging) {
         ctx.rowsFreezeDragging = false;
-        dropFreeze(ctx, apply, true, y, container);
+        dropFreeze(ctx, apply, true, Math.min(viewY, height), container);
     }
 
     if (ctx.cellSelectExtending) {
@@ -125,7 +125,7 @@ export function handleOverlayMouseUp(
     }
 }
 
-// A freeze line dropped at `at` px into the grid freezes the lines before the nearer edge of the line it is on, and at
+// A freeze line dropped at `at` px into the view freezes the lines before the nearer edge of the line it is on, and at
 // the header edge none, keeping the other axis. The drag moved the handle by hand, so it goes where the pane now ends.
 function dropFreeze(ctx: Context, apply: Apply, rows: boolean, at: number, container: HTMLDivElement) {
     const [start, end, line] = rows ? rowLocation(at, ctx.visibledatarow) : colLocation(at, ctx.visibledatacolumn);
@@ -155,8 +155,10 @@ function mouseRender(
     container: HTMLDivElement,
     fxInput?: HTMLDivElement | null,
 ) {
-    // A drag past an edge of the grid, headers included, scrolls it by half the distance past the edge.
-    if (ctx.scrolling && !ctx.colsResizing && !ctx.rowsResizing) {
+    // A drag past an edge of the grid, headers included, scrolls it by half the distance past the edge, unless it drags
+    // a resize or freeze line.
+    const draggingLine = ctx.colsResizing || ctx.rowsResizing || ctx.colsFreezeDragging || ctx.rowsFreezeDragging;
+    if (ctx.scrolling && !draggingLine) {
         const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
         const x = viewX + SHEET_ROW_HEADER_WIDTH;
         const y = viewY + SHEET_COLUMN_HEADER_HEIGHT;
@@ -301,13 +303,13 @@ function renderRowResize(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, 
     }
 }
 
-// The drag lines live on the main pane's transform, so they take its position even over a frozen pane. The freeze
-// handles sit in the headers, which no scroll moves, so they take the pointer's.
+// A frozen pane starts at the first line, so a freeze drag scrolls back there and shows the lines it will freeze. The
+// pointer's place in the view is then its place on the sheet.
 function renderColFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+    cellArea.scrollLeft = 0;
     const { viewX, width } = sheetPoint(ctx, e, cellArea);
-    const x = viewX + cellArea.scrollLeft;
-    const [colStart, colEnd] = colLocation(x, ctx.visibledatacolumn);
-    const col = x > (colStart + colEnd) / 2 ? colEnd : colStart;
+    const [colStart, colEnd] = colLocation(viewX, ctx.visibledatacolumn);
+    const col = viewX > (colStart + colEnd) / 2 ? colEnd : colStart;
 
     if (viewX < width - LINE_RIGHT_MARGIN) {
         const freezeLine = container.querySelector('.sheet-freeze-drag-line');
@@ -320,16 +322,16 @@ function renderColFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
         }
         const changeSizeLine = container.querySelector('.sheet-change-size-line');
         if (changeSizeLine instanceof HTMLElement) {
-            changeSizeLine.style.left = `${x}px`;
+            changeSizeLine.style.left = `${viewX}px`;
         }
     }
 }
 
 function renderRowFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivElement, container: HTMLDivElement) {
+    cellArea.scrollTop = 0;
     const { viewY, height } = sheetPoint(ctx, e, cellArea);
-    const y = viewY + cellArea.scrollTop;
-    const [rowStart, rowEnd] = rowLocation(y, ctx.visibledatarow);
-    const row = y > (rowStart + rowEnd) / 2 ? rowEnd : rowStart;
+    const [rowStart, rowEnd] = rowLocation(viewY, ctx.visibledatarow);
+    const row = viewY > (rowStart + rowEnd) / 2 ? rowEnd : rowStart;
 
     if (viewY < height) {
         const freezeLine = container.querySelector('.sheet-freeze-drag-line');
@@ -342,7 +344,7 @@ function renderRowFreezeDrag(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
         }
         const changeSizeLine = container.querySelector('.sheet-change-size-line');
         if (changeSizeLine instanceof HTMLElement) {
-            changeSizeLine.style.top = `${y}px`;
+            changeSizeLine.style.top = `${viewY}px`;
         }
     }
 }
