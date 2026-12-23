@@ -258,11 +258,15 @@ describe('PUT and DELETE of an event take a scope and a date', () => {
         );
     });
 
-    test('a rule a library refuses is a 400 on a create, a split and a series edit, and writes nothing', async () => {
+    // The second names no day, so a write that looked for its first one before refusing it would never answer.
+    test.each([
+        ['a library refuses', 'FREQ=DAILY;BYSETPOS=400'],
+        ['repeats every second', 'FREQ=SECONDLY;BYSETPOS=2'],
+        ['ends before the event starts', 'FREQ=WEEKLY;UNTIL=20270101'],
+    ])('a rule that %s is a 400 on a create, a split and a series edit, and writes nothing', async (_, rrule) => {
         const user = await freshUser('Scoped bad rule');
         const url = `/calendar/${user.id}/calendars/${await defaultCalendarOf(user)}/events`;
         const series = await weekly(user, url);
-        const rrule = 'FREQ=DAILY;BYSETPOS=400';
         const created = await call(user, 'POST', url, {
             title: 'Refused',
             startTime: new Date('2027-01-05T09:00:00Z'),

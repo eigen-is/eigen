@@ -114,7 +114,7 @@ async function editedSeries(o: Organizer): Promise<CalendarEvent> {
 async function moveSeries(o: Organizer, opened: CalendarEvent, to: Partial<CalendarEvent>): Promise<CalendarEvent> {
     const master = findOrFail(await o.calendar.getEventsByUid(opened.uid), (e) => e.id === opened.id);
     const moved = { ...master, ...to };
-    const rrule = master.rrule && shiftRRuleDays(master.rrule, master, moved);
+    const rrule = master.rrule && shiftRRuleDays(master.rrule, master, moved, master, moved);
     const { startTime, endTime, allDay, timezone } = moved;
     return o.calendar.updateEvent(
         o.calendarId,

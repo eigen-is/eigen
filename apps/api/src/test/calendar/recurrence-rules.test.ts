@@ -1,45 +1,43 @@
 import { describe, expect, test } from 'bun:test';
-import { shiftRRuleDays } from '../../lib/calendar/recurrence';
+import { settleRule, shiftRRuleDays } from '../../lib/calendar/recurrence';
 
 // A series' rule names its days in the wall clock its start reads in, so a start moved to another day takes the rule
 // along: RRule expands only the days the rule names, and a start the rule misses drops out of its own series.
+const at = (iso: string, timezone: string | null = 'Europe/Amsterdam', allDay = false) => ({
+    startTime: new Date(iso),
+    allDay,
+    timezone,
+});
+
 describe('shiftRRuleDays', () => {
-    const at = (iso: string, timezone: string | null = 'Europe/Amsterdam', allDay = false) => ({
-        startTime: new Date(iso),
-        allDay,
-        timezone,
-    });
+    // The user opened the series itself, so what they typed is what the series becomes.
+    const shift = (rrule: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>) =>
+        shiftRRuleDays(rrule, from, to, from, to);
     const monday = at('2026-12-14T08:00:00Z');
 
     test('a weekly day moves with the start, from Monday to Wednesday', () => {
-        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=MO', monday, at('2026-12-16T08:00:00Z'))).toBe('FREQ=WEEKLY;BYDAY=WE');
+        expect(shift('FREQ=WEEKLY;BYDAY=MO', monday, at('2026-12-16T08:00:00Z'))).toBe('FREQ=WEEKLY;BYDAY=WE');
     });
 
     test('a move across the week boundary wraps the weekday, either way', () => {
-        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=FR', at('2026-12-18T08:00:00Z'), monday)).toBe('FREQ=WEEKLY;BYDAY=MO');
-        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=MO', monday, at('2026-12-13T08:00:00Z'))).toBe('FREQ=WEEKLY;BYDAY=SU');
+        expect(shift('FREQ=WEEKLY;BYDAY=FR', at('2026-12-18T08:00:00Z'), monday)).toBe('FREQ=WEEKLY;BYDAY=MO');
+        expect(shift('FREQ=WEEKLY;BYDAY=MO', monday, at('2026-12-13T08:00:00Z'))).toBe('FREQ=WEEKLY;BYDAY=SU');
     });
 
     test('a monthly nth weekday keeps its prefix and counts it again at the new date', () => {
         // 16 December 2026 is the third Wednesday, and 30 December the last one.
-        expect(shiftRRuleDays('FREQ=MONTHLY;BYDAY=+2MO', monday, at('2026-12-16T08:00:00Z'))).toBe(
-            'FREQ=MONTHLY;BYDAY=+3WE',
-        );
-        expect(shiftRRuleDays('FREQ=MONTHLY;BYDAY=-1MO', at('2026-12-28T08:00:00Z'), at('2026-12-30T08:00:00Z'))).toBe(
+        expect(shift('FREQ=MONTHLY;BYDAY=+2MO', monday, at('2026-12-16T08:00:00Z'))).toBe('FREQ=MONTHLY;BYDAY=+3WE');
+        expect(shift('FREQ=MONTHLY;BYDAY=-1MO', at('2026-12-28T08:00:00Z'), at('2026-12-30T08:00:00Z'))).toBe(
             'FREQ=MONTHLY;BYDAY=-1WE',
         );
-        expect(shiftRRuleDays('FREQ=MONTHLY;BYDAY=+1MO', at('2026-12-07T08:00:00Z'), at('2026-12-01T08:00:00Z'))).toBe(
+        expect(shift('FREQ=MONTHLY;BYDAY=+1MO', at('2026-12-07T08:00:00Z'), at('2026-12-01T08:00:00Z'))).toBe(
             'FREQ=MONTHLY;BYDAY=+1TU',
         );
     });
 
     test('a yearly date moves to the new day and month', () => {
         expect(
-            shiftRRuleDays(
-                'FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=31',
-                at('2026-12-31T08:00:00Z'),
-                at('2027-01-02T08:00:00Z'),
-            ),
+            shift('FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=31', at('2026-12-31T08:00:00Z'), at('2027-01-02T08:00:00Z')),
         ).toBe('FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=2');
     });
 
@@ -47,8 +45,8 @@ describe('shiftRRuleDays', () => {
         // 08:00 and 14:00 on Monday in Auckland fall on Sunday and Monday in UTC.
         const auckland = (iso: string) => at(iso, 'Pacific/Auckland');
         const rule = 'FREQ=WEEKLY;BYDAY=MO';
-        expect(shiftRRuleDays(rule, auckland('2026-12-13T19:00:00Z'), auckland('2026-12-14T01:00:00Z'))).toBe(rule);
-        expect(shiftRRuleDays(rule, auckland('2026-12-13T19:00:00Z'), auckland('2026-12-15T19:00:00Z'))).toBe(
+        expect(shift(rule, auckland('2026-12-13T19:00:00Z'), auckland('2026-12-14T01:00:00Z'))).toBe(rule);
+        expect(shift(rule, auckland('2026-12-13T19:00:00Z'), auckland('2026-12-15T19:00:00Z'))).toBe(
             'FREQ=WEEKLY;BYDAY=WE',
         );
     });
@@ -56,9 +54,9 @@ describe('shiftRRuleDays', () => {
     test('a series without a zone counts in UTC, and an all-day one always does', () => {
         // 23:30 UTC on Monday is already Tuesday in Amsterdam, where the saved series will read its rule.
         const instant = '2026-12-14T23:30:00Z';
-        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=MO', at(instant, null), at(instant))).toBe('FREQ=WEEKLY;BYDAY=TU');
+        expect(shift('FREQ=WEEKLY;BYDAY=MO', at(instant, null), at(instant))).toBe('FREQ=WEEKLY;BYDAY=TU');
         expect(
-            shiftRRuleDays(
+            shift(
                 'FREQ=WEEKLY;BYDAY=MO',
                 at('2026-12-14T00:00:00Z', 'America/Los_Angeles', true),
                 at('2026-12-16T00:00:00Z', 'America/Los_Angeles', true),
@@ -68,15 +66,13 @@ describe('shiftRRuleDays', () => {
 
     test('a rule with no day of the start in it, or a set of weekdays, stays as it is', () => {
         const wednesday = at('2026-12-16T08:00:00Z');
-        expect(shiftRRuleDays('FREQ=DAILY', monday, wednesday)).toBe('FREQ=DAILY');
-        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', monday, wednesday)).toBe(
-            'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
-        );
+        expect(shift('FREQ=DAILY', monday, wednesday)).toBe('FREQ=DAILY');
+        expect(shift('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', monday, wednesday)).toBe('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR');
     });
 
     test('a new time on the same day leaves the rule untouched', () => {
         const rule = 'FREQ=WEEKLY;BYDAY=MO;COUNT=5';
-        expect(shiftRRuleDays(rule, monday, at('2026-12-14T15:00:00Z'))).toBe(rule);
+        expect(shift(rule, monday, at('2026-12-14T15:00:00Z'))).toBe(rule);
     });
 
     // The last day an UNTIL keeps moves in the series' wall clock, so a clock change between the two keeps it whole.
@@ -103,6 +99,108 @@ describe('shiftRRuleDays', () => {
             'UNTIL=20270127',
         ],
     ])('the UNTIL of %s moves with the days, so the series keeps its last date', (_, until, from, to, moved) => {
-        expect(shiftRRuleDays(`FREQ=WEEKLY;BYDAY=MO;${until}`, from, to)).toBe(`FREQ=WEEKLY;BYDAY=WE;${moved}`);
+        expect(shift(`FREQ=WEEKLY;BYDAY=MO;${until}`, from, to)).toBe(`FREQ=WEEKLY;BYDAY=WE;${moved}`);
+    });
+
+    const NY = 'America/New_York';
+    // Thursday 3 December 2026 at 10:00 in New York, its dates up to 7 January, and what it turns into.
+    const timed = at('2026-12-03T15:00:00Z', NY);
+    const allDay = at('2026-12-03T00:00:00Z', null, true);
+    const tokyo = at('2026-12-03T01:00:00Z', 'Asia/Tokyo');
+    test.each([
+        ['timed to all-day', 'UNTIL=20270108T045959Z', timed, allDay, 'UNTIL=20270107'],
+        ['all-day to timed', 'UNTIL=20270107', allDay, timed, 'UNTIL=20270108T045959Z'],
+        ['New York to Tokyo', 'UNTIL=20270108T045959Z', timed, tokyo, 'UNTIL=20270107T145959Z'],
+        ['an UNTIL at the last start, to all-day', 'UNTIL=20270107T150000Z', timed, allDay, 'UNTIL=20270107'],
+        ['an UNTIL a second before a start, to all-day', 'UNTIL=20270107T145959Z', timed, allDay, 'UNTIL=20270106'],
+    ])('a switch keeps the last day: %s', (_, until, before, after, kept) => {
+        expect(shiftRRuleDays(`FREQ=WEEKLY;BYDAY=TH;${until}`, before, after, before, after)).toBe(
+            `FREQ=WEEKLY;BYDAY=TH;${kept}`,
+        );
+    });
+
+    // Outlook ends a series on its last start, which a later clock would otherwise pass.
+    test('a later time on the same day keeps the last day', () => {
+        expect(shift('FREQ=WEEKLY;BYDAY=TH;UNTIL=20270107T150000Z', timed, at('2026-12-03T17:00:00Z', NY))).toBe(
+            'FREQ=WEEKLY;BYDAY=TH;UNTIL=20270108T045959Z',
+        );
+    });
+
+    test('a switch a day later moves the last day by that day', () => {
+        expect(
+            shift('FREQ=WEEKLY;BYDAY=TH;UNTIL=20270108T045959Z', timed, at('2026-12-04T00:00:00Z', null, true)),
+        ).toBe('FREQ=WEEKLY;BYDAY=FR;UNTIL=20270108');
+    });
+
+    test('an all-day edited date of a timed series moved a day keeps the UNTIL an instant', () => {
+        const opened = at('2027-01-07T00:00:00Z', null, true);
+        const typed = at('2027-01-08T00:00:00Z', null, true);
+        const after = at('2026-12-04T15:00:00Z', NY);
+        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=TH;UNTIL=20270108T045959Z', opened, typed, timed, after)).toBe(
+            'FREQ=WEEKLY;BYDAY=FR;UNTIL=20270109T045959Z',
+        );
+    });
+
+    test('a switch on an edited date in another week leaves the nth weekday as it is', () => {
+        const third = at('2026-12-17T15:00:00Z', NY);
+        const typed = at('2026-12-17T00:00:00Z', null, true);
+        expect(shiftRRuleDays('FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270108T045959Z', third, typed, timed, allDay)).toBe(
+            'FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270107',
+        );
+    });
+});
+
+describe('settleRule', () => {
+    const NY = 'America/New_York';
+    const event = (start: ReturnType<typeof at>, rrule: string | null) => ({
+        ...start,
+        endTime: new Date(start.startTime.getTime() + 3600_000),
+        rrule,
+    });
+
+    test.each([
+        // 21:00 on Thursday 3 December in New York is already Friday in UTC.
+        ['a day the rule names stays', at('2026-12-04T02:00:00Z', NY), 'FREQ=WEEKLY;BYDAY=TH', '2026-12-04T02:00:00Z'],
+        ['the next day it names', at('2026-12-04T02:00:00Z', NY), 'FREQ=WEEKLY;BYDAY=FR', '2026-12-05T02:00:00Z'],
+        [
+            'at the same clock past a DST change',
+            at('2027-03-12T15:00:00Z', NY),
+            'FREQ=WEEKLY;BYDAY=MO',
+            '2027-03-15T14:00:00Z',
+        ],
+        ['without a zone, in UTC', at('2026-12-04T02:00:00Z', null), 'FREQ=WEEKLY;BYDAY=TH', '2026-12-10T02:00:00Z'],
+        ['all-day, in UTC', at('2026-12-03T00:00:00Z', NY, true), 'FREQ=WEEKLY;BYDAY=FR', '2026-12-04T00:00:00Z'],
+        [
+            'a rule that names no day moves nothing',
+            at('2026-12-03T15:00:00Z', NY),
+            'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30',
+            '2026-12-03T15:00:00Z',
+        ],
+        ['no rule moves nothing', at('2026-12-03T15:00:00Z', NY), null, '2026-12-03T15:00:00Z'],
+        // The second 01:30 of the night the clocks go back, which its wall clock alone can't name.
+        [
+            'a repeated hour stays the pass it was',
+            at('2026-11-01T06:30:00Z', NY),
+            'FREQ=WEEKLY;BYDAY=SU',
+            '2026-11-01T06:30:00Z',
+        ],
+    ])('the start: %s', (_, start, rrule, moved) => {
+        const settled = settleRule(event(start, rrule));
+        expect([settled.startTime, settled.endTime, settled.rrule]).toEqual([
+            new Date(moved),
+            new Date(Date.parse(moved) + 3600_000),
+            rrule,
+        ]);
+    });
+
+    test.each([
+        ['a date, in New York', at('2026-12-03T15:00:00Z', NY), 'UNTIL=20270107', 'UNTIL=20270108T045959Z'],
+        ['a date, in Tokyo', at('2026-12-03T01:00:00Z', 'Asia/Tokyo'), 'UNTIL=20270107', 'UNTIL=20270107T145959Z'],
+        ['a date, without a zone', at('2026-12-03T15:00:00Z', null), 'UNTIL=20270107', 'UNTIL=20270107T235959Z'],
+        ['an instant', at('2026-12-03T15:00:00Z', NY), 'UNTIL=20270107T150000Z', 'UNTIL=20270107T150000Z'],
+        ['a date, all-day', at('2026-12-03T00:00:00Z', null, true), 'UNTIL=20270107', 'UNTIL=20270107'],
+        ['an instant, all-day', at('2026-12-03T00:00:00Z', null, true), 'UNTIL=20270107T150000Z', 'UNTIL=20270107'],
+    ])('the UNTIL: %s', (_, start, until, settled) => {
+        expect(settleRule(event(start, `FREQ=WEEKLY;BYDAY=TH;${until}`)).rrule).toBe(`FREQ=WEEKLY;BYDAY=TH;${settled}`);
     });
 });

@@ -19,7 +19,7 @@ import {
     wallClockDate,
 } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
-import { isSeriesMove, seriesMoves, shiftRRuleDays, truncateRRule } from './recurrence';
+import { isSeriesMove, seriesMoves, settleRule, shiftRRuleDays, truncateRRule } from './recurrence';
 import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
@@ -164,19 +164,20 @@ function seriesEdits(
         event.endTime.getTime() - event.startTime.getTime();
     const typedLength = typed.endTime ? typed.endTime.getTime() - to.startTime.getTime() : lengthOf(date);
     const endTime = new Date(startTime.getTime() + (typedLength === lengthOf(date) ? lengthOf(master) : typedLength));
-    // A rule the user picked names its days already, and the one they kept moves with the start.
+    // A rule the user kept moves with the start, and the start moves to the first date of one they picked.
+    const slot = { startTime, endTime, allDay, timezone };
     const kept = !typed.rrule || typed.rrule === stored.rrule;
-    const rrule = kept && master.rrule ? shiftRRuleDays(master.rrule, date, to) : typed.rrule || master.rrule;
+    const rrule =
+        kept && master.rrule ? shiftRRuleDays(master.rrule, date, to, master, slot) : typed.rrule || master.rrule;
     validateEventInput({ startTime, endTime, rrule });
-
-    const after = { startTime, endTime, allDay, timezone, rrule };
+    const after = kept ? { ...slot, rrule } : settleRule({ ...slot, rrule });
     const { moves, patches } = isSeriesMove(master, after)
         ? seriesMoves(series, yields, after)
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;
     const patch = {
-        ...moved({ ...typed, startTime, endTime, allDay, timezone: timezone ?? typed.timezone }, stored),
-        rrule: rrule !== stored.rrule ? rrule : undefined,
+        ...moved({ ...typed, ...after, timezone: timezone ?? typed.timezone }, stored),
+        rrule: after.rrule !== stored.rrule ? after.rrule : undefined,
         data: typed.data && { ...typed.data, attendees: attendees && seriesGuests(master, date, attendees) },
     };
     const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves: new Map([...dropped, ...moves]) }]]);
