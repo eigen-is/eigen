@@ -112,7 +112,7 @@ export function EventFormFields({
 
             <div className="flex items-start gap-3">
                 <Clock className="h-4 w-4 mt-2 text-muted-foreground shrink-0" />
-                <div className="flex-1 space-y-3">
+                <div className="min-w-0 flex-1 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
                         <DateField
                             label="Start date"

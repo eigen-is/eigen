@@ -88,7 +88,7 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
                 disabled={disabled}
                 // A custom rule reads as a sentence, such as "every year on the 1st, 2nd …", so the trigger has to
                 // shrink.
-                className="min-w-0"
+                className="min-w-0 max-w-full"
             />
             <CustomRecurrenceDialog
                 open={dialogOpen}

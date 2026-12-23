@@ -6,7 +6,7 @@ import { firstRepeatDay, MAX_LOCAL_DATE, toLocalDateString } from '@workspace/li
 import { MAX_RECURRENCE_COUNT } from '@workspace/lib/constants/calendar';
 import { formatDateOnly } from '@workspace/lib/date';
 import { wholeNumberProblem } from '@workspace/lib/validation';
-import { Field, FieldError, FieldTitle } from '@workspace/ui/components/field';
+import { Field, FieldError, FieldLabel, FieldTitle } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { Label } from '@workspace/ui/components/label';
@@ -113,12 +113,15 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
                 />
             )}
             {unit === 'month' && (
-                <OptionSelect
-                    aria-label="Repeat on"
-                    value={monthly}
-                    onChange={(monthly) => edit({ monthly })}
-                    options={monthlyOptions(value, startDate)}
-                />
+                <Field>
+                    <FieldLabel htmlFor={`${id}-monthly`}>Repeat on</FieldLabel>
+                    <OptionSelect
+                        id={`${id}-monthly`}
+                        value={monthly}
+                        onChange={(monthly) => edit({ monthly })}
+                        options={monthlyOptions(value, startDate)}
+                    />
+                </Field>
             )}
             <Field>
                 <FieldTitle id={`${id}-ends`}>Ends</FieldTitle>
@@ -150,7 +153,7 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
                                     min={firstDay}
                                     max={MAX_LOCAL_DATE}
                                     disabled={ends !== 'on'}
-                                    inputClassName="w-40"
+                                    className="w-48"
                                 />
                             )}
                             {value === 'after' && (
@@ -203,7 +206,7 @@ function WeekdaysField({ weekdays, onChange, problem }: WeekdaysFieldProps) {
                         aria-label={name}
                         title={name}
                         aria-invalid={!!shown || undefined}
-                        className="size-9 px-0"
+                        className="size-9 px-0 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                     >
                         {name[0]}
                     </ToggleGroupItem>
