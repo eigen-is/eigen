@@ -1,4 +1,4 @@
-// Draws one cell on the grid canvas: its background, its corner marks, such as a comment's, a tick box or a list
+// Draws one cell on the grid canvas, over its fill: its corner marks, such as a comment's, a tick box or a list
 // chevron, a data bar, its text or the pills of its list, and its grid lines. The grid's paint phases call cellRender
 // for a cell with a value and nullCellRender for one without, once per visible cell. The text layout is
 // getCellTextInfo's.
@@ -16,7 +16,7 @@ import { getCellTextInfo } from '../modules/text';
 import type { PixelRect } from '../types';
 import { cellOverflowRender, cellTextRender } from './cell-text';
 import { drawDataBar } from './data-bar';
-import { BORDER_FIX, HALF_PIXEL } from './geometry';
+import { HALF_PIXEL } from './geometry';
 import { overflowAt } from './overflow';
 import { drawPills } from './pills';
 import type { RenderPass } from './types';
@@ -38,12 +38,9 @@ export function nullCellRender(
     endY: number,
     endX: number,
     look: Readonly<CellAttrs>,
-    isMerge = false,
 ) {
-    const { renderCtx, cfCompute, offsetLeft, offsetTop, validationAt, cellOverflowMap, colEnd, drawGridLines } = pass;
+    const { renderCtx, offsetLeft, offsetTop, validationAt, cellOverflowMap, colEnd, drawGridLines } = pass;
     const rule = validationAt(r, c);
-    fillCell(pass, checkCF(r, c, cfCompute)?.bg ?? look.bg, startY, startX, endY, endX, isMerge);
-
     const cardId = pass.commentAt(r, c);
     if (cardId) drawCommentIndicator(pass, cardId, startY, endX);
 
@@ -75,7 +72,6 @@ export function cellRender(
     endY: number,
     endX: number,
     cell: CellTextParts<Readonly<CellAttrs>>,
-    isMerge = false,
 ) {
     const {
         sheetCtx,
@@ -97,7 +93,6 @@ export function cellRender(
 
     const ruled = checkCF(r, c, cfCompute);
     const shown = withRuleLook(look, ruled);
-    fillCell(pass, shown.bg, startY, startX, endY, endX, isMerge);
 
     const invalid = rule != null && !cellPassesRule(sheetCtx, rule, pass.sheet.scalar(r, c), display);
     if (invalid) {
@@ -177,26 +172,6 @@ export function cellRender(
     if (drawGridLines) {
         addGridLines(pass, startY, startX, endY, endX, drawRightGridLine);
     }
-}
-
-// The cell's background, white without one. A merge's fill stops a pixel short.
-function fillCell(
-    pass: RenderPass,
-    color: string | undefined,
-    startY: number,
-    startX: number,
-    endY: number,
-    endX: number,
-    isMerge: boolean,
-) {
-    const { renderCtx, offsetLeft, offsetTop } = pass;
-    renderCtx.fillStyle = pass.hexOf(color || '#FFFFFF');
-    renderCtx.fillRect(
-        startX + offsetLeft + BORDER_FIX[0],
-        startY + offsetTop + BORDER_FIX[1],
-        endX - startX + BORDER_FIX[2] - (isMerge ? 1 : 0),
-        endY - startY + BORDER_FIX[3],
-    );
 }
 
 // The square a corner triangle is drawn in, anchored on the cell corner itself (the 1px is the grid line).

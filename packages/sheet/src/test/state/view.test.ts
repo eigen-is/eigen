@@ -20,8 +20,11 @@ import type { Changed } from '../../state/view';
 import { changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
+import { byCell } from '../cell-styles';
 import { bookContext } from './factories/book-context';
 import { listRule, tickBox } from './factories/validations';
+
+const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 // A rule that styles the largest value of its ranges, unless `part` says another.
 const rule = (ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): ConditionalFormatRecord => ({
@@ -47,7 +50,7 @@ const typed = (row: number, column: number, v: number, sheet = 's1'): Op => ({
     sheet,
     cells: [[row, column, { v }]],
 });
-const styled = (ctx: Context) => Object.keys(conditionalStyles(ctx, [[0, 0, 20, 5]])).sort();
+const styled = (ctx: Context) => Object.keys(stylesIn(ctx, [[0, 0, 20, 5]])).sort();
 
 describe('the layout of a load', () => {
     const laidOut = (spec: SheetSpec) => bookContext(workbookOf(spec));

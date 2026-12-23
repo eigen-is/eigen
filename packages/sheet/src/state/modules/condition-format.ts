@@ -31,7 +31,7 @@ export function conditionalStyles(
     read?: RuleRead,
     draft?: Context['draftRule'],
 ): ComputeMap {
-    const map: ComputeMap = {};
+    const map: ComputeMap = [];
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return map;
     for (const rect of rects) {
@@ -92,6 +92,6 @@ export function forgetRules(ctx: Context, changed: Changed): void {
     }
 }
 
-export function checkCF(r: number, c: number, computeMap: ComputeMap | null): CellFormatStyle | null {
-    return computeMap?.[`${r}_${c}`] ?? null;
+export function checkCF(r: number, c: number, computeMap: ComputeMap): Readonly<CellFormatStyle> | undefined {
+    return computeMap[r]?.[c];
 }
