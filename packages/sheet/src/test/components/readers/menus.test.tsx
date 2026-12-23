@@ -79,7 +79,7 @@ test("the toolbar shows the anchor cell's font, size, weight, colors and alignme
     await renderSheetDialog(
         () => {},
         { ...bookParams(workbookOf({ looks: [['B3', look]] })), selections: [B3], allowEdit: true },
-        () => createElement(FormatToolbar, { caret: null }),
+        () => createElement(FormatToolbar),
     );
     expect(document.body.textContent).toContain('Source Serif 4');
     expect(document.querySelector<HTMLInputElement>('input')?.value).toBe('18');
@@ -95,7 +95,7 @@ test('with several ranges selected, the toolbar shows the focus cell of the last
     await renderSheetDialog(
         () => {},
         { ...bookParams(workbookOf({ looks: [['B3', { bl: 1 }]] })), selections: [A1, B3], allowEdit: true },
-        () => createElement(FormatToolbar, { caret: null }),
+        () => createElement(FormatToolbar),
     );
     expect(button('Bold')?.dataset.variant).toBe('secondary');
 });
