@@ -90,7 +90,7 @@ type EmailListProps = {
     onMoveToFolder: (emailIds: string[], folderId: string) => void;
     onNewFolder: (emailIds: string[]) => void;
     mailboxes?: MaildirMailbox[];
-    // A line above the rows about the open mailbox, such as Spam's expiry or the away reply.
+    // A line above the rows about the open mailbox or search, such as Spam's expiry or the away reply.
     notice?: ReactNode;
 };
 

@@ -240,6 +240,36 @@ describe('mail.db query plans', () => {
         );
     });
 
+    test('a search with a word starts from the words, whatever else narrows it', async () => {
+        const user = await freshUser('Plan');
+        const home = await getHome(user.id);
+        const mailDb = new MailDB(home);
+        await mailDb.init();
+        const since = new Date(0);
+
+        const reads = queriesOf('prepare', () =>
+            mailDb.searchMail({ q: 'report', limit: 50, mailbox: 'INBOX', after: since, before: since }),
+        );
+
+        expect(reads).toHaveLength(1);
+        expect(planOf(join(home.homeDir, PATHS.MAIL.DB), reads[0])).toStartWith('SCAN emails_fts VIRTUAL TABLE');
+    });
+
+    test('a search by date alone picks its messages from the date index alone', async () => {
+        const user = await freshUser('Plan');
+        const home = await getHome(user.id);
+        const mailDb = new MailDB(home);
+        await mailDb.init();
+
+        // It finds nothing, so the one query is the one that picks the messages.
+        const reads = queriesOf('prepare', () => mailDb.searchMail({ q: '', limit: 6, before: new Date(0) }));
+
+        expect(reads).toHaveLength(1);
+        expect(planOf(join(home.homeDir, PATHS.MAIL.DB), reads[0])).toStartWith(
+            'SCAN emails USING COVERING INDEX idx_emails_mailbox_receivedAt',
+        );
+    });
+
     test('the indexed folders come from a mailbox index alone', async () => {
         const user = await freshUser('Plan');
         const home = await getHome(user.id);

@@ -5,7 +5,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SearchResponse, SearchSource } from '@workspace/lib/types/search';
-import { SEARCH_SOURCES } from '@workspace/lib/types/search';
+import { SEARCH_MAX_RESULTS, SEARCH_SOURCES } from '@workspace/lib/types/search';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
 import { aggregateFileSearch } from '../lib/drive/aggregate';
@@ -15,6 +15,10 @@ import { betterAuth } from './auth';
 
 function isSource(value: string): value is SearchSource {
     return SEARCH_SOURCES.some((source) => source === value);
+}
+
+function dateOf(seconds: number | undefined): Date | undefined {
+    return seconds === undefined ? undefined : new Date(seconds * 1000);
 }
 
 export const searchRouter = new Elysia({ name: 'search' })
@@ -32,12 +36,16 @@ export const searchRouter = new Elysia({ name: 'search' })
             const searchFile = !sources || sources.includes('file');
             const limit = query.limit ?? 20;
 
-            // Pass user-typed names through verbatim; Mail.search() case-folds the standard ones.
-            const mailboxes = query.mailbox
-                ?.split(',')
-                .map((mailbox) => mailbox.trim())
-                .filter((mailbox) => mailbox.length > 0);
-            const mailSearch = { q: query.q, limit, mailboxes, from: query.from, to: query.to };
+            const mailSearch = {
+                q: query.q,
+                limit,
+                mailbox: query.mailbox,
+                from: query.from,
+                to: query.to,
+                after: dateOf(query.after),
+                before: dateOf(query.before),
+                hasAttachment: query.hasAttachment,
+            };
 
             if (parseOwnerId(params.ownerId).type === 'team' && searchMail && !searchFile) {
                 const teamMail = await resolveMail(user, params.ownerId);
@@ -65,7 +73,10 @@ export const searchRouter = new Elysia({ name: 'search' })
                 mailbox: t.Optional(t.String()),
                 from: t.Optional(t.String({ maxLength: 256 })),
                 to: t.Optional(t.String({ maxLength: 256 })),
-                limit: t.Optional(t.Integer({ minimum: 1, maximum: 50 })),
+                after: t.Optional(t.Integer()),
+                before: t.Optional(t.Integer()),
+                hasAttachment: t.Optional(t.Boolean()),
+                limit: t.Optional(t.Integer({ minimum: 1, maximum: SEARCH_MAX_RESULTS })),
                 teams: t.Optional(t.String()),
             }),
         },

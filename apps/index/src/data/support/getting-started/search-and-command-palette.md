@@ -6,7 +6,7 @@ category: Basics
 tags: [search, command-palette, navigation, getting-started]
 related: [getting-started/your-first-steps, account/light-and-dark-theme, drive/get-started]
 order: 3
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 The command palette is one box that searches your files and email, jumps to any app, and runs quick actions. You reach it from every Eigen app.
@@ -29,10 +29,14 @@ Search looks at names and at the text inside your documents, spreadsheets, prese
 
 ## Find an email
 
-Type a word from a message, and matches appear under **Mail** with the sender, date, and subject. To narrow to a sender or recipient, add `from:` or `to:`:
+Type a word from a message, and matches appear under **Mail** with the sender, date, and subject. To narrow the matches, add a filter:
 
 - `report from:alice` finds messages about a report from Alice.
 - `invoice to:finance` finds messages about an invoice sent to finance.
+- `invoice after:2026-12-01` finds messages about an invoice from that day on.
+- `report has:attachment` finds messages about a report with an attachment.
+
+[Search your email](/support/mail/search-your-email) has every filter.
 
 ## Search one kind of result
 

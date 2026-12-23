@@ -1,6 +1,3 @@
-// Every app mounts the palette closed, so a closed palette reads nothing, such as the address book or the recent files.
-// Opening it reads the book once, after which a typed name shows the contact row and the smart Send mail row, and a
-// mail filter alone shows only mail. The routes are answered by a fake fetch.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { mailRow } from '@workspace/lib/test/mail-row';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -101,13 +98,16 @@ test('opening the palette reads the book once and a typed name shows its contact
     expect(rows).toEqual(['Jan Cardjan@other.org', 'Send mail to jan@other.org']);
 });
 
-test('a mail filter without words lists only the mail it finds', async () => {
-    const { controls, unmount } = await mountPalette();
-    await act(async () => controls.setOpen(true));
-    await waitUntil(() => headings().includes('Recent files'), 'the recent files of an empty box');
-    await act(async () => controls.setInput('from:bob'));
-    await waitUntil(() => headings().includes('Mail'), 'the mail hit');
-    const shown = headings();
-    await unmount();
-    expect(shown).toEqual(['Mail']);
-});
+test.each(['from:bob', 'after:2026-12-01', 'has:attachment'])(
+    '%s without words lists only the mail it finds',
+    async (filter) => {
+        const { controls, unmount } = await mountPalette();
+        await act(async () => controls.setOpen(true));
+        await waitUntil(() => headings().includes('Recent files'), 'the recent files of an empty box');
+        await act(async () => controls.setInput(filter));
+        await waitUntil(() => headings().includes('Mail'), 'the mail hit');
+        const shown = headings();
+        await unmount();
+        expect(shown).toEqual(['Mail']);
+    },
+);
