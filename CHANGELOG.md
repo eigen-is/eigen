@@ -29,6 +29,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset
 - **Big spreadsheets** — moving around a big workbook with many tabs in Sheets is smoother
 - **Opening Mail and Drive** — both build up in fewer steps, nothing moves aside as Mail loads, and Drive's **New** button has its full color at once. A loading sign shows only when a wait lasts
+- **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the next and previous photo load ahead, so an arrow key shows them sooner
 - **Cards and comments** — a card without replies keeps its size as you open it, where it made room for a loading sign and shrank again
 - **Long chats, big drawings and long docs** — writing in a long chat, moving through a big folder in Drive, panning a drawing with thousands of elements and pressing Enter in a long doc are smoother
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
