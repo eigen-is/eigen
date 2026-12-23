@@ -884,6 +884,7 @@ describe('CalDAV round-trip fidelity', () => {
                 data: { organizer: { userId: owner, email: 'alice@a.example' } },
                 createByUserId: owner,
                 invitation: false,
+                callId: null,
                 createdAt: new Date('2026-01-01T00:00:00Z'),
                 updatedAt: new Date('2026-01-01T00:00:00Z'),
             };

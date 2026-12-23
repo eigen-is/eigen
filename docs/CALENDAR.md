@@ -48,6 +48,7 @@ iCalendar has no place for a row id, a creator, a color, an invitation link or t
 | `X-EIGEN-IMPORTED-ORGANIZER` | the organizer an imported file named |
 | `X-EIGEN-EXDATE` | beside each `EXDATE`: the exclusion's row id, SEQUENCE and message stamp |
 | `X-EIGEN-GUEST-CUT` | on a guest's copy: the first date their "delete this and following" removed ([§ A guest answers and deletes at a scope](#a-guest-answers-and-deletes-at-a-scope)) |
+| `X-EIGEN-CALL` | the id of the event's Meeting, once per file, on the VEVENT that leads it ([§ An event's call is a Meeting in the calendar's Home](#an-events-call-is-a-meeting-in-the-calendars-home)) |
 | `X-EIGEN-USER` | a parameter on an `ATTENDEE` or `ORGANIZER` line: the member behind its `mailto:` address, or on an `ORGANIZER` line the team ([§ A person stamp belongs to its address](#a-person-stamp-belongs-to-its-address-in-the-whole-event)) |
 
 **An incoming stamp is never trusted.** `parseIcs` is the reader for bytes a stranger wrote, and it keeps no Eigen fact, so a forged one goes nowhere. On a PUT, `restampResource` strips every Eigen property and parameter at every level, then copies the stamps back from the stored resource. It matches on UID plus date key, never on the raw `RECURRENCE-ID` or `EXDATE` text, which clients rewrite between TZID, UTC and comma-joined forms. Only a resource nobody wrote before takes the caller's own stamps. Nothing that leaves the Home carries a stamp, except a CalDAV GET to the owner's own clients: an iMIP body is stripped like a PUT, and the `.ics` export drops Eigen's lines by name and re-emits only a line that carries an Eigen parameter, without it.
@@ -443,6 +444,26 @@ Who acts is stated in each write's `WriteContext`: the Home's user organizes a s
 
 A message whose result is over `EVENT_MAX_BYTES` ([§ Every write takes one lock and one function](#every-write-takes-one-lock-and-one-function)) or the storage budget is logged and dropped, because the mail it rode in on has landed and nobody is waiting for a 413 or a 507. A refused master files nothing, its dates included, and nor does an answer to a series the organizer deleted while it travelled.
 
+## An event's call is a Meeting in the calendar's Home
+
+A Meeting is a stored link that people can hold a call in ([the calls proposal](proposals/PROPOSAL_VIDEO_CALLS.md#who-gets-in)). An event with a call has a Meeting of its own in the Home that owns the calendar. Its file names that Meeting in `X-EIGEN-CALL`, projected to the indexed `callId` on `resources`, and carries the Meeting's link in Location, or on the first line of the description where Location is taken. Any calendar app and any mailed invitation shows those two texts, so guests need nothing of Eigen's to join. `event-call.ts` is the one place that knows the link.
+
+**A save asks for a call and never names a Meeting.** `call` in a create, an update or a move is `{ access }` to make one or change its type, `null` to remove it, and absent to keep what is there. So nobody can point an event at someone else's Meeting. The Meeting is made before the event is written and deleted again when that write fails, and a removal or a new type reaches it only after the write. A save that changes only the type leaves the event's file alone and mails nobody. Whoever may write the event decides about its call. A guest's copy takes no `call`, and neither does a save of one date, since a series has one Meeting: both are a 400.
+
+**A web save can't lose the link.** `applyWithCall` puts it back into every VEVENT that would hold it nowhere, a moved date with its own Location included. The texts a save sends are completed before they are compared with the stored ones, so a form that sends an empty Location for one that holds only the link still writes nothing.
+
+**"This and following" gives the later half a Meeting of its own**, with the same type unless the save says otherwise, and its link in place of the old one. A move within one Home keeps the call. A move to another owner keeps only the link as text, because the Meeting stays in the Home that made it, and `call` on such a move is a 400. Deleting the event keeps the Meeting, since its link may be in other people's mail.
+
+**The guests are read live, never copied.** Each time someone's page asks to be in the call, `eventOfCall` (`call-guests.ts`) finds the event by `callId` and looks for that person among the guests of the series and those of the date closest to now. So a guest added on a phone counts at once, and someone invited to one date can't walk into every later one. A colleague matches by the person stamp alone, since an address may have been someone else's. A guest account matches by its proven address, on a line without a stamp, and never with an address on the server's own domain. The same answer gives the call the event's current title.
+
+Accepted: a date with its own Location holds the link in its description, so that text differs from the series' and a later change of the series' description doesn't reach the date. Comparing the two without the link would need a second reading of every text in `applyEdits`. Reopen if users report a date that kept an old description.
+
+Accepted: a Meeting deleted from the call itself leaves a dead link in its event, because calls know nothing of calendars. A save that asks for a call replaces it, and one that removes the call takes it out. Reopen if users report links that lead nowhere.
+
+Accepted: a crash between making the Meeting and writing its event leaves a Meeting nobody uses. It is one small row, and two databases share no transaction.
+
+Accepted: a series split on a phone comes in as a new event without the line, so both halves show the old link and guests of the new half alone have to knock. Reopen if users report guests who are kept waiting.
+
 ## A move within one Home re-homes the rows
 
 A move is one call, `PUT …/events/:id/move`, for the whole series, with `targetCalendarId`, `targetOwnerId` (by default the URL's owner) and the fields the user changed, which apply as `all` applies them from the date in `occurrence`, so guests get one message and no separate update. The route checks write access on the source calendar and, for a target in the same Home, on the target (`checkCalendarAccess`); a target in another owner's Home is that Home's to check. A lone date can't be moved.
@@ -537,6 +558,7 @@ The detail, sizes and rulings are in [ROADMAP.md § Calendar pack](ROADMAP.md#ca
 - [CALDAV.md](CALDAV.md): the CalDAV protocol and client setup
 - [QUOTA.md](QUOTA.md), [DATABASE.md](DATABASE.md), [STORAGE.md](STORAGE.md), [ACL.md](ACL.md)
 - [CONTACTS.md](CONTACTS.md): the contacts store on the same blob-store shape
+- [PROPOSAL_VIDEO_CALLS.md](proposals/PROPOSAL_VIDEO_CALLS.md): the calls an event can have
 - [MAIL.md](MAIL.md): the delivery route that feeds inbound iMIP
 - [SCALABILITY.md](SCALABILITY.md): the home relay
 - [PREVIEWS.md](PREVIEWS.md): the `.ics` quick look

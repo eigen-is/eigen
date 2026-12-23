@@ -147,6 +147,8 @@ A leaked link is cured by deleting the Meeting, which also ends its call, and ma
 
 ## Meetings in the calendar
 
+**Status:** the server's part is built on the `poc/calls` branch: the Meeting of an event, its link, the live guest check and the split ([CALENDAR.md](../CALENDAR.md#an-events-call-is-a-meeting-in-the-calendars-home)). The event form, Schedule in Calendar and Join are not.
+
 **Add call** in the event form makes a Meeting in the Home that owns the calendar, and puts its link in Location, or on the first line of the description when Location is taken. Every calendar app and every mailed invitation already carries those two, so nothing new is written for Google, Apple or Outlook. **Schedule in Calendar** in Meet opens the same form with the call already on. The form shows who can join: Trusted by default, with Open and Restricted beside it.
 
 **The guest list is read live, never copied.** The event's stored text gets one line of Eigen's own, `X-EIGEN-CALL`, with the Meeting's id, projected to an indexed `callId` column on `resources` in `calendar.db`. To check a guest, the server finds the event in this Home that names the Meeting and reads its guests. A guest added on a phone counts as soon as the phone syncs. The line follows the rules of every line of Eigen's own ([CALENDAR.md](../CALENDAR.md#eigens-own-facts-ride-as-x-eigen--lines-no-client-can-write)): an invitation, an imported file or a phone can't set it, and `restampResource` puts it back after a phone's save.

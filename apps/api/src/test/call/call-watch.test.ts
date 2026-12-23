@@ -44,16 +44,15 @@ async function comeIn(user: TestUser, meetingId: string) {
     return answer;
 }
 
-// Moves the clock to the next look and waits until `holds` does and the look after it is due. The deadline is real time,
-// which the test's own clock leaves alone, and only a failing test reaches it.
+// Moves the clock to the next look and waits until `holds` does and the look after it is due. Only a failing test takes
+// all the turns, which are many because a busy machine spends thousands of them on one look.
 async function look(holds: () => boolean): Promise<void> {
     const looks = () => livekit.asked.filter(({ method }) => method === 'ListRooms').length;
     const planned = () => timers.mock.calls.filter(([, ms]) => ms === LOOK_MS).length;
     const [before, plannedBefore] = [looks(), planned()];
     jest.advanceTimersByTime(LOOK_MS);
     const done = () => looks() > before && holds() && planned() > plannedBefore;
-    const deadline = Bun.nanoseconds() + 3e9;
-    while (!done() && Bun.nanoseconds() < deadline) await eventLoopTurn();
+    for (let turn = 0; turn < 200_000 && !done(); turn++) await eventLoopTurn();
     expect(looks()).toBeGreaterThan(before);
     expect(holds()).toBe(true);
 }

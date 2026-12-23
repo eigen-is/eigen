@@ -12,8 +12,8 @@ export function meetingKey({ ownerId, meetingId }: MeetingRef): string {
     return `${ownerId}/${meetingId}`;
 }
 
-// Open: anyone with the link walks in. Trusted: colleagues walk in. Restricted: only its owner walks in. Everyone else
-// knocks.
+// Open: anyone with the link walks in. Trusted: colleagues and whoever is invited. Restricted: only its owner and
+// whoever is invited. Everyone else knocks. The guests of a Meeting's calendar event are invited.
 export const MEETING_ACCESS = ['open', 'trusted', 'restricted'] as const;
 export type MeetingAccess = (typeof MEETING_ACCESS)[number];
 

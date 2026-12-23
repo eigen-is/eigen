@@ -193,6 +193,7 @@ const MASTER: CalendarEvent = {
     },
     createByUserId: ALICE,
     invitation: false,
+    callId: null,
     createdAt: new Date('2026-01-02T03:04:05Z'),
     updatedAt: new Date('2026-02-03T04:05:06Z'),
 };
@@ -769,9 +770,9 @@ describe('stamp trust', () => {
         const incoming = parseResource(vcal(Array.from({ length: twins }, () => twin).flat()));
 
         // Each read scans the stored VEVENT's properties; one per value stamp it can hold is the walk that keys it, and
-        // the imported organizer is read as the line it is.
+        // one more reads the file's call. The imported organizer is read as the line it is.
         const reads = await countCalls(
-            6,
+            7,
             (count) => count(spyOn(icalParse, 'readStamp')),
             () => restampResource(incoming, stored, {}, new Map()),
         );
@@ -784,7 +785,7 @@ describe('stamp trust', () => {
         }
         const ids = vevents.map((vevent) => vevent.getFirstPropertyValue('x-eigen-event-id'));
         expect(new Set(ids).size).toBe(twins);
-        expect(reads).toBe(6);
+        expect(reads).toBe(7);
     });
 
     test('a body that stripped every X- line gets its ids and links back', () => {

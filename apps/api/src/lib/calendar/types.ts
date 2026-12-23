@@ -1,7 +1,14 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type { Attendee, CalendarEvent, CreateEventInput, EventData, SeriesScope } from '@workspace/lib/types/calendar';
+import type {
+    Attendee,
+    CalendarEvent,
+    CreateEventInput,
+    EventCallInput,
+    EventData,
+    SeriesScope,
+} from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
@@ -37,7 +44,7 @@ export type GuestMessage = {
 };
 
 // The wire shape minus the positional calendarId, plus the fields only the server sets, which the web app never sends.
-export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
+export type CreateEventArgs = Omit<CreateEventInput, 'calendarId' | 'call'> & {
     // A date of a series, which a series edit or an inbound message adds as its own VEVENT. A cancelled one is an
     // exclusion.
     recurrenceDate?: string | null;
@@ -59,5 +66,8 @@ export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: Attend
 // never one date of a series.
 export type CreateEventRequest = Omit<CreateEventArgs, 'data' | 'recurrenceDate' | 'status'> & {
     data?: EventDataInput | null;
+    call?: EventCallInput;
 };
-export type EventPatchRequest = Omit<EventPatch, 'data'> & { data?: EventDataInput | null } & SeriesScope;
+// What a web save changes in a series: the fields of its events, and its one call.
+export type SeriesPatch = EventPatch & { call?: EventCallInput };
+export type EventPatchRequest = Omit<SeriesPatch, 'data'> & { data?: EventDataInput | null } & SeriesScope;

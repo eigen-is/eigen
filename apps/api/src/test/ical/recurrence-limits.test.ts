@@ -36,6 +36,7 @@ const rowWith = (rrule: string, startTime = START): CalendarEvent => ({
     data: null,
     createByUserId: null,
     invitation: false,
+    callId: null,
     createdAt: startTime,
     updatedAt: startTime,
 });

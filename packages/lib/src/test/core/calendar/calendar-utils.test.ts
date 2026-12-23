@@ -96,6 +96,7 @@ describe('getInviteStatus', () => {
         data: { attendees },
         createByUserId: null,
         invitation,
+        callId: null,
         createdAt: new Date('2026-10-01T00:00:00Z'),
         updatedAt: new Date('2026-10-01T00:00:00Z'),
         occurrenceDate: '2026-10-09',

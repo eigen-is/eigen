@@ -37,6 +37,7 @@ const master = (over: Partial<CalendarEvent> = {}): CalendarEvent => ({
     data: { attendees: [ANN, BOB] },
     createByUserId: null,
     invitation: false,
+    callId: null,
     createdAt: new Date('2027-01-01T00:00:00Z'),
     updatedAt: new Date('2027-01-01T00:00:00Z'),
     ...over,

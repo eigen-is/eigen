@@ -16,7 +16,6 @@ import { ApiError } from '../core';
 import { callerOf } from '../drive/acl';
 import { askHome, trackDelivery } from '../home/home-relay';
 import {
-    applyEdits,
     buildResource,
     copyResource,
     cutGuestCopy,
@@ -25,11 +24,12 @@ import {
     raisedSequence,
     revisionAfter,
     serializeResource,
+    setCallId,
     storedRecurrenceIds,
     storedRevisions,
     userStampsOf,
 } from '../ical';
-import type { EventPatch, Revision, WriteContext } from '../ical/ical-component';
+import type { Revision, WriteContext } from '../ical/ical-component';
 import type { RecurrenceId } from '../ical/ical-parse';
 import { EIGEN, uidOf } from '../ical/ical-parse';
 import { parseRecurrenceKey } from '../ical/wall-clock';
@@ -38,6 +38,7 @@ import { getMemberships } from '../user';
 import { calendarPersonOf } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
+import { applyWithCall, planCall, textWithCall, withNewMeeting } from './event-call';
 import { eventForResource, stampPeople, validateEventInput } from './event-input';
 import type { MovedIn } from './home-calls';
 import { answerOrganizer, organizerOf, tellGuests } from './invite-propagation';
@@ -46,7 +47,7 @@ import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
 import { editSeries } from './series-edit';
 import { checkPermission } from './shares';
-import type { CreateEventRequest, EventPatchRequest, Series } from './types';
+import type { CreateEventRequest, EventPatchRequest, Series, SeriesPatch } from './types';
 
 // Where an edit writes and what it credits against the quota; the bytes are the one column no caller needs by default.
 const STORED_RESOURCE = {
@@ -55,11 +56,12 @@ const STORED_RESOURCE = {
     uri: schema.resources.uri,
     uid: schema.resources.uid,
     etag: schema.resources.etag,
+    callId: schema.resources.callId,
     size: resourceBytes,
 };
 export type StoredResource = Pick<
     typeof schema.resources.$inferSelect,
-    'id' | 'calendarId' | 'uri' | 'uid' | 'etag'
+    'id' | 'calendarId' | 'uri' | 'uid' | 'etag' | 'callId'
 > & {
     size: number;
 };
@@ -71,12 +73,18 @@ export async function createEvent(
     user?: User,
 ): Promise<CalendarEvent> {
     // Looked up before the lock, so no other write waits on the users database.
-    const args = { ...input, data: await stampPeople(input.data, new Map()) };
+    const { call, ...fields } = input;
+    const args = { ...fields, data: await stampPeople(input.data, new Map()) };
     validateEventInput(args);
     const uid = args.uid || crypto.randomUUID();
     const event = eventForResource({ id: crypto.randomUUID(), calendarId, uid, input: args, now: new Date() });
-    const resource = buildResource([event]);
-    const added = await calendar.writeLock.run(() => storeNew(calendar, calendarId, resource, user));
+    const store = (callId: string | null) => {
+        const texts = callId ? textWithCall(calendar, event, { from: null, to: callId }) : {};
+        const resource = buildResource([{ ...event, ...texts }]);
+        setCallId(resource, callId);
+        return calendar.writeLock.run(() => storeNew(calendar, calendarId, resource, user));
+    };
+    const added = await (call ? withNewMeeting(calendar, event.title, call.access, user, store) : store(null));
     return announceNew(calendar, calendarId, added, user);
 }
 
@@ -228,7 +236,9 @@ export async function moveToOwner(
     user: User,
     expectedEtag?: string,
 ): Promise<CalendarEvent> {
-    const { occurrence, ...fields } = input;
+    const { occurrence, call, ...fields } = input;
+    // The Meeting stays in this Home, and the target's Home would have to make one.
+    if (call !== undefined) throw new ApiError(400, 'A move to another owner takes no call along');
     const patch = await stamped(calendar, id, fields);
     const caller = callerOf(user, await getMemberships(user.id));
     const key = occurrence === undefined ? null : parseRecurrenceKey(occurrence);
@@ -239,8 +249,11 @@ export async function moveToOwner(
         const file = storedComponent(calendar, resource);
         const { invitation } = series.master;
         if (Object.keys(patch).length && !invitation) {
-            const { edits } = editSeries(file, series, 'all', key, patch, writeContext(true));
-            if (edits) applyEdits(file, edits);
+            const ctx = writeContext(true);
+            const { edits } = editSeries(file, series, 'all', key, patch, ctx);
+            // The copy keeps the link of the call it came from.
+            const { changes } = await planCall(calendar, resource.callId, undefined, false);
+            if (edits) applyWithCall(calendar, file, edits, series, changes(null).series, ctx);
         }
         // The Home that stores the copy organizes it, and someone else's invitation goes without its guests.
         const dropped = ['organizer', EIGEN.organizerEvent, EIGEN.organizerUser, ...(invitation ? ['attendee'] : [])];
@@ -280,7 +293,7 @@ function movable(calendar: Calendar, calendarId: string, id: string, expectedEta
 
 // Every address the stored series lists, on any of its dates, keeps the person stamp it carries there. Looked up
 // before the lock, so no other write waits on the users database.
-async function stamped(calendar: Calendar, id: string, { data, ...fields }: EventPatchRequest): Promise<EventPatch> {
+async function stamped(calendar: Calendar, id: string, { data, ...fields }: EventPatchRequest): Promise<SeriesPatch> {
     if (data === undefined) return fields;
     const resource = resourceOf(calendar, id);
     return { ...fields, data: await stampPeople(data, userStampsOf(resource && storedComponent(calendar, resource))) };
@@ -353,14 +366,14 @@ type Written = {
     recurrenceId: RecurrenceId | null;
 };
 
-// Caller holds the write lock, so the series judged and the etag checked are the ones the write replaces. `patch` null
-// deletes. On an invitation the guest sets reminders and color alone, and a copy goes whole with its last date.
+// Caller holds the write lock, so the series judged and the etag checked are the ones the write replaces. `changes`
+// null deletes. On an invitation the guest sets reminders and color alone, and a copy goes whole with its last date.
 export async function writeSeries(
     calendar: Calendar,
     calendarId: string,
     id: string,
     at: SeriesScope,
-    patch: EventPatch | null,
+    changes: SeriesPatch | null,
     user?: User,
     expectedEtag?: string,
 ): Promise<Written> {
@@ -380,7 +393,9 @@ export async function writeSeries(
     const organizer = !before.master.invitation;
     const component = storedComponent(calendar, resource);
     const ctx = writeContext(organizer);
-    const { reminders, color } = patch?.data ?? {};
+    const { call, ...fields } = changes ?? {};
+    const patch = changes && fields;
+    const { reminders, color } = fields.data ?? {};
     const own =
         organizer || !patch
             ? patch
@@ -388,41 +403,56 @@ export async function writeSeries(
     const edit = editSeries(component, before, at.scope ?? 'all', key, own, ctx);
     const recurrenceId = storedRecurrenceIds(component).get(edit.key) ?? null;
     const written = { ...edit, before, recurrenceId, born: null };
-    // A save that names no field writes nothing, though its empty edit would still make a date its own or split.
-    if (patch && !Object.keys(patch).length) return { ...written, changed: false, saved: target, after: before };
-    if (!organizer && edit.split) throw new ApiError(400, 'Only the organizer splits a series');
-
     const split = edit.split;
-    if (edit.edits) applyEdits(component, edit.edits);
-    if (!organizer && edit.scope === 'this-and-following') cutGuestCopy(component, edit.key);
-    if (split) applyEdits(split.file, split.edits);
-    if (organizer) {
-        const named = organizerOf(calendar.home, user);
-        for (const file of split ? [component, split.file] : [component]) keepOrganizers(file, named, ctx);
+    if (call !== undefined && !organizer) throw new ApiError(400, 'Only the organizer changes the call');
+    if (call !== undefined && edit.scope === 'this') throw new ApiError(400, 'A repeating event has one call');
+    const plan = await planCall(calendar, organizer && patch ? resource.callId : null, call, !!split);
+    // A save that names no field writes nothing, though its empty edit would still make a date its own or split.
+    if (patch && !Object.keys(patch).length && !plan.writes) {
+        await plan.settle();
+        return { ...written, changed: false, saved: target, after: before };
     }
-    // A date or series that went is cancelled for its guests, at a revision the purge leaves no file to hold.
-    const { sequence } = revisionAfter(ctx, raisedSequence(storedRevisions(component)), before.master);
-    const gone = { ...before.master, status: 'cancelled' as const, sequence, updatedAt: ctx.now };
-    if (!edit.edits || !component.getFirstSubcomponent('vevent')) {
-        await calendar.purgeResource(resource);
-        return { ...written, changed: true, saved: gone, after: { ...before, master: gone } };
-    }
-    const prepared = prepareResource(calendarId, component, resource.id);
-    const born = split && prepareResource(calendarId, split.file, null);
-    const changed = !!born || prepared.etag !== resource.etag;
-    if (changed) {
-        const rewrite = { calendarId, uri: resource.uri, prepared, creditBytes: resource.size };
-        const added = born ? [{ calendarId, uri: `${crypto.randomUUID()}.ics`, prepared: born, creditBytes: 0 }] : [];
-        await calendar.writeResource(rewrite, ...added);
-    }
-    // A copy of single dates loses its dates one at a time.
-    const kept = eventById(calendar, before.master.id);
-    const after = kept ? seriesOf(calendar, kept) : { ...before, master: gone };
-    const bornMaster = born?.rows.find((row) => !row.recurrenceDate);
-    const bornSeries = bornMaster ? seriesOf(calendar, requireEvent(calendar, bornMaster.id)) : null;
-    const date = edit.scope === 'this' ? after.dates.find((d) => d.recurrenceDate === edit.key) : undefined;
-    const saved = bornSeries?.master ?? date ?? after.master;
-    return { ...written, changed, saved, after, born: bornSeries };
+    if (!organizer && split) throw new ApiError(400, 'Only the organizer splits a series');
+
+    const write = async (made: string | null): Promise<Written> => {
+        const calls = plan.changes(made);
+        if (edit.edits) applyWithCall(calendar, component, edit.edits, before, calls.series, ctx);
+        if (!organizer && edit.scope === 'this-and-following') cutGuestCopy(component, edit.key);
+        if (split) applyWithCall(calendar, split.file, split.edits, before, calls.later, ctx);
+        if (organizer) {
+            const named = organizerOf(calendar.home, user);
+            for (const file of split ? [component, split.file] : [component]) keepOrganizers(file, named, ctx);
+        }
+        // A date or series that went is cancelled for its guests, at a revision the purge leaves no file to hold.
+        const { sequence } = revisionAfter(ctx, raisedSequence(storedRevisions(component)), before.master);
+        const gone = { ...before.master, status: 'cancelled' as const, sequence, updatedAt: ctx.now };
+        if (!edit.edits || !component.getFirstSubcomponent('vevent')) {
+            await calendar.purgeResource(resource);
+            return { ...written, changed: true, saved: gone, after: { ...before, master: gone } };
+        }
+        const prepared = prepareResource(calendarId, component, resource.id);
+        const born = split && prepareResource(calendarId, split.file, null);
+        const changed = !!born || prepared.etag !== resource.etag;
+        if (changed) {
+            const rewrite = { calendarId, uri: resource.uri, prepared, creditBytes: resource.size };
+            const added = born
+                ? [{ calendarId, uri: `${crypto.randomUUID()}.ics`, prepared: born, creditBytes: 0 }]
+                : [];
+            await calendar.writeResource(rewrite, ...added);
+        }
+        // A copy of single dates loses its dates one at a time.
+        const left = eventById(calendar, before.master.id);
+        const after = left ? seriesOf(calendar, left) : { ...before, master: gone };
+        const bornMaster = born?.rows.find((row) => !row.recurrenceDate);
+        const bornSeries = bornMaster ? seriesOf(calendar, requireEvent(calendar, bornMaster.id)) : null;
+        const date = edit.scope === 'this' ? after.dates.find((d) => d.recurrenceDate === edit.key) : undefined;
+        const saved = bornSeries?.master ?? date ?? after.master;
+        return { ...written, changed, saved, after, born: bornSeries };
+    };
+    const title = patch?.title ?? before.master.title;
+    const result = await (plan.makes ? withNewMeeting(calendar, title, plan.makes, user, write) : write(null));
+    await plan.settle();
+    return result;
 }
 
 // Once a delete commits, its guests hear it. An invitation is the Home owner's whoever deletes it, so its organizer

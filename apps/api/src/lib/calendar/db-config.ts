@@ -7,7 +7,7 @@ import * as schema from './schema';
 
 export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'calendar',
-    currentVersion: 4,
+    currentVersion: 5,
     schema,
     // FULL: a calendar's bytes live here, so an acknowledged PUT must survive a power loss.
     synchronous: 'FULL',
@@ -172,6 +172,15 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
                 db.exec(`
                 CREATE INDEX IF NOT EXISTS idx_events_calendar_series ON events(calendarId, startTime)
                     WHERE rrule IS NOT NULL AND parentEventId IS NULL;
+            `),
+        },
+        {
+            // No event from before has a call. A guest who asks to come in names the Meeting, so its event is looked up.
+            version: 5,
+            up: (db) =>
+                db.exec(`
+                ALTER TABLE resources ADD COLUMN callId TEXT;
+                CREATE INDEX IF NOT EXISTS idx_resources_call ON resources(callId);
             `),
         },
     ],

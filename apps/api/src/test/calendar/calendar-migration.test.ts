@@ -277,13 +277,40 @@ describe('calendar.db v4, an index of the series', () => {
         });
         const before = readRows(dbPath, 'SELECT * FROM events ORDER BY id');
 
-        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+        await (await openLocalDatabase(configAt(CALENDAR_DB_CONFIG, 4), dbPath)).close();
 
         expect(schemaVersionAt(dbPath)).toBe(4);
         expect(readRows(dbPath, "SELECT name FROM sqlite_master WHERE name = 'idx_events_calendar_series'")).toEqual([
             { name: 'idx_events_calendar_series' },
         ]);
         expect(readRows(dbPath, 'SELECT * FROM events ORDER BY id')).toEqual(before);
+    });
+});
+
+describe('calendar.db v5, the Meeting of an event', () => {
+    test('a v4 file gets the column and its index, and its resources have no call', async () => {
+        const dbPath = nextDbPath();
+        writeDatabaseAt(CALENDAR_DB_CONFIG, 4, dbPath, (db) => {
+            db.exec(`
+                INSERT INTO calendars (id, name, color) VALUES ('work', 'Work', '#2563eb');
+                INSERT INTO resources (id, calendarId, uri, uid, ics, etag, resourceCtag)
+                    VALUES ('r1', 'work', 'one.ics', 'one@eigen', x'00', 'e', 1);
+                INSERT INTO events (id, resourceId, calendarId, uid, title, startTime, endTime)
+                    VALUES ('e1', 'r1', 'work', 'one@eigen', 'Standup', 10, 20);
+            `);
+        });
+        const rowsIn = (table: string) => readRows<Record<string, unknown>>(dbPath, `SELECT * FROM ${table}`);
+        const [resource] = rowsIn('resources');
+        const events = rowsIn('events');
+
+        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+
+        expect(schemaVersionAt(dbPath)).toBe(5);
+        expect(rowsIn('resources')).toEqual([{ ...resource, callId: null }]);
+        expect(rowsIn('events')).toEqual(events);
+        expect(readRows(dbPath, "SELECT tbl_name FROM sqlite_master WHERE name = 'idx_resources_call'")).toEqual([
+            { tbl_name: 'resources' },
+        ]);
     });
 });
 

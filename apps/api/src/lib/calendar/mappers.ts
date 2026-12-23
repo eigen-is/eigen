@@ -5,10 +5,11 @@ import type { CalendarEvent, CalendarItem, EventData, SharedCalendar } from '@wo
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type * as schema from './schema';
 
-// The name and the hash live on the resource, so a projected row reads them there instead of keeping a copy that can drift.
+// The name, the hash and the call live on the resource, so a projected row reads them there instead of keeping a copy
+// that can drift.
 function dbEventToCalendarEvent(
     row: typeof schema.events.$inferSelect,
-    resource: { uri: string; etag: string },
+    resource: { uri: string; etag: string; callId: string | null },
     invitation: boolean,
 ): CalendarEvent {
     return {
@@ -32,6 +33,7 @@ function dbEventToCalendarEvent(
         data: row.data ?? null,
         createByUserId: row.createByUserId ?? null,
         invitation,
+        callId: resource.callId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
     };
@@ -41,7 +43,7 @@ function dbEventToCalendarEvent(
 // a stored event starts from.
 export type JoinedEvent = {
     events: typeof schema.events.$inferSelect;
-    resources: { uri: string; etag: string };
+    resources: { uri: string; etag: string; callId: string | null };
     series: { id: string; rrule: string | null; data: EventData | null } | null;
 };
 

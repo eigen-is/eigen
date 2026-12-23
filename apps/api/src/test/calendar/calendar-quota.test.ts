@@ -8,7 +8,7 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
-import { eventsUrl, makeCalendar, storedBytes } from '../calendar-test-helpers';
+import { defaultCalendarOf, eventsUrl, makeCalendar, storedBytes } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -28,12 +28,6 @@ let seq = 0;
 async function makeUser(): Promise<TestUser> {
     const n = seq++;
     return createTestUser(`cal-quota-${n}@test.eigen.is`, 'testpassword123', `Cal Quota ${n}`);
-}
-
-async function defaultCalendarOf(user: TestUser): Promise<string> {
-    const res = await authedRequest(user.sessionToken, `/calendar/${user.id}/calendars`);
-    const calendars = await assertJson<CalendarItem[]>(res);
-    return findOrFail(calendars, (c) => c.isDefault).id;
 }
 
 function eventBody(title: string, padding: number) {

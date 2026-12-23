@@ -10,7 +10,7 @@ import { getHome } from '../../lib/home/get-home';
 import { sizeHome } from '../../lib/home/home-jobs';
 import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
-import { storedEvents } from '../calendar-test-helpers';
+import { defaultCalendarOf, storedEvents } from '../calendar-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, freshUser, getTestContext } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
@@ -53,11 +53,6 @@ beforeAll(async () => {
 });
 
 afterEach(() => mock.restore());
-
-async function defaultCalendarOf(user: TestUser, ownerId = user.id): Promise<string> {
-    const calendars = await assertJson<CalendarItem[]>(await call(user, 'GET', `/calendar/${ownerId}/calendars`));
-    return findOrFail(calendars, (c) => c.isDefault).id;
-}
 
 // A person who shares their default calendar with the mover.
 async function sharer(name: string, permission: 'read' | 'write'): Promise<{ user: TestUser; cal: Cal }> {

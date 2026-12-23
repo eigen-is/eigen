@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
 import { sizeHome } from '../../lib/home/home-jobs';
+import { defaultCalendarOf } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, freshUser, getTestContext } from '../setup';
@@ -18,11 +19,6 @@ let ctx: TestContext;
 beforeAll(async () => {
     ctx = await getTestContext();
 });
-
-async function defaultCalendarOf(user: TestUser, ownerId = user.id): Promise<string> {
-    const calendars = await assertJson<CalendarItem[]>(await call(user, 'GET', `/calendar/${ownerId}/calendars`));
-    return findOrFail(calendars, (c) => c.isDefault).id;
-}
 
 // Four Mondays from 4 January 2027, in a calendar `user` may write to.
 async function weekly(user: TestUser, eventsUrl: string, extra: object = {}): Promise<CalendarEvent> {

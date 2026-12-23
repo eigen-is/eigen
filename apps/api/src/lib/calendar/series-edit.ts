@@ -23,7 +23,7 @@ import { isSeriesMove, seriesMoves, shiftRRuleDays, truncateRRule } from './recu
 import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
-type Edits = Map<string | null, VEventEdit>;
+export type Edits = Map<string | null, VEventEdit>;
 
 // Whether the series' rule, as it was before the edit, yields a date by its key.
 type Yields = ReturnType<typeof ruleYields>;

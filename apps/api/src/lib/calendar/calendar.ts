@@ -7,6 +7,7 @@ import { EIGEN_ACCENT_COLORS_SHUFFLED, isHexColor } from '@workspace/lib/constan
 import type {
     Attendee,
     CalendarEvent,
+    CalendarEventDetail,
     CalendarEventOccurrence,
     CalendarItem,
     CalendarPerson,
@@ -43,6 +44,8 @@ import { broadcastToHomes } from '../home/home-relay';
 import type { Revision } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
 import type { User } from '../user';
+import type { CallEvent } from './call-guests';
+import { eventOfCall } from './call-guests';
 import type { PutResourceOptions, ResourceRow } from './dav-store';
 import * as davStore from './dav-store';
 import { CALENDAR_DB_CONFIG } from './db-config';
@@ -165,6 +168,7 @@ export class Calendar {
                     etag: prepared.etag,
                     resourceCtag: this.bumpCtag(tx, calendarId),
                     hasUnindexedRecurrence: prepared.hasUnindexedRecurrence,
+                    callId: prepared.callId,
                 };
                 tx.insert(schema.resources)
                     .values({ id, calendarId, ...row })
@@ -401,7 +405,7 @@ export class Calendar {
         return this.db
             .select({
                 events: getTableColumns(schema.events),
-                resources: { uri: schema.resources.uri, etag: schema.resources.etag },
+                resources: { uri: schema.resources.uri, etag: schema.resources.etag, callId: schema.resources.callId },
                 series: { id: series.id, rrule: series.rrule, data: series.data },
             })
             .from(schema.events)
@@ -418,6 +422,18 @@ export class Calendar {
             .where(and(eq(schema.events.calendarId, calendarId), eq(schema.events.id, id)))
             .get();
         return row ? this.toEvent(row) : null;
+    }
+
+    public async getEventDetail(calendarId: string, id: string): Promise<CalendarEventDetail | null> {
+        const event = await this.getEventById(calendarId, id);
+        if (!event) return null;
+        const meeting = event.callId ? await this.home.calls.getMeeting(event.callId) : null;
+        return { ...event, callAccess: meeting?.access ?? null };
+    }
+
+    // The event whose call the Meeting is, and whether `who` is one of its guests now.
+    public getEventOfCall(meetingId: string, who: CalendarPerson | null): CallEvent | null {
+        return eventOfCall(this, meetingId, who);
     }
 
     public async getEventsByUid(uid: string): Promise<CalendarEvent[]> {

@@ -70,6 +70,7 @@ const event = (
     data,
     createByUserId: null,
     invitation,
+    callId: null,
     createdAt: at,
     updatedAt: at,
     occurrenceDate: '2026-10-13',

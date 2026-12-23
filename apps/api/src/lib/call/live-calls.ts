@@ -1,9 +1,11 @@
-// The calls going on now, and who may be in them. A call page asks again and again whether it may be in a Meeting's call,
-// and every answer checks again: the Meeting's own rule, a pass from an earlier answer, or a knock that waits. It lives in memory only, since LiveKit holds who is in a room: a tick asks
-// LiveKit while a call goes on, and after a restart the list is read back from LiveKit's rooms. The calls routes call it.
+// The calls going on now, and who may be in them. A call page asks again and again whether it may be in a Meeting's
+// call, and every answer checks again: the Meeting's own rule, the guests of its calendar event, a pass from an earlier
+// answer, or a knock that waits. It lives in memory only, since LiveKit holds who is in a room: a tick asks LiveKit
+// while a call goes on, and after a restart the list is read back from LiveKit's rooms. The calls routes call it.
 
 import { timingSafeEqual } from 'node:crypto';
 import { CALL_MAX_PEOPLE } from '@workspace/lib/constants/call';
+import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type {
     CallAnswer,
     CallKnock,
@@ -17,7 +19,7 @@ import type {
 import { meetingKey } from '@workspace/lib/types/call';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import { parseOwnerId } from '@workspace/lib/types/owner';
-import { getAuthSecret } from '../config/server-config';
+import { getAuthSecret, isInternalAddress } from '../config/server-config';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import { ApiError, WindowLimiter } from '../core';
 import type { CallAccess } from '../drive/acl';
@@ -25,6 +27,7 @@ import { askHome } from '../home/home-relay';
 import type { User } from '../user';
 import { getMemberships, isGuest } from '../user';
 import { referenceOfUser } from '../user/references';
+import type { AskedMeeting } from './home-calls';
 import type { LivekitParticipant, LivekitRoom } from './livekit';
 import * as livekit from './livekit';
 
@@ -221,11 +224,12 @@ export async function meetingDeleted(meeting: MeetingRef): Promise<void> {
 
 // --- Who may come in ---
 
-// Null when the Meeting is gone. A visitor's or a guest's question reads only the live call, so a link that never
-// existed answers as one whose call hasn't started, and opens no Home.
+// Null when the Meeting is gone. A visitor's question reads only the live call, and a guest account's opens the Home
+// only while there is one, so to both a link that never existed answers as one whose call hasn't started.
 async function entryOf(meeting: MeetingRef, user: User | null, call: LiveCall | undefined): Promise<Entry | null> {
     const colleague = user !== null && !isGuest(user);
-    const found = colleague ? await meetingAt(meeting) : call;
+    const asked = user && (colleague || call) ? await meetingAt(meeting, guestOf(user)) : null;
+    const found = user ? asked : call;
     if (!found) return null;
     const { access, title } = found;
     // The Meeting may have changed while its call was made or read back.
@@ -233,7 +237,7 @@ async function entryOf(meeting: MeetingRef, user: User | null, call: LiveCall | 
     const owns = colleague && (await ownsMeeting(meeting, user));
     const open = access === 'open' && arePublicLinksEnabled() && !(call?.visitorsKnock && !user);
     return {
-        walksIn: owns || open || (access !== 'restricted' && colleague),
+        walksIn: owns || open || !!asked?.invited || (access !== 'restricted' && colleague),
         letsIn: colleague,
         ownsMeeting: owns,
         title,
@@ -289,8 +293,16 @@ async function pathAccess(
     return unlessGone(askHome(ownerId, 'drive:call-access', { user, mountId, pathId }));
 }
 
-async function meetingAt({ ownerId, meetingId }: MeetingRef): Promise<Meeting | null> {
-    return unlessGone(askHome(ownerId, 'call:meeting', { meetingId }));
+// `who` is the person asking, as a guest line of the Meeting's event would name them.
+async function meetingAt({ ownerId, meetingId }: MeetingRef, who: CalendarPerson | null): Promise<AskedMeeting | null> {
+    return unlessGone(askHome(ownerId, 'call:meeting', { meetingId, who }));
+}
+
+// A colleague is a guest by the stamp alone, since their address may have been someone else's. A guest account proved
+// its address, and one on the server's own domain is never an outside person's.
+function guestOf(user: User): CalendarPerson | null {
+    if (!isGuest(user)) return { ref: referenceOfUser(user) };
+    return isInternalAddress(user.email) ? null : { email: user.email };
 }
 
 // An owner, a drive or a path that is gone or never was. Any other failure says nothing about the person.
@@ -426,7 +438,7 @@ async function readBack(): Promise<void> {
 async function readRoom({ name, metadata }: LivekitRoom): Promise<void> {
     const { meeting, showing }: { meeting: MeetingRef; showing: Showing | null } = JSON.parse(metadata);
     // A Home that is being restored can't answer yet. The strictest type holds until a colleague's next question.
-    const found = await meetingAt(meeting).catch(() => null);
+    const found = await meetingAt(meeting, null).catch(() => null);
     const call = newCall(name, meeting, found?.title ?? '', found?.access ?? 'restricted');
     call.showing = showing;
     for (const participant of await livekit.listParticipants(name)) addSeat(call, participant);

@@ -25,6 +25,7 @@ export const EIGEN = {
     dtstamp: 'x-eigen-dtstamp',
     importedOrganizer: 'x-eigen-imported-organizer',
     guestCut: 'x-eigen-guest-cut',
+    call: 'x-eigen-call',
     // A parameter on an ATTENDEE or ORGANIZER line: the person, or the organizing team, behind its address.
     user: 'x-eigen-user',
 } as const;

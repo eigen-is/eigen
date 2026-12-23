@@ -56,6 +56,7 @@ const MOCK_EVENT: CalendarEvent = {
     },
     createByUserId: testRef('alice0123456789abcdefghijklmnopq'),
     invitation: false,
+    callId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
 };

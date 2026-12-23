@@ -50,7 +50,10 @@ export const PRODID = '-//Eigen//CalDAV//EN';
 // no revision, and the clock stands in for its stamp.
 export type WriteContext = { now: Date; actorIsOrganizer: boolean; sequence?: number; dtstamp?: Date | null };
 
-export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'>;
+export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag' | 'call'>;
+
+// The two texts of a VEVENT that people read a link in.
+export type EventText = Pick<CalendarEvent, 'location' | 'description'>;
 
 // An organizer as an event names it: its address as cleanAddress gives it, and the person its stamp names.
 export type StoredOrganizer = { address: string; ref?: Reference };
@@ -97,7 +100,7 @@ export type Revision = { sequence: number; dtstamp?: Date | null };
 
 // A row about to be written, which nobody has judged yet. An occurrence without its master carries the RECURRENCE-ID a
 // message or the stored file stated, since it holds no master to name its occurrence through.
-export type EventToBuild = Omit<CalendarEvent, 'invitation'> & { recurrenceId?: RecurrenceId | null };
+export type EventToBuild = Omit<CalendarEvent, 'invitation' | 'callId'> & { recurrenceId?: RecurrenceId | null };
 
 export function buildResource(events: readonly EventToBuild[], grow?: SizeCap): ICAL.Component {
     const vcalendar = newVCalendar();
@@ -311,12 +314,40 @@ export function cutGuestCopy(resource: ICAL.Component, fromKey: string): void {
     if (master) setProperty(master, rawProperty(EIGEN.guestCut, fromKey));
 }
 
+// The Meeting of the event a file holds.
+export function callIdOf(resource: ICAL.Component): string | null {
+    const lead = leadOf(resource);
+    return lead ? readStamp(lead, EIGEN.call) : null;
+}
+
+export function setCallId(resource: ICAL.Component, callId: string | null): void {
+    const lead = leadOf(resource);
+    if (lead) setOptional(lead, EIGEN.call, callId, rawProperty);
+}
+
+// Each VEVENT's Location and description as `rewrite` gives them, with a new revision only where one changed.
+export function rewriteTexts(
+    resource: ICAL.Component,
+    rewrite: (text: EventText) => EventText,
+    ctx: WriteContext,
+): void {
+    for (const vevent of resource.getAllSubcomponents('vevent')) {
+        const textOf = (name: string) => String(vevent.getFirstPropertyValue(name) ?? '') || null;
+        const text = { location: textOf('location'), description: textOf('description') };
+        const { location, description } = rewrite(text);
+        if (location === text.location && description === text.description) continue;
+        if (location !== text.location) setOptional(vevent, 'location', location);
+        if (description !== text.description) setOptional(vevent, 'description', description);
+        touch(vevent, ctx, null);
+    }
+}
+
 // The file under `uid` and fresh ids, without the properties `dropped` names: a split's later half, or a series moved
-// to another owner.
+// to another owner. It leaves the call behind, since a Meeting belongs to one event.
 export function copyResource(resource: ICAL.Component, uid: string, dropped: readonly string[]): ICAL.Component {
     const copy = new ICAL.Component(structuredClone(resource.toJSON()));
     for (const vevent of copy.getAllSubcomponents('vevent')) {
-        keepProperties(vevent, (prop) => !dropped.includes(prop.name));
+        keepProperties(vevent, (prop) => prop.name !== EIGEN.call && !dropped.includes(prop.name));
         setProperty(vevent, textProperty('uid', uid));
         setProperty(vevent, rawProperty(EIGEN.eventId, crypto.randomUUID()));
         for (const stamp of vevent.getAllProperties(EIGEN.exdate))
@@ -466,6 +497,8 @@ export function restampResource(
             );
         }
     }
+    // The call is the event's, whichever VEVENT leads the file now.
+    if (stored) setCallId(incoming, callIdOf(stored));
     inheritStamps(incoming, new Map([...found, ...userStampsOf(stored)]));
 }
 
@@ -985,6 +1018,12 @@ function patchReminders(vevent: ICAL.Component, reminders: readonly Reminder[]):
 // One occurrence across two versions of a file, such as the stored resource and a PUT that replaces it.
 function occurrenceMatchKey(uid: string, recurrenceKey: string | null): string {
     return `${uid}|${recurrenceKey ?? ''}`;
+}
+
+// The VEVENT a file's own facts stand on: its master, or the first date of a file that holds single dates.
+function leadOf(resource: ICAL.Component): ICAL.Component | undefined {
+    const vevents = resource.getAllSubcomponents('vevent');
+    return vevents.find((vevent) => !vevent.hasProperty('recurrence-id')) ?? vevents[0];
 }
 
 // Each VEVENT by the occurrence key its RECURRENCE-ID names, the master under null.

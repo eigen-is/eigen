@@ -36,6 +36,8 @@ export const resources = sqliteTable(
         etag: text('etag').notNull(),
         resourceCtag: integer('resourceCtag').notNull(),
         hasUnindexedRecurrence: integer('hasUnindexedRecurrence', { mode: 'boolean' }).notNull().default(false),
+        // The Meeting of the event's call.
+        callId: text('callId'),
     },
     (table) => ({
         // A uri is unique as written within its collection, and a uid across it: both are how a DAV client names a
@@ -45,6 +47,7 @@ export const resources = sqliteTable(
         // Home-wide, not per calendar: an import asks who holds a UID once per series of the file.
         resourceUid: index('idx_resources_uid').on(table.uid),
         calendarCtag: index('idx_resources_calendar_ctag').on(table.calendarId, table.resourceCtag),
+        call: index('idx_resources_call').on(table.callId),
     }),
 );
 

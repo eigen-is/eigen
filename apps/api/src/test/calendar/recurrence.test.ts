@@ -87,6 +87,7 @@ const SERIES: CalendarEvent = {
     data: null,
     createByUserId: null,
     invitation: false,
+    callId: null,
     createdAt: new Date('2026-10-01T00:00:00Z'),
     updatedAt: new Date('2026-10-01T00:00:00Z'),
 };

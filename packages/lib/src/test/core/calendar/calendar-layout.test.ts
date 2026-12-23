@@ -47,6 +47,7 @@ function event(fields: Fields): CalendarEventOccurrence {
         data: null,
         createByUserId: null,
         invitation: false,
+        callId: null,
         createdAt: new Date('2026-01-01T00:00:00Z'),
         updatedAt: new Date('2026-01-01T00:00:00Z'),
         occurrenceDate: '2026-11-24',

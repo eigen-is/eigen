@@ -12,7 +12,7 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
 import { buildMailOptions } from '../../lib/mailer/mailer';
-import { ctagOf, eventsUrl, receiveMailed, resourceTextOf } from '../calendar-test-helpers';
+import { ctagOf, defaultCalendarOf, eventsUrl, receiveMailed, resourceTextOf } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { mailing } from '../mail-test-helpers';
@@ -42,11 +42,6 @@ const WEEK = 7 * 86400_000;
 const at = (offset: number) => new Date(START.getTime() + offset);
 
 const guest = (email: string) => ({ email, status: 'pending', role: 'required' });
-
-async function defaultCalendarOf(who: TestUser): Promise<string> {
-    const calendars = await assertJson<CalendarItem[]>(await call(who, 'GET', `/calendar/${who.id}/calendars`));
-    return findOrFail(calendars, (c) => c.isDefault).id;
-}
 
 beforeAll(async () => {
     ctx = await getTestContext();

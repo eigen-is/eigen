@@ -41,6 +41,7 @@ const event = (p: Partial<CalendarEventOccurrence>): CalendarEventOccurrence => 
     data: null,
     createByUserId: null,
     invitation: false,
+    callId: null,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: '2026-10-09',

@@ -3,7 +3,7 @@
 // real row in the server's users database, since a write looks up the people it adds.
 
 import { join } from 'node:path';
-import type { CalendarEvent } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import { and, eq, sql } from 'drizzle-orm';
 import { user as userSchema } from '../../auth-schema';
 import { getAuthDrizzleDb } from '../lib/auth/auth';
@@ -14,9 +14,9 @@ import type { TestHome } from './home-test-helpers';
 import { openTestHome } from './home-test-helpers';
 import { testRef } from './reference-test-helpers';
 import type { TestUser } from './setup';
-import { ensureServer } from './setup';
+import { assertJson, call, ensureServer } from './setup';
 import { TEST_DATA_DIR } from './test-env';
-import { present } from './wait-test-helpers';
+import { findOrFail, present } from './wait-test-helpers';
 
 // `reopen()` on what it returns simulates a restart.
 export async function makeCalendar(): Promise<TestHome<Calendar>> {
@@ -56,6 +56,12 @@ export const vevent = (uid: string, summary: string, extra: string[] = []): stri
     ...extra,
     'END:VEVENT',
 ];
+
+// The default calendar of a user, or of a team they are in, as the routes list it.
+export async function defaultCalendarOf(user: TestUser, ownerId = user.id): Promise<string> {
+    const calendars = await assertJson<CalendarItem[]>(await call(user, 'GET', `/calendar/${ownerId}/calendars`));
+    return findOrFail(calendars, (c) => c.isDefault).id;
+}
 
 // The route a calendar's events are listed, created and changed under.
 export const eventsUrl = (user: TestUser, calendarId: string): string =>

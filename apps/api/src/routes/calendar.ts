@@ -5,6 +5,7 @@
 import { CALENDAR_NAME_MAX_LENGTH, EVENT_MAX_BYTES, ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import type {
     CalendarEvent,
+    CalendarEventDetail,
     CalendarEventOccurrence,
     CalendarItem,
     CalendarShare,
@@ -13,6 +14,7 @@ import type {
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
 import { RECURRENCE_SCOPES } from '@workspace/lib/types/calendar';
+import { MEETING_ACCESS } from '@workspace/lib/types/call';
 import { ICS_CONTENT_TYPE, isIcsFile } from '@workspace/lib/types/file-kinds';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { truncateText } from '@workspace/lib/validation';
@@ -35,7 +37,7 @@ import { getHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
-import { importFromDriveSchema, integerParam, optionalEnum } from './shared-schemas';
+import { enumOf, importFromDriveSchema, integerParam, optionalEnum } from './shared-schemas';
 
 // Field bounds in front of the event ceiling. TEXT is for the ids and keys Eigen mints. Anything a CalDAV PUT
 // may store is capped at the ceiling itself, or an event a device wrote could not be edited here.
@@ -91,6 +93,9 @@ const EventDataSchema = t.Object({
 // Which dates of a series a write changes, from the date the user opened. Without them it changes the whole series.
 const SeriesScopeSchema = { scope: optionalEnum(RECURRENCE_SCOPES), occurrence: t.Optional(t.String(TEXT)) };
 
+// A save asks for a type of call and never names a Meeting. Null takes the call away.
+const CallSchema = t.Optional(t.Nullable(t.Object({ access: enumOf(MEETING_ACCESS) })));
+
 const CreateEventSchema = t.Object({
     title: t.String(FREE_TEXT),
     startTime: t.Date(),
@@ -101,6 +106,7 @@ const CreateEventSchema = t.Object({
     rrule: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
     data: t.Optional(t.Nullable(EventDataSchema)),
+    call: CallSchema,
 });
 
 // What an update may change, and a move to another calendar too.
@@ -115,6 +121,7 @@ const EventFieldsSchema = {
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
     status: t.Optional(EventStatusSchema),
     data: t.Optional(t.Nullable(EventDataSchema)),
+    call: CallSchema,
     etag: LoadedEtag,
 };
 
@@ -229,11 +236,11 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
     // A series is edited from one occurrence, and only the master row carries the times the series really runs on.
     .get(
         '/calendar/:ownerId/calendars/:calId/events/:id',
-        async ({ params, user }): Promise<CalendarEvent> => {
+        async ({ params, user }): Promise<CalendarEventDetail> => {
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             if (permission === 'free-busy') throw new ApiError(403, 'Read permission required');
-            const event = await calendar.getEventById(params.calId, params.id);
+            const event = await calendar.getEventDetail(params.calId, params.id);
             if (!event) throw new ApiError(404, 'Event not found');
             return event;
         },

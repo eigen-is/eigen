@@ -42,6 +42,7 @@ const occurrence = (
     data: null,
     createByUserId: null,
     invitation: false,
+    callId: null,
     createdAt: created,
     updatedAt: created,
     occurrenceDate: p.startTime.toISOString().slice(0, 10),

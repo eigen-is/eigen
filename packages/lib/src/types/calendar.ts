@@ -1,6 +1,7 @@
 // The calendar types the API and the Calendar app share: calendars, events and their occurrences, guests,
 // reminders, sharing, the views a user picks from and the inputs that create or change them.
 
+import type { MeetingAccess } from './call';
 import type { Reference } from './owner';
 
 export const IMIP_METHODS = ['REQUEST', 'REPLY', 'CANCEL'] as const;
@@ -112,9 +113,18 @@ export type CalendarEvent = {
     // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
     // the series for an override.
     invitation: boolean;
+    // The Meeting of its call, one for the whole series. Its link is in the Location or the description.
+    callId: string | null;
     createdAt: Date;
     updatedAt: Date;
 };
+
+// One event on its own, with who may walk into its call: null without one, or once its Meeting is gone.
+export type CalendarEventDetail = CalendarEvent & { callAccess: MeetingAccess | null };
+
+// What a save asks of the event's call: a type gives an event without a call one, and null takes it away. A save that
+// names none keeps what is there, and no save names a Meeting.
+export type EventCallInput = { access: MeetingAccess } | null;
 
 // `rrule` is the series' rule on every date, also on an edited one, whose stored event holds none.
 export type CalendarEventOccurrence = CalendarEvent & {
@@ -148,6 +158,7 @@ export type CreateEventInput = {
     rrule?: string | null;
     timezone?: string | null;
     data?: EventData | null;
+    call?: EventCallInput;
 };
 
 export type UpdateEventInput = {
@@ -164,6 +175,7 @@ export type UpdateEventInput = {
     timezone?: string | null;
     status?: 'confirmed' | 'tentative' | 'cancelled';
     data?: EventData | null;
+    call?: EventCallInput;
 };
 
 // What a save changes on the date the user opened, which the server measures against that date.

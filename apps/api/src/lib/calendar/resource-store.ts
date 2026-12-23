@@ -10,7 +10,7 @@ import { PATHS } from '../config/paths';
 import type { Tx as DatabaseTx } from '../core';
 import { computeResourceEtag, readBlobTableSize, sanitizeResourceUri } from '../core';
 import type { LocalFilesystem } from '../core/local-filesystem';
-import { projectResource, serializeResource } from '../ical';
+import { callIdOf, projectResource, serializeResource } from '../ical';
 import { uidOf } from '../ical/ical-parse';
 import * as schema from './schema';
 
@@ -67,6 +67,7 @@ export type PreparedResource = {
     bytes: Buffer;
     etag: string;
     rows: EventRowInput[];
+    callId: string | null;
     hasUnindexedRecurrence: boolean;
     skipped: number;
     duplicateMaster: boolean;
@@ -137,6 +138,7 @@ export function prepareResource(
         bytes,
         etag: computeResourceEtag(bytes),
         rows,
+        callId: callIdOf(resource),
         hasUnindexedRecurrence: projected.hasUnindexedRecurrence,
         skipped: projected.skipped,
         duplicateMaster,
