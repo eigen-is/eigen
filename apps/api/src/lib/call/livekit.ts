@@ -6,7 +6,8 @@ import type { CallPerson } from '@workspace/lib/types/call';
 import { getLivekitConfig } from '../config/env';
 import { ApiError } from '../core';
 
-const JOIN_TOKEN_SECONDS = 600;
+// Only for connecting, since LiveKit sends whoever is in the room newer tokens by itself.
+const JOIN_TOKEN_SECONDS = 60;
 const ADMIN_TOKEN_SECONDS = 30;
 const REQUEST_TIMEOUT_MS = 5000;
 

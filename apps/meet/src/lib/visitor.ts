@@ -1,5 +1,5 @@
-// What a browser keeps for a call page: a visitor's random key and the name they typed, the pass that lets a person
-// back in after they were let in, the devices they picked last, and the mark of a meeting that was just started here.
+// What a browser keeps for a call page: a visitor's random key and the name they typed, the devices they picked last,
+// and the mark of a meeting that was just started here.
 
 import type { CallVisitor, MeetingRef } from '@workspace/lib/types/call';
 import { meetingKey } from '@workspace/lib/types/call';
@@ -21,15 +21,6 @@ export function saveVisitor(name: string): CallVisitor {
     return visitor;
 }
 
-export function readPass(meeting: MeetingRef): string | undefined {
-    return sessionStorage.getItem(passKey(meeting)) ?? undefined;
-}
-
-export function savePass(meeting: MeetingRef, pass: string | undefined): void {
-    if (pass) sessionStorage.setItem(passKey(meeting), pass);
-    else sessionStorage.removeItem(passKey(meeting));
-}
-
 export function readDevices(): Devices {
     return JSON.parse(localStorage.getItem(DEVICES_KEY) ?? '{}');
 }
@@ -47,8 +38,4 @@ export function takeInstantMark(meeting: MeetingRef): boolean {
     const marked = sessionStorage.getItem(INSTANT_KEY) === meetingKey(meeting);
     sessionStorage.removeItem(INSTANT_KEY);
     return marked;
-}
-
-function passKey(meeting: MeetingRef): string {
-    return `eigen-call-pass:${meetingKey(meeting)}`;
 }

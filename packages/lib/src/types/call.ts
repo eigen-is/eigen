@@ -54,9 +54,9 @@ export type ShownDocument = DrivePathRef & { type: DrivePathType; by: string; na
 // Someone without a login, by the random key their browser keeps and the name they typed.
 export type CallVisitor = { key: string; name: string };
 
-// What a call page sends each time it asks: whether it joins or only looks, a knock it wants to make, its pass, and the
-// room it is in now.
-export type CallQuestion = { visitor?: CallVisitor; join?: boolean; knock?: boolean; pass?: string; room?: string };
+// What a call page sends each time it asks: whether it joins or only looks, a knock it wants to make, and the room it is
+// in now.
+export type CallQuestion = { visitor?: CallVisitor; join?: boolean; knock?: boolean; room?: string };
 
 export type CallAnswer =
     // `ask-first` is someone who may knock and has not yet.
@@ -71,8 +71,6 @@ export type CallAnswer =
           token: string;
           title: string;
           access: MeetingAccess;
-          // Lets this person back in without knocking while the call goes on.
-          pass: string;
           // The Meeting's owner or a member of the team that owns it, who may also remove a colleague.
           ownsMeeting: boolean;
           knocks: CallKnock[];

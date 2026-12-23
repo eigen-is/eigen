@@ -2,15 +2,14 @@
 // be there. The clock is the test's own.
 
 import { afterAll, beforeAll, beforeEach, expect, jest, spyOn, test } from 'bun:test';
-import type { CallAnswer, Meeting } from '@workspace/lib/types/call';
+import type { CallAnswer, Meeting, MeetingAccess } from '@workspace/lib/types/call';
 import { eventLoopTurn } from '../../lib/core/stream';
-import { installFakeLivekit } from '../livekit-test-helpers';
+import { askAsVisitor, installFakeLivekit, visitor } from '../livekit-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, call, ensureServer, freshUser } from '../setup';
+import { assertJson, call, ensureServer, freshIp, freshUser } from '../setup';
 
 const livekit = installFakeLivekit();
 const LOOK_MS = 5000;
-const COLLEAGUE = JSON.stringify({ kind: 'colleague' });
 
 let timers: ReturnType<typeof spyOn<typeof globalThis, 'setTimeout'>>;
 let anna: TestUser;
@@ -31,18 +30,21 @@ afterAll(() => {
     jest.useRealTimers();
 });
 
-async function newMeeting(): Promise<string> {
-    const body = { title: 'Weekly', access: 'trusted' };
+async function newMeeting(access: MeetingAccess = 'trusted'): Promise<string> {
+    const body = { title: 'Weekly', access };
     return (await assertJson<Meeting>(await call(anna, 'POST', `/calls/${anna.id}/meetings`, body))).id;
 }
 
-async function comeIn(user: TestUser, meetingId: string) {
-    const body = { meetingId, join: true };
-    const answer: CallAnswer = await assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, body));
+const ask = async (user: TestUser, meetingId: string): Promise<CallAnswer> =>
+    assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, { meetingId, join: true }));
+
+function connect(answer: CallAnswer) {
     if (answer.status !== 'come-in') throw new Error(`Expected to come in, got ${answer.status}`);
-    livekit.connect(answer.room, { identity: answer.identity, name: user.id, metadata: COLLEAGUE });
+    livekit.connect(answer.room, { identity: answer.identity, name: 'Someone', metadata: '{}' });
     return answer;
 }
+
+const comeIn = async (user: TestUser, meetingId: string) => connect(await ask(user, meetingId));
 
 // Moves the clock to the next look and waits until `holds` does and the look after it is due. Only a failing test takes
 // all the turns, which are many because a busy machine spends thousands of them on one look.
@@ -99,4 +101,50 @@ test('a call ends a minute after its last colleague left, at a later look when L
     logged.mockRestore();
     livekit.broken.clear();
     await look(() => !livekit.rooms.has(room));
+});
+
+test('a token used after its seat lapsed gets nobody in past the limit', async () => {
+    const meetingId = await newMeeting('open');
+    const { room } = await comeIn(anna, meetingId);
+    const ip = freshIp();
+    const late = await askAsVisitor(anna.id, { meetingId, visitor: visitor() }, ip);
+    for (let seconds = 5; seconds <= 50; seconds += 5) {
+        await ask(anna, meetingId);
+        await look(looked(room));
+    }
+    // Ten from one address is the most.
+    for (let i = 0; i < 10; i++) connect(await askAsVisitor(anna.id, { meetingId, visitor: visitor() }, ip));
+    const { identity } = connect(late);
+    const removals = () =>
+        livekit.requests('RemoveParticipant', room).filter(({ body }) => body['identity'] === identity).length;
+    const before = removals();
+    await look(() => removals() > before);
+});
+
+test('someone who connects for half a minute keeps their seat', async () => {
+    const meetingId = await newMeeting('open');
+    const { room } = await comeIn(anna, meetingId);
+    const slow = await askAsVisitor(anna.id, { meetingId, visitor: visitor() });
+    for (let seconds = 5; seconds <= 30; seconds += 5) await look(looked(room));
+    connect(slow);
+    await look(looked(room));
+    expect(livekit.requests('RemoveParticipant', room)).toHaveLength(0);
+});
+
+test('someone in the call stays, and can reload, when the type becomes stricter, and someone removed does not', async () => {
+    const meetingId = await newMeeting('open');
+    const { room } = await comeIn(anna, meetingId);
+    const { identity } = await comeIn(tom, meetingId);
+    const vera = visitor();
+    connect(await askAsVisitor(anna.id, { meetingId, visitor: vera }));
+    await look(looked(room));
+    const at = `/calls/${anna.id}`;
+    await assertJson(await call(anna, 'PATCH', `${at}/meetings/${meetingId}`, { access: 'restricted' }));
+    await assertJson(await call(anna, 'POST', `${at}/remove`, { meetingId, identity }));
+    await ask(anna, meetingId);
+
+    expect(await askAsVisitor(anna.id, { meetingId, visitor: vera, room })).toMatchObject({ status: 'come-in' });
+    expect(await askAsVisitor(anna.id, { meetingId, visitor: vera })).toMatchObject({ status: 'come-in' });
+    expect(await askAsVisitor(anna.id, { meetingId, visitor: visitor() })).toEqual({ status: 'ask-first' });
+    expect(await ask(tom, meetingId)).toEqual({ status: 'ask-first' });
 });

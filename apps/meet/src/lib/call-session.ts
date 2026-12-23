@@ -12,7 +12,7 @@ import { createLocalAudioTrack, createLocalVideoTrack, DisconnectReason, Room, R
 import type { DeviceState } from './call-device';
 import { CallDevice } from './call-device';
 import { deviceProblemOf, messageOf } from './device-problem';
-import { readDevices, readPass, readVisitor, saveDevice, savePass, saveVisitor, takeInstantMark } from './visitor';
+import { readDevices, readVisitor, saveDevice, saveVisitor, takeInstantMark } from './visitor';
 
 // Someone early asks this often, hears after a while that the link or the time may be wrong, and gives up in the end.
 const NOT_STARTED_ASK_MS = 15_000;
@@ -182,7 +182,6 @@ export class CallSession {
                 join: wantsIn,
                 // Whoever was in the call already doesn't knock by itself.
                 knock: wantsIn && !this.roomName,
-                pass: readPass(this.meeting),
                 room: this.roomName,
             });
             if (step === this.step) await this.act(answer);
@@ -227,18 +226,14 @@ export class CallSession {
     private async act(answer: CallAnswer): Promise<void> {
         this.useDevices(!OVER.has(answer.status));
         if (answer.status === 'come-in') {
-            savePass(this.meeting, answer.pass);
             this.set({ answer });
             this.askIn(CALL_ASK_INTERVAL_MS);
             if (!this.room || this.roomName !== answer.room) await this.connect(answer);
             return;
         }
         if (this.roomName) await this.closeRoom();
-        if (answer.status === 'ended') {
-            savePass(this.meeting, undefined);
-            // A second question would come from someone who is not in the call, and ask them to knock.
-            this.askAgain = false;
-        }
+        // A second question would come from someone who is not in the call, and ask them to knock.
+        if (answer.status === 'ended') this.askAgain = false;
         this.earlySince = answer.status === 'not-started' ? (this.earlySince ?? Date.now()) : undefined;
         const waited = this.earlySince === undefined ? 0 : Date.now() - this.earlySince;
         if (waited >= LONGEST_WAIT_MS) {

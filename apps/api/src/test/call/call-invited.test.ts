@@ -14,19 +14,9 @@ import * as mailer from '../../lib/mailer/mailer';
 import { defaultCalendarOf, eventsUrl } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal, veventOf } from '../ics-test-helpers';
-import { installFakeLivekit } from '../livekit-test-helpers';
+import { askAsVisitor, installFakeLivekit, visitor } from '../livekit-test-helpers';
 import type { TestUser } from '../setup';
-import {
-    app,
-    assertJson,
-    call,
-    createTestGuest,
-    createTestUser,
-    ensureServer,
-    freshAddress,
-    freshIp,
-    freshUser,
-} from '../setup';
+import { assertJson, call, createTestGuest, createTestUser, ensureServer, freshAddress, freshUser } from '../setup';
 
 installFakeLivekit();
 
@@ -132,18 +122,8 @@ describe('A guest of the event walks in', () => {
     test('a visitor who types the name of a guest knocks', async () => {
         const event = await eventWith('trusted', { data: { attendees: [{ ...guest(gus), name: 'Gus' }] } });
         await ask(anna, event);
-        const response = await app.handle(
-            new Request(`http://localhost/calls/${anna.id}/ask`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Real-IP': freshIp() },
-                body: JSON.stringify({
-                    meetingId: event.callId,
-                    join: true,
-                    visitor: { key: crypto.randomUUID(), name: 'Gus' },
-                }),
-            }),
-        );
-        expect(await assertJson<CallAnswer>(response)).toEqual({ status: 'ask-first' });
+        const question = { meetingId: String(event.callId), visitor: visitor('Gus') };
+        expect(await askAsVisitor(anna.id, question)).toEqual({ status: 'ask-first' });
     });
 
     // A phone writes the guest's line, so an address nobody holds yet lands on the event without a stamp.
@@ -198,16 +178,12 @@ describe('A guest of the event walks in', () => {
         expect((await ask(tom, event)).status).toBe('come-in');
     });
 
-    test('someone taken off the guest list stays in the call, and another who was knocks', async () => {
-        const stan = await createTestGuest('Stan');
-        const event = await eventWith('restricted', { data: { attendees: [guest(gus), guest(stan)] } });
+    test('someone taken off the guest list knocks', async () => {
+        const event = await eventWith('restricted', { data: { attendees: [guest(gus)] } });
         await ask(anna, event);
-        const answer = await ask(gus, event);
-        if (answer.status !== 'come-in') throw new Error(`Expected to come in, got ${answer.status}`);
+        expect((await ask(gus, event, { join: false })).status).toBe('ready');
         await save(event, { data: { attendees: [] } });
-        const { pass, room } = answer;
-        expect((await ask(gus, event, { pass, room })).status).toBe('come-in');
-        expect(await answerTo(stan, event)).toBe('ask-first');
+        expect(await answerTo(gus, event)).toBe('ask-first');
     });
 
     test('nobody walks in on a cancelled event', async () => {

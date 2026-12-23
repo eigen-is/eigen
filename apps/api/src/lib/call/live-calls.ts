@@ -1,9 +1,8 @@
 // The calls going on now, and who may be in them. A call page asks again and again whether it may be in a Meeting's
-// call, and every answer checks again: the Meeting's own rule, the guests of its calendar event, a pass from an earlier
-// answer, or a knock that waits. It lives in memory only, since LiveKit holds who is in a room: a tick asks LiveKit
+// call, and every answer checks again: the Meeting's own rule, the guests of its calendar event, whether they were in
+// it already, or a knock that waits. It lives in memory only, since LiveKit holds who is in a room: a tick asks LiveKit
 // while a call goes on, and after a restart the list is read back from LiveKit's rooms. The calls routes call it.
 
-import { timingSafeEqual } from 'node:crypto';
 import { CALL_ASK_INTERVAL_MS, CALL_MAX_PEOPLE, KNOCK_ASK_INTERVAL_MS } from '@workspace/lib/constants/call';
 import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type {
@@ -21,6 +20,7 @@ import { meetingKey } from '@workspace/lib/types/call';
 import type { DrivePathRef } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import { parseOwnerId } from '@workspace/lib/types/owner';
+import { createAsyncSingleton } from '../../utils/singleton';
 import { getAuthSecret, isMemberDomainAddress } from '../config/server-config';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import { ApiError, WindowLimiter } from '../core';
@@ -34,11 +34,10 @@ import type { LivekitParticipant, LivekitRoom } from './livekit';
 import * as livekit from './livekit';
 
 const TICK_MS = 5000;
-// A window that stopped asking is taken out of its call, or loses its place at the door.
+// A window that stopped asking is taken out of its call, or loses its place at the door. It asks nothing while it
+// connects, which can take half a minute.
 const SILENT_AFTER_MS = 3 * CALL_ASK_INTERVAL_MS;
 const KNOCK_KEPT_MS = 6 * KNOCK_ASK_INTERVAL_MS;
-// How long a person who got their first token may take to connect before they lose their seat.
-const CONNECT_WITHIN_MS = 20_000;
 // How long a call goes on after its last colleague left, in case their connection dropped.
 const NO_COLLEAGUE_MS = 60_000;
 const REFUSED_FOR_MS = 10 * 60_000;
@@ -52,9 +51,9 @@ const newVisitorKnocks = new WindowLimiter(10 * 60_000, 30);
 type Asker = Pick<CallQuestion, 'visitor'> & { user: User | null; ip: string };
 type Question = Omit<CallQuestion, 'visitor'>;
 
-// `seen` once LiveKit had them in the room. A seat read back from LiveKit has no address.
-type Seat = { person: CallPerson; ip?: string; takenAt: number; askedAt: number; seen: boolean };
-type Knock = { person: CallKnock; user: User | null; ip: string; askedAt: number };
+// `seen` while LiveKit has them in the room. A seat read back from LiveKit has no address.
+type Seat = { person: CallPerson; ip?: string; askedAt: number; seen: boolean };
+type Knock = { person: CallKnock; ip: string; askedAt: number };
 type Showing = Omit<ShownDocument, 'name'>;
 
 type LiveCall = {
@@ -66,6 +65,7 @@ type LiveCall = {
     seats: Map<string, Seat>;
     knocks: Map<string, Knock>;
     refusedUntil: Map<string, number>;
+    // Whoever was let in or was in the room, so a stricter type puts nobody out and a reload needs no knock.
     admitted: Set<string>;
     removed: Set<string>;
     // After any removal, since whoever was removed could come back to an Open Meeting under another name.
@@ -79,7 +79,8 @@ type Entry = { walksIn: boolean; ownsMeeting: boolean; title: string; access: Me
 
 const calls = new Map<string, LiveCall>();
 const starting = new Map<string, Promise<LiveCall>>();
-let recovered: Promise<void> | null = null;
+// Before the first answer, so the calls an API restart left running go on.
+const recoverCalls = createAsyncSingleton(readBack);
 let ticking = false;
 
 // The answer to the one question a call page asks. An error, such as a 503 while a Home is being restored, is no
@@ -109,13 +110,13 @@ export async function askForCall(meeting: MeetingRef, asker: Asker, question: Qu
     const person = personOf(call.room, asker);
     if (!person) return { status: 'ask-first' };
     const { identity } = person;
-    if (!mayEnter(call, entry, person, question)) {
+    if (!mayEnter(call, entry, identity)) {
         // Another window of theirs, such as one on a second device, puts nobody out.
         if (question.room === call.room) {
             await takeOut(call, identity);
             return { status: 'ended' };
         }
-        return knock(call, person, asker, question.knock === true);
+        return knock(call, { ...person, email: user?.email }, asker.ip, question.knock === true);
     }
 
     const seat = call.seats.get(identity);
@@ -131,13 +132,7 @@ export async function askForCall(meeting: MeetingRef, asker: Asker, question: Qu
     }
     const now = Date.now();
     call.knocks.delete(identity);
-    call.seats.set(identity, {
-        person,
-        ip: asker.ip,
-        takenAt: seat?.takenAt ?? now,
-        askedAt: now,
-        seen: seat?.seen ?? false,
-    });
+    call.seats.set(identity, { person, ip: asker.ip, askedAt: now, seen: seat?.seen ?? false });
     if (isColleague(person)) call.colleagueSeenAt = now;
     keepTicking();
     return {
@@ -147,7 +142,6 @@ export async function askForCall(meeting: MeetingRef, asker: Asker, question: Qu
         token: livekit.joinToken(call.room, person),
         title: entry.title,
         access: entry.access,
-        pass: passFor(call.room, identity),
         ownsMeeting: entry.ownsMeeting,
         knocks: isColleague(person) ? waiting(call).map((knock) => knock.person) : [],
         showing: await shownTo(call, user),
@@ -179,7 +173,6 @@ export async function removeFromCall(meeting: MeetingRef, user: User, identity: 
     if (isColleague(target) && !(await ownsMeeting(meeting, user)))
         throw new ApiError(403, "Only the meeting's owner can remove a colleague");
     call.removed.add(identity);
-    call.admitted.delete(identity);
     call.outsidersKnock = true;
     await takeOut(call, identity);
 }
@@ -239,14 +232,8 @@ function isColleague({ kind }: CallPerson): boolean {
     return kind === 'colleague';
 }
 
-function hasColleague(call: LiveCall): boolean {
-    return [...call.seats.values()].some((seat) => isColleague(seat.person));
-}
-
-// Being let in, or having walked in, is a pass for that one call. Removing somebody cancels theirs.
-function mayEnter(call: LiveCall, entry: Entry, { identity }: CallPerson, { pass }: Question): boolean {
-    if (call.removed.has(identity)) return false;
-    return entry.walksIn || call.admitted.has(identity) || (pass !== undefined && isPass(call.room, identity, pass));
+function mayEnter(call: LiveCall, entry: Entry, identity: string): boolean {
+    return !call.removed.has(identity) && (entry.walksIn || call.admitted.has(identity));
 }
 
 function isFull(call: LiveCall, { user, ip }: Asker): boolean {
@@ -256,22 +243,23 @@ function isFull(call: LiveCall, { user, ip }: Asker): boolean {
     return fromHere.length >= MAX_VISITOR_SEATS_PER_IP;
 }
 
-function knock(call: LiveCall, person: CallPerson, asker: Asker, wants: boolean): CallAnswer {
+function knock(call: LiveCall, person: CallKnock, ip: string, wants: boolean): CallAnswer {
     const { identity } = person;
     if ((call.refusedUntil.get(identity) ?? 0) > Date.now()) return { status: 'refused' };
     const known = waiting(call).find((entry) => entry.person.identity === identity);
     if (!known) {
         if (!wants) return { status: 'ask-first' };
-        if (!hasColleague(call)) return { status: 'cant-knock', reason: 'nobody-lets-in' };
-        const alike = waiting(call).filter((entry) => (entry.user === null) === (asker.user === null));
-        const fromHere = alike.filter((entry) => entry.ip === asker.ip);
+        if (![...call.seats.values()].some((seat) => isColleague(seat.person)))
+            return { status: 'cant-knock', reason: 'nobody-lets-in' };
+        const isVisitor = person.kind === 'visitor';
+        const alike = waiting(call).filter((entry) => (entry.person.kind === 'visitor') === isVisitor);
+        const fromHere = alike.filter((entry) => entry.ip === ip);
         const tooMany =
             alike.length >= MAX_KNOCKS_PER_KIND ||
-            (!asker.user && (fromHere.length >= MAX_VISITOR_KNOCKS_PER_IP || !newVisitorKnocks.take(asker.ip)));
+            (isVisitor && (fromHere.length >= MAX_VISITOR_KNOCKS_PER_IP || !newVisitorKnocks.take(ip)));
         if (tooMany) return { status: 'cant-knock', reason: 'too-many' };
     }
-    const email = asker.user?.email;
-    call.knocks.set(identity, { person: { ...person, email }, user: asker.user, ip: asker.ip, askedAt: Date.now() });
+    call.knocks.set(identity, { person, ip, askedAt: Date.now() });
     if (!known) askColleaguesNow(call);
     return { status: 'waiting' };
 }
@@ -319,43 +307,33 @@ async function shownTo(call: LiveCall, user: User | null): Promise<ShownDocument
     return { ...call.showing, name: access?.canRead ? stripEigenExtension(access.name) : undefined };
 }
 
-// --- Identities and passes ---
+// --- Identities ---
 
-// The identity is the same after a restart and in a second window, which then takes the first one's place. Everybody in
-// the room sees it, so it gives away neither an account nor a visitor's key.
 function personOf(room: string, { user, visitor }: Asker): CallPerson | null {
     if (user) {
         const guest = isGuest(user);
         return {
-            identity: keyedHash(`identity:${room}:user:${user.id}`),
+            identity: identityOf(room, `user:${user.id}`),
             name: user.name,
             kind: guest ? 'guest' : 'colleague',
             ref: guest ? undefined : referenceOfUser(user),
         };
     }
     if (!visitor) return null;
-    return { identity: keyedHash(`identity:${room}:visitor:${visitor.key}`), name: visitor.name, kind: 'visitor' };
+    return { identity: identityOf(room, `visitor:${visitor.key}`), name: visitor.name, kind: 'visitor' };
 }
 
-function passFor(room: string, identity: string): string {
-    return keyedHash(`pass:${room}:${identity}`);
-}
-
-function isPass(room: string, identity: string, pass: string): boolean {
-    const [sent, right] = [Buffer.from(pass), Buffer.from(passFor(room, identity))];
-    return sent.length === right.length && timingSafeEqual(sent, right);
-}
-
-function keyedHash(text: string): string {
-    return new Bun.CryptoHasher('sha256', getAuthSecret()).update(`eigen-call:${text}`).digest('hex');
+// The same after a restart and in a second window, which then takes the first one's place. Everybody in the room sees
+// it, so it gives away neither an account nor a visitor's key.
+function identityOf(room: string, who: string): string {
+    return new Bun.CryptoHasher('sha256', getAuthSecret()).update(`eigen-call:identity:${room}:${who}`).digest('hex');
 }
 
 async function seatedIn(meeting: MeetingRef, user: User): Promise<{ call: LiveCall; seat: Seat }> {
     await recoverCalls();
     const call = calls.get(meetingKey(meeting));
-    const person = call && personOf(call.room, { user, ip: '' });
-    const seat = person && call.seats.get(person.identity);
-    if (!seat) throw new ApiError(403, 'You are not in this call');
+    const seat = call?.seats.get(identityOf(call.room, `user:${user.id}`));
+    if (!call || !seat) throw new ApiError(403, 'You are not in this call');
     return { call, seat };
 }
 
@@ -411,15 +389,6 @@ async function takeOut(call: LiveCall, identity: string): Promise<void> {
     await livekit.removeParticipant(call.room, identity);
 }
 
-// Once per process, before the first answer, so the calls an API restart left running go on.
-function recoverCalls(): Promise<void> {
-    recovered ??= readBack().catch((err) => {
-        recovered = null;
-        throw err;
-    });
-    return recovered;
-}
-
 async function readBack(): Promise<void> {
     const rooms = await livekit.listRooms();
     // Each on its own, so one that can't be read, such as one an older version made, keeps nobody out of the others.
@@ -443,9 +412,8 @@ async function readRoom({ name, metadata }: LivekitRoom): Promise<void> {
 
 function addSeat(call: LiveCall, { identity, name, metadata }: LivekitParticipant): void {
     const { kind, ref }: Pick<CallPerson, 'kind' | 'ref'> = JSON.parse(metadata);
-    const now = Date.now();
-    const person = { identity, name, kind, ref };
-    call.seats.set(identity, { person, takenAt: now, askedAt: now, seen: true });
+    call.seats.set(identity, { person: { identity, name, kind, ref }, askedAt: Date.now(), seen: true });
+    call.admitted.add(identity);
 }
 
 function keepTicking(): void {
@@ -473,25 +441,18 @@ async function tick(): Promise<void> {
 }
 
 async function lookAt(call: LiveCall): Promise<void> {
-    const inRoom = await livekit.listParticipants(call.room);
-    const present = new Set(inRoom.map((participant) => participant.identity));
+    const present = new Set((await livekit.listParticipants(call.room)).map(({ identity }) => identity));
     const now = Date.now();
-    for (const participant of inRoom) {
-        const seat = call.seats.get(participant.identity);
-        if (seat) seat.seen = true;
-        // Still there after a removal that LiveKit failed.
-        else if (call.removed.has(participant.identity)) await takeOut(call, participant.identity);
-        else addSeat(call, participant);
+    for (const identity of present) {
+        if (call.seats.has(identity)) call.admitted.add(identity);
+        // Such as someone removed whom LiveKit kept, or someone who used their token late.
+        else await takeOut(call, identity);
     }
     for (const [identity, seat] of call.seats) {
-        const left = !present.has(identity) && (seat.seen || now - seat.takenAt > CONNECT_WITHIN_MS);
-        if (left) {
-            call.seats.delete(identity);
-        } else if (now - seat.askedAt > SILENT_AFTER_MS) {
-            await takeOut(call, identity);
-        }
+        seat.seen = present.has(identity);
+        if (seat.seen && isColleague(seat.person)) call.colleagueSeenAt = now;
+        if (now - seat.askedAt > SILENT_AFTER_MS) await takeOut(call, identity);
     }
-    if (hasColleague(call)) call.colleagueSeenAt = now;
     if (now - call.colleagueSeenAt > NO_COLLEAGUE_MS) await endCall(call);
 }
 

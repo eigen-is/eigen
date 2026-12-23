@@ -48,7 +48,6 @@ export const callsRouter = new Elysia({ name: 'calls' })
                 ),
                 join: t.Optional(t.Boolean()),
                 knock: t.Optional(t.Boolean()),
-                pass: t.Optional(t.String({ maxLength: 64 })),
                 room: t.Optional(idSchema),
             }),
             linkAuth: true,

@@ -39,7 +39,6 @@ export const COME_IN: Extract<CallAnswer, { status: 'come-in' }> = {
     identity: 'me',
     token: 'token',
     title: 'Weekly',
-    pass: 'pass',
     access: 'trusted',
     ownsMeeting: true,
     knocks: [],

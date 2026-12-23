@@ -10,11 +10,10 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
-import { installFakeLivekit } from '../livekit-test-helpers';
+import { askAsVisitor as askWithoutLogin, installFakeLivekit, visitor } from '../livekit-test-helpers';
 import type { TestUser } from '../setup';
 import {
     addMember,
-    app,
     assertJson,
     call,
     createTeam,
@@ -59,18 +58,8 @@ async function ask(user: TestUser, place: Place, asked: CallQuestion = {}): Prom
     return assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, { ...place, join: true, ...asked }));
 }
 
-async function askAsVisitor(place: Place, asked: CallQuestion = {}, ip = freshIp()): Promise<CallAnswer> {
-    const response = await app.handle(
-        new Request(`http://localhost/calls/${anna.id}/ask`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Real-IP': ip },
-            body: JSON.stringify({ ...place, join: true, ...asked }),
-        }),
-    );
-    return assertJson(response);
-}
-
-const visitor = (name = 'Vera') => ({ key: crypto.randomUUID(), name });
+const askAsVisitor = (place: Place, asked: CallQuestion = {}, ip?: string) =>
+    askWithoutLogin(anna.id, { ...place, ...asked }, ip);
 
 async function comeIn(answer: Promise<CallAnswer>) {
     const got = await answer;
@@ -88,8 +77,10 @@ async function newMeeting(access: MeetingAccess): Promise<Place> {
     return { meetingId: (await assertJson<Meeting>(response)).id };
 }
 
+// The call going on hears of it with the next question of a colleague in it.
 async function setAccess(place: Place, access: MeetingAccess): Promise<void> {
     await assertJson(await call(anna, 'PATCH', `/calls/${anna.id}/meetings/${place.meetingId}`, { access }));
+    await comeIn(ask(anna, place));
 }
 
 function claimsOf(token: string) {
@@ -218,7 +209,7 @@ test('a guest or a visitor starts no call, and a link that never was answers the
     expect(await ask(tom, nowhere)).toEqual({ status: 'not-started' });
 });
 
-test('a visitor waits without a token until a colleague lets them in, and their pass is theirs alone', async () => {
+test('a visitor waits without a token until a colleague lets them in, and nobody else with them', async () => {
     const place = await newMeeting('trusted');
     await comeIn(ask(anna, place));
     const vera = visitor();
@@ -227,8 +218,8 @@ test('a visitor waits without a token until a colleague lets them in, and their 
     expect(await askAsVisitor(place, { visitor: vera })).toEqual({ status: 'waiting' });
 
     await assertJson(await answerFirstKnock(anna, place, 'let-in'));
-    const { pass } = await comeIn(askAsVisitor(place, { visitor: vera }));
-    expect(await askAsVisitor(place, { visitor: visitor('Eve'), pass })).toEqual({ status: 'ask-first' });
+    await comeIn(askAsVisitor(place, { visitor: vera }));
+    expect(await askAsVisitor(place, { visitor: visitor() })).toEqual({ status: 'ask-first' });
 });
 
 test('a guest in the call cannot let anyone in, remove anyone or show a document', async () => {
@@ -247,19 +238,19 @@ test('a guest in the call cannot let anyone in, remove anyone or show a document
     expect((await call(guest, 'POST', `/calls/${anna.id}/show`, { ...place, path: null })).status).toBe(403);
 });
 
-test('someone removed has no pass left, and a colleague cannot remove a colleague', async () => {
+test('someone removed has to knock again, and a colleague cannot remove a colleague', async () => {
     const place = await newMeeting('open');
     const owner = await comeIn(ask(anna, place));
     const vera = visitor();
-    const { identity, pass } = await comeIn(askAsVisitor(place, { visitor: vera }));
+    const { identity } = await comeIn(askAsVisitor(place, { visitor: vera }));
     await comeIn(ask(tom, place));
     const remove = (user: TestUser, target: string) =>
         call(user, 'POST', `/calls/${anna.id}/remove`, { ...place, identity: target });
 
     expect((await remove(tom, owner.identity)).status).toBe(403);
     await assertJson(await remove(tom, identity));
-    expect(await askAsVisitor(place, { visitor: vera, pass })).toEqual({ status: 'ask-first' });
-    // Nor under another name, although the meeting is open.
+    expect(await askAsVisitor(place, { visitor: vera })).toEqual({ status: 'ask-first' });
+    // Also under another name, although the meeting is open.
     expect(await askAsVisitor(place, { visitor: visitor('Eve') })).toEqual({ status: 'ask-first' });
 });
 
@@ -267,7 +258,6 @@ test('after a removal everybody who is neither a colleague nor invited knocks, w
     const place = await newMeeting('open');
     const [otto, stan] = await Promise.all([freshUser('Otto'), createTestGuest('Stan')]);
     await comeIn(ask(anna, place));
-    const { pass, room } = await comeIn(ask(guest, place));
     const { identity } = await comeIn(ask(tom, place));
     await setAccess(place, 'trusted');
     await assertJson(await call(anna, 'POST', `/calls/${anna.id}/remove`, { ...place, identity }));
@@ -278,19 +268,16 @@ test('after a removal everybody who is neither a colleague nor invited knocks, w
     expect(await ask(stan, place)).toEqual({ status: 'ask-first' });
     expect(await ask(tom, place)).toEqual({ status: 'ask-first' });
     await comeIn(ask(otto, place));
-    await comeIn(ask(guest, place, { pass, room }));
 });
 
-test('someone in the call who only looks or asks elsewhere without their pass stays in it', async () => {
+test('someone who may no longer be in the call is taken out by the window in it, and by no other window', async () => {
     const place = await newMeeting('open');
     await comeIn(ask(anna, place));
-    const { pass, room } = await comeIn(ask(guest, place));
+    const { room } = await comeIn(ask(guest, place));
     await setAccess(place, 'restricted');
     expect(await ask(guest, place, { join: false })).toEqual({ status: 'ask-first' });
     expect(await ask(guest, place)).toEqual({ status: 'ask-first' });
     expect(livekit.requests('RemoveParticipant', room)).toHaveLength(0);
-    await comeIn(ask(guest, place, { pass, room }));
-
     expect(await ask(guest, place, { room })).toEqual({ status: 'ended' });
     expect(livekit.requests('RemoveParticipant', room)).toHaveLength(1);
 });
@@ -310,12 +297,13 @@ test('a member of the team that owns a Restricted meeting walks in and owns it, 
     expect(await assertJson<CallAnswer>(await call(tom, 'POST', `${at}/ask`, body))).toEqual({ status: 'ask-first' });
 });
 
-test('with public links off a visitor must sign in, even to an open meeting', async () => {
+test('with public links off a visitor must sign in and a guest knocks, even at an open meeting', async () => {
     const place = await newMeeting('open');
     await comeIn(ask(anna, place));
     await updateServerSettings({ sharing: { publicLinks: false } });
     try {
         expect(await askAsVisitor(place, { visitor: visitor() })).toEqual({ status: 'sign-in' });
+        expect(await ask(guest, place)).toEqual({ status: 'ask-first' });
     } finally {
         await updateServerSettings({ sharing: { publicLinks: true } });
     }
@@ -340,20 +328,14 @@ test("only its owner makes, changes and deletes an owner's meetings", async () =
     expect((await call(guest, 'POST', `/calls/${guest.id}/meetings`, { title: '', access: 'open' })).status).toBe(403);
 });
 
-test('deleting it ends its call', async () => {
+test('deleting it ends its call at the next question of a colleague, also when two ask at once', async () => {
     const place = await newMeeting('trusted');
     const { room } = await comeIn(ask(tom, place));
-    await assertJson(await call(anna, 'DELETE', `/calls/${anna.id}/meetings/${place.meetingId}`));
-    expect(livekit.rooms.has(room)).toBe(false);
-    expect(await ask(tom, place, { room })).toEqual({ status: 'ended' });
-});
-
-test('two who end a call at the same moment both succeed', async () => {
-    const place = await newMeeting('trusted');
     await comeIn(ask(anna, place));
-    const end = () => call(anna, 'DELETE', `/calls/${anna.id}/meetings/${place.meetingId}`);
-    const ended = await Promise.all([end(), end()]);
-    expect(ended.map(({ status }) => status)).toEqual([200, 200]);
+    await assertJson(await call(anna, 'DELETE', `/calls/${anna.id}/meetings/${place.meetingId}`));
+    const answers = await Promise.all([ask(tom, place, { room }), ask(anna, place, { room })]);
+    expect(answers).toEqual([{ status: 'ended' }, { status: 'ended' }]);
+    expect(livekit.rooms.has(room)).toBe(false);
 });
 
 test('looking starts no call, takes no place, and tells only a colleague who is there', async () => {
@@ -391,23 +373,12 @@ test('a call holds no more people than its limit, and those in it stay', async (
     await comeIn(ask(anna, place));
 });
 
-test('a new type and title count for who comes next, and remove nobody', async () => {
+test('a new type and title count for who comes next, from the next question of a colleague', async () => {
     const place = await newMeeting('open');
     await comeIn(ask(anna, place));
-    const vera = visitor();
-    const { pass, room } = await comeIn(askAsVisitor(place, { visitor: vera }));
     const change = { access: 'restricted', title: ' Budget ' };
     const path = `/calls/${anna.id}/meetings/${place.meetingId}`;
     expect(await assertJson(await call(anna, 'PATCH', path, change))).toMatchObject({ title: 'Budget' });
-    expect(await askAsVisitor(place, { visitor: visitor() })).toEqual({ status: 'ask-first' });
-    expect((await comeIn(askAsVisitor(place, { visitor: vera, pass, room }))).title).toBe('Budget');
-});
-
-test('a type that changed while the call was being made counts from the next question of a colleague', async () => {
-    const place = await newMeeting('open');
-    await comeIn(ask(anna, place));
-    // Past the route, as a change that found no call yet would be.
-    await (await getHome(anna.id)).calls.updateMeeting(place.meetingId, { access: 'restricted' });
-    await comeIn(ask(anna, place));
+    expect((await comeIn(ask(anna, place))).title).toBe('Budget');
     expect(await askAsVisitor(place, { visitor: visitor() })).toEqual({ status: 'ask-first' });
 });

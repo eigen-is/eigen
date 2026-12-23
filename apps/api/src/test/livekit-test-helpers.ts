@@ -1,7 +1,10 @@
 // A stand-in for LiveKit, the media server of calls: it keeps rooms, records what the API asked of it, and has in a room
-// whom the test puts there.
+// whom the test puts there. Beside it the question of a call page without a login.
 
-import { afterAll, beforeAll } from 'bun:test';
+import { afterAll, beforeEach } from 'bun:test';
+import type { CallAnswer, CallQuestion } from '@workspace/lib/types/call';
+import { restoreEnvAfterEach } from './env-test-helpers';
+import { app, assertJson, freshIp } from './setup';
 
 const KEYS = ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'];
 
@@ -30,19 +33,13 @@ export function installFakeLivekit() {
             return Response.json({});
         },
     });
-    const saved = KEYS.map((key) => process.env[key]);
-    beforeAll(() => {
+    restoreEnvAfterEach(KEYS);
+    beforeEach(() => {
         process.env['LIVEKIT_URL'] = `http://127.0.0.1:${server.port}`;
         process.env['LIVEKIT_API_KEY'] = 'eigen';
         process.env['LIVEKIT_API_SECRET'] = 'a-secret-of-the-tests';
     });
-    afterAll(async () => {
-        for (const [i, key] of KEYS.entries()) {
-            if (saved[i] === undefined) delete process.env[key];
-            else process.env[key] = saved[i];
-        }
-        await server.stop(true);
-    });
+    afterAll(() => server.stop(true));
 
     return {
         rooms,
@@ -52,4 +49,19 @@ export function installFakeLivekit() {
         requests: (method: string, room: string) =>
             asked.filter((request) => request.method === method && request.body['room'] === room),
     };
+}
+
+export const visitor = (name = 'Vera') => ({ key: crypto.randomUUID(), name });
+
+export async function askAsVisitor(
+    ownerId: string,
+    question: CallQuestion & { meetingId: string },
+    ip = freshIp(),
+): Promise<CallAnswer> {
+    const request = new Request(`http://localhost/calls/${ownerId}/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Real-IP': ip },
+        body: JSON.stringify({ join: true, ...question }),
+    });
+    return assertJson(await app.handle(request));
 }
