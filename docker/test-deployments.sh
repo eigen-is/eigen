@@ -2,8 +2,9 @@
 # Installs each deployment shape (Caddy or eigen-static, with mail or without, mail without the spam filter, a custom
 # subnet) by rerunning ./eigen setup on one install, from a docker:cli container that has no Bun. Per shape: the landing
 # page and each app's own bundle, /eigen/health, the WebSocket upgrade and the mail ports; with mail, the settings a
-# mail app looks up; without mail, a share notification through a Mailpit relay, a document that syncs over its collab
-# WebSocket through the web server, the internal API routes it refuses and the files it lets a cache keep.
+# mail app looks up; without mail, that those are not handed out, a share notification through a Mailpit relay, a
+# document that syncs over its collab WebSocket through the web server, the internal API routes it refuses and the files
+# it lets a cache keep.
 #
 # Usage:  ./docker/test-deployments.sh
 # Needs:  docker, curl, nc, openssl, git.
@@ -12,6 +13,7 @@ set -euo pipefail
 
 . "$(dirname "$0")/probe-lib.sh"
 
+# Caddy signs a .localhost name itself; for autoconfig.eigen.test it would ask Let's Encrypt.
 ADMIN_EMAIL=alice@eigen.localhost
 PASSWORD="probe-$$"
 
@@ -137,21 +139,18 @@ probe_cache() {
     fi
 }
 
-# Caddy serves the mail settings on the web address and on autoconfig.<mail domain>, where every other path is a 404.
-probe_autoconfig_site() {
-    local host="autoconfig.${ADMIN_EMAIL#*@}" path code
-    local origin="https://$host:$PORT_HTTPS" resolve=(--resolve "$host:$PORT_HTTPS:127.0.0.1")
+# probe_autoconfig <origin>: every path a mail app looks up answers autoconfig.xml with this server's names filled in.
+probe_autoconfig() {
+    local path expected got
+    # The content type follows the file's last newline, which $(…) would strip on its own.
+    expected=$(sed 's/{{env "DOMAIN"}}/localhost/; s/{{env "MAIL_DOMAIN"}}/eigen.localhost/' \
+        "$REPO_ROOT/docker/caddy/autoconfig.xml" && printf application/xml)
     for path in /mail/config-v1.1.xml /.well-known/autoconfig/mail/config-v1.1.xml /.well-known/client-autoconfig.xml; do
-        probe_autoconfig "$BASE_HTTPS$path"
-        probe_autoconfig "$origin$path?emailaddress=$ADMIN_EMAIL" "${resolve[@]}"
-    done
-    probe "/mail/inbox" "$BASE_HTTPS/mail/inbox" 200 '"/mail/assets/'
-    for path in / /mail/ /eigen/health; do
-        code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "${resolve[@]}" "$origin$path" || echo 000)
-        if [ "$code" = 404 ]; then
-            ok "$host$path → 404"
+        got=$(curl -sk -w '%{content_type}' --max-time 10 "$1$path" || true)
+        if [ "$got" = "$expected" ]; then
+            ok "$1$path → the mail settings of this server"
         else
-            fail "$host$path → $code, expected 404"
+            fail "$1$path, not the mail settings: $(diff <(echo "$expected") <(echo "$got") | grep '^>' | head -c 200 | tr '\n' ' ')"
         fi
     done
 }
@@ -161,13 +160,16 @@ new_install "eigentestdeploy$$"
 write_override --mailpit
 BASE_HTTPS="https://localhost:$PORT_HTTPS"
 BASE_HTTP="http://127.0.0.1:$PORT_STATIC"
+AUTOCONFIG_HTTPS="https://autoconfig.eigen.localhost:$PORT_HTTPS"
 
 ##############################################################################
 header "Scenario A — edge,mail,spam   (bundled Caddy + mail trio + spam filter)"
 ##############################################################################
 bring_up --mail --no-proxy --no-relay
 probe_site "$BASE_HTTPS"
-probe_autoconfig_site
+probe_autoconfig "$BASE_HTTPS"
+probe_autoconfig "$AUTOCONFIG_HTTPS"
+probe "autoconfig.eigen.localhost/eigen/health" "$AUTOCONFIG_HTTPS/eigen/health" 404
 probe_smtp postfix "$PORT_SMTP"
 probe_dnssec
 probe_imaps dovecot "$PORT_IMAPS"
@@ -191,8 +193,7 @@ else
     fail "postfix smtpd_milters without the spam filter: '$milters'"
 fi
 probe_site "$BASE_HTTP"
-probe_autoconfig "$BASE_HTTP/mail/config-v1.1.xml"
-probe "/mail/inbox" "$BASE_HTTP/mail/inbox" 200 '"/mail/assets/'
+probe_autoconfig "$BASE_HTTP"
 probe_smtp postfix "$PORT_SMTP"
 probe_imaps dovecot "$PORT_IMAPS"
 tear_down
@@ -202,6 +203,8 @@ header "Scenario C — edge             (bundled Caddy, no mail, Mailpit relay)"
 ##############################################################################
 bring_up --no-mail --no-proxy --relay mailpit:1025
 probe_site "$BASE_HTTPS"
+probe "autoconfig.eigen.localhost, no mail settings" "$AUTOCONFIG_HTTPS/mail/config-v1.1.xml" 404
+probe "no mail settings, the landing page" "$BASE_HTTPS/.well-known/autoconfig/mail/config-v1.1.xml" 200 '<title>eigen - '
 probe_relay
 admin "$BASE_HTTPS"
 probe_share_mail
@@ -217,6 +220,7 @@ header "Scenario D — static           (bundled static, no mail, Mailpit relay)
 ##############################################################################
 bring_up --no-mail --proxy "127.0.0.1:$PORT_STATIC" --relay mailpit:1025
 probe_site "$BASE_HTTP"
+probe "no mail settings, the landing page" "$BASE_HTTP/.well-known/autoconfig/mail/config-v1.1.xml" 200 '<title>eigen - '
 probe_relay
 admin "http://localhost:$PORT_STATIC"
 probe_share_mail
