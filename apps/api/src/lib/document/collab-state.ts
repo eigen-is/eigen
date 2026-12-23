@@ -1,17 +1,14 @@
 // A document's state as one Yjs update for a reader without a socket, such as a visitor on a public link. A deleted
-// comment keeps its card in the stored document, so an undo or a restore can bring it back, and this leaves the cards
-// the document doesn't show out of the bytes. It asks each kind which cards it shows by the rule its editor asks. The
+// comment keeps its card in the stored document, so an undo or a restore can bring it back. This leaves such cards
+// out, by the rule each editor uses to show its comments. A board keeps every card, as its delete removes the card. The
 // transform process runs it on a copy of its own, which it changes and which must never sync back to the document.
 
-import { boardCardIds, getItemMapRoot } from '@workspace/lib/collab/yjs-utils';
+import { getItemMapRoot } from '@workspace/lib/collab/yjs-utils';
 import { isCommentCard, readCard } from '@workspace/lib/comments/read-card';
-import { commentCardIdsIn } from '@workspace/lib/docs/eigendoc';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { commentMapName } from '@workspace/lib/types/comments';
 import type { DriveCollabType } from '@workspace/lib/types/drive';
-import { activeCommentCardIds, readVectorFromDoc } from '@workspace/lib/vector';
 import * as Y from 'yjs';
-import { docFragments } from './references';
 
 export async function encodeCollabState(type: DriveCollabType, doc: Y.Doc): Promise<Uint8Array> {
     // After a skipped blob, Yjs holds the updates it could not place and would send them as they are.
@@ -27,19 +24,25 @@ export async function encodeCollabState(type: DriveCollabType, doc: Y.Doc): Prom
 }
 
 async function shownCardIds(type: DriveCollabType, doc: Y.Doc, cards: Y.Map<unknown>): Promise<ReadonlySet<string>> {
+    // Each kind loads its own modules, since the document schema, the canvas and the sheet engine are slow to load.
     switch (type) {
-        case 'doc':
+        case 'doc': {
+            const { commentCardIdsIn } = await import('@workspace/lib/docs/eigendoc');
+            const { docFragments } = await import('./references');
             return commentCardIdsIn(docFragments(doc));
+        }
         case 'slides':
         case 'vector': {
-            // Only the ids are used, so the description needs no sanitizer.
-            const read = [...cards].flatMap(([id, card]): [string, CommentCard][] =>
-                isCommentCard(card) ? [[id, readCard(id, card, () => '')]] : [],
-            );
-            return activeCommentCardIds(readVectorFromDoc(doc).elements, Object.fromEntries(read));
+            const { activeCommentCardIds, readVectorFromDoc } = await import('@workspace/lib/vector');
+            // Without a prototype, a card id such as `__proto__` stays a card of its own.
+            const read: Record<string, CommentCard> = Object.create(null);
+            for (const [id, card] of cards) {
+                // Only the ids are used, so the description needs no sanitizer.
+                if (isCommentCard(card)) read[id] = readCard(id, card, () => '');
+            }
+            return activeCommentCardIds(readVectorFromDoc(doc).elements, read);
         }
         case 'sheets': {
-            // Loaded here, so no other kind loads the sheet engine.
             const { openBook } = await import('./sheets');
             const book = openBook(doc);
             // A book that is refused opens for no reader, so it shows no comment.
@@ -47,6 +50,7 @@ async function shownCardIds(type: DriveCollabType, doc: Y.Doc, cards: Y.Map<unkn
             return new Set([...book.sheets.keys()].flatMap((id) => [...book.records.records(id, 'comment').keys()]));
         }
         case 'stickies':
-            return boardCardIds(doc);
+            // A card no column lists is one a race left behind, which the next writer's open puts back in a column.
+            return new Set(cards.keys());
     }
 }

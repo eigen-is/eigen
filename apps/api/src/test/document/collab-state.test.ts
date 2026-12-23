@@ -6,6 +6,7 @@ import * as Y from 'yjs';
 import { encodeCollabState } from '../../lib/document/collab-state';
 import {
     addCard,
+    addMarkedCard,
     buildCanvas,
     buildDoc,
     buildSheets,
@@ -13,13 +14,13 @@ import {
     commentMade,
     entry,
 } from '../fixtures/commented-documents';
+import { present } from '../wait-test-helpers';
 
-// Every text of the hidden card opens with this, so one search of the bytes finds a trace of any of them.
 const SECRET = 'SECRET';
 
 type Kind = { type: DriveCollabType; build: () => Y.Doc; shown: string[]; hidden: string };
 
-// Each kind with every card its reader shows, and one it doesn't.
+// Each kind that leaves cards out, with every card its reader shows and one it doesn't.
 const KINDS: Kind[] = [
     {
         type: 'doc',
@@ -53,21 +54,9 @@ const KINDS: Kind[] = [
         shown: ['c-added-sheet', 'c-op', 'c-snapshot', 'c-tab-two'],
         hidden: 'c-gone',
     },
-    { type: 'stickies', build: buildStickies, shown: ['on-board'], hidden: 'off-board' },
 ];
 
-function addSecretCard(doc: Y.Doc, { type, hidden }: Kind): void {
-    addCard(doc, commentMapName(type), hidden, {
-        title: `${SECRET} title`,
-        description: `<p>${SECRET} description</p>`,
-        creator: `${SECRET}@test.eigen.is`,
-        chatName: `${SECRET}.eigenchat`,
-        attachments: [`${SECRET}.pdf`],
-        deletedAt: 1,
-    });
-}
-
-const cardsOf = (doc: Y.Doc, type: DriveCollabType) => doc.getMap<unknown>(commentMapName(type));
+const cardsOf = (doc: Y.Doc, type: DriveCollabType) => doc.getMap<Y.Map<unknown>>(commentMapName(type));
 
 // The document a reader holds after applying the bytes to an empty one.
 function held(bytes: Uint8Array): Y.Doc {
@@ -91,23 +80,22 @@ function loaded(updates: Uint8Array[]): Y.Doc {
 }
 
 describe('encodeCollabState', () => {
-    test.each(KINDS)('$type: keeps every card it shows whole, and no text of one it does not', async (kind) => {
-        const { type, build, shown, hidden } = kind;
-        const source = build();
-        const updates = stored(
-            source,
-            () => addSecretCard(source, kind),
-            () => {
-                const card = cardsOf(source, type).get(hidden);
-                if (card instanceof Y.Map) card.set('title', `${SECRET} retitled`);
-            },
-        );
-        const bytes = await encodeCollabState(type, loaded(updates));
+    test.each(KINDS)(
+        '$type: keeps every card it shows whole, and no text of one it does not',
+        async ({ type, build, shown, hidden }) => {
+            const source = build();
+            const updates = stored(
+                source,
+                () => addMarkedCard(source, type, hidden, SECRET, { deletedAt: 1 }),
+                () => present(cardsOf(source, type).get(hidden), 'the hidden card').set('title', `${SECRET} retitled`),
+            );
+            const bytes = await encodeCollabState(type, loaded(updates));
 
-        expect(Buffer.from(bytes).includes(SECRET)).toBe(false);
-        const cards = cardsOf(source, type).toJSON();
-        expect(cardsOf(held(bytes), type).toJSON()).toEqual(Object.fromEntries(shown.map((id) => [id, cards[id]])));
-    });
+            expect(Buffer.from(bytes).includes(SECRET)).toBe(false);
+            const cards = cardsOf(source, type).toJSON();
+            expect(cardsOf(held(bytes), type).toJSON()).toEqual(Object.fromEntries(shown.map((id) => [id, cards[id]])));
+        },
+    );
 
     test('a sheet comment the snapshot holds goes once a batch in the log deletes it', async () => {
         const doc = buildSheets();
@@ -116,21 +104,28 @@ describe('encodeCollabState', () => {
         expect([...cardsOf(state, 'sheets').keys()].sort()).toEqual(['c-added-sheet', 'c-op', 'c-snapshot']);
     });
 
-    // A writer's open of the board gives such a card its thread, so it is still a card of the board.
-    test('a board card without a chat name stays while a column lists it', async () => {
+    // A board's delete removes the card, and a writer's open puts a card no column lists back in one.
+    test('a board keeps every card, such as one no column lists or one without a chat name', async () => {
         const doc = buildStickies();
         addCard(doc, 'tasks', 'on-board', { title: 'An old note' });
+        const cards = cardsOf(doc, 'stickies').toJSON();
+        expect(Object.keys(cards).sort()).toEqual(['off-board', 'on-board']);
         const state = held(await encodeCollabState('stickies', doc));
-        expect(cardsOf(state, 'stickies').toJSON()).toEqual({
-            'on-board': { id: 'on-board', title: 'An old note', description: '' },
-        });
+        expect(cardsOf(state, 'stickies').toJSON()).toEqual(cards);
+    });
+
+    test('a canvas comment whose id is `__proto__` stays', async () => {
+        const doc = buildCanvas();
+        addCard(doc, 'comments', '__proto__', { chatName: 'thread-proto' });
+        const state = held(await encodeCollabState('vector', doc));
+        expect(cardsOf(state, 'vector').has('__proto__')).toBe(true);
     });
 
     test.each(KINDS)(
         '$type: a malformed card that nothing shows goes, and does not throw',
         async ({ type, build, shown }) => {
             const doc = build();
-            cardsOf(doc, type).set('c-garbage', `${SECRET} text`);
+            doc.getMap(commentMapName(type)).set('c-garbage', `${SECRET} text`);
             addCard(doc, commentMapName(type), 'c-odd', {
                 title: SECRET,
                 chatName: 42,

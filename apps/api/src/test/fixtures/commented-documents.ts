@@ -6,6 +6,8 @@ import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { ImageRecord, Op } from '@workspace/lib/sheets/ops';
 import { listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import type { CommentCard, CommentMapName } from '@workspace/lib/types/comments';
+import { commentMapName } from '@workspace/lib/types/comments';
+import type { DriveCollabType } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { VectorScene } from '@workspace/lib/vector';
@@ -39,6 +41,24 @@ export function addCard(
     card.set('description', '');
     for (const [field, value] of Object.entries(fields)) card.set(field, value);
     doc.getMap(mapName).set(id, card);
+}
+
+// A card whose every text opens with `mark`, so one search of a document's bytes finds a trace of any of them.
+export function addMarkedCard(
+    doc: Y.Doc,
+    type: DriveCollabType,
+    id: string,
+    mark: string,
+    fields: Partial<Record<keyof CommentCard, unknown>> = {},
+): void {
+    addCard(doc, commentMapName(type), id, {
+        title: `${mark} title`,
+        description: `<p>${mark} description</p>`,
+        creator: `${mark}@test.eigen.is`,
+        chatName: `${mark}.eigenchat`,
+        attachments: [`${mark}.pdf`],
+        ...fields,
+    });
 }
 
 export const paragraph = (...content: object[]) => ({ type: 'paragraph', content });

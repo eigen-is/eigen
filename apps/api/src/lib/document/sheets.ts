@@ -16,8 +16,8 @@ const READ_RECALC_MS = 10_000;
 // recalc cannot halt inside up to this size. The transform's kill bounds a longer one, such as wildcards on long texts.
 const FOLD_MARGIN_MS = 5_000;
 
-// A stored workbook as every server reader takes it: the book, its log landed and its formulas computed, or the key
-// of why no book loads from it. A recalc past the read's time leaves `engine.settled()` false.
+// A stored workbook as a reader of its values takes it: the book, its log landed and its formulas computed, or the
+// key of why no book loads from it. A recalc past the read's time leaves `engine.settled()` false.
 export function readBook(doc: Y.Doc): Workbook | RefusalKey {
     const book = openBook(doc);
     if (typeof book !== 'string') settle(book, performance.now() + READ_RECALC_MS);

@@ -23,7 +23,14 @@ import { getDataEpoch } from '../../lib/home/data-epoch';
 import { getHome } from '../../lib/home/get-home';
 import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { addCard, buildCanvas, buildDoc, buildSheets, buildStickies, entry } from '../fixtures/commented-documents';
+import {
+    addMarkedCard,
+    buildCanvas,
+    buildDoc,
+    buildSheets,
+    buildStickies,
+    entry,
+} from '../fixtures/commented-documents';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -41,7 +48,7 @@ import {
     listenOnPort,
     stopListening,
 } from '../setup';
-import { eventually, findOrFail } from '../wait-test-helpers';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // The state route: a document's state as one Yjs update, for a reader who gets no socket. A member's edits arrive over
 // a real socket, so the tests need a listening server. A visitor is a request with no cookie.
@@ -289,8 +296,7 @@ describe('the body is the merged state', () => {
         const { drive } = await getHome(aliceId);
         await drive.closeCollabDocument(mountId, doc.id);
         const mount = await mountOf(doc.id);
-        const dataDb = await mount.getChildByName(doc.id, CONTAINER_DATA_DB);
-        if (!dataDb) throw new Error('the container lacks its data.db');
+        const dataDb = present(await mount.getChildByName(doc.id, CONTAINER_DATA_DB), "the container's data.db");
         // The zstd magic and then nothing a decoder reads.
         const corrupt = await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async ({ db }) =>
             db
@@ -374,17 +380,6 @@ const DELETES: {
         },
     },
 ];
-
-// A card whose every text opens with `mark`.
-function addMarkedCard(doc: Y.Doc, type: DriveCollabType, id: string, mark: string): void {
-    addCard(doc, commentMapName(type), id, {
-        title: `${mark} title`,
-        description: `<p>${mark} description</p>`,
-        creator: `${mark}@test.eigen.is`,
-        chatName: `${mark}.eigenchat`,
-        attachments: [`${mark}.pdf`],
-    });
-}
 
 describe('a deleted comment', () => {
     test.each(DELETES)('of $type is not in what a link reader gets, and a live one is', async (kind) => {
@@ -735,8 +730,7 @@ describe('a data.db replaced by a version', () => {
         for (const ws of sockets) ws.close();
         await drive.closeCollabDocument(mountId, doc.id, { skipFinalSnapshot: true });
         const mount = await mountOf(doc.id);
-        const dataDb = await mount.getChildByName(doc.id, CONTAINER_DATA_DB);
-        if (!dataDb) throw new Error('the container lacks its data.db');
+        const dataDb = present(await mount.getChildByName(doc.id, CONTAINER_DATA_DB), "the container's data.db");
         await mount.reindexQueue?.drain();
         await mount.closeDatabase(dataDb.id, { skipFinalSnapshot: true });
         await mount.storage.delete(await mount.getStorageKey(dataDb.id));
@@ -861,9 +855,8 @@ describe('what is refused, as the routes beside it refuse', () => {
     test('a path inside a document is no document: its media folder 404, and its data.db 403 for a visitor', async () => {
         const doc = await newPublicDoc();
         const inside = await driveGetList(alice.sessionToken, aliceId, mountId, `folder/${doc.id}`);
-        const media = inside.find((path) => path.name === 'media');
-        const dataDb = inside.find((path) => path.name === 'data.db');
-        if (!media || !dataDb) throw new Error('the container lacks its parts');
+        const media = findOrFail(inside, (path) => path.name === 'media');
+        const dataDb = findOrFail(inside, (path) => path.name === 'data.db');
 
         expect((await visit(media.id)).status).toBe(404);
         expect((await visit(dataDb.id)).status).toBe(403);
