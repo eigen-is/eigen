@@ -1,7 +1,7 @@
 // planPatch, which turns a scroll and a change of cells into the pixels a frame keeps and the boxes it paints again.
 
 import { describe, expect, test } from 'bun:test';
-import type { Box } from '../../../state/render/frame';
+import type { Box } from '../../../state/render/boxes';
 import { planPatch } from '../../../state/render/frame';
 import type { Freeze, FrozenAxis } from '../../../state/types';
 import { workbookOf } from '../../book';
