@@ -1,8 +1,8 @@
 // The Docs image node: an inline atom that names its image by media name, in the frame it shares with the chart. It
-// stores a width, and a height only when the picture is stretched off its own ratio or cropped. A crop and a flip change
-// how the picture draws, never its file, and every surface that draws one, such as the editor or the export, takes the
-// place of the picture in its frame from here. It reads an image back from Eigen's own span, a <figure> or a bare <img>,
-// so a copy, an export and another app's HTML paste as one.
+// stores a width, and a height only when the picture is stretched off its own ratio or cropped. A crop and a flip
+// change how the picture draws, never its file, and every surface that draws one, such as the editor or the export,
+// takes the place of the picture in its frame from here. It reads an image back from Eigen's own span, a <figure> or a
+// bare <img>, so a copy, an export and another app's HTML paste as one.
 
 import type { CommandProps } from '@tiptap/core';
 import { Node } from '@tiptap/core';
@@ -18,9 +18,8 @@ import {
     updateFigureNodes,
 } from './figure-frame';
 
-// The node's attribute set, as it comes back off a stored document (every attr defaults to null). With no height, the
-// picture's height follows its own ratio. A crop is the text parseCrop reads, and its width and height are the frame the
-// rest of the picture is cut off at. A flip is true or null, as a stored null takes no room in the document.
+// As a stored document has them, each null by default. With no height the picture keeps its own ratio, and a crop's
+// width and height are the frame it is cut off at. A flip is never false, as a stored null takes no room.
 export type FigureAttrs = FigureFrameAttrs & {
     mediaName?: string | null;
     src?: string | null;

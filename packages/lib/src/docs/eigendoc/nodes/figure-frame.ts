@@ -35,9 +35,8 @@ export const isPositioned = (layout: FigureLayout | null | undefined): layout is
 // A positioned figure anchors on a body paragraph. Inside these nodes it draws in line, as a block.
 export const BLOCK_ONLY_FIGURE_PARENTS = ['tableCell', 'tableHeader', ...STORY_NODES];
 
-// The box a figure sits in: its place on the page, its caption and its comment card. Every attr defaults to null.
-// The offsets are page px from the anchor paragraph's padding box, kept while the figure is in the flow, so a switch
-// back to in front or behind restores its place.
+// Each is null by default. The offsets are page px from the anchor paragraph's padding box, kept while the figure is in
+// the flow, so a switch back to in front or behind restores its place.
 export type FigureFrameAttrs = {
     caption?: string | null;
     alignment?: FigureAlignment | null;

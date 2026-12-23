@@ -19,11 +19,7 @@ export * from './kinds';
 // A chart in a document or on a sheet, which has no canvas element to paint from.
 export { renderChartSpecSvg } from './kinds/chart-render';
 export { freedrawOutline } from './kinds/freedraw';
-// The paste ladder reads a foreign app's font size and dominant text align as bare values; `oneOf` and
-// `num` are the same coercions the document reader clamps a stored field with, so a pasted value can't be
-// anything a peer write couldn't be. `labelText` travels with them so the in-canvas textarea commits
-// exactly what the reader keeps, MAX_HTML_BYTES so an importer cuts a body where it chooses, and the path caps so
-// an importer writes a path the reader keeps.
+// Another app's paste and an importer hold their values to what the document reader would keep.
 export {
     labelText,
     MAX_ARROW_LABEL_BYTES,

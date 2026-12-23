@@ -1,8 +1,8 @@
-// The pointer-drag lifecycle for placing and resizing on a surface, such as a canvas handle's dot. One gesture at a time
-// under pointer capture, a travel threshold before the first move counts, and every document listener torn down by one
-// AbortController. A release and a window that loses the focus end the gesture, Escape and a cancelled pointer cancel it,
-// and an unmount only tears it down. The caller keeps its own move, end and cancel bodies. It filters pointer types and
-// buttons itself, since the hook prevents and stops the press at once.
+// The pointer-drag lifecycle for placing and resizing on a surface, such as a canvas handle's dot. One gesture at a
+// time under pointer capture, a travel threshold before the first move counts, and every document listener torn down by
+// one AbortController. A release and a window that loses the focus end the gesture, Escape and a cancelled pointer
+// cancel it, and an unmount only tears it down. The caller keeps its own move, end and cancel bodies. It filters
+// pointer types and buttons itself, since the hook prevents and stops the press at once.
 
 import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
 import type { MutableRefObject } from 'react';

@@ -24,25 +24,23 @@ import { ArrowPanelSection } from './arrow';
 import { ChartEditDialog, ChartPanelSection } from './chart';
 import { ImagePanelSection } from './image';
 
-// Rows for a selection of elements that are all this kind. `onChange` applies one patch to every selected element, and
-// `onChangeEach` a patch computed per element, such as a font size one step up from each element's own. The panel seals
-// each into one undo step. `scene` resolves an element the selection does not hold, such as an arrow's bound shape.
-// `onReplace` swaps a sole selected element for new ones and selects them in one undo step, as a chart's Convert to
-// shapes does. `slideWidth` is the deck's, so a size can show in pt. A drawing has none. `croppingId` is the picture in
-// crop mode, which the canvas shows.
+// Rows for a selection of elements that are all this kind. Each change is one undo step over the whole selection.
 export type KindPanelSectionProps = {
     elements: VectorElement[];
+    // Every element, to look up one the selection doesn't hold, such as an arrow's bound shape.
     scene: Map<string, VectorElement>;
+    // The deck's, so a size can show in pt. A drawing has none.
     slideWidth?: number;
     onChange: (fields: VectorElementPatch) => void;
     onChangeEach: (patch: (el: VectorElement) => VectorElementPatch) => void;
+    // Swaps the one selected element for new ones and selects them, as a chart's Convert to shapes does.
     onReplace: (elements: NewVectorElement[]) => void;
+    // The picture in crop mode.
     croppingId: string | null;
     setCroppingId: (id: string | null) => void;
 };
 
-// What a double-click opens for a kind edited in a dialog rather than in place (a chart's data).
-// `onChange` is one sealed write; `onClose` ends it, saved or not.
+// What a double-click opens for a kind edited in a dialog, such as a chart's data. Each change is one write.
 export type KindEditDialogProps = {
     element: VectorElement;
     onChange: (fields: VectorElementPatch) => void;

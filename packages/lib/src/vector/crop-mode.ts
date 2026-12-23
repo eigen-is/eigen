@@ -1,7 +1,7 @@
 // The math of cropping a picture by hand: a frame that shows part of a picture, and the whole picture around it. A
 // handle moves the frame while the picture holds still on screen, and a drag or an arrow key moves the picture under a
-// still frame. Every host of a crop mode asks it, such as the canvas. It works along the frame's own turned axes and on
-// the picture as seen, so after its flips, and every crop it answers can be stored. It also says which fields a drop stores.
+// still frame. It works along the frame's own turned axes and on the picture as seen, so after its flips. Every crop it
+// answers can be stored, and it says which fields a drop stores. Every host of a crop mode asks it, such as the canvas.
 
 import type { Box } from './geometry';
 import { boxCenter, ORIGIN, rotatePoint } from './geometry';

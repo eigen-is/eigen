@@ -11,9 +11,8 @@ import type { Arrowhead, VectorArrowElement, VectorLinearElement } from './types
 
 export type Point = { x: number; y: number };
 
-// The transform every element shares: its top-left corner, its size and its rotation. The stored element fields
-// have the same shape, so a host passes an element where a Box is asked for. Hit tests, bounds and the
-// ObjectTransform primitive all work on it.
+// The transform every element shares. The stored element fields have the same shape, so a host passes an element where
+// a Box is asked for.
 export type Box = { x: number; y: number; width: number; height: number; angle: number };
 
 export type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
@@ -72,9 +71,7 @@ export function getElementBounds(box: Box): Bounds {
 // takes every element it touches. The drag direction picks the mode, as in AutoCAD and Figma.
 export type MarqueeMode = 'contain' | 'intersect';
 
-// A drag to the right selects by containment, and a drag to the left by intersection. Pass the raw start and
-// current x of the drag. Once the marquee is turned into a box with its corner at the minimum, the direction is
-// gone.
+// It takes the raw x values, as a box with its corner at the minimum no longer tells the direction.
 export function marqueeMode(startX: number, currentX: number): MarqueeMode {
     return currentX < startX ? 'intersect' : 'contain';
 }
@@ -139,22 +136,18 @@ export function hitTestDiamond(box: Box, point: Point): boolean {
     return Math.abs(p.x - (box.x + rx)) / rx + Math.abs(p.y - (box.y + ry)) / ry <= 1;
 }
 
-// A linear element, such as a line or a freehand stroke, stores its points as a JSON string of [x, y] pairs. They
-// are relative to the element's x and y, and the corner of their bounds sits at 0, 0. A string makes a whole
-// stroke one write to the shared document, instead of one write per sample.
+// A linear element stores its points as one JSON string of [x, y] pairs from its x and y, so a whole stroke is one
+// write to the shared document.
 
 // A freehand stroke's ink is this many times its strokeWidth across. The renderer passes the same width to
 // perfect-freehand, and the hit test reaches half of it on each side.
 export const FREEDRAW_SIZE_FACTOR = 2.125;
 
-// A path is a loop when it has at least 3 points and its last point lies this close to its first, as in
-// Excalidraw's isPathALoop at zoom 1. It ignores zoom, so the editor and a server export agree on whether a
-// path fills.
+// A path of at least 3 points is a loop when its ends lie this close, as in Excalidraw at zoom 1. It ignores the zoom,
+// so the editor and a server export agree on whether it fills.
 const CLOSE_PATH_THRESHOLD = 8;
 
-// As Excalidraw's getElementHitThreshold, a line or an arrow is hit within 0.85 of the screen threshold, or
-// within half its ink width when that is larger. Excalidraw's tests hold at 0.85. A lower factor fails on
-// floating-point noise at high zoom.
+// As Excalidraw's getElementHitThreshold. A lower factor fails on floating-point noise at high zoom.
 export const LINEAR_HIT_SCREEN_FACTOR = 0.85;
 
 // How near a pointer must come to grab an element, in screen pixels, as Excalidraw's
@@ -171,9 +164,8 @@ export function hitThresholdScreen(coarse: boolean): number {
     return coarse ? HIT_THRESHOLD_SCREEN * COARSE_HIT_SLOP_MULTIPLIER : HIT_THRESHOLD_SCREEN;
 }
 
-// A freehand stroke's pen pressure per point, as Excalidraw's `pressures`. It is stored as a JSON string for the
-// same reason as the points. A value that isn't a list of finite numbers reads as an empty list, and the
-// renderer then simulates the pressure. Each value is clamped to the range 0 to 1.
+// A freehand stroke's pen pressure per point, from 0 to 1. A value that isn't a list of finite numbers reads as empty,
+// and the renderer then simulates the pressure.
 export function parsePressures(pressures: string): number[] {
     let raw: unknown;
     try {
@@ -201,11 +193,8 @@ function round3(n: number): number {
     return r === 0 ? 0 : r;
 }
 
-// Sets a linear element's box to fit its points exactly. The points move so the corner of their bounds is at
-// 0, 0, and the width and height span them. Then the bounds, the selection ring, the rotation pivot and the hit
-// test all agree without a special case. `box` is the element's current box. The renderer rotates about the box
-// center, and both the shift and the new size move that center. So x and y move too, and every point keeps its
-// place in the scene, as in Excalidraw's _updatePoints.
+// Moves the points so the corner of their bounds is at 0, 0, and fits the box to them. The renderer turns about the
+// box's center, which that moves, so x and y move too and every point keeps its place in the scene.
 export function normalizeLinear(
     box: Box,
     points: Point[],
@@ -268,9 +257,8 @@ export function distanceToPolyline(points: Point[], point: Point): number {
     return min;
 }
 
-// The hit test of the kinds drawn as a polyline. A point hits within the reach LINEAR_HIT_SCREEN_FACTOR sets, and
-// a closed path with a fill is also hit anywhere inside. Each kind passes `inkHalf`, half its drawn ink width,
-// because a freehand stroke draws wider than its strokeWidth.
+// A closed path with a fill is hit anywhere inside. `inkHalf` is half the drawn ink, as a freehand stroke draws wider
+// than its strokeWidth.
 export function hitTestLinear(el: VectorLinearElement, point: Point, threshold: number, inkHalf: number): boolean {
     const points = parsePoints(el.points);
     if (points.length === 0) return false;
@@ -292,9 +280,8 @@ export function isClosedLinear(el: VectorLinearElement): boolean {
     return isClosedPath(parsePoints(el.points));
 }
 
-// The renderer places each point of a linear element at x and y plus the point, turned about the box center. The
-// hit test and the point handles map between the scene and the points through these two functions, so they use
-// the same pivot.
+// A linear element's points are relative to its x and y and turned about the box's center. The hit test and the point
+// handles both map through these two.
 export function linearSceneToLocal(box: Box, scene: Point): Point {
     const un = rotatePoint(scene, boxCenter(box), -box.angle);
     return { x: un.x - box.x, y: un.y - box.y };
@@ -306,10 +293,8 @@ export function linearLocalToScene(box: Box, local: Point): Point {
 
 type CubicBezier = [Point, Point, Point, Point];
 
-// The curve a round arrow draws, as Bézier pieces, for code that needs the shape itself, such as an export. It
-// is the curve roughjs's `gen.curve` draws at roughness 0, and a test holds it to those control points. That is
-// a Catmull-Rom spline at curveTightness 0. The first and last points are doubled, so the curve passes through
-// both ends. `points` needs at least 2 entries.
+// The curve roughjs draws at roughness 0, a Catmull-Rom spline whose doubled end points it passes through. `points`
+// needs at least 2 entries.
 export function arrowCurveBeziers(points: Point[]): CubicBezier[] {
     const ps = [points[0], points[0], ...points.slice(1), points[points.length - 1]];
     const beziers: CubicBezier[] = [];
@@ -336,10 +321,8 @@ type ArrowheadGeometry =
     | { kind: 'barbs'; tip: Point; barb1: Point; barb2: Point }
     | { kind: 'circle'; center: Point; diameter: number };
 
-// A head's points in the arrow's local frame. Its direction comes from the first or last segment of the points.
-// Excalidraw reads the curve roughjs draws instead, so on a curved shaft the two can differ a little. A head is
-// at most half its segment long, so on a short arrow it shrinks instead of overrunning the shaft. The arrow, bar
-// and triangle heads draw from the barbs, and the circle head from its center and diameter.
+// In the arrow's local frame. The direction comes from the segment at that end, where Excalidraw reads the drawn curve,
+// so on a curved shaft the two can differ a little. A head is at most half its segment long.
 export function arrowheadGeometry(
     el: VectorArrowElement,
     points: Point[],
@@ -365,9 +348,8 @@ export function arrowheadGeometry(
 // The clearance an arrow label's mask leaves around its text, on every side.
 export const ARROW_LABEL_PAD = 5;
 
-// The center and size of an arrow's label, in the arrow's local frame, or null when it has no label. The hit
-// test, the bounds and the renderer all read it, so they agree. The width is labelWidth, which the browser
-// measured. Pass `route` for an elbow arrow, whose label sits on its routed line.
+// In the arrow's local frame, or null without a label. `route` is an elbow arrow's, whose label sits on its routed
+// line.
 export function arrowLabelBox(
     el: VectorArrowElement,
     route?: Point[],
@@ -383,10 +365,8 @@ export function arrowLabelBox(
     };
 }
 
-// Where an arrow's label sits, in the arrow's local frame. With an odd number of points it is the middle point,
-// and with an even number the middle of the middle segment. It is null for an arrow of fewer than 2 points. It
-// ignores the text, so the editor can place an empty label where the finished one will show. Pass `route` for an
-// elbow arrow.
+// The middle point, or the middle of the middle segment, in the arrow's local frame. It ignores the text, so the editor
+// can place an empty label. `route` is an elbow arrow's.
 export function arrowLabelCenter(el: VectorArrowElement, route?: Point[]): Point | null {
     const points = route ?? parsePoints(el.points);
     if (points.length < 2) return null;
@@ -396,10 +376,8 @@ export function arrowLabelCenter(el: VectorArrowElement, route?: Point[]): Point
     return { x: (points[i - 1].x + points[i].x) / 2, y: (points[i - 1].y + points[i].y) / 2 };
 }
 
-// Resizes an unturned box by one dragged handle. The opposite corner or edge stays where it is, unless
-// `fromCenter` grows the box from its center. `mode` names the handle, such as 'resize-se'. The angle passes
-// through unchanged, and a turned box goes through resizeRotatedRect. The caller passes `minSize`, because a
-// slide deck and a zoomable canvas need a different smallest size.
+// The opposite corner or edge stays where it is, unless `fromCenter` grows the box from its center. `mode` names the
+// handle, such as 'resize-se'.
 function applyResize(
     mode: string,
     dx: number,
@@ -454,9 +432,7 @@ function applyResize(
     return { x, y, width: w, height: h, angle };
 }
 
-// Resizes a turned box. The box grows along its own turned axes, and the corner or edge opposite the dragged
-// handle stays where it is in the scene. It runs applyResize on the unturned box centered on 0, 0, then moves the
-// center so that opposite point holds still.
+// The box grows along its own turned axes, and the opposite corner or edge stays where it is in the scene.
 export function resizeRotatedRect(
     mode: string,
     dx: number,
