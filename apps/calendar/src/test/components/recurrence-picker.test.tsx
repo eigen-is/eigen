@@ -7,7 +7,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { RecurrencePicker } = await import('../../components/recurrence-picker');
 
 // A Friday, so the weekly preset is "Weekly on Friday".
@@ -56,4 +56,35 @@ test('a start in the fifth week repeats monthly on the last weekday', async () =
 
 test('a saved last-weekday rule shows its preset', async () => {
     expect(await triggerText('FREQ=MONTHLY;BYDAY=-1FR', FIFTH_FRIDAY)).toBe('Monthly on the last Friday');
+});
+
+test('an event’s own custom repeat stays selectable after trying another preset', async () => {
+    const customRule = 'FREQ=WEEKLY;INTERVAL=2;BYDAY=FR';
+    const customLabel = 'Custom: Every 2 weeks on Friday';
+    function StatefulPicker() {
+        const [value, setValue] = useState<string | null>(customRule);
+        return createElement(RecurrencePicker, {
+            value,
+            initialValue: customRule,
+            onChange: setValue,
+            startDate: FRIDAY,
+            timezone: 'Europe/Amsterdam',
+        });
+    }
+    const rendered = await renderInDocument(createElement(StatefulPicker));
+    unmount = rendered.unmount;
+
+    expect(field('Repeat').textContent).toBe(customLabel);
+
+    await pointAt(field('Repeat'));
+    const daily = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Daily');
+    if (!daily) throw new Error('the picker offers no Daily preset');
+    await pointAt(daily);
+    expect(field('Repeat').textContent).toBe('Daily');
+
+    await pointAt(field('Repeat'));
+    const custom = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === customLabel);
+    if (!custom) throw new Error('the custom repeat disappeared after choosing Daily');
+    await pointAt(custom);
+    expect(field('Repeat').textContent).toBe(customLabel);
 });

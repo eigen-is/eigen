@@ -59,6 +59,8 @@ type EventFormFieldsProps = {
     details: EventFieldDetails;
     onDetailsChange: (change: Partial<EventFieldDetails>) => void;
     times: EventFieldTimes;
+    // The event's saved repeat rule, so Edit event keeps a custom repeat selectable.
+    initialRrule?: string | null;
     onTimesChange: (change: Partial<EventFieldTimes>) => void;
     calendarOptions: CalendarOption[];
     timezone: string;
@@ -71,6 +73,7 @@ export function EventFormFields({
     details,
     onDetailsChange,
     times,
+    initialRrule,
     onTimesChange,
     calendarOptions,
     timezone,
@@ -183,6 +186,7 @@ export function EventFormFields({
                         </div>
                         <RecurrencePicker
                             value={times.rrule}
+                            initialValue={initialRrule}
                             onChange={(rrule) => onTimesChange({ rrule })}
                             startDate={new Date(`${startDate}T00:00:00`)}
                             timezone={timezone}

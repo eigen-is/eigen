@@ -9,6 +9,8 @@ import { Frequency, RRule } from 'rrule';
 
 type RecurrencePickerProps = {
     value: string | null;
+    // The rule the event opened with, kept selectable as Custom after trying another preset.
+    initialValue?: string | null;
     onChange: (rrule: string | null) => void;
     startDate: Date;
     timezone: string;
@@ -17,7 +19,14 @@ type RecurrencePickerProps = {
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-export function RecurrencePicker({ value, onChange, startDate, timezone, disabled }: RecurrencePickerProps) {
+export function RecurrencePicker({
+    value,
+    initialValue,
+    onChange,
+    startDate,
+    timezone,
+    disabled,
+}: RecurrencePickerProps) {
     const weekdayIndex = getWeekdayIndex(startDate);
     const nth = nthWeekdayOfMonth(startDate.getDate());
     const dayName = DAY_NAMES[weekdayIndex];
@@ -60,14 +69,21 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
     ];
 
     const current = value || 'none';
-    const custom = { label: `Custom: ${rruleToText(value, timezone)}`, value: current };
+    const matchesPreset = (rule: string) => presets.some((preset) => preset.value === rule);
+    const options = [...presets];
+    if (initialValue && !matchesPreset(initialValue)) {
+        options.push({ label: `Custom: ${rruleToText(initialValue, timezone)}`, value: initialValue });
+    }
+    if (value && value !== initialValue && !matchesPreset(value)) {
+        options.push({ label: `Custom: ${rruleToText(value, timezone)}`, value: current });
+    }
 
     return (
         <OptionSelect
             aria-label="Repeat"
             value={current}
             onChange={(rule) => onChange(rule === 'none' ? null : rule)}
-            options={presets.some((preset) => preset.value === current) ? presets : [...presets, custom]}
+            options={options}
             disabled={disabled}
             // A custom rule reads as a sentence, such as "every year on the 1st, 2nd …", so the trigger has to shrink.
             className="min-w-0"

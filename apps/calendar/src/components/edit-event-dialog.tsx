@@ -132,6 +132,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                         details={{ title, description, location, calendarKey: selectedCalKey }}
                         onDetailsChange={edit}
                         times={times}
+                        initialRrule={opened.rrule}
                         onTimesChange={(change) => edit({ times: { ...times, ...change } })}
                         calendarOptions={calendarOptions}
                         timezone={event.timezone || viewerTimeZone()}
