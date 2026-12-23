@@ -2400,6 +2400,30 @@ test.each([
     expect(content()).toBe(changed);
 });
 
+// Chrome sends its own undo to the last text typed on the page, wherever the focus is.
+test('the browser’s own undo never rewrites the page, and runs the document’s with the focus there', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const editor = bodyEditor();
+    await act(async () => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' world'));
+    const browserUndo = async (inputType: string) => {
+        const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true });
+        await act(async () => void editor.view.dom.dispatchEvent(event));
+        expect(event.defaultPrevented).toBe(true);
+    };
+
+    await act(async () => button('Comments')?.focus());
+    await browserUndo('historyUndo');
+    expect(editor.getText()).toBe('Hello world');
+
+    await act(async () => void editor.commands.focus());
+    await waitUntil(() => document.activeElement === editor.view.dom, 'the focus in the page');
+    await browserUndo('historyUndo');
+    expect(editor.getText()).toBe('Hello');
+    await browserUndo('historyRedo');
+    expect(editor.getText()).toBe('Hello world');
+});
+
 test.each([
     ['for a reader', () => act(async () => setCanWrite(false))],
     [
