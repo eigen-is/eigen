@@ -8,7 +8,6 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import { withRuleLook } from '../../engine/conditional-format';
 import type { CellGlyphRect } from '../modules/cell-glyph';
 import { cellTextBox, checkboxRect, dropdownChevronRect } from '../modules/cell-glyph';
-import { checkCF } from '../modules/condition-format';
 import { cellPassesRule, cellPills, isCheckboxChecked } from '../modules/data-validation';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
@@ -79,7 +78,7 @@ export function cellRender(
     const {
         sheetCtx,
         renderCtx,
-        cfCompute,
+        ruledAt,
         offsetLeft,
         offsetTop,
         validationAt,
@@ -91,7 +90,7 @@ export function cellRender(
     const rule = validationAt(r, c);
     const box = cellTextBox(startX + offsetLeft, startY + offsetTop, endX + offsetLeft, endY + offsetTop);
 
-    const ruled = checkCF(r, c, cfCompute);
+    const ruled = ruledAt(r, c);
     const shown = withRuleLook(look, ruled);
 
     const outer = cellBox(pass, startY, startX, endY, endX);

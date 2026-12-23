@@ -2,10 +2,9 @@
 // whole, over the cells it covers.
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
-import { checkCF } from '../modules/condition-format';
 import { textPartsAt } from './cell-text';
 import { cellRender, nullCellRender } from './cells';
-import { fillRange } from './fills';
+import { fillRange, PAPER } from './fills';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { RenderPass } from './types';
 
@@ -36,7 +35,7 @@ export function renderCells(pass: RenderPass) {
         // A merge's first cell may lie outside the view.
         const [r, c, bottom, right] = merge;
         const look = sheet.look(r, c);
-        fillRange(pass, merge, checkCF(r, c, pass.cfCompute)?.bg ?? (look.bg || '#ffffff'));
+        fillRange(pass, merge, pass.ruledAt(r, c)?.bg ?? (look.bg || PAPER));
         const startX = colStartX(sheetCtx.visibledatacolumn, c, scrollWidth);
         const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight);
         const endY = rowEndY(sheetCtx.visibledatarow, bottom, scrollHeight);

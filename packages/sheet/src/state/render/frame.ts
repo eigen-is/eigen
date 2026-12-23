@@ -96,7 +96,8 @@ export function patchFrame(
             const rows = mainVisibleRange(ctx.visibledatarow, top, box.y1 - box.y0);
             const columns = mainVisibleRange(ctx.visibledatacolumn, left, box.x1 - box.x0);
             const window: Rect = [rows.start, columns.start, rows.end, columns.end];
-            for (const rect of paintedFrom(sheet, window)) askRules(ctx, rect);
+            const lastColumn = ctx.visibledatacolumn.length - 1;
+            for (const rect of paintedFrom(sheet, window, lastColumn)) askRules(ctx, rect);
         }
     }
     return true;

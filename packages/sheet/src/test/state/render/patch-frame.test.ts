@@ -2,12 +2,14 @@
 // now would leave it, and the rules in view are asked again though only the changed row is painted.
 
 import { expect, test } from 'bun:test';
+import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Op } from '@workspace/lib/sheets/ops';
 import { covers } from '@workspace/lib/sheets/rect';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { RuleAsk } from '../../../engine/book/book-worker';
 import { cellsOf } from '../../../engine/book/handle';
+import type { Context } from '../../../state/context';
 import { freezeOf } from '../../../state/modules/freeze';
 import { drawFrame, patchFrame } from '../../../state/render/frame';
 import { RuleAnswers } from '../../../state/rule-answers';
@@ -103,4 +105,29 @@ test('an edit shows its text in place of the old one, under the theme and the fr
 test('an edit asks again for a formula rule in view whose cells it does not paint', async () => {
     const { asks } = await editedFrame();
     expect(asks.some(({ rect }) => rect && covers(rect, 20, 0) && covers(rect, 21, 0))).toBe(true);
+});
+
+// The view starts at column CV and row 101. One merge starts above it and one lies in it, a text far to its left spills
+// toward it, and a formula rule covers every cell, whose answers come in blocks of 64 by 64.
+test('an edit asks for the answers a whole draw reads, those of cells outside the view too, and no others', () => {
+    const workbook = workbookOf({
+        cells: { A110: 'far left', DA117: 'x', NA120: 'behind the next', IA120: 'far right' },
+        merges: ['CX20:CY104', 'CX110:CY111'],
+        looks: [['IA120', { ht: 2 }]],
+        records: { conditionalFormat: { rule: { ...rule, ranges: [[0, 0, 999, 999]] } } },
+    });
+    const view = { devicePixelRatio: 1, tableContentSize: [WIDTH, HEIGHT] as [number, number] };
+    const scroll = { scrollLeft: 99 * SHEET_DEFAULT_COL_WIDTH, scrollTop: 100 * SHEET_DEFAULT_ROW_HEIGHT };
+    const asked = (paint: (ctx: Context) => void) => {
+        const asks: string[] = [];
+        paint(bookContext(workbook, { ...view, rules: new RuleAnswers(({ rect }) => asks.push(String(rect))) }));
+        return asks.sort();
+    };
+    const patched = asked((ctx) => {
+        const [grid, spare] = [pixelCanvas(WIDTH, HEIGHT), pixelCanvas(WIDTH, HEIGHT)];
+        patchFrame(grid.canvas, spare.canvas, ctx, undefined, scroll, scroll, [['s1', [116, 104, 116, 104]]]);
+    });
+    const drawn = asked((ctx) => drawFrame(pixelCanvas(WIDTH, HEIGHT).canvas, ctx, scroll, undefined));
+    expect(patched).toEqual(drawn);
+    expect(new Set(drawn).size).toBe(4);
 });

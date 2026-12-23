@@ -8,7 +8,6 @@ import type { Sheet } from '../../engine/book/handle';
 import { shown } from '../../engine/book/handle';
 import { withRuleLook } from '../../engine/conditional-format';
 import { cellTextBox } from '../modules/cell-glyph';
-import { checkCF } from '../modules/condition-format';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextInfo, CellTextParts, LineSegment } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
@@ -123,7 +122,7 @@ function strokeLine(
 // `startColumn` and `endColumn` are the first and last columns the text spills over. The text lays out in its own
 // cell, as the span was measured for it, and clips to the span's text box, so a centered text keeps its cell's center.
 export function cellOverflowRender(pass: RenderPass, r: number, c: number, startColumn: number, endColumn: number) {
-    const { sheetCtx, sheet, scrollHeight, scrollWidth, offsetLeft, offsetTop, cfCompute } = pass;
+    const { sheetCtx, sheet, scrollHeight, scrollWidth, offsetLeft, offsetTop, ruledAt } = pass;
     const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight) + offsetTop;
     const endY = rowEndY(sheetCtx.visibledatarow, r, scrollHeight) + offsetTop;
     const textBox = (from: number, to: number) =>
@@ -133,7 +132,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
             colEndX(sheetCtx.visibledatacolumn, to, scrollWidth) + offsetLeft,
             endY,
         );
-    const parts = textPartsAt(sheet, r, c, withRuleLook(sheet.look(r, c), checkCF(r, c, cfCompute)));
+    const parts = textPartsAt(sheet, r, c, withRuleLook(sheet.look(r, c), ruledAt(r, c)));
     const color = pass.hexOf(parts.look.fc || DEFAULT_TEXT_COLOR);
     drawCellText(pass, parts, textBox(c, c), textBox(startColumn, endColumn), color);
 }
