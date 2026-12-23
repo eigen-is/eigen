@@ -1,3 +1,7 @@
+// A file subject is one file as any surface shows it, such as a Drive item or a part of a mail. It stores only what
+// identifies the file, and everything else is derived here: its name, size and URLs, how it previews, and where an
+// import reads its bytes. The file actions, the quick look and the attachment chips are built on it.
+
 import {
     BROWSER_IMAGE_MIMES,
     getBytesTextPreviewMode,
@@ -19,8 +23,7 @@ import {
     getMailAttachmentUrl,
 } from './api';
 
-// `canWrite` is the holding surface's own capability: a listing the viewer may not write to marks its
-// subjects read-only, so a row that writes beside the file (convert) doesn't apply.
+// `canWrite` says whether the viewer may write where the file sits, which a row such as a convert needs.
 export function subjectFromPath(path: DrivePath, canWrite = true): FileSubject {
     const subject: FileSubject = { drive: path };
     if (!canWrite) subject.readOnly = true;
@@ -37,24 +40,22 @@ export function subjectFromMailAttachment(
     return { mail: { ownerId, messageId, index }, part: att, attachment: true };
 }
 
-// Everything that follows from a subject's identity, in the one place that knows the routes.
 export function subjectInfo(subject: FileSubject): SubjectInfo {
     return subject.drive ? driveInfo(subject.drive) : mailInfo(subject.mail, subject.part);
 }
 
 function driveInfo(path: DrivePath): SubjectInfo {
-    const updated = new Date(path.updatedAt);
     return {
         key: `drive:${path.ownerId}:${path.mountId}:${path.id}`,
         name: path.name,
         mimeType: path.mimeType,
         size: path.size,
-        embedUrl: getDriveEmbedUrl(path.ownerId, path.mountId, path.id, path.name, updated),
+        embedUrl: getDriveEmbedUrl(path.ownerId, path.mountId, path.id, path.name, path.updatedAt),
         // Only a plain file has bytes to download; a container is a directory of dbs.
         downloadUrl:
-            path.type === 'file' ? getDriveDownloadUrl(path.ownerId, path.mountId, path.id, updated) : undefined,
+            path.type === 'file' ? getDriveDownloadUrl(path.ownerId, path.mountId, path.id, path.updatedAt) : undefined,
         thumbnailUrl: path.thumbnail
-            ? getDriveThumbnailUrl(path.ownerId, path.mountId, path.thumbnail, updated)
+            ? getDriveThumbnailUrl(path.ownerId, path.mountId, path.thumbnail, path.updatedAt)
             : undefined,
     };
 }
@@ -74,9 +75,8 @@ function mailInfo(
     };
 }
 
-// Where an import route reads this file: a file at a Drive location is copied server-side, anything else
-// hands the route the bytes behind its download URL. Null for a subject with no bytes at all (a folder,
-// an Eigen container), which no import row applies to.
+// A Drive file is copied on the server, and anything else is fetched from its download URL. Null for a subject with no
+// bytes, such as a folder or an Eigen document.
 export function importSourceOf(subject: FileSubject): FileImportSource | null {
     const { downloadUrl } = subjectInfo(subject);
     if (!downloadUrl) return null;
@@ -86,9 +86,8 @@ export function importSourceOf(subject: FileSubject): FileImportSource | null {
         : { url: downloadUrl };
 }
 
-// A Drive image is resized by /preview; any other <img> shows the original bytes, so only a browser-decodable
-// mime is an image. The text, card, message and calendar previews are served for Drive files and mail parts
-// alike (PREVIEWS.md).
+// The server resizes a Drive image. A mail part shows its original bytes, so it is an image only for a type the browser
+// can decode.
 export function getPreviewMode(subject: FileSubject): PreviewMode {
     const { name, mimeType: mime, size } = subjectInfo(subject);
     const isImage = subject.drive ? isImageMime(mime) || isExiftoolExtension(name) : BROWSER_IMAGE_MIMES.has(mime);
@@ -99,8 +98,7 @@ export function getPreviewMode(subject: FileSubject): PreviewMode {
     if (isVCardFile(mime, name)) return 'vcard';
     if (isEmlFile(mime, name)) return 'eml';
     if (isIcsFile(mime, name)) return 'ics';
-    // The gate the preview routes run: a container renders from its Yjs body, everything else from its
-    // bytes, and an eigen mime on loose bytes is only the uploader's or the sender's word.
+    // An Eigen mime on loose bytes is only the uploader's or the sender's word, so only a real container previews as one.
     const container = subject.drive !== undefined && isCollabType(subject.drive.type);
     const textMode = container ? getTextPreviewMode(mime, name) : getBytesTextPreviewMode(mime, name);
     if (textMode === null) return 'fallback';

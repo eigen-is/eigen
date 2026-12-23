@@ -148,7 +148,7 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
 }
 
 function drivePreviewUrl(path: DrivePath): string {
-    return getDrivePreviewUrl(path.ownerId, path.mountId, path.id, new Date(path.updatedAt));
+    return getDrivePreviewUrl(path.ownerId, path.mountId, path.id, path.updatedAt);
 }
 
 function TextPreviewContent({ path }: { path: DrivePath }) {
