@@ -3,7 +3,7 @@
 // to each other's edges. It draws the host's draft and reports each change, while the host draws what the frame shows,
 // stores the result and owns the keys. The canvas mounts it while a picture is being cropped.
 
-import type { Box, CropChange, CropDraft } from '@workspace/lib/vector';
+import type { Box, CropChange, CropDraft, ImageCrop } from '@workspace/lib/vector';
 import { cropCss, flipCss, SNAP_SCREEN_THRESHOLD, snapFrameToPhoto, snapPhotoToFrame } from '@workspace/lib/vector';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { usePointerDrag } from '../../hooks/use-pointer-drag';
@@ -22,6 +22,13 @@ type CropOverlayProps = CropDraft &
         // Once per gesture, however it ends.
         onGestureEnd: () => void;
     };
+
+// The whole picture less what the frame shows, which the host draws, so a see-through picture isn't drawn twice there.
+function outsideFrame({ l, t, r, b }: ImageCrop): string {
+    const [left, top, right, bottom] = [l, t, 1 - r, 1 - b].map((share) => `${share * 100}%`);
+    const frame = `${left} ${top}, ${right} ${top}, ${right} ${bottom}, ${left} ${bottom}, ${left} ${top}`;
+    return `polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${frame})`;
+}
 
 export function CropOverlay({
     frame,
@@ -80,7 +87,13 @@ export function CropOverlay({
             >
                 <div className="absolute inset-0" style={{ transform: flipCss(flips) }}>
                     <div className="outline outline-selection-handle" style={cropCss(crop)}>
-                        <img src={src} alt="" draggable={false} className="size-full max-w-none opacity-40" />
+                        <img
+                            src={src}
+                            alt=""
+                            draggable={false}
+                            className="size-full max-w-none opacity-40"
+                            style={{ clipPath: outsideFrame(crop) }}
+                        />
                     </div>
                 </div>
             </div>
