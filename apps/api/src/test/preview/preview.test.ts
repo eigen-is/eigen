@@ -693,7 +693,7 @@ describe('a written preview', () => {
         const { mount, path } = await previewMount('prune-old-versions', 'notes.txt', 'text/plain', bytes);
         const other = `00000000-0000-0000-0000-000000000000-100.${TEXT_FORMAT}.json`;
         const screen = `${path.id}-100.screen.webp`;
-        const state = `${path.id}-epoch.0.1.state-f1.yjs`;
+        const state = `${path.id}-epoch.0.1.state-f2.yjs`;
         const olderFormat = `${path.id}-100.f1.json`;
         for (const name of [screen, state, other]) writeFileSync(join(mount.previewsDir, name), 'x');
         for (const name of [olderFormat, `${olderFormat}.failed`, `${path.id}-100.${VCARD_FORMAT}.json`]) {
