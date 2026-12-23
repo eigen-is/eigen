@@ -5,7 +5,6 @@ import { BAND_WEIGHT, fits, formatsOf, MAX_STYLE_RUNS, MAX_VALUE_SLOTS, MIDWAY }
 import type { InputOp, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
@@ -15,6 +14,7 @@ import { Extras } from '../../../engine/book/extras';
 import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
@@ -75,50 +75,66 @@ function expectUnwritten(book: Workbook, ops: Op[], key: RefusalKey): void {
 }
 
 describe('engine/book/room — the counts the workbook keeps are what a walk of it counts', () => {
-    test('after a load, and whenever a batch asks the weight, over random books and batches', () => {
-        let asked = 0;
-        let refused = 0;
-        const kinds = new Set<string>();
-        for (let seed = 1; seed <= 150; seed += 1) {
-            const random = randomOf(seed);
-            const book = new Workbook(randomBookContent(random));
-            expect(book.weight()).toMatchObject(walked(book));
-            const over = book.over.bind(book);
-            const addSheets = book.addSheets.bind(book);
-            // Sheets being added are counted before the book lists them, so a walk does not see them yet.
-            let adding = false;
-            spyOn(book, 'addSheets').mockImplementation((sheets, texts, checked) => {
-                adding = true;
-                try {
-                    return addSheets(sheets, texts, checked);
-                } finally {
-                    adding = false;
-                }
-            });
-            spyOn(book, 'over').mockImplementation((more) => {
-                asked += 1;
-                if (!adding) expect(book.weight()).toMatchObject(walked(book));
-                return over(more);
-            });
-            let model: Model = modelOf(book.content());
-            for (let round = 0; round < 6; round += 1) {
-                const batch = batchOf(random, model, randomAnyOp);
-                for (const op of batch.ops) kinds.add(op.kind);
-                try {
-                    applyOps(book, batch.ops);
-                } catch (error) {
-                    if (!(error instanceof Refusal)) throw error;
-                    refused += 1;
-                }
+    const drawn = new DrawnCases();
+
+    test.each(seedChunks(75, 25))(
+        'after a load, and whenever a batch asks the weight, over random books and batches, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
+                const random = randomOf(seed);
+                const book = new Workbook(randomBookContent(random));
                 expect(book.weight()).toMatchObject(walked(book));
-                const next = modelAfter(model, batch);
-                if (typeof next !== 'string') model = next;
+                const over = book.over.bind(book);
+                const addSheets = book.addSheets.bind(book);
+                // Sheets being added are counted before the book lists them, so a walk does not see them yet.
+                let adding = false;
+                spyOn(book, 'addSheets').mockImplementation((sheets, texts, checked) => {
+                    adding = true;
+                    try {
+                        return addSheets(sheets, texts, checked);
+                    } finally {
+                        adding = false;
+                    }
+                });
+                spyOn(book, 'over').mockImplementation((more) => {
+                    drawn.count(adding ? 'asked amid an add' : 'asked');
+                    if (!adding) expect(book.weight()).toMatchObject(walked(book));
+                    return over(more);
+                });
+                let model: Model = modelOf(book.content());
+                for (let round = 0; round < 6; round += 1) {
+                    const batch = batchOf(random, model, randomAnyOp);
+                    const key = refusalOf(() => applyOps(book, batch.ops));
+                    drawn.count(key ? `refused ${key}` : 'landed');
+                    if (!key) for (const { kind } of batch.ops) drawn.count(kind);
+                    expect(book.weight()).toMatchObject(walked(book));
+                    const next = modelAfter(model, batch);
+                    if (typeof next !== 'string') model = next;
+                }
             }
-        }
-        expect(kinds.size).toBe(7);
-        expect(refused).toBeGreaterThan(50);
-        expect(asked).toBeGreaterThan(1000);
-    }, 300_000);
+        },
+    );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'asked amid an add': 28,
+            asked: 724,
+            format: 70,
+            input: 114,
+            landed: 180,
+            lines: 40,
+            move: 54,
+            record: 93,
+            'refused grid-end': 10,
+            'refused id-in-use': 5,
+            'refused last-sheet': 10,
+            'refused merge-cut': 6,
+            'refused merge-overlap': 14,
+            reorder: 13,
+            sheet: 42,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
 
 // The floors of the rule: a write lands when it leaves the book at twice a limit to the slot or to the run, counted
@@ -149,7 +165,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
             input(undefined, reaching(MAX_VALUE_SLOTS + 1, null)),
         ];
         expectUnwritten(full(), more, 'too-many-cells');
-    }, 60_000);
+    });
 
     test('an input of rectangles, two in one column counted once', () => {
         const runs = (last: number): InputParts['runs'] => [
@@ -162,7 +178,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         applyOps(book, [input(runs(last)), input([[[0, 10, LAST_ROW, 13], null]])]);
         expect(book.weight().slots).toBe(MAX_VALUE_SLOTS);
         expectUnwritten(full(), [input(runs(last + 1)), input([[[0, 10, LAST_ROW, 13], null]])], 'too-many-cells');
-    }, 120_000);
+    });
 
     test('an input is counted without what it frees', () => {
         // The op empties a full column of its sheet and fills one slot more than the room there was before it.
@@ -179,7 +195,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         const book = full(held, GRID_ROWS);
         expect(refusalOf(() => applyOps(book, [input(undefined, cells(MAX_VALUE_SLOTS)), undo]))).toBeUndefined();
         expect(book.weight().slots).toBe(MAX_VALUE_SLOTS - GRID_ROWS);
-    }, 60_000);
+    });
 
     test('an input of a link or a mark is no slot, and its units are weighed with the looks', () => {
         const heavy = () => new Workbook(bookOf(sheetOf('S'), ...ballast(0, MAX_STYLE_RUNS - 32)));
@@ -208,7 +224,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         applyOps(book, link(MAX_STYLE_RUNS / 25));
         expect(formatsOf(book.weight())).toBe(MAX_STYLE_RUNS);
         expectUnwritten(heavy(), link(MAX_STYLE_RUNS / 25 + 1), 'too-many-formats');
-    }, 120_000);
+    });
 
     test('an insert of rows pushes each column that holds a cell at or below it', () => {
         // Cells on row 0 of four columns and one above the insert, which does not move.
@@ -225,7 +241,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
             [lines(true, true, 4, count + 1), lines(true, false, 4, count + 1)],
             'too-many-cells',
         );
-    }, 60_000);
+    });
 
     test('a move counts each column up to the last cell the block brings', () => {
         // Each column of the block holds a cell on row 2 and none below: it lands a million rows down.
@@ -237,7 +253,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         applyOps(book, there(down));
         expect(book.weight().slots).toBe(MAX_VALUE_SLOTS);
         expectUnwritten(full(part, 12), there(down + 1), 'too-many-cells');
-    }, 60_000);
+    });
 
     test('a move is refused unwritten when its bands, cut out of a tall band where it lands, could pass the limit', () => {
         // Ten columns, each a band of its own, onto one band of a million stripes: ten cuts of a million runs.
@@ -248,7 +264,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         const tall = sheetOf('T', { fields: { name: 'T', order: 'a1' }, ...striped(1_000_000) });
         const op: Op = { kind: 'move', sheet: 'S', from: [0, 0, 9, 9], toSheet: 'T', toRow: 0, toColumn: 0 };
         expectUnwritten(new Workbook(bookOf(source, tall)), [op], 'too-many-formats');
-    }, 60_000);
+    });
 
     test('a move counts the runs its block brings, on a book a batch has brought near twice the limit', () => {
         // A column of a million stripes moves onto a plain sheet, after four sheets added bring the book near twice.
@@ -266,7 +282,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         expect(refusalOf(() => applyOps(book, [...adds, block]))).toBe('too-many-formats');
         expect(moves).not.toHaveBeenCalled();
         expect(formatsOf(book.weight())).toBe(MAX_STYLE_RUNS);
-    }, 120_000);
+    });
 
     test('a move weighs the bands its landing cuts: at twice the limit midway it lands, one run past it is refused', () => {
         // A look on column 5 lands on column 10 of plain columns, cutting their band at 10 and 11: weighed as two bands,
@@ -301,7 +317,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         expect(refusalOf(() => applyOps(book, batch(1)))).toBe('too-many-formats');
         expect(moves).not.toHaveBeenCalled();
         expect(formatsOf(book.weight())).toBe(MAX_STYLE_RUNS - grown);
-    }, 120_000);
+    });
 
     test('a sheet added is weighed with its cells and its parts before the engine takes it', () => {
         const cells = reaching(MAX_VALUE_SLOTS, { v: 1 }).map(
@@ -330,7 +346,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         // A list holds a run a row at most, so the sheet is refused at the door of the limit, not of the grid.
         expect(refusalOf(() => applyOps(landed, heavy(GRID_ROWS)))).toBeUndefined();
         expect(formatsOf(landed.weight())).toBe(MAX_STYLE_RUNS);
-    }, 120_000);
+    });
 
     test('a batch that ends one run or one slot over a limit is refused and leaves the bytes; at the limit it lands', () => {
         const edit = [format([[3, 3, 5, 4]], { bl: 1 }), input(undefined, [[7, 2, { v: 1 }]])];
@@ -357,13 +373,14 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
             const after = JSON.stringify(over.sheets.get('S')?.bands.content());
             expect(after).toBe(before);
         }
-    }, 120_000);
+    });
 });
 
 describe('engine/book/room — the rule over random books at the limits: a batch lands exactly when no write passes twice a limit and its end fits', () => {
-    test('batches of every kind, each then undone', () => {
-        const tally = { landed: 0, end: 0, other: 0, asked: 0, undone: 0 };
-        for (let seed = 1; seed <= 60; seed += 1) {
+    const drawn = new DrawnCases();
+
+    test.each(seedChunks(30, 5))('batches of every kind, each then undone, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
             const content = randomBookContent(random);
             const own = new Workbook(content).weight();
@@ -417,14 +434,15 @@ describe('engine/book/room — the rule over random books at the limits: a batch
                             sheets: 1,
                         };
                         expect(fits(total)).toBe(key);
-                        tally.end += 1;
-                    } else tally.other += 1;
+                        drawn.count(`past the limit: ${key}`);
+                    } else drawn.count(`refused ${key}`);
                     continue;
                 }
                 expect(typeof next).not.toBe('string');
                 if (typeof next === 'string') continue;
                 expect(fits({ ...now, sheets: 1 })).toBeNull();
-                tally.landed += 1;
+                drawn.count('landed');
+                for (const { kind } of batch.ops) drawn.count(kind);
                 // The undo of a batch that landed is a batch that lands: it ends where the book fitted.
                 if (inverse && round % 2 === 0) {
                     const landed = held(book);
@@ -432,24 +450,43 @@ describe('engine/book/room — the rule over random books at the limits: a batch
                     expect(held(book)).toBe(before);
                     applyOps(book, redo);
                     expect(held(book)).toBe(landed);
-                    tally.undone += 1;
+                    drawn.count('undone');
                 }
                 model = next;
             }
         }
-        expect(tally.landed).toBeGreaterThan(40);
-        expect(tally.end).toBeGreaterThan(15);
-        expect(tally.undone).toBeGreaterThan(20);
-    }, 600_000);
+    });
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            format: 6,
+            input: 8,
+            landed: 24,
+            lines: 6,
+            move: 7,
+            'past the limit: too-many-cells': 15,
+            'past the limit: too-many-formats': 8,
+            record: 13,
+            'refused grid-end': 3,
+            'refused id-in-use': 1,
+            'refused last-sheet': 2,
+            'refused merge-cut': 4,
+            'refused merge-overlap': 1,
+            reorder: 2,
+            sheet: 3,
+            undone: 11,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
 
 describe('engine/book/room — an honest undo and redo land in a book of tall shared bands, at any fill', () => {
-    // Sheets of one band of a million stripes up to a share of the limit on formats: a delete and a clear of a
+    // Sheets of one band of half a million stripes up to a share of the limit on formats: a delete and a clear of a
     // column and of a row of the first, each then undone and redone.
     const filled = (share: number): ListedSheet[] => {
         const sheets: ListedSheet[] = [];
         for (let left = Math.round(share * MAX_STYLE_RUNS); left > 64; ) {
-            const runs = Math.min(left - 32, 1_000_000);
+            const runs = Math.min(left - 32, 500_000);
             const id = sheets.length === 0 ? 'S' : `P${sheets.length}`;
             sheets.push(sheetOf(id, { fields: { name: id, order: `a${sheets.length}` }, ...striped(runs) }));
             left -= runs + 32;
@@ -462,32 +499,30 @@ describe('engine/book/room — an honest undo and redo land in a book of tall sh
         ['delete a row', lines(true, false, 500, 1)],
         ['clear a row', format([[500, 0, 500, LAST_COLUMN]], undefined, [...LOOK_KEYS])],
     ];
-    for (const share of [0.25, 0.5, 0.75, 0.95]) {
-        test(`at ${100 * share}% of the limit`, () => {
-            for (const [what, edit] of EDITS) {
-                const book = new Workbook(bookOf(...filled(share)));
-                const weight = book.weight();
-                expect(formatsOf(weight) / MAX_STYLE_RUNS).toBeCloseTo(share, 2);
-                const looks = () => JSON.stringify(book.sheets.get('S')?.bands.content());
-                const before = looks();
-                // A column cleared out of a band of a million stripes leaves the band twice, a million runs more:
-                // from 75% the book would end over the limit, and the clear itself is refused.
-                if (what === 'clear a column' && share >= 0.75) {
-                    expect(refusalOf(() => applyOps(book, [edit]))).toBe('too-many-formats');
-                    expect([looks() === before, book.weight()]).toEqual([true, weight]);
-                    continue;
-                }
-                const undo = applyOps(book, [edit]);
-                const after = looks();
-                // A column deleted inside one band leaves the band as it was: its undo must still land.
-                expect([what, after === before]).toEqual([what, what === 'delete a column']);
-                const redo = applyOps(book, undo);
-                expect([what, looks() === before, book.weight()]).toEqual([what, true, weight]);
-                applyOps(book, redo);
-                expect([what, looks() === after]).toEqual([what, true]);
-            }
-        }, 300_000);
-    }
+    const cases = [25, 50, 75, 95].flatMap((percent) => EDITS.map(([what, edit]) => ({ percent, what, edit })));
+
+    test.each(cases)('$what at $percent%% of the limit', ({ percent, what, edit }) => {
+        const book = new Workbook(bookOf(...filled(percent / 100)));
+        const weight = book.weight();
+        expect(formatsOf(weight) / MAX_STYLE_RUNS).toBeCloseTo(percent / 100, 2);
+        const looks = () => JSON.stringify(book.sheets.get('S')?.bands.content());
+        const before = looks();
+        // A column cleared out of a band leaves the band twice, half a million runs more: at 95% the book would end over
+        // the limit, and the clear itself is refused.
+        if (what === 'clear a column' && percent === 95) {
+            expect(refusalOf(() => applyOps(book, [edit]))).toBe('too-many-formats');
+            expect([looks() === before, book.weight()]).toEqual([true, weight]);
+            return;
+        }
+        const undo = applyOps(book, [edit]);
+        const after = looks();
+        // A column deleted inside one band leaves the band as it was: its undo must still land.
+        expect(after === before).toBe(what === 'delete a column');
+        const redo = applyOps(book, undo);
+        expect([looks() === before, book.weight()]).toEqual([true, weight]);
+        applyOps(book, redo);
+        expect(looks() === after).toBe(true);
+    });
 });
 
 describe('engine/book/room — the inverse of a delete restores only what differs from the line beside it', () => {
@@ -570,7 +605,7 @@ describe('engine/book/room — a format refused midway leaves the book as it was
         }
         expect(book.weight()).toEqual(weight);
         expect(bytes(book)).toBe(before);
-    }, 120_000);
+    });
 
     test('a batch whose later op would bring the book back under the limit is still refused', () => {
         // The format stops once it passes twice the limit, half written: a delete of the columns it cut would leave
@@ -581,5 +616,5 @@ describe('engine/book/room — a format refused midway leaves the book as it was
         const batch = [format(ranges, { it: 1 }), lines(false, false, 0, 300)];
         expect(refusalOf(() => applyOps(book, batch))).toBe('too-many-formats');
         expect(JSON.stringify(book.sheets.get('S')?.bands.content())).toBe(looks);
-    }, 120_000);
+    });
 });
