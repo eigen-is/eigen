@@ -18,6 +18,7 @@ import type {
 } from '@workspace/lib/types/calendar';
 import type { Caller } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { truncateText } from '@workspace/lib/validation';
@@ -35,8 +36,10 @@ import type {
     ResourcePreconditions,
 } from '../core';
 import { ApiError, newSyncGen, payloadTooLarge } from '../core';
+import { loadedReaders } from '../drive/sse-events';
 import type { Home } from '../home';
 import { atHome } from '../home';
+import { broadcastToHomes } from '../home/home-relay';
 import type { Revision } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
 import type { User } from '../user';
@@ -52,7 +55,7 @@ import * as occurrences from './occurrences';
 import type { CalendarCollection, PurgedResource, ResourceWrite, Tx } from './resource-store';
 import { EVENT_MAX_BYTES, resourceBytes, sanitizeCalendarId } from './resource-store';
 import * as schema from './schema';
-import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propagation';
+import { propagateCalendarShare } from './share-propagation';
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
@@ -262,7 +265,7 @@ export class Calendar {
             return dbCalendarToCalendarItem(row);
         });
 
-        this.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_CREATED, this.home.user.id));
+        this.announce(SSEventType.CALENDAR_CREATED);
         return created;
     }
 
@@ -297,7 +300,7 @@ export class Calendar {
 
         if (input.shares !== undefined) await propagateCalendarShare(this.home, updated, existing.shares);
 
-        this.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_UPDATED, this.home.user.id));
+        this.announce(SSEventType.CALENDAR_UPDATED);
         return updated;
     }
 
@@ -328,7 +331,7 @@ export class Calendar {
             await propagateCalendarShare(this.home, { ...existing, shares: [] }, existing.shares);
         }
 
-        this.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_DELETED, this.home.user.id));
+        this.announce(SSEventType.CALENDAR_DELETED);
     }
 
     // --- Resources ---
@@ -427,12 +430,17 @@ export class Calendar {
 
     // --- Announcements ---
 
-    // An announcement reaches the owner's own tabs and every Home the calendar is shared with.
-    public announce(type: Parameters<typeof buildCalendarEvent>[0], calendarId: string): void {
-        const sseEvent = buildCalendarEvent(type, this.home.user.id);
-        this.home.broadcast(sseEvent);
-        const calendar = this.calendarById(calendarId);
-        if (calendar) notifySharedCalendarUsers(this.home, calendar, sseEvent);
+    // A team's members hear it whatever the shares say, as only they may open its calendars. Without a calendarId it is
+    // about the list of calendars, which a person's sharees get through propagateCalendarShare.
+    public announce(type: Parameters<typeof buildCalendarEvent>[0], calendarId?: string): void {
+        const ownerId = this.home.user.id;
+        const event = buildCalendarEvent(type, ownerId);
+        this.home.broadcast(event);
+        const owner = parseReference(ownerId);
+        const shares = calendarId ? this.calendarById(calendarId)?.shares : null;
+        loadedReaders(ownerId, owner?.kind === 'team' ? [owner.ref] : (shares ?? []).map((share) => share.targetId))
+            .then((readers) => broadcastToHomes(readers, event))
+            .catch((error: unknown) => console.error(`calendar: telling the readers of ${ownerId} failed`, error));
     }
 
     // --- Events (writes) ---

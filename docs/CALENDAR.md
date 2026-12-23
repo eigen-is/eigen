@@ -311,7 +311,11 @@ Calendar counts against the home data quota with mail and contacts ([QUOTA.md](Q
 
 ## Every write is announced to every Home that sees the calendar
 
-A change broadcasts a `calendar:*` event ([SSE.md](SSE.md)) to the owner's tabs and to each Home the calendar is shared with. A write that changes nothing announces nothing. An import writes each series through the store, which announces nothing, and sends one `calendar:events-changed` when it ends if it wrote a series. The frontend hooks and the SSE handler that invalidates them are in `packages/lib/src/core/calendar/`.
+A change broadcasts a `calendar:*` event ([SSE.md](SSE.md)) to the owner's tabs and to the loaded Homes of whoever may read the calendar (`Calendar.announce`). It names the owner and nothing more, and the tab refetches. Who hears it follows `checkCalendarAccess`: on a team's calendar the team's members, whatever its shares say, because someone outside the team gets a 403 there even when a share names them, and on a person's calendar everyone its shares name, by id or through a team.
+
+A change to the list of calendars, such as a new or renamed one, also reaches a team's members, who list its calendars with no share. So does turning the team's calendar on or off (`TeamHome.announceCalendarSwitch`), which makes its calendars appear or go. Their tab then refetches their shared list, since that read is what brings a team's calendar and its name in ([§ The team sync removes an entry only on an answer](#the-team-sync-removes-an-entry-only-on-an-answer)). On a person's Home it reaches only their own tabs, because a changed share is pushed to each sharee.
+
+A write that changes nothing announces nothing. An import writes each series through the store, which announces nothing, and sends one `calendar:events-changed` when it ends if it wrote a series. The frontend hooks and the SSE handler that invalidates them are in `packages/lib/src/core/calendar/`.
 
 ## An invitation reaches a member as a copy and a mailbox as mail
 

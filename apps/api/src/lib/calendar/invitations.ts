@@ -149,6 +149,7 @@ export async function removeInvitation(
     if (!linked) return;
 
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_INVITE_CANCELLED, organizerUserId));
+    calendar.announce(SSEventType.CALENDAR_EVENT_DELETED, linked.calendarId);
     notifyInvitationCancelled(calendar, linked, linked.startTime, organizerEventId, organizerUserId);
 }
 

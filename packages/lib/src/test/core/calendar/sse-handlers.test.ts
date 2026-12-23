@@ -23,6 +23,25 @@ describe('calendar:shared and calendar:unshared', () => {
     }
 });
 
+// A member lists a team's calendars under their own shared list, and reading that list asks every team they are in, so
+// a change to their own calendars leaves it alone.
+describe('a change to the list of calendars', () => {
+    for (const type of [
+        SSEventType.CALENDAR_CREATED,
+        SSEventType.CALENDAR_UPDATED,
+        SSEventType.CALENDAR_DELETED,
+    ] as const) {
+        test(`${type} refreshes the reader's shared list for another owner's calendars only`, () => {
+            const sharedList = [...calendarKeys.sharedCalendars(RECIPIENT)];
+            const keysFor = (ownerId: string) =>
+                invalidatedBy((queryClient) => handleCalendarSSEvent({ type, ownerId }, queryClient, RECIPIENT));
+
+            expect(keysFor(OWNER)).toContainEqual(sharedList);
+            expect(keysFor(RECIPIENT)).not.toContainEqual(sharedList);
+        });
+    }
+});
+
 // A long import or a calendar client syncing never pauses, and each refetch reloads every shown range.
 test('a steady stream of event changes refetches the events once per max wait', () => {
     const queryClient = new QueryClient();
