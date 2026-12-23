@@ -18,7 +18,7 @@ import {
     pageBoxStyle,
     pagePx,
 } from '@workspace/lib/docs/eigendoc';
-import { useEmlPreview, useIcsPreview, useTextPreview, useVCardPreview } from '@workspace/lib/drive';
+import { useEmlPreview, useIcsPreview, usePathInfo, useTextPreview, useVCardPreview } from '@workspace/lib/drive';
 import { NO_SUBJECT } from '@workspace/lib/mail';
 import { usePerson, usePublicConfig } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
@@ -29,7 +29,7 @@ import { emailReference } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useElementSize } from '../../hooks/use-element-size';
 import { cn, IMAGE_CHECKERBOARD_STYLE } from '../../lib/utils';
 import { UserAvatar } from '../user/user-avatar';
@@ -45,6 +45,11 @@ type DrivePreviewProps = {
 // The image types that may be animated. Their thumbnail is a still, so the hero shows their preview, which plays.
 const ANIMATABLE_MIME_TYPES = new Set(['image/gif', 'image/webp']);
 
+// A body that comes after the box's 400 ms of animate-preview-wait fades in, and a sooner one is there at once. Safari
+// reads no animated value in a starting style, so there each body is there at once.
+const FADE_AFTER_WAIT_CLASS =
+    'transition-opacity duration-200 starting:opacity-(--preview-fade-from) motion-reduce:transition-none';
+
 // The fixed 16:9 box keeps the panel's height steady as the user clicks through files.
 export function DrivePreview({ path, onActivate, className }: DrivePreviewProps) {
     const presentation = getFilePresentation(path.mimeType, path.type, path.name);
@@ -53,6 +58,11 @@ export function DrivePreview({ path, onActivate, className }: DrivePreviewProps)
     const hasVCardPreview = isVCardFile(path.mimeType, path.name) && path.size <= VCARD_MAX_BYTES;
     const hasEmlPreview = isEmlFile(path.mimeType, path.name) && path.size <= EML_MAX_BYTES;
     const hasIcsPreview = isIcsFile(path.mimeType, path.name) && path.size <= ICS_MAX_BYTES;
+    // The server builds each of these one at a time. A row shows before its item's own answer, so a preview waits for that
+    // answer: an arrow key held down the list then asks for none of the rows it only passes.
+    const awaitsAnswer =
+        !usePathInfo(path.ownerId, path.mountId, path.id).isSuccess &&
+        (hasTextPreview || hasVCardPreview || hasEmlPreview || hasIcsPreview);
     const { showThumbnail, thumbnailUrl } = getDriveItemThumbnail(path);
     const heroUrl = ANIMATABLE_MIME_TYPES.has(path.mimeType)
         ? getDrivePreviewUrl(path.ownerId, path.mountId, path.id, path.updatedAt)
@@ -66,7 +76,7 @@ export function DrivePreview({ path, onActivate, className }: DrivePreviewProps)
             type={interactive ? 'button' : undefined}
             onClick={onActivate}
             className={cn(
-                'relative w-full aspect-[16/9] overflow-hidden rounded-lg block text-left',
+                'relative w-full aspect-[16/9] overflow-hidden rounded-lg block text-left [--preview-fade-from:1] animate-preview-wait',
                 interactive && 'cursor-pointer hover:ring-2 hover:ring-ring transition-shadow',
                 className,
             )}
@@ -94,7 +104,7 @@ export function DrivePreview({ path, onActivate, className }: DrivePreviewProps)
                     />
                     <img src={heroUrl} alt={path.name} className="absolute inset-0 w-full h-full object-contain" />
                 </>
-            ) : hasVCardPreview ? (
+            ) : awaitsAnswer ? null : hasVCardPreview ? (
                 <VCardHero path={path} icon={presentation.icon} color={presentation.colorVar} />
             ) : hasEmlPreview ? (
                 <EmlHero path={path} icon={presentation.icon} color={presentation.colorVar} />
@@ -124,7 +134,12 @@ const HERO_CARD_LIMIT = 3;
 // app tint the wrapper already paints.
 function HeroBody({ children }: { children: ReactNode }) {
     return (
-        <div className="absolute inset-0 flex flex-col justify-center gap-2 overflow-hidden px-4 pt-8 pb-3">
+        <div
+            className={cn(
+                'absolute inset-0 flex flex-col justify-center gap-2 overflow-hidden px-4 pt-8 pb-3',
+                FADE_AFTER_WAIT_CLASS,
+            )}
+        >
             {children}
         </div>
     );
@@ -272,9 +287,11 @@ const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
 // The server's HTML preview of a document, scaled down to fit the box.
 function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }) {
     const { data } = useTextPreview(path.ownerId, path.mountId, path.id, path.updatedAt, true);
+    const containerRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
-    const [setContainer, { width: containerW }] = useElementSize<HTMLDivElement>();
-    // The body's own box is a trigger, not a measurement: a reflow means scrollWidth may have moved.
+    // Both boxes are triggers, not measurements: the observer reports after the first paint, and a reflow of the
+    // body means its scrollWidth may have moved.
+    const [setContainer, containerBox] = useElementSize(containerRef);
     const [setContent, contentBox] = useElementSize(contentRef);
     const [scale, setScale] = useState(1);
 
@@ -282,7 +299,9 @@ function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }
     const page = docSetup ? docPage(docSetup) : data && INTRINSIC_PAGE[data.mode];
     const pageWidthPx = page?.widthPx;
 
-    useEffect(() => {
+    // Before the paint, or the page would show at its full size for a frame.
+    useLayoutEffect(() => {
+        const containerW = containerRef.current?.clientWidth ?? 0;
         if (containerW === 0) return;
         if (pageWidthPx) {
             setScale(containerW / pageWidthPx);
@@ -290,7 +309,7 @@ function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }
         }
         const contentW = contentRef.current?.scrollWidth ?? 0;
         if (contentW > 0) setScale(containerW / contentW);
-    }, [containerW, contentBox, data?.body, pageWidthPx]);
+    }, [containerBox, contentBox, data?.body, pageWidthPx]);
 
     if (!data?.body) return null;
 
@@ -299,6 +318,7 @@ function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }
             ref={setContainer}
             className={cn(
                 'drive-preview-hero absolute inset-0 bg-background pointer-events-none',
+                FADE_AFTER_WAIT_CLASS,
                 // A doc thumbnail is its page, light like the editor's; the prose inside escapes the dark rules.
                 data.mode === 'eigendoc' && 'eigen-paper',
             )}

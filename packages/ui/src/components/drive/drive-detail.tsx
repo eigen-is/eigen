@@ -21,7 +21,6 @@ import { WatchToggleButton } from '@workspace/ui/components/layout/toolbar/watch
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import type { ReactNode } from 'react';
 import { DetailColumn } from '../layout/app/detail-column';
-import { LoadingState } from '../layout/app/loading-state';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { DriveAccessList } from './drive-access-list';
 import type { DriveActionRunner } from './drive-action-runner';
@@ -33,7 +32,7 @@ import { RecentActivity } from './recent-activity';
 import { useDriveFileActionRunner } from './use-drive-file-action-runner';
 
 type DriveDetailProps = {
-    path: DrivePath | null;
+    path: DrivePath;
     // The listing this item sits in, in its display order: Quick preview pages through it.
     siblings: readonly DrivePath[];
     actions: DriveActionRunner;
@@ -44,14 +43,6 @@ type DriveDetailProps = {
 export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailProps) {
     const { user } = useAuth();
     const runner = useDriveFileActionRunner(path, siblings, actions.capabilities.canWrite);
-
-    // The item is still loading, such as on an arrow key's next row.
-    if (!path)
-        return (
-            <DetailColumn width="detail" onClose={onClose}>
-                <LoadingState />
-            </DetailColumn>
-        );
 
     // The buttons draw the rows the view offers for this item, with the rows' own labels and icons.
     const driveAction = (id: DriveActionId) => actions.actionsFor([path]).find((action) => action.id === id);

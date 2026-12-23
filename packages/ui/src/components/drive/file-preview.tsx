@@ -13,9 +13,10 @@ import type { FileSubject, MailPartRef } from '@workspace/lib/types/file-subject
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { cn, IMAGE_CHECKERBOARD_STYLE } from '@workspace/ui/lib/utils';
 import { ArrowRight, FolderDown } from 'lucide-react';
-import { Fragment, useState } from 'react';
-import { EigenLoader } from '../braket/eigen-loader';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { useFileActionRunner } from '../file-actions/use-file-action-runner';
+import { EmptyState } from '../layout/app/empty-state';
+import { LoadingState } from '../layout/app/loading-state';
 import { PREVIEW_BODY_MAX_HEIGHT, PreviewLightbox, previewFitStyle } from '../preview-lightbox';
 import { EmlPreviewContent, MailEmlPreviewContent } from './eml-preview-content';
 import { getFileIcon } from './file-presentation';
@@ -38,14 +39,18 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
     const info = subjectInfo(subject);
     const previewMode = getPreviewMode(subject);
     // The transcode route is a Drive item's alone; anything else previews the bytes it embeds.
-    const previewUrl = drive
-        ? getDrivePreviewUrl(drive.ownerId, drive.mountId, drive.id, new Date(drive.updatedAt))
-        : info.embedUrl;
+    const previewUrl = drive ? drivePreviewUrl(drive) : info.embedUrl;
     const aspectRatio =
         drive?.details?.width && drive.details.height ? drive.details.width / drive.details.height : undefined;
     const index = siblings.findIndex((sibling) => subjectInfo(sibling).key === info.key);
     const hasPrev = index > 0;
     const hasNext = index >= 0 && index < siblings.length - 1;
+    // Only Drive's pictures load ahead: they are resized, and a mail part is its original file, often megabytes.
+    const neighbors = [siblings[index - 1], siblings[index + 1]].flatMap((sibling) =>
+        sibling?.drive && getPreviewMode(sibling) === 'image'
+            ? [{ thumbnailUrl: subjectInfo(sibling).thumbnailUrl, previewUrl: drivePreviewUrl(sibling.drive) }]
+            : [],
+    );
 
     const openUrl = drive ? getDriveItemUrl(drive) : undefined;
     const downloadableSiblings = siblings.filter((sibling) => !!subjectInfo(sibling).downloadUrl);
@@ -95,11 +100,14 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
                     <ProgressiveImage
                         thumbnailUrl={info.thumbnailUrl}
                         previewUrl={previewUrl}
+                        neighbors={neighbors}
                         alt={info.name}
                         aspectRatio={aspectRatio}
                     />
                 )}
-                {previewMode === 'video' && <PreviewVideo src={info.embedUrl} aspectRatio={aspectRatio} />}
+                {previewMode === 'video' && (
+                    <PreviewVideo src={info.embedUrl} poster={info.thumbnailUrl} aspectRatio={aspectRatio} />
+                )}
                 {previewMode === 'audio' && (
                     <div className="bg-background rounded-lg p-8 flex flex-col items-center gap-4">
                         <span className="text-sm text-muted-foreground">{info.name}</span>
@@ -139,6 +147,10 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
     );
 }
 
+function drivePreviewUrl(path: DrivePath): string {
+    return getDrivePreviewUrl(path.ownerId, path.mountId, path.id, new Date(path.updatedAt));
+}
+
 function TextPreviewContent({ path }: { path: DrivePath }) {
     const { data, isLoading } = useTextPreview(path.ownerId, path.mountId, path.id, path.updatedAt, true);
     return <TextPreviewBody data={data} isLoading={isLoading} />;
@@ -150,25 +162,13 @@ function MailTextPreviewContent({ part }: { part: MailPartRef }) {
 }
 
 function TextPreviewBody({ data, isLoading }: { data: TextPreviewResult | undefined; isLoading: boolean }) {
-    if (isLoading) {
-        return (
-            <div className={cn('flex items-center justify-center', PREVIEW_PANE_CLASS)}>
-                <EigenLoader className="text-2xl text-white" />
-            </div>
-        );
-    }
-
-    if (!data?.body) {
-        return (
-            <div className={cn('flex items-center justify-center', PREVIEW_PANE_CLASS, 'text-white text-sm')}>
-                No preview available
-            </div>
-        );
-    }
-
     return (
         <div className={cn(PREVIEW_PANE_CLASS, 'overflow-auto rounded bg-background')}>
-            {data.mode === 'eigendoc' ? (
+            {isLoading ? (
+                <LoadingState />
+            ) : !data?.body ? (
+                <EmptyState message="No preview available" />
+            ) : data.mode === 'eigendoc' ? (
                 // eigen-paper draws the page light, as the editor does, and keeps the dark theme's rules off the prose.
                 // `isolate` keeps a figure set behind the text on the paper, and `overflow-hidden` cuts one placed past
                 // the paper's edge.
@@ -215,11 +215,12 @@ function TextPreviewBody({ data, isLoading }: { data: TextPreviewResult | undefi
 }
 
 // Without a stored size, as for a mail part, the film fits the room once its metadata gives its shape.
-function PreviewVideo({ src, aspectRatio }: { src: string; aspectRatio?: number }) {
+function PreviewVideo({ src, poster, aspectRatio }: { src: string; poster?: string; aspectRatio?: number }) {
     const [loadedRatio, setLoadedRatio] = useState<number>();
     return (
         <video
             src={src}
+            poster={poster}
             controls
             autoPlay
             className="rounded"
@@ -229,21 +230,33 @@ function PreviewVideo({ src, aspectRatio }: { src: string; aspectRatio?: number 
     );
 }
 
+// The thumbnail stands in until the picture has loaded. The thumbnails an arrow key would show next load at once, and
+// their pictures after this one, so they never slow it down.
 function ProgressiveImage({
     thumbnailUrl,
     previewUrl,
+    neighbors,
     alt,
     aspectRatio,
 }: {
     thumbnailUrl?: string;
     previewUrl: string;
+    neighbors: readonly { thumbnailUrl?: string; previewUrl: string }[];
     alt: string;
     aspectRatio?: number;
 }) {
-    const [previewReady, setPreviewReady] = useState(false);
-    // Without known dimensions the box hugs the image once loaded, so clicks beside it still reach the backdrop.
+    const previewRef = useRef<HTMLImageElement>(null);
     const [loadedRatio, setLoadedRatio] = useState<number>();
+    const loaded = loadedRatio !== undefined;
+    const showLoaded = (image: HTMLImageElement) => setLoadedRatio(image.naturalWidth / image.naturalHeight);
 
+    // A picture the browser already holds shows in the first frame, as its load event comes a frame later.
+    useLayoutEffect(() => {
+        const image = previewRef.current;
+        if (image?.complete && image.naturalWidth > 0) showLoaded(image);
+    }, []);
+
+    // Without known dimensions the box hugs the image once loaded, so clicks beside it still reach the backdrop.
     const ratio = aspectRatio ?? loadedRatio;
     // Once the ratio is known, the box is exactly the image area, so the checkerboard sits only behind the image.
     // That keeps transparent line art readable on the dark backdrop.
@@ -253,27 +266,32 @@ function ProgressiveImage({
 
     return (
         <div className="relative rounded" style={style}>
-            {/* The thumbnail fades out only after the preview has faded in over it, because fading both at once lets
-                the checkerboard flash through. It can't stay underneath either: its upscaled edges would show through
-                the transparent parts of an SVG or PNG. */}
-            {thumbnailUrl && (
+            {/* The thumbnail leaves as the picture shows, as its upscaled edges would show through the transparent
+                parts of an SVG or PNG. Loaded is not decoded, and Firefox would draw the empty box meanwhile, so both
+                decode before they are drawn. */}
+            {thumbnailUrl && !loaded && (
                 <img
                     src={thumbnailUrl}
                     alt={alt}
-                    className="absolute inset-0 w-full h-full rounded object-contain transition-opacity duration-300 delay-300"
-                    style={{ opacity: previewReady ? 0 : 1 }}
+                    decoding="sync"
+                    className="absolute inset-0 w-full h-full rounded object-contain"
                 />
             )}
+            {/* Invisible until it has loaded, so one that fails leaves the thumbnail and no broken-image icon. */}
             <img
+                ref={previewRef}
                 src={previewUrl}
                 alt={alt}
-                className="absolute inset-0 w-full h-full rounded object-contain transition-opacity duration-300"
-                style={{ opacity: previewReady ? 1 : 0 }}
-                onLoad={(e) => {
-                    setPreviewReady(true);
-                    setLoadedRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight);
-                }}
+                decoding="sync"
+                className={cn('absolute inset-0 w-full h-full rounded object-contain', !loaded && 'opacity-0')}
+                onLoad={(e) => showLoaded(e.currentTarget)}
             />
+            {neighbors.map((neighbor) => (
+                <Fragment key={neighbor.previewUrl}>
+                    {neighbor.thumbnailUrl && <img src={neighbor.thumbnailUrl} alt="" hidden />}
+                    {loaded && <img src={neighbor.previewUrl} alt="" hidden />}
+                </Fragment>
+            ))}
         </div>
     );
 }

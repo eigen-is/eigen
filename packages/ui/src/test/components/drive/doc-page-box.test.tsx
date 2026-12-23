@@ -1,6 +1,6 @@
 // Quick look and the Drive thumbnail draw an eigendoc on the page it stores, as the editor does: the same width, and
 // the page's margins as its padding. A preview without a page, and every other text mode, keeps the default page.
-import { expect, mock, test } from 'bun:test';
+import { afterAll, expect, mock, test } from 'bun:test';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { subjectFromPath } from '@workspace/lib/file-subject';
 import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
@@ -9,19 +9,29 @@ import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
-// happy-dom lays nothing out, so the thumbnail test re-stubs the hero's rect and fires the observers itself.
+// happy-dom lays nothing out, so the thumbnail tests stub its width and rect and fire the observers themselves. Its
+// windows share one HTMLElement class, so afterAll puts the getter back rather than deleting the stub.
 const resizeCallbacks: (() => void)[] = [];
 installHappyDom({ onResizeObserver: (callback) => resizeCallbacks.push(callback) });
+let heroWidth = 0;
+const elementPrototype = HTMLElement.prototype;
+const clientWidth = Object.getOwnPropertyDescriptor(elementPrototype, 'clientWidth');
+Object.defineProperty(elementPrototype, 'clientWidth', { configurable: true, get: () => heroWidth });
+afterAll(() => {
+    if (clientWidth) Object.defineProperty(elementPrototype, 'clientWidth', clientWidth);
+});
 
 const session = { user: { id: 'owner-1' } };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 
-let textPreview: TextPreviewResult = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
+let isLoading = false;
+let textPreview: TextPreviewResult | undefined = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
 const realDrive = await import('@workspace/lib/drive');
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    useTextPreview: () => ({ data: textPreview, isLoading: false }),
+    usePathInfo: () => ({ isSuccess: true }),
+    useTextPreview: () => ({ data: textPreview, isLoading }),
 }));
 
 const { act, createElement } = await import('react');
@@ -37,6 +47,11 @@ const path = drivePath({
 });
 
 const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: true };
+
+function heroScale(container: HTMLElement): number {
+    const transform = container.querySelector<HTMLElement>('.eigen-prose')?.style.transform;
+    return Number(transform?.match(/^scale\((.+)\)$/)?.[1]);
+}
 
 function expectPageBox(el: HTMLElement | null | undefined, width: string, padding = '20mm') {
     expect(el?.style.width).toBe(width);
@@ -86,6 +101,23 @@ test('quick look draws an eigendoc on the docs page', async () => {
     const { container, unmount } = await renderQuickLook();
     expectPageBox(container.querySelector<HTMLElement>('.eigen-prose')?.parentElement, '210mm');
     await unmount();
+});
+
+// The pane the body later fills, so it never pops in on the dark backdrop.
+test.each([
+    ['while its body loads', true, '[aria-label="Loading"]'],
+    ['when it has no body', false, 'p'],
+])('quick look draws the pane of a doc %s', async (_, loading, content) => {
+    textPreview = undefined;
+    isLoading = loading;
+    try {
+        const { container, unmount } = await renderQuickLook();
+        expect(container.querySelectorAll(`.overflow-auto.bg-background ${content}`)).toHaveLength(1);
+        await unmount();
+    } finally {
+        isLoading = false;
+        textPreview = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
+    }
 });
 
 test.each([
@@ -173,19 +205,27 @@ test('the Drive thumbnail keeps the default page for markdown, whatever page the
     }
 });
 
-test('the Drive thumbnail scales the docs page to the hero', async () => {
+// The observers never fire here, as in the browser before the first paint.
+test("the Drive thumbnail draws the docs page at the hero's size from its first frame", async () => {
+    heroWidth = 240;
+    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path }));
+    // 240 px over A4's 793.70 px (210 mm at 96 dpi).
+    expect(heroScale(container)).toBeCloseTo(0.302381, 6);
+    await unmount();
+});
+
+test('the Drive thumbnail scales the docs page again when the hero grows', async () => {
     // Drop the earlier tests' disconnected observers, which would fire with no entries at all.
     resizeCallbacks.length = 0;
+    heroWidth = 240;
     const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path }));
     const hero = container.querySelector<HTMLElement>('.drive-preview-hero');
     if (!hero) throw new Error('the thumbnail rendered no hero');
-    hero.getBoundingClientRect = () => new DOMRect(0, 0, 240, 180);
+    heroWidth = 480;
+    hero.getBoundingClientRect = () => new DOMRect(0, 0, 480, 270);
     act(() => {
         for (const callback of resizeCallbacks) callback();
     });
-
-    // 240 px over A4's 793.70 px (210 mm at 96 dpi).
-    const transform = container.querySelector<HTMLElement>('.eigen-prose')?.style.transform;
-    expect(Number(transform?.match(/^scale\((.+)\)$/)?.[1])).toBeCloseTo(0.302381, 6);
+    expect(heroScale(container)).toBeCloseTo(0.604762, 6);
     await unmount();
 });

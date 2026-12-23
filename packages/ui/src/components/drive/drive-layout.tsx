@@ -131,29 +131,29 @@ export function DriveLayout({
         />
     );
 
-    // A pid in the URL means the user is on one file. Falling back to the folder while that file
-    // refetches would draw the folder's details, Open button included, for a moment on every arrow key.
-    const detailPath = pid ? selectedPath : selectedPath || currentPath;
-
-    const mobileShowDetail = !!(selectedPath || (currentPath && currentPath.type !== 'folder'));
+    // The listing's own row stands in while the item's answer loads, so an arrow key draws the next item at once.
+    const listedPath = pid ? folderContents.find((p) => p.id === pid) : undefined;
+    const inFolder = currentPath?.type === 'folder';
+    const openPath = pid ? (selectedPath ?? listedPath) : inFolder ? null : currentPath;
     // A file moved out of a folder keeps its pid in the URL, so a folder shows only its own rows' detail. A
     // feed without a folder shows any pid it resolves, since a share link can land on an item it doesn't list.
-    const pidInFolder = pid ? folderContents.some((p) => p.id === pid) : false;
-    const desktopShowDetail = !!(
-        pidInFolder ||
-        (!currentPath && selectedPath) ||
-        (currentPath && currentPath.type !== 'folder')
-    );
-    const showDetail = isMobile ? mobileShowDetail : desktopShowDetail;
+    const detailPath = isMobile || listedPath || !inFolder ? openPath : null;
 
     return (
         <>
-            <ColumnLayout mobileColumn={mobileShowDetail ? 'detail' : 'list'}>
+            <ColumnLayout mobileColumn={detailPath ? 'detail' : 'list'}>
                 <Column id="list" width="flex" onBack="sidebar" toolbar={listToolbar}>
                     <DriveList {...listProps} />
                 </Column>
-                {showDetail && (
-                    <DriveDetail path={detailPath} siblings={sortedContents} actions={actions} onClose={onClose} />
+                {/* A column of its own per item, so the next one opens at its top with its sharing list folded. */}
+                {detailPath && (
+                    <DriveDetail
+                        key={detailPath.id}
+                        path={detailPath}
+                        siblings={sortedContents}
+                        actions={actions}
+                        onClose={onClose}
+                    />
                 )}
             </ColumnLayout>
 
