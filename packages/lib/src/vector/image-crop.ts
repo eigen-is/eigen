@@ -83,13 +83,6 @@ export function uncroppedFrame(
     return { y: y + (height - own) / 2, height: own };
 }
 
-type StoredFlip = boolean | 1 | null;
-
-// The CSS transform that mirrors a picture about the middle of its frame. Each app stores a flip in a form of its own.
-export function flipCss({ flipH, flipV }: { flipH?: StoredFlip; flipV?: StoredFlip }): string | undefined {
-    return flipH || flipV ? `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})` : undefined;
-}
-
 // Office counts a share in 100,000ths.
 export function roundCropShare(n: number): number {
     return Math.round(n * 100_000) / 100_000;
