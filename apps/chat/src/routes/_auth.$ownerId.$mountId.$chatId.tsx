@@ -54,7 +54,7 @@ function ChatRoomView() {
             left={
                 chat.chatPath &&
                 (isTeam ? (
-                    <UserAvatar reference={parseReference(ownerId)?.ref} size="sm" popover tooltip />
+                    <UserAvatar reference={parseReference(ownerId)?.ref} size="sm" popover />
                 ) : (
                     <DriveShareSummary
                         path={chat.chatPath}

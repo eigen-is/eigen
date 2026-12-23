@@ -43,7 +43,8 @@ export function UserItem({
     const row = (
         <div className={cn('flex min-w-0 items-center', className)} {...props}>
             <Avatar className={cn(USER_ITEM_AVATAR_SIZE, 'print-exact select-none')}>
-                <AvatarImage src={avatarSrc} alt={displayName} />
+                {/* No alt: the name stands beside the picture, and a screen reader would say it twice. */}
+                <AvatarImage src={avatarSrc} alt="" />
             </Avatar>
 
             <div className="ml-3 flex-1 min-w-0">
