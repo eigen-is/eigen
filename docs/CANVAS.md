@@ -102,11 +102,9 @@ The outline is the outer contour, the subpath with the largest area, with every 
 
 A picture's box is its frame: position, size, border, corners, snapping and arrows follow it, cropped or not. `crop` says which part of the source fills that box, in the picture's own unflipped space, and a negative side is empty space past that edge. It is Office's own form, so a PowerPoint crop comes in and goes out unchanged, and drawing it needs no source size: `cropPlacement` gives the whole picture's box as shares of the frame. Every surface keeps one order: place the whole picture, clip it to the frame, mirror it about the frame's middle for `flipH` and `flipV`, then turn. The border is drawn after the mirror, so a sketched border keeps its strokes.
 
-A crop already says what fills the box, so while there is one `objectFit` is not read. The two never both apply: whatever writes a crop writes `objectFit: 'fill'` with it, so a crop dragged back to the whole picture draws the same, and picking a fit in the panel writes an empty `crop` with it. The Fit row shows Cropped meanwhile, which is a state and no fit a user can pick.
+A crop already says what fills the box, so while there is one `objectFit` is not read. The two never both apply: whatever writes a crop writes `objectFit: 'fill'` with it, and picking a fit in the panel writes an empty `crop` with it. The Fit row shows Cropped meanwhile, which is a state and no fit a user can pick.
 
 `parseCrop` takes only the text `serializeCrop` writes, so any other spelling, a crop that leaves nothing and one past the bounds read as no crop. A crop hides and never deletes: the source file stays whole, and anyone who can open the document, a visitor on a public link too, can fetch it.
-
-Accepted: a crop by one person and a resize by another at the same moment merge field by field, so the picture can come out squashed. It is rare, and one drag repairs it. Reopen if users report it.
 
 ## Capabilities are asked of the element
 

@@ -145,6 +145,7 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 | **Canvas engine** | `packages/lib/src/vector/`, `packages/ui/src/components/vector/` | A React-free element model in lib, `CanvasEditor` in ui ([CANVAS.md](CANVAS.md)) |
 | **Canvas editors** | `apps/vector/`, `apps/slides/` | The infinite canvas and a deck of frames on one engine ([CANVAS.md](CANVAS.md), [SLIDES.md](SLIDES.md)) |
 | **Canvas image** | `packages/ui/src/components/vector/canvas-image.ts` | The SVG the editor downloads ([EXPORT.md](EXPORT.md#a-drawing-downloads-its-own-svg-and-prints-as-layers)) |
+| **Picture crop** | `packages/lib/src/vector/image-crop.ts` | The stored text that says which part of a picture its box shows, and where the whole picture lies around it ([CANVAS.md](CANVAS.md#a-crop-says-which-part-of-a-picture-its-box-shows)) |
 | **Canvas arrows** | `packages/lib/src/vector/binding.ts`, `elbow-route.ts` | A binding is stored on the arrow only ([CANVAS.md](CANVAS.md#a-binding-is-stored-on-the-arrow-only)) |
 | **Charts** | `packages/lib/src/charts/`, `packages/ui/src/components/charts/` | One `ChartSpec`, drawn as plain SVG by every app ([CHARTS.md](CHARTS.md)) |
 | **Docs editor** | `apps/docs/`, `packages/lib/src/docs/eigendoc/` | TipTap over Yjs; one eigendoc schema for the editor and every server renderer ([DOCS.md](DOCS.md)) |

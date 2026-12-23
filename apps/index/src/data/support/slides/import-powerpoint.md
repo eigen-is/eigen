@@ -30,7 +30,7 @@ Eigen creates a new presentation with the same name in the same folder, and open
 
 Every slide comes across in the same order. Charts stay charts whose [data you can edit](/support/slides/insert-content), and a SmartArt graphic becomes separate shapes you can move and edit.
 
-A cropped picture stays cropped, and the cut-off part stays in the file: anyone who can open the presentation, or its public link, can still get the whole photo.
+A cropped picture stays cropped, and the cut-off part stays in the presentation: anyone who can open it or its public link, or who has a PowerPoint, PDF, or web page file downloaded from it, can still get the whole photo.
 
 Text keeps its formatting, but fonts become Eigen's own: Calibri or Arial shows in Inter, Times New Roman in Source Serif 4, and Courier New in JetBrains Mono.
 
