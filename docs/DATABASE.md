@@ -9,7 +9,7 @@ Eigen has no central database of user content. Each user and team has a Home, it
 | Kind | Files | Opened by | Leaves the disk |
 |---|---|---|---|
 | Server | `users3.db` (better-auth), `eigen.db` (the [share registry](ACL.md#share-registry)), `waitlist.db`, all in `data/server/` (`SERVER_DATABASES`, `apps/api/src/lib/config/paths.ts`) | Once per process: `users3.db` as `auth.ts` loads, the others through `createAsyncSingleton` (`apps/api/src/utils/singleton.ts`) | Only in a backup ([BACKUP.md](BACKUP.md)) |
-| Home | `mounts/shared.db`, each mount's `metadata.db`, and the mail, contacts, calendar and notification databases (`PATHS`, `apps/api/src/lib/config/paths.ts`) | `Home.getLocalDatabase(config, relativePath)`, once per path | Only in a backup |
+| Home | `mounts/shared.db`, each mount's `metadata.db`, and the mail, contacts, calendar, calls and notification databases (`PATHS`, `apps/api/src/lib/config/paths.ts`) | `Home.getLocalDatabase(config, relativePath)`, once per path | Only in a backup |
 | Container | A collab document's or chat's `data.db` and a collab document's `comments.db`, stored as Drive files keyed by their `pathId` | `Mount.withDatabase` for a reader, `holdDatabase` for an open collab document, one slot per `pathId` | Through the mount, queued on `s3` ([SYNC.md](SYNC.md)), and in a backup |
 
 A container database lives in its container folder:
@@ -127,6 +127,7 @@ In WAL mode NORMAL loses nothing when the process crashes. A power loss can roll
 |---|---|---|
 | FULL | contacts, calendar | The vCard and VCALENDAR bytes live in their rows, so an acknowledged CardDAV or CalDAV PUT must survive. |
 | FULL | each mount's `metadata.db` | It is the Drive tree. A desktop sync client that got a 201 and later finds the row gone deletes its local file. |
+| FULL | calls | A Meeting's link is in other people's mail, so a lost row is a dead link. |
 | FULL | the share registry, `waitlist.db`, notifications | Their rows exist nowhere else, and they write little. |
 | FULL | a chat's `data.db`, a document's `comments.db` | A message, a resolve or an assignment exists nowhere else, and no client sends it again, so each post pays the sync. |
 | FULL | `users3.db` | Its accounts, passwords and app passwords exist nowhere else. |

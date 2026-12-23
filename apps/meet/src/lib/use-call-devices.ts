@@ -50,7 +50,7 @@ export function useCallDevices(session: CallSession, call: CallSnapshot): Device
             const isThere = (id?: string) => found.some(({ deviceId }) => deviceId === id);
             return {
                 label,
-                used: [picked[kind], inUse[kind]].find(isThere) ?? found[0]?.deviceId,
+                used: [inUse[kind], picked[kind]].find(isThere) ?? found[0]?.deviceId,
                 options: found.map((device) => ({ value: device.deviceId, label: device.label, icon })),
                 pick: (id) => {
                     session.pickDevice(kind, id);

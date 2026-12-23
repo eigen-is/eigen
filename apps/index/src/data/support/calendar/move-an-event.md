@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, calendars, sharing]
 related: [calendar/create-event, calendar/share-calendar, calendar/show-hide-calendars]
 order: 35
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 Put an event on the wrong calendar? Move it without retyping anything, from the same **Edit event** dialog you use for every other change.
@@ -32,3 +32,5 @@ Moving to one of those changes the event's owner. The whole event moves, every o
 - On a repeating event, the changes you made in the dialog apply to every occurrence.
 
 Click **Move** to go ahead, or **Cancel** to go back to the dialog with your changes still in it. An event without guests moves straight away, unless it repeats and you changed something too.
+
+If the event has a video call, its link moves along and still works. The call no longer knows your guests, though, so they may have to ask to join. To let them join straight away, add a new call to the moved event: open **Edit event** and click **Add call**.

@@ -2,7 +2,12 @@
 
 How Eigen gets audio and video calls: start a meeting with one click, send its link or put it on a calendar event, and work together in a real document while you talk. Every part a person sees is Eigen. A media server runs underneath as an optional Docker service, the way Postfix runs under mail.
 
-**Status:** proposal. A throwaway proof of concept on the `poc/calls` branch showed that the main parts work ([What the proof of concept showed](#what-the-proof-of-concept-showed)).
+**Status:** a proposal, partly built. The `poc/calls` branch holds the first part, which is kept and built on. The rest of this text describes the whole plan, so check this list before you count on something:
+
+- **Built:** `calls.db` and the three types, Ready to join?, knocking, visitors, removing someone, audio, camera and screen sharing, a shared document with the faces floating or in a sidebar, the window above other programs, the page after the call, and [an event's call in the calendar](#meetings-in-the-calendar).
+- **Not built in Meet:** the list of meetings on its home, the menu with the title, who can join and Delete, turning knocking off, the chime and notification for a knock, messages, Follow, and Meet in the command palette.
+- **Not built elsewhere:** huddles, rings, Insert meeting link in Mail, Call in Contacts, default devices in Space, and starting from a document.
+- **Not built for the operator:** the `calls` Compose profile with setup's question, our own LiveKit image and the test in Admin, and counting `calls.db` toward storage.
 
 ## In short
 
@@ -63,10 +68,10 @@ The owner asked on 23 December 2026 that these screens copy Google Meet: the sam
 
 The sidebar holds **New**, as in every app. **New** opens a menu:
 
-- **Create a meeting for later** makes a Meeting and shows its link in a dialog, "Here's your joining information", with **Copy link**. Nobody is in it yet. The link works whenever you want.
+- **Create a meeting for later** makes a Meeting and shows its link in a dialog, "Here's your joining information", with a copy icon. Nobody is in it yet. The link works whenever you want.
 - **Start an instant meeting** makes a Meeting and takes you into its call at once, in the same tab.
+- **Schedule in Calendar** opens a new event that already has a call ([Meetings in the calendar](#meetings-in-the-calendar)).
 - **Join with a link** opens a dialog with a field for the link. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. Google Meet keeps this field on the page, but a link is mostly clicked where it was sent, so here it takes no room.
-- **Schedule in Calendar** opens a new event that already has a call. It comes with [the calendar](#meetings-in-the-calendar).
 
 The page itself lists the meetings from your calendar, today's first, each with Join. Without any, the page shows the same sentence as an empty folder in Drive. The page doesn't list calls that are going on, past calls or Meetings without an event. You come back to one of those through its link, as in Google Meet.
 
@@ -75,7 +80,7 @@ The page itself lists the meetings from your calendar, today's first, each with 
 Eigen's top bar stands over this screen, the call and the page after it. Every link opens this screen first. Only an instant meeting skips it, since its maker just asked to start. The tab remembers that once, and the link never says it. Nobody in the call sees or hears you here.
 
 - **Left, your own picture:** a large preview of your camera with your name at its top, and the microphone and camera buttons on it at the bottom, with the live level of your microphone. Both start on, as in Google Meet, and you join as you set them. Under the preview stand three menus: microphone, speaker and camera.
-- **Right, the call:** "Ready to join?", the faces and names of who is in the call, or "No one else is here", and one large button. Only a colleague sees who is there, since nobody in the call can see who looks. It reads **Join now** for whoever walks in, **Ask to join** for whoever knocks, and **Switch here** when you are in this call in another tab or on another device. A new visitor to an Open meeting reads Ask to join too, since the server knows them only once they gave a name, and walks in as they click.
+- **Right, the call:** "Ready to join?", the faces and names of who is in the call, or "No one else is here", and one large button. Only a colleague sees who is there, since nobody in the call can see who looks. It reads **Join now** for whoever walks in, **Ask to join** for whoever knocks, **Wait to join** while the call hasn't started, **Switch here** when you are in this call in another tab or on another device, **Leave and join** when this browser is in another call, and **Try again** when the call is full or nobody can take the knock. A new visitor to an Open meeting reads Ask to join too, since the server knows them only once they gave a name, and walks in as they click.
 - **Someone who has to knock** learns nothing of the call before they are in: not its title and not who is there.
 - **A visitor** types their name above the button, and finds **Log in** at the right of the top bar, where everyone else has their account.
 - **While you wait** to be let in, or for the call to start, your preview stays and the right side says what you wait for. Once you are let in, you join at once. The page has one microphone and one camera, which this screen and the call share, so what you set in one is what the other shows. Both are turned off when you leave, are refused or close the page.
@@ -83,11 +88,11 @@ Eigen's top bar stands over this screen, the call and the page after it. Every l
 
 ### After the call
 
-**Leave** shows "You've left the meeting" with **Rejoin** and **Return to home screen**. A ring at the top left counts down from 60 seconds, "Returning to home screen", and then goes there. Rejoin opens "Ready to join?" again. A visitor has no home screen, so they see only Rejoin. The same page, with its own words and no countdown, tells you that you were refused, that the call ended or that you joined in another tab.
+**Leave** shows "You've left the meeting" with **Rejoin** and **Return to home screen**. A ring at the top left counts down from 60 seconds, "Returning to home screen", and then goes there. Rejoin opens "Ready to join?" again. A visitor has no home screen, so they see only Rejoin. The same page, with its own words and no countdown, tells you that you were refused, that the call ended, that it never started or that you joined in another tab. Someone who was refused gets no Rejoin.
 
 ### A call that just started
 
-You see yourself, and a card "Your meeting is ready" with the link, **Copy link**, who can join, and **Share a document**. The card goes away when you close it or when someone comes in.
+You see yourself, and a card "Your meeting is ready" with the link and a copy icon, who can join, and **Share a document**. Only a colleague gets the card. It goes away when you close it or when someone comes in, and doesn't come back when they leave.
 
 ### The call
 
@@ -99,7 +104,7 @@ Under More, whoever may change the Meeting finds its title, who can join, and De
 
 ### Share a document
 
-**Share** offers your screen or a document. You pick a document from Drive, and it opens for everyone in the call: the real editor, where everyone sees each other's cursors and can work as far as their own access allows. The document fills the page, without its own Eigen top bar.
+**Share** offers your screen, and to a colleague also a document. You pick a document from Drive, and it opens for everyone in the call: the real editor, where everyone sees each other's cursors and can work as far as their own access allows. The document fills the page, without its own Eigen top bar.
 
 The faces float over it in a small panel. You drag it to any corner, or drop it on the left or right edge to make it a sidebar. A button does the same, and picks the right side. The messages share that sidebar, under the faces. Floating is the default, because a sidebar makes a slide about 30% narrower on a laptop.
 
@@ -113,12 +118,12 @@ Later, **Follow** makes your view go where the presenter's goes, and a click on 
 
 - **Audio, camera and screen sharing.** A shared screen favours sharp text over smooth motion.
 - **Your devices are remembered.** You join as you set the microphone and the camera on [Ready to join?](#ready-to-join), and an instant meeting starts with both on. When five or more people are there already, that screen starts with the microphone off. You always see a live level for your own microphone, so "can you hear me?" has an answer on screen.
-- **You can see who is really who.** A colleague shows with their name and photo. A guest account shows its name. A visitor shows the name they typed with "Not signed in" beside it, always.
+- **You can see who is really who.** A colleague shows with their name and photo. A guest account shows its name with "guest" beside it, and a visitor the name they typed with "visitor" beside it, always.
 - **Messages** are gone when the call ends, and the box says so. Only a huddle keeps them. Someone who comes late sees what was written before.
 - **Writing takes a login, as in a document.** A guest account writes like everyone else. A visitor talks and listens, and reads "Sign in with a code to write". Signing in loads the page again, so the page offers it before they join too.
 - **Float above other programs.** On Chrome, Edge and Firefox the faces can move to a small window that stays on top of every program. Safari has no such window.
 - **One call at a time in a browser.** Joining a second one asks "Leave your other call and join this one?". Opening the same call in another tab offers **Switch here**, and only that click moves it.
-- **At most 25 people.** No recording, no end-to-end encryption, no phone dial-in, no AI.
+- **At most 25 people,** of whom at most 10 visitors from one internet address, so one visitor with many names can't fill a call. No recording, no end-to-end encryption, no phone dial-in, no AI.
 - **Phones** join in a browser tab. A shared document takes the phone's layout, with one face over it.
 
 ## Who gets in
@@ -137,11 +142,11 @@ Its owner, or any member of the team, picks the type when making it or at any la
 
 **A call runs while a colleague is in it.** Any colleague who may walk in starts it. Until then everyone else reads "The call hasn't started yet". When the last colleague leaves, the others get a minute, in case a connection dropped, and then the call ends. So nobody outside ever holds a call on your server by themselves.
 
-**Knocking.** A visitor types a name and clicks Ask to join. Every colleague in the call sees "Jan asks to join" with **Let in** and **Refuse**, and can turn knocking off for the rest of the call. The first answer counts, and lets them in for this call only. For a guest account the proven address is shown too. Someone who comes early types their name as well, and the page knocks for them once the call has started. After five minutes of waiting for that, it adds "Check the link and the time with the person who invited you".
+**Knocking.** A visitor types a name and clicks Ask to join. Every colleague in the call sees "Jan wants to join" with **Let in** and **Refuse**, and can turn knocking off for the rest of the call. The first answer counts, and lets them in for this call only. For a guest account the proven address is shown too. Someone who comes early types their name as well, and the page knocks for them once the call has started. After five minutes of waiting for that, it adds "Check the link and the time with the person who invited you", and after an hour it stops asking and shows "The call hasn't started" with **Try again**.
 
 **Being in a call gives no other access,** not to a document that is shared in it, nor to the calendar event, nor to a huddle's chat. The call's own temporary messages are the one thing you can read by being there.
 
-**Removing someone.** Any colleague in the call can remove someone who was let in. Removing a colleague takes the Meeting's owner or a member of its team. Whoever was removed must knock again until the call is over, whatever the type. A visitor can come back as somebody else, with a new browser window and another name, so removing one from an Open Meeting makes every new visitor knock for the rest of that call.
+**Removing someone.** Any colleague in the call can remove someone who was let in. Removing a colleague takes the Meeting's owner or a member of its team. Whoever was removed must knock again until the call is over, whatever the type. A visitor can come back as somebody else, with a new browser window and another name, so after any removal an Open Meeting is open to nobody new: whoever is neither a colleague nor invited knocks for the rest of that call. Someone who was in the call already can come back without a knock.
 
 A leaked link is cured by deleting the Meeting, which also ends its call, and making a new one.
 
@@ -157,11 +162,11 @@ A leaked link is cured by deleting the Meeting, which also ends its call, and ma
 - **A series has one Meeting.** Its guests are those of the whole series, and those of the date closest to now. So someone invited once can't walk into every later session. Where the server can't work out every date of a series, only the guests of the whole series count.
 - **"This and following"** makes a second event, and that one gets a Meeting of its own with the same type, and the new link in place of the old one. The server does this in the save that splits the series, and `copyResource` must leave the old line out, there and in a move to another owner. A series split on a phone arrives as a new event without the line: both halves keep the old link, and guests who are only in the new half knock when they come from outside or the Meeting is Restricted. Adding a call to the new half puts its link in place of the old one.
 - **An event that loses its line,** such as when it moves to another owner, still carries the link as text. The link works on, but the server can't tell who the guests of the event are.
-- **Deleting the event keeps the Meeting,** since the link may be in other people's mail. Whoever has the link and owns it can still delete it from the call.
+- **Deleting the event keeps the Meeting,** since the link may be in other people's mail. No screen can delete it after that yet. The menu in the call is planned to, for whoever owns it.
 - **Whoever may write the event decides about its call.** They can add it, pick its type and remove it. Remove call deletes the Meeting and takes the line and the link out.
 - **The server makes the Meeting in the same request as the save.** A save may ask for a new one, keep its own or remove it, so no save can point an event at somebody else's. A removed Meeting goes before the event is written too. When the save is refused, a new row goes again and a removed one comes back. A crash in between leaves one unused row or a dead link.
 
-**Join is one reader of links.** The event card, and Meet's home for today and the coming week, show Join when Location or the description holds a link to a call on this server, a Google Meet link or a Teams link, matched on the parsed hostname. The last two need no calls at all, so that part could be built now.
+**Join is one reader of links.** The event card, and Meet's home for today and the coming week, show Join when Location or the description holds a link to a call on this server, a Google Meet link or a Teams link, matched on the parsed address. The last two work on a server without calls too. The event card is built, Meet's home isn't.
 
 ## Huddles
 
@@ -244,7 +249,8 @@ A `Calls` class in `apps/api/src/lib/call/` joins the parts of a `UserHome` and 
 | `access` | `open`, `trusted` or `restricted` |
 | `createdBy` | Who made it, which matters in a team's Home |
 | `createdAt` | When |
-| `mountId`, `pathId` | The chat or document it belongs to, or empty |
+
+Huddles and meetings from a document add two columns, `mountId` and `pathId`, for the chat or document the Meeting belongs to. They aren't there yet.
 
 New's two choices and Add call all make the same row. A Meeting has no date of its own: the calendar event holds that. New puts it in your own Home, and an event puts it in the Home that owns the calendar. A chat's or a document's Meeting is in the Home that owns the chat or document. There is one for each, used again every time, so two people who click at once meet in the same call.
 
@@ -256,7 +262,7 @@ The link is `https://<domain>/meet/<ownerId>/<meetingId>`. The owner in it names
 
 LiveKit is one Go binary, with reconnect, quality layers and TURN built in. It knows nothing about people or rules. The browser talks to it through `livekit-client`, its protocol library, and every screen is built from `packages/ui`.
 
-The API makes a LiveKit room when the first colleague joins a Meeting, under a fresh random name, with the Meeting and the shared document in the room's metadata. It makes one at a time per Meeting, so two people who click at once end up in the same room. The API keeps a list of the live calls in memory. After a restart it reads that list back from LiveKit's rooms before it lets anyone in, so a call and everyone in it goes on. Everyone in a room can read its metadata, so it holds ids and types only, never a title.
+The API makes a LiveKit room when the first colleague joins a Meeting, under a fresh random name, with the Meeting and the shared document in the room's metadata. It makes one at a time per Meeting, so two people who click at once end up in the same room. The API keeps a list of the live calls in memory. After a restart it reads that list back from LiveKit's rooms before it lets anyone in, so a call and everyone in it goes on. Everyone in a room can read its metadata, so it holds ids, the document's type and the name of who shares it, never a title.
 
 - **The token** is a standard signed JWT, a few lines of code. It is valid for ten minutes and for one room, and LiveKit renews it while the person stays. It carries an issue time, allows a microphone, a camera and a screen, and doesn't let the person change what it says about them (`canUpdateOwnMetadata: false`).
 - **What others can read about a person** is their name and whether they are a colleague, a guest or a visitor, and for a colleague the reference that finds their photo. LiveKit shows this to everyone in the room, so a guest's address or a session id is never in it. The identity is a hash keyed with a server secret, the same after a restart.
@@ -271,16 +277,16 @@ The call page asks the API one thing, again and again: "may I be in this call?" 
 |---|---|---|
 | **Ready** | Someone who may walk in and only looks, from "Ready to join?", with whether they are in the call already, and for a colleague the title and who is there. It starts no call, takes no place and gives no token | Every 5 seconds |
 | **Ask first** | Someone who has to knock and hasn't yet | Every 5 seconds |
-| **Not started** | Anyone who may not start the call, while no colleague is in it | Every 15 seconds, for an hour |
+| **Not started** | Anyone who may not start the call, while it isn't going on | Every 15 seconds, for an hour. Then the page stops, and asks again on Try again |
 | **Sign in first** | A visitor, while public links are off | After they signed in |
 | **Waiting** | Someone who knocked. Their place goes when they stop asking for 30 seconds | Every 5 seconds |
-| **Can't knock now** | Someone who knocks while knocking is off or too many wait. The page says which | When they click |
+| **Can't knock now** | Someone who knocks while no colleague is there to let them in, too many wait or, once that is built, knocking is off. The page says which | When they click |
 | **Refused** | Someone who was refused | Not by itself |
-| **Full** | Someone who may join a call with 25 people in it | Every 5 seconds, which only looks. They join when they click |
-| **Come in** | Someone who may join, with a LiveKit token | Every 15 seconds while they are in the call |
+| **Full** | Someone who may join a call with 25 people in it, or a visitor when 10 from their address are in it | Every 5 seconds, which only looks. They join when they click |
+| **Come in** | Someone who may join, with a LiveKit token, the title, the type, who waits (for a colleague) and what is shared | Every 15 seconds while they are in the call |
 | **Ended** | Someone in a call whose Meeting was deleted, or who may no longer be in it | Not by itself |
 
-- **Every answer checks again.** It reads the session, so Sign out everywhere and Deactivate end a call, and then the Meeting's own rule. Whoever fails is taken out of LiveKit there and then, so losing access ends the call within 15 seconds. Someone whose window has not asked for 45 seconds is taken out too, counted from the API's start after a restart, which is the most a tampered window can win. So there is no call socket and no second list to keep in step.
+- **Every answer checks again.** It reads the session, so Sign out everywhere and Deactivate end a call, and then the Meeting's own rule. Whoever fails is taken out of LiveKit there and then, so losing access ends the call within 15 seconds. Only the window that is in the call can fail this way: a question from another window or device of the same person puts nobody out. Someone whose window has not asked for 45 seconds is taken out too, counted from the API's start after a restart, which is the most a tampered window can win. So there is no call socket and no second list to keep in step.
 - **An error is not a no.** While a Home is being restored it answers 503, and then the person stays and the window asks again.
 - **The people who can let someone in get the waiting list in their answer.** When someone knocks, the API sends their windows a message through LiveKit that says only "ask now", addressed to them alone. If it gets lost, the next question brings the list. LiveKit names the sender of a message from a person and none for the API's, so a window ignores one that has a sender.
 - **Knocks are answered on the server, once.** The first answer counts, and a later one changes nothing.
@@ -332,7 +338,7 @@ Moving between Eigen's apps loads a new page, and a call dies with its page. So 
 - **The document knows it is in a call by the name of its frame.** Meet sets the name, and `AppShell` then leaves out the top bar. The name is there before the first paint and survives a move to another page inside the frame.
 - **The frame is never moved in the page,** since a browser reloads an `<iframe>` that gets another parent. Floating, docking and hiding only change what lies around it, so the editor keeps its place and its undo.
 - **Full screen is off inside the frame,** or a presentation would cover Mute and Leave. Present in Slides fills the frame instead.
-- **The shared document's id sits in the room's metadata.** Everyone in the room can read that, so it never holds the title. Each window asks the API what it may know about it.
+- **The shared document's id sits in the room's metadata.** The name of who shares it stands beside it. Everyone in the room can read that, so it never holds the title. Each window asks the API what it may know about it.
 - **They share one main thread,** so a document that blocks its page blocks the call's buttons too. The sound goes on, because the browser plays it elsewhere. Sheets calculates in a worker, which keeps this small ([measured](#what-the-proof-of-concept-showed)).
 - A browser lock (`navigator.locks`) makes sure one tab holds the call.
 - **Joining never waits for the microphone.** The page keeps asking the API while the browser waits for "Allow", or it counts as silent and is put out.
@@ -347,7 +353,7 @@ Three edges of the frame to solve when it is built:
 
 ### What a stranger can reach
 
-- **A knock opens no Home.** The API looks only in its list of live calls. A link that doesn't exist, was deleted or whose call hasn't started gives the same answer.
+- **A visitor's knock opens no Home.** The API looks only in its list of live calls. For a guest account it opens the Home that keeps the Meeting, to see whether they are invited, and only while the call is going on. A link that doesn't exist, was deleted or whose call hasn't started gives the same answer.
 - **Waiting is bounded:** 20 visitors per call, at most 10 from one address, and 20 people who are signed in beside them, so visitors can't take their places, and a `WindowLimiter` on new knocks per address. Someone refused can't knock on that call again from that browser for ten minutes.
 - **They learn nothing** about a call before they are in it: not its title, nor who is there. Once in, a visitor sees the names, the video and the text, and that a document is shown, but not its title.
 - **In demo mode there are no calls.**
@@ -372,14 +378,14 @@ The sound kept arriving in every step. A block of one second made on purpose sho
 
 ## What changes in what exists
 
-- `docker/caddy/site.Caddyfile`: `Permissions-Policy` blocks camera and microphone on every page today. Pages under `/meet/*` allow them for the site itself, and every other page keeps the block.
+- `docker/caddy/site.Caddyfile`: `Permissions-Policy` allows camera and microphone for the site itself under `/meet/*`, and blocks them on every other page.
 - Caddy forwards `/livekit/rtc*` to the container, and nothing else of it. The client connects under that path, so the content security policy stays `connect-src 'self'`. Operators on the `static` profile need no change when their web server forwards everything to `eigen-static`, WebSockets included, as our example does. The client sends its token in the query string, which an operator's own web server may log: it works for ten minutes in one room.
 - `docker/livekit/`: Eigen builds every image it ships, so an eighth image means a Dockerfile, `IMAGE_NAMES` in `apps/api/src/lib/config/release.ts`, `IMAGES` and `ADDED_IMAGES` in `eigen`, the publish workflow and the release gate.
 - `docker-compose.yml`: the `livekit` service under the `calls` profile, with 7881/tcp, 7882/udp for the media and 3478/udp for TURN and STUN published from the container.
 - `./eigen setup`: one question, "Offer calls?". It adds the profile, generates LiveKit's key and secret into `.env.production`, looks up `DOMAIN`, shows the IP and asks the operator to confirm it, since a domain behind Cloudflare points at Cloudflare. An operator on a changing IP chooses "look it up at every start" instead, which asks a public STUN server. Changing `COMPOSE_PROFILES` recreates Postfix ([SELF-HOSTING.md § Compose profiles](../SELF-HOSTING.md#compose-profiles)), which is known and harmless.
 - `PublicConfig` gets `callsEnabled`, next to `mailEnabled`. Without the profile Meet and Add call are hidden, as is every later button that starts a call, and a call link says that this server offers no calls.
 - `AppShell` leaves out its top bar when the page is a call's shared document.
-- Backup: `calls.db` joins `HOME_DATABASES` (`apps/api/src/lib/backup/archive-layout.ts`), and counts toward the Home's storage as `calendar.db` does. A restored Home has the Meetings it had at the backup, so a link made after it is gone.
+- Backup: `calls.db` is in `HOME_DATABASES` (`apps/api/src/lib/backup/archive-layout.ts`). It still has to count toward the Home's storage as `calendar.db` does. A restored Home has the Meetings it had at the backup, so a link made after it is gone.
 - An app is a folder plus a line in each list of apps, such as `APP_URLS`, `vite.shared.config.ts` and `site.Caddyfile`, and ships inside the frontend image that exists.
 
 ## What the operator pays
@@ -500,7 +506,7 @@ Product choices in this proposal that are still open:
 - Web push comes later, and is off until the operator turns it on.
 - A Meeting made for later is in no list. You keep its link yourself.
 
-Each of these as its own question right before it is built (AGENTS.md Critical Rules):
+Each of these is its own question right before it is built (AGENTS.md Critical Rules). On 23 December 2026 the owner said yes to `calls.db`, the `/calls` routes, `livekit-client` and the `callId` migration of `calendar.db`.
 
 - **A new database,** `calls.db` in a user's or team's Home, in step 1.
 - **A migration of `calendar.db`** in step 5: the `callId` column on `resources`, with its index.

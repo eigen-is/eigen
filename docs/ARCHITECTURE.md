@@ -27,7 +27,7 @@ Paths are under `apps/api/src/` unless they say otherwise.
 |---|---|---|
 | **Home** | `lib/home/home.ts` | One instance per owner: `UserHome`, `TeamHome`, `OrgHome`, `GuestHome` ([STORAGE.md](STORAGE.md)) |
 | **Domain classes** | `lib/[domain]/[domain].ts` | Each domain's business logic, called straight from the routes |
-| **Routes** | `routes/[domain].ts` | Thin Elysia routers; `{auth: true}` guards a route, and `{linkAuth: true}` lets a read route answer a visitor with no login ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)) |
+| **Routes** | `routes/[domain].ts` | Thin Elysia routers; `{auth: true}` guards a route, and `{linkAuth: true}` lets a read route, or the question a call's page asks, answer a visitor with no login ([ACL.md](ACL.md#a-route-answers-a-visitor-only-when-it-says-linkauth)) |
 | **Databases** | `lib/[domain]/schema.ts`, `db-config.ts`, `lib/core/managed-database.ts` | A Drizzle schema and versioned migrations per database, opened by `ManagedDatabase` ([DATABASE.md](DATABASE.md)) |
 | **Blob store** | `lib/core/blob-store.ts` | Base of the CalDAV and CardDAV stores: the blob is the truth, every column a projection ([CALENDAR.md](CALENDAR.md), [CONTACTS.md](CONTACTS.md)) |
 | **Instance lock** | `instance-lock.ts`, `lib/config/data-lock.ts` | One API process per data folder, `./eigen restore` included ([DATABASE.md](DATABASE.md#one-api-process-owns-a-data-folder)) |
@@ -58,6 +58,7 @@ Paths are under `apps/api/src/` unless they say otherwise.
 | **CalDAV** | `lib/caldav/`, `lib/ical/` | RFC 4791; a resource's iCalendar bytes are the truth ([CALDAV.md](CALDAV.md), [CALENDAR.md](CALENDAR.md)) |
 | **Shared DAV core** | `lib/dav/` | What both DAV routers share: XML envelope, PROPFIND, REPORT, sync tokens, status mapping ([CALDAV.md](CALDAV.md)) |
 | **Calendar invitations** | `lib/calendar/invite-propagation.ts`, `invitations.ts`, `imip.ts` | An attendee's linked copy of an organizer's event, kept in step by relayed and mailed updates ([CALENDAR.md](CALENDAR.md#a-linked-copy-is-an-ordinary-resource-with-the-organizers-stamp)) |
+| **Calls** | `lib/call/`, `routes/calls.ts`, `apps/meet/`, `packages/lib/src/core/call/` | Meetings are rows in a Home's `calls.db`; the live calls are in memory, and LiveKit, a media server beside Eigen, moves the sound and video and holds who is in a call. Off without `LIVEKIT_URL` and its key and secret ([the calls proposal](proposals/PROPOSAL_VIDEO_CALLS.md#how-it-works)) |
 | **Calendar stamp** | `lib/ical/ical-component.ts` | `X-EIGEN-USER=<id>` on an `ATTENDEE` or `ORGANIZER` line names the member behind its address; `inheritStamps` keeps it with its address across the whole event ([CALENDAR.md](CALENDAR.md#a-person-stamp-belongs-to-its-address-in-the-whole-event)) |
 | **Server config** | `lib/config/server-config.ts` | Identity and secrets, written at first boot and setup ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#configjson-is-identity-settingsjson-is-runtime)) |
 | **Server settings** | `lib/config/server-settings.ts` | The owner's runtime settings: quotas, storage defaults, onboarding, guests, system sender ([SERVER-SETTINGS.md](SERVER-SETTINGS.md)) |

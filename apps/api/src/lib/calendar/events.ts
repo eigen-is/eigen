@@ -255,7 +255,7 @@ export async function moveToOwner(
         const series = seriesOf(calendar, requireEvent(calendar, id));
         const file = storedComponent(calendar, resource);
         const { invitation } = series.master;
-        if (!invitation) {
+        if (!invitation && (resource.callId || Object.keys(patch).length)) {
             const ctx = writeContext(true);
             const { edits } = editSeries(file, series, 'all', key, patch, ctx);
             // The copy keeps the link of the call it came from, also when a phone took it out of the file.

@@ -23,6 +23,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **A slow download reads as slow storage** (S, copy): After 10 s the loading screen of an editor says "Storage is responding slowly, still connecting…", also while a slow connection is still bringing a large document. The words are the owner's choice, and the help article `working-offline.md` quotes them.
 - **An upload to S3 cannot be aborted** (S–M): Eigen sets no time limit on a direct PUT, and an overwrite holds the path's lock until it ends ([STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline)). It isn't tried again when the bucket refuses. `signedS3Request` already takes a signal and may be the way; unchecked on MinIO and Hetzner. A `test.failing` in `storage/upload-queue-stall.test.ts` pins it.
+- **Meetings don't count toward storage** (XS): `Home.dataSize` adds up mail, contacts and calendar, and leaves out `calls.db`. A row is small, so this matters only to someone who makes very many.
 
 ## Sharing, teams and accounts
 
@@ -30,6 +31,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Interface
 
+- **The command palette has no Go to Meet** (S): It maps the fixed `apps` list, and Meet stands apart from that in `useEnabledApps`, since a server may offer no calls (`packages/lib/src/core/apps.ts`).
 - **A chat message that arrives while its tab is hidden is marked read** (S): The pop-up shows, but `useAutoMarkChatRead` reads the bell row at once, so someone who misses the pop-up finds nothing unread. Mark it read when the tab is visible again.
 - **Cancel or Save on a page's edit form drops the focus** (S): Team settings and a user's page in Admin take away the button that had the focus, so a keyboard user starts over at the top. FORMS.md promises it goes back to what opened the form. `useFocusReturn` does this through `data-focus-key`, which the Edit button in Team settings lacks.
 

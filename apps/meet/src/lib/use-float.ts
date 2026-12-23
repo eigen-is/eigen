@@ -4,16 +4,21 @@
 
 import { useEffect, useState } from 'react';
 
+type FloatingHost = Window & {
+    documentPictureInPicture: { requestWindow: (size: { width: number; height: number }) => Promise<Window> };
+};
+
 export type Float = { body: HTMLElement | null; toggle: () => void };
 
 export function useFloat(): Float | null {
     const [floating, setFloating] = useState<Window | null>(null);
     // Left behind, it would stay on top of everything, empty.
     useEffect(() => () => floating?.close(), [floating]);
-    if (!('documentPictureInPicture' in window)) return null;
+    const host: Window = window;
+    if (!canFloat(host)) return null;
 
     const open = async () => {
-        const opened = await window.documentPictureInPicture.requestWindow({ width: 360, height: 300 });
+        const opened = await host.documentPictureInPicture.requestWindow({ width: 360, height: 300 });
         // The small window starts empty, without the page's styles or theme.
         for (const style of document.querySelectorAll('style, link[rel="stylesheet"]')) {
             opened.document.head.append(style.cloneNode(true));
@@ -27,4 +32,9 @@ export function useFloat(): Float | null {
         body: floating?.document.body ?? null,
         toggle: () => (floating ? floating.close() : void open()),
     };
+}
+
+// Not every version of TypeScript's own browser types knows the window yet.
+function canFloat(host: Window): host is FloatingHost {
+    return 'documentPictureInPicture' in host;
 }
