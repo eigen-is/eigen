@@ -110,7 +110,7 @@ Before a PUT, a staged copy whose row says `isDatabase` must pass the SQLite hea
 
 ## Backoff belongs to each queue
 
-A failed upload backs off with full jitter, capped (`uploadBackoffMs`), and the queue schedules its own retry for when the earliest row is due. There is no global registry of mounts and no sweep. The only process-global state is the destination-to-semaphore map (infra strings, no user data), the backoff function and the shutdown deadline.
+A failed upload backs off with full jitter, capped (`uploadBackoffMs`), and the queue schedules its own retry for when the earliest row is due. A drain that stops because `metadata.db` takes no write, such as on a full disk, tries again after the longest backoff, and an upload whose ack was not written goes up once more. There is no global registry of mounts and no sweep. The only process-global state is the destination-to-semaphore map (infra strings, no user data), the backoff function and the shutdown deadline.
 
 ## An upload on its way holds its Home
 

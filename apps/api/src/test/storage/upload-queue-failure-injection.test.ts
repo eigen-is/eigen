@@ -16,6 +16,7 @@ import {
     countBackingRows,
     createFaultMount,
     docSchema,
+    holdUploadRetries,
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
@@ -339,6 +340,39 @@ describe('a staged copy that never gets its row', () => {
         expect(pendingUploadCount(mount)).toBe(0);
         // A version with no bytes would count as the newest of its hour, and the next prune would delete the good one.
         expect(await mount.listFolder(versionsId)).toEqual(versions);
+    });
+});
+
+describe('a drain that ends without an upload', () => {
+    const stage = (mount: Mount, key: string) =>
+        present(mount.uploadQueue, 'the upload queue').stage(key, false, (staging) => writeFileSync(staging, key));
+
+    // A full disk fails these writes, and nothing else may ever call the queue again.
+    test.each([
+        ['ack', 'DELETE', 0],
+        ['backoff', 'UPDATE', 1],
+    ])('a failed write of the %s is tried again by the queue itself', async (what, write, failedPuts) => {
+        const { mount, fault } = await createS3Mount(`unwritten-${what}`);
+        await mount.init();
+        holdUploadRetries(5);
+        fault.failNextWrites = failedPuts;
+        await withFailingWrite(mount, `${write} ON pending_uploads`, async () => {
+            stage(mount, 'a.txt');
+            await rejectionOf(present(mount.uploadQueue, 'the upload queue').drain());
+        });
+
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload to be tried again');
+        expect(await fault.read('a.txt').text()).toBe('a.txt');
+    });
+
+    test('an upload queued as a drain with nothing to do ends still goes', async () => {
+        const { mount, fault } = await createS3Mount('queued-at-drain-end');
+        await mount.init();
+        void mount.uploadQueue?.drain();
+        stage(mount, 'a.txt');
+
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload');
+        expect(await fault.read('a.txt').text()).toBe('a.txt');
     });
 });
 
