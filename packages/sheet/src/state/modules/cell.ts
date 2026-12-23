@@ -210,7 +210,7 @@ export function editedCellLook(
 
 // A cell's CSS on the current sheet: its conditional format, the caller's or computed here, over its look. A cell that
 // holds nothing and wears the plain look has none.
-export function getStyleByCell(ctx: RuleView, r: number, c: number, cfCompute?: ComputeMap | null) {
+export function getStyleByCell(ctx: RuleView, r: number, c: number, cfCompute?: ComputeMap) {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const own = sheet?.look(r, c) ?? {};
     if (!sheet || (sheet.content(r, c) === null && Object.keys(own).length === 0)) return {};

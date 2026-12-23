@@ -20,12 +20,13 @@ export type DataBar =
 
 export type CellFormatStyle = RuleLook & { dataBar?: DataBar };
 
-export type ComputeMap = Record<string, CellFormatStyle>;
+// The cells' styles by row and then column, with a hole where no rule styles a cell.
+export type ComputeMap = ((Readonly<CellFormatStyle> | undefined)[] | undefined)[];
 
 // A cell's look with its rules' over it, which the canvas and the HTML export draw: each key a rule sets wins.
 export function withRuleLook(
     look: Readonly<CellAttrs>,
-    style: CellFormatStyle | null | undefined,
+    style: Readonly<CellFormatStyle> | null | undefined,
 ): Readonly<CellAttrs> {
     if (!style) return look;
     const { dataBar: _, ...ruleLook } = style;
@@ -42,10 +43,16 @@ type CfFormulaRules = { evaluate: ConditionalFormatFormulaEvaluator; within: Rec
 
 // Excel resolves each style property by rule precedence, so a later rule that sets only a fill keeps the text color an
 // earlier rule gave the cell. A stop rule takes the cell from the rules before it.
-function applyCellStyle(map: ComputeMap, r: number, c: number, style: CellFormatStyle, stop: RangeStyler['stop']) {
-    const key = `${r}_${c}`;
-    if (stop) map[key] = { ...style };
-    else Object.assign((map[key] ??= {}), style);
+function applyCellStyle(
+    map: ComputeMap,
+    r: number,
+    c: number,
+    style: Readonly<CellFormatStyle>,
+    stop: RangeStyler['stop'],
+) {
+    const row = (map[r] ??= []);
+    const held = row[c];
+    row[c] = held && !stop ? { ...held, ...style } : style;
 }
 
 type Held = { r: number; c: number; v: Scalar };
@@ -146,7 +153,7 @@ export type RangeStyler = {
         c: number,
         v: Scalar | null,
         evaluate: ConditionalFormatFormulaEvaluator | undefined,
-    ) => CellFormatStyle | null;
+    ) => Readonly<CellFormatStyle> | null;
 };
 
 // A rule's stylers, one per range in the rule's order, null for a range the rule styles no cell of.
@@ -183,10 +190,10 @@ export function styleRange(
     }
 }
 
-// Each cell's look keys and data bar, keyed by `${r}_${c}`. Without `formulas` a formula rule is skipped, and so is a
+// Each cell's look keys and data bar. Without `formulas` a formula rule is skipped, and so is a
 // scale with a limit that is a formula.
 export function evaluateConditionalFormat(sheet: Sheet, formulas?: CfFormulaRules): ComputeMap {
-    const computeMap: ComputeMap = {};
+    const computeMap: ComputeMap = [];
     for (const [, stored] of sheet.rules('conditionalFormat')) {
         const rule = withLimits(stored, (key) => (formulas ? limitNumber(formulas.evaluate(key, 0, 0)) : null));
         if (!rule) continue;

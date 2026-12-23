@@ -61,7 +61,7 @@ export type RenderPass = {
     rowEnd: number;
     colStart: number;
     colEnd: number;
-    cfCompute: ComputeMap | null;
+    cfCompute: ComputeMap;
     // The looks of the view: the spans that tile it, read once a pass, which the borders walk, and a cell's look in
     // view laid out from them.
     lookSpans: readonly LookSpan<Readonly<CellAttrs>>[];
