@@ -106,10 +106,9 @@ async function deliver(ownerId: string, message: HomeMessage): Promise<void> {
             break;
         case 'calendar:invitation-removal':
             if (message.occurrence) {
-                await home.calendar.cancelInvitationOccurrence(message.orgEventId, message.orgUserId, {
-                    ...message.occurrence,
-                    recurrenceId: null,
-                });
+                await home.calendar.cancelInvitationOccurrences(message.orgEventId, message.orgUserId, [
+                    { ...message.occurrence, recurrenceId: null },
+                ]);
             } else {
                 await home.calendar.removeInvitation(message.orgEventId, message.orgUserId);
             }

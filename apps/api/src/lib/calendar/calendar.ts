@@ -562,12 +562,12 @@ export class Calendar {
         return invitations.receiveRequest(this, requested, link);
     }
 
-    public async cancelInvitationOccurrence(
+    public async cancelInvitationOccurrences(
         orgEventId: string,
         orgUserId: Reference,
-        occurrence: OccurrenceRef & Revision,
+        occurrences: readonly (OccurrenceRef & Revision)[],
     ): Promise<void> {
-        return invitations.cancelInvitationOccurrence(this, orgEventId, orgUserId, occurrence);
+        return invitations.cancelInvitationOccurrences(this, orgEventId, orgUserId, occurrences);
     }
 
     public async removeInvitation(orgEventId: string, orgUserId: Reference, revision?: Revision): Promise<void> {

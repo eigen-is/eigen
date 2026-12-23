@@ -86,47 +86,57 @@ export async function receiveRequest(
     if (link.createByUserId !== calendar.home.user.id) notifyInvitation(calendar, lead, link, created);
 }
 
-// Cancels one occurrence only. removeInvitation would delete the guest's whole linked series.
-export async function cancelInvitationOccurrence(
+// Cancels dates of one series in one write. removeInvitation would delete the guest's whole linked series.
+export async function cancelInvitationOccurrences(
     calendar: Calendar,
     organizerEventId: string,
     organizerUserId: Reference,
-    occurrence: OccurrenceRef & Revision,
+    occurrences: readonly (OccurrenceRef & Revision)[],
 ): Promise<void> {
-    // The write returns the occurrence's start, so the notice after the lock names the occurrence that went.
+    // The write returns the dates that went, for the notices after the lock.
     const cancelled = await unlessRefused(
         organizerEventId,
         () =>
             calendar.writeLock.run(async () => {
                 const copies = findLinkedEvents(calendar, organizerEventId, organizerUserId);
                 const linked = copies.at(0);
-                if (!linked) return null;
-                const resource = events.resourceOf(calendar, linked.id);
-                if (!resource) return null;
+                const resource = linked && events.resourceOf(calendar, linked.id);
+                if (!linked || !resource) return null;
                 const component = events.storedComponent(calendar, resource);
-                const key = occurrenceKey(occurrence, linked);
-                if (!isNewerRevision(occurrence, storedRevisions(component).get(key) ?? null)) return null;
-                // A copy of single dates has no series to remove one from, so the date goes, the copy with its last.
-                if (linked.recurrenceDate) {
-                    const date = copies.find((e) => e.recurrenceDate === key);
-                    if (!date) return null;
-                    await events.writeSeries(calendar, date.calendarId, date.id, {}, null);
-                    return { linked: date, startTime: date.startTime };
+                const revisions = storedRevisions(component);
+                const edits = new Map<string, VEventEdit>();
+                const dates = new Map<string, CalendarEvent>();
+                for (const occurrence of occurrences) {
+                    const key = occurrenceKey(occurrence, linked);
+                    if (!isNewerRevision(occurrence, revisions.get(key) ?? null)) continue;
+                    // A copy of single dates has no series to remove a date from, only the dates it holds.
+                    const date = linked.recurrenceDate
+                        ? copies.find((e) => e.recurrenceDate === key)
+                        : { ...linked, ...computeOccurrenceTimes(linked, key) };
+                    if (!date) continue;
+                    // A date named twice takes its newest revision.
+                    revisions.set(key, occurrence);
+                    const ctx = events.writeContext(false, occurrence);
+                    edits.set(key, { kind: 'exclusion', id: crypto.randomUUID(), ctx });
+                    dates.set(key, date);
                 }
-                const exclusion = {
-                    kind: 'exclusion' as const,
-                    id: crypto.randomUUID(),
-                    ctx: events.writeContext(false, occurrence),
-                };
-                await events.editResource(calendar, resource, (c) => applyEdits(c, new Map([[key, exclusion]])));
-                return { linked, startTime: computeOccurrenceTimes(linked, key).startTime };
+                if (!edits.size) return null;
+                applyEdits(component, edits);
+                if (component.getFirstSubcomponent('vevent')) {
+                    await events.writeComponent(calendar, resource, component);
+                } else {
+                    await calendar.purgeResource(resource);
+                }
+                return { calendarId: linked.calendarId, dates };
             }),
         null,
     );
     if (!cancelled) return;
     calendar.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_INVITE_CANCELLED, organizerUserId));
-    calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, cancelled.linked.calendarId);
-    notifyInvitationCancelled(calendar, cancelled.linked, cancelled.startTime, organizerEventId, organizerUserId);
+    calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, cancelled.calendarId);
+    for (const date of cancelled.dates.values()) {
+        notifyInvitationCancelled(calendar, date, date.startTime, organizerEventId, organizerUserId);
+    }
 }
 
 // A late CANCEL, such as one rescued from Junk, must not remove the meeting a newer REQUEST filed.

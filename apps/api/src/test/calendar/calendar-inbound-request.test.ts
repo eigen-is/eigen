@@ -1110,7 +1110,7 @@ describe('a copy of one date named in UTC', () => {
         ]);
         const { recurrenceDate } = cancel;
         if (!recurrenceDate) throw new Error('a cancel of one date names that date');
-        await calendar.cancelInvitationOccurrence(DATE, link.organizerUserId, { ...cancel, recurrenceDate });
+        await calendar.cancelInvitationOccurrences(DATE, link.organizerUserId, [{ ...cancel, recurrenceDate }]);
 
         expect(await calendar.getEventsByUid(DATE)).toEqual([]);
     });

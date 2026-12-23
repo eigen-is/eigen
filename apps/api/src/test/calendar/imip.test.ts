@@ -813,6 +813,19 @@ describe('What one verified mail writes', () => {
         expect(ctag()).toBe(before + 1);
     });
 
+    test('a REPLY answers for the whole event once, with its first answer', async () => {
+        const { uid, guest, ctag } = await meetingWith();
+        const before = ctag();
+        const answer = (partstat: string) =>
+            vevent(uid, ['DTSTART:20260504T100000Z', `ATTENDEE;PARTSTAT=${partstat}:mailto:${guest}`]);
+
+        await process(message('REPLY', answer('ACCEPTED'), answer('DECLINED'), answer('TENTATIVE')), guest);
+
+        const [stored] = await storedOf(alice, uid);
+        expect(stored.data?.attendees?.map((attendee) => attendee.status)).toEqual(['accepted']);
+        expect(ctag()).toBe(before + 1);
+    });
+
     test('a REPLY without DTSTART answers nothing and is logged', async () => {
         const { uid, guest } = await meetingWith();
         const info = spyOn(console, 'info').mockImplementation(() => {});
@@ -858,6 +871,129 @@ describe('What one verified mail writes', () => {
         const statusOn = (date: string | null) =>
             rows.find((row) => row.recurrenceDate === date)?.data?.attendees?.[0]?.status;
         expect([statusOn(null), statusOn('2026-05-05')]).toEqual(['accepted', 'declined']);
+    });
+
+    // Alice's copy of a daily series from 1 May, and what a CANCEL of some of it does.
+    describe('of a CANCEL', () => {
+        const day = (i: number) => `2026050${i}`;
+        const dated = (uid: string, i: number, sequence = 1) =>
+            vevent(uid, [
+                `RECURRENCE-ID:${day(i)}T090000Z`,
+                ...span(`${day(i)}T090000Z`, `${day(i)}T100000Z`),
+                `SEQUENCE:${sequence}`,
+                ...inviting(alice),
+            ]);
+        const whole = (uid: string, sequence = 1) =>
+            vevent(uid, [
+                'RRULE:FREQ=DAILY;COUNT=5',
+                ...span(`${day(1)}T090000Z`, `${day(1)}T100000Z`),
+                `SEQUENCE:${sequence}`,
+                ...inviting(alice),
+            ]);
+
+        async function told(run: () => Promise<void>) {
+            const home = await getHome(alice.id);
+            const { calendar, calendarId } = await calendarOf(alice);
+            const notify = spyOn(home, 'notify');
+            const broadcast = spyOn(home, 'broadcast');
+            const before = ctagOf(calendar, calendarId);
+            try {
+                await run();
+                return {
+                    writes: ctagOf(calendar, calendarId) - before,
+                    notices: notify.mock.calls.map(([notice]) => notice.tag),
+                    broadcasts: broadcast.mock.calls
+                        .map(([event]) => event.type)
+                        .filter((type) => type.startsWith('calendar:')),
+                };
+            } finally {
+                notify.mockRestore();
+                broadcast.mockRestore();
+            }
+        }
+        const statusesOf = async (uid: string) =>
+            (await storedOf(alice, uid)).map((e) => [e.recurrenceDate, e.status]).sort();
+
+        test('for several dates of a series is one write, with a notice for each date', async () => {
+            const uid = crypto.randomUUID();
+            await process(message('REQUEST', whole(uid), dated(uid, 2, 3)), ORG);
+
+            // The whole event and 2 May are canceled at an older SEQUENCE than the copy holds, so both stay, and 4 May is
+            // named twice, the newest first.
+            const stale = [whole(uid, 0), dated(uid, 2)];
+            const cancel = message('CANCEL', ...stale, dated(uid, 3), dated(uid, 4, 2), dated(uid, 4));
+            const { writes, notices, broadcasts } = await told(() => process(cancel, ORG));
+
+            expect(await statusesOf(uid)).toEqual([
+                [null, 'confirmed'],
+                ['2026-05-02', 'confirmed'],
+                ['2026-05-03', 'cancelled'],
+                ['2026-05-04', 'cancelled'],
+            ]);
+            const twice = findOrFail(await storedOf(alice, uid), (e) => e.recurrenceDate === '2026-05-04');
+            expect(twice.sequence).toBe(2);
+            expect(writes).toBe(1);
+            expect(new Set(notices).size).toBe(2);
+            expect(notices).toHaveLength(2);
+            expect(broadcasts).toEqual([SSEventType.CALENDAR_INVITE_CANCELLED, SSEventType.CALENDAR_EVENT_UPDATED]);
+        });
+
+        test('for dates of a copy that holds no series is one write, and the last date takes the copy', async () => {
+            const uid = crypto.randomUUID();
+            await process(message('REQUEST', dated(uid, 2)), ORG);
+            await process(message('REQUEST', dated(uid, 3)), ORG);
+            await process(message('REQUEST', dated(uid, 4)), ORG);
+
+            // The copy never held 5 May.
+            const none = await told(() => process(message('CANCEL', dated(uid, 5)), ORG));
+            expect(none).toEqual({ writes: 0, notices: [], broadcasts: [] });
+            const two = await told(() => process(message('CANCEL', dated(uid, 2), dated(uid, 5), dated(uid, 3)), ORG));
+            expect(await statusesOf(uid)).toEqual([['2026-05-04', 'confirmed']]);
+            expect([two.writes, two.notices.length]).toEqual([1, 2]);
+
+            const last = await told(() => process(message('CANCEL', dated(uid, 4)), ORG));
+            expect(await statusesOf(uid)).toEqual([]);
+            expect([last.writes, last.notices.length]).toEqual([1, 1]);
+            const { calendar, calendarId } = await calendarOf(alice);
+            expect((await calendar.listResources(calendarId)).filter((resource) => resource.uid === uid)).toEqual([]);
+        });
+
+        test('for the whole series and a date of it is one removal, by the newest it states', async () => {
+            const uid = crypto.randomUUID();
+            await process(message('REQUEST', whole(uid, 2)), ORG);
+
+            const cancel = message(
+                'CANCEL',
+                dated(uid, 2, 1),
+                whole(uid, 1),
+                whole(uid, 3),
+                whole(uid, 1),
+                dated(uid, 3, 3),
+            );
+            const { writes, notices } = await told(() => process(cancel, ORG));
+
+            expect(await statusesOf(uid)).toEqual([]);
+            expect([writes, notices.length]).toEqual([1, 1]);
+        });
+    });
+
+    test('lets the event loop turn between two series', async () => {
+        const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+        const { calendar } = await calendarOf(alice);
+        const order: string[] = [];
+        const { receiveRequest } = calendar;
+        const received = spyOn(calendar, 'receiveRequest').mockImplementation(async (requested, link) => {
+            order.push(requested[0].uid);
+            if (requested[0].uid === first) setImmediate(() => order.push('turn'));
+            await receiveRequest.call(calendar, requested, link);
+        });
+        try {
+            const request = (uid: string) => vevent(uid, ['DTSTART:20260420T120000Z', ...inviting(alice)]);
+            await process(message('REQUEST', request(first), request(second)), ORG);
+        } finally {
+            received.mockRestore();
+        }
+        expect(order).toEqual([first, 'turn', second]);
     });
 
     test('a verified sender with a part past the mail size limit writes nothing', async () => {
