@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { Calendar } from '../../lib/calendar/calendar';
 import {
     ctagOf,
@@ -277,7 +278,7 @@ describe('an all-day series a client wrote with timed exceptions', () => {
             ['2026-05-05', 'cancelled'],
             ['2026-05-06', 'confirmed'],
         ]);
-        const range = await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01'));
+        const range = occurrencesOf(await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01')));
         expect(range.map((o) => [o.occurrenceDate, o.title])).toEqual([
             ['2026-05-04', 'Holiday'],
             ['2026-05-06', 'Moved'],

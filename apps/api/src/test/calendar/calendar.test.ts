@@ -15,6 +15,7 @@ import { parseIcs } from '../../lib/ical';
 import * as mailer from '../../lib/mailer/mailer';
 import {
     defaultCalendarId,
+    drawnFrom,
     eventsUrl,
     makeCalendar,
     putResource,
@@ -77,7 +78,7 @@ const shareWith = async (owner: TestUser, calendarId: string, shares: object[]) 
 
 // The occurrences of one calendar in the days from DAY on.
 const occurrencesIn = async (owner: TestUser, calendarId: string, days: number) =>
-    assertJson<CalendarEventOccurrence[]>(
+    drawnFrom(
         await call(owner, 'GET', `${calendarsUrl(owner)}/${calendarId}/event-range/${DAY}/${DAY + days * 86400}`),
     );
 
@@ -246,7 +247,7 @@ describe('Calendar', () => {
             const created = await newEvent(alice, calendarId, { title: 'To Delete' });
             const drawn = async () => {
                 const range = `/calendar/${alice.id}/event-range/${DAY}/${DAY + 86400}`;
-                const events = await assertJson<CalendarEventOccurrence[]>(await call(alice, 'GET', range));
+                const events = await drawnFrom(await call(alice, 'GET', range));
                 return events.some((e) => e.id === created.id);
             };
             expect(await drawn()).toBe(true);
@@ -302,7 +303,7 @@ describe('Calendar', () => {
 
         test('events outside range are excluded', async () => {
             const res = await call(alice, 'GET', `${calendarsUrl(alice)}/${calendarId}/event-range/1/100`);
-            expect(await assertJson<CalendarEventOccurrence[]>(res)).toEqual([]);
+            expect(await drawnFrom(res)).toEqual([]);
         });
     });
 
@@ -530,7 +531,7 @@ describe('Calendar', () => {
 
         test('Bob can read events from shared calendar', async () => {
             const { calendarId, event } = await sharedCalendar(grant(bob, 'read'));
-            const events = await assertJson<CalendarEventOccurrence[]>(await readRange(bob, calendarId));
+            const events = await drawnFrom(await readRange(bob, calendarId));
             expect(events.map((e) => [e.id, e.title])).toEqual([[event.id, 'Shared Event']]);
         });
 
@@ -590,7 +591,7 @@ describe('Calendar', () => {
             await assertJson(
                 await call(alice, 'PUT', `${eventsUrl(alice, calendarId)}/${calledOff.id}`, { status: 'cancelled' }),
             );
-            const own = await assertJson<CalendarEventOccurrence[]>(await readRange(alice, calendarId));
+            const own = await drawnFrom(await readRange(alice, calendarId));
             expect(own.map((e) => e.status).sort()).toEqual(['cancelled', 'confirmed']);
             const blocks = await assertJson<FreeBusyBlock[]>(await readRange(charlie, calendarId));
             expect(blocks.map((b) => b.status)).toEqual(['confirmed']);
@@ -703,7 +704,7 @@ describe('Calendar', () => {
         const rangeOf = async (fromIso: string, toIso: string) => {
             const [from, to] = [fromIso, toIso].map((iso) => Math.floor(Date.parse(iso) / 1000));
             const res = await call(bob, 'GET', `/calendar/${bob.id}/event-range/${from}/${to}`);
-            return assertJson<CalendarEventOccurrence[]>(res);
+            return drawnFrom(res);
         };
         const march = () => rangeOf('2026-03-01T00:00:00Z', '2026-03-31T23:59:59Z');
 
@@ -805,7 +806,7 @@ describe('Calendar', () => {
 
             const [from, to] = [Date.UTC(2026, 2, 1) / 1000, Date.UTC(2026, 3, 1) / 1000];
             const sideRes = await call(bob, 'GET', `${calendarsUrl(bob)}/${side.id}/event-range/${from}/${to}`);
-            const sideEvents = await assertJson<CalendarEventOccurrence[]>(sideRes);
+            const sideEvents = await drawnFrom(sideRes);
             expect(sideEvents.map((e) => [e.id, e.title])).toEqual([[own.id, 'Side Project Meeting']]);
 
             const all = (await march()).map((e) => e.id);
@@ -907,7 +908,7 @@ describe('Calendar', () => {
         const rangeIn = async (calendarId: string, fromIso: string, toIso: string) => {
             const [from, to] = [fromIso, toIso].map((iso) => Math.floor(Date.parse(iso) / 1000));
             const res = await call(alice, 'GET', `${calendarsUrl(alice)}/${calendarId}/event-range/${from}/${to}`);
-            return assertJson<CalendarEventOccurrence[]>(res);
+            return drawnFrom(res);
         };
 
         test('leave every occurrence of a weekly year', async () => {
@@ -1254,7 +1255,7 @@ describe('Occurrence moved to another window', () => {
     async function day(date: string) {
         const from = Date.parse(`${date}T00:00:00Z`) / 1000;
         const res = await call(alice, 'GET', `${calendarsUrl(alice)}/${calId}/event-range/${from}/${from + 86400}`);
-        const events = await assertJson<CalendarEventOccurrence[]>(res);
+        const events = await drawnFrom(res);
         return events.map((e) => [e.title, e.startTime.toISOString(), e.occurrenceDate]);
     }
 

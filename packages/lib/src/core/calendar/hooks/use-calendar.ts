@@ -14,6 +14,7 @@ import type {
     CalendarItem,
     CalendarOption,
     CreateEventInput,
+    EventInRange,
     MoveEventInput,
     RecurrenceScope,
     RsvpStatus,
@@ -27,7 +28,7 @@ import { parseReference } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
 import { AppError, onEtagWriteError, onMutationError } from '../../api-error';
 import { usePeople } from '../../public';
-import { formatFreeBusyTitle, occurrenceDateToString, writableShares } from '../calendar-utils';
+import { formatFreeBusyTitle, occurrenceDateToString, occurrencesOf, writableShares } from '../calendar-utils';
 import {
     calendarKeys,
     invalidateCalendarDeleted,
@@ -108,9 +109,11 @@ export function useEvents(ownerId: string, from: number, to: number) {
                 ['event-range']({ from: String(from) })({ to: String(to) })
                 .get();
             if (response.error) throw new AppError(response);
-            return response.data;
+            return occurrencesOf(response.data);
         },
         staleTime: STALE_TIME.TWO_MINUTES,
+        // Sharing would walk an event's guest list again for each of its dates, and leave each date a list of its own.
+        structuralSharing: false,
         enabled: !!ownerId,
     });
 }
@@ -229,18 +232,19 @@ export function useAllSharedCalendarEvents(
                     ['event-range']({ from: String(from) })({ to: String(to) })
                     .get();
                 if (response.error) throw new AppError(response);
-                return response.data.map((item): CalendarEventOccurrence => {
+                const events = response.data.map((item): EventInRange => {
                     if ('etag' in item) return item;
+                    const { startTime, endTime } = item;
                     return {
                         id: '',
                         calendarId: sc.calendarId,
                         uid: '',
                         uri: '',
-                        title: item.allDay ? 'Busy' : formatFreeBusyTitle(item.endTime),
+                        title: item.allDay ? 'Busy' : formatFreeBusyTitle(endTime),
                         description: null,
                         location: null,
-                        startTime: item.startTime,
-                        endTime: item.endTime,
+                        startTime,
+                        endTime,
                         allDay: item.allDay,
                         rrule: null,
                         timezone: null,
@@ -254,11 +258,13 @@ export function useAllSharedCalendarEvents(
                         invitation: false,
                         createdAt: new Date(0),
                         updatedAt: new Date(0),
-                        occurrenceDate: occurrenceDateToString(item.startTime),
+                        dates: [{ startTime, endTime, occurrenceDate: occurrenceDateToString(startTime) }],
                     };
                 });
+                return occurrencesOf(events);
             },
             staleTime: STALE_TIME.TWO_MINUTES,
+            structuralSharing: false,
         })),
     });
 

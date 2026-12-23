@@ -7,11 +7,12 @@ import {
     isSeriesOccurrence,
     normalizeTimezone,
     occurrenceDateToString,
+    occurrencesOf,
     rruleToText,
     viewerTimeZone,
 } from '../../../core/calendar/calendar-utils';
 import { WINDOWS_ZONES } from '../../../core/calendar/windows-zones';
-import type { Attendee, CalendarEventOccurrence } from '../../../types/calendar';
+import type { Attendee, CalendarEventOccurrence, EventInRange } from '../../../types/calendar';
 import type { Reference } from '../../../types/owner';
 import { parseReference } from '../../../types/owner';
 
@@ -34,6 +35,52 @@ describe('isSeriesOccurrence', () => {
 
     test('an event that repeats nowhere and overrides nothing is on its own', () => {
         expect(isSeriesOccurrence(row(null, null))).toBe(false);
+    });
+});
+
+describe('occurrencesOf', () => {
+    const stored = (id: string, title: string, ...days: number[]): EventInRange => ({
+        id,
+        calendarId: 'cal',
+        uid: id,
+        uri: `${id}.ics`,
+        title,
+        description: null,
+        location: null,
+        startTime: new Date('2026-01-01T09:00:00Z'),
+        endTime: new Date('2026-01-01T10:00:00Z'),
+        allDay: false,
+        rrule: null,
+        timezone: null,
+        parentEventId: null,
+        recurrenceDate: null,
+        status: 'confirmed',
+        sequence: 0,
+        etag: 'v1',
+        data: { attendees: [] },
+        createByUserId: null,
+        invitation: false,
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+        dates: days.map((day) => ({
+            startTime: new Date(Date.UTC(2026, 2, day, 9)),
+            endTime: new Date(Date.UTC(2026, 2, day, 10)),
+            occurrenceDate: `2026-03-0${day}`,
+        })),
+    });
+
+    // The schedule view shows events of one start in the order the list has them.
+    test('gives each date of each event in order of start, and events of one start as the answer lists them', () => {
+        const drawn = occurrencesOf([stored('b', 'Lunch', 3), stored('c', 'Daily', 2, 3, 4), stored('a', 'Moved', 3)]);
+
+        expect(drawn.map((o) => `${o.occurrenceDate} ${o.title} ${o.startTime.getUTCDate()}`)).toEqual([
+            '2026-03-02 Daily 2',
+            '2026-03-03 Lunch 3',
+            '2026-03-03 Daily 3',
+            '2026-03-03 Moved 3',
+            '2026-03-04 Daily 4',
+        ]);
+        expect(drawn[0]).not.toHaveProperty('dates');
     });
 });
 

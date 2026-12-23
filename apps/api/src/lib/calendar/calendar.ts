@@ -7,11 +7,11 @@ import { EIGEN_ACCENT_COLORS_SHUFFLED, isHexColor } from '@workspace/lib/constan
 import type {
     Attendee,
     CalendarEvent,
-    CalendarEventOccurrence,
     CalendarItem,
     CalendarPerson,
     CalendarShare,
     CalendarShareInput,
+    EventInRange,
     SeriesScope,
     SharedCalendar,
     SharedWithMeCalendar,
@@ -22,9 +22,9 @@ import { parseReference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { truncateText } from '@workspace/lib/validation';
+import type { SQL } from 'drizzle-orm';
 import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
-import { alias } from 'drizzle-orm/sqlite-core';
 import { Semaphore } from '../../utils/semaphore';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { PATHS } from '../config/paths';
@@ -395,18 +395,29 @@ export class Calendar {
 
     // --- Events (reads) ---
 
-    // An override's series rides along, because the series decides whose event the override is and how it repeats.
-    public joinedEvents() {
-        const series = alias(schema.events, 'series');
-        return this.db
+    // An override's series comes with it, because the series decides whose event the override is and how it repeats. It
+    // is read once, not joined to each override, because its guest list can be long and its overrides many.
+    public joinedEvents(where: SQL | undefined): JoinedEvent[] {
+        const rows = this.db
             .select({
                 events: getTableColumns(schema.events),
                 resources: { uri: schema.resources.uri, etag: schema.resources.etag },
-                series: { id: series.id, rrule: series.rrule, data: series.data },
             })
             .from(schema.events)
             .innerJoin(schema.resources, eq(schema.events.resourceId, schema.resources.id))
-            .leftJoin(series, eq(series.id, schema.events.parentEventId));
+            .where(where)
+            .all();
+        const series = new Map<string | null, JoinedEvent['series']>();
+        for (const { parentEventId } of rows.map((row) => row.events)) {
+            if (!parentEventId || series.has(parentEventId)) continue;
+            const master = this.db
+                .select({ rrule: schema.events.rrule, data: schema.events.data })
+                .from(schema.events)
+                .where(eq(schema.events.id, parentEventId))
+                .get();
+            series.set(parentEventId, master ?? null);
+        }
+        return rows.map((row) => ({ ...row, series: series.get(row.events.parentEventId) ?? null }));
     }
 
     public toEvent(row: JoinedEvent): CalendarEvent {
@@ -414,20 +425,15 @@ export class Calendar {
     }
 
     public async getEventById(calendarId: string, id: string): Promise<CalendarEvent | null> {
-        const row = this.joinedEvents()
-            .where(and(eq(schema.events.calendarId, calendarId), eq(schema.events.id, id)))
-            .get();
+        const [row] = this.joinedEvents(and(eq(schema.events.calendarId, calendarId), eq(schema.events.id, id)));
         return row ? this.toEvent(row) : null;
     }
 
     public async getEventsByUid(uid: string): Promise<CalendarEvent[]> {
-        return this.joinedEvents()
-            .where(eq(schema.events.uid, uid))
-            .all()
-            .map((row) => this.toEvent(row));
+        return this.joinedEvents(eq(schema.events.uid, uid)).map((row) => this.toEvent(row));
     }
 
-    public async getEventsInRange(from: Date, to: Date, calendarId?: string): Promise<CalendarEventOccurrence[]> {
+    public async getEventsInRange(from: Date, to: Date, calendarId?: string): Promise<EventInRange[]> {
         return occurrences.getEventsInRange(this, from, to, calendarId);
     }
 

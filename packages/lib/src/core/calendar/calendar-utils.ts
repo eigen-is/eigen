@@ -1,5 +1,6 @@
 // Pure calendar helpers the Calendar app, its cards and the API share: local days, time zones and an instant's wall
-// time in one, how an event's time and recurrence read, invitations, and a monthly rule's weekday prefix.
+// time in one, how an event's time and recurrence read, the occurrences of a range read's events, invitations, and a
+// monthly rule's weekday prefix.
 
 import { RRule } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR } from '../../constants/calendar';
@@ -8,6 +9,7 @@ import type {
     CalendarEventOccurrence,
     CalendarItem,
     CalendarPerson,
+    EventInRange,
     SharedCalendar,
 } from '../../types/calendar';
 import { cleanAddress } from '../../validation';
@@ -165,6 +167,14 @@ export function formatFreeBusyTitle(endTime: Date): string {
 // A rule the index can't expand reads as none, so an edited date's link to its master counts too.
 export function isSeriesOccurrence(event: { rrule: string | null; parentEventId: string | null }): boolean {
     return !!event.rrule || !!event.parentEventId;
+}
+
+// Every date of a range read's events as an occurrence, in order of start. Dates of one event share its guest list, and
+// events that start together keep the order they came in.
+export function occurrencesOf(events: readonly EventInRange[]): CalendarEventOccurrence[] {
+    return events
+        .flatMap(({ dates, ...event }) => dates.map((date) => ({ ...event, ...date })))
+        .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
 }
 
 // The shared calendars the viewer may write to, which a picker offers and a drag may change.

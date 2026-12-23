@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { makeSyntheticUser } from '../../lib/user';
-import { ctagOf, makeCalendar, receiveMailed, storedEvents } from '../calendar-test-helpers';
+import { ctagOf, drawnFrom, makeCalendar, receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -91,9 +92,7 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
     async function occurrencesOf(token: string, ownerId: string, uid: string): Promise<CalendarEventOccurrence[]> {
         const from = Math.floor(Date.parse('2028-02-01T00:00:00Z') / 1000);
         const to = Math.floor(Date.parse('2028-05-01T00:00:00Z') / 1000);
-        const all = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(token, `/calendar/${ownerId}/event-range/${from}/${to}`),
-        );
+        const all = await drawnFrom(await authedRequest(token, `/calendar/${ownerId}/event-range/${from}/${to}`));
         return all.filter((e) => e.uid === uid).sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate));
     }
 
@@ -722,7 +721,7 @@ describe('An invitation to several single dates of one series', () => {
             ['2028-03-13', 'First date', null, '2028-03-13T11:00:00.000Z'],
             ['2028-03-20', 'Second date', null, '2028-03-20T11:00:00.000Z'],
         ]);
-        const range = await calendar.getEventsInRange(new Date('2028-03-01'), new Date('2028-04-01'));
+        const range = occurrencesOf(await calendar.getEventsInRange(new Date('2028-03-01'), new Date('2028-04-01')));
         expect(range.map((occurrence) => occurrence.occurrenceDate).sort()).toEqual(['2028-03-13', '2028-03-20']);
     });
 
@@ -812,7 +811,7 @@ describe('An invitation to several single dates of one series', () => {
         expect(rowOf('2028-03-13').id).toBe(first.id);
         expect(rowOf('2028-03-20')).toMatchObject({ id: second.id, parentEventId: expect.any(String) });
         expect(rowOf('2028-03-20').data?.attendees?.[0]).toMatchObject({ email: guest, status: 'accepted' });
-        const range = await calendar.getEventsInRange(new Date('2028-03-01'), new Date('2028-04-01'));
+        const range = occurrencesOf(await calendar.getEventsInRange(new Date('2028-03-01'), new Date('2028-04-01')));
         expect(range).toHaveLength(4);
     });
 

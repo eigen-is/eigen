@@ -13,6 +13,7 @@ import { getHome } from '../../lib/home';
 import { pushToHomes } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { drawnFrom } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
@@ -107,7 +108,7 @@ async function commentRows(): Promise<CommentEntry[]> {
 async function eventsOf(user: TestUser): Promise<CalendarEventOccurrence[]> {
     const from = Date.parse('2027-01-01T00:00:00Z') / 1000;
     const to = Date.parse('2028-01-01T00:00:00Z') / 1000;
-    return assertJson(await call(user, 'GET', `/calendar/${user.id}/event-range/${from}/${to}`));
+    return drawnFrom(await call(user, 'GET', `/calendar/${user.id}/event-range/${from}/${to}`));
 }
 
 async function createEvent(title: string, attendees: readonly string[]): Promise<CalendarEvent> {

@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { getHome } from '../../lib/home/get-home';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
-import { eventsUrl, receiveMailed } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl, receiveMailed } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
@@ -59,7 +59,7 @@ describe('CalDAV client sync on web-created events', () => {
     async function occurrenceDays(uid: string, fromIso: string, toIso: string): Promise<string[]> {
         const [from, to] = [Date.parse(fromIso) / 1000, Date.parse(toIso) / 1000];
         const res = await call(alice, 'GET', `/calendar/${alice.id}/event-range/${from}/${to}`);
-        const occurrences = await assertJson<CalendarEventOccurrence[]>(res);
+        const occurrences = await drawnFrom(res);
         return occurrences.filter((o) => o.uid === uid).map((o) => o.startTime.toISOString().slice(0, 10));
     }
 

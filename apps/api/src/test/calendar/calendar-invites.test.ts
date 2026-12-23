@@ -12,7 +12,7 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
 import { buildMailOptions } from '../../lib/mailer/mailer';
-import { ctagOf, eventsUrl, receiveMailed, resourceTextOf } from '../calendar-test-helpers';
+import { ctagOf, drawnFrom, eventsUrl, receiveMailed, resourceTextOf } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { mailing } from '../mail-test-helpers';
@@ -81,7 +81,7 @@ describe('An invitation between two Homes', () => {
     async function occurrencesOf(who: TestUser, uid: string) {
         const from = START.getTime() / 1000 - 86400;
         const res = await call(who, 'GET', `/calendar/${who.id}/event-range/${from}/${from + 43 * 86400}`);
-        return (await assertJson<CalendarEventOccurrence[]>(res))
+        return (await drawnFrom(res))
             .filter((e) => e.uid === uid)
             .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
     }
@@ -955,7 +955,7 @@ describe('The organizer a team event names', () => {
     async function copyOf(who: TestUser, title: string): Promise<CalendarEventOccurrence | undefined> {
         const from = Math.floor(Date.now() / 1000);
         const range = await call(who, 'GET', `/calendar/${who.id}/event-range/${from}/${from + 86400}`);
-        return (await assertJson<CalendarEventOccurrence[]>(range)).find((e) => e.title === title);
+        return (await drawnFrom(range)).find((e) => e.title === title);
     }
     const bobsCopy = (title: string) => copyOf(bob, title);
 

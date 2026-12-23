@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
-import { eventsUrl, storedEvents } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
@@ -52,7 +52,7 @@ const newEvent = (calendarId: string, startTime: string, fields: object = {}) =>
 async function occurrencesOf(who: TestUser, uid: string, from: string, to: string) {
     const [start, end] = [Date.parse(from) / 1000, Date.parse(to) / 1000];
     const res = await call(who, 'GET', `/calendar/${who.id}/event-range/${start}/${end}`);
-    return (await assertJson<CalendarEventOccurrence[]>(res))
+    return (await drawnFrom(res))
         .filter((e) => e.uid === uid)
         .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
 }

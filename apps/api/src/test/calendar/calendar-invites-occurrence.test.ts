@@ -5,6 +5,7 @@ import { truncateRRule } from '../../lib/calendar/recurrence';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
 import { utcStampString } from '../../lib/ical/ical-parse';
+import { drawnFrom } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { CaughtMail } from '../mail-test-helpers';
@@ -78,9 +79,7 @@ describe('Occurrence edits of an invited series', () => {
     async function occurrencesOf(token: string, ownerId: string, uid: string): Promise<CalendarEventOccurrence[]> {
         const from = Math.floor(Date.parse('2027-01-01T00:00:00Z') / 1000);
         const to = Math.floor(Date.parse('2027-04-01T00:00:00Z') / 1000);
-        const all = await assertJson<CalendarEventOccurrence[]>(
-            await authedRequest(token, `/calendar/${ownerId}/event-range/${from}/${to}`),
-        );
+        const all = await drawnFrom(await authedRequest(token, `/calendar/${ownerId}/event-range/${from}/${to}`));
         return all.filter((e) => e.uid === uid).sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate));
     }
 

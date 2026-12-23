@@ -5,7 +5,7 @@
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
 import { localToUtc, nthWeekdayOfMonth, occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
-import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, EventInRange } from '@workspace/lib/types/calendar';
 import type { Options } from 'rrule';
 import { RRule, Weekday } from 'rrule';
 import type { EventPatch } from '../ical/ical-component';
@@ -25,7 +25,7 @@ import type { Series } from './types';
 // How far a monthly or yearly rule may take an edited date from the day its series moved it to.
 const NEAREST_DAYS = 14;
 
-export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEnd: Date): CalendarEventOccurrence[] {
+export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEnd: Date): EventInRange['dates'] {
     if (!event.rrule) return [];
 
     const durationMs = event.endTime.getTime() - event.startTime.getTime();
@@ -35,17 +35,12 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
     const from = tz ? wallClockDate(new Date(rangeStart.getTime() - DAY_MS), tz) : rangeStart;
     const to = tz ? wallClockDate(new Date(rangeEnd.getTime() + DAY_MS), tz) : rangeEnd;
 
-    const results: CalendarEventOccurrence[] = [];
+    const dates: EventInRange['dates'] = [];
     for (const { startTime, occurrenceDate } of expandWallClock(event.rrule, event.startTime, tz, from, to)) {
         if (startTime < rangeStart || startTime > rangeEnd) continue;
-        results.push({
-            ...event,
-            startTime,
-            endTime: new Date(startTime.getTime() + durationMs),
-            occurrenceDate,
-        });
+        dates.push({ startTime, endTime: new Date(startTime.getTime() + durationMs), occurrenceDate });
     }
-    return results;
+    return dates;
 }
 
 type Schedule = Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>;

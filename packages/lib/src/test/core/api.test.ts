@@ -24,7 +24,7 @@ describe('API date parsing', () => {
 
     for (const written of ['2026-10-09', TIMESTAMP, '10/09/2026', 'Mon Jan 05 2026 10:00:00 GMT+0100 (CET)']) {
         test(`a title, name or subject of "${written}" stays the string it is`, async () => {
-            serve([{ id: 'e1', etag: 'v1', title: written, startTime: TIMESTAMP, occurrenceDate: '2026-10-09' }]);
+            serve([{ id: 'e1', etag: 'v1', title: written, startTime: TIMESTAMP, dates: [] }]);
             const events = await api.calendar({ ownerId: 'owner-1' })['event-range']({ from: '1' })({ to: '2' }).get();
             expect(events.data?.[0]?.title).toBe(written);
 
@@ -56,12 +56,12 @@ describe('API date parsing', () => {
     });
 
     test('an occurrence keeps its bare occurrenceDate beside a revived startTime', async () => {
-        serve([{ id: 'e1', etag: 'v1', title: 'Standup', startTime: TIMESTAMP, occurrenceDate: '2026-10-09' }]);
+        serve([{ id: 'e1', etag: 'v1', dates: [{ startTime: TIMESTAMP, occurrenceDate: '2026-10-09' }] }]);
 
         const response = await api.calendar({ ownerId: 'owner-1' })['event-range']({ from: '1' })({ to: '2' }).get();
 
-        expect(response.data?.[0]?.occurrenceDate).toBe('2026-10-09');
-        expect(response.data?.[0]?.startTime).toEqual(new Date(TIMESTAMP));
+        expect(response.data?.[0]?.dates[0]?.occurrenceDate).toBe('2026-10-09');
+        expect(response.data?.[0]?.dates[0]?.startTime).toEqual(new Date(TIMESTAMP));
     });
 
     test("an .ics preview keeps a timed and an all-day event's bounds as strings", async () => {

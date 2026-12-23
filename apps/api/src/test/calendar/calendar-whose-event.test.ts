@@ -5,7 +5,7 @@ import { user as userSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
-import { eventsUrl } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
@@ -34,7 +34,7 @@ async function defaultCalendar(user: TestUser): Promise<string> {
 async function rangeOf(user: TestUser): Promise<CalendarEventOccurrence[]> {
     const from = Date.parse('2026-01-01T00:00:00Z') / 1000;
     const to = Date.parse('2028-01-01T00:00:00Z') / 1000;
-    return assertJson(await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`));
+    return drawnFrom(await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`));
 }
 
 describe('an event is mine by its organizer stamp', () => {

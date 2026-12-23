@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';
 import { getHome } from '../../lib/home';
-import { eventsUrl } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestContext } from '../setup';
@@ -35,7 +35,7 @@ describe('Removing one occurrence of a series', () => {
     }
 
     async function occurrencesOf(uid: string): Promise<CalendarEventOccurrence[]> {
-        const all = await assertJson<CalendarEventOccurrence[]>(
+        const all = await drawnFrom(
             await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/calendar/${ctx.alice.user.id}/calendars/${calendarId}/event-range/${FROM}/${TO}`,

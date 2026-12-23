@@ -106,7 +106,7 @@ const eventList = () =>
         : [
               {
                   ...server.event,
-                  startTime: new Date(server.event.startTime),
+                  dates: [{ ...server.event, startTime: new Date(server.event.startTime) }],
               },
           ];
 

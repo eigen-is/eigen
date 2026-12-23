@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import * as userModule from '../../lib/user/user';
+import { drawnFrom } from '../calendar-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
@@ -56,7 +57,7 @@ describe('An invitation to many members', () => {
         const from = Math.floor(Date.now() / 1000) - 86400;
         const to = Math.floor(Date.now() / 1000) + 86400 * 7;
         return eventually(async () => {
-            const events = await assertJson<CalendarEventOccurrence[]>(
+            const events = await drawnFrom(
                 await authedRequest(guest.sessionToken, `/calendar/${guest.id}/event-range/${from}/${to}`),
             );
             return events.find((e) => e.title === title);

@@ -146,7 +146,7 @@ const writeEvent = async (
     return answered(saved);
 };
 const calendarApi = () => ({
-    'event-range': () => () => ({ get: async () => answered(server.events.map((e) => ({ ...e }))) }),
+    'event-range': () => () => ({ get: async () => answered(server.events.map((e) => ({ ...e, dates: [e] }))) }),
     calendars: () => ({
         events: ({ id }: { id: string }) => ({
             get: async () => answered(server.events.find((e) => e.id === id)),

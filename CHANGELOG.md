@@ -63,7 +63,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Security
 
-- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a small calendar mail with thousands of guests or deleted dates, or with very old repeating events, no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
+- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or very old repeating events no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18
 
