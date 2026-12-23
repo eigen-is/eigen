@@ -1,6 +1,5 @@
-// The frozen panes of the open sheet, for the parts laid out by them, such as the overlay, its headers and the
-// selection. Each number is a read of its own, so a version that moved no pane, such as an edited cell's, renders none
-// of them.
+// The frozen panes of the open sheet, for the parts laid out by them, such as the overlay and its headers. Each
+// number is a read of its own, so a version that moved no pane, such as an edited cell's, renders none of them.
 
 import { useWorkbook } from '../context';
 import type { Freeze } from '../state';

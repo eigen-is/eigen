@@ -6,10 +6,10 @@
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import type { ChangedCells } from '../../engine/book/value-view';
 import { Canvas } from '../canvas';
 import { askRules } from '../modules/condition-format';
 import type { Freeze } from '../types';
-import type { ChangedCells } from '../view';
 import { canvasColors } from './colors';
 import { mainVisibleRange } from './geometry';
 import { paintedFrom } from './overflow';

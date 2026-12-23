@@ -153,9 +153,8 @@ export class BookRecords {
         }
     }
 
-    // A sheet's fields and records as another thread posted them whole, in place of the ones held. What the post
-    // repeats stays the object held, as readers key what they derived from a record on it, such as a rule's answers.
-    // Returns whether the post changed any.
+    // Takes a sheet's fields and records as another thread posted them, and returns whether any changed. One the post
+    // repeats stays the object held, as readers key what they derived from a record on it, such as a rule's counts.
     public wear(sheet: string, fields: SheetFields, records: SheetContent['records']): boolean {
         const held = this.sheets.get(sheet);
         if (!held) {

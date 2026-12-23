@@ -7,7 +7,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../context';
 import type { RunStyle } from '../state';
-import { editorSelectionStyle, sameRunStyle } from '../state';
+import { editedCellLook, editorSelectionStyle, sameRunStyle } from '../state';
 
 export function useEditorSelectionStyle(): RunStyle | null {
     const { refs } = useContext(WorkbookContext);
@@ -17,10 +17,7 @@ export function useEditorSelectionStyle(): RunStyle | null {
     const [style, setStyle] = useState<RunStyle | null>(null);
     const isEditing = useWorkbook((ctx) => ctx.editingCellPosition.length > 0);
     // The book hands out one look object while the open cell's look is unchanged.
-    const cell = useWorkbook((ctx) => {
-        const [r, c] = ctx.editingCellPosition;
-        return ctx.editingCellPosition.length > 0 ? ctx.book.sheet(ctx.currentSheetId)?.look(r, c) : undefined;
-    });
+    const cell = useWorkbook(editedCellLook);
 
     useEffect(() => {
         const input = refs.cellInput.current;

@@ -8,11 +8,12 @@ import { GRID_COLUMNS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RuleAnswer, RuleAsk } from '../engine/book/book-worker';
-import type { Changed, ChangedCells } from './view';
+import type { ChangedCells } from '../engine/book/value-view';
+import type { Changed } from './view';
 
 // One block of a rule's answers, a byte a cell from its top-left cell, 1 where the rule holds, with the cells of it
 // a paint reads.
-export type AnswerBlock = { bytes: Uint8Array; top: number; left: number; width: number; cells: Rect };
+type AnswerBlock = { bytes: Uint8Array; top: number; left: number; width: number; cells: Rect };
 
 // No answer until the first one lands. `asked` and `landed` are the eras of the last ask and of the answer held.
 type Held = { answer: RuleAnswer | undefined; asked: number; landed: number };
