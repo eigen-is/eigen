@@ -66,9 +66,13 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const selectedCal = calendarOptions.find((c) => calendarKey(c) === selectedCalKey);
     const calendarChanged = selectedCalKey !== currentCalKey;
 
-    const title = typed.title ?? event.title;
-    const description = typed.description ?? event.description ?? '';
-    const location = typed.location ?? event.location ?? '';
+    // A save trims its text, so spaces another client stored around it would count as an edit.
+    const stored = {
+        title: event.title.trim(),
+        description: event.description?.trim() ?? '',
+        location: event.location?.trim() ?? '',
+    };
+    const { title, description, location } = { ...stored, ...typed };
     const { allDay, rrule } = times;
     // Each guest goes out as the server's stored line for them, with its reply and stamp: a pick found by its stamp, a
     // typed address by the address.
@@ -76,17 +80,18 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const withReplies = (typedGuests: readonly Attendee[]) =>
         typedGuests.map((guest) => serverAttendees.find((line) => isAttendee(guest, line)) ?? guest);
     const attendees = typed.attendees ? withReplies(typed.attendees) : serverAttendees;
+    const guestsDiffer = (guests: readonly Attendee[]) =>
+        guests.length !== serverAttendees.length || guests.some((guest, index) => guest !== serverAttendees[index]);
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
     // An invitation from someone else is read-only except for which calendar holds the copy.
     const canSave = !event.invitation || calendarChanged;
 
     const changed =
-        title !== event.title ||
-        description !== (event.description ?? '') ||
-        location !== (event.location ?? '') ||
+        title !== stored.title ||
+        description !== stored.description ||
+        location !== stored.location ||
         timesDiffer(times, opened) ||
-        attendees.length !== serverAttendees.length ||
-        attendees.some((guest, index) => guest !== serverAttendees[index]) ||
+        guestsDiffer(attendees) ||
         calendarChanged ||
         guestInput.hasText;
 
@@ -96,12 +101,9 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         const typedGuests = guestInput.commitGuests() ?? typed.attendees;
         // An invitation's title is the organizer's, so its copy moves whatever the title holds.
         if ((!event.invitation && !title.trim()) || typedGuests === false) return false;
+        const savedGuests = typedGuests ? withReplies(typedGuests) : serverAttendees;
         const { start, end } = buildEventTimes(times);
-        const fields = {
-            title: title.trim(),
-            description: description.trim() || null,
-            location: location.trim() || null,
-        };
+        const fields = { title: title.trim(), description: description.trim(), location: location.trim() };
         const when = {
             allDay,
             startTime: start,
@@ -111,11 +113,11 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
         };
         const changes: EventChanges = {
-            ...(fields.title !== event.title && { title: fields.title }),
-            ...(fields.description !== event.description && { description: fields.description }),
-            ...(fields.location !== event.location && { location: fields.location }),
+            ...(fields.title !== stored.title && { title: fields.title }),
+            ...(fields.description !== stored.description && { description: fields.description || null }),
+            ...(fields.location !== stored.location && { location: fields.location || null }),
             ...(timesDiffer(times, opened) && when),
-            ...(typedGuests && { data: { attendees: withReplies(typedGuests) } }),
+            ...(guestsDiffer(savedGuests) && { data: { attendees: savedGuests } }),
         };
         if (!calendarChanged && Object.keys(changes).length === 0) return;
         const saved = await saveSteps.save(changes, calendarChanged ? selectedCal : undefined);

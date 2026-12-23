@@ -54,6 +54,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too
 - **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name instead of "Team members"
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
+- **Saving an unchanged event in Calendar** — it no longer asks which dates to change or whether to mail the guests, as it did for some events made in another calendar app
 
 ### Security
 
