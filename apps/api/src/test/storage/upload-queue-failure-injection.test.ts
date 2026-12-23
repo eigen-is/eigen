@@ -10,6 +10,7 @@ import { buildStorageKey } from '../../lib/mount/names';
 import { getUploadSemaphore, setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
+import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import type { FaultStorage } from '../fault-storage-helpers';
 import {
     countBackingRows,
@@ -328,11 +329,16 @@ describe('a staged copy that never gets its row', () => {
         // The first version makes the versions folder.
         await snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION);
         await mount.uploadQueue?.drain({ flushNow: true });
+        const versionsId = present(await mount.getChildByName(containerId, VERSIONS_FOLDER_NAME), 'the folder').id;
+        const versions = await mount.listFolder(versionsId);
 
         await withFailingWrite(mount, `INSERT ON ${table}`, async () => {
             await rejectionOf(snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION));
         });
         expect(readdirSync(mount.stagingDir)).toEqual([]);
+        expect(pendingUploadCount(mount)).toBe(0);
+        // A version with no bytes would count as the newest of its hour, and the next prune would delete the good one.
+        expect(await mount.listFolder(versionsId)).toEqual(versions);
     });
 });
 
