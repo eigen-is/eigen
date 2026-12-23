@@ -313,6 +313,8 @@ export function docEditorOptions({
         // y-tiptap writes nothing while the doc reads as one empty paragraph unless an earlier update saw content.
         // One update at mount shows it the root, so an edit that empties a root is saved.
         onMount: ({ editor }) => editor.view.updateState(editor.state),
+        // Tiptap's delete event has no listener here, and working it out for a bold over a long doc is slow.
+        enableCoreExtensions: { delete: false },
         extensions: [
             // A story's own doc holds its paragraphs. A nested note or box stays in the schema, as a peer may send one.
             ...getDocExtensions({
