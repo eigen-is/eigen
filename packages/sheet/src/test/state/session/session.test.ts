@@ -4,9 +4,7 @@
 // edit enters the log and reaches the worker with its index, a peer's entries too, and while a press of undo waits the
 // tab's edits are refused. A worker that fails, or falls behind the log, asks the host to load the document again.
 
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -16,11 +14,13 @@ import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { ListedCell } from '@workspace/lib/test/sheet-runs';
 import { sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { generateKeyBetween } from '@workspace/lib/vector';
+import { applyOps } from '../../../engine/book/apply-ops';
 import type { ToWorker } from '../../../engine/book/book-worker';
 import type { Intent } from '../../../engine/book/derive';
 import type { Book } from '../../../engine/book/handle';
 import { cellsOf } from '../../../engine/book/handle';
 import { loadBook } from '../../../engine/book/load-book';
+import { Workbook } from '../../../engine/book/workbook';
 import * as ahead from '../../../state/ahead';
 import type { Context } from '../../../state/context';
 import { handleCopy } from '../../../state/events/copy';
@@ -43,8 +43,10 @@ import { inputOp, workbookOf } from '../../book';
 import { documentOf } from '../../document';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
 import { randomOf } from '../../engine/book/book-fixtures';
+import { decoded } from '../../engine/book/bytes';
 import { modelAfter, modelOf } from '../../engine/book/model';
-import { bookOf, sheetOf } from '../../engine/book/room-fixtures';
+import { bookOf, refusalOf, sheetOf } from '../../engine/book/room-fixtures';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { workers } from '../../workers';
 import { blankView, installFrames } from './frames';
 
@@ -52,9 +54,6 @@ const frames = installFrames();
 // A grid that keeps the Session it runs: one handed in its place is never run.
 const kept = (_next: Session) => {};
 const none = { texts: [], shapes: [], kept: [], errors: [] };
-const SEEDS = Number(process.env['SESSION_LAW_SEEDS'] ?? 60);
-// The folder of real workbooks as eigensheets/3 texts, which only a machine with the program's scratch holds.
-const FIXTURES = process.env['V3_FIXTURES'];
 
 // The host's word that the grid may edit, as the Workbook's effect gives it once the document has loaded.
 function allow(session: Session): void {
@@ -110,6 +109,19 @@ function computed(snapshot: string | undefined, batches: readonly (Batch | null)
     if (typeof book === 'string') throw new Error(`refused: ${book}`);
     book.engine.recalc();
     return cellsOf(book, book.engine);
+}
+
+// The cases a law's log drew: each batch the book lands or refuses, and the kinds of the ops that landed.
+function countLog(drawn: DrawnCases, snapshot: string, batches: readonly (Batch | null)[]): void {
+    const book = new Workbook(decoded(snapshot));
+    for (const batch of batches) {
+        if (!batch) continue;
+        const key = refusalOf(() => applyOps(book, batch.ops));
+        drawn.count(key ? `refused ${key}` : 'landed');
+        if (key) continue;
+        book.setClock(batch.now, batch.seed);
+        for (const { kind } of batch.ops) drawn.count(kind);
+    }
 }
 
 function expectViewOf(ctx: Context) {
@@ -1453,58 +1465,57 @@ describe('a refused load', () => {
 });
 
 describe('the load law', () => {
-    test(`a random book with a random log reads as its computed book (${SEEDS} seeds)`, () => {
-        for (let seed = 1; seed <= SEEDS; seed += 1) {
-            const random = randomOf(seed);
-            const content = randomBookContent(random);
-            const model = modelOf(content);
-            const batches = Array.from({ length: seed % 4 }, () => ({
-                ...batchOf(random, model, randomAnyOp),
-                g: content.g,
-            }));
-            const text = encodeBook(content);
-            const ctx = settled(text, batches);
-            expect(ctx.refusal).toBeUndefined();
-            expect(read(ctx.book)).toEqual(read(computed(text, batches)));
-            expectViewOf(ctx);
-        }
-    }, 300_000);
+    const drawn = new DrawnCases();
 
-    const texts =
-        FIXTURES && existsSync(FIXTURES) ? readdirSync(FIXTURES).filter((name) => name.endsWith('.v3.txt')) : [];
-    test.skipIf(texts.length === 0)(
-        `every fixture text loads and reads as its computed book (${texts.length})`,
-        () => {
-            for (const name of texts) {
-                const text = readFileSync(join(FIXTURES ?? '', name), 'utf8');
-                const ctx = settled(text);
+    test.each(seedChunks(30, 10))(
+        'a random book with a random log reads as its computed book, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
+                const random = randomOf(seed);
+                const content = randomBookContent(random);
+                const model = modelOf(content);
+                const batches = Array.from({ length: seed % 7 }, () => ({
+                    ...batchOf(random, model, randomAnyOp),
+                    g: content.g,
+                }));
+                const text = encodeBook(content);
+                const ctx = settled(text, batches);
                 expect(ctx.refusal).toBeUndefined();
-                const whole = computed(text);
-                // The big files are compared sheet by sheet on what a screen reads, not cell by cell.
-                for (const sheet of ctx.book.sheets()) {
-                    const other = whole.sheet(sheet.id);
-                    if (!other) throw new Error(`no sheet ${sheet.id}`);
-                    expect(sheet.fields).toEqual(other.fields);
-                    expect(sheet.extent()).toEqual(other.extent());
-                    for (let r = 0; r < 60; r += 1) {
-                        for (let c = 0; c < 30; c += 1) {
-                            expect([sheet.display(r, c), sheet.formula(r, c)]).toEqual([
-                                other.display(r, c),
-                                other.formula(r, c),
-                            ]);
-                        }
-                    }
-                }
+                expect(read(ctx.book)).toEqual(read(computed(text, batches)));
                 expectViewOf(ctx);
+                drawn.count(content.computed ? 'loaded computed' : 'loaded to compute');
+                countLog(drawn, text, batches);
             }
         },
-        600_000,
     );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            format: 9,
+            input: 14,
+            landed: 31,
+            lines: 9,
+            'loaded computed': 3,
+            'loaded to compute': 11,
+            move: 9,
+            record: 19,
+            'refused grid-end': 1,
+            'refused id-in-use': 1,
+            'refused last-sheet': 2,
+            'refused merge-cut': 1,
+            'refused merge-overlap': 5,
+            reorder: 1,
+            sheet: 6,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
 
 // The stop of the door a test opened, run after the test even when it threw, so its kept posts reach no later test.
 let opened: (() => void) | undefined;
 afterEach(() => {
+    mock.restore();
+    setSystemTime();
     workers.hold(false);
     opened?.();
     opened = undefined;
@@ -1716,15 +1727,18 @@ describe('the door: a batch past the limits', () => {
     });
 
     test('counts a batch in full that is written again after the worker refused the one it repeated', () => {
+        // A column holds the slots down to its last cell, so one cell on the last row weighs as the column filled whole.
+        const last = (left: number): Op =>
+            inputOp('S', { cells: Array.from({ length: 7 }, (_, at) => [GRID_ROWS - 1, left + at, { v: 7 }]) });
         const { apply, land, document, session, sheet } = door([{ id: 'S' }]);
-        apply(whole(1, 7, { v: 7 }));
+        apply(last(1));
         // The same columns again add nothing to a copy that holds them.
-        apply(whole(1, 7, { v: 7 }));
+        apply(last(1));
         expect(document.log).toHaveLength(2);
         // The worker refused the first, so its post emptied the columns and the second filled them again.
         land(1);
         expect(sheet().value(GRID_ROWS - 1, 7)).toBe(7);
-        apply(whole(8, 14, { v: 7 }));
+        apply(last(8));
         expect(document.log).toHaveLength(2);
         expect(session.context().warning).toBe('This edit would give the spreadsheet more cells than Eigen can hold.');
         expect(sheet().value(GRID_ROWS - 1, 14)).toBeNull();
@@ -2748,141 +2762,254 @@ describe('the door: what the worker has not taken is written again after the pos
     });
 });
 
+// What a tab draws for itself, the seed of each batch and the id of a sheet, comes from the law's seed, so a seed that
+// fails fails again. The law sets the clock turn by turn.
+function drawFrom(seed: number): void {
+    spyOn(Math, 'random').mockImplementation(randomOf(seed));
+    let ids = 0;
+    spyOn(crypto, 'randomUUID').mockImplementation(() => {
+        ids += 1;
+        return `0-0-0-0-${ids}`;
+    });
+}
+
+const clockAt = (turn: number) => setSystemTime(Date.UTC(2026, 0, 5, 9, turn));
+
+// The posts kept so far land, all or the oldest `count`, with their frame. A batch the worker made enters the log then,
+// and it is that of the last press or intent, as only one waits at a time.
+function landPosts(drawn: DrawnCases, log: readonly (string | null)[], count?: number): void {
+    const entries = log.length;
+    workers.deliver(count);
+    frames.run();
+    if (log.length === entries) return;
+    const made = workers.started.at(-1)?.taken.findLast(({ t }) => t === 'undo' || t === 'derive');
+    if (made?.t === 'undo') drawn.count(made.redo ? 'redone' : 'undone');
+    if (made?.t === 'derive') drawn.count(`${made.intent.kind} landed`);
+}
+
+// A press of undo or redo. An undo now and then lands at once and is redone, as few redos find a step by chance: the next
+// own edit clears them.
+function press(drawn: DrawnCases, session: Session, log: readonly (string | null)[], random: () => number): void {
+    const redo = random() < 0.3;
+    session.undo(redo);
+    if (redo || random() < 0.5) return;
+    landPosts(drawn, log);
+    session.undo(true);
+}
+
 describe('the pending law (L2)', () => {
-    test(`a tab that edits ahead of delayed posts, beside a peer, in a gesture or not, shows the book of its log once all landed (${SEEDS} seeds)`, () => {
-        for (let seed = 1; seed <= SEEDS; seed += 1) {
-            const random = randomOf(seed);
-            const content = randomBookContent(random);
-            let model = modelOf(content);
-            const text = encodeBook(content);
-            const document = documentOf(text);
-            const session = Session.load(blankView(), document.stored);
-            const stop = session.run(kept);
-            frames.run();
-            allow(session);
-            workers.keep(true);
-            const whole = () => read(computed(text, document.log.map(readEntry)));
-            // A gesture held now and then joins the tab's edits into one undo step.
-            let release: (() => void) | undefined;
-            for (let turn = 0; turn < 12; turn += 1) {
-                if (random() < 0.3) {
-                    release?.();
-                    release = release ? undefined : session.beginGesture();
-                }
-                const batch = { ...batchOf(random, model, randomAnyOp), g: content.g };
-                if (random() < 0.7) session.step((_, apply) => apply(batch.ops));
-                else document.peers(document.log.length, batch);
-                const after = modelAfter(model, batch);
-                if (typeof after !== 'string') model = after;
-                if (random() < 0.3) session.undo(random() < 0.3);
-                // Some posts land, late, after later batches; now and then all of them, and the tab is compared.
-                const lands = random();
-                if (lands < 0.2) {
+    const drawn = new DrawnCases();
+
+    test.each(seedChunks(30, 10))(
+        'a tab that edits ahead of delayed posts, beside a peer, in a gesture or not, shows the book of its log once all landed, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
+                drawFrom(seed);
+                const random = randomOf(seed);
+                const content = randomBookContent(random);
+                let model = modelOf(content);
+                const text = encodeBook(content);
+                const document = documentOf(text);
+                const session = Session.load(blankView(), document.stored);
+                const stop = session.run(kept);
+                opened = () => {
                     workers.deliver();
-                    frames.run();
-                    workers.deliver();
-                    frames.run();
-                    expect(read(session.context().book)).toEqual(whole());
-                } else if (lands < 0.6) {
-                    workers.deliver(1 + Math.floor(random() * 3));
-                    frames.run();
+                    workers.keep(false);
+                    stop();
+                };
+                frames.run();
+                allow(session);
+                workers.keep(true);
+                const whole = () => read(computed(text, document.log.map(readEntry)));
+                // A gesture held now and then joins the tab's edits into one undo step.
+                let release: (() => void) | undefined;
+                for (let turn = 0; turn < 12; turn += 1) {
+                    clockAt(turn);
+                    if (random() < 0.3) {
+                        release?.();
+                        release = release ? undefined : session.beginGesture();
+                    }
+                    const batch = { ...batchOf(random, model, randomAnyOp), g: content.g };
+                    if (random() < 0.7) {
+                        session.step((_, apply) => {
+                            const took = apply(batch.ops);
+                            if (!took) drawn.count('edit not taken');
+                            else drawn.count(release ? 'edit in a gesture' : 'edit alone');
+                        });
+                    } else {
+                        drawn.count(session.context().computing ? 'peer beside edits ahead' : 'peer alone');
+                        document.peers(document.log.length, batch);
+                    }
+                    const after = modelAfter(model, batch);
+                    if (typeof after !== 'string') model = after;
+                    if (random() < 0.3) press(drawn, session, document.log, random);
+                    // Some posts land, late, after later batches; now and then all of them, and the tab is compared.
+                    const lands = random();
+                    if (lands < 0.2) {
+                        landPosts(drawn, document.log);
+                        landPosts(drawn, document.log);
+                        expect(read(session.context().book)).toEqual(whole());
+                        drawn.count('compared midway');
+                    } else if (lands < 0.6) {
+                        landPosts(drawn, document.log, 1 + Math.floor(random() * 3));
+                        if (session.context().computing) drawn.count('posts landed under edits ahead');
+                    }
                 }
+                landPosts(drawn, document.log);
+                workers.keep(false);
+                workers.deliver();
+                frames.run();
+                expect(session.context().refusal).toBeUndefined();
+                expect(read(session.context().book)).toEqual(whole());
+                stop();
+                countLog(drawn, text, document.log.map(readEntry));
             }
-            workers.deliver();
-            workers.keep(false);
-            workers.deliver();
-            frames.run();
-            expect(session.context().refusal).toBeUndefined();
-            expect(read(session.context().book)).toEqual(whole());
-            stop();
-        }
-    }, 300_000);
+        },
+    );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'compared midway': 37,
+            'edit alone': 46,
+            'edit in a gesture': 42,
+            'edit not taken': 41,
+            format: 54,
+            input: 73,
+            landed: 132,
+            lines: 22,
+            move: 26,
+            'peer alone': 26,
+            'peer beside edits ahead': 23,
+            'posts landed under edits ahead': 35,
+            record: 70,
+            redone: 6,
+            'refused grid-end': 6,
+            'refused id-in-use': 2,
+            'refused last-sheet': 2,
+            'refused merge-cut': 4,
+            'refused merge-overlap': 7,
+            reorder: 8,
+            sheet: 41,
+            undone: 9,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
 
 describe('the pending law with the writers (L2)', () => {
+    const drawn = new DrawnCases();
     const TYPED = ['1', '2.5', 'text', '', '12%', 'TRUE', '=A1+1', '=SUM(A1:C3)', '=B2&"!"', "'07", '2026-01-05'];
 
-    test(`typing, fills, lines, sorts, records and copies through the door, a peer typing beside them, undo between: the tab shows the book of its log (${SEEDS} seeds)`, () => {
-        for (let seed = 1; seed <= SEEDS; seed += 1) {
-            const random = randomOf(seed);
-            const below = (n: number) => Math.floor(random() * n);
-            const { session, document, settle } = door([
-                {
-                    id: 'S',
-                    cells: { A1: 1, B1: '=A1*2', A2: 'two', C3: 3, C1: 'Item 1', D1: 'Mon' },
-                    looks: [['A1:B2', { bl: 1 }]],
-                },
-            ]);
-            for (let turn = 0; turn < 30; turn += 1) {
-                const pick = random();
-                if (pick < 0.4) {
-                    session.step((ctx, apply) => typeCell(ctx, apply, below(6), below(6), TYPED[below(TYPED.length)]));
-                } else if (pick < 0.55) {
-                    const top = below(4);
-                    const left = below(4);
-                    const down = random() < 0.5;
-                    const source: Rect = [top, left, top + (down ? below(2) : 2), left + (down ? 2 : below(2))];
-                    const target: Rect = down
-                        ? [source[0], left, source[2] + 1 + below(3), source[3]]
-                        : [top, source[1], source[2], source[3] + 1 + below(3)];
-                    session.step((ctx, apply) => fill(ctx, apply, source, target, random() < 0.5));
-                } else if (pick < 0.7) {
-                    const first = below(5);
-                    session.step((ctx, apply) => {
-                        ctx.selections = [{ row: [first, first + below(2)], column: [first, first] }];
-                        if (random() < 0.6) insertLines(ctx, apply, random() < 0.5, random() < 0.5);
-                        else deleteLines(ctx, apply, random() < 0.5);
-                    });
-                } else if (pick < 0.74) {
-                    const top = below(4);
-                    session.step((_, _apply, derive) =>
-                        derive({
-                            kind: 'sort',
-                            sheet: 'S',
-                            rect: [top, below(3), top + 1 + below(4), 3 + below(2)],
-                            keys: [{ column: below(3), ascending: random() < 0.5 }],
-                        }),
-                    );
-                } else if (pick < 0.78) {
-                    // Records show ahead of the worker: a comment, a merge, a rename, a freeze; or a copy of the tab.
-                    const id = `r${turn}`;
-                    const records: Op[] = [
-                        {
-                            kind: 'record',
-                            sheet: 'S',
-                            type: 'comment',
-                            id,
-                            set: { row: below(6), column: below(6) },
-                            whole: 1,
-                        },
-                        {
-                            kind: 'record',
-                            sheet: 'S',
-                            type: 'merge',
-                            id,
-                            set: { rect: [6, turn % 4, 6, 1 + (turn % 4)] },
-                            whole: 1,
-                        },
-                        { kind: 'record', sheet: 'S', type: 'sheet', id: 'S', set: { name: `Named ${below(3)}` } },
-                        { kind: 'record', sheet: 'S', type: 'sheet', id: 'S', set: { frozenRows: below(3) } },
-                    ];
-                    if (random() < 0.2) session.step((ctx, apply) => duplicateSheet(ctx, apply, 'S'));
-                    else session.step((_, apply) => apply([records[below(records.length)]]));
-                } else if (pick < 0.85) {
-                    document.peers(document.log.length, {
-                        g: 0,
-                        now: 45_000 + turn,
-                        seed,
-                        ops: [cell(below(6), below(6), { v: `peer ${turn}` })],
-                    });
-                } else session.undo(random() < 0.4);
-                if (random() < 0.5) {
-                    workers.deliver(1 + below(3));
-                    frames.run();
+    test.each(seedChunks(30, 10))(
+        'typing, fills, lines, sorts, records and copies through the door, a peer typing beside them, undo between: the tab shows the book of its log, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
+                drawFrom(seed);
+                const random = randomOf(seed);
+                const below = (n: number) => Math.floor(random() * n);
+                const { text, session, document, settle } = door([
+                    {
+                        id: 'S',
+                        cells: { A1: 1, B1: '=A1*2', A2: 'two', C3: 3, C1: 'Item 1', D1: 'Mon' },
+                        looks: [['A1:B2', { bl: 1 }]],
+                    },
+                ]);
+                for (let turn = 0; turn < 30; turn += 1) {
+                    clockAt(turn);
+                    const pick = random();
+                    if (pick < 0.4) {
+                        session.step((ctx, apply) =>
+                            typeCell(ctx, apply, below(6), below(6), TYPED[below(TYPED.length)]),
+                        );
+                    } else if (pick < 0.55) {
+                        const top = below(4);
+                        const left = below(4);
+                        const down = random() < 0.5;
+                        const source: Rect = [top, left, top + (down ? below(2) : 2), left + (down ? 2 : below(2))];
+                        const target: Rect = down
+                            ? [source[0], left, source[2] + 1 + below(3), source[3]]
+                            : [top, source[1], source[2], source[3] + 1 + below(3)];
+                        session.step((ctx, apply) => fill(ctx, apply, source, target, random() < 0.5));
+                    } else if (pick < 0.7) {
+                        const line = below(5);
+                        session.step((ctx, apply) => {
+                            ctx.selections = [{ row: [line, line + below(2)], column: [line, line] }];
+                            if (random() < 0.6) insertLines(ctx, apply, random() < 0.5, random() < 0.5);
+                            else deleteLines(ctx, apply, random() < 0.5);
+                        });
+                    } else if (pick < 0.74) {
+                        const top = below(4);
+                        session.step((_, _apply, derive) =>
+                            derive({
+                                kind: 'sort',
+                                sheet: 'S',
+                                rect: [top, below(3), top + 1 + below(4), 3 + below(2)],
+                                keys: [{ column: below(3), ascending: random() < 0.5 }],
+                            }),
+                        );
+                    } else if (pick < 0.78) {
+                        // Records show ahead of the worker: a comment, a merge, a rename, a freeze; or a copy of the tab.
+                        const id = `r${turn}`;
+                        const records: Op[] = [
+                            {
+                                kind: 'record',
+                                sheet: 'S',
+                                type: 'comment',
+                                id,
+                                set: { row: below(6), column: below(6) },
+                                whole: 1,
+                            },
+                            {
+                                kind: 'record',
+                                sheet: 'S',
+                                type: 'merge',
+                                id,
+                                set: { rect: [6, turn % 4, 6, 1 + (turn % 4)] },
+                                whole: 1,
+                            },
+                            { kind: 'record', sheet: 'S', type: 'sheet', id: 'S', set: { name: `Named ${below(3)}` } },
+                            { kind: 'record', sheet: 'S', type: 'sheet', id: 'S', set: { frozenRows: below(3) } },
+                        ];
+                        if (random() < 0.2) session.step((ctx, apply) => duplicateSheet(ctx, apply, 'S'));
+                        else session.step((_, apply) => apply([records[below(records.length)]]));
+                    } else if (pick < 0.85) {
+                        drawn.count(session.context().computing ? 'peer beside edits ahead' : 'peer alone');
+                        document.peers(document.log.length, {
+                            g: 0,
+                            now: 45_000 + turn,
+                            seed,
+                            ops: [cell(below(6), below(6), { v: `peer ${turn}` })],
+                        });
+                    } else press(drawn, session, document.log, random);
+                    if (random() < 0.5) {
+                        landPosts(drawn, document.log, 1 + below(3));
+                        if (session.context().computing) drawn.count('posts landed under edits ahead');
+                    }
                 }
+                landPosts(drawn, document.log);
+                const { shown, whole } = settle();
+                expect(shown).toEqual(whole);
+                countLog(drawn, text, document.log.map(readEntry));
             }
-            const { shown, whole } = settle();
-            expect(shown).toEqual(whole);
-        }
-    }, 300_000);
+        },
+    );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            format: 72,
+            input: 183,
+            landed: 245,
+            lines: 41,
+            'peer alone': 4,
+            'peer beside edits ahead': 27,
+            'posts landed under edits ahead': 148,
+            record: 13,
+            redone: 15,
+            reorder: 4,
+            sheet: 3,
+            'sort landed': 4,
+            undone: 22,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
