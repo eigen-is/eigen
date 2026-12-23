@@ -10,7 +10,6 @@ import {
     MAILBOX_SENT,
     MAILBOX_TRASH,
 } from '@workspace/lib/constants/mailboxes';
-import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -20,6 +19,7 @@ import { eventLoopTurn } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
+import { drawnFrom } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { boxDir, mailboxRows, moveMessages } from '../mail-test-helpers';
 import type { TestUser } from '../setup';
@@ -268,7 +268,7 @@ describe('An invitation in Junk waits', () => {
         const from = Math.floor(new Date('2027-03-09').getTime() / 1000);
         const to = Math.floor(new Date('2027-03-11').getTime() / 1000);
         const res = await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`);
-        return (await assertJson<CalendarEventOccurrence[]>(res)).map((e) => e.title);
+        return (await drawnFrom(res)).map((e) => e.title);
     }
 
     async function idIn(mailbox: string, title: string): Promise<string> {

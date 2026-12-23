@@ -1,18 +1,14 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
-import type {
-    CalendarEvent,
-    CalendarEventOccurrence,
-    CalendarItem,
-    SharedCalendar,
-} from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import type { Notification } from '@workspace/lib/types/notification';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { clearHomeRestoring, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { makeSyntheticUser } from '../../lib/user';
+import { drawnFrom } from '../calendar-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, getTestContext, removeMember, removeTeam } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
@@ -92,7 +88,7 @@ const addEvent = (who: TestUser, owner: string, calendarId: string) =>
 async function titlesIn(who: TestUser, owner: string, calendarId: string) {
     const [from, to] = [Date.parse('2027-03-01') / 1000, Date.parse('2027-03-02') / 1000];
     const res = await call(who, 'GET', `${calendarsUrl(owner)}/${calendarId}/event-range/${from}/${to}`);
-    return (await assertJson<CalendarEventOccurrence[]>(res)).map((e) => e.title);
+    return (await drawnFrom(res)).map((e) => e.title);
 }
 
 describe('A calendar shared with a team', () => {

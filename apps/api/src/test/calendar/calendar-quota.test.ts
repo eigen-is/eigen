@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
-import { eventsUrl, makeCalendar, storedBytes } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl, makeCalendar, storedBytes } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -443,7 +443,7 @@ describe('Calendar storage quota', () => {
 
         const from = Math.floor(new Date('2026-05-03').getTime() / 1000);
         const to = Math.floor(new Date('2026-05-06').getTime() / 1000);
-        const events = await assertJson<CalendarEventOccurrence[]>(
+        const events = await drawnFrom(
             await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`),
         );
         expect(events.some((e) => e.uid === uid)).toBe(false);

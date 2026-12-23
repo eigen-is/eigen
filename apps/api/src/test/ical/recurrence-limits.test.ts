@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import { RRule } from 'rrule';
@@ -166,10 +167,8 @@ describe('a stored rule that does not expand', () => {
             expect(rows.map((row) => row.rrule)).toEqual([null]);
             expect(await resourceTextOf(harness.instance, calendarId, 'series.ics')).toContain('RRULE:');
 
-            const week = await harness.instance.getEventsInRange(
-                new Date('2026-03-01'),
-                new Date('2026-03-08'),
-                calendarId,
+            const week = occurrencesOf(
+                await harness.instance.getEventsInRange(new Date('2026-03-01'), new Date('2026-03-08'), calendarId),
             );
             expect(week.map((occurrence) => occurrence.startTime)).toEqual([START]);
             const later = await harness.instance.getResourcesInRange(
@@ -189,7 +188,9 @@ describe('a stored rule that does not expand', () => {
         const plain = series('FREQ=DAILY').map((line) => line.replace('series@eigen', 'plain@eigen'));
         await putResource(instance, calendarId, 'plain.ics', vcal(plain));
 
-        const week = await instance.getEventsInRange(new Date('2026-03-02'), new Date('2026-03-05'), calendarId);
+        const week = occurrencesOf(
+            await instance.getEventsInRange(new Date('2026-03-02'), new Date('2026-03-05'), calendarId),
+        );
 
         expect(week.filter((occurrence) => occurrence.uid === 'plain@eigen')).toHaveLength(3);
         expect(week.filter((occurrence) => occurrence.uid === 'series@eigen')).toHaveLength(1);
@@ -218,10 +219,8 @@ describe('a stored rule that does not expand', () => {
         expect((await putResource(harness.instance, calendarId, 'zoned.ics', body)).ok).toBe(true);
 
         expect(storedEvents(harness.instance, calendarId).map((row) => row.rrule)).toEqual([monday && rrule]);
-        const days = await harness.instance.getEventsInRange(
-            new Date('2026-11-12'),
-            new Date('2026-11-19'),
-            calendarId,
+        const days = occurrencesOf(
+            await harness.instance.getEventsInRange(new Date('2026-11-12'), new Date('2026-11-19'), calendarId),
         );
         expect(days.map((occurrence) => occurrence.occurrenceDate)).toEqual(monday ? [monday] : []);
     });

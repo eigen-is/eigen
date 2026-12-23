@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { getMailDomain } from '../../lib/config/server-config';
 import { domainsAligned, verifyImipSender } from '../../lib/mail/imip-auth';
+import { drawnFrom } from '../calendar-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { authedRequest, getTestContext } from '../setup';
 
 describe('iMIP sender authentication (unit)', () => {
     const authserv = 'mail.example.com';
@@ -182,7 +182,7 @@ describe('iMIP inbound authentication (integration)', () => {
             ctx.charlie.user.sessionToken,
             `/calendar/${ctx.charlie.user.id}/event-range/${from}/${to}`,
         );
-        const events = await assertJson<CalendarEventOccurrence[]>(res);
+        const events = await drawnFrom(res);
         return events.filter((e) => e.uid === uid).map((e) => e.title);
     }
 

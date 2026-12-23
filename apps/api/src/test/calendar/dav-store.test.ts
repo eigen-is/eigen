@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { eq, sql } from 'drizzle-orm';
@@ -399,7 +400,7 @@ describe('a window that opens inside a repeated occurrence', () => {
         await put(harness.instance, calendarId, 'single.ics', threeDays('single', []));
         await put(harness.instance, calendarId, 'weekly.ics', threeDays('weekly', ['RRULE:FREQ=WEEKLY']));
 
-        const found = await harness.instance.getEventsInRange(...WINDOW, calendarId);
+        const found = occurrencesOf(await harness.instance.getEventsInRange(...WINDOW, calendarId));
         const resources = await harness.instance.getResourcesInRange(calendarId, ...WINDOW);
 
         expect(found.map((event) => `${event.uri} ${event.occurrenceDate}`).sort()).toEqual([
@@ -456,7 +457,7 @@ describe('a query window wider than one expansion', () => {
         const calendarId = await defaultCalendarId(harness);
         await put(harness.instance, calendarId, 'series.ics', at('series', '20300101', ['RRULE:FREQ=YEARLY']));
 
-        const found = await harness.instance.getEventsInRange(...CAREER, calendarId);
+        const found = occurrencesOf(await harness.instance.getEventsInRange(...CAREER, calendarId));
 
         expect(found.map((e) => e.occurrenceDate)).toEqual([
             '2030-01-01',
@@ -489,7 +490,7 @@ describe('a query window wider than one expansion', () => {
         ]);
         await put(harness.instance, calendarId, 'moved.ics', body);
 
-        const found = await harness.instance.getEventsInRange(...CAREER, calendarId);
+        const found = occurrencesOf(await harness.instance.getEventsInRange(...CAREER, calendarId));
 
         expect(found.map((e) => e.startTime.getUTCFullYear())).toEqual([2030, 2038]);
     });
