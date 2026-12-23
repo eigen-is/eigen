@@ -94,7 +94,7 @@ Reopen if a server turns out to hold such grants: the read checks could then ign
 
 `public-read` and `public-write` need a session: every route that serves them asks for one, so they never reach a visitor.
 
-A folder's visibility also counts for everything inside it, so an item whose own value is `private` can still be open. The Share dialog and the lists therefore name the folder that opens it ([§ General access in Share also says what a folder gives](#general-access-in-share-also-says-what-a-folder-gives)).
+A folder's visibility also counts for everything inside it, so an item whose own value is `private` can still be open. Share and the details pane therefore name the folder that opens it, and the **Shared with** column shows its icon ([§ General access in Share also says what a folder gives](#general-access-in-share-also-says-what-a-folder-gives)).
 
 ## An end date closes General access as the row is read
 
@@ -148,7 +148,7 @@ Accepted: every signed-in reader gets the access lists of what they can read, in
 
 **`Drive.updateACLDelta` is the one place that refuses a new link**: 403 while public links are off, and 400 on anything but a file, a folder or a collab document (`canHaveLink`). A path that already has `link` saves as before, so its people can still be changed, or the link closed, while the switch is off. An ended link counts as new there, as its `DrivePath` reads `private`. Who may turn a link on is who may make any sharing change: write by name, and the owner when sharing is restricted ([Re-Share Prevention](#re-share-prevention)).
 
-The browser reads the same switch from `GET /p/config`. While it is off, the details pane, a viewer's Share dialog and the **Shared with** column count no link, so an item with nothing else reads Restricted there. The dialog of someone who may change it still shows the item's own link, with a note that it opens nothing, so they can close it.
+The browser reads the same switch from `GET /p/config`. While it is off, the details pane, a viewer's Share dialog and the **Shared with** column count no link, so an item with nothing else reads Restricted, and its row shows no icon. The dialog of someone who may change it still shows the item's own link, with a note that it opens nothing, so they can close it.
 
 ## A route answers a visitor only when it says linkAuth
 
