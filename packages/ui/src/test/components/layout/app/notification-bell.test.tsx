@@ -1,5 +1,5 @@
 // The bell's rows, as the viewer reads them once the bell is open: chat text names each token by the name the lookup
-// gives it.
+// gives it. It says there are none only once the list has arrived.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -14,6 +14,7 @@ const ME = testRef('me'.padEnd(32, '0'));
 const BOB = testRef('bob'.padEnd(32, '0'));
 const names: Record<string, string> = { [BOB]: 'Bob Jones' };
 const notifications: Notification[] = [];
+let listLoads = false;
 // Every person the bell asked the lookup for.
 const lookedUp = new Set<Reference>();
 
@@ -29,7 +30,7 @@ const idle = { mutate: () => {} };
 mock.module('@workspace/lib/notification', () => ({
     ...realNotification,
     useUnreadNotificationCount: () => ({ data: notifications.length }),
-    useNotifications: () => ({ data: notifications }),
+    useNotifications: () => ({ data: listLoads ? undefined : notifications, isPending: listLoads }),
     useMarkAllNotificationsRead: () => idle,
     useMarkNotificationRead: () => idle,
     useDismissNotification: () => idle,
@@ -100,4 +101,15 @@ test('an unread row shows the unread dot in the app color, and a read one shows 
     expect(dots).toHaveLength(1);
     expect(dots[0]?.closest('.app-gutter-x')?.textContent).toContain('Unread');
     await cleanup();
+});
+
+test('the bell says there are no notifications only once the list has arrived', async () => {
+    listLoads = true;
+    const loading = await openBell([]);
+    await loading.cleanup();
+    listLoads = false;
+    expect(loading.text).not.toContain('No notifications');
+    const arrived = await openBell([]);
+    expect(arrived.text).toContain('No notifications');
+    await arrived.cleanup();
 });

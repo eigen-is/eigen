@@ -1,12 +1,13 @@
 // One comment thread stays mounted when its dialog moves to another card, and what waits to be sent belongs to the
 // thread it was typed in. Its messages sit under an Activity caption, a section of the card above them. Its reply box
 // takes the focus as it shows, unless its host says not to, as a column does for a thread a link opened. A visitor
-// without a login reads the card alone, with no loader and no reply box.
+// without a login reads the card alone, with no loader and no reply box. Only a thread with replies shows a loader.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { testRef } from '../../reference';
+import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
 
@@ -30,13 +31,14 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realChat = { ...(await import('@workspace/lib/chat')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 // A visitor's listing has no chat folder, so no thread resolves and every one is known missing.
-const listing = { hasChatFolder: true };
+const listing = { hasChatFolder: true, refetching: false };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: null }), useIsGuest: () => false }));
 mock.module('@workspace/lib/chat', () => ({ ...realChat, useChatRoom: () => room }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useMediaResolver: () => ({
-        resolveChatId: (chatName: string) => (listing.hasChatFolder ? `id-of-${chatName}` : null),
+        resolveChatId: (chatName: string) =>
+            listing.hasChatFolder && !listing.refetching ? `id-of-${chatName}` : null,
         isChatMissing: () => !listing.hasChatFolder,
     }),
 }));
@@ -66,7 +68,13 @@ test('a draft stays behind when the thread moves to another card', async () => {
                 createElement(
                     PreviewProvider,
                     null,
-                    createElement(CommentThread, { ownerId: 'u1', mountId: 'm1', pathId: 'doc', chatName }),
+                    createElement(CommentThread, {
+                        ownerId: 'u1',
+                        mountId: 'm1',
+                        pathId: 'doc',
+                        chatName,
+                        hasReplies: false,
+                    }),
                 ),
             ),
         );
@@ -116,6 +124,7 @@ test('the messages sit under an Activity caption, a section under the card', asy
                             mountId: 'm1',
                             pathId: 'doc',
                             chatName: 'first',
+                            hasReplies: false,
                             lead: createElement('p', null, 'The card'),
                         }),
                     ),
@@ -149,6 +158,7 @@ test('the reply box takes the focus as the thread shows, unless the host turns t
                         mountId: 'm1',
                         pathId: 'doc',
                         chatName: 'first',
+                        hasReplies: false,
                         autoFocus,
                     }),
                 ),
@@ -181,7 +191,13 @@ test('an incoming message and the window coming back leave the focus where it is
                 createElement(
                     PreviewProvider,
                     null,
-                    createElement(CommentThread, { ownerId: 'u1', mountId: 'm1', pathId: 'doc', chatName: 'first' }),
+                    createElement(CommentThread, {
+                        ownerId: 'u1',
+                        mountId: 'm1',
+                        pathId: 'doc',
+                        chatName: 'first',
+                        hasReplies: false,
+                    }),
                 ),
             ),
         );
@@ -233,6 +249,7 @@ test('a send keeps the focus in the reply box', async () => {
                             mountId: 'm1',
                             pathId: 'doc',
                             chatName: 'first',
+                            hasReplies: false,
                             autoFocus: false,
                         }),
                     ),
@@ -284,6 +301,7 @@ test('Up in an empty reply box edits the last own message, and Esc ends the edit
                             mountId: 'm1',
                             pathId: 'doc',
                             chatName: 'first',
+                            hasReplies: false,
                         }),
                     ),
                 ),
@@ -324,6 +342,7 @@ test('a visitor reads the card above the thread, with no loader and no reply box
                 mountId: 'm1',
                 pathId: 'doc',
                 chatName: 'first',
+                hasReplies: false,
                 lead: createElement('p', null, 'The card'),
             }),
         ),
@@ -333,4 +352,44 @@ test('a visitor reads the card above the thread, with no loader and no reply box
     expect(container.querySelector('[contenteditable="true"]')).toBeNull();
     await act(async () => root.unmount());
     listing.hasChatFolder = true;
+});
+
+// A loader that comes and goes under a card would change the height of the dialog around it.
+test.each([
+    ['while its messages load', { isLoading: true, refetching: false }],
+    ['while the listing lacks its chat', { isLoading: false, refetching: true }],
+])('%s, a thread shows a loader only when it has replies', async (_when, { isLoading, refetching }) => {
+    room.isLoading = isLoading;
+    listing.refetching = refetching;
+    const loaders = [];
+    for (const hasReplies of [true, false]) {
+        const { container, unmount } = await renderInDocument(
+            createElement(
+                QueryClientProvider,
+                { client },
+                createElement(
+                    UploadProvider,
+                    null,
+                    createElement(
+                        PreviewProvider,
+                        null,
+                        createElement(CommentThread, {
+                            ownerId: 'u1',
+                            mountId: 'm1',
+                            pathId: 'doc',
+                            chatName: 'first',
+                            hasReplies,
+                            lead: createElement('p', null, 'The card'),
+                        }),
+                    ),
+                ),
+            ),
+        );
+        expect(container.textContent).toContain('The card');
+        loaders.push(container.querySelectorAll('[aria-label="Loading"]').length);
+        await unmount();
+    }
+    room.isLoading = false;
+    listing.refetching = false;
+    expect(loaders).toEqual([1, 0]);
 });

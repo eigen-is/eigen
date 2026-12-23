@@ -1,5 +1,6 @@
 // One group of an app's sidebar, such as Labels or Team drives: a small heading with an optional action beside it, and
-// the rows under it. While its rows load or fail to, the section shows that in their place and keeps its heading.
+// the rows under it. While its rows load or fail to, the section shows that in their place and keeps its heading. A
+// short load shows nothing.
 
 import type { ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
@@ -37,7 +38,7 @@ export function SidebarSection({
                 </div>
             )}
             {loading ? (
-                <div className="flex justify-center py-4">
+                <div className="eigen-late flex justify-center py-4">
                     <EigenLoader />
                 </div>
             ) : error ? (

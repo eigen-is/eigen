@@ -272,6 +272,7 @@ export function CardDetail({
                 mountId={mountId}
                 pathId={pathId}
                 chatName={chatName}
+                hasReplies={!!entry?.messageCount}
                 lead={content}
                 autoFocus={autoFocus}
             />

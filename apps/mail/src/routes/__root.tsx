@@ -1,8 +1,8 @@
 // Mail's root route: the app shell around every Mail page, and the account they show, which the URL names or else is
 // the user's first. The account's sidebar and page mount once the server's config and the user's teams say it is
-// theirs, so no Mail page asks for mail they can't read. A user with no account at all, such as on a server with mail
-// off, gets the mail-off notice, one whose teams failed to load can try again, and a signed-out visitor gets only the
-// shell.
+// theirs, so no Mail page asks for mail they can't read. Until then the sidebar's column stands empty, so nothing moves
+// aside for it. A user with no account at all, such as on a server with mail off, gets the mail-off notice, one whose
+// teams failed to load can try again, and a signed-out visitor gets only the shell.
 
 import { createRootRouteWithContext, Outlet, useParams } from '@tanstack/react-router';
 import { useAuth } from '@workspace/lib/auth';
@@ -16,12 +16,13 @@ import { EmailSidebar } from '../components/mail/email-sidebar';
 
 function MailRoot() {
     const { ownerId } = useParams({ strict: false });
-    const { accounts } = useMailAccounts();
+    const { user } = useAuth();
+    const { accounts, isPending } = useMailAccounts();
     const account = ownerId ? accounts.find((a) => a.ownerId === ownerId) : accounts[0];
 
     if (!account) {
         return (
-            <AppShell appName="mail" rootRoute={Route} sidebarMode="none">
+            <AppShell appName="mail" rootRoute={Route} sidebar={user && isPending ? () => null : undefined}>
                 <NoAccount />
             </AppShell>
         );

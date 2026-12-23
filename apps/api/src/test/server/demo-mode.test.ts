@@ -79,7 +79,7 @@ describe('Demo mode', () => {
             process.env['EIGEN_DEMO'] = '1';
             const res = await enter();
             expect(res.status).toBe(302);
-            expect(res.headers.get('location')).toBe('/space');
+            expect(res.headers.get('location')).toBe('/space/');
             expect(res.headers.get('set-cookie') ?? '').toContain('better-auth.session_token');
 
             // The pool is org members only, so the owner is never a candidate, whatever the draw.

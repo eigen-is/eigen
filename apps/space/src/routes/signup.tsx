@@ -6,13 +6,12 @@ import { useValidateInviteToken } from '@workspace/lib/auth';
 import { Bar, Ket } from '@workspace/ui/components/braket';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
-import { z } from 'zod';
 import { SignupForm } from '../components/space/signup-form';
 
 export const Route = createFileRoute('/signup')({
     component: SignupPage,
-    validateSearch: z.object({
-        token: z.string().optional().catch(undefined),
+    validateSearch: ({ token }: Record<string, unknown>): { token?: string } => ({
+        token: typeof token === 'string' ? token : undefined,
     }),
 });
 
