@@ -25,6 +25,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Changed
 
+- **Show outline in Docs** — moved from **Tools** to a new **View** menu between **Edit** and **Insert**, matching Google Docs
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, which an older Eigen shows as unreadable. A recent edit that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset
 - **Big spreadsheets** — moving around a big workbook with many tabs in Sheets is smoother

@@ -38,8 +38,6 @@ The backlog for the Docs app: the editor, its docx and PDF round trip, and the p
 
 - **Typing in a text box on a phone, and peer carets in a box** (M): On a phone a box can be selected and set up in Format › Text box, but its text is read-only, as a note's is. A box's editor has no collaboration of its own, so no peer's caret draws inside it. Both need the story edited in an editor of its own; a phone's must mount where the keyboard reaches it.
 
-- **A View menu** (S): Docs has no View menu, so Show outline sits in Tools (`apps/docs/src/components/docs/tools-menu.tsx`). As Google ([LAYOUT.md](LAYOUT.md#the-bars-menus-come-in-googles-order)), View holds Show outline. The shared Help menu with keyboard shortcuts is a [ROADMAP.md](ROADMAP.md) row.
-
 - **Crop a picture** (M–L): A figure (`packages/lib/src/docs/eigendoc/nodes/figure.ts`) has no crop, so cutting a picture means editing it outside Eigen and uploading again. As in Google Docs, a double-click opens a crop mode, and the figure stores a crop rectangle as a new optional attribute while the picture itself stays whole. Every renderer draws it: the editor in CSS, the PDF and HTML exports, and docx as `a:srcRect`, which import reads back. An additive change to the stored doc: owner's yes first. Asked on the feedback board.
 
 - **A figure with only an external `src` vanishes from every export** (M): `restrictToDataRefs` (`apps/api/src/lib/export/sanitize.ts`) strips every non-`data:` source against SSRF, so a figure pasted from the web exports as its caption only. Import the image into the doc's `media/` on paste. That needs a server-side fetch route with SSRF guards: owner's yes first. The browser can't fetch it, since few sites allow CORS.
