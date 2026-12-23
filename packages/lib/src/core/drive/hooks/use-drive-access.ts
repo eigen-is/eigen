@@ -2,7 +2,8 @@
 // ACL entries first, then what the folders above grant. Every row holds a reference, the owner's id included,
 // and the list shows each by looking it up. The rest of the file answers smaller questions,
 // such as whether the user owns an item directly or through a team, had it shared, holds write on it by name, or
-// may write in a folder.
+// may write in a folder. What the folders above give is read from the parent's breadcrumb, which every item in that
+// folder shares.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
@@ -38,7 +39,8 @@ export function useDriveAccess(
     overrideDirectList?: readonly DirectAccessItem[],
     preloadedBreadcrumb?: readonly DrivePath[],
 ): DriveAccess {
-    const { data: breadcrumb } = useBreadcrumb(path.ownerId, path.mountId, preloadedBreadcrumb ? undefined : path.id);
+    const parentId = path.parentId ?? undefined;
+    const { data: breadcrumb } = useBreadcrumb(path.ownerId, path.mountId, parentId, !preloadedBreadcrumb);
 
     // A Drive owner is a user or a team, so its owner id always parses; the server's path still types it a string.
     const baseDirectList = useMemo<DirectAccessItem[]>(() => {
@@ -53,12 +55,10 @@ export function useDriveAccess(
 
     const directList = overrideDirectList ?? baseDirectList;
 
-    const breadcrumbData = preloadedBreadcrumb ?? breadcrumb;
+    const ancestors = preloadedBreadcrumb ?? breadcrumb;
     const inheritedList = useMemo<InheritedAccessItem[]>(() => {
-        if (!breadcrumbData || breadcrumbData.length === 0) return [];
+        if (!ancestors) return [];
         const strongest = new Map<string, InheritedAccessItem>();
-
-        const ancestors = preloadedBreadcrumb ? breadcrumbData : breadcrumbData.slice(0, -1);
         for (const ancestor of [...ancestors].reverse()) {
             for (const entry of ancestor.acl ?? []) {
                 const known = strongest.get(entry.id);
@@ -67,7 +67,7 @@ export function useDriveAccess(
             }
         }
         return [...strongest.values()];
-    }, [breadcrumbData, path.ownerId, preloadedBreadcrumb]);
+    }, [ancestors, path.ownerId]);
 
     const allEntries = useMemo<DriveAccessItem[]>(() => {
         const entries = new Map<string, DriveAccessItem>(directList.map((item) => [item.id, item]));
@@ -116,7 +116,7 @@ export function useWritesByName(ownerId: string, mountId: string, folderId: stri
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const { data: myTeams } = useMyTeams();
-    const { data: chain } = useBreadcrumb(ownerId, mountId, folderId);
+    const { data: chain } = useBreadcrumb(ownerId, mountId, folderId, !!user);
     const caller = useMemo(
         () => user && { id: user.id, email: user.email, isGuest, teamIds: myTeams?.map((team) => team.id) ?? [] },
         [user, isGuest, myTeams],
@@ -132,7 +132,7 @@ export function useWritesByName(ownerId: string, mountId: string, folderId: stri
 export function useCanShare(path: DrivePath): boolean {
     const isGuest = useIsGuest();
     const isOwner = useIsEffectiveOwner(path.ownerId);
-    const writesByName = useWritesByName(path.ownerId, path.mountId, path.id)(path);
+    const writesByName = useWritesByName(path.ownerId, path.mountId, path.parentId ?? '')(path);
     if (isGuest || path.trashedAt || !writesByName) return false;
     return isOwner || !path.sharingRestricted;
 }

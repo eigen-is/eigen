@@ -21,12 +21,9 @@ const renamePath = mock(async (_variables: { path: DrivePath; newName: string })
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    // The item's crumbs end with the item itself.
-    useBreadcrumb: (_ownerId: string, _mountId: string, pathId: string | undefined) => {
-        breadcrumbsRead.push(pathId);
-        return {
-            data: pathId ? [ROOT, PROJECTS, drivePath({ id: pathId, name: 'item', mimeType: 'text/plain' })] : [],
-        };
+    useBreadcrumb: (_ownerId: string, _mountId: string, pathId: string | undefined, enabled = true) => {
+        if (enabled) breadcrumbsRead.push(pathId);
+        return { data: pathId === PROJECTS.id ? [ROOT, PROJECTS] : [] };
     },
     useRenamePath: () => ({ mutateAsync: renamePath, isPending: false }),
 }));
@@ -56,7 +53,13 @@ beforeEach(() => {
     breadcrumbsRead.length = 0;
 });
 
-const notes = drivePath({ id: 'notes', name: 'Notes.eigendoc', type: 'doc', mimeType: DRIVE_MIME_DOC });
+const notes = drivePath({
+    id: 'notes',
+    name: 'Notes.eigendoc',
+    type: 'doc',
+    mimeType: DRIVE_MIME_DOC,
+    parentId: PROJECTS.id,
+});
 const text = drivePath({ id: 'text', name: 'notes.txt', mimeType: 'text/plain' });
 const folder = drivePath({ id: 'folder', name: 'a.b', type: 'folder', mimeType: DRIVE_MIME_FOLDER });
 
@@ -105,12 +108,11 @@ test('the Location is the folder the item is in, read only once Rename opens', a
     ({ unmount } = await renderInDocument(
         createElement(DriveRenameItem, { path: notes, open: false, onOpenChange, onAfterAction }),
     ));
-    expect(breadcrumbsRead.filter(Boolean)).toEqual([]);
+    expect(breadcrumbsRead).toEqual([]);
     await unmount();
     await open(notes);
-    expect(breadcrumbsRead.at(-1)).toBe('notes');
+    expect(breadcrumbsRead.at(-1)).toBe('projects');
     expect(dialog()?.textContent).toContain('LocationDrive > Projects');
-    expect(dialog()?.textContent).not.toContain('item');
 });
 
 test("a document's rename asks for its name without the extension", async () => {

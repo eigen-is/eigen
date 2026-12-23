@@ -982,12 +982,12 @@ test('an editor by name, through a team or through a folder above edits the list
     myTeams = [team(teamId)];
     const byTeam = { id: testRef(teamOwnerId(teamId)), read: true, write: true };
     const above = { ...sharedNotes(MY_EDITOR_ENTRY), id: 'projects', name: 'Projects' };
-    const below = { ...sharedNotes(), visibility: 'public-write' } as const;
+    const below = { ...sharedNotes(), parentId: above.id, visibility: 'public-write' } as const;
     for (const [path, chain] of [
         [notes, []],
         [{ ...sharedNotes(MY_EDITOR_ENTRY), visibility: 'public-write' }, []],
         [{ ...sharedNotes(byTeam), visibility: 'public-write' }, []],
-        [below, [above, below]],
+        [below, [above]],
     ] as const) {
         isEffectiveOwner = path === notes;
         sharedPath = path;

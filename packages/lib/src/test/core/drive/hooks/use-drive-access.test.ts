@@ -122,11 +122,11 @@ test.each<Case>([
     await unmount();
 });
 
-test("the item's own entry is no folder's grant, though the fetched chain ends in the item", async () => {
+test("what the folders above give is read from the parent's breadcrumb", async () => {
     const doc = item({ acl: [{ id: ANNA, ...VIEWER }] });
     const folder = item({ id: 'folder', name: 'Projects', type: 'folder', acl: [{ id: JAN, ...VIEWER }] });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(driveKeys.breadcrumb(OWNER, doc.mountId, doc.id), [folder, doc]);
+    client.setQueryData(driveKeys.breadcrumb(OWNER, doc.mountId, folder.id), [folder]);
     const { latest, unmount } = await renderHook(() => useDriveAccess(doc), client);
     expect(latest.inheritedList.map((row) => [row.id, row.sourceFolderName])).toEqual([[JAN, 'Projects']]);
     await unmount();

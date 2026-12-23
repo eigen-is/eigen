@@ -18,7 +18,7 @@ export type DriveRenameItemProps = {
 export function DriveRenameItem({ path, open, onOpenChange, onAfterAction }: DriveRenameItemProps) {
     const renamePathMutation = useRenamePath();
     // Every editor's File menu mounts Rename closed, so the crumbs are read only once it opens.
-    const { data: crumbs = [] } = useBreadcrumb(path.ownerId, path.mountId, open ? path.id : undefined);
+    const { data: folder = [] } = useBreadcrumb(path.ownerId, path.mountId, path.parentId ?? undefined, open);
     const isFolder = isFolderType(path.type);
     const documentType = isDocumentType(path.type) ? path.type : undefined;
     const name = documentType ? stripEigenExtension(path.name) : path.name;
@@ -36,7 +36,7 @@ export function DriveRenameItem({ path, open, onOpenChange, onAfterAction }: Dri
             onOpenChange={onOpenChange}
             onSave={handleRename}
             type={isFolder ? 'Folder' : 'File'}
-            folder={crumbs.slice(0, -1)}
+            folder={folder}
             title={`Rename ${name}`}
             defaultValue={name}
             selectionEnd={isFolder || documentType || extensionStart <= 0 ? undefined : extensionStart}

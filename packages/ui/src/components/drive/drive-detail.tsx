@@ -47,6 +47,16 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
     // a refusal included.
     const { isFetched: isAnswered } = usePathInfo(path.ownerId, path.mountId, path.id);
 
+    // The folders above the item, from the parent's breadcrumb, which the open folder has loaded, so its items show them at
+    // once. A visitor may not read the folder around a lone public file, so their chain is the item's own.
+    const chainEnd = user ? path.parentId : path.id;
+    const {
+        data: crumbs = [],
+        isPending,
+        isError,
+    } = useBreadcrumb(path.ownerId, path.mountId, chainEnd ?? undefined, isAnswered);
+    const chain = crumbs.filter((crumb) => crumb.id !== path.id);
+
     // The buttons draw the rows the view offers for this item, with the rows' own labels and icons.
     const driveAction = (id: DriveActionId) => actions.actionsFor([path]).find((action) => action.id === id);
     const fileAction = (id: FileActionId) => runner.actions.find((action) => action.id === id);
@@ -99,13 +109,13 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
                     />
                 )}
             </div>
-            <DetailsSection path={path} isAnswered={isAnswered} actions={actions} />
+            <DetailsSection path={path} chain={chain} isPending={isPending} isError={isError} actions={actions} />
             {user && (
                 <>
                     <h3 className="eigen-section-label mt-6 mb-2">Shared with</h3>
                     <DriveAccessList
                         path={path}
-                        ancestorBreadcrumb={isAnswered ? undefined : []}
+                        ancestorBreadcrumb={chain}
                         onShareClick={share && (() => actions.run(share.id, [path]))}
                     />
                 </>
@@ -120,27 +130,24 @@ const EXTRA_DETAIL_HIDDEN_KEYS = new Set(['width', 'height', 'duration', 'pageCo
 
 function DetailsSection({
     path,
-    isAnswered,
+    chain,
+    isPending,
+    isError,
     actions,
 }: {
     path: DrivePath;
-    isAnswered: boolean;
+    chain: readonly DrivePath[];
+    isPending: boolean;
+    isError: boolean;
     actions: DriveActionRunner;
 }) {
     const presentation = getFilePresentation(path.mimeType, path.type, path.name);
     const details = path.details;
     const extraEntries = details ? Object.entries(details).filter(([key]) => !EXTRA_DETAIL_HIDDEN_KEYS.has(key)) : [];
 
-    // The item's own chain, which its sharing list reads too, less the item. Cut short above the viewer's reach, it
-    // no longer starts at the drive, so the owner stands in for it.
-    const {
-        data: itemChain = [],
-        isPending,
-        isError,
-    } = useBreadcrumb(path.ownerId, path.mountId, isAnswered ? path.id : undefined);
-    const chain = itemChain.slice(0, -1);
     const mountLabel = useMountLabel(path.ownerId, path.mountId);
     const { displayName: ownerName } = usePerson(parseReference(path.ownerId)?.ref);
+    // Cut short above the viewer's reach, the chain no longer starts at the drive, so the owner stands in for it.
     const fromRoot = chain.length > 0 && !sharedChainHead(chain);
     const location = [
         fromRoot ? mountLabel : ownerName,

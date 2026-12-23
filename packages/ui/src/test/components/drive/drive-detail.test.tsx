@@ -1,5 +1,5 @@
 // The Drive details panel is a detail column: X and Esc close it. Its Location row shows the drive and the folders
-// down to the item's parent, read from the item's own breadcrumb, the one its sharing list reads, as a link to that
+// down to the item's parent, read from the parent's breadcrumb, the one the open folder reads, as a link to that
 // folder. A plain click opens the folder the way a row does, and a modified click is the browser's. A sharee who can't
 // read the folders above sees the owner as the drive, as plain text, and so does a visitor without a login, who sees
 // no sharing section either, and on a lone file no X.
@@ -43,10 +43,12 @@ const beach = drivePath({
 });
 const memo = drivePath({ id: 'memo', name: 'memo.txt', mimeType: 'text/plain', parentId: 'hidden', ownerId: 'alice' });
 
-// The breadcrumb of each item, as the server trims it for this viewer, and the ids the panel asked for.
+// The breadcrumb of each parent, or for a visitor of the item, as the server trims it for this viewer, and the ids the
+// panel asked for.
 const chains = new Map<string, DrivePath[]>([
-    ['plan', [root, projects, year, plan]],
-    ['brief', [teamRoot, brief]],
+    ['year', [root, projects, year]],
+    ['team-root', [teamRoot]],
+    ['hidden', []],
     ['memo', [memo]],
     ['beach', [holiday, beach]],
 ]);
@@ -135,7 +137,7 @@ async function location(path: DrivePath): Promise<Element> {
 
 test('a file two folders deep shows the drive and both folders, as a link to its parent', async () => {
     const value = await location(plan);
-    expect(new Set(breadcrumbReads)).toEqual(new Set(['plan']));
+    expect(new Set(breadcrumbReads)).toEqual(new Set(['year']));
     expect(value.textContent).toBe('Drive › Projects › 2026');
     expect(value.querySelector('a')?.getAttribute('href')).toBe(getDriveItemUrl(year) ?? null);
 });
@@ -168,6 +170,15 @@ test('a visitor sees the public folder below its owner, and no sharing section',
     const value = await location(beach);
     expect(value.textContent).toBe('Alice Example › Holiday');
     expect([...document.querySelectorAll('h3')].map((label) => label.textContent)).toEqual(['Details']);
+    session.user = { id: 'owner-1' };
+});
+
+// The server refuses a visitor the private folder around the file, so the panel never asks for it.
+test('a visitor on a lone public file sees its owner, and nothing asks for the folder around it', async () => {
+    session.user = null;
+    const value = await location(memo);
+    expect(value.textContent).toBe('Alice Example');
+    expect(new Set(breadcrumbReads)).toEqual(new Set(['memo']));
     session.user = { id: 'owner-1' };
 });
 

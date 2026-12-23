@@ -187,7 +187,9 @@ A test reads a closing dialog with `holdClosingDialogs` (`packages/ui/src/test/c
 
 `canWrite` also rides into every file subject the view builds, because a convert writes beside its source and a read-only view has nowhere to write ([PREVIEWS.md](PREVIEWS.md#a-file-subject-stores-identity-everything-else-is-derived)).
 
-The detail column's Location row reads the parent's `useBreadcrumb`, the query the folder view reads, and names the drive as the sidebar does, or the owner or team where the server cut the chain short, then the folders down to the parent, as a link only when the viewer can read that parent.
+## What is above an item is read from its folder's breadcrumb
+
+What the folders above an item say, such as its location or who they let in, is read from the parent's `useBreadcrumb`, the query the folder view reads, never from the item's own: every item in a folder shares it, so stepping through a folder asks for none. The server cuts both at the same folder, so they agree. The detail column, the sharing list, Share, Rename and an editor's File menu all read it. A visitor's detail column reads the item's own, since a visitor on a lone public file is refused the folder around it. The Location row names the drive as the sidebar does, or the owner or team where the server cut the chain short, then the folders down to the parent, as a link only when the viewer can read that parent.
 
 `DriveBreadcrumb` draws the crumb row of Drive's folder list, the file view's toolbar, `DriveBrowser` and the location field. A chain from a mount root starts with the mount's name. A chain the server cut at a folder the viewer can't read (`SharedDrive.breadCrumb`) leads with Shared with me only when the viewer's Shared with me feed holds a path in it, because a public file reaches anyone signed in, a guest who signed up from the link included, and was shared with none of them. Such a chain starts at its first folder instead. The Shared with me crumb is a link only where the caller passes `onOpenSharedWithMe`, as Drive's folder list and the view toolbar do; the pickers and the location field in the other apps' dialogs have no such page and show it as text.
 

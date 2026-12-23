@@ -1,14 +1,16 @@
 // Drive's details draw a row before its item's own answer is there, and ask the server for nothing else until it is, so
 // an arrow key held down a list costs one request for each row it passes. The name, size, dates, type icon and who has
-// access are there at once, and so is a thumbnail the grid has already loaded.
+// access are there at once, and so are a thumbnail the grid has already loaded and what the open folder's breadcrumb says.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import { waitUntil } from '@workspace/lib/test/wait-until';
-import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_DOC, DRIVE_MIME_FOLDER, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
 import type { DriveViewMode } from '@workspace/lib/types/drive-view';
 import type { ReactElement } from 'react';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -36,6 +38,9 @@ const message = row('message', 'mail.eml', 'message/rfc822');
 const feed = row('feed', 'feed.ics', 'text/calendar');
 const ROWS = [photo, animation, doc, paper, card, message, feed];
 
+// The breadcrumb of the folder the rows sit in.
+let above: DrivePath[] = [];
+
 // What the open row's details asked for, each once: the requests about the item, without the owner's and mount's prefix,
 // and the pictures drawn. A person is looked up once for a whole list, so those don't count.
 const requested: string[] = [];
@@ -51,6 +56,7 @@ const answer = (path: typeof photo) => answers.get(path.id)?.resolve(Response.js
 
 beforeEach(() => {
     mode = 'list';
+    above = [];
     requested.length = 0;
     for (const id of answers.keys()) answers.set(id, Promise.withResolvers());
     globalThis.fetch = Object.assign(
@@ -58,7 +64,9 @@ beforeEach(() => {
             const { pathname } = new URL(input instanceof Request ? input.url : input);
             requested.push(pathname);
             const held = answers.get(pathname.match(/\/path\/([^/]+)$/)?.[1] ?? '');
-            return held?.promise ?? Response.json(pathname.endsWith('/watch') ? { direct: false } : []);
+            if (held) return held.promise;
+            if (pathname.endsWith('/breadcrumb')) return Response.json(above);
+            return Response.json(pathname.endsWith('/watch') ? { direct: false } : []);
         },
         { preconnect: () => {} },
     );
@@ -102,6 +110,27 @@ test('an arrow key held down a list asks for each row it passes and nothing else
     }
 });
 
+test('in an open shared folder, who has access and the location stay in place from row to row', async () => {
+    const acl = [{ id: testRef('carol'.padEnd(32, '0')), read: true, write: false }];
+    const place = { ownerId: OWNER, parentId: 'hidden' };
+    above = [drivePath({ id: 'folder', name: 'Shared', type: 'folder', mimeType: DRIVE_MIME_FOLDER, ...place, acl })];
+    let open = (_path: typeof photo) => {};
+    function Folder() {
+        const [path, setPath] = useState<typeof photo>();
+        open = setPath;
+        realDrive.useBreadcrumb(OWNER, 'default', 'folder');
+        return path && detail(path);
+    }
+    await renderInDocument(<Folder />);
+    for (const path of ROWS) {
+        requested.length = 0;
+        await act(async () => open(path));
+        expect(asked()).toEqual([`path/${path.id}`]);
+        expect(document.body.textContent).toContain('2 people with access');
+        expect(document.querySelector('dd a')?.textContent).toContain('Shared');
+    }
+});
+
 test.each([
     ['a photo', photo, ['thumb/photo.webp']],
     ['an animation', animation, ['file/animation/preview', 'thumb/animation.webp']],
@@ -114,8 +143,11 @@ test.each([
     await renderInDocument(detail(path));
     expect(asked()).toEqual([`path/${path.id}`]);
     await act(async () => answer(path));
-    const rest = ['', '/breadcrumb', '/history', '/watch'].map((part) => `path/${path.id}${part}`);
-    await waitUntil(() => [...rest, ...preview].every((url) => asked().includes(url)), 'the rest of the details');
+    const rest = ['', '/history', '/watch'].map((part) => `path/${path.id}${part}`);
+    await waitUntil(
+        () => ['path/folder/breadcrumb', ...rest, ...preview].every((url) => asked().includes(url)),
+        'the rest of the details',
+    );
     expect(asked().filter((url) => /^(file|thumb)/.test(url))).toEqual(preview);
 });
 
@@ -155,7 +187,7 @@ test('an item whose own answer fails shows the rest of its details all the same'
     }
     await renderInDocument(<NoRetry />);
     await act(async () => failed.reject(new TypeError('offline')));
-    await waitUntil(() => asked().includes('path/photo/breadcrumb'), 'the rest of the details');
+    await waitUntil(() => asked().includes('path/folder/breadcrumb'), 'the rest of the details');
     expect(asked()).toContain('thumb/photo.webp');
 });
 
