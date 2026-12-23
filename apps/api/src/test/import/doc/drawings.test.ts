@@ -213,6 +213,52 @@ describe('media', () => {
     });
 });
 
+describe('a crop and flips', () => {
+    // The numbers Word on the web saved for a picture cropped on its left and flipped: a frame of 387 x 403 px.
+    const FRAME = 'cx="3686206" cy="3838575"';
+    const cropped = (srcRect: string, xfrm = '', run = GOLDEN_DOCX_IMAGE_RUN) =>
+        run
+            .replaceAll('cx="381000" cy="381000"', FRAME)
+            .replace('<a:stretch>', `${srcRect}<a:stretch>`)
+            .replace('<a:xfrm>', `<a:xfrm${xfrm}>`);
+    const figureOf = async (run: string) => {
+        const { json, warnings } = await importDocxBody(paragraph(run));
+        return { attrs: nodesOfType(json, 'figure')[0]?.attrs, warnings };
+    };
+    const WORD_CROP = '<a:srcRect l="17307" t="0" r="0" b="0" />';
+
+    test("Word's cropped, flipped picture keeps its frame, its crop and its flip", async () => {
+        const { attrs, warnings } = await figureOf(cropped(WORD_CROP, ' rot="0" flipH="1"'));
+        expect(attrs).toMatchObject({ width: 387, height: 403, crop: '0.17307 0 0 0', flipH: true, flipV: null });
+        expect(warnings).toEqual([]);
+    });
+
+    test('an anchored picture keeps its crop and flip', async () => {
+        const anchored = GOLDEN_DOCX_IMAGE_RUN.replace('<wp:inline>', '<wp:anchor><wp:wrapNone/>').replace(
+            '</wp:inline>',
+            '</wp:anchor>',
+        );
+        const { attrs } = await figureOf(cropped(WORD_CROP, ' flipV="true"', anchored));
+        expect(attrs).toMatchObject({ layout: 'front', crop: '0.17307 0 0 0', flipH: null, flipV: true });
+    });
+
+    test('an empty crop, as Word writes on a picture nobody cropped, is none and loses nothing', async () => {
+        const { attrs, warnings } = await figureOf(cropped('<a:srcRect/>'));
+        expect(attrs).toMatchObject({ crop: null, flipH: null, flipV: null });
+        expect(warnings).toEqual([]);
+    });
+
+    // The frame's two sides place the picture inside a crop, so one with no height can't draw it.
+    test.each([
+        ['that leaves nothing', cropped('<a:srcRect l="60000" r="40000"/>')],
+        ['with no height for its frame', cropped(WORD_CROP).replaceAll('cy="3838575"', 'cy="0"')],
+    ])('a crop %s draws the whole picture and is counted', async (_, run) => {
+        const { attrs, warnings } = await figureOf(run);
+        expect(attrs).toMatchObject({ width: 387, crop: null });
+        expect(warnings).toEqual([{ code: 'crops-dropped', count: 1 }]);
+    });
+});
+
 describe('relationship targets', () => {
     const imageAt = async (target: string, path: string, mode = '') =>
         (

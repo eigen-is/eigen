@@ -15,7 +15,13 @@ import {
 } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../core/xml';
-import { blipEmbeds, diagramDrawingId, diagramTextBodies, IMAGE_MIME_BY_EXTENSION } from '../../ooxml/drawingml';
+import {
+    blipEmbeds,
+    diagramDrawingId,
+    diagramTextBodies,
+    IMAGE_MIME_BY_EXTENSION,
+    readCrop,
+} from '../../ooxml/drawingml';
 import {
     A_NS,
     C_NS,
@@ -96,7 +102,10 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
             }
             const { cx, cy } = drawnExtent(ext, scale);
             const size = cx ? pictureSize(cx / EMU_PER_PX, cy ? cy / EMU_PER_PX : null, room) : NO_SIZE;
-            figures.push({ type: 'figure', attrs: { mediaName: name, alt, ...size, ...layout } });
+            figures.push({
+                type: 'figure',
+                attrs: { mediaName: name, alt, ...size, ...cropAndFlips(reader, picture, size), ...layout },
+            });
             if (anchored && inBand) reader.lost('band-images-unanchored');
         }
         for (const { element: reference, ext, scale } of charts) {
@@ -261,6 +270,23 @@ function pictureSize(width: number, height: number | null, columnPx: number): Pi
         width: readFrameSide(Math.min(columnPx, Math.max(1, Math.round(width)))),
         height: height ? readFrameSide(Math.max(1, Math.round(height * scale))) : null,
     };
+}
+
+// A picture's own crop and flips; its groups' flips are not read. A crop needs both sides of the frame it is drawn in,
+// so one on a picture without them is counted as dropped, as one that leaves nothing is.
+function cropAndFlips(
+    reader: Reader,
+    picture: XmlElement,
+    { width, height }: Pick<FigureAttrs, 'width' | 'height'>,
+): Pick<FigureAttrs, 'crop' | 'flipH' | 'flipV'> {
+    const [fill] = descendants(picture, PIC_NS, 'blipFill');
+    const crop = readCrop(fill && xmlChild(fill, A_NS, 'srcRect'));
+    const drawn = crop && width && height ? crop : null;
+    if (crop !== '' && !drawn) reader.lost('crops-dropped');
+    const spPr = xmlChild(picture, PIC_NS, 'spPr');
+    const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
+    const flipped = (name: string) => (xfrm && isOn(xmlAttr(xfrm, '', name))) || null;
+    return { crop: drawn, flipH: flipped('flipH'), flipV: flipped('flipV') };
 }
 
 const NO_SIZE: Pick<FigureAttrs, 'width' | 'height'> = { width: null, height: null };
