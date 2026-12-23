@@ -42,7 +42,7 @@ afterAll(() => {
 const { createLoginRouteOptions } = await import('../../../../components/layout/pages/login-route');
 
 const options = createLoginRouteOptions('/box/inbox');
-const search = (redirect?: string, error?: string) => options.validateSearch.parse({ redirect, error });
+const search = (redirect?: string, error?: string) => options.validateSearch({ redirect, error });
 
 const signedInRedirect = (redirect?: string, error?: string) =>
     options
@@ -87,7 +87,7 @@ test("a signed-in visitor goes on without a failed sign-in's code", async () => 
     expect(isRedirect(inApp) && inApp.options.search).toBeUndefined();
 });
 
-async function openLogin(url: string) {
+async function loadLogin(url: string) {
     const root = createRootRouteWithContext<{ auth: { isAuthenticated: boolean } }>()();
     const login = createRoute({ getParentRoute: () => root, path: '/login', ...createLoginRouteOptions() });
     const router = createRouter({
@@ -96,6 +96,26 @@ async function openLogin(url: string) {
         context: { auth: { isAuthenticated: false } },
     });
     await router.load();
+    return router;
+}
+
+// Through the router, which puts what the check returns over the raw params: one it left out would keep its raw value.
+test.each([
+    ['none', '/login', undefined],
+    ['an empty one', '/login?redirect=', undefined],
+    ['a number', '/login?redirect=5', undefined],
+    ['a list with another site in it', '/login?redirect=%5B%22https%3A%2F%2Fevil.example%22%5D', undefined],
+    ['one given twice', '/login?redirect=https%3A%2F%2Fevil.example&redirect=%2Fbox', undefined],
+    ['another site', '/login?redirect=https%3A%2F%2Fevil.example', '/'],
+    ['a script', '/login?redirect=javascript%3Aalert(1)', '/'],
+    ['a path on this origin', '/login?redirect=%2Fbox%2Fsent', '/box/sent'],
+])('the login page reads %s as the page to go back to', async (_, url, redirect) => {
+    const router = await loadLogin(url);
+    expect(router.state.matches.at(-1)?.search).toEqual({ redirect, email: undefined });
+});
+
+async function openLogin(url: string) {
+    const router = await loadLogin(url);
     const { unmount } = await renderInDocument(createElement(RouterProvider, { router }));
     return { router, unmount };
 }
@@ -106,6 +126,12 @@ test.each([
 ])("%s fills in the guest's address with the letters of its domain", async (url) => {
     const { unmount } = await openLogin(url);
     expect(document.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('zoe@münchen.de');
+    await unmount();
+});
+
+test('an address that is no text fills in nothing', async () => {
+    const { unmount } = await openLogin('/login?email=5');
+    expect(document.querySelector<HTMLInputElement>('input[name="email"]')?.value ?? '').toBe('');
     await unmount();
 });
 

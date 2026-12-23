@@ -45,7 +45,7 @@ function HomeComponent() {
                                             description={app.description}
                                             color={app.color}
                                         >
-                                            <a href={app.href || '#'} />
+                                            <a href={app.href} />
                                         </KetTile>
                                     );
                                 })}

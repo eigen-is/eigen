@@ -2,7 +2,7 @@
 // whether the server hosts mail and whether the signed-in user has a mailbox there or in a team, and the landing
 // page's waitlist signup.
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery } from '@tanstack/react-query';
 import { publicApi } from '@workspace/lib/api';
 import { apps, isMailApp } from '@workspace/lib/apps';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
@@ -12,16 +12,18 @@ import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { publicKeys } from './keys';
 
+export const publicConfigQuery = queryOptions({
+    queryKey: publicKeys.config,
+    queryFn: async () => {
+        const res = await publicApi.config.get();
+        if (res.error) throw new AppError(res);
+        return res.data;
+    },
+    staleTime: Infinity,
+});
+
 export function usePublicConfig() {
-    return useQuery({
-        queryKey: publicKeys.config,
-        queryFn: async () => {
-            const res = await publicApi.config.get();
-            if (res.error) throw new AppError(res);
-            return res.data;
-        },
-        staleTime: Infinity,
-    });
+    return useQuery(publicConfigQuery);
 }
 
 // Whether the server hosts mail, for what it offers everyone; useHasMailbox answers for one address.
