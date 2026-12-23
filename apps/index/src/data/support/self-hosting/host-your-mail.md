@@ -65,7 +65,7 @@ _caldavs._tcp.example.com.       TXT  "path=/dav/"
 _carddavs._tcp.example.com.      TXT  "path=/dav/"
 ```
 
-Mail apps such as Thunderbird look for their settings at `autoconfig.example.com`. Point that name at the same IP address: setup lists it as an optional A record. Eigen gets the certificate and answers there with the right servers and ports. Behind your own web server, [add the name there too](/support/self-hosting/behind-your-web-server#mail-settings-for-mail-apps).
+Mail apps such as Thunderbird look for their settings at `autoconfig.example.com`. Point that name at the same IP address: setup lists it as an optional A record. Eigen gets the certificate and answers there with the right servers and ports. If you add the record after the install, that can take a few hours. Behind your own web server, [add the name there too](/support/self-hosting/behind-your-web-server#mail-settings-for-mail-apps).
 
 ## Outgoing port 25
 

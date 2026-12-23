@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, backup, restore, migrate, move]
 related: [self-hosting/back-up-and-restore, self-hosting/install]
 order: 100
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 A Full backup holds the whole server, so moving is a backup on the old machine and a restore on the new one. Everyone keeps their account, mail, files, and settings, and stays signed in. Plan for some downtime: anything people change on the old server after the backup does not come along. To test a restore without moving, see [Try a restore without moving](/support/self-hosting/back-up-and-restore#try-a-restore-without-moving).
@@ -58,7 +58,7 @@ This needs a backup of a server installed with the one-line install. On a new se
 
 ## 4. Point your domain at the new server
 
-Change the A record of your web address to the IP address of the new server. Hosting mail? Also set the reverse DNS of the new IP address at your hosting provider. The key that signs your mail comes with the backup, so the other mail records stay as they are. If the restore says the backup has no DKIM key, add the new one as in [Host your mail on Eigen](/support/self-hosting/host-your-mail#add-the-mail-dns-records).
+Change the A record of your web address to the IP address of the new server. Hosting mail? Change the A record of `autoconfig.` before your mail domain too, if you have one, and set the reverse DNS of the new IP address at your hosting provider. The key that signs your mail comes with the backup, so the other mail records stay as they are. If the restore says the backup has no DKIM key, add the new one as in [Host your mail on Eigen](/support/self-hosting/host-your-mail#add-the-mail-dns-records).
 
 Eigen's own web server gets a new HTTPS certificate by itself once the domain points at the new server. Behind your own web server, set up its certificate and the certbot hook for mail again, as in [Run Eigen behind your own web server](/support/self-hosting/behind-your-web-server). Check on everything with `./eigen status`, and send yourself a mail.
 
