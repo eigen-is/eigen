@@ -223,7 +223,7 @@ export function ChatMessageList({
         <div ref={scrollRef} className={cn('flex-1 overflow-y-auto relative', className)}>
             {lead}
             {isFetchingOlderMessages && (
-                <div className="flex justify-center py-3">
+                <div className="eigen-late flex justify-center py-3">
                     <EigenLoader />
                 </div>
             )}

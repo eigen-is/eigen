@@ -323,12 +323,13 @@ Only `apps/drive` mounts `DriveLayout` directly. Docs, Stickies, Slides and Shee
 
 ## A loader waits 300 ms before it shows
 
-Most waits in Eigen end within 100 ms. A loader for one of those is a flash, and where it takes room the page around it jumps twice. So a loader that stands for a wait takes the class `eigen-late` (`globals.css`), a 300 ms animation that keeps it hidden and out of the layout, in Chrome, Safari and Firefox alike, also under reduced motion. A screen reader finds it once it shows. `LoadingState`, `LoadingScreen`, a pending `Button`, `SidebarSection` and `StorageUsage` have it built in.
+Most waits in Eigen end within 100 ms. A loader for one of those is a flash, and where it takes room the page around it jumps twice. So a loader that stands for a wait takes the class `eigen-late` (`globals.css`), a 300 ms animation that keeps it hidden and out of the layout, in Chrome, Safari and Firefox alike, also under reduced motion. A screen reader finds it once it shows. `LoadingState`, `LoadingScreen`, a pending `Button`, `SidebarSection`, `StorageUsage`, `UserItem`, `ImagePlaceholder`, `ContactAutosuggest` and the older-messages row of `ChatMessageList` have it built in.
 
 - The class is not in `EigenLoader` itself, because some places show that as a steady part of the page, such as the setup wizard's logo, the progress dialog and the sheet's computing chip. There a late arrival would be the jump.
 - What a late loader takes the place of has the class `eigen-until-late`, which hides it in the frame the loader shows. A pending `TooltipButton` gives it to its icon, so the button is never empty and its row keeps its height.
 - The message of a `LoadingState` doesn't wait. It explains a wait that is already long or that went wrong, such as a document whose storage is slow, and the loader stands by then.
-- Each loader counts its own 300 ms, so a chain of waits, one after the other, stays blank a little longer.
+- Mail's "Attaching..." doesn't wait either. It says why Send is off.
+- Each loader counts its own 300 ms. So in a chain of waits, a loader that already showed goes away for 300 ms when the next wait starts.
 
 ## A file's icon comes from its name as well as its MIME type
 

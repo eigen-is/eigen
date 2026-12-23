@@ -178,7 +178,7 @@ export function ContactAutosuggest({
             )}
 
             {isOpen && isLoading && (
-                <div className="absolute z-10 w-full bg-background mt-1 border rounded-md shadow-lg p-3 text-center">
+                <div className="eigen-late absolute z-10 w-full bg-background mt-1 border rounded-md shadow-lg p-3 text-center">
                     Loading...
                 </div>
             )}

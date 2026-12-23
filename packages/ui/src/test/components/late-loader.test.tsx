@@ -11,7 +11,11 @@ installHappyDom();
 const realHome = { ...(await import('@workspace/lib/home')) };
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useHomeSize: () => ({ data: undefined, isLoading: true }) }));
-mock.module('@workspace/lib/public', () => ({ ...realPublic, useHomeDataLabel: () => 'Mail' }));
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    useHomeDataLabel: () => 'Mail',
+    usePerson: () => ({ displayName: '', resolvedEmail: '', avatarSrc: '', isLoading: true }),
+}));
 afterAll(() => {
     mock.module('@workspace/lib/home', () => realHome);
     mock.module('@workspace/lib/public', () => realPublic);
@@ -24,6 +28,8 @@ const { LoadingState } = await import('../../components/layout/app');
 const { LoadingScreen } = await import('../../components/layout/pages/loading-screen');
 const { SidebarSection } = await import('../../components/layout/sidebar');
 const { TooltipButton } = await import('../../components/layout/toolbar');
+const { ImagePlaceholder } = await import('../../components/media');
+const { UserItem } = await import('../../components/user');
 const { LogOut } = await import('lucide-react');
 
 let unmount = async () => {};
@@ -43,6 +49,8 @@ test.each([
     ['a pending button', <Button key="button" pending />],
     ['a loading sidebar section', <SidebarSection key="section" title="Labels" loading />],
     ['the storage bar', <StorageUsage key="usage" />],
+    ["a person's row", <UserItem key="person" />],
+    ['an image on its way', <ImagePlaceholder key="image" missing={false} />],
 ])('%s shows no loader for a short wait', async (_what, element) => {
     expect(await isLate(element)).toBe(true);
 });
