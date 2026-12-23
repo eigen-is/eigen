@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { Batch, CellContent, InputOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { inputOfBlocks } from '../../../engine/book/apply-input';
@@ -623,7 +624,7 @@ describe('engine/book/apply-input — sizes', () => {
         expect(book.engine.columnLength('a', 3)).toBe(0);
     });
 
-    test('an op of 50,000 runs and 100,000 cells beside them reads and writes each place once', () => {
+    test('an op of 50,000 runs and 100,000 cells beside them reads and writes each place once', async () => {
         const book = new Workbook(bookOf(sheetOf('a')));
         const runs = Array.from({ length: 50_000 }, (_, at): [Rect, CellContent] => {
             const [top, column] = [(at % 1_000) * 3, Math.floor(at / 1_000) * 2];
@@ -633,15 +634,47 @@ describe('engine/book/apply-input — sizes', () => {
             const [row, column] = [at % 1_000, Math.floor(at / 1_000)];
             return [column % 2 === 0 ? row * 3 + 2 : row, column, { v: 2 }];
         });
-        const started = performance.now();
-        const [inverse] = applyOps(book, [input({ runs, cells })]);
-        expect(performance.now() - started).toBeLessThan(3_000);
+        // Each look at a run's rectangle counts: a sort and a binary search take a few million, a scan of the runs for
+        // every cell billions.
+        const mostLooks = 30_000_000;
+        let looks = 0;
+        const watched = runs.map(([rect, content]): [Rect, CellContent] => [
+            new Proxy(rect, {
+                get: (target, key, receiver) => {
+                    looks += 1;
+                    if (looks > mostLooks) throw new Error(`the op looked at its runs over ${mostLooks} times`);
+                    return Reflect.get(target, key, receiver);
+                },
+            }),
+            content,
+        ]);
+        let inverse: Op | undefined;
+        let writes = 0;
+        const reads = await countCalls(
+            cells.length,
+            (count) => {
+                count(spyOn(book.engine, 'valueOf'));
+                count(spyOn(book.engine, 'cells'));
+            },
+            async () => {
+                writes = await countCalls(
+                    2 * runs.length + cells.length,
+                    (count) => count(spyOn(book.engine, 'setValue')),
+                    () => {
+                        [inverse] = applyOps(book, [input({ runs: watched, cells })]);
+                    },
+                );
+            },
+        );
         expect(inverse).toEqual(
             input({
                 runs: runs.map(([rect]) => [rect, null]),
                 cells: cells.map(([row, column]) => [row, column, null]),
             }),
         );
+        expect(writes).toBe(2 * runs.length + cells.length);
+        expect(reads).toBe(cells.length);
+        expect(looks).toBeLessThanOrEqual(mostLooks);
     });
 });
 
