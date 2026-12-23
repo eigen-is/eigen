@@ -560,6 +560,37 @@ describe('crop mode', () => {
         expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.15 0 0.2 0' });
     });
 
+    // The picture's faded part starts at 200, left of its frame, and the shape in front of it covers its right part.
+    test.each([
+        ['its frame', 400],
+        ['its faded part', 220],
+        ['a shape in front of its faded part', 580],
+    ])('a right-click on %s keeps it and opens its menu', async (_, clientX) => {
+        await change('shape', { x: 520 });
+        await select(['tall']);
+        await doubleClick('tall');
+        const at = { bubbles: true, cancelable: true, button: 2, clientX, clientY: 80 };
+        await pointer('pointerdown', cropOverlay(), clientX, 80, { button: 2 });
+        await act(async () => {
+            cropOverlay()?.dispatchEvent(new MouseEvent('mousedown', at));
+            cropOverlay()?.dispatchEvent(new MouseEvent('contextmenu', at));
+        });
+        expect(cropOverlay()).not.toBeNull();
+        expect(menuRows()).toContain('Crop image');
+    });
+
+    // The browser sends a tap's mouse events after its release, to what lies there by then.
+    test.each([
+        ['the picture', () => cropOverlay()],
+        ['a handle', () => cropHandle('e')],
+    ])('a double-tap opens it, and its own mouse press on %s leaves it open', async (_, landed) => {
+        await select([]);
+        for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'])
+            await pointer(type, scene(), 400, 80, { pointerType: 'touch' });
+        await act(async () => landed()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail: 2 })));
+        expect(cropOverlay()).not.toBeNull();
+    });
+
     test('Delete deletes the picture', async () => {
         await select(['tall']);
         await doubleClick('tall');

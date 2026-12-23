@@ -1580,10 +1580,19 @@ export function CanvasEditor({
                         }}
                     />
                 )}
-                {cropDraft && (
+                {single && cropDraft && (
                     // The overlay stops its presses, so the canvas takes the focus here: a panel field that kept it
-                    // would swallow the arrow keys and Escape.
-                    <div className="contents" onPointerDownCapture={() => containerRef.current?.focus()}>
+                    // would swallow the arrow keys and Escape. A mouse press here, a double-tap's own too, is on the
+                    // picture, so it must not end the mode, and a right-click opens the picture's menu.
+                    <div
+                        className="contents"
+                        onPointerDownCapture={() => containerRef.current?.focus()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onContextMenu={(e) => {
+                            e.stopPropagation();
+                            if (!frozenRef.current) objectContextMenu.handleContextMenu(e, single.id);
+                        }}
+                    >
                         <CropOverlay
                             {...cropDraft}
                             boxToStyle={boxToStyle}
