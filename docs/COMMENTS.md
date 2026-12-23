@@ -4,7 +4,7 @@
 
 A user selects something in a document, such as a run of text, a cell, a shape or an image, and adds a comment. They see a card with a title, a description, a color and optional attachments, and under it a chat thread for the replies. A comment can be resolved and reopened, and assigned to a member of the document. In Docs, Sheets, Slides and Vector the comments column at the right lists them and opens one thread at a time; Stickies lists its activity in a column as wide as the comments list and opens a card in a dialog. A mouse resting on a comment shows its card. On a stickies board every card is a comment card.
 
-Each app that shows comments is called a host. A host decides only where a card anchors, such as a mark on text in a doc or a list of card ids on a sheet cell. The shared hooks and components do the rest, so a change to comments lands in every app at once.
+Each app that shows comments is called a host. A host decides only where a card anchors, such as a mark on text in a doc or a record on a sheet cell. The shared hooks and components do the rest, so a change to comments lands in every app at once.
 
 A comment is spread over three stores in the document's container, the Drive folder that holds one document, such as `Notes.eigendoc` ([STORAGE.md](STORAGE.md)). The card lives in the document's Y.Doc, the shared Yjs state every editor holds a copy of ([COLLAB.md](COLLAB.md)). The thread is a chat in the container's `chat/` folder ([CHAT.md](CHAT.md)). And `comments.db` keeps one index row per thread ([A comment lives in three stores](#a-comment-lives-in-three-stores)).
 
@@ -12,7 +12,7 @@ Four things surprise people:
 
 - Text and color are collaborative Yjs state, but status and assignee are written by the server, which records the activity row and sends the notification ([A comment lives in three stores](#a-comment-lives-in-three-stores)).
 - A delete strips the anchor and keeps the card, so whatever brings the anchor back, such as an undo or a version restore, brings the whole comment back ([A delete strips the anchor and keeps the card](#a-delete-strips-the-anchor-and-keeps-the-card)).
-- A link to a deleted comment still opens it for everyone but a visitor, as "This comment was deleted" with nothing that acts ([A deleted comment shows as deleted wherever it is reached](#a-deleted-comment-shows-as-deleted-wherever-it-is-reached)).
+- A link to a deleted comment still opens it for anyone signed in, as "This comment was deleted" with nothing that acts ([A deleted comment shows as deleted wherever it is reached](#a-deleted-comment-shows-as-deleted-wherever-it-is-reached)).
 - On a phone the column hides the editor instead of unmounting it ([On a phone the column hides the editor, never unmounts it](#on-a-phone-the-column-hides-the-editor-never-unmounts-it)).
 
 ## A comment lives in three stores
@@ -32,7 +32,7 @@ Each fact lives where its writer is. Text, color and creator change in the edito
 | App | Anchor |
 |---|---|
 | Docs | The `comment` mark on text (`cardId`, `data-comment-id` in HTML); an image's, a chart's, a text box's or an equation's `commentCardId` attribute |
-| Sheets | `Cell.commentCardIds`, an array of card ids |
+| Sheets | A `comment` record of the sheet, keyed by the card id, with its row and column |
 | Stickies | The card id in a column's `taskIds` |
 | Slides, vector | `VectorElementBase.commentCardIds`, a JSON id string, because every stored canvas field is a scalar ([CANVAS.md](CANVAS.md#every-stored-field-is-a-scalar)) |
 
@@ -59,6 +59,8 @@ The canvas writes the mark and strips the id from every element that holds it in
 Stickies is the exception. Its `tasks` map is a declared root and in its undo scope. A delete removes the card from its column and from `tasks` in one transaction (`deleteCardFromBoard`), so one ⌘Z brings back the card and its place. A restore rewrites the cards too: a card added after the version drops off the board while its thread and row stay, and an edit made since to a card's text or color reverts. A link to such a card's thread still opens it as deleted, through its index row ([A deleted comment shows as deleted wherever it is reached](#a-deleted-comment-shows-as-deleted-wherever-it-is-reached)).
 
 ## A deleted comment shows as deleted wherever it is reached
+
+This holds for a member. Someone who reads only through a public link gets no card of a deleted comment ([A visitor sees the cards as stored](#a-visitor-sees-the-cards-as-stored-and-nothing-from-the-server)).
 
 A card is deleted when its host no longer uses it, or when its thread is gone from `chat/`, which the sweep does ([Delete history and a copy remove a thread nothing names](#delete-history-and-a-copy-remove-a-thread-nothing-names)). One rule says so, `useIsCardDeleted`, and the lifecycle hands it out as `isCardDeleted`. The card dialog, the pane and the comment menus read it, so a `?chat=` or `?card=` landing, a notification's link, an activity row and a comment search hit all open the same deleted state (`DeletedComment`): the title grayed and "This comment was deleted", with no thread, no description and nothing that acts. The menus keep only View and Delete. A resolve or an assignment on a gone thread would only get a 404, a reply has no thread to go to, and a card nothing anchors would otherwise open through a link as if it were live.
 
@@ -136,7 +138,7 @@ A visitor, someone with no login on a document a public link opens ([ACL.md § A
 
 A reader without a socket, a visitor or someone signed in who reads only through a link, sees a card added or changed meanwhile within 30 s while the tab is visible, or when it is shown again ([COLLAB.md § Without a socket](COLLAB.md#without-a-socket-the-editor-shows-the-state-it-fetched)).
 
-A deleted comment stays out of that state, for a visitor and for someone signed in who reads only through a link ([COLLAB.md](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)). So a visitor's `?chat=` link to one closes to the list instead of showing the deleted state. Someone with read or write access of their own still receives deleted cards over the socket. Accepted: someone signed in who reads through a link can still list a deleted comment's index row and read its thread through the comment and chat routes, and an attachment only a deleted comment names stays in `media/`, which a visitor can list, until Delete history. Both need a lookup of the document's state on every such request. Reopen if someone finds a deleted comment that way.
+A deleted comment stays out of that state, for a visitor and for someone signed in who reads only through a link ([COLLAB.md](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)). So a link to one closes to the list for a visitor, and for someone signed in a `?chat=` link shows the deleted state from the index row while a `?card=` link opens nothing. Someone with read or write access of their own still receives deleted cards over the socket. Accepted: someone signed in who reads through a link can still read a deleted comment's index row, its thread and the activity rows that name it through their routes, and an attachment only a deleted comment names stays in `media/`, which a visitor can list, until Delete history. Hiding them needs a lookup of the document's state on every such request. Reopen if someone finds a deleted comment that way.
 
 The deleted rule bends for the same reason as the missing replies. A visitor's listing has no `chat/` folder, so `useIsCardDeleted` counts only the host's use for them: otherwise every card would read as deleted, its thread missing.
 

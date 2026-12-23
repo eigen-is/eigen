@@ -72,7 +72,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Security
 
-- **Deleted comments on a public link** — someone who opens a document through its public link no longer receives the comments you deleted, which were hidden on screen but still sent along
+- **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or very old repeating events no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18
