@@ -170,13 +170,24 @@ async function openMore() {
 
 const popover = () => document.querySelector('[data-slot="popover-content"]');
 
-test('an event twice a day leaves the grid once it is gone', async () => {
-    const pill = (hour: number) =>
-        occurrence({ title: 'Pill', startTime: new Date(2026, 9, 9, hour), endTime: new Date(2026, 9, 9, hour, 15) });
-    const container = await renderMonth([pill(8), pill(20)]);
-    expect(container.querySelectorAll('[title="Pill"]')).toHaveLength(2);
+// A free/busy block has no id, so two people who are busy at one time give two that say the same.
+test.each([
+    ['an event twice a day', 'pill', [8, 20]],
+    ['two free/busy blocks at one time', '', [9, 9]],
+])('%s leave the grid once they are gone', async (_name, id, hours) => {
+    const container = await renderMonth(
+        hours.map((hour) =>
+            occurrence({
+                id,
+                title: 'Twice',
+                startTime: new Date(2026, 9, 9, hour),
+                endTime: new Date(2026, 9, 9, hour, 15),
+            }),
+        ),
+    );
+    expect(container.querySelectorAll('[title="Twice"]')).toHaveLength(2);
     await show([allDay('Trip', 9, 1)]);
-    expect(container.querySelectorAll('[title="Pill"]')).toHaveLength(0);
+    expect(container.querySelectorAll('[title="Twice"]')).toHaveLength(0);
 });
 
 test('an event over three days is one bar, and two where it crosses into the next week', async () => {
