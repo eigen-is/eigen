@@ -1,7 +1,8 @@
 // DrawingML, the drawing vocabulary docx, xlsx and pptx share, both ways. It resolves a color element and its
-// transforms through a theme's colors, and writes a color and a plain theme. It names a picture's parts in its blip
-// and its crop, maps text alignment, line ends and dashes onto the canvas's own, reads a text body's plain text, finds a
-// SmartArt graphic's cached drawing and text, and anchors a turned picture over a spreadsheet's cells.
+// transforms through a theme's colors, and writes a color and a plain theme. It reads and writes a picture's blip and
+// crop, writes a box's turn and flips, maps text alignment, line ends and dashes onto the canvas's own, reads a text
+// body's plain text, finds a SmartArt graphic's cached drawing and text, and anchors a turned picture over a
+// spreadsheet's cells.
 
 import type { BorderStyle } from '@workspace/lib/docs/eigendoc';
 import type { Arrowhead, ImageCrop, StrokeStyle, TextAlign, VerticalAlign } from '@workspace/lib/vector';
@@ -391,6 +392,20 @@ export function insetAttributes(insets: ImageCrop | null): string {
         return share ? ` ${side}="${share}"` : '';
     };
     return attribute('l', insets.l) + attribute('t', insets.t) + attribute('r', insets.r) + attribute('b', insets.b);
+}
+
+// A box's turn and flips as its a:xfrm's attributes. Office flips a box before it turns it, as Eigen does.
+export function xfrmAttributes({
+    angle = 0,
+    flipH,
+    flipV,
+}: {
+    angle?: number;
+    flipH?: boolean | 1 | null;
+    flipV?: boolean | 1 | null;
+}): string {
+    const rot = drawingAngle(angle);
+    return `${rot ? ` rot="${rot}"` : ''}${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}`;
 }
 
 // ── Text and lines ──────────────────────────────────────────────────────────────────────────────────────────────
