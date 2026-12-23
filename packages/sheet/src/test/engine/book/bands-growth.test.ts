@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect, Span } from '@workspace/lib/sheets/ops';
 import { Bands } from '../../../engine/book/bands';
 import type { Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 const column = (c: number): Rect => [0, c, LAST_ROW, c];
 const row = (r: number): Rect => [r, 0, r, LAST_COLUMN];
 

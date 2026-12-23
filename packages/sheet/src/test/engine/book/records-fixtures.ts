@@ -3,8 +3,8 @@
 // through the store's own writer.
 
 import { expect } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS, parseA1, parseStored, printA1, printStored } from '@workspace/formula/text';
-import { newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
+import { parseA1, parseStored, printA1, printStored } from '@workspace/formula/text';
+import { exceedsChartSpecBytes, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type {
     ChartRecord,
     LinesOp,
@@ -19,9 +19,6 @@ import type { ScaleStop } from '@workspace/lib/sheets/types';
 import type { CellRangeRef, ChartSpec, RangeChartData } from '@workspace/lib/types/chart';
 import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
-
-export const LAST_ROW = GRID_ROWS - 1;
-export const LAST_COLUMN = GRID_COLUMNS - 1;
 
 // A store of the one sheet S.
 export function storeOf(records: SheetContent['records'] = {}, fields: Partial<SheetFields> = {}) {
@@ -152,6 +149,17 @@ export function chartOf(data: Omit<RangeChartData, 'source'>): ChartRecord {
         data: { source: 'range', ...data },
     };
     return { index: 'a0', x: 10, y: 20, width: 400, height: 300, ...newChartSpecParts(spec) };
+}
+
+// The chart of the longest name that keeps it inside its size bound, which one digit more in a ref then passes.
+export function chartAtBound(chartNamed: (name: string) => ChartRecord): ChartRecord {
+    let [low, high] = [1, 70_000];
+    while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (exceedsChartSpecBytes(chartNamed('n'.repeat(middle)))) high = middle - 1;
+        else low = middle;
+    }
+    return chartNamed('n'.repeat(low));
 }
 
 export function chartData(chart: ChartRecord | undefined) {

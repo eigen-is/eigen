@@ -1,12 +1,6 @@
-// Each record type under a row and a column insert and delete: the record before, the edit and the record after, and
-// for every case the law the applier leans on: the edit, its inverse edit and then the returned record ops give back
-// the records as they were. Cases that pin a rule of today's `rowcol.test.ts` (merges, frozen panes, filters, rules,
-// charts) are ported from it.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import * as formulaText from '@workspace/formula/text';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
-import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { LinesOp, MoveOp, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { LineMap, mergeAfter } from '../../../engine/book/record-lines';
@@ -14,6 +8,7 @@ import type { BookRecords } from '../../../engine/book/records';
 import { listRule, sourceRule } from '../../state/factories/validations';
 import {
     applyRecordOps,
+    chartAtBound,
     chartData,
     chartOf,
     columnsAt,
@@ -23,8 +18,6 @@ import {
     inverseOf,
     keyOf,
     keyOfRule,
-    LAST_COLUMN,
-    LAST_ROW,
     moveBlock,
     ref,
     rowsAt,
@@ -32,6 +25,7 @@ import {
     storeOfSheets,
     typedAt,
 } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 type Records = SheetContent['records'];
 
@@ -608,18 +602,16 @@ describe('charts and images', () => {
     });
 
     test('an edit that would take a chart past its size bound refuses and writes nothing', () => {
-        const padded = (length: number) =>
+        const big = chartAtBound((name) =>
             chartOf({
                 categories: null,
                 series: Array.from({ length: 32 }, (_, i) => ({
                     id: `s-${i}`,
-                    name: 'n'.repeat(length),
+                    name,
                     values: ref('S', [0, 0], [i, i]),
                 })),
-            });
-        let length = 1;
-        while (!exceedsChartSpecBytes(padded(length + 1))) length += 1;
-        const big = padded(length);
+            }),
+        );
         const store = storeOf({ chart: { c: big } });
         expect(store.planLines(new LineMap(rowsAt(true, 0, 1_000_000)))).toBe('key-too-long');
         expect(store.records('S', 'chart').get('c')).toBe(big);

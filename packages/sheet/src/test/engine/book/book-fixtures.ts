@@ -75,7 +75,7 @@ export function below(random: Random, n: number): number {
     return Math.floor(random() * n);
 }
 
-function pick<T>(random: Random, list: readonly T[]): T {
+export function pick<T>(random: Random, list: readonly T[]): T {
     return list[below(random, list.length)];
 }
 

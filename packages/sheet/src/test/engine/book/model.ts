@@ -11,8 +11,6 @@ import {
     bindSheet,
     ERROR_LITERALS,
     findSheetByName,
-    GRID_COLUMNS,
-    GRID_ROWS,
     NodeKind,
     parseStored,
     repointSheet,
@@ -51,7 +49,7 @@ import type {
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
-import { outsideOf } from '@workspace/lib/sheets/rect';
+import { meets, outsideOf, within } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import { MAX_SHEET_NAME_LENGTH } from '@workspace/lib/sheets/sheet-name';
 import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -60,6 +58,7 @@ import type { Workbook } from '../../../engine/book/workbook';
 import { mapChartRefs } from '../../../engine/chart-data';
 import type { Book } from './book-fixtures';
 import { LooksGrid } from './looks-grid';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 type Kind = Exclude<RecordType, 'sheet'>;
 type ChangedKind = Exclude<Kind, 'conditionalFormat'>;
@@ -84,8 +83,6 @@ export type Model = { g: number; now: number; seed: number; looks: CellAttrs[]; 
 
 const RUN_KEYS = ['bl', 'it', 'ff', 'fs', 'fc', 'cl', 'un'] as const;
 const REF_VALUE = ERROR_LITERALS.indexOf('#REF!') + 1;
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 
 export function modelOf(content: Book): Model {
     const model: Model = { g: content.g, now: content.now, seed: content.seed, looks: [{}], sheets: new Map() };
@@ -346,14 +343,6 @@ function withFields<R extends object>(record: R, set: FieldsOf<R>): R {
     return next;
 }
 
-function meets(a: Rect, b: Rect): boolean {
-    return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-}
-
-function within(inner: Rect, outer: Rect): boolean {
-    return inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
-}
-
 function inside(row: number, column: number, rect: Rect): boolean {
     return within([row, column, row, column], rect);
 }
@@ -423,8 +412,16 @@ function applyInput(model: Model, op: InputOp): null {
         if (content === null) sheet.cells.delete(key(row, column));
         else sheet.cells.set(key(row, column), content);
     };
+    // The runs share no cell, so those that clear are read off the cells held before the others write: a run of null
+    // may be a whole column, and nearly all of it empty.
+    const cleared = (op.runs ?? []).flatMap(([rect, content]) => (content === null ? [rect] : []));
+    for (const place of cleared.length > 0 ? sheet.cells.keys() : []) {
+        const [row, column] = placeOf(place);
+        if (cleared.some((rect) => inside(row, column, rect))) sheet.cells.delete(place);
+    }
     for (const [[top, left, bottom, right], content] of op.runs ?? []) {
-        const cell = content && entering(authored(content), named);
+        if (content === null) continue;
+        const cell = entering(authored(content), named);
         for (let row = top; row <= bottom; row += 1) {
             for (let column = left; column <= right; column += 1) put(row, column, cell);
         }

@@ -1,20 +1,19 @@
-import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { GRID_COLUMNS } from '@workspace/formula/text';
 import type { Placed, Rect } from '@workspace/lib/sheets/ops';
 import { meets, WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
+import { countCalls } from '@workspace/lib/test/count-calls';
 import type { Extra } from '../../../engine/book/extras';
 import { Extras, textOf } from '../../../engine/book/extras';
 import { ColumnSweep } from '../../../engine/book/rect-index';
 import type { Random } from './book-fixtures';
 import { below, lineMap, moveOp, randomOf } from './book-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 const LINK: Extra = { link: { type: 'webpage', address: 'https://eigen.is' } };
 const QUOTED: Extra = { qp: 1 };
 const RICH: Extra = { s: [{ v: 'a', bl: 1 }, { v: 'b' }], link: { type: 'sheet', sheet: 's1' } };
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
-
 // The weight of entries counted the slow way: an entry two units, its link three more, each run of its text one.
 function weightOf(cells: readonly Placed<Extra>[]): number {
     return cells.reduce((sum, [, , { s, link }]) => sum + 2 + (link ? 3 : 0) + (s?.length ?? 0), 0);
@@ -24,6 +23,13 @@ function extrasOf(cells: readonly Placed<Extra>[]): Extras {
     const extras = new Extras({ extras: 0 });
     for (const [row, column, extra] of cells) extras.write(row, column, extra);
     return extras;
+}
+
+// The binary searches of the list while `run` runs: a write cell by cell starts each with one, a pass over a block
+// takes one or two for each stretch of cells. The search is private, so it is read off the prototype.
+function searchesOf(run: () => void): Promise<number> {
+    const lists: { search: (place: number) => number } = Object.getPrototypeOf(new Extras({ extras: 0 }));
+    return countCalls(10, (count) => count(spyOn(lists, 'search')), run);
 }
 
 describe('engine/book/extras — Extras', () => {
@@ -140,14 +146,12 @@ describe('engine/book/extras — Extras', () => {
         expect(extras.weight()).toBe(0);
     });
 
-    test('a fill of 150,000 cells over entries and among 150,000 right of it and below is one pass', () => {
+    test('a fill of 150,000 cells over entries and among 150,000 right of it and below is one pass', async () => {
         const extras = new Extras({ extras: 0 });
         extras.fill(new ColumnSweep([[0, 1, 74_999, 1]]), [QUOTED]);
         extras.fill(new ColumnSweep([[200_000, 0, 274_999, 0]]), [QUOTED]);
         extras.fill(new ColumnSweep([[100_000, 0, 100_009, 0]]), [QUOTED]);
-        const started = performance.now();
-        extras.fill(new ColumnSweep([[0, 0, 149_999, 0]]), [LINK]);
-        expect(performance.now() - started).toBeLessThan(500);
+        const searches = await searchesOf(() => extras.fill(new ColumnSweep([[0, 0, 149_999, 0]]), [LINK]));
         expect(extras.weight()).toBe(150_000 * 5 + 150_000 * 2);
         expect([extras.at(74_999, 1), extras.at(75_000, 1)]).toEqual([QUOTED, undefined]);
         const filled = [...extras.cells([0, 0, 149_999, 0])];
@@ -157,6 +161,7 @@ describe('engine/book/extras — Extras', () => {
             [149_999, 0, LINK],
             [200_000, 0, QUOTED],
         ]);
+        expect(searches).toBeLessThanOrEqual(10);
     });
 
     test('a link over a block sets every cell’s link, keeping its runs and mark, and a clear keeps the rest', () => {
@@ -189,18 +194,17 @@ describe('engine/book/extras — Extras', () => {
         expect(extras.weight()).toBe(2 + 4 + 2 + 2);
     });
 
-    test('a link over 150,000 cells among 1,000 rich ones and 150,000 entries beside them is one pass', () => {
+    test('a link over 150,000 cells among 1,000 rich ones and 150,000 entries beside them is one pass', async () => {
         const extras = new Extras({ extras: 0 });
         for (let row = 0; row < 150_000; row += 150) extras.write(row, 0, { s: RICH.s });
         extras.fill(new ColumnSweep([[0, 1, 149_999, 1]]), [QUOTED]);
-        const started = performance.now();
-        extras.link(new ColumnSweep([[0, 0, 149_999, 0]]), LINK.link);
-        expect(performance.now() - started).toBeLessThan(500);
+        const searches = await searchesOf(() => extras.link(new ColumnSweep([[0, 0, 149_999, 0]]), LINK.link));
         expect(extras.weight()).toBe(1_000 * 7 + 149_000 * 5 + 150_000 * 2);
         expect(extras.at(150, 0)).toEqual({ s: RICH.s, link: LINK.link });
         expect(extras.at(151, 0)).toEqual(LINK);
         expect(extras.at(151, 1)).toEqual(QUOTED);
         expect([...extras.cells([0, 0, 149_999, 0])].length).toBe(150_000);
+        expect(searches).toBeLessThanOrEqual(10);
     });
 
     test('inserted lines hold nothing and push the entries after them', () => {

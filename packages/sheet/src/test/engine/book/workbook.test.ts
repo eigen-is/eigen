@@ -17,13 +17,7 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
 import { canonical, engineTabs, FORMULAS, randomBook, randomOf, reversed, TAB_PLACE } from './book-fixtures';
-
-const LAST_ROW = GRID_ROWS - 1;
-
-function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order: 'a0' };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
+import { LAST_ROW, sheetOf } from './room-fixtures';
 
 function bookOf(...sheets: ListedSheet[]): Book {
     return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
@@ -277,12 +271,13 @@ describe('engine/book/workbook — the limits at the door', () => {
     ]).flat();
     const striped = { looks: [{ bl: 1 as const }, { it: 1 as const }], bands: stripes };
 
-    test('a book over the slot limit does not open, and the engine allocated none of it', () => {
-        const before = process.memoryUsage().rss;
-        const started = performance.now();
-        expect(refusalOf(() => new Workbook(bookOf(sheetOf('a', { cells: farCells }))))).toBe('too-many-cells');
-        expect(performance.now() - started).toBeLessThan(2000);
-        expect(process.memoryUsage().rss - before).toBeLessThan(256 * 2 ** 20);
+    test('a book over the slot limit is refused before its engine is built, so it allocates no slot', () => {
+        // An engine checks its clock before it allocates a cell, so without one a book that got as far as its engine
+        // says so, where the slots of this one would take over 200 GB.
+        const clockless = (cells: Placed<ListedCell>[]) => () =>
+            new Workbook({ ...bookOf(sheetOf('a', { cells })), now: Number.NaN });
+        expect(clockless([[0, 0, { v: 1 }]])).toThrow('No clock');
+        expect(refusalOf(clockless(farCells))).toBe('too-many-cells');
     });
 
     test('the slots count each column’s length, so a book at the limit opens and one cell more does not', () => {

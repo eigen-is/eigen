@@ -19,6 +19,7 @@ They are in [TESTING.md](../../../docs/TESTING.md). Read [the seven-point checkl
 
 - API: [Each API test file boots its own server](../../../docs/TESTING.md#each-api-test-file-boots-its-own-server)
 - App or package: [A module mock lasts for the rest of its file](../../../docs/TESTING.md#a-module-mock-lasts-for-the-rest-of-its-file); a form: the [forms-and-dialogs skill](../forms-and-dialogs/SKILL.md)
+- Sheet engine: [A sheet test runs under 2 s alone](../../../docs/TESTING.md#a-sheet-test-runs-under-2-s-alone-and-a-random-law-is-a-table-of-small-tests)
 - Failing or slow storage: [Storage faults are parked](../../../docs/TESTING.md#storage-faults-are-parked-and-driven-never-slept-through)
 - Dates: [`bun test` runs in UTC](../../../docs/TESTING.md#bun-test-runs-in-utc)
 - A speed or memory limit: [A cost is bounded by its output](../../../docs/TESTING.md#a-cost-is-bounded-by-its-output-a-count-or-a-ratio-never-by-milliseconds)
@@ -28,7 +29,7 @@ They are in [TESTING.md](../../../docs/TESTING.md). Read [the seven-point checkl
 1. **Look first.** Grep for a test of the same behaviour; extend it or add a row to its `test.each`. A new route test goes in the file that covers that contract: booting the server costs each API file about 1.5 s, while a file without it runs in about 10 ms.
 2. **Read two siblings and the shared helpers** at the root of the workspace's `src/test/`, and of `packages/ui` and `packages/lib`. Where a sibling breaks the checklist, follow the checklist.
 3. **See it fail.** Run it before the fix, or break the line it covers, see it go red for the right reason, and put the line back.
-4. **Run the file alone, then twice with `--randomize`**; `bun run check` and CI test the API suite in one order only, seed 11, which misses some order bugs. A failing run prints its seed, and `--seed <n>` repeats it.
+4. **Run the file alone, then twice with `--randomize`**, except a sheet law, whose last test needs the ones before it; `bun run check` and CI test the API suite in one order only, seed 11, which misses some order bugs. A failing run prints its seed, and `--seed <n>` repeats it.
 
    ```bash
    cd apps/api && bun test --preload ./src/test/preload.ts ./src/test/<domain>/<file>.test.ts --randomize

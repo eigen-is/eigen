@@ -27,32 +27,15 @@ describe('engine/format — date serials', () => {
 
 describe('engine/format — parseCellInput', () => {
     test('infers plain integer as numeric General format', () => {
-        const result = parseCellInput(42);
-        expect(result).not.toBeNull();
-        const [m, ct, v] = result!;
-        expect(m).toBe('42');
-        expect(ct.fa).toBe('General');
-        expect(ct.t).toBe('n');
-        expect(v).toBe(42);
+        expect(parseCellInput(42)).toEqual(['42', { fa: 'General', t: 'n' }, 42]);
     });
 
     test('infers decimal number with correct fixed-point format', () => {
-        const result = parseCellInput(3.14);
-        expect(result).not.toBeNull();
-        const [, ct, v] = result!;
-        expect(ct.fa).toBe('0.00');
-        expect(ct.t).toBe('n');
-        expect(typeof v).toBe('number');
+        expect(parseCellInput(3.14)).toEqual(['3.14', { fa: '0.00', t: 'n' }, 3.14]);
     });
 
     test('infers monetary string (comma-formatted) as numeric', () => {
-        const result = parseCellInput('1,234.56');
-        expect(result).not.toBeNull();
-        const [m, ct, v] = result!;
-        expect(m).toBe('1,234.56');
-        expect(ct.t).toBe('n');
-        expect(ct.fa).toContain('#,##0');
-        expect(v).toBe(1234.56);
+        expect(parseCellInput('1,234.56')).toEqual(['1,234.56', { fa: '#,##0.00', t: 'n' }, 1234.56]);
     });
 
     test('keeps the decimals of a one-group monetary string', () => {
@@ -71,82 +54,42 @@ describe('engine/format — parseCellInput', () => {
     });
 
     test('a thousands group followed by junk stays text', () => {
-        const result = parseCellInput('1,000x50');
-        expect(result).not.toBeNull();
-        const [m, ct, v] = result!;
-        expect(m).toBe('1,000x50');
-        expect(ct.t).toBe('g');
-        expect(v).toBe('1,000x50');
+        expect(parseCellInput('1,000x50')).toEqual(['1,000x50', { fa: 'General', t: 'g' }, '1,000x50']);
     });
 
     test('Infinity stays text — Excel has no infinite number literal', () => {
-        const result = parseCellInput('Infinity');
-        expect(result).not.toBeNull();
-        const [m, ct, v] = result!;
-        expect(m).toBe('Infinity');
-        expect(ct.t).toBe('g');
-        expect(v).toBe('Infinity');
+        expect(parseCellInput('Infinity')).toEqual(['Infinity', { fa: 'General', t: 'g' }, 'Infinity']);
     });
 
     test('a hex literal stays text instead of being parsed down to its prefix', () => {
-        const result = parseCellInput('0x10');
-        expect(result).not.toBeNull();
-        const [m, ct, v] = result!;
-        expect(m).toBe('0x10');
-        expect(ct.t).toBe('g');
-        expect(v).toBe('0x10');
+        expect(parseCellInput('0x10')).toEqual(['0x10', { fa: 'General', t: 'g' }, '0x10']);
     });
 
     test('infers TRUE boolean string', () => {
-        const result = parseCellInput('TRUE');
-        expect(result).not.toBeNull();
-        const [m, ct, v] = result!;
-        expect(m).toBe('TRUE');
-        expect(ct.t).toBe('b');
-        expect(v).toBe(true);
+        expect(parseCellInput('TRUE')).toEqual(['TRUE', { fa: 'General', t: 'b' }, true]);
     });
 
     test('infers FALSE boolean string', () => {
-        const result = parseCellInput('FALSE');
-        expect(result).not.toBeNull();
-        const [m, ct, v] = result!;
-        expect(m).toBe('FALSE');
-        expect(ct.t).toBe('b');
-        expect(v).toBe(false);
+        expect(parseCellInput('FALSE')).toEqual(['FALSE', { fa: 'General', t: 'b' }, false]);
     });
 
     test('infers string prefixed with apostrophe as text', () => {
-        const result = parseCellInput("'hello");
-        expect(result).not.toBeNull();
-        const [m, ct] = result!;
+        const [m, ct] = parseCellInput("'hello");
         expect(m).toBe('hello');
         expect(ct.fa).toBe('@');
         expect(ct.t).toBe('s');
     });
 
     test('infers percentage string', () => {
-        const result = parseCellInput('25%');
-        expect(result).not.toBeNull();
-        const [, ct] = result!;
-        expect(ct.t).toBe('n');
-        expect(ct.fa).toContain('%');
+        expect(parseCellInput('25%')).toEqual(['25%', { fa: '0%', t: 'n' }, 0.25]);
     });
 
     test('infers error value as error type', () => {
-        const result = parseCellInput('#DIV/0!');
-        expect(result).not.toBeNull();
-        const [m, ct] = result!;
-        expect(m).toBe('#DIV/0!');
-        expect(ct.t).toBe('e');
+        expect(parseCellInput('#DIV/0!')).toEqual(['#DIV/0!', { fa: 'General', t: 'e' }, '#DIV/0!']);
     });
 
     test('plain text string becomes general/string type', () => {
-        const result = parseCellInput('hello world');
-        expect(result).not.toBeNull();
-        const [m, ct] = result!;
-        expect(m).toBe('hello world');
-        // Non-date, non-number text → general "g" type
-        expect(ct.t).toBe('g');
+        expect(parseCellInput('hello world')).toEqual(['hello world', { fa: 'General', t: 'g' }, 'hello world']);
     });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
-import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { LinesOp, Op, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
@@ -11,15 +11,22 @@ import { LineMap } from '../../../engine/book/record-lines';
 import { BookRecords } from '../../../engine/book/records';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { listRule } from '../../state/factories/validations';
-import { batchOf, randomBookContent, randomLinesOp, randomMoveOp, randomOp, randomRecordOp } from './batches';
+import {
+    batchOf,
+    randomAnyOp,
+    randomBookContent,
+    randomLinesOp,
+    randomMoveOp,
+    randomOp,
+    randomRecordOp,
+} from './batches';
 import type { Book } from './book-fixtures';
 import { canonical, randomOf } from './book-fixtures';
 import type { Model } from './model';
 import { contentOfModel, expectReads, modelAfter, modelOf } from './model';
-import { chartOf, formulaRule, keyOf, ref } from './records-fixtures';
-
-const SEEDS = Array.from({ length: 400 }, (_, at) => at + 1);
+import { chartAtBound, chartOf, formulaRule, keyOf, ref } from './records-fixtures';
 
 function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
     const all = { name: id, order: 'a0', ...fields };
@@ -43,58 +50,56 @@ function sheetsAfter(sheets: ListedSheet[], ...ops: Op[]): ListedSheet[] {
 }
 
 describe('engine/book — the model and the batches the appliers are held to', () => {
-    test('a loaded book reads as its model, which walks back to the canonical snapshot', () => {
-        for (const seed of SEEDS) {
+    const drawn = new DrawnCases();
+    const refusals = new Set<string>();
+
+    test.each(seedChunks(400, 200))('a loaded book reads as its model, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
             const content = randomBookContent(randomOf(seed));
             const model = modelOf(content);
+            drawn.count(content.computed ? 'loaded computed' : 'loaded to compute');
             // A computed book's formulas hold the values the model does not model.
             if (!content.computed) expect(contentOfModel(model)).toEqual(canonical(content));
             expectReads(new Workbook(content), model);
         }
     });
 
-    test('every random batch of every kind passes the validators as it is', () => {
-        const kinds = new Set<string>();
-        for (const seed of SEEDS) {
+    test.each(seedChunks(400, 200))('every random batch passes the validators, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
             const batch = batchOf(random, modelOf(randomBookContent(random)), randomOp, 8);
-            for (const op of batch.ops) kinds.add(op.kind);
+            for (const op of batch.ops) drawn.count(`validated ${op.kind}`);
             const text = JSON.stringify(batch);
             expect(readBatch(text)).toEqual(JSON.parse(text));
         }
-        expect([...kinds].sort()).toEqual(['format', 'input', 'lines', 'move', 'record', 'sheet']);
     });
 
-    test('the model applies batches of every kind, refuses some, and stays a book the validators pass', () => {
-        const refusals = new Set<string>();
-        let applied = 0;
-        for (const seed of SEEDS) {
+    test.each(seedChunks(200, 50))('what the model makes is a valid book, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
             let model: Model = modelOf(randomBookContent(random));
             for (let round = 0; round < 6; round += 1) {
                 const before = JSON.stringify(contentOfModel(model));
-                const after = modelAfter(model, batchOf(random, model, randomOp));
+                const batch = batchOf(random, model, randomAnyOp);
+                const after = modelAfter(model, batch);
                 expect(JSON.stringify(contentOfModel(model))).toBe(before);
                 if (typeof after === 'string') {
                     refusals.add(after);
+                    drawn.count(`refused ${after}`);
                     continue;
                 }
-                applied += 1;
+                for (const op of batch.ops) drawn.count(`applied ${op.kind}`);
                 model = after;
                 expect(decodeBook(encodeBook(contentOfModel(model)))).not.toBeNull();
                 // A book of the model's content opens and reads as the model.
                 expectReads(new Workbook(contentOfModel(model)), model);
             }
         }
-        expect(applied).toBeGreaterThan(600);
-        expect([...refusals].sort()).toEqual(['grid-end', 'id-in-use', 'last-sheet', 'merge-cut', 'merge-overlap']);
-    }, 30_000);
+    });
 
     // The record store is tested on its own, by tables. Here it and the model, written apart, are held to each other.
-    test('the model moves records under lines and moves as the record store does', () => {
-        let compared = 0;
-        let cut = 0;
-        for (let seed = 1; seed <= 1500; seed += 1) {
+    test.each(seedChunks(1500, 500))('the model moves records as the store does, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
             let model: Model = modelOf(randomBookContent(random));
             for (let round = 0; round < 3; round += 1) {
@@ -116,7 +121,7 @@ describe('engine/book — the model and the batches the appliers are held to', (
             if (typeof plan === 'string') {
                 const refused = plan;
                 expect(expected).toBe(refused);
-                cut += 1;
+                drawn.count(`${op.kind} refused ${plan}`);
                 continue;
             }
             // The model also refuses an insert for what the sheet's cells, looks and line keys hold at its end.
@@ -132,10 +137,38 @@ describe('engine/book — the model and the batches the appliers are held to', (
                     records: sheet.records,
                 });
             }
-            compared += 1;
+            drawn.count(`${op.kind} compared`);
         }
-        expect(compared).toBeGreaterThan(900);
-        expect(cut).toBeGreaterThan(20);
+    });
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'applied format': 187,
+            'applied input': 286,
+            'applied lines': 106,
+            'applied move': 129,
+            'applied record': 257,
+            'applied reorder': 29,
+            'applied sheet': 131,
+            'lines compared': 287,
+            'loaded computed': 90,
+            'loaded to compute': 109,
+            'move compared': 293,
+            'move refused merge-cut': 36,
+            'refused grid-end': 27,
+            'refused id-in-use': 7,
+            'refused last-sheet': 19,
+            'refused merge-cut': 17,
+            'refused merge-overlap': 40,
+            'validated format': 159,
+            'validated input': 158,
+            'validated lines': 148,
+            'validated move': 144,
+            'validated record': 147,
+            'validated sheet': 138,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+        expect([...refusals].sort()).toEqual(['grid-end', 'id-in-use', 'last-sheet', 'merge-cut', 'merge-overlap']);
     });
 });
 
@@ -395,19 +428,10 @@ describe('engine/book — the model, rule by rule', () => {
     });
 
     test('a line edit is refused when the refs it rewrites take a chart past its size bound', () => {
-        const chart = (length: number) =>
-            chartOf({
-                categories: null,
-                series: [{ id: 's', name: 'n'.repeat(length), values: ref('a', [0, 0], [0, 0]) }],
-            });
-        // The longest name that keeps the chart inside its bound.
-        let [low, high] = [1, 70_000];
-        while (low < high) {
-            const middle = Math.ceil((low + high) / 2);
-            if (exceedsChartSpecBytes(chart(middle))) high = middle - 1;
-            else low = middle;
-        }
-        const sheets = [sheetOf('a', {}, { records: { chart: { g: chart(low) } } }), sheetOf('b', { order: 'a1' })];
+        const big = chartAtBound((name) =>
+            chartOf({ categories: null, series: [{ id: 's', name, values: ref('a', [0, 0], [0, 0]) }] }),
+        );
+        const sheets = [sheetOf('a', {}, { records: { chart: { g: big } } }), sheetOf('b', { order: 'a1' })];
         const insert = (sheet: string): Op => ({
             kind: 'lines',
             sheet,
@@ -416,7 +440,7 @@ describe('engine/book — the model, rule by rule', () => {
             spans: [[0, 999_999]],
         });
         expect(after(sheets, insert('a'))).toBe('key-too-long');
-        expect(sheetsAfter(sheets, insert('b'))[0].records.chart?.g).toEqual(chart(low));
+        expect(sheetsAfter(sheets, insert('b'))[0].records.chart?.g).toEqual(big);
     });
 
     // Spans one by one, the last first, would read the key at row 4 while rows 8 to 10 go, a row the op deletes too.

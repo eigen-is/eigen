@@ -1,9 +1,8 @@
-// The selection's reads of the book: select all spans the view's grid, the status bar sums what the book holds, the
-// keyboard's range grows over the book's merges, and a move scrolls past the book's frozen panes.
-
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { mergeMoveMain } from '../../../state/modules/cell';
 import {
@@ -187,13 +186,22 @@ describe('the selection reads the book', () => {
         expect(wide.selections?.[0].column).toEqual([7, 9]);
     });
 
-    // The focus is on the lower merge, so the range grows from the top of the merges its far row meets.
-    test('Shift+Down with the focus on a merge below another grows from the top of the higher merge', () => {
+    // The focus is on the lower merge, so the range grows from the top of the merges its far row meets. Each step of the
+    // walks from merge to merge asks the sheet for its merges, so one that never ends throws at the maximum.
+    test('Shift+Down with the focus on a merge below another grows from the top of the higher merge', async () => {
         const ctx = bookContext(workbookOf({ merges: ['A1:A3', 'B3:B4'] }));
         ctx.selections = [{ row: [0, 3], column: [0, 1], row_focus: 2, column_focus: 1 }];
-        moveHighlightRange(ctx, 'down', 1);
+        const asks = await countCalls(
+            100,
+            (count) => {
+                count(spyOn(Sheet.prototype, 'mergesIn'));
+                count(spyOn(Sheet.prototype, 'touchesMerge'));
+            },
+            () => moveHighlightRange(ctx, 'down', 1),
+        );
         expect(ctx.selections?.[0].row).toEqual([0, 4]);
-    }, 2000);
+        expect(asks).toBeLessThanOrEqual(100);
+    });
 
     test('Shift+Up from a merged focus stops above the merge at the far row, as Shift+Left does', () => {
         const down = bookContext(workbookOf({ merges: ['A1:A2', 'A5:A6'] }));

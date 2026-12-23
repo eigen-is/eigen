@@ -1,11 +1,3 @@
-// The keyboard routes to the two data-validation affordances the canvas paints.
-// Space/Enter over a tick box is covered by the mousedown suite's sibling; this
-// file pins the list. The canvas draws the chevron for everyone, keyboard users
-// included, but cellFocus — the only thing that positions the Radix anchor — had
-// exactly one caller, the mousedown handler, so the affordance was unusable
-// without a mouse. handleGlobalKeyDown needs a real DOM, so this file installs
-// happy-dom at module scope the way events/mouse-cell.test.ts does.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
@@ -91,13 +83,13 @@ describe('handleGlobalKeyDown — Alt+Down over a list cell', () => {
     test('a plain Down still moves the selection', () => {
         const ctx = listContext();
         keyDown(ctx, 'ArrowDown');
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 
     test('a cell with no list rule falls through to the normal arrow handling', () => {
         const ctx = listContext(null);
         keyDown(ctx, 'ArrowDown', { altKey: true });
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 
     test('a read-only viewer gets no list', () => {
@@ -105,7 +97,7 @@ describe('handleGlobalKeyDown — Alt+Down over a list cell', () => {
         const ctx = listContext();
         ctx.allowEdit = false;
         keyDown(ctx, 'ArrowDown', { altKey: true });
-        expect(ctx.validationListOpen).toBeFalsy();
+        expect(ctx.validationListOpen).toBeUndefined();
     });
 });
 

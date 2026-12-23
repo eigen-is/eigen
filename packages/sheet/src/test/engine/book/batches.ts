@@ -35,7 +35,7 @@ import { bookFrom, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { inputOp } from '../../book';
 import { listRule, sourceRule } from '../../state/factories/validations';
 import type { Book, Random } from './book-fixtures';
-import { below, FORMULAS, RANGE_LINKS, randomBook, randomSheet } from './book-fixtures';
+import { below, FORMULAS, pick, RANGE_LINKS, randomBook, randomSheet } from './book-fixtures';
 import { decoded, fold } from './bytes';
 import type { Model, ModelSheet } from './model';
 import { chartData, chartOf, formulaRule, ref } from './records-fixtures';
@@ -73,10 +73,6 @@ const LOOK_PARTS: readonly CellAttrs[] = [
     { fs: 9, cl: 1 },
 ];
 const LINE_PARTS: readonly LineAttrs[] = [{ size: 30 }, { size: 44.5, custom: 1 }, { hidden: 1 }, { custom: 1 }];
-
-function pick<T>(random: Random, list: readonly T[]): T {
-    return list[below(random, list.length)];
-}
 
 // A book whose formulas hold no value yet, or about half the time its computed fold, with a formula typed with the
 // name of a sheet that is not there, and its filter, where it has one, often from the first line or to the last.

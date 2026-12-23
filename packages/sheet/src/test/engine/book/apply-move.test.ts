@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
+import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type {
     Batch,
     CellAttrs,
@@ -14,15 +14,17 @@ import type {
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import { covers, meets, within } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { listRule } from '../../state/factories/validations';
+import { lawSteps } from './apply-laws';
 import {
     batchOf,
     chartRefsOn,
@@ -34,15 +36,14 @@ import {
     randomRecordOp,
     randomSheetOp,
 } from './batches';
-import type { Book } from './book-fixtures';
+import type { Book, Random } from './book-fixtures';
 import { randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
 import { formulaRule } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW, refusalOf } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
 const OTHER: CellLink = { type: 'range', ref: { sheet: 'a', rect: [0, 0, 1, 1] } };
 const RICH = [
@@ -93,16 +94,6 @@ function expectLaw2(content: Book, ops: readonly Op[]): Op[] {
     expect(bytes(book)).toBe(after);
     expectReads(book, expected);
     return inverse;
-}
-
-function refusalOf(book: Workbook, ops: readonly Op[]): RefusalKey | undefined {
-    try {
-        applyOps(book, ops);
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
 }
 
 // Sheet a: the block A1:B4 holds values, formulas, a rich linked cell, a marked one, a merge, a comment and a rule
@@ -224,15 +215,15 @@ describe('engine/book/apply-move — what a move writes', () => {
             whole: 1,
         });
         const twin = sheetOf('n', { records: { merge: { in: { rect: [0, 0, 1, 1] } } } });
-        expect(refusalOf(book, [make('a')])).toBe('id-in-use');
-        expect(refusalOf(book, [sheetAdd([twin])])).toBe('id-in-use');
+        expect(refusalOf(() => applyOps(book, [make('a')]))).toBe('id-in-use');
+        expect(refusalOf(() => applyOps(book, [sheetAdd([twin])]))).toBe('id-in-use');
         expect(bytes(book)).toBe(after);
         // On the sheet that holds it now, the make replaces the comment, and its undo puts it back.
         applyOps(book, applyOps(book, [make('b')]));
         expect(bytes(book)).toBe(after);
         applyOps(book, undo);
         expect(bytes(book)).toBe(before);
-        expect(refusalOf(book, [make('b')])).toBe('id-in-use');
+        expect(refusalOf(() => applyOps(book, [make('b')]))).toBe('id-in-use');
         expect(book.records.comments('a', 0, 1)).toEqual(['bc']);
     });
 
@@ -464,7 +455,7 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
             const book = new Workbook(content);
             const before = bytes(book);
             const landing: InputOp = inputOp('a', { cells: [[20, 20, { v: 9 }]] });
-            expect(refusalOf(book, [landing, op])).toBe(key);
+            expect(refusalOf(() => applyOps(book, [landing, op]))).toBe(key);
             expect(bytes(book)).toBe(before);
             expect(modelAfter(modelOf(content), { now: 1, seed: 1, ops: [landing, op] })).toBe(key);
             expectReads(book, modelOf(content));
@@ -481,14 +472,14 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
             records: { merge: { m: { rect: [9, 9, 9, 10] } } },
         });
         const book = new Workbook(bookOf(source, first));
-        expect(refusalOf(book, [moveOf([0, 0, 1, 2], 4, 4, 'b')])).toBe('merge-cut');
+        expect(refusalOf(() => applyOps(book, [moveOf([0, 0, 1, 2], 4, 4, 'b')]))).toBe('merge-cut');
     });
 
     test('the sheet the block leaves plans whole first, so its rule past the bound refuses before a cut where it lands', () => {
         const source = sheetOf('a', { records: { conditionalFormat: { r: formulaRule([[40, 0, 40, 0]], LONG) } } });
         const content = bookOf(source, sheetOf(ID, { records: { merge: { m: { rect: [5, 5, 5, 6] } } } }));
         const op = moveOf([0, 0, 0, 0], 5, 5, ID);
-        expect(refusalOf(new Workbook(content), [op])).toBe('key-too-long');
+        expect(refusalOf(() => applyOps(new Workbook(content), [op]))).toBe('key-too-long');
         expect(modelAfter(modelOf(content), { now: 1, seed: 1, ops: [op] })).toBe('key-too-long');
     });
 
@@ -545,86 +536,87 @@ describe('engine/book/apply-move — beside the line edits of one batch', () => 
 });
 
 describe('engine/book/apply-move — the laws over random books and batches of moves among every kind built', () => {
-    test('LAW 1, LAW 2, law 6 and law 8', () => {
-        const counts = new Map<string, number>();
-        const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
-        for (let seed = 1; seed <= 400; seed += 1) {
+    const drawn = new DrawnCases();
+    // One batch in two is a single move, whose inverse is read part by part.
+    const draw = (random: Random, model: Model): Batch =>
+        random() < 0.5 ? batchOf(random, model, randomMoveOp, 1) : batchOf(random, model, randomMoveOrOtherOp, 5);
+
+    test.each(seedChunks(200, 25))('LAW 1, LAW 2, law 6 and law 8, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
-            const content = randomBookContent(random);
-            const book = new Workbook(content);
-            let model: Model = modelOf(content);
-            for (let round = 0; round < 8; round += 1) {
-                // One batch in two is a single move, whose inverse is read part by part.
-                const single = random() < 0.5;
-                const ops = batchOf(
-                    random,
-                    model,
-                    (r, m) => {
-                        const draw = r();
-                        if (single || draw < 0.5) return randomMoveOp(r, m);
-                        if (draw < 0.6) return randomLandingReaderOp(r, m);
-                        if (draw < 0.65) return randomInputOp(r, m);
-                        if (draw < 0.72) return randomFormatOp(r, m);
-                        return draw < 0.93 ? randomRecordOp(r, m) : randomSheetOp(r, m);
-                    },
-                    single ? 1 : 5,
-                );
-                for (const op of ops.ops) {
+            for (const step of lawSteps(random, randomBookContent(random), 8, draw)) {
+                for (const op of step.batch.ops) {
                     if (op.kind !== 'move') continue;
-                    count(classOf(model, op));
-                    for (const part of chartsMet(model, op)) count(part);
+                    drawn.count(classOf(step.model, op));
+                    for (const part of chartsMet(step.model, op)) drawn.count(part);
                 }
-                const before = bytes(book);
-                const expected = modelAfter(model, ops);
-                if (typeof expected === 'string') {
-                    count(`refused ${expected}`);
-                    expect(refusalOf(book, ops.ops)).toBe(expected);
-                    expect(bytes(book)).toBe(before);
-                    expectReads(book, model);
-                    continue;
+                drawn.count(step.refused ? `refused ${step.refused}` : 'landed');
+                if (step.refused) continue;
+                for (const op of step.batch.ops) {
+                    drawn.count(`${op.kind} landed`);
+                    // The formulas that read where blocks land stand right of every other listed cell.
+                    if (
+                        op.kind === 'input' &&
+                        op.cells?.every(([, column, cell]) => column >= 12 && cell?.f !== undefined)
+                    )
+                        drawn.count('formulas that read where blocks land');
                 }
-                const inverse = applyOps(book, ops.ops);
-                book.setClock(ops.now, ops.seed);
-                expectReads(book, expected);
-                const after = bytes(book);
-                expectValid(inverse);
-                const [op] = ops.ops;
-                if (single && op.kind === 'move' && inverse.length > 0)
-                    for (const part of partsOf(model, op, inverse)) count(part);
-                const again = applyOps(book, inverse);
-                book.setClock(model.now, model.seed);
-                expect(bytes(book)).toBe(before);
-                expectReads(book, model);
-                applyOps(book, again);
-                book.setClock(ops.now, ops.seed);
-                expect(bytes(book)).toBe(after);
-                model = expected;
-                count('landed');
+                const [op, ...more] = step.batch.ops;
+                if (op.kind === 'move' && more.length === 0 && step.inverse.length > 0)
+                    for (const part of partsOf(step.model, op, step.inverse)) drawn.count(part);
             }
         }
-        const at = (key: string) => counts.get(key) ?? 0;
-        expect(at('landed')).toBeGreaterThan(2000);
-        for (const key of ['up', 'down', 'left', 'right']) expect(at(`overlap ${key}`)).toBeGreaterThan(80);
-        for (const key of ['apart', 'across', 'onto itself', 'no source', 'no target', 'whole line']) {
-            expect(at(key)).toBeGreaterThan(40);
-        }
-        expect(at('refused merge-cut')).toBeGreaterThan(100);
-        for (const key of ['looks', 'content', 'records', 'lost']) expect(at(`part ${key}`)).toBeGreaterThan(30);
-        expect(at('chart along')).toBeGreaterThan(60);
-        expect(at('chart across')).toBeGreaterThan(15);
-        expect(at('chart partly')).toBeGreaterThan(80);
-        expect(at('chart landed on')).toBeGreaterThan(20);
-    }, 300_000);
+    });
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'formulas that read where blocks land': 98,
+            across: 140,
+            apart: 431,
+            'chart across': 7,
+            'chart along': 21,
+            'chart landed on': 7,
+            'chart partly': 40,
+            'format landed': 65,
+            'input landed': 141,
+            landed: 683,
+            'move landed': 811,
+            'no source': 36,
+            'no target': 21,
+            'onto itself': 52,
+            'overlap down': 71,
+            'overlap left': 30,
+            'overlap right': 30,
+            'overlap up': 64,
+            'part content': 34,
+            'part looks': 102,
+            'part lost': 13,
+            'part records': 59,
+            'record landed': 196,
+            'refused id-in-use': 5,
+            'refused last-sheet': 11,
+            'refused merge-cut': 98,
+            'sheet landed': 59,
+            'whole line': 129,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
+
+function randomMoveOrOtherOp(random: Random, model: Model): Op {
+    const draw = random();
+    if (draw < 0.5) return randomMoveOp(random, model);
+    if (draw < 0.6) return randomLandingReaderOp(random, model);
+    if (draw < 0.65) return randomInputOp(random, model);
+    if (draw < 0.72) return randomFormatOp(random, model);
+    return draw < 0.93 ? randomRecordOp(random, model) : randomSheetOp(random, model);
+}
 
 // What a move does to the series of the charts of the book: one wholly in the block goes along, on its sheet or
 // across, one partly in it stays, as does one the block lands on.
 function chartsMet(model: Model, { sheet, toSheet, from, toRow, toColumn }: MoveOp): string[] {
     if (!model.sheets.has(sheet) || !model.sheets.has(toSheet)) return [];
     const target: Rect = [toRow, toColumn, toRow + from[2] - from[0], toColumn + from[3] - from[1]];
-    const within = (inner: Rect, outer: Rect) =>
-        inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
-    const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
     const parts = new Set<string>();
     for (const range of chartRefsOn(model, sheet)) {
         if (within(range, from)) parts.add(sheet === toSheet ? 'chart along' : 'chart across');
@@ -659,8 +651,7 @@ function partsOf(model: Model, op: MoveOp, inverse: readonly Op[]): string[] {
     const target: Rect = [op.toRow, op.toColumn, op.toRow + bottom - top, op.toColumn + right - left];
     const held = [...(model.sheets.get(op.toSheet)?.cells.keys() ?? [])].some((place) => {
         const [row, column] = place.split(',').map(Number);
-        const inside = (rect: Rect) => row >= rect[0] && row <= rect[2] && column >= rect[1] && column <= rect[3];
-        return inside(target) && !(op.sheet === op.toSheet && inside(op.from));
+        return covers(target, row, column) && !(op.sheet === op.toSheet && covers(op.from, row, column));
     });
     if (held) parts.push('part content');
     if (inverse.filter((part) => part.kind === 'input').length > (held ? 1 : 0)) parts.push('part lost');

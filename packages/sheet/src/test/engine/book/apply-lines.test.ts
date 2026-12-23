@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
-import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type {
-    Batch,
     CellAttrs,
     FormatOp,
     InputOp,
@@ -16,7 +14,6 @@ import type {
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -24,7 +21,9 @@ import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { listRule } from '../../state/factories/validations';
+import { land, lawSteps } from './apply-laws';
 import {
     batchOf,
     randomBookContent,
@@ -36,15 +35,14 @@ import {
     randomRecordOp,
     randomSheetOp,
 } from './batches';
-import type { Book } from './book-fixtures';
+import type { Book, Random } from './book-fixtures';
 import { randomOf } from './book-fixtures';
-import { bytes } from './bytes';
+import { bytes, decoded } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
-import { chartOf, formulaRule, ref } from './records-fixtures';
+import { chartAtBound, chartOf, formulaRule, ref } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW, refusalOf } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 const RICH = [
     { v: 'bold ', bl: 1 as const },
@@ -75,16 +73,6 @@ function bookOf(...sheets: ListedSheet[]): Book {
 function lines(rows: boolean, insert: boolean, index: number, count = 1, like?: number, sheet = 'a'): LinesOp {
     const beside = like === undefined ? undefined : like === index ? 'after' : 'before';
     return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]], ...(beside && { like: beside }) };
-}
-
-function refusalOf(run: () => unknown): RefusalKey | undefined {
-    try {
-        run();
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
 }
 
 // The whole look of a cell as a format says it: the look set, every other look key cleared.
@@ -730,20 +718,12 @@ function longOf(term: string): string {
 }
 const LONG = longOf('R[-9]C');
 // A chart on the edge of its size bound, whose refs to sheet a grow when a million rows are inserted above them.
-const bigChart = (() => {
-    const padded = (length: number) =>
-        chartOf({
-            categories: null,
-            series: Array.from({ length: 32 }, (_, i) => ({
-                id: `s-${i}`,
-                name: 'n'.repeat(length),
-                values: ref('a', [0, 0], [i, i]),
-            })),
-        });
-    let length = 1;
-    while (!exceedsChartSpecBytes(padded(length + 1))) length += 1;
-    return padded(length);
-})();
+const bigChart = chartAtBound((name) =>
+    chartOf({
+        categories: null,
+        series: Array.from({ length: 32 }, (_, i) => ({ id: `s-${i}`, name, values: ref('a', [0, 0], [i, i]) })),
+    }),
+);
 
 // One clause of EMPTY each: the book, and the insert that is refused on it, three rows or one column, above and
 // before cells of the book, so an insert that reached the engine would show.
@@ -1031,109 +1011,112 @@ describe('engine/book/apply-lines — the cases of the falsifier’s bounds', ()
 });
 
 describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books and batches', () => {
-    test('1,800 batches of line edits mixed with every other kind built', () => {
-        const count = { rowInsert: 0, rowDelete: 0, columnInsert: 0, columnDelete: 0, liked: 0, atEnd: 0 };
-        // Line edits at or above the first line of a filter that reaches the grid's last line.
-        let filterToEnd = 0;
-        const reachesUnder = (book: Workbook, { sheet, rows, spans: [[index]] }: LinesOp) =>
-            book.sheets.has(sheet) &&
-            [...book.records.records(sheet, 'filter').values()].some(({ rect: [top, left, bottom, right] }) =>
-                rows ? index <= top && bottom === LAST_ROW : index <= left && right === LAST_COLUMN,
-            );
-        // What the inverses of the lines ops held beyond the lines op itself.
-        const parts = { looks: 0, lineKeys: 0, content: 0, records: 0, lost: 0, insertLost: 0 };
-        const refused = new Map<string, number>();
-        let landedBatches = 0;
-        for (let seed = 1; seed <= 600; seed += 1) {
+    const drawn = new DrawnCases();
+
+    test.each(seedChunks(300, 60))('batches of line edits among every other kind, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
-            const content = randomBookContent(random);
-            const book = new Workbook(content);
-            let model: Model = modelOf(content);
-            for (let round = 0; round < 3; round += 1) {
-                const batch: Batch = batchOf(
-                    random,
-                    model,
-                    (r, m): Op => {
-                        const draw = r();
-                        if (draw < 0.45) return randomLinesOp(r, m);
-                        if (draw < 0.57) return randomEndOp(r, m);
-                        if (draw < 0.74) return randomLineReaderOp(r, m);
-                        if (draw < 0.75) return randomInputOp(r, m);
-                        if (draw < 0.83) return randomFormatOp(r, m);
-                        return draw < 0.97 ? randomRecordOp(r, m) : randomSheetOp(r, m);
-                    },
-                    4,
-                );
-                const before = bytes(book);
-                const clock = model;
-                const expected = modelAfter(model, batch);
-                if (typeof expected === 'string') {
-                    refused.set(expected, (refused.get(expected) ?? 0) + 1);
-                    expect(refusalOf(() => applyOps(book, batch.ops))).toBe(expected);
-                    expect(bytes(book)).toBe(before);
-                    expectReads(book, model);
-                    continue;
-                }
-                // Each op alone, so the inverse of each lines op is seen as it is.
-                const inverses = batch.ops.map((op) => {
-                    if (op.kind === 'lines' && reachesUnder(book, op)) filterToEnd += 1;
-                    return applyOps(book, [op]);
+            const draw = (r: Random, m: Model) => batchOf(r, m, randomLinesOrOtherOp);
+            for (const step of lawSteps(random, randomBookContent(random), 3, draw)) {
+                drawn.count(step.refused ? `refused ${step.refused}` : 'landed');
+                if (step.refused) continue;
+                // Each op alone, on a book of its own, so the inverse of each lines op is seen as it is.
+                const alone = new Workbook(decoded(step.before));
+                const inverses = step.batch.ops.map((op) => {
+                    drawn.count(`${op.kind} landed`);
+                    if (
+                        op.kind === 'input' &&
+                        op.cells?.some(([row, column]) => row > END - 2 || column > LAST_COLUMN - 3)
+                    )
+                        drawn.count('input on the last lines');
+                    if (op.kind === 'lines' && reachesUnder(alone, op)) drawn.count('filter to the end');
+                    const inverse = applyOps(alone, [op]);
+                    if (op.kind === 'lines' && inverse.length > 0) expectLinesInverse(op, inverse);
+                    return inverse;
                 });
-                book.setClock(batch.now, batch.seed);
-                landedBatches += 1;
-                expectReads(book, expected);
-                const after = bytes(book);
-                const inverse = inverses.toReversed().flat();
-                const text = JSON.stringify({ ...batch, ops: inverse });
-                expect(readBatch(text)).toEqual(JSON.parse(text));
-                const again = applyOps(book, inverse);
-                book.setClock(clock.now, clock.seed);
-                expect(bytes(book)).toBe(before);
-                expectReads(book, model);
-                applyOps(book, again);
-                book.setClock(batch.now, batch.seed);
-                expect(bytes(book)).toBe(after);
-                expectReads(book, expected);
-                model = expected;
-                for (const [at, op] of batch.ops.entries()) {
-                    if (op.kind !== 'lines' || inverses[at].length === 0) continue;
-                    count[
-                        op.rows ? (op.insert ? 'rowInsert' : 'rowDelete') : op.insert ? 'columnInsert' : 'columnDelete'
-                    ] += 1;
-                    if (op.like !== undefined) count.liked += 1;
-                    if ((op.spans.at(-1)?.[1] ?? 0) >= (op.rows ? GRID_ROWS : GRID_COLUMNS) - 8) count.atEnd += 1;
-                    const [first, ...rest] = inverses[at];
-                    expect(first).toEqual({
-                        kind: 'lines',
-                        sheet: op.sheet,
-                        rows: op.rows,
-                        insert: !op.insert,
-                        spans: op.spans,
-                        ...(!op.insert && { like: 'before' }),
-                    });
-                    const names = kinds(rest);
-                    // The parts stand in their one order.
-                    const order = ['cell format', 'line format', 'input', 'record', 'input'];
-                    let step = 0;
-                    for (const name of names) {
-                        while (step < order.length && order[step] !== name) step += 1;
-                        expect(step).toBeLessThan(order.length);
-                    }
-                    if (names.includes('cell format')) parts.looks += 1;
-                    if (names.includes('line format')) parts.lineKeys += 1;
-                    if (names.includes('record')) parts.records += 1;
-                    const inputs = rest.filter((part): part is InputOp => part.kind === 'input');
-                    if (op.insert && inputs.length > 0) parts.insertLost += 1;
-                    if (!op.insert && inputs[0]?.cells?.some(([, , cell]) => cell !== null)) parts.content += 1;
-                    if (!op.insert && inputs.length > 1) parts.lost += 1;
-                }
+                alone.setClock(step.batch.now, step.batch.seed);
+                expect(bytes(alone)).toBe(step.after);
+                land(alone, { ...step.model, ops: inverses.toReversed().flat() });
+                expect(bytes(alone)).toBe(step.before);
             }
         }
-        expect(landedBatches + [...refused.values()].reduce((sum, n) => sum + n, 0)).toBe(1800);
-        expect(landedBatches).toBeGreaterThan(1000);
-        for (const n of Object.values(count)) expect(n).toBeGreaterThan(100);
-        expect(filterToEnd).toBeGreaterThan(20);
-        for (const n of Object.values(parts)) expect(n).toBeGreaterThan(20);
-        expect(refused.get('grid-end') ?? 0).toBeGreaterThan(50);
-    }, 300_000);
+    });
+
+    // The inverse of a lines op: the lines op back, then its parts in their one order.
+    function expectLinesInverse(op: LinesOp, [back, ...rest]: readonly Op[]): void {
+        drawn.count(`${op.rows ? 'row' : 'column'} ${op.insert ? 'insert' : 'delete'}`);
+        if (op.like !== undefined) drawn.count('like a line beside');
+        if ((op.spans.at(-1)?.[1] ?? 0) >= (op.rows ? GRID_ROWS : GRID_COLUMNS) - 8) drawn.count('at the end');
+        expect(back).toEqual({
+            kind: 'lines',
+            sheet: op.sheet,
+            rows: op.rows,
+            insert: !op.insert,
+            spans: op.spans,
+            ...(!op.insert && { like: 'before' }),
+        });
+        const names = kinds(rest);
+        const order = ['cell format', 'line format', 'input', 'record', 'input'];
+        let step = 0;
+        for (const name of names) {
+            while (step < order.length && order[step] !== name) step += 1;
+            expect(step).toBeLessThan(order.length);
+        }
+        if (names.includes('cell format')) drawn.count('looks back');
+        if (names.includes('line format')) drawn.count('line keys back');
+        if (names.includes('record')) drawn.count('records back');
+        const inputs = rest.filter((part): part is InputOp => part.kind === 'input');
+        if (op.insert && inputs.length > 0) drawn.count('lossy formulas of an insert back');
+        if (!op.insert && inputs[0]?.cells?.some(([, , cell]) => cell !== null)) drawn.count('content back');
+        if (!op.insert && inputs.length > 1) drawn.count('lossy formulas of a delete back');
+    }
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'input on the last lines': 10,
+            'at the end': 59,
+            'column delete': 81,
+            'column insert': 46,
+            'content back': 67,
+            'filter to the end': 10,
+            'format landed': 102,
+            'input landed': 187,
+            landed: 355,
+            'like a line beside': 96,
+            'line keys back': 57,
+            'lines landed': 353,
+            'looks back': 63,
+            'lossy formulas of a delete back': 19,
+            'lossy formulas of an insert back': 8,
+            'record landed': 189,
+            'records back': 76,
+            'refused grid-end': 82,
+            'refused id-in-use': 5,
+            'refused last-sheet': 6,
+            'row delete': 113,
+            'row insert': 91,
+            'sheet landed': 23,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
+
+function randomLinesOrOtherOp(random: Random, model: Model): Op {
+    const draw = random();
+    if (draw < 0.45) return randomLinesOp(random, model);
+    if (draw < 0.57) return randomEndOp(random, model);
+    if (draw < 0.74) return randomLineReaderOp(random, model);
+    if (draw < 0.75) return randomInputOp(random, model);
+    if (draw < 0.83) return randomFormatOp(random, model);
+    return draw < 0.97 ? randomRecordOp(random, model) : randomSheetOp(random, model);
+}
+
+// Whether a line edit stands at or above the first line of a filter that reaches the grid's last line.
+function reachesUnder(book: Workbook, { sheet, rows, spans: [[index]] }: LinesOp): boolean {
+    return (
+        book.sheets.has(sheet) &&
+        [...book.records.records(sheet, 'filter').values()].some(({ rect: [top, left, bottom, right] }) =>
+            rows ? index <= top && bottom === LAST_ROW : index <= left && right === LAST_COLUMN,
+        )
+    );
+}

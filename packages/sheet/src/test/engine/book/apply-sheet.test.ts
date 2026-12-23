@@ -6,8 +6,6 @@ import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Batch, InputOp, Op, Placed, SheetFields, SheetOp } from '@workspace/lib/sheets/ops';
 import { opReferences } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
-import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { addedSheets, bookFrom, listedBook, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -19,6 +17,7 @@ import { canonical, engineTabs, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { chartData, chartOf, formulaRule, ref } from './records-fixtures';
+import { refusalOf } from './room-fixtures';
 
 const PARTS = newChartSpecParts(sampleChartSpec('column'));
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
@@ -41,16 +40,6 @@ function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<Li
 
 function bookOf(...sheets: ListedSheet[]): Book {
     return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
-
-function refusalOf(run: () => unknown): RefusalKey | undefined {
-    try {
-        run();
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
 }
 
 function names(book: Workbook): string[] {

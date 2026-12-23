@@ -1,7 +1,3 @@
-// A read-only grid opens the same right-click menu as a grid that edits, on a cell, a row header, a column header and
-// the corner, by right click or long press, with only the rows that write nothing: Copy, and a comment card's View.
-// The click selects what it lands on first, as it does when the grid edits.
-
 import { describe, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
@@ -109,9 +105,27 @@ describe('a grid that edits', () => {
 
     test('a cell opens the clipboard, the inserts, the deletes and the card', async () => {
         const { rows } = await openMenu('cell', true);
-        expect(rows).toEqual(
-            expect.arrayContaining(['Cut', 'Copy', 'Paste', 'Insert 1 row above', 'Clear contents', 'Delete row']),
-        );
+        expect(rows).toEqual([
+            'Cut',
+            'Copy',
+            'Paste',
+            'Paste values only',
+            'Insert 1 row above',
+            'Insert 1 column to the left',
+            'Insert link',
+            'Tick box',
+            'Clear contents',
+            'Create a filter',
+            'Sort range A → Z',
+            'Sort range Z → A',
+            'View comment',
+            'Edit comment',
+            'Comment color',
+            'Assign to',
+            'Resolve comment',
+            'Delete row',
+            'Delete column',
+        ]);
     });
 
     test('a column header opens its writing rows too', async () => {

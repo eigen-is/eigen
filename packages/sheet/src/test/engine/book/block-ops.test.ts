@@ -209,14 +209,33 @@ describe('engine/book/block-ops', () => {
     test(`a landing that would leave a rule more than ${MAX_RULE_RANGES} ranges is refused`, () => {
         const spread = (count: number): Rect[] => Array.from({ length: count }, (_, i): Rect => [2 * i, 5, 2 * i, 5]);
         const [sheet] = sheetsOf({ records: { validation: { v: validation([[0, 0, 0, 0]]) } } });
+        const refused = 'This would split a rule into too many ranges.';
         // Every other row of a column: the rule lands on each, and none join.
-        expect(blockRules(sheet, sheet, from(0, 0, ...spread(MAX_RULE_RANGES)), KINDS)).toEqual(expect.any(String));
-        expect(blockRules(sheet, sheet, from(0, 0, ...spread(MAX_RULE_RANGES - 1)), KINDS)).toEqual(expect.any(Array));
+        const fits = spread(MAX_RULE_RANGES - 1);
+        expect(blockRules(sheet, sheet, from(0, 0, ...spread(MAX_RULE_RANGES)), KINDS)).toBe(refused);
+        expect(blockRules(sheet, sheet, from(0, 0, ...fits), KINDS)).toEqual([
+            {
+                kind: 'record',
+                sheet: 's1',
+                type: 'validation',
+                id: 'v',
+                set: validation([[0, 0, 0, 0], ...fits]),
+                whole: 1,
+            },
+        ]);
         // The new rule a landing on another sheet makes holds to the same cap.
         const [source, landing] = sheetsOf({ records: { validation: { v: validation([[0, 0, 0, 0]]) } } }, {});
-        expect(blockRules(source, landing, from(0, 0, ...spread(MAX_RULE_RANGES + 1)), KINDS)).toEqual(
-            expect.any(String),
-        );
-        expect(blockRules(source, landing, from(0, 0, ...spread(MAX_RULE_RANGES)), KINDS)).toEqual(expect.any(Array));
+        const full = spread(MAX_RULE_RANGES);
+        expect(blockRules(source, landing, from(0, 0, ...spread(MAX_RULE_RANGES + 1)), KINDS)).toBe(refused);
+        expect(blockRules(source, landing, from(0, 0, ...full), KINDS)).toEqual([
+            {
+                kind: 'record',
+                sheet: 's2',
+                type: 'validation',
+                id: expect.any(String),
+                set: validation(full),
+                whole: 1,
+            },
+        ]);
     });
 });

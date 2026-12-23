@@ -1,7 +1,3 @@
-// The writers of images, charts and comment anchors in the editor's terms. Each writer's batch is read as the wire reads
-// it and landed on the workbook the context reads, so a test sees the records the sheet then holds, what the batch
-// said, and that the ops the workbook hands back put the sheet back as it was.
-
 import { describe, expect, test } from 'bun:test';
 import { toA1 } from '@workspace/formula/text';
 import {
@@ -242,7 +238,7 @@ describe('reorderFloatingObject', () => {
             },
         };
         const { ctx, apply, sheet } = grid({}, tied);
-        expect(() => reorderFloatingObject(ctx, apply, { kind: 'image', id: 'i1' }, 'forward')).not.toThrow();
+        reorderFloatingObject(ctx, apply, { kind: 'image', id: 'i1' }, 'forward');
         const keys = [
             sheet().records('image').get('i1')?.index,
             sheet().records('image').get('i2')?.index,

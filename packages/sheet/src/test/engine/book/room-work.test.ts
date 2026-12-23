@@ -179,7 +179,7 @@ describe('engine/book/room — the six old attacks: a small batch that would fil
         }
         expect(book.weight()).toEqual(weight);
         expect(book.sheets.get('S')?.bands.content()).toEqual(looks);
-    }, 60_000);
+    });
 });
 
 describe('engine/book/room — the touch budget: a format that reaches more runs than the limit is refused', () => {
@@ -195,21 +195,21 @@ describe('engine/book/room — the touch budget: a format that reaches more runs
         expect(applyOps(book, [format(full, undefined, ['fc'])])).toEqual([]);
         const more: Rect[] = [...full, [7, 100, 7, 100]];
         expectRefusedUnwritten(million(), [format(more, undefined, ['fc'])], 'too-many-formats', false);
-    }, 60_000);
+    });
 
     test('band-eating: 200 columns each cleared from one row lower would cost 200 million runs, and are refused', () => {
         const ranges = Array.from({ length: 200 }, (_, k): Rect => [k + 1, k, LAST_ROW, k]);
         expectRefusedUnwritten(million(), [format(ranges, undefined, ['bl', 'bg'])], 'too-many-formats', false);
         const all = Array.from({ length: GRID_COLUMNS }, (_, k): Rect => [k + 1, k, LAST_ROW, k]);
         expectRefusedUnwritten(million(), [format(all, undefined, ['bl', 'bg'])], 'too-many-formats', false);
-    }, 60_000);
+    });
 
     test('a hundred whole columns sent one by one are refused, and three land', () => {
         expectRefusedUnwritten(million(), [format(columns(100), { fc: '#ff0000' })], 'too-many-formats', false);
         const book = new Workbook(million());
         applyOps(book, [format(columns(3), { fc: '#ff0000' })]);
         expect(book.weight()).toMatchObject({ runs: 2_000_000, bands: 2 });
-    }, 60_000);
+    });
 
     test('a format of links only reads no band, so the budget does not count it', () => {
         const book = new Workbook(million());
@@ -220,7 +220,7 @@ describe('engine/book/room — the touch budget: a format that reaches more runs
             ),
         ]);
         expect(book.weight().extras).toBe(5 * 1000);
-    }, 60_000);
+    });
 });
 
 describe('engine/book/room — work is counted: a format costs what it reaches and what it grows, not rectangles times runs', () => {
@@ -274,7 +274,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
             expect(work.moved).toBe(0);
             expect(work.read).toBeLessThanOrEqual(BOUND * reached);
         }
-    }, 60_000);
+    });
 
     test('the staircase that sets a look on a plain sheet is refused once its bands pass twice the limit', () => {
         const { book, work, most, refused, start } = measured(bookOf(sheetOf('S')), format(staircase(4000), { it: 1 }));
@@ -282,7 +282,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         expect(formatsOf(book.weight())).toBe(start);
         // The way back is counted too: it undoes the steps last to first, each for what the step cost.
         expect(work.read + work.moved).toBeLessThanOrEqual(2 * most);
-    }, 120_000);
+    });
 
     test('three whole columns side by side on a band of a million stripes', () => {
         const columns = Array.from({ length: 3 }, (_, k): Rect => [0, k, LAST_ROW, k]);
@@ -293,7 +293,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         expect(refused).toBeUndefined();
         expect(reached).toBe(3_000_000);
         expect(work.read + work.moved).toBeLessThanOrEqual(most);
-    }, 60_000);
+    });
 
     test('the splice: 16,000 rows written into one band of a million stripes cost one pass, not 16,000', () => {
         const rows = Array.from({ length: 16_000 }, (_, k): Rect => [2 * k, 0, 2 * k, LAST_COLUMN]);
@@ -305,7 +305,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         expect([groups, reached]).toEqual([1, 16_000]);
         expect(work.read + work.moved).toBeLessThanOrEqual(most);
         expect(work.moved).toBeLessThan(3_000_000);
-    }, 60_000);
+    });
 
     test('two far cells of one column of a million stripes cost the runs they reach, not the runs between', () => {
         const { bands, looks } = striped(1_000_000);
@@ -319,7 +319,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         expect(refused).toBeUndefined();
         expect([reached, grown]).toEqual([2, 0]);
         expect(work.read + work.moved).toBeLessThanOrEqual(BOUND * (reached + grown) + 16);
-    }, 60_000);
+    });
 
     test('rows that take turns over two spans of columns are two passes, wherever they stand in the list', () => {
         const rows = Array.from({ length: 16_000 }, (_, k): Rect => [2 * k, k % 2, 2 * k, 9 + (k % 2)]);
@@ -331,7 +331,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         expect(groups).toBe(2);
         // Each pass cuts its columns out of the band, two copies of 400,000 runs, and lays its lists once.
         expect(work.read + work.moved).toBeLessThan(6_000_000);
-    }, 60_000);
+    });
 
     test('a batch of 2,000 typed cells on a book of 1,000 sheets walks the sheets once, for their records', () => {
         const sheets = Array.from({ length: 1000 }, (_, at) =>
@@ -352,7 +352,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
             for (const spy of [...walks, ...records, slots]) spy.mockRestore();
         }
         expect(book.weight().slots).toBe(1000 + 51);
-    }, 60_000);
+    });
 
     test('an input of 1,000 full-width rows is counted once per column, not once per row and column', () => {
         const rows = Array.from({ length: 1000 }, (_, k): [Rect, CellContent] => [[k, 0, k, LAST_COLUMN], { v: k }]);
@@ -374,7 +374,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         expect(units).toBe(5);
         expect(told.size).toBe(GRID_COLUMNS);
         for (const [column, lengths] of told) expect(lengths).toEqual([column === 7 ? 5001 : 1000]);
-    }, 60_000);
+    });
 
     test('a link cleared over 1,000 full-width rows moves the 10,000 links between them once, not once a row', () => {
         const cells = Array.from({ length: 10_000 }, (_, row): Placed<ListedCell> => [row, 50, { v: 1, link: LINK }]);
@@ -393,7 +393,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
         }
         expect(moved).toBeLessThanOrEqual(4 * (cells.length + rows.length));
         expect(book.weight().extras).toBe(5 * 10_000);
-    }, 60_000);
+    });
 
     test('a clear of full-width rows costs its columns, its rows, its cells and entries, not rows times columns', () => {
         // A linked value on each row, and one cell far right, so the clear empties cells and links alike; or a link in
@@ -448,7 +448,7 @@ describe('engine/book/room — work is counted: a format costs what it reaches a
                 expect(bytes(book)).toBe(before);
             }
         }
-    }, 120_000);
+    });
 });
 
 describe('engine/book/room — an op reads its blocks, not the cells and entries between them', () => {
@@ -518,7 +518,7 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
         ]);
         // Two blocks over one column, four cells inside.
         expect(measuredRead(column(200_000, 0, { v: 1 }), op)).toBeLessThanOrEqual(40 * (2 + 4));
-    }, 60_000);
+    });
 
     test('two full-width rows cleared at the top and the bottom of 30 columns of 40,000 values read the two rows', () => {
         const cells = Array.from({ length: 30 }, (_, at) => column(40_000, at, { v: at })).flat();
@@ -527,7 +527,7 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
             [[39_999, 0, 39_999, LAST_COLUMN], null],
         ]);
         expect(measuredRead(cells, op)).toBeLessThanOrEqual(8 * (2 * GRID_COLUMNS + 60));
-    }, 60_000);
+    });
 
     test('a link set, cleared or input over the top and the bottom of a column of 30,000 links reads those cells', () => {
         const cells = column(30_000, 5, { v: 1, link: LINK });
@@ -544,7 +544,7 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
             ]),
         ];
         for (const op of ops) expect(measuredRead(cells, op)).toBeLessThanOrEqual(40 * (2 + 4));
-    }, 60_000);
+    });
 
     test('a format over 500 full-width rows under a link or a rich text in every column searches each column once', () => {
         const rows = Array.from({ length: 500 }, (_, k): Rect => [k + 1, 0, k + 1, LAST_COLUMN]);
@@ -556,7 +556,7 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
             const cells = EVERY_COLUMN.map((at): Placed<ListedCell> => [0, at, cell]);
             expect(measuredRead(cells, op)).toBeLessThanOrEqual(8 * (GRID_COLUMNS + rows.length));
         }
-    }, 60_000);
+    });
 
     // A staircase of 16,000 rows that end at the last column, each one column further right: every edge brings one
     // block and keeps all before it. Its work is a log per edge and per column visited, plus the cells inside.
@@ -570,7 +570,7 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
             const op = input(rects.map((rect): [Rect, null] => [rect, null]));
             expect(measuredRead([[0, 0, { v: 1 }]], op)).toBeLessThanOrEqual(sweepBound(0));
         }
-    }, 120_000);
+    });
 
     test('a staircase under a link in every column, its links cleared or its cells cleared', () => {
         const cells = EVERY_COLUMN.map((at): Placed<ListedCell> => [0, at, { link: LINK }]);
@@ -578,13 +578,13 @@ describe('engine/book/room — an op reads its blocks, not the cells and entries
         for (const op of [format(rects, undefined, ['link']), input(rects.map((rect): [Rect, null] => [rect, null]))]) {
             expect(measuredRead(cells, op)).toBeLessThanOrEqual(sweepBound(0));
         }
-    }, 120_000);
+    });
 
     test('a staircase cleared over a full column of values reads the cell of each step in that column, real work', () => {
         const cells = column(STEPS + 2, LAST_COLUMN, { v: 1 });
         const op = input(stairs((step) => step + 1).map((rect): [Rect, null] => [rect, null]));
         expect(measuredRead(cells, op)).toBeLessThanOrEqual(sweepBound(STEPS));
-    }, 120_000);
+    });
 });
 
 describe('engine/book/room — a refused batch is taken back within four limits, for at most three times its work', () => {
@@ -594,8 +594,8 @@ describe('engine/book/room — a refused batch is taken back within four limits,
     const cases: [string, () => ListedSheet, Op, number?][] = [
         ['a staircase of 2,000 on a plain sheet', () => sheetOf('S'), format(staircase(2000), { it: 1 })],
         [
-            'OPEN, at eight times: forty columns eaten out of a band of 100,000 stripes',
-            () => sheetOf('S', striped(100_000)),
+            'OPEN, at eight times: forty columns eaten out of a band of 25,000 stripes',
+            () => sheetOf('S', striped(25_000)),
             format(
                 Array.from({ length: 39 }, (_, k): Rect => [k + 1, k, LAST_ROW, k]),
                 undefined,
@@ -604,8 +604,8 @@ describe('engine/book/room — a refused batch is taken back within four limits,
             8,
         ],
         [
-            'a clear of every look on a band of a million stripes',
-            () => sheetOf('S', striped(1_000_000)),
+            'a clear of every look on a band of half a million stripes',
+            () => sheetOf('S', striped(500_000)),
             format([WHOLE], undefined, [...LOOK_KEYS]),
         ],
         [
@@ -650,6 +650,6 @@ describe('engine/book/room — a refused batch is taken back within four limits,
             expect(peak).toBeLessThanOrEqual(2 * MIDWAY * MAX_STYLE_RUNS);
             expect(forward).toBeGreaterThan(0);
             expect(total.read + total.moved - forward).toBeLessThanOrEqual(times * forward);
-        }, 120_000);
+        });
     }
 });

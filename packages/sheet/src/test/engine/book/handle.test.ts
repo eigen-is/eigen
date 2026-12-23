@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type { CellContent, FilterColumnRecord, Placed, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
@@ -12,21 +11,17 @@ import type { Sheet } from '../../../engine/book/handle';
 import { cellsOf, limitNumber } from '../../../engine/book/handle';
 import { Workbook } from '../../../engine/book/workbook';
 import { reader, workbookOf } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
+import { land } from './apply-laws';
 import { batchOf, randomBookContent, randomRecordOp } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
 import type { Model, ModelSheet } from './model';
 import { contentOfModel, modelAfter, modelOf } from './model';
+import { LAST_COLUMN, LAST_ROW, refusalOf, sheetOf } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 // A formula into another workbook, which this build cannot evaluate: its value is given with it.
 const KEPT = "='[b.xlsx]S'!R1C1";
-
-function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order: 'a0' };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
 
 function bookOf(...sheets: ListedSheet[]): Book {
     return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
@@ -633,54 +628,72 @@ function modelExtent(sheet: ModelSheet): { lastRow: number; lastColumn: number }
     return { lastRow, lastColumn };
 }
 
-describe('engine/book/handle — reads against the model', () => {
-    test('every place of random books reads as the model says, after random record batches', () => {
-        for (let seed = 1; seed <= 60; seed += 1) {
-            const random = randomOf(seed);
-            const content = randomBookContent(random);
-            const book = new Workbook(content);
-            let model = modelOf(content);
-            for (let round = 0; round < 4; round += 1) {
-                const handle = cellsOf(book, book.engine);
-                const tabs = [...model.sheets.values()].sort((a, b) =>
-                    compareRules(a.fields.order, a.id, b.fields.order, b.id),
-                );
-                expect(handle.sheets().map(({ id }) => id)).toEqual(tabs.map(({ id }) => id));
-                for (const modelSheet of tabs) {
-                    const sheet = handle.sheet(modelSheet.id);
-                    if (!sheet) throw new Error(`No sheet ${modelSheet.id}`);
-                    expectSheetReads(sheet, model, modelSheet);
-                    for (const rect of [
-                        [0, 0, 5, 3],
-                        [2, 1, 70, 40],
-                        [0, 0, LAST_ROW, LAST_COLUMN],
-                    ] satisfies Rect[]) {
-                        expect([...sheet.values(rect)]).toEqual(modelValues(modelSheet, rect));
-                    }
-                    expect([...sheet.values()]).toEqual(modelValues(modelSheet, [0, 0, LAST_ROW, LAST_COLUMN]));
-                    for (let r = 0; r < 6; r += 1) {
-                        const held = modelValues(modelSheet, [r, 0, r, LAST_COLUMN]).map(({ c }) => c);
-                        const first = held[0] ?? -1;
-                        const last = held.at(-1) ?? -1;
-                        expect(sheet.nextInRow(r, 0, LAST_COLUMN)).toBe(first);
-                        expect(sheet.nextInRow(r, LAST_COLUMN, 0)).toBe(last);
-                        if (first >= 0 && first < LAST_COLUMN)
-                            expect(sheet.nextInRow(r, first + 1, LAST_COLUMN)).toBe(held[1] ?? -1);
-                    }
-                    expect(sheet.extent()).toEqual(modelExtent(modelSheet));
-                }
-                const ops = batchOf(random, model, randomRecordOp);
-                const expected = modelAfter(model, ops);
-                try {
-                    applyOps(book, ops.ops);
-                    book.setClock(ops.now, ops.seed);
-                } catch (error) {
-                    if (!(error instanceof Refusal)) throw error;
-                }
-                // A refused batch that bound formulas before its refusal leaves them bound, so the model reads anew.
-                model = typeof expected === 'string' ? modelOf(book.content()) : expected;
-            }
+// Every read of every sheet, in tab order, against the model.
+function expectBookReads(book: Workbook, model: Model): void {
+    const handle = cellsOf(book, book.engine);
+    const tabs = [...model.sheets.values()].sort((a, b) => compareRules(a.fields.order, a.id, b.fields.order, b.id));
+    expect(handle.sheets().map(({ id }) => id)).toEqual(tabs.map(({ id }) => id));
+    for (const modelSheet of tabs) {
+        const sheet = only(book, modelSheet.id);
+        expectSheetReads(sheet, model, modelSheet);
+        for (const rect of [
+            [0, 0, 5, 3],
+            [2, 1, 70, 40],
+            [0, 0, LAST_ROW, LAST_COLUMN],
+        ] satisfies Rect[]) {
+            expect([...sheet.values(rect)]).toEqual(modelValues(modelSheet, rect));
         }
+        expect([...sheet.values()]).toEqual(modelValues(modelSheet, [0, 0, LAST_ROW, LAST_COLUMN]));
+        for (let r = 0; r < 6; r += 1) {
+            const held = modelValues(modelSheet, [r, 0, r, LAST_COLUMN]).map(({ c }) => c);
+            const first = held[0] ?? -1;
+            const last = held.at(-1) ?? -1;
+            expect(sheet.nextInRow(r, 0, LAST_COLUMN)).toBe(first);
+            expect(sheet.nextInRow(r, LAST_COLUMN, 0)).toBe(last);
+            if (first >= 0 && first < LAST_COLUMN)
+                expect(sheet.nextInRow(r, first + 1, LAST_COLUMN)).toBe(held[1] ?? -1);
+        }
+        expect(sheet.extent()).toEqual(modelExtent(modelSheet));
+    }
+}
+
+describe('engine/book/handle — reads against the model', () => {
+    const drawn = new DrawnCases();
+
+    test.each(seedChunks(60, 20))(
+        'every place of random books reads as the model says, after record batches that land and that are refused, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
+                const random = randomOf(seed);
+                const content = randomBookContent(random);
+                const book = new Workbook(content);
+                let model = modelOf(content);
+                expectBookReads(book, model);
+                for (let round = 0; round < 4; round += 1) {
+                    const batch = batchOf(random, model, randomRecordOp);
+                    const next = modelAfter(model, batch);
+                    if (typeof next === 'string') {
+                        expect(refusalOf(() => land(book, batch))).toBe(next);
+                        drawn.count(`refused ${next}`);
+                    } else {
+                        land(book, batch);
+                        drawn.count('landed');
+                        model = next;
+                    }
+                    expectBookReads(book, model);
+                }
+            }
+        },
+    );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            landed: 116,
+            'refused id-in-use': 2,
+            'refused last-sheet': 1,
+            'refused merge-overlap': 2,
+        };
+        expect(drawn.short(floors)).toEqual([]);
     });
 });
 

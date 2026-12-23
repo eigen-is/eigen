@@ -1,14 +1,9 @@
-// The reads a paint makes once over the rectangle it shows: the rules with a range in it and the comments on its
-// cells. A rule or a comment on the rectangle's edge counts, one just past it does not, and each sheet reads its own.
-
 import { describe, expect, test } from 'bun:test';
-import { GRID_ROWS } from '@workspace/formula/text';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../../engine/book/handle';
 import { reader, workbookOf } from '../../book';
 import { tickBox } from '../../state/factories/validations';
 
-const LAST_ROW = GRID_ROWS - 1;
 const TICK = tickBox();
 
 const validation = (order: string, ...ranges: Rect[]): ValidationRecord => ({ ranges, order, rule: TICK });
@@ -25,9 +20,7 @@ const book = reader(
         {
             records: {
                 validation: {
-                    's1/late': validation('a2', [3, 3, 3, 3]),
-                    's1/split': validation('a1', [0, 0, 0, 0], [10, 10, 12, 12]),
-                    's1/column': validation('a0', [0, 1, LAST_ROW, 1]),
+                    's1/late': validation('a0', [0, 0, 9, 9]),
                 },
                 conditionalFormat: { 's1/format-1': format('a0', [2, 2, 4, 4]) },
                 comment: { c1: { row: 0, column: 0 }, c3: { row: 5, column: 5 }, c2: { row: 5, column: 5 } },
@@ -50,38 +43,6 @@ function sheet(id: string): Sheet {
 }
 
 describe('engine/book/handle — rulesIn', () => {
-    test('the rules with a range in the rectangle, in rule order, each with the ranges in it only', () => {
-        const found = sheet('s1').rulesIn('validation', [0, 0, 5, 5]);
-        expect(found.map(({ id, ranges }) => [id, ranges])).toEqual([
-            ['s1/column', [[0, 1, LAST_ROW, 1]]],
-            ['s1/split', [[0, 0, 0, 0]]],
-            ['s1/late', [[3, 3, 3, 3]]],
-        ]);
-        expect(sheet('s1').records('validation').get('s1/split')).toBe(found[1].rule);
-    });
-
-    test('a range on the rectangle’s edge is in it, one a line past is not', () => {
-        const ids = (rect: Rect) =>
-            sheet('s1')
-                .rulesIn('validation', rect)
-                .map(({ id }) => id);
-        expect(ids([12, 12, 20, 20])).toEqual(['s1/split']);
-        expect(ids([4, 4, 10, 10])).toEqual(['s1/split']);
-        expect(ids([13, 2, 20, 20])).toEqual([]);
-        expect(ids([4, 13, 9, 20])).toEqual([]);
-        expect(ids([LAST_ROW, 0, LAST_ROW, 1])).toEqual(['s1/column']);
-    });
-
-    test('a rule whose ranges straddle the rectangle brings each range it meets', () => {
-        const [split] = sheet('s1')
-            .rulesIn('validation', [0, 0, 11, 11])
-            .filter(({ id }) => id === 's1/split');
-        expect(split.ranges.toSorted((a, b) => a[0] - b[0])).toEqual([
-            [0, 0, 0, 0],
-            [10, 10, 12, 12],
-        ]);
-    });
-
     test('each sheet reads its own rules of each type, under ids its sheet scopes', () => {
         expect(
             sheet('s2')

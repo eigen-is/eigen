@@ -67,9 +67,6 @@
     "packages/math/src/test/latex.test.ts": 2,
     "packages/math/src/test/robustness.test.ts": 4,
     "packages/math/src/test/tree.test.ts": 2,
-    "packages/sheet/src/test/engine/book/apply-input.test.ts": 2,
-    "packages/sheet/src/test/engine/book/extras.test.ts": 4,
-    "packages/sheet/src/test/engine/book/workbook.test.ts": 2,
     "packages/ui/src/test/components/charts/chart-data-grid.test.ts": 2,
     "packages/ui/src/test/hooks/use-keyboard-list-navigation.test.ts": 1
   },
@@ -167,7 +164,6 @@
     "packages/sheet/src/test/components/ContextMenu/read-only-menu.test.ts": 1,
     "packages/sheet/src/test/components/ContextMenu/sheet-context-menu-comment.test.ts": 1,
     "packages/sheet/src/test/components/ContextMenu/sheet-context-menu-focus.test.ts": 1,
-    "packages/sheet/src/test/components/FloatingObjects/chart-content.test.tsx": 1,
     "packages/sheet/src/test/components/FloatingObjects/floating-objects.test.tsx": 3,
     "packages/sheet/src/test/components/FloatingObjects/missing-image.test.tsx": 1,
     "packages/sheet/src/test/components/InsertFunctionDialog/insert-function-dialog.test.ts": 1,
