@@ -240,7 +240,7 @@ describe('mail.db query plans', () => {
         );
     });
 
-    test('a search with a word starts from the words, whatever else narrows it', async () => {
+    test('a search looks its words up once, whatever else narrows it', async () => {
         const user = await freshUser('Plan');
         const home = await getHome(user.id);
         const mailDb = new MailDB(home);
@@ -252,7 +252,9 @@ describe('mail.db query plans', () => {
         );
 
         expect(reads).toHaveLength(1);
-        expect(planOf(join(home.homeDir, PATHS.MAIL.DB), reads[0])).toStartWith('SCAN emails_fts VIRTUAL TABLE');
+        expect(planOf(join(home.homeDir, PATHS.MAIL.DB), reads[0])).toMatch(
+            /,LIST SUBQUERY \d+,SCAN emails_fts VIRTUAL TABLE/,
+        );
     });
 
     test('a search by date alone picks its messages from the date index alone', async () => {
