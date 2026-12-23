@@ -35,6 +35,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Markdown frontmatter preview in Drive** — a leading `---` frontmatter block in a `.md` file now renders as a code block instead of a horizontal rule and heading
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too

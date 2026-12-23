@@ -22,8 +22,6 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 ## Bugs and small fixes
 
-- **A `.md` preview shows its frontmatter as a heading** (S): The text preview (`apps/api/src/lib/preview/text-preview.ts`) hands a leading `---` YAML block to markdown-it, which reads it as a rule and a setext heading, so `title: Test` shows as a bold line at the top. Render the block apart, as a code block or a small table as GitHub does, or leave it out of the preview.
-
 - **A child of a public folder reads Restricted in its own dialog** (S): General access (`DriveAccessListEdit`, `packages/ui/src/components/drive/drive-access-list-edit.tsx`) shows only the item's own setting, though anyone with the folder's link can open it. Show what it inherits and from which folder, as the dialog does for people.
 
 - **Search lets a recent body hit outrank an exact name match** (S): The index ranks names first (`apps/api/src/lib/mount/search-index.ts`), then `Drive.search` and `aggregate.ts` sort by date again. Merge by rank, and by date only inside one; the rank has to travel with each result through the relay for ⌘K.
