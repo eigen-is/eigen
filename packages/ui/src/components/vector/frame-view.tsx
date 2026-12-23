@@ -77,8 +77,8 @@ type FrameThumbnailProps = {
     onSelect: (frameId: string) => void;
 };
 
-// The memo of a tile in the rail, over the frame's fields and its own slice of the elements. An edit gives a new object
-// to the elements it touched alone, so typing on one slide renders only that slide's tile again.
+// Typing on a slide or moving an element on it gives only that element a new object, so only that slide's tile renders
+// again. An add, a delete or a reorder gives every element a new one, and renders every tile.
 export function sameThumbnail(prev: FrameThumbnailProps, next: FrameThumbnailProps): boolean {
     if (prev.index !== next.index || prev.active !== next.active || prev.matched !== next.matched) return false;
     if (prev.onSelect !== next.onSelect) return false;

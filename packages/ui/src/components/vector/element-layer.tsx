@@ -37,9 +37,8 @@ type ElementLayerProps = {
 // A kind draws in its local frame, so a move, a turn or a fade re-places the body without redrawing it.
 const BODY_FIELDS = ELEMENT_FIELDS.filter((field) => !PLACEMENT_FIELDS.includes(field));
 
-// A pan, a zoom or an edit of another element hands over the same object, so one identity compare settles it. A drag and
-// a read of the whole scene hand over fresh ones, which need the field compare. Every stored field is a scalar or a
-// string, so it is exact.
+// A drag and a read of the whole scene hand over fresh objects with the same fields. Every stored field is a scalar or
+// a string, so the field compare is exact.
 function sameFields(a: VectorElement, b: VectorElement, fields: readonly string[]): boolean {
     if (a === b) return true;
     // Widened, not copied: this runs per element per frame, so a spread here would allocate twice a frame.
@@ -57,9 +56,8 @@ function derivesRoute(el: VectorElement): el is VectorArrowElement {
     return el.type === 'arrow' && el.elbow && el.fixedSegments === '';
 }
 
-// A derived elbow arrow is the one layer whose output reads the scene map. It reads only the shapes its two ends are
-// bound to, because those are elbowRoute's only obstacles. So the same two shapes mean the same route, and this answers
-// that without running A*.
+// A derived elbow arrow is the one layer whose output reads the scene map, and only for the two shapes it is bound to.
+// The same two shapes mean the same route, so this answers without running the router.
 function sameRouteContext(
     el: VectorElement,
     prev?: Map<string, VectorElement>,
@@ -85,9 +83,8 @@ export function sameLayerProps(prev: ElementLayerProps, next: ElementLayerProps)
     if (prev.onFitHeight !== next.onFitHeight) return false;
     if (prev.resolveMedia !== next.resolveMedia || prev.idScope !== next.idScope) return false;
     if (!sameFields(prev.el, next.el, ELEMENT_FIELDS)) return false;
-    // The same fields and the same scene map give the same output, which is the pan and zoom case. A drag rebuilds the
-    // map every frame. Then only a derived elbow arrow with unchanged fields can still need a new route, because one of
-    // its bound shapes moved. Comparing the routes themselves would run the router twice per arrow on every frame.
+    // A drag rebuilds the scene map every frame, and then only a derived elbow arrow can need a new route while its own
+    // fields are the same. Comparing the routes themselves would run the router twice per arrow on every frame.
     if (prev.byId === next.byId) return true;
     return sameRouteContext(next.el, prev.byId, next.byId);
 }
@@ -100,9 +97,8 @@ type BodyCache = {
     content: RenderOutput | null;
 };
 
-// The kind's body, drawn again only when what it reads changed. A move re-renders the layer for its box, and this hands
-// back the body it drew before, because rough paths and a whole chart are the expensive part. It writes its cache
-// during render, as FrameView's scale does, which is safe because the same inputs always give the same body.
+// A move renders the layer again for its box, and this hands back the body it drew before, as rough paths and a chart are
+// expensive. Writing the cache during render is safe, because the same inputs always give the same body.
 function useLayerBody(
     el: VectorElement,
     resolveMedia?: MediaResolver,
@@ -128,9 +124,8 @@ function useLayerBody(
     return safe;
 }
 
-// The box as CSS: lib's layerBoxCss with left/top pinned at zero, because the origin rides in the
-// transform (see layerBoxCss for why). No will-change: promoting 500 layers to their own composited
-// surface costs more memory than it buys.
+// Left and top stay zero, as the origin is in the transform. There is no will-change: 500 layers each on a composited
+// surface of their own cost more memory than they save.
 function layerStyle(layer: Pick<Layer, 'box' | 'opacity'>): React.CSSProperties {
     return { left: 0, top: 0, ...layerBoxCss(layer) };
 }
