@@ -1,11 +1,12 @@
 // Crop, Flip and Reset image on a sheet's image, from its menu and the panel's Image section, and crop mode's ways in
 // and out, its drags and its arrow keys, on a mounted Workbook. Each edit is one batch and one undo step.
-import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, jest, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
@@ -115,8 +116,6 @@ async function mount(record: Partial<ImageRecord> = {}, { allowEdit = true, isMo
     unmount = async () => {
         await act(async () => root.unmount());
         container.remove();
-        // A menu that closed or unmounted hands the focus back on a 0 ms timer, which would land in the next test.
-        await new Promise((resolve) => setTimeout(resolve, 0));
         unmount = async () => {};
     };
     const content = (id = 'i1') => {
@@ -225,8 +224,8 @@ describe.each(DOORS)('from $door', ({ run }) => {
         await run(grid, 'Crop image');
         expect(grid.overlay()).not.toBeNull();
         expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('true');
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-        expect(document.activeElement?.getAttribute('data-floating-id')).toBe('i1');
+        const focused = () => document.activeElement?.getAttribute('data-floating-id') === 'i1';
+        await waitUntil(focused, 'the focus on the image');
         await run({ ...grid, select: async () => {} }, 'Crop image');
         expect(grid.overlay()).toBeNull();
         expect(grid.batches()).toEqual([]);
@@ -331,8 +330,8 @@ describe('crop mode', () => {
             'a press on a cell',
             async ({ container }) => {
                 await mouse('mousedown', container.querySelector('.sheet-cell-area'));
-                // The press gives the cell input the focus on a 0 ms timer.
-                await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+                const focused = () => document.activeElement?.classList.contains('sheet-cell-input') === true;
+                await waitUntil(focused, 'the focus on the cell');
             },
         ],
         ['another selection', ({ content }) => press(content('c1'))],
@@ -457,10 +456,15 @@ describe('crop mode', () => {
     test("a right-click keeps it and opens the image's menu, and a long press there opens no cell menu", async () => {
         const { open, overlay } = await mount();
         await open();
-        await pointer('pointerdown', overlay(), 0, 0, { pointerType: 'touch' });
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
-        await pointer('pointerup', document);
-        expect(document.querySelector('[role="menu"]')).toBeNull();
+        jest.useFakeTimers();
+        try {
+            await pointer('pointerdown', overlay(), 0, 0, { pointerType: 'touch' });
+            await act(async () => void jest.advanceTimersByTime(600));
+            await pointer('pointerup', document);
+            expect(document.querySelector('[role="menu"]')).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
         await mouse('contextmenu', overlay());
         expect(menuRows()).toContain('Crop image');
         expect(overlay()).not.toBeNull();
