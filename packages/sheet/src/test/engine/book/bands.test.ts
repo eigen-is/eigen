@@ -45,6 +45,24 @@ describe('engine/book/bands — Bands', () => {
             expect([...bands.spans(WHOLE)].at(-1)).toEqual({ c0: 3, c1: LAST_COLUMN, r0: 0, r1: LAST_ROW, look: 0 });
         });
 
+        test('unlike names the cells that wear another look, by stretch of columns, and none for equal bands', () => {
+            const held = { runs: 0, bands: 0 };
+            const bands = new Bands([], [], held);
+            const other = new Bands([], [], held);
+            bands.write([[2, 1, 5, 4]], () => 7);
+            other.write([[2, 1, 5, 4]], () => 7);
+            expect(bands.unlike(other)).toEqual([]);
+            other.write([[3, 2, 8, 2]], () => 8);
+            expect(bands.unlike(other)).toEqual([[3, 2, 8, 2]]);
+            expect(other.unlike(bands)).toEqual([[3, 2, 8, 2]]);
+            bands.write([[LAST_ROW, LAST_COLUMN, LAST_ROW, LAST_COLUMN]], () => 9);
+            expect(bands.unlike(other)).toEqual([
+                [3, 2, 8, 2],
+                [LAST_ROW, LAST_COLUMN, LAST_ROW, LAST_COLUMN],
+            ]);
+            expect(bands.unlike(new Bands([], [], held))[0]).toEqual([2, 1, 5, 4]);
+        });
+
         test('the extent counts an open run or band only up to where it starts', () => {
             const bands = new Bands([], [], { runs: 0, bands: 0 });
             bands.write([[0, 3, 9, 3]], () => 1);

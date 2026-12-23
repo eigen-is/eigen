@@ -17,7 +17,7 @@ import { conditionalStyles } from '../../state/modules/condition-format';
 import { getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
 import { moveHighlightCell, moveHighlightRange } from '../../state/modules/selection-move';
 import type { Changed } from '../../state/view';
-import { changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
+import { bothChanged, changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
 import { bookContext } from './factories/book-context';
@@ -51,6 +51,23 @@ const styled = (ctx: Context) => Object.keys(conditionalStyles(ctx, [[0, 0, 20, 
 
 describe('the layout of a load', () => {
     const laidOut = (spec: SheetSpec) => bookContext(workbookOf(spec));
+
+    test('a layout that comes out the same keeps its arrays, and one that does not brings new ones', () => {
+        const workbook = workbookOf({ rows: [[[3, 3], { size: 40 }]] });
+        const ctx = bookContext(workbook);
+        const { visibledatarow, visibledatacolumn } = ctx;
+        settleView(ctx, [['s1', [0, 0, 0, 0]]], true);
+        expect(ctx.visibledatarow).toBe(visibledatarow);
+        expect(ctx.visibledatacolumn).toBe(visibledatacolumn);
+        version(
+            ctx,
+            workbook,
+            [{ kind: 'format', sheet: 's1', lines: 'rows', spans: [[4, 4]], set: { size: 50 } }],
+            'all',
+        );
+        expect(ctx.visibledatarow).not.toBe(visibledatarow);
+        expect(ctx.visibledatacolumn).toBe(visibledatacolumn);
+    });
 
     test('a sheet shows the default grid, each line its default size', () => {
         const ctx = laidOut({});
@@ -539,4 +556,13 @@ describe('a chart drawing is kept until a version changes a cell the chart reads
             expect(drawn(ctx)).toBe(second);
         });
     }
+});
+
+test('bothChanged adds up what two versions changed, up to more cells than a list is worth', () => {
+    const cells = (count: number) => Array.from({ length: count }, (_, row) => ['s1', [row, 0, row, 0]] as const);
+    expect(bothChanged(cells(1), [['s2', [4, 4, 4, 4]]])).toEqual([...cells(1), ['s2', [4, 4, 4, 4]]]);
+    expect(bothChanged([], 'all')).toBe('all');
+    expect(bothChanged('all', [])).toBe('all');
+    expect(bothChanged(cells(200), cells(56))).toHaveLength(256);
+    expect(bothChanged(cells(200), cells(57))).toBe('all');
 });

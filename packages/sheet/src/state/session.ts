@@ -8,7 +8,6 @@ import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
-import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { FromWorker, ToWorker } from '../engine/book/book-worker';
 import { heaviest } from '../engine/book/commutes';
@@ -20,7 +19,7 @@ import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
 import type { Context } from './context';
 import { RuleAnswers } from './rule-answers';
-import type { Changed } from './view';
+import type { Changed, ChangedCells } from './view';
 import { settleView } from './view';
 
 // The tab's document as a Session reaches it, which the host builds once over its collab document.
@@ -46,6 +45,9 @@ export type Apply = (ops: Op[]) => boolean;
 export type Derive = (intent: Intent) => boolean;
 // A step's change of the Context: the recipe writes its own copy, assigning each field it changes a new value.
 export type Recipe = (ctx: Context, apply: Apply, derive: Derive) => void;
+
+// Told of each new version, with the cells whose content, look or value it changed, or whose rule colors it did.
+export type Listener = (changed: Changed) => void;
 
 // A press of undo or redo, an intent, or an own batch that renumbers rows, columns or cells, sent under what `sent` was
 // with it and not yet answered by a post.
@@ -151,7 +153,7 @@ export class Session {
     private frame = 0;
     // The worker's posts since the last landing: in the frame that cuts the next version, or at a step or a press.
     private posts: Exclude<FromWorker, { t: 'reload' }>[] = [];
-    private readonly listeners = new Set<() => void>();
+    private readonly listeners = new Set<Listener>();
 
     // `retried` says a worker's failure started this Session: a failure before a settled post ends the tries.
     private constructor(
@@ -209,7 +211,7 @@ export class Session {
     // The Context with every change so far, for a read outside render.
     public readonly context = (): Context => this.ctx;
 
-    public readonly subscribe = (listener: () => void): (() => void) => {
+    public readonly subscribe = (listener: Listener): (() => void) => {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
     };
@@ -221,6 +223,7 @@ export class Session {
         if (this.posts.length > 0) this.show();
         const ctx = this.draft();
         const landed = ctx.warning;
+        let changed: ChangedCells = [];
         let applied = false;
         const once = () => {
             if (applied) throw new Error('A step applies once');
@@ -230,7 +233,9 @@ export class Session {
             ctx,
             (ops) => {
                 once();
-                return this.apply(ctx, ops);
+                const cells = this.apply(ctx, ops);
+                changed = cells ?? [];
+                return cells !== null;
             },
             (intent) => {
                 once();
@@ -242,7 +247,7 @@ export class Session {
             this.notice = landed;
             this.frame ||= requestAnimationFrame(this.show);
         }
-        this.commit(ctx);
+        this.commit(ctx, changed);
     };
 
     // One press of undo or redo, which a read-only grid ignores. While one waits for its post the next is ignored,
@@ -283,14 +288,15 @@ export class Session {
     }
 
     // The step's edit, one batch at the end of the log. One past what a book may weigh midway is refused before the
-    // copy holds gigabytes, and so is one the log's readers would read as none.
-    private apply(ctx: Context, ops: Op[]): boolean {
+    // copy holds gigabytes, and so is one the log's readers would read as none. It answers the cells the edit changed in
+    // the copy, or null when it refused it.
+    private apply(ctx: Context, ops: Op[]): ChangedCells | null {
         const { g } = this;
-        if (!ctx.allowEdit || g === undefined) return false;
-        if (ops.length === 0) return true;
+        if (!ctx.allowEdit || g === undefined) return null;
+        if (ops.length === 0) return [];
         if (this.waiting) {
             ctx.warning = BUSY[this.waiting.kind];
-            return false;
+            return null;
         }
         const over = fits(
             heaviest(this.dress, { ...this.dress.weight(), ...this.view.weight() }, ops, this.view),
@@ -298,18 +304,18 @@ export class Session {
         );
         if (over) {
             ctx.warning = REFUSED[over];
-            return false;
+            return null;
         }
         const batch: Batch = { g, ...stamp(), ops };
         const text = JSON.stringify(batch);
         if (text.length > MAX_BATCH_JSON) {
             ctx.warning = NOTICES['too-large'];
-            return false;
+            return null;
         }
         const read = readBatch(text);
         if (read === null) {
             ctx.warning = REFUSED.unreadable;
-            return false;
+            return null;
         }
         // The copy is written with the ops as the log holds them, where JSON turned a -0 into 0, as every peer reads it.
         this.log(this.document.append(text), [text], true, this.gesture);
@@ -321,7 +327,7 @@ export class Session {
         ctx.book = cellsOf(this.dress, this.view);
         ctx.computing = true;
         settleView(ctx, cells, laysOut);
-        return true;
+        return cells;
     }
 
     private log(at: number, entries: (string | null)[], own: boolean, join?: number): void {
@@ -395,15 +401,14 @@ export class Session {
     private readonly show = (): void => {
         cancelAnimationFrame(this.frame);
         this.frame = 0;
-        const cells: [string, Rect][] = [];
+        const cells: (readonly [string, Rect])[] = [];
         let all = false;
         let laysOut = false;
         let landed = false;
-        let answers = false;
+        let answered: ChangedCells | undefined;
         for (const post of this.posts.splice(0)) {
             if (post.t !== 'book') {
-                this.rules.land(post.id, post.answer);
-                answers = true;
+                answered = [...(answered ?? []), ...this.rules.land(post.id, post.answer)];
                 continue;
             }
             landed = true;
@@ -420,20 +425,16 @@ export class Session {
             if (post.notice) this.notice = NOTICES[post.notice];
             // A load's refusal is why the book shows blank, which the Context says.
             else if (post.refusal && !fresh) this.notice = REFUSED[post.refusal];
-            if (dress) this.dress.wear(dress);
-            // A run ends where its column now does, so the rows a shorter column lost are named too.
-            for (const { sheet, column, top, kind, length } of values.runs) {
-                const held = this.view.columnLength(sheet, column);
-                const end = length < held ? held : top + kind.length;
-                if (end > top) cells.push([sheet, [top, column, end - 1, column]]);
-            }
-            this.view.land(values);
+            const worn = dress && this.dress.wear(dress);
+            const valued = this.view.land(values);
             this.settled = post.settled;
-            // A sheet's other parts change how its cells look, which lays the view out anew, and its lines where they
-            // lie, which moves its cells, as a post of every column does.
-            for (const { id } of dress?.sheets ?? []) cells.push([id, WHOLE_GRID]);
-            all ||= fresh || values.all !== undefined || !!dress?.sheets.some(({ rows, columns }) => rows || columns);
-            laysOut ||= dress !== undefined;
+            // What the tab wrote ahead comes back as it is, and changes nothing. A line that did change moves the cells
+            // after it, as a post of every column may.
+            all ||= fresh || valued === 'all' || worn?.lines === true;
+            if (valued !== 'all') cells.push(...valued);
+            cells.push(...(worn?.cells ?? []));
+            // A sheet's other parts lay the view out anew.
+            laysOut ||= worn !== undefined && worn.cells.length > 0;
         }
         if (landed) {
             if (this.waiting && this.taken >= this.waiting.n) this.waiting = undefined;
@@ -445,25 +446,25 @@ export class Session {
                 laysOut ||= ahead.laysOut;
             }
         }
-        this.version(all ? 'all' : cells, all || laysOut, answers);
+        this.version(all ? 'all' : cells, all || laysOut, answered);
     };
 
     // A new version of the Context: of the book too, with a new handle, when a cell changed, and the view settled on
-    // what changed.
-    private version(changed: Changed, laysOut: boolean, answers = false): void {
+    // what changed. `answered` are the cells rule answers landed for color anew.
+    private version(changed: Changed, laysOut: boolean, answered?: ChangedCells): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;
         const ctx = this.draft();
         if (notice) ctx.warning = notice;
         if (changed === 'all' || changed.length > 0) ctx.book = cellsOf(this.dress, this.view);
-        if (answers) ctx.rules = ctx.rules.next();
+        if (answered) ctx.rules = ctx.rules.next();
         ctx.refusal = refusal;
         ctx.loading = this.g === undefined && refusal === undefined;
         ctx.computing = this.taken < this.sent || !settled;
         if (ctx.steps[0] !== this.steps[0] || ctx.steps[1] !== this.steps[1]) ctx.steps = this.steps;
         if (refusal) ctx.allowEdit = false;
         settleView(ctx, changed, laysOut);
-        this.commit(ctx);
+        this.commit(ctx, changed === 'all' ? 'all' : [...changed, ...(answered ?? [])]);
     }
 
     // The copy a step or a version writes, on the cell area's scroll as it is now: a scroll tick only writes the global
@@ -474,13 +475,13 @@ export class Session {
     }
 
     // A step that assigned no field a new value is no version: no reader is told.
-    private commit(ctx: Context): void {
+    private commit(ctx: Context, changed: Changed): void {
         const { ctx: before } = this;
         let key: keyof Context;
         let same = true;
         for (key in ctx) same &&= ctx[key] === before[key];
         if (same) return;
         this.ctx = ctx;
-        for (const listener of this.listeners) listener();
+        for (const listener of this.listeners) listener(changed);
     }
 }

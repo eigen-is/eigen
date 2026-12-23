@@ -6,8 +6,9 @@
 
 import { GRID_COLUMNS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RuleAnswer, RuleAsk } from '../engine/book/book-worker';
-import type { Changed } from './view';
+import type { Changed, ChangedCells } from './view';
 
 // One block of a rule's answers, a byte a cell from its top-left cell, 1 where the rule holds, with the cells of it
 // a paint reads.
@@ -23,7 +24,7 @@ type Store = {
     bytes: number;
     // Rises when a value changes: an answer of an older era is shown until the one asked anew lands.
     era: number;
-    asks: Map<number, { held: Held; era: number }>;
+    asks: Map<number, { held: Held; era: number; sheet: string; rect?: Rect }>;
     lastAsk: number;
 };
 
@@ -82,12 +83,24 @@ export class RuleAnswers {
         return typeof limit === 'number' ? limit : null;
     }
 
-    public land(id: number, answer: RuleAnswer): void {
+    // Takes an answer and returns the cells it may color anew: of a block the rows that differ from its last answer, and
+    // for a limit at another number, which any scale may read, the whole sheet.
+    public land(id: number, answer: RuleAnswer): ChangedCells {
         const asked = this.store.asks.get(id);
-        if (!asked) return;
+        if (!asked) return [];
         this.store.asks.delete(id);
-        asked.held.answer = answer;
-        asked.held.landed = asked.era;
+        const { held, era, sheet, rect } = asked;
+        const last = held.answer;
+        held.answer = answer;
+        held.landed = era;
+        if (!(answer instanceof Uint8Array) || !rect) return last === answer ? [] : [[sheet, WHOLE_GRID]];
+        if (!(last instanceof Uint8Array)) return [[sheet, rect]];
+        const [top, left, , right] = rect;
+        const first = answer.findIndex((holds, at) => holds !== last[at]);
+        if (first < 0) return [];
+        const end = answer.findLastIndex((holds, at) => holds !== last[at]);
+        const width = right - left + 1;
+        return [[sheet, [top + Math.floor(first / width), left, top + Math.floor(end / width), right]]];
     }
 
     // A version that may have moved cells drops every answer, as a kept one would color another row's cell. One that
@@ -135,7 +148,7 @@ export class RuleAnswers {
         if (held.asked !== store.era) {
             held.asked = store.era;
             store.lastAsk += 1;
-            store.asks.set(store.lastAsk, { held, era: store.era });
+            store.asks.set(store.lastAsk, { held, era: store.era, sheet: ask.sheet, rect: ask.rect });
             this.ask({ id: store.lastAsk, ...ask });
         }
         if (read && held.landed !== store.era) read.late = true;

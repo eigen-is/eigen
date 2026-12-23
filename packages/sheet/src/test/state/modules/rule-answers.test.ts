@@ -66,7 +66,7 @@ function waiting(rules: Record<string, ConditionalFormatRecord> = { row: highlig
                 at += 1;
             }
         }
-        answers.land(id, bytes);
+        return answers.land(id, bytes);
     };
     return { ctx, asks, answer };
 }
@@ -91,6 +91,21 @@ describe('a paint reads the answers held and asks for the rest', () => {
         expect(colored(conditionalStyles(ctx, [SCREEN], read))).toEqual(truth(ctx));
         expect(read.late).toBe(false);
         expect(asks).toHaveLength(1);
+    });
+
+    test('a landed answer names the rows it colors anew: a first answer its block, a later one what differs', () => {
+        const { ctx, asks, answer } = waiting();
+        conditionalStyles(ctx, [SCREEN]);
+        expect(answer(asks[0], (r) => r > 9)).toEqual([['s1', [0, 0, 63, 2]]]);
+        const again = (holds: (r: number, c: number) => boolean) => {
+            settleView(ctx, [['s1', [0, 0, 0, 0]]], false);
+            conditionalStyles(ctx, [SCREEN]);
+            return answer(asks[asks.length - 1], holds);
+        };
+        expect(again((r) => r > 9)).toEqual([]);
+        expect(again((r, c) => r > 11 || (r === 4 && c === 1))).toEqual([['s1', [4, 0, 11, 2]]]);
+        // An answer to no ask, such as one dropped since.
+        expect(ctx.rules.land(-1, null)).toEqual([]);
     });
 
     test('a whole book is answered by the worker as the values say', () => {

@@ -7,7 +7,8 @@
 import type { FormulaError, Given, Literal, News, Tell } from '@workspace/formula';
 import { CellKind, errorOf, KIND_MASK } from '@workspace/formula';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
-import type { Rect } from '@workspace/lib/sheets/ops';
+import type { Rect, Span } from '@workspace/lib/sheets/ops';
+import { once } from 'es-toolkit';
 
 // Rows of one column as the engine gave them, from `top` down.
 export type Run = Given & { sheet: string; column: number; top: number };
@@ -17,6 +18,12 @@ export type Run = Given & { sheet: string; column: number; top: number };
 export type ValuePost = { all?: string[]; runs: Run[]; news: News; text: number };
 
 type Column = Given;
+
+// The ids whose text or formula a post tells anew, so a cell that keeps its id holds another one.
+type Told = { texts: () => ReadonlySet<number>; shapes: () => ReadonlySet<number> };
+
+// A longer run of rows fills the screen, which is drawn whole whatever the run repeats, so it is not compared.
+const MOST_COMPARED = 1000;
 
 // The texts under their ids, each cut out of its string when read. The engine reuses a forgotten text's id, so the
 // strings are joined into one again, of each id's last text, once they hold twice what the last join left.
@@ -86,9 +93,9 @@ export class ValueView {
     private slots = 0;
     private text = 0;
 
-    // A post forgets what was written ahead, so what the worker has yet to take must be written again after it.
-    public land({ all, runs, news, text }: ValuePost): void {
-        this.ahead = [];
+    // Takes a post and returns the cells it changed, as a run of rows a column, or 'all' for every column. A post forgets
+    // what was written ahead, so what the worker has yet to take must be written again after it.
+    public land({ all, runs, news, text }: ValuePost): 'all' | [sheet: string, rect: Rect][] {
         this.text = text;
         for (const tell of news.texts) this.texts.land(tell);
         for (const tell of news.shapes) {
@@ -101,9 +108,17 @@ export class ValueView {
             this.sheets = new Map(all.map((id) => [id, []]));
             this.slots = 0;
         }
-        for (const { sheet, column, top, kind, num, shape, length } of runs) {
+        const changed: [string, Rect][] = [];
+        const told: Told = {
+            texts: once(() => new Set(news.texts.flatMap(({ ids }) => [...ids]))),
+            shapes: once(() => new Set(news.shapes.flatMap(({ ids }) => [...ids]))),
+        };
+        for (const run of runs) {
+            const { sheet, column, top, kind, num, shape, length } = run;
             const columns = this.sheets.get(sheet);
             if (!columns) continue;
+            const rows = all ? undefined : this.changedRows(columns[column], run, told);
+            if (rows) changed.push([sheet, [rows[0], column, rows[1], column]]);
             this.slots += length - (columns[column]?.length ?? 0);
             if (top === 0 && kind.length === length) {
                 columns[column] = { kind, num, shape, length };
@@ -121,6 +136,8 @@ export class ValueView {
             cells.num.set(num, top);
             cells.shape.set(shape, top);
         }
+        this.ahead = [];
+        return all ? 'all' : changed;
     }
 
     // A sheet the tab added ahead of the worker, which holds no cell yet, for the tab's writes on it to show.
@@ -233,6 +250,42 @@ export class ValueView {
         let last = columns.length - 1;
         while (last >= 0 && (columns[last]?.length ?? 0) === 0) last -= 1;
         return last;
+    }
+
+    // The first and last row a run changes in the column held, none when it repeats what the tab wrote ahead of it. A
+    // column that ends sooner empties the rows past its new end.
+    private changedRows(held: Column | undefined, run: Run, told: Told): Span | undefined {
+        const { top, kind, length } = run;
+        let last = Math.max(top + kind.length, held && length < held.length ? held.length : 0) - 1;
+        let first = top;
+        if (last - first >= MOST_COMPARED) return [first, last];
+        while (first <= last && this.repeats(held, run, first, told)) first += 1;
+        while (last > first && this.repeats(held, run, last, told)) last -= 1;
+        return first <= last ? [first, last] : undefined;
+    }
+
+    // Whether a row of a run holds what the column held there, a row past the end of either being empty.
+    private repeats(held: Column | undefined, run: Run, row: number, told: Told): boolean {
+        const inHeld = held !== undefined && row < held.length;
+        const inRun = row - run.top < run.kind.length;
+        const shape = inHeld ? held.shape[row] : 0;
+        const nextShape = inRun ? run.shape[row - run.top] : 0;
+        if (shape < 0 && nextShape > 0) {
+            if (this.ahead[-1 - shape] !== this.shapes.at(nextShape)) return false;
+        } else if (shape !== nextShape || (shape > 0 && told.shapes().has(shape))) return false;
+        const kind = inHeld ? held.kind[row] & KIND_MASK : CellKind.Empty;
+        const nextKind = inRun ? run.kind[row - run.top] & KIND_MASK : CellKind.Empty;
+        if (kind !== nextKind) return false;
+        if (kind === CellKind.Empty || !held) return true;
+        const num = held.num[row];
+        const nextNum = run.num[row - run.top];
+        if (kind === CellKind.Number || kind === CellKind.Boolean || num >= 0) {
+            return num === nextNum && !(kind === CellKind.Text && told.texts().has(num));
+        }
+        // None when a post that landed just before this one forgot it.
+        const written: string | FormulaError | undefined = this.ahead[-1 - num];
+        if (kind === CellKind.Text) return written === this.texts.at(nextNum);
+        return typeof written === 'object' && written.text === this.errors[nextNum].text;
     }
 
     private shapeAt(sheet: string, row: number, column: number): number {

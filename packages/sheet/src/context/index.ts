@@ -6,7 +6,7 @@
 import React, { useContext, useSyncExternalStore } from 'react';
 import type { Context, GridView, RefValues } from '../state';
 import { defaultContext } from '../state';
-import type { Recipe } from '../state/session';
+import type { Listener, Recipe } from '../state/session';
 
 // The DOM refs and the scroll cache of one mounted workbook, with no host hooks yet.
 function workbookRefs(): RefValues {
@@ -26,7 +26,7 @@ const defaultRefs = workbookRefs();
 const defaultWorkbook = defaultContext(defaultRefs);
 
 const WorkbookContext = React.createContext<{
-    subscribe: (listener: () => void) => () => void;
+    subscribe: (listener: Listener) => () => void;
     getContext: () => Context;
     setContext: (recipe: Recipe) => void;
     refs: RefValues;
