@@ -61,9 +61,8 @@ export const Sheet: React.FC = () => {
         });
     }, [refs.canvas, setContext]);
 
-    // Window resize covers devicePixelRatio changes, the observer container-only ones (panels, un-hiding), and the
-    // first call sizes the canvas before the observer's first delivery. No feedback loop: the placeholder is sized by
-    // its flex parent, canvas and overlay are absolute.
+    // A window resize also covers a new devicePixelRatio, and the observer a panel that opens or a grid shown again. The
+    // first call sizes the canvas before the observer's first delivery.
     useEffect(() => {
         const placeholder = placeholderRef.current;
         if (!placeholder) return;
