@@ -465,6 +465,8 @@ A list, a quote and a table cell own the spacing of what they hold. Only a textb
 
 Eigen's own look is declared in the same numbers, line spacing 1.4, nothing before and 11 pt after (`DOCUMENT_PARAGRAPH_FORMAT`), which `eigen-prose.css` draws where the doc's Normal sets nothing, a paragraph after a paragraph without a margin above, and `looks.test.ts` holds the two together. Space before draws as `padding-top` with no margin above, so it adds to the space after the block above, as Word and Google Docs add the two, where CSS margins would collapse to the larger; it replaces a heading's own margin above.
 
+No sibling rule in `eigen-prose.css`, such as `p + p`, may match a doc's own paragraphs: with one, every Enter makes the browser style every later block again, over 8,000 elements in a 100-page doc instead of 6. So its `p + p` rules skip the children of `.eigen-doc`, whose paragraphs have no margin above anyway, and still space the paragraphs in a list or a quote.
+
 ## A line is its line spacing times the single line of its font
 
 Word and Google Docs draw a line spacing as a multiple of the font's own single line, `(usWinAscent + usWinDescent) / unitsPerEm`, which differs per font: 1.21 for Inter, 1.371 for Source Serif 4 (`EIGEN_FONTS`, each held to its TTF by `fonts.test.ts`). The editor draws it the same way, so a stored line spacing is the number both apps show and the docx holds, with no conversion ([EXPORT.md](EXPORT.md#a-line-spacing-is-the-docx-auto-line-as-it-stands)).
