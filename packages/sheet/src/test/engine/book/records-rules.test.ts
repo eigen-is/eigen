@@ -10,6 +10,8 @@ import { intersect } from '@workspace/lib/sheets/rect';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { listRule } from '../../state/factories/validations';
+import type { Random } from './book-fixtures';
+import { below, randomOf } from './book-fixtures';
 import { LAST_COLUMN, LAST_ROW, planned, rowsAt, storeOf } from './records-fixtures';
 
 const CASES = 120;
@@ -20,19 +22,6 @@ const COLUMN_EDGES = [0, 3, 4, 7, 8, 15, 16, 8192, LAST_COLUMN - 9, LAST_COLUMN]
 const SIZES = [1, 1, 2, 8, 9, 32, 33, 64, 65, 5000];
 const ORDERS = ['a0', 'a1', 'a1', 'a2', 'a3'];
 
-// mulberry32: the same cases on every run.
-function randomFrom(seed: number) {
-    let state = seed;
-    return () => {
-        state = (state + 0x6d2b79f5) | 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-type Random = () => number;
-const below = (random: Random, n: number) => Math.floor(random() * n);
 const pick = <T>(random: Random, list: readonly T[]): T => list[below(random, list.length)];
 const clamp = (value: number, last: number) => Math.max(0, Math.min(last, value));
 const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
@@ -205,7 +194,7 @@ function moveBlock(store: BookRecords, random: Random): void {
 }
 
 test('the reads of rules and comments are those of a walk of the records, through writes, line edits and moves', () => {
-    const random = randomFrom(57);
+    const random = randomOf(57);
     const steps = { write: 0, lines: 0, move: 0 };
     for (let i = 0; i < CASES; i += 1) {
         const store = storeOn(random);
