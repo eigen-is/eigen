@@ -291,6 +291,8 @@ A huddle shows its own chat, with the panel Chat uses. For every other call ther
 - `Drive` keeps this mount (`calls` in the trial) apart from its list of mounts, so everything that walks the list never meets it. This one change covers search, the chat list, the mounts and backups.
 - A share in it is not passed on, a visit is not recorded in Recent, and a message rings no bell: one line each.
 
+The trial's code is no longer on the branch. Commit `8b49e2cfa` holds it, if option B is picked.
+
 Two things are left. The owner can still open the mount over WebDAV by typing its address. And the trial has no screen yet: the panel in the call, the event stream there, and deleting the chat when the call really ends are not tried.
 
 ### Who is in a call

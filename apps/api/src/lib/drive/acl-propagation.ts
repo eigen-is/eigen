@@ -10,7 +10,6 @@ import { getServerSettings } from '../config/server-settings';
 import { pushToHomes, trackDelivery } from '../home/home-relay';
 import { composeShareEmail } from '../mailer/mail-composers';
 import { sendMail } from '../mailer/mailer';
-import { CALLS_MOUNT_ID } from '../mount/helpers';
 import { addRegistryEntry } from '../share';
 import type { User } from '../user';
 import { mailAddressOf, referenceOfUser, resolveReferences } from '../user/references';
@@ -43,7 +42,6 @@ export async function propagateSharedPathChange(
     actor: User | null,
     options?: ACLPropagationOptions,
 ): Promise<void> {
-    if (path.mountId === CALLS_MOUNT_ID) return;
     // Awaited, because its registry rows are the durable record for a guest who signs in later, or again after the
     // cleanup, and for whoever joins a team later. The old and the new list mostly name the same people.
     const refs = new Set([...(oldACL ?? []), ...(newACL ?? [])].map((entry) => entry.id));
