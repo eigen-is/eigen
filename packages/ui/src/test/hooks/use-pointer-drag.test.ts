@@ -80,13 +80,13 @@ test('Escape cancels, and the release after it ends nothing', async () => {
     expect(heard).toEqual(['move 20', 'cancel']);
 });
 
-test('a window that loses the focus cancels the drag, and the release after it ends nothing', async () => {
+test('a window that loses the focus ends the drag, and the release after it ends nothing', async () => {
     const heard = await press();
     await moveTo(20);
     await act(async () => window.dispatchEvent(new Event('blur')));
     await moveTo(40);
     await release();
-    expect(heard).toEqual(['move 20', 'cancel']);
+    expect(heard).toEqual(['move 20', 'end']);
 });
 
 test('a cancelled pointer after travel cancels and never ends', async () => {
