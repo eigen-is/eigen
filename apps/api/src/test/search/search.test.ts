@@ -398,6 +398,25 @@ describe('Mail search by date and attachment', () => {
         expect(mail.map((h) => h.subject)).toEqual(subjects);
     });
 
+    test('a word keeps the newest hits when more match than fit', async () => {
+        const { user } = ctx.alice;
+        const box = 'Newest';
+        seedMaildirFolder(user.id, box);
+        const seed = (subject: string, receivedAt: number) =>
+            utimesSync(seedMaildirFile(user.id, box, `newest.${receivedAt}`, makeEml(subject)), receivedAt, receivedAt);
+        seed('Invoice invoice invoice', JAN_1 + 1);
+        seed('A long subject that names the invoice once', JAN_1 + 2);
+        seed('Another long subject that names the invoice once', JAN_1 + 3);
+        expect((await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${box}`)).status).toBe(200);
+        const { mail } = await assertJson<SearchResponse>(
+            await authedRequest(user.sessionToken, `/search/${user.id}?sources=mail&mailbox=${box}&q=invoice&limit=2`),
+        );
+        expect(mail.map((h) => h.subject)).toEqual([
+            'Another long subject that names the invoice once',
+            'A long subject that names the invoice once',
+        ]);
+    });
+
     test('a date alone searches every folder but Trash and Spam', async () => {
         const { user } = ctx.alice;
         const { mail } = await assertJson<SearchResponse>(

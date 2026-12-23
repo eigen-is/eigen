@@ -279,6 +279,11 @@ export class MailDB {
         const match = sanitizeFtsQuery(opts.q);
 
         const conditions: SQL[] = [];
+        if (match) {
+            conditions.push(
+                sql`${schema.emails}.rowid IN (SELECT rowid FROM emails_fts WHERE emails_fts MATCH ${match})`,
+            );
+        }
         if (opts.from) {
             const needle = `%${opts.from.toLowerCase()}%`;
             conditions.push(
@@ -292,31 +297,21 @@ export class MailDB {
         if (opts.after) conditions.push(gte(schema.emails.receivedAt, opts.after));
         if (opts.before) conditions.push(lt(schema.emails.receivedAt, opts.before));
         if (opts.hasAttachment) conditions.push(eq(schema.emails.hasAttachments, true));
-        if (!match && conditions.length === 0) return [];
+        if (conditions.length === 0) return [];
         conditions.push(
             opts.mailbox
                 ? eq(schema.emails.mailbox, opts.mailbox)
                 : notInArray(schema.emails.mailbox, SEARCH_EXCLUDED_MAILBOXES),
         );
 
-        // Ids only, since whole rows would page through every body. CROSS JOIN reads the words first, or SQLite starts
-        // from a date and looks the words up again for every message in its range.
-        const ids = match
-            ? this.db.all<{ id: string }>(sql`
-                SELECT emails.id AS id
-                FROM emails_fts
-                CROSS JOIN emails ON emails.rowid = emails_fts.rowid
-                WHERE emails_fts MATCH ${match} AND ${and(...conditions)}
-                ORDER BY bm25(emails_fts), emails.receivedAt DESC, emails.id DESC
-                LIMIT ${opts.limit}
-            `)
-            : this.db
-                  .select({ id: schema.emails.id })
-                  .from(schema.emails)
-                  .where(and(...conditions))
-                  .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
-                  .limit(opts.limit)
-                  .all();
+        // Ids only, since whole rows would page through every body.
+        const ids = this.db
+            .select({ id: schema.emails.id })
+            .from(schema.emails)
+            .where(and(...conditions))
+            .orderBy(desc(schema.emails.receivedAt), desc(schema.emails.id))
+            .limit(opts.limit)
+            .all();
 
         const byId = new Map(this.getSummaries(ids.map((r) => r.id)).map((r) => [r.id, r]));
         return ids.map((r) => byId.get(r.id)).filter((r): r is EmailSummary => r !== undefined);

@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, search, find, email]
 related: [mail/get-started]
 order: 30
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 Find a message by who sent it, who it went to, its subject, or its text. Search the folder you're in, or all your mail at once.
@@ -48,4 +48,4 @@ Write a date with the year first, as `2026-12-01` or `2026/12/01`.
 
 Filters work together. `from:anna invoice` finds messages from Anna that mention `invoice`, and `after:2026-12-01 before:2027-01-01 has:attachment` finds messages from December with an attachment.
 
-A folder's search shows the first 50 results. If there are more, add a word or a date.
+A folder's search shows the newest 50 results. To find older ones, add a word, or a date with `before:`.
