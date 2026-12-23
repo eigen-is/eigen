@@ -1,6 +1,6 @@
-// Works out how tall each row of an imported sheet is. The xlsx reader calls it once per worksheet, after the grid is
-// read. A row the file sizes keeps that height, and one it leaves unsized fits its text, whose wrapped lines are counted
-// here as the editor's canvas will break them.
+// Works out how tall each row of an imported sheet is, and which rows are hidden or sized by hand. The xlsx reader
+// calls it once per worksheet, after the grid is read. A row the file sizes keeps that height, and one it leaves
+// unsized fits its text, whose wrapped lines are counted here as the editor's canvas will break them.
 
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { cellFontName, cellFontSize, fittedRowHeight, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
@@ -11,8 +11,7 @@ import type { Grid } from './cells';
 import { cellKey, spanAt } from './cells';
 import type { Worksheet } from './worksheet';
 
-// The rows' sizes, custom and hidden flags, as spans of equal rows. A row the file doesn't size is as tall as its
-// tallest text when that is taller than the default, counted as the editor's row fit counts it.
+// As spans of equal rows. A row that fits its text is never shorter than the sheet's default height.
 export function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
@@ -30,7 +29,7 @@ export function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, nor
         if (merge && (merge[0] !== merge[2] || merge[1] !== column)) continue;
         let width = 0;
         for (let at = column; at <= (merge?.[3] ?? column); at++) width += widthOf(at);
-        // A line is as tall as its largest rich run, as the writer's refitsOnOpen counts it.
+        // A line is as tall as its largest rich run.
         const size = cellFontSize(
             (cell.s ?? []).reduce((largest, run) => Math.max(largest, run.fs ?? 0), look.attrs.fs ?? normalSize),
         );
@@ -71,8 +70,8 @@ const TEXT_INSET = 4;
 function wrappedLines(cell: CellContent, look: CellAttrs, room: number): number {
     const runs = cell.s ?? (typeof cell.v === 'string' ? [{ ...look, v: cell.v }] : []);
     let lines = 0;
-    // The line being filled: its px, those after its last break, whether it holds a glyph, before that break too, and
-    // whether the text's start or a line break opened it.
+    // Of the line being filled: `tail` is its px after its last break, and `opened` whether the text's start or a line
+    // break began it.
     let width = 0;
     let tail = 0;
     let ink = false;

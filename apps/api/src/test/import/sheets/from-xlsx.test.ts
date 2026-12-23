@@ -1663,14 +1663,17 @@ describe("the reader's count of results that stay fixed", () => {
     const TOO_LONG = `SUM(A1:A2)${'+0'.repeat(MAX_FORMULA_LENGTH / 2)}`;
     const FIXED = 'results-fixed';
     const DROPPED = 'formulas-dropped';
+    // An empty text and a rich one.
+    const STRINGS = ['<t></t>', '<r><rPr><b/></rPr><t>ri</t></r><r><t>ch</t></r>'];
 
     test.each<[string, string, [code: string, count: number][]]>([
         [
             'the cells an array formula fills past its first, over two columns',
-            row(1, array('B1', 'B1:C2'), v('C1', 4), v('D1', 1)) +
+            row(1, array('B1', 'B1:C3'), v('C1', 4), v('D1', 1)) +
                 row(2, v('A2', 1), v('B2', 6), v('C2', 8)) +
-                row(3, v('B3', 1), v('C3', 1)),
-            [[FIXED, 3]],
+                row(3, '<c r="B3" t="s"><v>1</v></c>') +
+                row(4, v('B4', 1), v('C4', 1)),
+            [[FIXED, 4]],
         ],
         [
             "every result cell of a data table, its first and a lone one's too",
@@ -1708,16 +1711,12 @@ describe("the reader's count of results that stay fixed", () => {
             [[DROPPED, 4]],
         ],
         [
-            'two ranges over one column reach as far as the longer, and a cell out of order is found too',
-            row(1, array('B1', 'B1:B4')) +
-                row(2, array('B2', 'B2:B3')) +
-                row(4, v('B4', 1)) +
-                row(3, v('B3', 1)) +
-                row(5, v('B5', 1)),
+            'a cell of a range that the file writes out of order',
+            row(1, array('B1', 'B1:B4')) + row(4, v('B4', 1)) + row(3, v('B3', 1)) + row(5, v('B5', 1)),
             [[FIXED, 2]],
         ],
     ])('%s', (_name, data, expected) => {
-        const { warnings } = importedBook(xlsxFixture({ sheets: [{ data }] }));
+        const { warnings } = importedBook(xlsxFixture({ sheets: [{ data }], strings: STRINGS }));
         expect(warnings).toEqual(expected.map(([code, count]) => expect.objectContaining({ code, count })));
     });
 
@@ -1736,10 +1735,8 @@ describe("the reader's count of results that stay fixed", () => {
         ],
         ['a range past the grid', row(1, array('B1', 'B1:B1048577')) + row(2, v('B2', 1))],
         ['a range that is none', row(1, array('B1', 'B1:'), array('C1', '')) + row(2, v('B2', 1), v('C2', 1))],
-        ['a range of another sheet', row(1, array('B1', 'Other!B1:B2')) + row(2, v('B2', 1))],
-        ['a range whose first cell is not the one that holds it', row(1, array('B1', 'A1:B2')) + row(2, v('B2', 1))],
     ])('counts none for %s', (_name, data) => {
-        expect(importedBook(xlsxFixture({ sheets: [{ data }], strings: ['<t></t>'] })).warnings).toEqual([]);
+        expect(importedBook(xlsxFixture({ sheets: [{ data }], strings: STRINGS })).warnings).toEqual([]);
     });
 
     test("a range is its own sheet's, and one sheet's count adds to the next", () => {

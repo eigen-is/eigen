@@ -81,7 +81,6 @@ export function readXlsx(
             emitted.text.charge(text);
         };
         const losses = lossCounter();
-        const filledColumns = budget(MAX_CELLS, tooLarge);
         // The stored keys whose cells keep the value they came with.
         const fixedKeys = new Set<string>();
         const inline = nameInliner(book.definedNames, losses.lost, emitted.inlined.charge);
@@ -159,7 +158,6 @@ export function readXlsx(
                 stored: keyOf,
                 fixed: (key) => fixedKeys.has(key),
                 lost: losses.lost,
-                spendColumns: filledColumns.spend,
             });
             order = generateKeyBetween(order, null);
             const merge = Object.fromEntries(worksheet.merges.map((rect) => [`${id}/${rect[0]}_${rect[1]}`, { rect }]));

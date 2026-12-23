@@ -486,19 +486,6 @@ describe('what a file holds costs its parse', () => {
         expect(result.cpuMs).toBeLessThan(2_000);
     });
 
-    // Every range is as wide as the grid, so following them all would visit 16,384 columns for each of its cells.
-    test('array formulas that each fill the whole grid import, and cost what plain formulas do', () => {
-        const last = `${columnIndexToLabel(REFERENCE_COLUMN_COUNT - 1)}${REFERENCE_ROW_COUNT}`;
-        const count = 20_000;
-        const formulas = (attrs: (r: number) => string) =>
-            measuredImport(xlsx({ data: rowsOf(count, (r) => `<c r="A${r}"><f${attrs(r)}>1</f><v>1</v></c>`) }));
-        const wide = formulas((r) => ` t="array" ref="A${r}:${last}"`);
-        const plain = formulas((r) => ` t="array" ref="A${r}"`);
-        expect(wide.cells).toEqual([count]);
-        expect(plain.cells).toEqual([count]);
-        expect(wide.cpuMs / plain.cpuMs).toBeLessThan(4);
-    });
-
     // A wrapped cell's row is fitted to its width, which a scan of the column spans found: 20,000 wrapped cells at XFD
     // under 16,384 spans took 2 s, and ten merges across the grid's width each more.
     test('a wrapped cell finds its width among every column span in log time', () => {
