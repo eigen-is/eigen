@@ -38,10 +38,10 @@ describe('describeNotification', () => {
     });
 
     test('an unsent invitation says what to do about it', () => {
-        const title = 'Invitation not sent to Anna';
-        const lines = describeNotification(notice({ type: 'calendar-invite-unsent', title, body: 'Planning' }), {
+        const title = 'Invitation not sent: Planning';
+        const lines = describeNotification(notice({ type: 'calendar-invite-unsent', title, body: 'Anna and Ben' }), {
             nameOf,
         });
-        expect(lines).toEqual({ action: title, primary: 'Planning', secondary: 'Let them know another way.' });
+        expect(lines).toEqual({ action: title, primary: 'Anna and Ben', secondary: 'Let them know another way.' });
     });
 });

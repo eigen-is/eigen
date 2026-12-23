@@ -141,8 +141,8 @@ export async function noticeUnsent(calendar: Calendar, user: User, unsent: reado
         type: 'notification',
         notification: {
             type: 'calendar-invite-unsent',
-            title: `${what} not sent to ${new Intl.ListFormat('en').format(names)}`,
-            body: event.title,
+            title: `${what} not sent: ${event.title}`,
+            body: new Intl.ListFormat('en').format(names),
             tag: calendarUnsentTag(last.master.id, event.startTime),
         },
     });

@@ -83,18 +83,22 @@ async function unsentNotices(user: TestUser): Promise<Notification[]> {
     return all.filter((notice) => notice.type === 'calendar-invite-unsent');
 }
 
-const titlesFor = async (user: TestUser, event: CalendarEvent) =>
-    (await unsentNotices(user)).filter((notice) => notice.body === event.title).map((notice) => notice.title);
+// Each row about the event as one sentence, without the event's name.
+const unsentFor = async (user: TestUser, event: CalendarEvent) =>
+    (await unsentNotices(user))
+        .filter((notice) => notice.title.endsWith(`: ${event.title}`))
+        .map((notice) => `${notice.title.replace(`: ${event.title}`, '')} to ${notice.body}`);
 
 describe('A guest whose invitation mail does not leave', () => {
     test('is named to the organizer, and the guest who got theirs is not', async () => {
         const [anna, ben] = [outsider('Anna'), outsider('Ben')];
         smtp.refuse.set(ben.email, '550 5.1.1 User unknown');
         const event = await invite([anna, ben]);
-        const [notice, ...more] = (await unsentNotices(olivia)).filter((n) => n.body === event.title);
+        const [notice, ...more] = (await unsentNotices(olivia)).filter((n) => n.title.endsWith(event.title));
         expect(more).toEqual([]);
         expect(notice).toMatchObject({
-            title: 'Invitation not sent to Ben',
+            title: `Invitation not sent: ${event.title}`,
+            body: 'Ben',
             actor: null,
             details: null,
             tag: expect.stringContaining(`calendar-unsent:${event.id}:${Date.parse(START)}:`),
@@ -105,14 +109,14 @@ describe('A guest whose invitation mail does not leave', () => {
     test('is named by address without a name, and each save says what it did not send', async () => {
         const nameless = { email: outsider('').email };
         const event = await invite([outsider('Anna'), nameless]);
-        expect(await titlesFor(olivia, event)).toEqual([]);
+        expect(await unsentFor(olivia, event)).toEqual([]);
         await stopMailServer();
 
         const url = `${eventsUrl(olivia, olivias)}/${event.id}`;
         expect((await call(olivia, 'PUT', url, { location: 'Room 1' })).status).toBe(200);
-        expect(await titlesFor(olivia, event)).toEqual([`Update not sent to Anna and ${nameless.email}`]);
+        expect(await unsentFor(olivia, event)).toEqual([`Update not sent to Anna and ${nameless.email}`]);
         expect((await call(olivia, 'DELETE', url)).status).toBe(200);
-        expect((await titlesFor(olivia, event)).toSorted()).toEqual([
+        expect((await unsentFor(olivia, event)).toSorted()).toEqual([
             `Cancellation not sent to Anna and ${nameless.email}`,
             `Update not sent to Anna and ${nameless.email}`,
         ]);
@@ -124,7 +128,7 @@ describe('A guest whose invitation mail does not leave', () => {
         await stopMailServer();
         const data = { attendees: attendees([ben]) };
         expect((await call(olivia, 'PUT', `${eventsUrl(olivia, olivias)}/${event.id}`, { data })).status).toBe(200);
-        expect(await titlesFor(olivia, event)).toEqual(['Update not sent to Anna and Ben']);
+        expect(await unsentFor(olivia, event)).toEqual(['Update not sent to Anna and Ben']);
     });
 
     test('stays named after they were removed and a next save fails too', async () => {
@@ -135,7 +139,7 @@ describe('A guest whose invitation mail does not leave', () => {
         const data = { attendees: attendees([ben]) };
         expect((await call(olivia, 'PUT', url, { data })).status).toBe(200);
         expect((await call(olivia, 'PUT', url, { location: 'Room 2' })).status).toBe(200);
-        expect((await titlesFor(olivia, event)).toSorted()).toEqual([
+        expect((await unsentFor(olivia, event)).toSorted()).toEqual([
             'Update not sent to Anna and Ben',
             'Update not sent to Ben',
         ]);
@@ -147,7 +151,7 @@ describe('A guest whose invitation mail does not leave', () => {
     ])('is one of three the row names before it counts the rest, of %i guests', async (count, title) => {
         await stopMailServer();
         const event = await invite(Array.from({ length: count }, (_, i) => outsider(`Guest ${i + 1}`)));
-        expect(await titlesFor(olivia, event)).toEqual([title]);
+        expect(await unsentFor(olivia, event)).toEqual([title]);
     });
 
     test('is never a member, who has the event, though the mail beside it fails', async () => {
@@ -157,9 +161,9 @@ describe('A guest whose invitation mail does not leave', () => {
             await stopMailServer();
             const { email, name, id } = await freshUser('Mia Member');
             const member = { email, name, ref: id };
-            expect(await titlesFor(olivia, await invite([member]))).toEqual([]);
+            expect(await unsentFor(olivia, await invite([member]))).toEqual([]);
             const both = await invite([member, outsider('Anna')]);
-            expect(await titlesFor(olivia, both)).toEqual(['Invitation not sent to Anna']);
+            expect(await unsentFor(olivia, both)).toEqual(['Invitation not sent to Anna']);
         } finally {
             await updateServerSettings({ notifications: { email: { userOnCalendarInvite: before } } });
         }
@@ -171,7 +175,7 @@ describe('A guest whose invitation mail does not leave', () => {
         });
         try {
             const event = await invite([outsider('Anna')]);
-            expect(await titlesFor(olivia, event)).toEqual(['Invitation not sent to Anna']);
+            expect(await unsentFor(olivia, event)).toEqual(['Invitation not sent to Anna']);
         } finally {
             compose.mockRestore();
         }
@@ -192,8 +196,8 @@ describe('A guest whose invitation mail does not leave', () => {
         const notices = (await unsentNotices(olivia)).filter((notice) => !known.has(notice.id));
         expect(notices.map(({ title, body, tag }) => [title, body, tag])).toEqual([
             [
-                'Update not sent to Anna',
-                'Later',
+                'Update not sent: Later',
+                'Anna',
                 expect.stringContaining(`calendar-unsent:${saved.id}:${saved.startTime.getTime()}:`),
             ],
         ]);
@@ -209,8 +213,8 @@ describe('The notice of an unsent invitation', () => {
         expect(shared.status).toBe(200);
         await stopMailServer();
         const event = await invite([outsider('Anna')], { by: editor });
-        expect(await titlesFor(editor, event)).toEqual(['Invitation not sent to Anna']);
-        expect(await titlesFor(olivia, event)).toEqual(['Invitation not sent to Anna']);
+        expect(await unsentFor(editor, event)).toEqual(['Invitation not sent to Anna']);
+        expect(await unsentFor(olivia, event)).toEqual(['Invitation not sent to Anna']);
     });
 
     // The team is named as the organizer by its mailbox's address, so without one its mail has no sender.
@@ -233,13 +237,13 @@ describe('The notice of an unsent invitation', () => {
         const url = `/calendar/${owner}/calendars/${calendarId}/events`;
         const anna = outsider('Anna');
         const event = await invite([anna], { by: member, url });
-        expect(await titlesFor(member, event)).toEqual([]);
+        expect(await unsentFor(member, event)).toEqual([]);
         expect(smtp.received).toEqual([anna.email]);
 
         db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
         expect((await call(member, 'PUT', `${url}/${event.id}`, { location: 'Room 1' })).status).toBe(200);
-        expect(await titlesFor(member, event)).toEqual(['Update not sent to Anna']);
-        expect(await titlesFor(colleague, event)).toEqual([]);
+        expect(await unsentFor(member, event)).toEqual(['Update not sent to Anna']);
+        expect(await unsentFor(colleague, event)).toEqual([]);
         expect(smtp.received).toEqual([anna.email]);
     });
 });
@@ -249,7 +253,7 @@ describe('An invitation to more guests than the mail server takes connections', 
         smtp.maxConnections = CONNECTION_LIMIT;
         const guests = Array.from({ length: 8 }, (_, i) => outsider(`Guest ${i}`));
         const event = await invite(guests);
-        expect(await titlesFor(olivia, event)).toEqual([]);
+        expect(await unsentFor(olivia, event)).toEqual([]);
         expect(smtp.received).toEqual(guests.map((guest) => guest.email));
     });
 });

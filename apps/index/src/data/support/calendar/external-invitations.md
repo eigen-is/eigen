@@ -51,7 +51,7 @@ A cancellation email arrives in Mail, and its card says "This event has been can
 
 ## Why did my guest not receive anything?
 
-Look at the bell first. When Eigen can't send the email, you get a notification such as "Invitation not sent to Anna", with the name of your event. Let your guest know another way, and ask your Eigen administrator whether the server can send email.
+Look at the bell first. When Eigen can't send the email, you get a notification such as "Invitation not sent: Team lunch", with the names of the guests who got nothing. A long list ends in a count. Let your guest know another way, and ask your Eigen administrator whether the server can send email.
 
 Once email works again, remove the guest, save, and add them again. They get a new invitation. Eigen never sends a lost cancellation again, so tell those guests yourself.
 
