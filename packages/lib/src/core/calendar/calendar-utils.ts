@@ -162,7 +162,7 @@ export function formatFreeBusyTitle(endTime: Date): string {
     return `Busy until ${formatTime(endTime)}`;
 }
 
-// An override carries no rule of its own, so only its link to the master says it belongs to a series.
+// A rule the index can't expand reads as none, so an edited date's link to its master counts too.
 export function isSeriesOccurrence(event: { rrule: string | null; parentEventId: string | null }): boolean {
     return !!event.rrule || !!event.parentEventId;
 }

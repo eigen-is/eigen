@@ -3,7 +3,8 @@
 // and closes it once, and a Save with nothing changed only closes it. While the save runs, Cancel and Escape wait, and
 // a save the server refuses keeps the dialog open beside the hook's toast, with no unhandled rejection. A series
 // occurrence asks which events the change applies to, every date offers every scope, and each scope is one update of
-// the series that names the date and sends only what was typed, and a rule only when the user picked one. A save that
+// the series that names the date and sends only what was typed, and a rule only when the user picked one. An edited date
+// shows the rule of its series, and "Does not repeat" picked there asks for a wider scope as on any date. A save that
 // mails guests asks first, for the guests of the dates it changes, the saver among them on another person's calendar,
 // and Cancel or Escape at either question sends nothing and brings back the form, while a double click on Send or Move
 // sends once. A move is one call with what was typed, for the whole series: a move to another owner says first what it
@@ -79,11 +80,10 @@ const standup: CalendarEventOccurrence = {
     title: 'Standup',
     rrule: 'FREQ=WEEKLY',
 };
-// A date of it with its own times, as the range read gives one: no rule, and its series as the parent.
+// A date of it with its own times, as the range read gives one: the rule of its series, which is its parent.
 const edited: CalendarEventOccurrence = {
     ...standup,
     id: 'o1',
-    rrule: null,
     parentEventId: 's1',
     recurrenceDate: '2026-10-09',
 };
@@ -400,9 +400,10 @@ test('a guest typed but not added is saved with the event', async () => {
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('a series shows its form at once, before its master has loaded', async () => {
+test('an edited date shows its form and the rule of its series at once, before the series has loaded', async () => {
     await open(edited);
     expect(titleField().value).toBe('Standup');
+    expect(field('Repeat').textContent).toBe('Custom: Every week');
     expect(button('Save').disabled).toBe(false);
 });
 
@@ -447,6 +448,7 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
 test('a Save or Escape with nothing changed closes the dialog, and asks and writes nothing', async () => {
     for (const event of [
         standup,
+        edited,
         { ...dentist, data: guests },
         { ...standup, ...spaced },
         { ...dentist, title: ' Checkup', description: '', location: ' ', data: guests },
@@ -576,30 +578,25 @@ test('an edited date offers every scope, and saves on its series', async () => {
     ]);
 });
 
-// The range read gives an edited date no rule, so a rule it sent would end the series there.
-test('a new start on an edited date sends no rule, and "Does not repeat" picked on a date sends one of none', async () => {
+// The server moves the rule a user kept along with the start, and takes one it is sent as picked.
+test('a new start on an edited date offers every scope and sends no rule', async () => {
     master = { data: standup };
     await open(edited);
     await type('Start date', '2026-10-10');
     await save();
+    expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
     await pickScope('this-and-following');
     expect(sentUpdates()).toMatchObject([{ scope: 'this-and-following', startTime: new Date(2026, 9, 10, 14, 0) }]);
     expect(sentUpdates()[0]).not.toHaveProperty('rrule');
-    await unmount();
-
-    await open(standup);
-    await pointAt(field('Repeat'));
-    const none = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Does not repeat');
-    if (!none) throw new Error('the repeat picker has no Does not repeat');
-    await pointAt(none);
-    await save();
-    await pickScope('this-and-following');
-    expect(sentUpdates().at(-1)).toMatchObject({ scope: 'this-and-following', rrule: null });
 });
 
-// A date holds no rule of its own, so "This event" would change nothing of it.
-test('a save that changes the rule asks between this and following and all, and not this event', async () => {
-    await open(standup);
+// A date's own row holds no rule, so "This event" would change nothing of it.
+test.each([
+    ['a date', standup],
+    ['an edited date', edited],
+])('"Does not repeat" picked on %s asks between this and following and all, and not this event', async (_, event) => {
+    master = { data: standup };
+    await open(event);
     await pointAt(field('Repeat'));
     const none = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Does not repeat');
     if (!none) throw new Error('the repeat picker has no Does not repeat');
@@ -608,7 +605,7 @@ test('a save that changes the rule asks between this and following and all, and 
     expect(scopeOptions()).toEqual(['This and following events', 'All events in series']);
     await click('OK');
     await settle();
-    expect(sentUpdates()).toMatchObject([{ scope: 'this-and-following', rrule: null }]);
+    expect(sentUpdates()).toMatchObject([{ id: 's1', scope: 'this-and-following', rrule: null }]);
 });
 
 test('Cancel on the recurring choice sends nothing and brings back the form as it was typed', async () => {
