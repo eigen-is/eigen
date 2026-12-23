@@ -675,6 +675,24 @@ describe('engine/book/still-holding — stillHolding', () => {
             expect(stillHolding(changed.book, changed.apply, replaced)).toEqual([]);
         });
 
+        test('a record I changed and then deleted comes back as it was before the change, unless a peer made it again', () => {
+            const written: RecordOp[] = [
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'c', set: { row: 9 } },
+                { kind: 'record', sheet: 'a', type: 'comment', id: 'c' },
+            ];
+            const elsewhere = edited(written, input([[5, 5, { v: 'peer' }]]));
+            expect(stillHolding(elsewhere.book, elsewhere.apply, written)).toEqual(elsewhere.apply);
+            const remade = edited(written, {
+                kind: 'record',
+                sheet: 'a',
+                type: 'comment',
+                id: 'c',
+                set: { row: 7, column: 7 },
+                whole: 1,
+            });
+            expect(stillHolding(remade.book, remade.apply, written)).toEqual([]);
+        });
+
         test('a sheet has one filter: the old one comes back only while mine is the live one', () => {
             const written: RecordOp[] = [
                 { kind: 'record', sheet: 'a', type: 'filter', id: 'g', set: { rect: [0, 0, 9, 3] }, whole: 1 },
