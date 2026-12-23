@@ -4,9 +4,9 @@
 import { afterEach, expect, mock, test } from 'bun:test';
 import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption, pressTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { dialogTitles } from '../dialog-titles';
-import { openOptions, pickOption } from '../pick-option';
 
 installHappyDom();
 
@@ -40,7 +40,7 @@ test('a rule no preset matches reads as a sentence', async () => {
 test('a start in the fifth week repeats monthly on the last weekday', async () => {
     const picked: (string | null)[] = [];
     await triggerText(null, FIFTH_FRIDAY, (rrule) => picked.push(rrule));
-    await pickOption('Repeat', 'Monthly on the last Friday');
+    await pickOption(field('Repeat'), 'Monthly on the last Friday');
     expect(picked).toEqual(['FREQ=MONTHLY;BYDAY=-1FR']);
 });
 
@@ -76,7 +76,7 @@ const done = () =>
 
 test('Custom… opens the dialog, and the rule changes with Done', async () => {
     await open(null);
-    await pickOption('Repeat', 'Custom…');
+    await pickOption(field('Repeat'), 'Custom…');
     expect(dialogTitles()).toEqual(['Custom recurrence']);
     expect(onChange).not.toHaveBeenCalled();
     await type('Repeat every', '2');
@@ -88,7 +88,7 @@ test('Custom… opens the dialog, and the rule changes with Done', async () => {
 
 test('a custom pick that says what a preset says shows as the preset', async () => {
     await open('FREQ=WEEKLY;INTERVAL=2;BYDAY=FR');
-    await pickOption('Repeat', 'Custom…');
+    await pickOption(field('Repeat'), 'Custom…');
     await type('Repeat every', '1');
     await done();
     expect(field('Repeat').textContent).toBe('Weekly on Friday');
@@ -96,17 +96,18 @@ test('a custom pick that says what a preset says shows as the preset', async () 
 
 test('a custom rule can be picked back after a preset', async () => {
     await open('FREQ=WEEKLY;INTERVAL=2;BYDAY=FR');
-    await pickOption('Repeat', 'Daily');
-    await pickOption('Repeat', 'Does not repeat');
-    await pickOption('Repeat', 'Custom: Every 2 weeks on Friday');
+    await pickOption(field('Repeat'), 'Daily');
+    await pickOption(field('Repeat'), 'Does not repeat');
+    await pickOption(field('Repeat'), 'Custom: Every 2 weeks on Friday');
     expect(onChange.mock.calls).toEqual([['FREQ=DAILY'], [null], ['FREQ=WEEKLY;INTERVAL=2;BYDAY=FR']]);
 });
 
 test('a replaced rule that a new start date makes a preset is listed once', async () => {
     await open('FREQ=WEEKLY;BYDAY=TH');
-    await pickOption('Repeat', 'Daily');
+    await pickOption(field('Repeat'), 'Daily');
     await act(async () => setStart(new Date(2026, 0, 1)));
-    expect(await openOptions('Repeat')).toEqual([
+    await pressTrigger(field('Repeat'));
+    expect([...document.querySelectorAll('[role="option"]')].map((row) => row.textContent)).toEqual([
         'Does not repeat',
         'Daily',
         'Weekly on Thursday',

@@ -9,10 +9,10 @@ import {
     nthWeekdayOfMonth,
     occurrenceDateToString,
     toLocalDateString,
-    utcToLocal,
+    wallClockRule,
 } from '@workspace/lib/calendar';
 import type { Options } from 'rrule';
-import { Frequency, RRule, Weekday } from 'rrule';
+import { Frequency, Weekday } from 'rrule';
 
 export const REPEAT_UNITS = ['day', 'week', 'month', 'year'] as const;
 
@@ -25,6 +25,8 @@ export type CustomRecurrence = {
     weekdays: number[];
     // The rule's own part, such as BYMONTHDAY=24 or BYDAY=+4TH.
     monthly: string;
+    // The same, such as BYMONTH=12;BYMONTHDAY=24.
+    yearly: string;
     ends: 'never' | 'on' | 'after';
     // YYYY-MM-DD. Without one the end is the unit's default, and so is the count.
     until?: string;
@@ -66,14 +68,8 @@ export function weekdayOf(date: Date): Weekday {
     return new Weekday((date.getDay() + 6) % 7);
 }
 
-// A saved rule comes back as the server's iCal reader prints it, with no "RRULE:" prefix, so a preset is written that
-// way too and a saved rule finds its preset by plain comparison.
-export function ruleString(options: Partial<Options>): string {
-    return RRule.optionsToString(options).replace(/^RRULE:/, '');
-}
-
 export function readRecurrence(rrule: string | null, startDate: Date, timezone: string): CustomRecurrence {
-    const options = parseRule(rrule);
+    const options = parseRule(rrule, timezone);
     const unit = REPEAT_UNITS.find((unit) => FREQUENCIES[unit] === options.freq) ?? 'week';
     const weekdays = ruleWeekdays(options).map(({ weekday }) => weekday);
     const day = monthDay(options) ?? startDate.getDate();
@@ -82,24 +78,23 @@ export function readRecurrence(rrule: string | null, startDate: Date, timezone: 
         unit,
         weekdays: unit === 'week' && weekdays.length > 0 ? weekdays.sort() : [weekdayOf(startDate).weekday],
         monthly: monthlyOption(day).value,
+        yearly: yearDay(options) ?? `BYMONTH=${startDate.getMonth() + 1};BYMONTHDAY=${startDate.getDate()}`,
         ends: options.count ? 'after' : options.until ? 'on' : 'never',
         ...(options.count && { count: options.count }),
-        ...(options.until && { until: lastDay(rrule, options.until, timezone) }),
+        ...(options.until && { until: occurrenceDateToString(options.until) }),
     };
 }
 
 export function writeRecurrence(fields: CustomRecurrence, startDate: Date): string {
-    const { interval, unit, weekdays, monthly, ends } = fields;
+    const { interval, unit, weekdays, monthly, yearly, ends } = fields;
     const { until = defaultUntil(unit, startDate), count = DEFAULT_COUNTS[unit] } = fields;
-    const rule = ruleString({
-        freq: FREQUENCIES[unit],
-        ...(interval > 1 && { interval }),
-        ...(unit === 'week' && { byweekday: weekdays }),
-        ...(unit === 'year' && { bymonth: startDate.getMonth() + 1, bymonthday: startDate.getDate() }),
-    });
     return [
-        rule,
+        `FREQ=${Frequency[FREQUENCIES[unit]]}`,
+        interval > 1 && `INTERVAL=${interval}`,
+        // The dialog asks for a first day while none is picked.
+        unit === 'week' && weekdays.length > 0 && `BYDAY=${weekdays.map((day) => new Weekday(day))}`,
         unit === 'month' && monthly,
+        unit === 'year' && yearly,
         ends === 'after' && `COUNT=${count}`,
         ends === 'on' && `UNTIL=${until.replaceAll('-', '')}`,
     ]
@@ -126,9 +121,9 @@ export function monthlyOption(day: number | Weekday): { value: string; label: st
 }
 
 // A file's rule is untrusted input, and one rrule can't read opens the dialog as no rule does.
-function parseRule(rrule: string | null): Partial<Options> {
+function parseRule(rrule: string | null, timezone?: string): Partial<Options> {
     try {
-        return RRule.parseString(rrule ?? '');
+        return wallClockRule(rrule ?? '', normalizeTimezone(timezone));
     } catch {
         return {};
     }
@@ -147,10 +142,8 @@ function monthDay(options: Partial<Options>): number | Weekday | undefined {
     if (day?.n && POSITIONS.has(day.n) && !another) return day;
 }
 
-// A last day with a time in UTC is an instant, whose day is the one in the event's zone.
-function lastDay(rrule: string | null, until: Date, timezone: string): string {
-    const zone = normalizeTimezone(timezone);
-    if (!zone || !/UNTIL=\d{8}T\d{6}Z/i.test(rrule ?? '')) return occurrenceDateToString(until);
-    const { year, month, day } = utcToLocal(until, zone);
-    return occurrenceDateToString(new Date(Date.UTC(year, month - 1, day)));
+// The one day of the year a yearly rule names as a month and its day.
+function yearDay({ freq, bymonth, bymonthday }: Partial<Options>): string | undefined {
+    if (freq !== Frequency.YEARLY || typeof bymonth !== 'number') return;
+    if (typeof bymonthday === 'number' && bymonthday > 0) return `BYMONTH=${bymonth};BYMONTHDAY=${bymonthday}`;
 }

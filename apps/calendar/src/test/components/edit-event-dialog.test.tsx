@@ -14,6 +14,7 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -264,23 +265,13 @@ const titleField = () => {
     if (!field) throw new Error('the dialog has no title field');
     return field;
 };
-// Radix opens its Select and picks an option on the pointer events, not on click.
-const pointAt = (element: Element) =>
-    act(async () => {
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
 // The picker is found by the calendar it shows, since the repeat picker above it is a combobox too.
 const pick = async (from: string, to: string) => {
-    const trigger = [...document.querySelectorAll('[role="dialog"] button[role="combobox"]')].find(
+    const trigger = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button[role="combobox"]')].find(
         (b) => b.textContent === from,
     );
     if (!trigger) throw new Error(`the dialog has no picker showing ${from}`);
-    await pointAt(trigger);
-    const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === to);
-    if (!option) throw new Error(`the picker has no ${to}`);
-    await pointAt(option);
+    await pickOption(trigger, to);
 };
 const guestField = () => {
     const field = document.querySelector<HTMLInputElement>('[role="dialog"] #attendee-input');
@@ -591,6 +582,18 @@ test('a new start on an edited date offers every scope and sends no rule', async
     expect(sentUpdates()[0]).not.toHaveProperty('rrule');
 });
 
+test('a new end for a yearly series, picked on a date that was moved, keeps the day of its rule', async () => {
+    const birthday = { ...standup, rrule: 'FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=11' };
+    master = { data: birthday };
+    await open({ ...edited, rrule: birthday.rrule });
+    await pickOption(field('Repeat'), 'Custom…');
+    await act(async () => field('After').click());
+    await click('Done');
+    await save();
+    await pickScope('all');
+    expect(sentUpdates()).toMatchObject([{ scope: 'all', rrule: 'FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=11;COUNT=5' }]);
+});
+
 // A date's own row holds no rule, so "This event" would change nothing of it.
 test.each([
     ['a date', standup],
@@ -598,10 +601,7 @@ test.each([
 ])('"Does not repeat" picked on %s asks between this and following and all, and not this event', async (_, event) => {
     master = { data: standup };
     await open(event);
-    await pointAt(field('Repeat'));
-    const none = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Does not repeat');
-    if (!none) throw new Error('the repeat picker has no Does not repeat');
-    await pointAt(none);
+    await pickOption(field('Repeat'), 'Does not repeat');
     await save();
     expect(scopeOptions()).toEqual(['This and following events', 'All events in series']);
     await click('OK');

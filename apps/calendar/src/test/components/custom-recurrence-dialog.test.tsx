@@ -1,11 +1,8 @@
-// The Custom recurrence dialog keeps the dialog contract and says Done. It opens on the rule it is given, or weekly on
-// the start's weekday, and hands on the rule its fields say. A Done with nothing changed hands on the rule as it was.
-// Only the end that is picked is checked, and one nobody typed follows the unit.
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import { pickOption } from '../pick-option';
 
 installHappyDom();
 
@@ -95,7 +92,7 @@ test('a month offers its days, and shows no weekdays', async () => {
     await open('FREQ=MONTHLY;BYMONTHDAY=20');
     expect(field('Repeat on').textContent).toBe('Monthly on day 20');
     expect(pressedDays()).toEqual([]);
-    await pickOption('Repeat on', 'Monthly on the fourth Thursday');
+    await pickOption(field('Repeat on'), 'Monthly on the fourth Thursday');
     await done();
     expect(onDone.mock.calls).toEqual([['FREQ=MONTHLY;BYDAY=+4TH']]);
 });
@@ -108,7 +105,7 @@ test('no weekday picked says so after Done, and the first day has the focus', as
     expect(errors()).toEqual(['Pick at least one day']);
     expect(document.activeElement?.getAttribute('title')).toBe('Monday');
     expect(onDone).not.toHaveBeenCalled();
-    await pickOption('Unit', 'day');
+    await pickOption(field('Unit'), 'day');
     await done();
     expect(onDone.mock.calls).toEqual([['FREQ=DAILY']]);
 });
@@ -117,23 +114,24 @@ test('an end follows the unit until one is typed, and waits for its radio', asyn
     await open();
     expect([box('End date').disabled, box('Occurrences').disabled]).toEqual([true, true]);
     expect([box('End date').value, box('Occurrences').value]).toEqual(['2027-03-25', '13']);
-    await pickOption('Unit', 'year');
+    await pickOption(field('Unit'), 'year');
     expect([box('End date').value, box('Occurrences').value]).toEqual(['2031-12-24', '5']);
     await click('After');
     expect([box('End date').disabled, box('Occurrences').disabled]).toEqual([true, false]);
     await type('Occurrences', '8');
-    await pickOption('Unit', 'day');
+    await pickOption(field('Unit'), 'day');
     expect([box('End date').value, box('Occurrences').value]).toEqual(['2027-01-23', '8']);
 });
 
-test('a last day before the first date of the rule is refused at once, and a missing one after Done', async () => {
+test('a last day that is missing or before the first date of the rule says so after Done', async () => {
     await open();
     await click('Thursday');
     await click('Monday');
     await click('On');
     await type('End date', '2026-12-27');
-    expect(errors()).toEqual(['Pick 28 Dec 2026 or later']);
+    expect(errors()).toEqual([]);
     await done();
+    expect(errors()).toEqual(['Pick 28 Dec 2026 or later']);
     expect(document.activeElement === box('End date')).toBe(true);
     await type('End date', '');
     expect(errors()).toEqual(['Pick a date']);
@@ -142,6 +140,12 @@ test('a last day before the first date of the rule is refused at once, and a mis
     expect(errors()).toEqual([]);
     await done();
     expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;BYDAY=MO;UNTIL=20261228']]);
+});
+
+test('one occurrence reads as one', async () => {
+    await open('FREQ=DAILY;COUNT=1');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('occurrence');
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('occurrences');
 });
 
 test('a number of occurrences that does not fit is refused, but not under Never', async () => {

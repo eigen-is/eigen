@@ -3,8 +3,7 @@
 // its event stays, without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and
 // the expansion takes its bounds from here.
 
-import { LONGEST_REPEAT_GAP_YEARS } from '@workspace/lib/calendar/calendar-utils';
-import { MAX_RECURRENCE_COUNT } from '@workspace/lib/constants/calendar';
+import { LONGEST_REPEAT_GAP_YEARS, MAX_RECURRENCE_COUNT } from '@workspace/lib/constants/calendar';
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
 

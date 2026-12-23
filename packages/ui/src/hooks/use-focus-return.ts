@@ -72,19 +72,18 @@ function redrawn(removed: HTMLElement | null): HTMLElement | null {
     return key ? document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`) : null;
 }
 
-// Gives the focus back to `target` as a dialog or a menu closes. Whatever took the focus meanwhile keeps it, such as a
-// dialog that a menu or palette row opened, or a field the row focused. Pulling the focus out of a dialog that just
-// opened would make its focus trap take it back and select its text. The row that opened that dialog is gone, so the
-// dialog gives the focus back to `target` when it closes. Pass ring false for a target that had no focus ring as it
-// left, and none is drawn.
+// A field or a dialog that took the focus meanwhile keeps it: pulled out of a dialog that just opened, its focus trap
+// would take it back and select its text. The dialog's own box around `target` only caught a focus that fell, when the
+// field that had it went, so the box gives it up.
 export function returnFocusTo(target: HTMLElement, ring?: boolean) {
-    if (focusedElement()) handFocusReturnTo(target, ring);
+    const focused = focusedElement();
+    if (focused && focused !== target.closest('[role="dialog"]')) handFocusReturnTo(target, ring);
     // A list taller than the window keeps its scroll, as Radix's own focus does.
     else target.focus({ preventScroll: true, ...(ring === false ? { focusVisible: false } : {}) });
 }
 
-// What had the focus as a pointer opened a select or a bar menu, the body if nothing did. The list gives the focus back
-// to it as it closes, since a trigger that keeps the focus also keeps the page's single-key shortcuts to itself.
+// Where a closing list gives the focus back: what had it as a pointer opened the list, since a focused trigger keeps
+// the page's single-key shortcuts to itself, or the select's own trigger after a key or in a form.
 type FocusOrigin = { target: HTMLElement; ring: boolean };
 
 export function focusOrigin(): FocusOrigin {

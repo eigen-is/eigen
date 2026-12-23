@@ -1,18 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import { settleRule, shiftRRuleDays } from '../../lib/calendar/recurrence';
+import { seriesDay } from '../../lib/ical/wall-clock';
 
-// A series' rule names its days in the wall clock its start reads in, so a start moved to another day takes the rule
-// along: RRule expands only the days the rule names, and a start the rule misses drops out of its own series.
 const at = (iso: string, timezone: string | null = 'Europe/Amsterdam', allDay = false) => ({
     startTime: new Date(iso),
     allDay,
     timezone,
 });
 
+// A series' rule names its days in the wall clock its start reads in, so a start moved to another day takes the rule
+// along: RRule expands only the days the rule names, and a start the rule misses drops out of its own series.
 describe('shiftRRuleDays', () => {
     // The user opened the series itself, so what they typed is what the series becomes.
     const shift = (rrule: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>) =>
-        shiftRRuleDays(rrule, from, to, from, to);
+        shiftRRuleDays(rrule, seriesDay(from), seriesDay(to), from, to);
     const monday = at('2026-12-14T08:00:00Z');
 
     test('a weekly day moves with the start, from Monday to Wednesday', () => {
@@ -113,10 +114,15 @@ describe('shiftRRuleDays', () => {
         ['New York to Tokyo', 'UNTIL=20270108T045959Z', timed, tokyo, 'UNTIL=20270107T145959Z'],
         ['an UNTIL at the last start, to all-day', 'UNTIL=20270107T150000Z', timed, allDay, 'UNTIL=20270107'],
         ['an UNTIL a second before a start, to all-day', 'UNTIL=20270107T145959Z', timed, allDay, 'UNTIL=20270106'],
+        [
+            'an UNTIL in the last year, to a later time',
+            'UNTIL=99991231T235959Z',
+            timed,
+            at('2026-12-03T17:00:00Z', NY),
+            'UNTIL=22000101T000000Z',
+        ],
     ])('a switch keeps the last day: %s', (_, until, before, after, kept) => {
-        expect(shiftRRuleDays(`FREQ=WEEKLY;BYDAY=TH;${until}`, before, after, before, after)).toBe(
-            `FREQ=WEEKLY;BYDAY=TH;${kept}`,
-        );
+        expect(shift(`FREQ=WEEKLY;BYDAY=TH;${until}`, before, after)).toBe(`FREQ=WEEKLY;BYDAY=TH;${kept}`);
     });
 
     // Outlook ends a series on its last start, which a later clock would otherwise pass.
@@ -136,17 +142,29 @@ describe('shiftRRuleDays', () => {
         const opened = at('2027-01-07T00:00:00Z', null, true);
         const typed = at('2027-01-08T00:00:00Z', null, true);
         const after = at('2026-12-04T15:00:00Z', NY);
-        expect(shiftRRuleDays('FREQ=WEEKLY;BYDAY=TH;UNTIL=20270108T045959Z', opened, typed, timed, after)).toBe(
-            'FREQ=WEEKLY;BYDAY=FR;UNTIL=20270109T045959Z',
-        );
+        expect(
+            shiftRRuleDays(
+                'FREQ=WEEKLY;BYDAY=TH;UNTIL=20270108T045959Z',
+                seriesDay(opened),
+                seriesDay(typed),
+                timed,
+                after,
+            ),
+        ).toBe('FREQ=WEEKLY;BYDAY=FR;UNTIL=20270109T045959Z');
     });
 
     test('a switch on an edited date in another week leaves the nth weekday as it is', () => {
         const third = at('2026-12-17T15:00:00Z', NY);
         const typed = at('2026-12-17T00:00:00Z', null, true);
-        expect(shiftRRuleDays('FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270108T045959Z', third, typed, timed, allDay)).toBe(
-            'FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270107',
-        );
+        expect(
+            shiftRRuleDays(
+                'FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270108T045959Z',
+                seriesDay(third),
+                seriesDay(typed),
+                timed,
+                allDay,
+            ),
+        ).toBe('FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270107');
     });
 });
 
@@ -199,6 +217,13 @@ describe('settleRule', () => {
         ['a date, without a zone', at('2026-12-03T15:00:00Z', null), 'UNTIL=20270107', 'UNTIL=20270107T235959Z'],
         ['an instant', at('2026-12-03T15:00:00Z', NY), 'UNTIL=20270107T150000Z', 'UNTIL=20270107T150000Z'],
         ['a date, all-day', at('2026-12-03T00:00:00Z', null, true), 'UNTIL=20270107', 'UNTIL=20270107'],
+        ['a date in the last year', at('2026-12-03T15:00:00Z', NY), 'UNTIL=99991231', 'UNTIL=22000101T000000Z'],
+        [
+            'the day it starts, all-day with a zone',
+            at('2027-01-07T00:00:00Z', 'Asia/Tokyo', true),
+            'UNTIL=20270107',
+            'UNTIL=20270107',
+        ],
         ['an instant, all-day', at('2026-12-03T00:00:00Z', null, true), 'UNTIL=20270107T150000Z', 'UNTIL=20270107'],
     ])('the UNTIL: %s', (_, start, until, settled) => {
         expect(settleRule(event(start, `FREQ=WEEKLY;BYDAY=TH;${until}`)).rrule).toBe(`FREQ=WEEKLY;BYDAY=TH;${settled}`);

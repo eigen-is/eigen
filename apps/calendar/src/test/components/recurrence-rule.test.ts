@@ -1,5 +1,3 @@
-// A repeat rule as the Custom recurrence dialog's fields and back. What the dialog writes reads as a preset where one
-// says the same, and a rule part it has no field for shows as the closest thing it has.
 import { describe, expect, test } from 'bun:test';
 import type { CustomRecurrence } from '../../components/recurrence-rule';
 import { monthlyOptions, readRecurrence, writeRecurrence } from '../../components/recurrence-rule';
@@ -8,7 +6,14 @@ import { monthlyOptions, readRecurrence, writeRecurrence } from '../../component
 const THURSDAY = new Date(2026, 11, 24);
 const ZONE = 'America/New_York';
 
-const daily: CustomRecurrence = { interval: 1, unit: 'day', weekdays: [3], monthly: 'BYMONTHDAY=24', ends: 'never' };
+const daily: CustomRecurrence = {
+    interval: 1,
+    unit: 'day',
+    weekdays: [3],
+    monthly: 'BYMONTHDAY=24',
+    yearly: 'BYMONTH=12;BYMONTHDAY=24',
+    ends: 'never',
+};
 const weekly: CustomRecurrence = { ...daily, unit: 'week' };
 const monthly: CustomRecurrence = { ...daily, unit: 'month' };
 const yearly: CustomRecurrence = { ...daily, unit: 'year' };
@@ -22,6 +27,7 @@ describe('a rule and its fields', () => {
         ['FREQ=MONTHLY;INTERVAL=3;BYDAY=+4TH', { ...monthly, interval: 3, monthly: 'BYDAY=+4TH' }],
         ['FREQ=MONTHLY;BYDAY=-1TH', { ...monthly, monthly: 'BYDAY=-1TH' }],
         ['FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=24', yearly],
+        ['FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', { ...yearly, yearly: 'BYMONTH=2;BYMONTHDAY=29' }],
         ['FREQ=WEEKLY;BYDAY=TH;COUNT=13', { ...weekly, ends: 'after', count: 13 }],
         ['FREQ=WEEKLY;BYDAY=TH;UNTIL=20270325', { ...weekly, ends: 'on', until: '2027-03-25' }],
     ])('%s reads into its fields and is written from them', (rule, fields) => {
@@ -38,6 +44,9 @@ describe('a rule and its fields', () => {
         ['a list of month days', 'FREQ=MONTHLY;BYMONTHDAY=1,15', monthly],
         ['a day counted from the end', 'FREQ=MONTHLY;BYMONTHDAY=-2', monthly],
         ['a weekday with BYSETPOS', 'FREQ=MONTHLY;BYDAY=TH;BYSETPOS=2', monthly],
+        ['a yearly rule without its day', 'FREQ=YEARLY', yearly],
+        ['a yearly rule in two months', 'FREQ=YEARLY;BYMONTH=3,9;BYMONTHDAY=1', yearly],
+        ['a yearly day counted from the end', 'FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=-1', yearly],
         ['a position without its sign', 'FREQ=MONTHLY;BYDAY=4TH', { ...monthly, monthly: 'BYDAY=+4TH' }],
         // 25 March 23:59:59 in New York.
         ['an instant', 'FREQ=DAILY;UNTIL=20270326T035959Z', { ...daily, ends: 'on', until: '2027-03-25' }],

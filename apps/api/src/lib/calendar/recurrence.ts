@@ -4,13 +4,20 @@
 // invitation paths call it. The wall-clock arithmetic and the limits on a rule belong to the iCalendar layer.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
-import { firstRepeatDay, nthWeekdayOfMonth, occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
+import {
+    firstRepeatDay,
+    nthWeekdayOfMonth,
+    occurrenceDateToString,
+    wallClockDate,
+    wallClockRule,
+} from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import type { Options } from 'rrule';
 import { RRule, Weekday } from 'rrule';
 import { ApiError } from '../core';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
+import { MAX_RECURRENCE_START } from '../ical/recurrence-limits';
 import {
     computeOccurrenceTimes,
     DAY_MS,
@@ -19,8 +26,6 @@ import {
     laterInZone,
     ruleYields,
     seriesDay,
-    wallClockDate,
-    wallClockRule,
 } from '../ical/wall-clock';
 import type { Series } from './types';
 
@@ -50,19 +55,22 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
     return results;
 }
 
-type Schedule = Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>;
+type SeriesStart = Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone'>;
+type Schedule = SeriesStart & Pick<CalendarEvent, 'endTime' | 'rrule'>;
+
+function isStartMove(before: SeriesStart, after: SeriesStart): boolean {
+    return (
+        after.startTime.getTime() !== before.startTime.getTime() ||
+        after.allDay !== before.allDay ||
+        after.timezone !== before.timezone
+    );
+}
 
 // A series moves when its start, all-day, zone, rule or length changes, and then its edited and cancelled dates go
 // with it.
 export function isSeriesMove(before: Schedule, after: Schedule): boolean {
     const length = (at: Schedule) => at.endTime.getTime() - at.startTime.getTime();
-    return (
-        after.startTime.getTime() !== before.startTime.getTime() ||
-        after.allDay !== before.allDay ||
-        after.timezone !== before.timezone ||
-        after.rrule !== before.rrule ||
-        length(after) !== length(before)
-    );
+    return isStartMove(before, after) || after.rrule !== before.rrule || length(after) !== length(before);
 }
 
 // Where the organizer's move of a series takes each edited and cancelled date by key, null for one that goes, and each
@@ -125,24 +133,25 @@ export function truncateRRule(rrule: string, cutDate: string, series: Pick<Sched
     return endBefore(options, new Date(cutDate), series);
 }
 
-// A rule the user picked, made to fit its event: the start moves to the first day the rule names, or Eigen would hide
-// a start that other clients show, and an UNTIL takes the form that keeps the day it names.
+// Makes a rule and its event fit: the start moves to the first day the rule names, or Eigen would hide a start that
+// other clients show, and an UNTIL takes the form that keeps the day it names.
 export function settleRule<T extends Schedule>(event: T): T {
-    const { rrule, startTime, endTime, allDay, timezone } = event;
+    const { rrule, startTime, endTime, allDay } = event;
     if (!rrule) return event;
+    const zone = allDay ? null : event.timezone;
     const day = seriesDay(event);
     const first = firstDayOf(rrule, day);
     if (!first) return event;
     const days = (Date.parse(first) - day.getTime()) / DAY_MS;
-    const start = days ? laterInZone(startTime, (!allDay && timezone) || 'UTC', days) : startTime;
+    const start = days ? laterInZone(startTime, zone ?? 'UTC', days) : startTime;
     const end = new Date(start.getTime() + endTime.getTime() - startTime.getTime());
 
     const options = RRule.parseString(rrule);
     const isDate = !/UNTIL=\d{8}T/i.test(rrule);
     const settled = options.until && isDate !== allDay ? endBefore(options, daysAfter(options.until, 1), event) : rrule;
-    const { until } = wallClockRule(settled, timezone);
+    const { until } = wallClockRule(settled, zone);
     // A rule that yields no date would leave the event on no day at all.
-    if (until && until < (timezone ? wallClockDate(start, timezone) : start)) {
+    if (until && until < (zone ? wallClockDate(start, zone) : start)) {
         throw new ApiError(400, "The event can't stop repeating before it starts");
     }
     return { ...event, startTime: start, endTime: end, rrule: settled };
@@ -157,27 +166,18 @@ function firstDayOf(rrule: string, day: Date): string | undefined {
     }
 }
 
-type SeriesStart = Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone'>;
-
-// A rule the user kept while the date they opened moved between two days. RRule skips a start its rule doesn't name, so
-// a part naming the start's one day moves with it. The last day moves as far, read from the UNTIL as the series read
-// it before the edit and written as it reads it after.
+// RRule skips a start its rule doesn't name, so a part that names the start's one day moves with the date the user
+// moved, and the last day moves as far.
 export function shiftRRuleDays(
     rrule: string,
-    from: SeriesStart,
-    to: SeriesStart,
+    fromDay: Date,
+    toDay: Date,
     before: SeriesStart,
     after: SeriesStart,
 ): string {
-    const fromDay = seriesDay(from);
-    const toDay = seriesDay(to);
-    const offset = Math.round((toDay.getTime() - fromDay.getTime()) / DAY_MS);
+    const offset = (toDay.getTime() - fromDay.getTime()) / DAY_MS;
     const options = wallClockRule(rrule, before.timezone);
-    const same =
-        after.startTime.getTime() === before.startTime.getTime() &&
-        after.allDay === before.allDay &&
-        after.timezone === before.timezone;
-    if (offset === 0 && (same || !options.until)) return rrule;
+    if (offset === 0 && !(options.until && isStartMove(before, after))) return rrule;
 
     const weekdays = [options.byweekday ?? []].flat();
     if (offset && weekdays.length === 1) {
@@ -209,10 +209,11 @@ function daysAfter(wall: Date, days: number): Date {
 }
 
 // A timed series' UNTIL is an instant every client reads alike: the last second before `day` starts in its zone, else
-// in UTC.
+// in UTC. Nothing repeats past the cap, and rrule can't read the year 10000 a last day in 9999 may reach.
 function endBefore(options: Partial<Options>, day: Date, series: Pick<Schedule, 'allDay' | 'timezone'>): string {
     const start = !series.allDay && series.timezone ? fromWallClock(day, series.timezone) : day;
-    return ruleText({ ...options, until: new Date(start.getTime() - 1000) }, series.allDay);
+    const until = new Date(Math.min(start.getTime() - 1000, MAX_RECURRENCE_START));
+    return ruleText({ ...options, until }, series.allDay);
 }
 
 // Beside an all-day DTSTART, RFC 5545 §3.3.10 makes the UNTIL a DATE, which strict clients require.

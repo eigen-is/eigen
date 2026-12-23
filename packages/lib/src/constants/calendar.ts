@@ -20,6 +20,9 @@ export const NEW_EVENT_MINUTES = 60;
 // The most dates a repeat may end after, ten years of a daily one. The server drops the repeats of a rule past it.
 export const MAX_RECURRENCE_COUNT = 3650;
 
+// The rarest date, a 29 February on a given weekday, comes back within 40 years, 2100 included.
+export const LONGEST_REPEAT_GAP_YEARS = 40;
+
 // The words for each share permission, in this order wherever a person picks one.
 export const CALENDAR_PERMISSION_LABELS: Record<CalendarShare['permission'], string> = {
     write: 'Can edit',

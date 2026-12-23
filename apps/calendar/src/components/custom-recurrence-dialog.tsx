@@ -70,9 +70,9 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
     const problems = {
         interval: wholeNumberProblem(interval, 1, MAX_INTERVAL),
         weekdays: unit === 'week' && weekdays.length === 0 && 'Pick at least one day',
-        noDate: ends === 'on' && !until && 'Pick a date',
-        earlyDate:
-            ends === 'on' && until && firstDay && until < firstDay && `Pick ${formatDateOnly(firstDay)} or later`,
+        until:
+            ends === 'on' &&
+            (until ? firstDay && until < firstDay && `Pick ${formatDateOnly(firstDay)} or later` : 'Pick a date'),
         count: ends === 'after' && wholeNumberProblem(count, 1, MAX_RECURRENCE_COUNT),
     };
     const changed = JSON.stringify(fields) !== JSON.stringify(initial);
@@ -148,8 +148,7 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
                                     type="date"
                                     value={until}
                                     onChange={(until) => edit({ until })}
-                                    problem={problems.noDate}
-                                    error={problems.earlyDate}
+                                    problem={problems.until}
                                     min={firstDay}
                                     max={MAX_LOCAL_DATE}
                                     disabled={ends !== 'on'}
@@ -167,7 +166,9 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
                                     max={MAX_RECURRENCE_COUNT}
                                     disabled={ends !== 'after'}
                                     inputClassName="w-20"
-                                    action={<span className="text-sm">occurrences</span>}
+                                    action={
+                                        <span className="text-sm">{count === 1 ? 'occurrence' : 'occurrences'}</span>
+                                    }
                                 />
                             )}
                         </div>
@@ -179,7 +180,7 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
 }
 
 type WeekdaysFieldProps = {
-    weekdays: number[];
+    weekdays: readonly number[];
     onChange: (weekdays: number[]) => void;
     problem: string | false;
 };
@@ -194,6 +195,7 @@ function WeekdaysField({ weekdays, onChange, problem }: WeekdaysFieldProps) {
                 type="multiple"
                 variant="outline"
                 spacing={1}
+                className="flex-wrap"
                 aria-labelledby={`${id}-label`}
                 aria-describedby={shown ? `${id}-error` : undefined}
                 value={weekdays.map(String)}

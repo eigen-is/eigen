@@ -6,9 +6,8 @@ import { nthWeekdayOfMonth, rruleToText } from '@workspace/lib/calendar';
 import { formatMonth } from '@workspace/lib/date';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useState } from 'react';
-import { Frequency, RRule } from 'rrule';
 import { CustomRecurrenceDialog } from './custom-recurrence-dialog';
-import { DAY_NAMES, monthlyOption, ruleString, weekdayOf } from './recurrence-rule';
+import { DAY_NAMES, monthlyOption, weekdayOf } from './recurrence-rule';
 
 type RecurrencePickerProps = {
     value: string | null;
@@ -29,6 +28,7 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
     const dayOfMonth = startDate.getDate();
     const monthly = monthlyOption(weekday.nth(nthWeekdayOfMonth(dayOfMonth)));
 
+    // As the server's iCal reader prints a saved rule, so one finds its preset by plain comparison.
     const presets = [
         {
             label: 'Does not repeat',
@@ -36,30 +36,23 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
         },
         {
             label: 'Daily',
-            value: ruleString({ freq: Frequency.DAILY }),
+            value: 'FREQ=DAILY',
         },
         {
             label: `Weekly on ${DAY_NAMES[weekday.weekday]}`,
-            value: ruleString({ freq: Frequency.WEEKLY, byweekday: [weekday] }),
+            value: `FREQ=WEEKLY;BYDAY=${weekday}`,
         },
         {
             label: monthly.label,
-            value: `${ruleString({ freq: Frequency.MONTHLY })};${monthly.value}`,
+            value: `FREQ=MONTHLY;${monthly.value}`,
         },
         {
             label: `Annually on ${dayOfMonth} ${formatMonth(startDate, 'long')}`,
-            value: ruleString({
-                freq: Frequency.YEARLY,
-                bymonth: [startDate.getMonth() + 1],
-                bymonthday: [dayOfMonth],
-            }),
+            value: `FREQ=YEARLY;BYMONTH=${startDate.getMonth() + 1};BYMONTHDAY=${dayOfMonth}`,
         },
         {
             label: 'Every weekday (Monday to Friday)',
-            value: ruleString({
-                freq: Frequency.WEEKLY,
-                byweekday: [RRule.MO, RRule.TU, RRule.WE, RRule.TH, RRule.FR],
-            }),
+            value: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
         },
     ];
 

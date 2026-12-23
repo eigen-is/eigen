@@ -3,7 +3,7 @@
 // file of the new series with the edits that file takes. The event writes call it inside the write lock, and the
 // invitation receiver builds and patches a date of a series here too. It reads and writes nothing itself.
 
-import { guestKey, occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
+import { guestKey, occurrenceDateToString, wallClockDate } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type ICAL from 'ical.js';
 import { ApiError } from '../core';
@@ -16,7 +16,6 @@ import {
     fromWallClock,
     ruleYields,
     seriesDay,
-    wallClockDate,
 } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
 import { isSeriesMove, seriesMoves, settleRule, shiftRRuleDays, truncateRRule } from './recurrence';
@@ -164,13 +163,14 @@ function seriesEdits(
         event.endTime.getTime() - event.startTime.getTime();
     const typedLength = typed.endTime ? typed.endTime.getTime() - to.startTime.getTime() : lengthOf(date);
     const endTime = new Date(startTime.getTime() + (typedLength === lengthOf(date) ? lengthOf(master) : typedLength));
-    // A rule the user kept moves with the start, and the start moves to the first date of one they picked.
     const slot = { startTime, endTime, allDay, timezone };
-    const kept = !typed.rrule || typed.rrule === stored.rrule;
-    const rrule =
-        kept && master.rrule ? shiftRRuleDays(master.rrule, date, to, master, slot) : typed.rrule || master.rrule;
+    const [fromDay, toDay] = [seriesDay(date), seriesDay(to)];
+    const picked = typed.rrule !== stored.rrule && typed.rrule;
+    const rrule = picked || (master.rrule && shiftRRuleDays(master.rrule, fromDay, toDay, master, slot));
     validateEventInput({ startTime, endTime, rrule });
-    const after = kept ? { ...slot, rrule } : settleRule({ ...slot, rrule });
+    // An imported start its rule leaves out stays where it is until the user moves the day or picks a rule.
+    const settles = picked || fromDay.getTime() !== toDay.getTime();
+    const after = settles ? settleRule({ ...slot, rrule }) : { ...slot, rrule };
     const { moves, patches } = isSeriesMove(master, after)
         ? seriesMoves(series, yields, after)
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };

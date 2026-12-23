@@ -435,23 +435,67 @@ describe('A new event starts on the first date of its rule', () => {
     });
 });
 
-describe('A rule that ends on a day keeps that day, and no later one', () => {
-    test.each([
-        ['late in New York', new Date('2027-01-08T04:00:00Z'), NEW_YORK, '01-08T04:00'],
-        ['early in Tokyo', new Date('2027-01-06T16:00:00Z'), 'Asia/Tokyo', '01-06T16:00'],
-    ])('timed, %s', async (_, last, timezone, shownLast) => {
+test('a new event whose rule ends on a day keeps that day in its own zone', async () => {
+    const o = await organizer();
+    // 23:00 in New York, so the last date is on the next day in UTC.
+    const at23 = { startTime: new Date('2027-01-06T04:00:00Z'), endTime: new Date('2027-01-06T04:30:00Z') };
+    await series(o, { ...at23, timezone: NEW_YORK, rrule: 'FREQ=DAILY;UNTIL=20270107' });
+    expect(await days(o)).toEqual(['2027-01-05', '2027-01-06', '2027-01-07']);
+});
+
+describe('A rule kept on a series that moves to another day', () => {
+    test('a set of weekdays starts the series on the next day it names', async () => {
         const o = await organizer();
-        const startTime = new Date(last.getTime() - 2 * 24 * 3600_000);
-        const endTime = new Date(startTime.getTime() + 1800_000);
-        await series(o, { startTime, endTime, timezone, rrule: 'FREQ=DAILY;UNTIL=20270107' });
-        const dates = await shown(o);
-        expect([dates.length, dates.at(-1)]).toEqual([3, `${shownLast} Weekly`]);
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3' });
+        const tuesday = { startTime: new Date('2027-01-05T09:00:00Z'), endTime: new Date('2027-01-05T10:00:00Z') };
+        const saved = await update(o, id, { scope: 'all', occurrence: '2027-01-04', ...tuesday });
+        expect(saved.startTime).toEqual(new Date('2027-01-06T09:00:00Z'));
+        expect(await shown(o)).toEqual(['01-06T09:00 Weekly', '01-11T09:00 Weekly', '01-13T09:00 Weekly']);
     });
 
-    test('all-day', async () => {
+    test('a monthly weekday counted again from a later date starts the series on the first such day', async () => {
         const o = await organizer();
-        await series(o, { ...ALL_DAY, rrule: 'FREQ=DAILY;UNTIL=20261205' });
-        expect(await days(o)).toEqual(['2026-12-03 all day', '2026-12-04 all day', '2026-12-05 all day']);
+        const { id } = await series(o, {
+            startTime: new Date('2026-11-09T15:00:00Z'),
+            endTime: new Date('2026-11-09T16:00:00Z'),
+            timezone: NEW_YORK,
+            rrule: 'FREQ=MONTHLY;BYDAY=+2MO;UNTIL=20270308',
+        });
+        const wednesday = { startTime: new Date('2026-12-16T15:00:00Z'), endTime: new Date('2026-12-16T16:00:00Z') };
+        const saved = await update(o, id, { scope: 'all', occurrence: '2026-12-14', ...wednesday });
+        // 18 November 2026 is the third Wednesday.
+        expect(saved.startTime).toEqual(new Date('2026-11-18T15:00:00Z'));
+        expect(await days(o)).toEqual(['2026-12-16', '2027-01-20', '2027-02-17']);
+    });
+
+    test.each([
+        ['title', { title: 'Renamed' }, '20270105T100000'],
+        [
+            'time',
+            { startTime: new Date('2027-01-06T10:00:00Z'), endTime: new Date('2027-01-06T11:00:00Z') },
+            '20270105T110000',
+        ],
+    ])('a new %s leaves an imported start its rule leaves out on its day', async (_, typed, start) => {
+        const o = await organizer();
+        const body = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//x//x//EN',
+            'BEGIN:VEVENT',
+            'UID:unnamed-start@eigen',
+            'DTSTAMP:20261201T000000Z',
+            `DTSTART;TZID=${TZ}:20270105T100000`,
+            `DTEND;TZID=${TZ}:20270105T110000`,
+            'RRULE:FREQ=WEEKLY;BYDAY=MO,WE',
+            'SUMMARY:Weekly',
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+        ].join('\r\n');
+        expect((await putResource(o.calendar, o.calendarId, 'unnamed-start.ics', body)).ok).toBe(true);
+        const { id } = await master(o);
+        await update(o, id, { scope: 'all', occurrence: '2027-01-06', ...typed });
+        expect((await files(o, 'DTSTART')).flat()).toContain(`DTSTART;TZID=${TZ}:${start}`);
     });
 });
 

@@ -300,6 +300,29 @@ test.each([
     expect(save).toHaveBeenCalledTimes(1);
 });
 
+// Such as Custom recurrence, whose weekdays go as its unit turns to months.
+test('after a pick that removes the last focused field Cmd+Enter still submits a dialog form', async () => {
+    function Form() {
+        const [picked, setPicked] = useState(false);
+        return (
+            <FormDialog open onOpenChange={() => {}} title="New">
+                <FormDialogForm changed={false} submitLabel="Save" onSubmit={save}>
+                    <Kind onChange={() => setPicked(true)} />
+                    {!picked && <button type="button" aria-label="Monday" />}
+                </FormDialogForm>
+            </FormDialog>
+        );
+    }
+    await render(<Form />);
+    save.mockClear();
+    await focus(named('Monday'));
+    await pickOption(selectTrigger('Kind'), 'Beta');
+    expect(focused()).toBe('Kind');
+    await pressKeyAtFocus('Enter', { metaKey: true });
+    await nextTask();
+    expect(save).toHaveBeenCalledTimes(1);
+});
+
 test('after a pick Escape still closes a dialog form', async () => {
     const onOpenChange = mock((_open: boolean) => {});
     await render(

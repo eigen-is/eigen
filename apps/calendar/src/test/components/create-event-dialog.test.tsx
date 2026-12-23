@@ -8,10 +8,10 @@ import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pickOption } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { dialogTitles } from '../dialog-titles';
-import { pickOption } from '../pick-option';
 
 installHappyDom();
 
@@ -323,7 +323,7 @@ test('a custom repeat goes out with the event, and Enter and Done in its dialog 
     await open();
     await type(titleField(), 'Dentist');
     const repeatEvery = async (interval: string) => {
-        await pickOption('Repeat', 'Custom…');
+        await pickOption(field('Repeat'), 'Custom…');
         await type('Repeat every', interval);
         return input('input[type="number"]');
     };
