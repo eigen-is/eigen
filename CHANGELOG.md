@@ -27,7 +27,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, which an older Eigen shows as unreadable. A recent edit that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset
-- **Big spreadsheets** — moving around a big workbook with many tabs in Sheets is smoother
+- **Big spreadsheets** — editing and moving around a big workbook in Sheets is smoother. While you hold a key, the values that follow it keep up, also on a slower computer
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 - **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones
 - **Softer colors** — Stickies cards, comments, calendar events, drop-down pills and the ready highlight styles in Sheets share one soft tint per color. Color scales and data bars are calmer, and the color picker has a soft row and a dull row. Its rows run gray, 500, soft, dull, 300, 400, 600, 800 and 950, and the calendar, label and sheet-tab pickers leave out the soft and dull rows
