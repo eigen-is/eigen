@@ -15,7 +15,7 @@ export function ReadyCard({ meeting, access, onShareDocument, onClose }: ReadyCa
     return (
         <section
             aria-label="Your meeting is ready"
-            className="absolute bottom-4 left-4 w-80 space-y-3 rounded-xl border bg-background p-4 shadow-xl"
+            className="absolute bottom-4 left-4 w-80 space-y-3 rounded-lg border bg-background p-4 shadow-md"
         >
             <div className="flex items-center justify-between">
                 <h2 className="eigen-title">Your meeting is ready</h2>

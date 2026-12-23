@@ -3,10 +3,6 @@
     --app-current-color-soft: var(--app-meet-color-soft);
 }
 
-.bg-app {
-    background-color: var(--app-meet-color);
-}
-
 .text-app {
     color: var(--app-meet-color);
 }

@@ -1,6 +1,6 @@
 // The foot of a call: the time and the meeting's title at the left, the buttons in the center, such as the microphone,
-// Share and Leave, and the number of people at the right. The call itself draws it, below the
-// people or the document they share.
+// Share and Leave, and the number of people at the right. The call itself draws it, below the people or the document
+// they share.
 
 import { callUrl } from '@workspace/lib/call';
 import { copyToClipboard } from '@workspace/lib/clipboard';
@@ -16,6 +16,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
+import { useLayout } from '@workspace/ui/components/layout/app';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { useNow } from '@workspace/ui/hooks/use-now';
 import type { LucideIcon } from 'lucide-react';
@@ -50,21 +51,11 @@ type CallControlsProps = {
     call: CallSnapshot;
     float: Float | null;
     share: ShareControls;
-    // Only while a document is open, which the people float over or sit beside.
-    people?: { view: PeopleView; onChange: (view: PeopleView) => void };
-    onCloseDocument?: () => void;
+    // The document on screen, which the people float over or sit beside.
+    openDocument?: { view: PeopleView; onViewChange: (view: PeopleView) => void; onClose: () => void };
 };
 
-export function CallControls({
-    meeting,
-    title,
-    session,
-    call,
-    float,
-    share,
-    people,
-    onCloseDocument,
-}: CallControlsProps) {
+export function CallControls({ meeting, title, session, call, float, share, openDocument }: CallControlsProps) {
     const now = useNow();
     const me = call.people.find((person) => person.isMe);
 
@@ -77,14 +68,7 @@ export function CallControls({
             <div className="flex items-center gap-2">
                 <DeviceButtons session={session} call={call} />
                 <ShareMenu session={session} sharingScreen={me?.screen !== undefined} share={share} />
-                <MoreMenu
-                    meeting={meeting}
-                    session={session}
-                    call={call}
-                    float={float}
-                    people={people}
-                    onCloseDocument={onCloseDocument}
-                />
+                <MoreMenu meeting={meeting} session={session} call={call} float={float} openDocument={openDocument} />
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <Button variant="destructive" onClick={() => session.leave()}>
@@ -122,6 +106,9 @@ type ShareMenuProps = { session: CallSession; sharingScreen: boolean; share: Sha
 
 function ShareMenu({ session, sharingScreen, share }: ShareMenuProps) {
     const active = sharingScreen || share.stopDocument !== undefined;
+    // A phone's browser shares no screen.
+    const canShareScreen = 'getDisplayMedia' in navigator.mediaDevices;
+    if (!canShareScreen && !share.document && !share.stopDocument) return null;
     return (
         <DropdownMenu>
             <MenuButton icon={MonitorUp} label="Share" active={active} />
@@ -138,35 +125,38 @@ function ShareMenu({ session, sharingScreen, share }: ShareMenuProps) {
                         Stop sharing the document
                     </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onClick={() => session.toggleScreen()}>
-                    {sharingScreen ? <MonitorX /> : <ScreenShare />}
-                    {sharingScreen ? 'Stop sharing your screen' : 'Share your screen'}
-                </DropdownMenuItem>
+                {canShareScreen && (
+                    <DropdownMenuItem onClick={() => session.toggleScreen()}>
+                        {sharingScreen ? <MonitorX /> : <ScreenShare />}
+                        {sharingScreen ? 'Stop sharing your screen' : 'Share your screen'}
+                    </DropdownMenuItem>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
 }
 
-type MoreMenuProps = Pick<CallControlsProps, 'meeting' | 'session' | 'call' | 'float' | 'people' | 'onCloseDocument'>;
+type MoreMenuProps = Pick<CallControlsProps, 'meeting' | 'session' | 'call' | 'float' | 'openDocument'>;
 
-function MoreMenu({ meeting, session, call, float, people, onCloseDocument }: MoreMenuProps) {
+function MoreMenu({ meeting, session, call, float, openDocument }: MoreMenuProps) {
     const devices = useCallDevices(session, call);
-    const floats = people?.view.kind === 'floating';
+    const { isMobile } = useLayout();
+    const floats = openDocument?.view.kind === 'floating';
 
     return (
         <DropdownMenu>
             <MenuButton icon={EllipsisVertical} label="More" />
             <DropdownMenuContent side="top" className="max-w-80">
-                {people && (
+                {openDocument && !(floats && isMobile) && (
                     <DropdownMenuItem
-                        onClick={() => people.onChange(floats ? { kind: 'sidebar', right: true } : FLOATING)}
+                        onClick={() => openDocument.onViewChange(floats ? { kind: 'sidebar', right: true } : FLOATING)}
                     >
                         {floats ? <PanelRight /> : <PictureInPicture />}
                         {floats ? 'People in the sidebar' : 'People floating'}
                     </DropdownMenuItem>
                 )}
-                {onCloseDocument && (
-                    <DropdownMenuItem onClick={onCloseDocument}>
+                {openDocument && (
+                    <DropdownMenuItem onClick={openDocument.onClose}>
                         <Users />
                         Back to the people
                     </DropdownMenuItem>

@@ -30,10 +30,12 @@ type InCallProps = {
 };
 
 export function InCall({ meeting, session, call, answer }: InCallProps) {
-    const { setDocumentTitle } = useLayout();
+    const { setDocumentTitle, isMobile } = useLayout();
     const { title, access, knocks, showing: shown } = answer;
     const float = useFloat();
-    const [view, setView] = useState<PeopleView>(FLOATING);
+    const [pickedView, setView] = useState<PeopleView>(FLOATING);
+    // A phone has no room for a sidebar, also after it was turned.
+    const view = isMobile && pickedView.kind === 'sidebar' ? FLOATING : pickedView;
     const [closedDocument, setClosedDocument] = useState<string>();
     const [picking, setPicking] = useState(false);
     const [cardClosed, setCardClosed] = useState(false);
@@ -116,8 +118,11 @@ export function InCall({ meeting, session, call, answer }: InCallProps) {
                 call={call}
                 float={float}
                 share={share}
-                people={documentOpen ? { view, onChange: setView } : undefined}
-                onCloseDocument={documentOpen ? () => setClosedDocument(shown.pathId) : undefined}
+                openDocument={
+                    documentOpen
+                        ? { view, onViewChange: setView, onClose: () => setClosedDocument(shown.pathId) }
+                        : undefined
+                }
             />
             {isColleague && (
                 <DriveFilePicker

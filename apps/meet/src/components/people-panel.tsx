@@ -1,6 +1,8 @@
-// The people in the call while a document or a screen is shared: a small panel that floats over it, or a sidebar beside
-// it. The floating panel drags to a corner, or to the left or right edge, where it becomes the sidebar.
+// The people in the call while a shared document is open: a small panel that floats over it, or a sidebar beside it. The
+// floating panel drags to a corner, or to the left or right edge, where it becomes the sidebar. On a phone it only
+// floats.
 
+import { useLayout } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { usePointerDrag } from '@workspace/ui/hooks/use-pointer-drag';
 import { cn } from '@workspace/ui/lib/utils';
@@ -21,7 +23,7 @@ export const FLOATING: PeopleView = { kind: 'floating', right: true, bottom: tru
 const EDGE_PX = 40;
 const FLOATING_TILES = 3;
 
-type PeoplePanelProps = { people: PersonInCall[]; view: PeopleView; onChange: (view: PeopleView) => void };
+type PeoplePanelProps = { people: readonly PersonInCall[]; view: PeopleView; onChange: (view: PeopleView) => void };
 
 export function PeoplePanel({ people, view, onChange }: PeoplePanelProps) {
     if (view.kind === 'hidden') return null;
@@ -55,7 +57,7 @@ type FloatingPeopleProps = PeoplePanelProps & { view: Extract<PeopleView, { kind
 function FloatingPeople({ people, view, onChange }: FloatingPeopleProps) {
     const [edge, setEdge] = useState<'left' | 'right' | null>(null);
     const shown = mostlyOthers(people, FLOATING_TILES);
-
+    const { isMobile } = useLayout();
     const startDrag = usePointerDrag();
 
     const drag = (down: PointerEvent<HTMLElement>) => {
@@ -72,7 +74,8 @@ function FloatingPeople({ people, view, onChange }: FloatingPeopleProps) {
             move: ({ clientX, clientY }) => {
                 element.style.translate = `${clientX - down.clientX}px ${clientY - down.clientY}px`;
                 const right = clientX > room.left + room.width / 2;
-                const docks = right ? clientX > room.right - EDGE_PX : clientX < room.left + EDGE_PX;
+                const atEdge = right ? clientX > room.right - EDGE_PX : clientX < room.left + EDGE_PX;
+                const docks = atEdge && !isMobile;
                 setEdge(docks ? (right ? 'right' : 'left') : null);
                 dropped = docks
                     ? { kind: 'sidebar', right }
@@ -92,7 +95,7 @@ function FloatingPeople({ people, view, onChange }: FloatingPeopleProps) {
                 <div
                     aria-hidden="true"
                     className={cn(
-                        'absolute inset-y-0 w-52 border-2 border-dashed border-app bg-app/10',
+                        'absolute inset-y-0 w-52 border-2 border-dashed border-(--app-current-color) bg-(--app-current-color-soft)',
                         edge === 'left' ? 'left-0' : 'right-0',
                     )}
                 />
@@ -101,7 +104,7 @@ function FloatingPeople({ people, view, onChange }: FloatingPeopleProps) {
                 aria-label="People"
                 onPointerDown={drag}
                 className={cn(
-                    'absolute flex w-28 cursor-grab touch-none flex-col gap-1.5 rounded-xl border bg-background p-1.5 shadow-xl select-none active:cursor-grabbing sm:w-48',
+                    'absolute flex w-28 cursor-grab touch-none flex-col gap-1.5 rounded-lg border bg-background p-1.5 shadow-md select-none active:cursor-grabbing sm:w-48',
                     view.right ? 'right-4' : 'left-4',
                     view.bottom ? 'bottom-4' : 'top-4',
                 )}
@@ -109,12 +112,14 @@ function FloatingPeople({ people, view, onChange }: FloatingPeopleProps) {
                 <div className="flex items-center justify-between pl-1.5 max-sm:hidden">
                     <span className="text-xs text-muted-foreground">{people.length} in the call</span>
                     <span className="flex">
-                        <TooltipButton
-                            icon={PanelRight}
-                            tooltipText="Move to the sidebar"
-                            className="size-6"
-                            onClick={() => onChange({ kind: 'sidebar', right: true })}
-                        />
+                        {!isMobile && (
+                            <TooltipButton
+                                icon={PanelRight}
+                                tooltipText="Move to the sidebar"
+                                className="size-6"
+                                onClick={() => onChange({ kind: 'sidebar', right: true })}
+                            />
+                        )}
                         <TooltipButton
                             icon={X}
                             tooltipText="Hide"

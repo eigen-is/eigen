@@ -14,7 +14,7 @@ import { MicOff, UserRoundMinus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { PersonInCall } from '../lib/call-session';
 
-type CallTilesProps = { meeting: MeetingRef; people: PersonInCall[]; ownsMeeting: boolean };
+type CallTilesProps = { meeting: MeetingRef; people: readonly PersonInCall[]; ownsMeeting: boolean };
 
 const COLUMNS = [
     'grid-cols-1',
@@ -52,7 +52,7 @@ export function CallTiles({ meeting, people, ownsMeeting }: CallTilesProps) {
                             {sharing.isMe ? 'You share your screen' : `${sharing.name} shares their screen`}
                         </figcaption>
                     </figure>
-                    <div className="flex gap-2 overflow-auto sm:w-44 sm:flex-col">{tiles}</div>
+                    <div className="flex gap-2 overflow-auto p-0.5 sm:w-44 sm:flex-col">{tiles}</div>
                 </>
             ) : (
                 <div className={cn('grid min-h-0 flex-1 auto-rows-fr gap-3', columns)}>{tiles}</div>
