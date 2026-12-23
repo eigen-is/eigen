@@ -1,11 +1,11 @@
 ---
 title: "Add an image to a spreadsheet"
-description: "Insert a picture into a spreadsheet, move, resize and rotate it on the grid, and set its exact size in the image panel."
+description: "Insert a picture into a spreadsheet, move, resize, crop and flip it on the grid, and set its exact size in the image panel."
 type: how-to
 tags: [sheets, images, pictures, media]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 145
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Put a picture on top of a spreadsheet. It floats over the grid, and you move and size it with the mouse or with the panel on the right.
@@ -32,12 +32,28 @@ To remove an image, select it and press Delete.
 
 While an image is selected, the **Image** panel on the right gives you exact numbers: **X** and **Y** for its position, **W** and **H** for its size, and **Angle** for its rotation. Type a value to change it.
 
+## Crop an image
+
+1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
+2. Drag a black handle to choose what stays. The rest of the picture shows faded.
+3. Drag the picture to move it under the frame, or use the arrow keys.
+4. Press **Enter** or **Esc**, or click a cell.
+
+Double-click the image again to change the crop, or choose **Reset image** to see the whole picture. The image keeps its width, and its height follows the picture.
+
+<div class="eigen-callout">
+
+A crop hides part of a picture and doesn't remove it. Anyone who can open the spreadsheet, also through a public link, can still get the whole picture, and so can anyone you send an Excel, PDF, or other copy of it. To keep something private, cut it out of the picture before you add it.
+
+</div>
+
 ## The image menu
 
 Right-click an image for its menu:
 
 - **Cut** and **Copy**, to paste the image here, in another spreadsheet, or in Docs, Slides, or Vector.
 - **Duplicate** puts a copy on top.
+- **Crop image**, **Flip horizontally**, **Flip vertically**, and **Reset image** change how the picture shows. The **Image** panel has them too.
 - **Order** brings the image in front of the images and charts it overlaps, or sends it behind them.
 - **Download original image** saves the image file at its full size.
 - **Delete** removes it.

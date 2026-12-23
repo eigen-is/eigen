@@ -200,7 +200,11 @@ const KINDS: ((
         kind: 'image',
         id: 'i1',
         object: image,
-        rows: ['Cut', 'Copy', '—', 'Duplicate', '—', 'Order', '—', 'Download original image', '—', 'Delete'],
+        rows: [
+            ...['Cut', 'Copy', '—', 'Duplicate', '—'],
+            ...['Crop image', 'Flip horizontally', 'Flip vertically', 'Reset image', '—'],
+            ...['Order', '—', 'Download original image', '—', 'Delete'],
+        ],
         download: 'Download original image',
     },
     {
