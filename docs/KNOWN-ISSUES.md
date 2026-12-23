@@ -30,6 +30,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Sharing, teams and accounts
 
+- **Admin can make an account that can't sign in** (S): On a sign-in provider's domain that is not the mail domain, **Create** with a password takes an address such as `jürgen@acme.com`, but better-auth's password sign-in checks the address with `z.email()` and refuses it, and SSO refuses it too. `createMember` (`apps/api/src/lib/user/member.ts`) and the dialog's `addressProblem` should refuse what neither way in takes.
 - **Members on an international mail domain see `xn--` in their own address** (S): On a server whose mail domain or SSO member domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
 
 ## Interface
