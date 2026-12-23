@@ -19,7 +19,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import type { ImageSize } from '@workspace/lib/vector';
 import { fitImageSize } from '@workspace/lib/vector';
 import type { ChartPanelState, RulesKind, WorkbookInstance } from '@workspace/sheet';
-import { ChartPanelSections, RulesPanel, Workbook } from '@workspace/sheet';
+import { ChartPanelSections, ImagePanelSection, RulesPanel, Workbook } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
@@ -350,6 +350,7 @@ export function SheetEditor({
             history={objectHistory}
             beginGesture={beginObjectGesture}
         >
+            {activeObject.kind === 'image' && <ImagePanelSection />}
             {chartPanel && <ChartPanelSections key={chartPanel.id} panel={chartPanel} workbook={workbookRef} />}
         </FloatingObjectPanel>
     );

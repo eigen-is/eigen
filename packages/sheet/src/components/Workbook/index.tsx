@@ -147,7 +147,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             Session.load({ ...defaultContext(refs), commentCards, aspectLocked }, stored),
         );
         useEffect(() => session.run(setSession), [session]);
-        const { subscribe } = session;
+        const { subscribe, beginGesture } = session;
         const refusal = useSyncExternalStore(subscribe, () => session.context().refusal);
         const getContext = session.context;
 
@@ -232,10 +232,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 setContext,
                 handleUndo,
                 handleRedo,
+                beginGesture,
                 pasteClipboard,
                 refs,
             }),
-            [subscribe, getContext, handleUndo, handleRedo, pasteClipboard, refs, setContext],
+            [subscribe, getContext, handleUndo, handleRedo, beginGesture, pasteClipboard, refs, setContext],
         );
 
         const onKeyDown = useCallback(
@@ -384,11 +385,13 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             };
         }, [onCopy, onPaste]);
 
-        useImperativeHandle(
-            ref,
-            () => generateAPIs(getContext, setContext, handleUndo, handleRedo, session.beginGesture),
-            [getContext, setContext, handleUndo, handleRedo, session],
-        );
+        useImperativeHandle(ref, () => generateAPIs(getContext, setContext, handleUndo, handleRedo, beginGesture), [
+            getContext,
+            setContext,
+            handleUndo,
+            handleRedo,
+            beginGesture,
+        ]);
 
         return (
             <WorkbookContext.Provider value={providerValue}>

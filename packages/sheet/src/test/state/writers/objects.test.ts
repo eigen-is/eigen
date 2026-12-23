@@ -8,10 +8,11 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '@workspace/lib/charts';
-import type { ChartRecord, ImageRecord, Op, RecordOp } from '@workspace/lib/sheets/ops';
+import type { ChartRecord, FieldsOf, ImageRecord, Op, RecordOp } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { CellRangeRef, ChartSpec } from '@workspace/lib/types/chart';
 import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
+import type { CropChange, FlipAxis } from '@workspace/lib/vector';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
@@ -19,12 +20,15 @@ import { CHART_RANGE_REFUSALS } from '../../../engine/chart-range';
 import type { Context } from '../../../state/context';
 import {
     anchorComment,
+    cropFloatingImage,
     deleteFloatingObject,
     duplicateFloatingObject,
+    flipFloatingImage,
     insertChart,
     insertImages,
     pasteCharts,
     reorderFloatingObject,
+    resetFloatingImage,
     setChartDataRange,
     setChartLook,
     setChartSpec,
@@ -248,6 +252,109 @@ test('a cropped, flipped image keeps both in a duplicate, a copy of its sheet, a
     deleteFloatingObject(ctx, apply, { kind: 'image', id: 'i1' });
     undo();
     expect(sheet().records('image').get('i1')).toEqual(cropped);
+});
+
+// 200 × 100 at 20, 30: the whole picture is 400 × 100, from 100 left of the frame to 100 right of it.
+const cut: ImageRecord = { ...image, crop: '0.25 0 0.25 0' };
+const withImage = (record: ImageRecord): SheetSpec => ({ id: 's1', records: { image: { i1: record } } });
+const change = (set: FieldsOf<ImageRecord>) => [{ kind: 'record', sheet: 's1', type: 'image', id: 'i1', set }];
+
+describe('flipping an image', () => {
+    test.each<[string, ImageRecord, FlipAxis, FieldsOf<ImageRecord>]>([
+        ['a plain image stores its flip alone', image, 'horizontal', { flipH: 1 }],
+        ['a second flip clears it', { ...image, flipH: 1 }, 'horizontal', { flipH: null }],
+        ['a turned one mirrors as it is seen', { ...image, angle: 30 }, 'vertical', { flipV: 1, angle: 330 }],
+    ])('%s, in one batch', (_, record, axis, set) => {
+        const { ctx, apply, batches, sheet, undo } = grid({}, withImage(record));
+        flipFloatingImage(ctx, apply, 'i1', axis);
+        expect<unknown>(batches).toEqual([change(set)]);
+        undo();
+        expect(sheet().records('image').get('i1')).toEqual(record);
+    });
+});
+
+describe('Reset image', () => {
+    test("takes the crop off at the picture's own ratio about its middle, and keeps the flip and the turn", () => {
+        const record: ImageRecord = { ...cut, flipH: 1, angle: 30 };
+        const { ctx, apply, batches, sheet, undo } = grid({}, withImage(record));
+        resetFloatingImage(ctx, apply, 'i1', { width: 400, height: 100 });
+        expect<unknown>(batches).toEqual([change({ crop: null, y: 55, height: 50 })]);
+        undo();
+        expect(sheet().records('image').get('i1')).toEqual(record);
+    });
+
+    test('a picture taller than an object may be keeps its ratio, and one with no crop is left alone', () => {
+        const { ctx, apply, sheet } = grid({}, withImage(cut));
+        resetFloatingImage(ctx, apply, 'i1', { width: 100, height: 4000 });
+        const { width = 0, height = 0, crop } = sheet().records('image').get('i1') ?? {};
+        expect(crop).toBeUndefined();
+        expect(height).toBe(CHART_MAX_SIDE);
+        expect(height / width).toBeCloseTo(40);
+        const plain = grid({}, withImage(image));
+        resetFloatingImage(plain.ctx, plain.apply, 'i1', { width: 100, height: 100 });
+        expect(plain.batches).toEqual([]);
+    });
+});
+
+describe('cropping an image', () => {
+    const box = { x: 20, y: 30, width: 200, height: 100, angle: 0 };
+    test.each<[string, ImageRecord, CropChange, FieldsOf<ImageRecord>]>([
+        [
+            'a handle writes the side it moved and the crop',
+            cut,
+            { kind: 'frame', next: { ...box, width: 260 } },
+            { crop: '0.25 0 0.1 0', width: 260 },
+        ],
+        [
+            'a drag of the picture writes the crop alone',
+            cut,
+            { kind: 'photo', dx: 40, dy: 0 },
+            { crop: '0.15 0 0.35 0' },
+        ],
+        [
+            'a flipped picture follows the pointer too',
+            { ...cut, flipH: 1 },
+            { kind: 'photo', dx: 40, dy: 0 },
+            { crop: '0.35 0 0.15 0' },
+        ],
+        [
+            'a crop back to the whole picture is cleared',
+            { ...cut, x: 200 },
+            { kind: 'frame', next: { ...box, x: 100, width: 400 } },
+            { crop: null, x: 100, width: 400 },
+        ],
+        // The left edge stops at the sheet's, 20 px out, where 50 was asked. The right edge and the picture hold still.
+        [
+            'a handle dragged off the sheet stops at its edge',
+            cut,
+            { kind: 'frame', next: { ...box, x: -30, width: 250 } },
+            { crop: '0.2 0 0.25 0', x: 0, width: 220 },
+        ],
+    ])('%s, in one batch', (_, record, moved, set) => {
+        const { ctx, apply, batches, sheet, undo } = grid({}, withImage(record));
+        cropFloatingImage(ctx, apply, 'i1', moved);
+        expect<unknown>(batches).toEqual([change(set)]);
+        undo();
+        expect(sheet().records('image').get('i1')).toEqual(record);
+    });
+
+    test('a drop leaves what a peer changed during the drag, and one that moved nothing writes nothing', () => {
+        const { ctx, apply, batches, sheet } = grid({}, withImage(cut));
+        const start = { frame: box, crop: { l: 0.25, t: 0, r: 0.25, b: 0 } };
+        updateFloatingBox(ctx, apply, { kind: 'image', id: 'i1' }, { y: 80 });
+        cropFloatingImage(ctx, apply, 'i1', { kind: 'frame', next: { ...box, width: 260 } }, start);
+        expect(sheet().records('image').get('i1')).toMatchObject({ y: 80, width: 260 });
+        cropFloatingImage(ctx, apply, 'i1', { kind: 'photo', dx: 0, dy: 0 });
+        expect(batches).toHaveLength(2);
+    });
+});
+
+test('a viewer flips, resets and crops nothing', () => {
+    const { ctx, apply, batches } = grid({ allowEdit: false }, withImage(cut));
+    flipFloatingImage(ctx, apply, 'i1', 'horizontal');
+    resetFloatingImage(ctx, apply, 'i1', { width: 400, height: 100 });
+    cropFloatingImage(ctx, apply, 'i1', { kind: 'photo', dx: 5, dy: 0 });
+    expect(batches).toEqual([]);
 });
 
 describe('reorderFloatingObject', () => {
