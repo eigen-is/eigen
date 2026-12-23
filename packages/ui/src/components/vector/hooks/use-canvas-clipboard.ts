@@ -143,7 +143,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             setSelectedIds(ids);
 
             // A box measured before its font loaded holds the fallback font's size, so it is measured again after.
-            // One edited or resized since keeps its size. All are written at once, as each write reads the scene again.
+            // One edited or resized since keeps its size. All are written at once, as each write is a broadcast of its own.
             const unloaded = plan.measuredText.filter(({ text, font }) => !isVectorFontLoaded(text, font));
             const measures = Promise.allSettled(unloaded.map(({ text, font }) => measureLoadedVectorText(text, font)));
             measures.then((results) => {

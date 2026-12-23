@@ -42,3 +42,20 @@ test('Watch refreshes the item it ran on after the host hands the hook no item',
     expect(hasKey(invalidated, driveKeys.watches(ITEM.ownerId))).toBe(true);
     expect(hasKey(invalidated, driveKeys.watches(''))).toBe(false);
 });
+
+test('a toggle with no item to watch sends nothing', async () => {
+    const { act } = await import('react');
+    const { useWatchToggle } = await import('../../../../core/drive/hooks/use-watch');
+    const sent: string[] = [];
+    g.fetch = async (url: string) => {
+        sent.push(url);
+        return Response.json({ ok: true });
+    };
+    const { latest, unmount } = await renderHook(
+        () => ({ watch: useWatchToggle(OWNER, 'm1', '') }),
+        trackingClient().queryClient,
+    );
+    await act(async () => latest.watch?.toggle());
+    await unmount();
+    expect(sent).toEqual([]);
+});

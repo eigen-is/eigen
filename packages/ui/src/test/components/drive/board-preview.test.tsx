@@ -17,7 +17,6 @@ const textPreview: TextPreviewResult = { mode: 'eigenstickies', body: '<p>To Do<
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    usePathInfo: () => ({ isSuccess: true }),
     useTextPreview: () => ({ data: textPreview, isLoading: false }),
 }));
 
@@ -51,7 +50,7 @@ test('quick look draws a board', async () => {
 });
 
 test("Drive's details draw a board at the width its columns are composed at", async () => {
-    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path }));
+    const { container, unmount } = await renderInDocument(createElement(DrivePreview, { path, isAnswered: true }));
     expect(boardTexts()).toEqual(['To Do']);
     expect(container.querySelector<HTMLElement>('.drive-preview-hero > .bg-muted')?.style.width).toBe('960px');
     await unmount();

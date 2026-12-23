@@ -1,7 +1,7 @@
-// Materialize a vector container's Y.Doc into a plain VectorScene — the one reader for every canvas
-// document (a drawing and a deck alike). React-free, so the API's transform process runs it. Every field
-// is a scalar or string, so primitive reads suffice even when the server hydrates values via Y.applyUpdate.
-// Per-kind field validation lives in the registry (kinds/); this module owns the scene-level passes.
+// The one reader of a canvas document, such as a drawing or a deck, from its Y.Doc into a plain VectorScene.
+// readVectorFromDoc reads all of it and repairs what a concurrent merge can leave, and readVectorChange brings a scene
+// up to date after an edit. It has no React, so the API's transform process runs it too. Each element kind validates its
+// own fields, and this module what elements and frames say of each other.
 
 import type * as Y from 'yjs';
 import { parseBackgroundFill, serializeBackgroundFill } from './fill';
@@ -63,9 +63,8 @@ export function readVectorFromDoc(doc: Y.Doc): VectorScene {
 // What the passes over the whole scene read of an element, besides its id and whether an arrow may bind to it.
 const SCENE_FIELDS = ['type', 'index', 'frameId', 'startBinding', 'endBinding'];
 
-// The scene after a change to the `elements` map, called inside its observeDeep handler. A change to an element's own
-// fields, such as a move or a typed letter, reads that element alone, and every other one keeps its object, so a memo
-// over it holds. Any other change reads the whole scene.
+// Called inside the observeDeep handler of `elements`. An element the change didn't touch keeps its object, so a memo over
+// it holds.
 export function readVectorChange(
     doc: Y.Doc,
     scene: VectorScene,
@@ -74,7 +73,7 @@ export function readVectorChange(
     const elements = [...scene.elements];
     const positions = new Map(elements.map((el, i) => [el.id, i]));
     for (const { target, path, keys } of events) {
-        const position = path.length === 1 ? positions.get(String(path[0])) : undefined;
+        const position = positions.get(String(path[0]));
         if (position === undefined || SCENE_FIELDS.some((field) => keys.has(field))) return readVectorFromDoc(doc);
         const previous = elements[position];
         const el = readElementFromFields(target);
@@ -100,8 +99,7 @@ export function readSlidePage(doc: Y.Doc): SlidePage {
     };
 }
 
-// Frames are ordered by fractional index like elements, and heal the same way. Every frame takes the
-// deck's slide size, never a stored field of its own.
+// Every frame takes the deck's slide size, never a stored field of its own.
 function readFrames(framesMap: Y.Map<unknown>, size: Extent): VectorFrame[] {
     const frames: VectorFrame[] = [];
     for (const value of framesMap.values()) {
@@ -120,10 +118,8 @@ function readFrames(framesMap: Y.Map<unknown>, size: Extent): VectorFrame[] {
     return syncInvalidIndices(orderByFractionalIndex(frames));
 }
 
-// The one validator for a stored element record: the scene reader runs it over each Y.Map, and the
-// clipboard runs it over each pasted record, so a forged wire is exactly as safe as a hostile peer write.
+// The clipboard runs it over each pasted record too, so a forged one is as safe as a hostile peer's write.
 export function readElementFromFields(value: unknown): VectorElement | null {
-    // A per-element Y.Map exposes .get; foreign/partial values without it are skipped.
     if (!isYMapLike(value)) return null;
     const type = value.get('type');
     const id = value.get('id');
@@ -152,9 +148,8 @@ function readBase(value: YMapLike, id: string, type: VectorElementType): VectorE
     };
 }
 
-// Second pass: a binding whose target no longer exists — or is no longer a bindable shape — is
-// unbound. Mutates the freshly-materialized elements in place; the Y.Doc is never written, so
-// the next real write of that arrow is what persists the cleared value.
+// Clears the binding of an arrow whose target is gone or no longer bindable. The doc is never written here, so the next
+// write of that arrow stores the cleared value.
 function clearDanglingBindings(elements: VectorElement[]): void {
     const bindable = new Set<string>();
     for (const el of elements) {
@@ -172,10 +167,8 @@ function targetPresent(bindingStr: string, bindable: Set<string>): boolean {
     return parsed !== null && bindable.has(parsed.elementId);
 }
 
-// A frameId no frame answers to would hide the element (frame mode renders one frame's elements), and
-// in a frame document the empty frameId is one of those: there is no infinite canvas to fall back to.
-// Re-home to the lowest-index frame at READ time — the doc is never written, so the next real write of
-// that element is what persists it, exactly like clearDanglingBindings.
+// A deck draws one frame at a time, so an element whose frame is gone, or that names none, would never show. It goes to
+// the first frame, stored by its next write as a cleared binding is.
 function rehomeDanglingFrames(elements: VectorElement[], frames: VectorFrame[]): void {
     const known = new Set(frames.map((f) => f.id));
     const home = frames.length > 0 ? frames[0].id : '';

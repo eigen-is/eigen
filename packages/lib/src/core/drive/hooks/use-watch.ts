@@ -20,7 +20,7 @@ type WatchToggle = {
     toggle: () => void;
 };
 
-// An empty pathId reads nothing, for a host that has no single item to show. A visitor, with no login,
+// An empty pathId reads and toggles nothing, for a host that has no single item to show. A visitor, with no login,
 // watches nothing, so the hook answers null for them and reads nothing.
 export function useWatchToggle(ownerId: string, mountId: string, pathId: string): WatchToggle | null {
     const { user } = useAuth();
@@ -39,7 +39,9 @@ export function useWatchToggle(ownerId: string, mountId: string, pathId: string)
         direct,
         label,
         isPending: watch.isPending || unwatch.isPending,
-        toggle: () => (direct ? unwatch : watch).mutate({ ownerId, mountId, pathId }),
+        toggle: () => {
+            if (pathId) (direct ? unwatch : watch).mutate({ ownerId, mountId, pathId });
+        },
     };
 }
 
