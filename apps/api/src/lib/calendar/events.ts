@@ -121,7 +121,7 @@ async function storeNew(calendar: Calendar, calendarId: string, file: ICAL.Compo
 // The Home organizes what has guests, and they hear of it as new.
 function announceNew(calendar: Calendar, calendarId: string, added: Series, user?: User): CalendarEvent {
     calendar.announce(SSEventType.CALENDAR_EVENT_CREATED, calendarId);
-    if (user && !added.master.invitation) tell(calendar, user, null, added);
+    if (user && !added.master.invitation) tell(tellGuests(calendar.home, user, null, added));
     return added.master;
 }
 
@@ -454,16 +454,17 @@ function tellDeleted(calendar: Calendar, calendarId: string, deleted: readonly W
     calendar.announce(SSEventType.CALENDAR_EVENT_DELETED, calendarId);
 }
 
-// Once the organizer's write commits, its guests hear it, and a split's new series invites them as new.
-function tellAll(calendar: Calendar, user: User | undefined, { before, after, born }: Written): void {
+// Once the organizer's write commits, its guests hear it, and a split's new series invites them as new. That one goes
+// first: it takes a guest's marks from their copy of the old series, which the old one's own message may remove.
+function tellAll({ home }: Calendar, user: User | undefined, { before, after, born }: Written): void {
     if (!user || before.master.invitation) return;
-    tell(calendar, user, before, after);
-    if (born) tell(calendar, user, null, born);
+    const change = () => tellGuests(home, user, before, after);
+    tell(born ? tellGuests(home, user, null, born, before.master.id).then(change) : change());
 }
 
 // A Home delivery from its start, so a shutdown also waits for the lookups before its first push.
-function tell(calendar: Calendar, user: User, before: Series | null, after: Series): void {
-    trackDelivery(tellGuests(calendar.home, user, before, after)).catch(console.error);
+function tell(told: Promise<void>): void {
+    trackDelivery(told).catch(console.error);
 }
 
 // An event a write under the lock just stored or read through its series, so only a delete since then misses it.

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
-import * as propagation from '../../lib/calendar/invite-propagation';
 import type { AttendeeInput, EventPatchRequest } from '../../lib/calendar/types';
 import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
@@ -24,23 +23,20 @@ const guest = (email: string, ref?: string): AttendeeInput => ({ email, ref, sta
 describe('Who hears a scoped write of a series', () => {
     let mailed: ReturnType<typeof spyOn<typeof mailer, 'sendMail'>>;
     let relayed: ReturnType<typeof spyOn<typeof relay, 'pushToHomes'>>;
-    let told: ReturnType<typeof spyOn<typeof propagation, 'tellGuests'>>;
 
     beforeEach(() => {
         mailed = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         relayed = spyOn(relay, 'pushToHomes').mockResolvedValue(undefined);
-        told = spyOn(propagation, 'tellGuests');
     });
     afterEach(() => {
         mailed.mockRestore();
         relayed.mockRestore();
-        told.mockRestore();
     });
 
     // Every message since the last call, once each delivery the writes started is done: who, what, which date and
     // which series, the old one or the one a split made.
     async function heard(old: CalendarEvent): Promise<string[]> {
-        await Promise.all(told.mock.results.map((result) => result.value));
+        await relay.drainHomeDeliveries();
         const which = (id: string) => (id === old.uid || id === old.id ? 'old' : 'new');
         // A member also gets a notice of a new invitation by mail, which carries no file.
         const mails = mailed.mock.calls.flatMap(([mail]) => {
@@ -62,7 +58,6 @@ describe('Who hears a scoped write of a series', () => {
         });
         mailed.mockClear();
         relayed.mockClear();
-        told.mockClear();
         return [...mails, ...pushes].toSorted();
     }
 

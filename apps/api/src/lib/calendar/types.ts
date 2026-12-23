@@ -14,6 +14,8 @@ export type InvitationLink = {
     organizerEventId: string;
     organizerUserId: Reference;
     createByUserId: Reference;
+    // The organizer's id of the series this one was split from. A relayed message alone names it.
+    splitFrom?: string;
 };
 
 // A REQUEST from one Home to another: one series' events, or one occurrence's, and the link its envelope vouches for.

@@ -11,12 +11,17 @@ import type {
 import { processInboundImip } from '../../lib/calendar/imip';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
+import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { vcal, veventOf } from '../ics-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, freshUser, getTestContext } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
+
+// A message to other Homes, as the relay was asked to deliver it.
+type Sent = { homes: string[]; message: Parameters<typeof relay.pushToHomes>[1] };
 
 let ctx: TestContext;
 let owner: TestUser;
@@ -1030,5 +1035,118 @@ describe('an invitation that is private', () => {
         expect(await putStating('TRANSP:TRANSPARENT\r\n')).toBe('free');
         expect(await putStating('')).toBe('free');
         expect(await putStating('TRANSP:OPAQUE\r\n')).toBe('busy');
+    });
+
+    // The organizer's daily series of five days, its guest's copy, and what the guest made of that copy.
+    async function invitedSeries(marks: object) {
+        const { guest, cal: guestCal } = await guestWithColleague();
+        const cal = await sharedCalendar();
+        const attendees = [{ email: guest.email, status: 'pending', role: 'required' }];
+        const daily = { ...TIMES, startTime: '2027-03-01T09:00:00Z', endTime: '2027-03-01T10:00:00Z' };
+        const series = await create(cal, { title: SECRET, rrule: 'FREQ=DAILY;COUNT=5', ...daily, data: { attendees } });
+        const [copy] = await eventually(async () => {
+            const held = await heldBy(guestCal);
+            return held.length > 0 && held;
+        }, 'the invitation');
+        await save(guest, guestCal, copy.id, marks);
+        return { guest, guestCal, cal, series };
+    }
+
+    // Runs a save of the organizer and holds back its messages to other Homes, in the order they were sent.
+    async function messagesOf(run: () => Promise<unknown>, count: number) {
+        const push = spyOn(relay, 'pushToHomes').mockResolvedValue(undefined);
+        try {
+            await run();
+            await eventually(async () => push.mock.calls.length === count, `${count} messages`);
+            return push.mock.calls.map(([homes, message]) => ({ homes: [...homes], message }));
+        } finally {
+            push.mockRestore();
+        }
+    }
+
+    const FROM_THIRD = { scope: 'this-and-following', occurrence: '2027-03-03' };
+
+    test.each([
+        ['after', (sent: Sent[]) => sent],
+        ['before', (sent: Sent[]) => sent.toReversed()],
+    ])('keeps what the guest set when its organizer splits it, the old series heard %s the new', async (_, order) => {
+        const marks = { visibility: 'private', availability: 'free' };
+        const own = { reminders: [{ type: 'notification', minutes: 5 }], color: '#ff0000' };
+        const { guestCal, cal, series } = await invitedSeries({ ...marks, data: own });
+
+        const split = () => save(owner, cal, series.id, { title: `${SECRET} later`, ...FROM_THIRD });
+        for (const { homes, message } of order(await messagesOf(split, 2))) await relay.pushToHomes(homes, message);
+
+        const held = await heldBy(guestCal);
+        expect(held.map((row) => row.title).toSorted()).toEqual([SECRET, `${SECRET} later`]);
+        for (const row of held) expect(row).toMatchObject({ ...marks, data: own });
+        expect(await readerSees(guestCal)).toEqual({ open: [], blocks: [] });
+    });
+
+    test('stays private when its organizer splits it at its first date', async () => {
+        const { guestCal, cal, series } = await invitedSeries({ visibility: 'private' });
+        const from = { ...FROM_THIRD, occurrence: '2027-03-01' };
+        await save(owner, cal, series.id, { title: `${SECRET} renamed`, ...from });
+
+        await eventually(async () => (await heldBy(guestCal))[0].title !== SECRET, 'the renamed series');
+        expect(await readerSees(guestCal)).toEqual({ open: [], blocks: [1, 2, 3, 4, 5] });
+    });
+
+    test('hides the whole later half when a device hid one of its dates', async () => {
+        const { guest, guestCal, cal, series } = await invitedSeries({});
+        await save(owner, cal, series.id, {
+            title: SECRET,
+            location: 'Room 4',
+            scope: 'this',
+            occurrence: '2027-03-04',
+        });
+        await eventually(async () => (await heldBy(guestCal)).length === 2, 'the edited date');
+        const { calendar } = await getHome(guest.id);
+        const { uri } = findOrFail(await calendar.listResources(guestCal.id), (row) => row.uid === series.uid);
+        const text = await textOf(guestCal, series.uid);
+        const hidden = text.replace('LOCATION:Room 4\r\n', 'LOCATION:Room 4\r\nCLASS:PRIVATE\r\n');
+        expect((await putResource(calendar, guestCal.id, uri, hidden)).ok).toBe(true);
+
+        await save(owner, cal, series.id, { description: 'Later', ...FROM_THIRD });
+        await eventually(
+            async () => new Set((await heldBy(guestCal)).map((row) => row.uid)).size === 2,
+            'the later half',
+        );
+        const read = await readMarch(reader, guestCal);
+        expect({ open: openDays(read), blocks: days(read.blocks) }).toEqual({ open: [1, 2], blocks: [3, 4, 5] });
+    });
+
+    test('to one date stays hidden when a split gives that date a new series', async () => {
+        const { guest, cal: guestCal } = await guestWithColleague();
+        const cal = await sharedCalendar();
+        const series = await create(cal, { title: SECRET, rrule: 'FREQ=DAILY;COUNT=5' });
+        const attendees = [{ email: guest.email, status: 'pending', role: 'required' }];
+        await save(owner, cal, series.id, { data: { attendees }, scope: 'this', occurrence: '2027-03-05' });
+        const [copy] = await eventually(async () => {
+            const held = await heldBy(guestCal);
+            return held.length > 0 && held;
+        }, 'the invitation');
+        await save(guest, guestCal, copy.id, { visibility: 'private' });
+
+        // The old series cancels its date, which takes the guest's whole copy of it away.
+        const split = () =>
+            save(owner, cal, series.id, { location: 'Room 4', scope: 'this-and-following', occurrence: '2027-03-04' });
+        for (const { homes, message } of await messagesOf(split, 2)) await relay.pushToHomes(homes, message);
+        const [later, ...rest] = await heldBy(guestCal);
+        expect(rest).toEqual([]);
+        expect(later.uid).not.toBe(copy.uid);
+        expect(await readerSees(guestCal)).toEqual({ open: [], blocks: [5] });
+    });
+
+    test("takes nothing from a copy that another organizer's split names", async () => {
+        const { guestCal, cal, series } = await invitedSeries({ visibility: 'private' });
+        const split = () => save(owner, cal, series.id, { title: 'Later', ...FROM_THIRD });
+        const [{ homes, message }] = await messagesOf(split, 2);
+        if (message.type !== 'calendar:request') throw new Error(`the split sent ${message.type} first`);
+        const link = { ...message.link, organizerUserId: testRef(writer.id) };
+        await relay.pushToHomes(homes, { ...message, link });
+
+        const later = findOrFail(await heldBy(guestCal), (row) => row.title === 'Later');
+        expect(later.visibility).toBe('public');
     });
 });

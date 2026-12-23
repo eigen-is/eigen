@@ -24,8 +24,15 @@ import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRs
 import type { InvitationRequest, Series } from './types';
 
 // Once the organizer's own web write commits, each guest it concerns hears it once, the way their line reaches them.
-// The calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer.
-export async function tellGuests(organizerHome: Home, user: User, before: Series | null, after: Series): Promise<void> {
+// The calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer. `splitFrom`
+// is the id of the series that `after` was split from.
+export async function tellGuests(
+    organizerHome: Home,
+    user: User,
+    before: Series | null,
+    after: Series,
+    splitFrom?: string,
+): Promise<void> {
     // An event that lost its last guests names no organizer any more, so their cancellation names the one they held.
     const events = [after, before].flatMap((series) => (series ? [series.master, ...series.dates] : []));
     const organizer = organizerOf(organizerHome, user, events.find((e) => e.data?.organizer)?.data?.organizer);
@@ -74,10 +81,10 @@ export async function tellGuests(organizerHome: Home, user: User, before: Series
             } else if (reach) {
                 // No update rewrites a copy's organizer, so a copy never starts without an address.
                 const stored = named.email ? named : organizer;
-                await pushToHomes([reach.member.id], {
-                    type: 'calendar:request',
-                    ...invitationRequest(stored, referenceOfUser(user), guestKey(guest), event, series, listedOn),
-                });
+                const key = guestKey(guest);
+                const { link, events } = invitationRequest(stored, referenceOfUser(user), key, event, series, listedOn);
+                const message = { type: 'calendar:request' as const, events, link: { ...link, splitFrom } };
+                await pushToHomes([reach.member.id], message);
                 if (
                     isNew &&
                     reach.member.id !== user.id &&

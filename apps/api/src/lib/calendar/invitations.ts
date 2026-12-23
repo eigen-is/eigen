@@ -447,14 +447,20 @@ async function fileNewInvitation(
         return !isNewerRevision(parsed, heldRevision(copy));
     });
     if (stale) return { kind: 'dropped', reason: 'nothing newer to apply' };
-    const kept = replaces?.dates.values().next().value;
+    // The later half of a split starts with what the guest set on their copy of the series it came from.
+    const splitFrom = link.splitFrom ? findLinkedEvents(calendar, link.splitFrom, link.organizerUserId) : [];
+    const split = splitFrom.flatMap((copy) => [copy, ...seriesOf(calendar, copy).dates]);
+    const older = new Map(split.map((copy) => [copy.recurrenceDate, copy]));
+    const copies = [...(replaces?.dates ?? older).values()];
+    const kept = copies.at(0);
     // A date the series states no exception for shows through its master, so one private date hides the whole copy.
-    const heldPrivate = [...(replaces?.dates.values() ?? [])].some((copy) => copy.visibility === 'private');
+    const heldPrivate = copies.some((copy) => copy.visibility === 'private');
     const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
 
     const now = new Date();
     const rows = requested.map((parsed) => {
         const held = replaces?.dates.get(parsed.recurrenceDate);
+        const marked = held ?? older.get(parsed.recurrenceDate) ?? older.get(null);
         return eventForResource({
             id: held?.id ?? crypto.randomUUID(),
             calendarId,
@@ -463,7 +469,7 @@ async function fileNewInvitation(
             input: {
                 ...parsed,
                 visibility: heldPrivate ? 'private' : parsed.visibility,
-                availability: held?.availability ?? parsed.availability,
+                availability: marked?.availability ?? parsed.availability,
                 data: {
                     ...parsed.data,
                     organizer: { ...organizer, userId: link.organizerUserId },
