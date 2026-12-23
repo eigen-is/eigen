@@ -6,13 +6,12 @@ import { Refusal } from '@workspace/lib/sheets/refusal';
 import { listedOf, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { DrawnCases, seedChunks } from '../../seeds';
 import { batchOf, copyOf, randomAnyOp, randomBookContent, randomMoveOp, randomSheetOp, someSheet } from './batches';
 import type { Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
 import type { Model } from './model';
 import { modelOf } from './model';
-
-const SEEDS = Number(process.env['REFERENCES_LAW_SEEDS'] ?? 150);
 
 type Named = { media: Set<string>; comments: Set<string> };
 
@@ -97,11 +96,12 @@ function land(book: Workbook, batch: Batch): Op[] | undefined {
 }
 
 describe('engine/book — LAW 9: every reference is named by the log or the snapshot', () => {
-    test(
-        'every media name and comment id in the content comes from an op that landed or from the snapshot loaded',
-        () => {
-            const counts = { landed: 0, undone: 0, redone: 0, copies: 0, media: 0, comments: 0, fromOps: 0 };
-            for (let seed = 1; seed <= SEEDS; seed += 1) {
+    const drawn = new DrawnCases();
+
+    test.each(seedChunks(75, 25))(
+        'every media name and comment id in the content comes from an op that landed or from the snapshot loaded, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
                 const random = randomOf(seed);
                 const start = randomBookContent(random);
                 const book = new Workbook(start);
@@ -118,13 +118,16 @@ describe('engine/book — LAW 9: every reference is named by the log or the snap
                         batchOf(random, model, (r, m) => (r() < 0.6 ? referenceOp(r, m, book) : randomAnyOp(r, m)), 4)
                             .ops;
                     const inverse = land(book, { g: model.g, now: model.now + 1, seed: step, ops });
-                    if (!inverse) continue;
-                    if (stack === undo) counts.undone += 1;
-                    else if (stack === redo) counts.redone += 1;
-                    else counts.landed += 1;
+                    if (!inverse) {
+                        drawn.count('refused');
+                        continue;
+                    }
+                    drawn.count(stack === undo ? 'undone' : stack === redo ? 'redone' : 'landed');
                     (stack === undo ? redo : undo).push(inverse);
                     for (const op of ops) {
-                        if (op.kind === 'sheet' && 'add' in op && op.add[0].id.startsWith('copy')) counts.copies += 1;
+                        drawn.count(`${op.kind} landed`);
+                        if (op.kind === 'sheet' && 'add' in op && op.add[0].id.startsWith('copy'))
+                            drawn.count('copy landed');
                         const { media, comments } = opReferences(op);
                         for (const name of media) named.media.add(name);
                         for (const id of comments) named.comments.add(id);
@@ -133,21 +136,34 @@ describe('engine/book — LAW 9: every reference is named by the log or the snap
                     expect([...held.media].filter((name) => !named.media.has(name))).toEqual([]);
                     expect([...held.comments].filter((id) => !named.comments.has(id))).toEqual([]);
                     const loaded = namedIn(start);
-                    counts.media += held.media.size;
-                    counts.comments += held.comments.size;
-                    for (const name of held.media) if (!loaded.media.has(name)) counts.fromOps += 1;
-                    for (const id of held.comments) if (!loaded.comments.has(id)) counts.fromOps += 1;
+                    for (const name of held.media)
+                        drawn.count(`medium from the ${loaded.media.has(name) ? 'snapshot' : 'log'}`);
+                    for (const id of held.comments)
+                        drawn.count(`comment from the ${loaded.comments.has(id) ? 'snapshot' : 'log'}`);
                 }
             }
-            expect(counts.landed).toBeGreaterThan(SEEDS * 5);
-            expect(counts.undone).toBeGreaterThan(SEEDS);
-            expect(counts.redone).toBeGreaterThan(SEEDS / 3);
-            expect(counts.copies).toBeGreaterThan(SEEDS / 3);
-            expect(counts.media).toBeGreaterThan(SEEDS * 5);
-            expect(counts.comments).toBeGreaterThan(SEEDS * 5);
-            expect(counts.fromOps).toBeGreaterThan(SEEDS * 5);
-            if (process.env['REFERENCES_LAW_SEEDS']) console.log(counts);
         },
-        SEEDS * 300,
     );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'comment from the log': 695,
+            'comment from the snapshot': 654,
+            'copy landed': 54,
+            'format landed': 83,
+            'input landed': 77,
+            landed: 268,
+            'lines landed': 27,
+            'medium from the log': 315,
+            'medium from the snapshot': 332,
+            'move landed': 85,
+            'record landed': 391,
+            redone: 14,
+            refused: 32,
+            'reorder landed': 6,
+            'sheet landed': 148,
+            undone: 59,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });

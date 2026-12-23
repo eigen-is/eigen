@@ -11,7 +11,7 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import { unitsOf } from '../../../engine/book/extras';
 import { reachesEngine, Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
-import { seedChunks } from '../../seeds';
+import { DrawnCases, seedChunks } from '../../seeds';
 import {
     randomAnyOp,
     randomBookContent,
@@ -73,11 +73,7 @@ const OTHERS: readonly ((random: Random, model: Model) => Op)[] = [
 ];
 
 // What the books of this run drew and checked, for the floors of the last test.
-const drawn = new Map<string, number>();
-
-function count(what: string): void {
-    drawn.set(what, (drawn.get(what) ?? 0) + 1);
-}
+const drawn = new DrawnCases();
 
 function pick<T>(random: Random, list: readonly T[]): T {
     return list[below(random, list.length)];
@@ -125,7 +121,7 @@ function randomRects(random: Random, linkRow: number): Rect[] {
             }
         }
         if (!free(rect)) continue;
-        count(what);
+        drawn.count(what);
         rects.push(rect);
     }
     if (random() < 0.1) {
@@ -135,7 +131,7 @@ function randomRects(random: Random, linkRow: number): Rect[] {
             const rect: Rect = [row, left, row, right];
             if (free(rect)) rects.push(rect);
         }
-        count('stack of 300');
+        drawn.count('stack of 300');
     }
     return rects;
 }
@@ -154,7 +150,7 @@ function randomBlocksOp(random: Random, sheet: string, linkRow: number): InputOp
     const filled = rects.length > 100 ? 0.05 : 0.5;
     const runs = rects.map((rect) => [rect, randomContent(random, rect, filled)] as const);
     if (random() >= 0.3) return inputOp(sheet, { runs });
-    count('cell listed in a run');
+    drawn.count('cell listed in a run');
     const [[top, left]] = runs[0];
     return inputOp(sheet, { runs, cells: [[top, left, { v: 'win' }]] });
 }
@@ -165,7 +161,7 @@ function randomStart(random: Random): { content: Book; sheet: string; linkRow: n
     const [first, ...others] = book.sheets;
     const linkRow = 60 + below(random, 10);
     if (random() >= 0.5) return { content: bookFrom(book), sheet: first.id, linkRow };
-    count('link row');
+    drawn.count('link row');
     const links = Array.from(
         { length: GRID_COLUMNS },
         (_, column): Placed<CellContent> => [linkRow, column, { link: LINK }],
@@ -223,7 +219,7 @@ function land(book: Workbook, model: Model, op: Op): { next: Model; inverse: Op[
     }
     if (!refused) return { next, inverse };
     if (!isOver(next, refused)) throw new Error(`${op.kind}: the book ${refused}, the model lands it`);
-    count('refused over the limit');
+    drawn.count('refused over the limit');
     return undefined;
 }
 
@@ -250,7 +246,7 @@ function expectBlocks(book: Workbook, model: Model, sheet: string, rects: readon
     applyOps(book, [clear]);
     applyOps(book, undo);
     expect(bytes(book)).toBe(text);
-    count('blocks read');
+    drawn.count('blocks read');
 }
 
 // Inputs over many rectangles at once, some down one column, some as wide or as tall as the grid and some under a link
@@ -285,37 +281,36 @@ describe('engine/book — the law of blocks', () => {
             expect(bytes(book)).toBe(before);
             applyOps(book, [op]);
             expect(bytes(book)).toBe(after);
-            count(`${op.kind} undone`);
+            drawn.count(`${op.kind} undone`);
             before = after;
             if (random() < 0.5) expectBlocks(book, model, sheet, randomRects(random, linkRow), after);
         }
     });
 
     test('the seeds above drew every case', () => {
-        const floors: [string, number][] = [
-            ['cell', 47],
-            ['far cell', 23],
-            ['full row', 20],
-            ['full column', 15],
-            ['one row', 38],
-            ['under links', 13],
-            ['far columns', 22],
-            ['block', 47],
-            ['beside the last', 54],
-            ['stack of 300', 7],
-            ['link row', 5],
-            ['cell listed in a run', 7],
-            ['refused over the limit', 4],
-            ['input undone', 21],
-            ['move undone', 3],
-            ['lines undone', 4],
-            ['reorder undone', 2],
-            ['sheet undone', 5],
-            ['record undone', 2],
-            ['format undone', 2],
-            ['blocks read', 18],
-        ];
-        const short = floors.filter(([what, floor]) => (drawn.get(what) ?? 0) < floor);
-        expect(short.map(([what, floor]) => `${what}: ${drawn.get(what) ?? 0} < ${floor}`)).toEqual([]);
+        const floors = {
+            cell: 47,
+            'far cell': 23,
+            'full row': 20,
+            'full column': 15,
+            'one row': 38,
+            'under links': 13,
+            'far columns': 22,
+            block: 47,
+            'beside the last': 54,
+            'stack of 300': 7,
+            'link row': 5,
+            'cell listed in a run': 7,
+            'refused over the limit': 4,
+            'input undone': 21,
+            'move undone': 3,
+            'lines undone': 4,
+            'reorder undone': 2,
+            'sheet undone': 5,
+            'record undone': 2,
+            'format undone': 2,
+            'blocks read': 18,
+        };
+        expect(drawn.short(floors)).toEqual([]);
     });
 });
