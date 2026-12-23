@@ -22,6 +22,4 @@ The backlog for Drive: its routes, the mount layer under them and the Drive app.
 
 - **A `.md` preview shows its frontmatter as a heading** (S): The text preview (`apps/api/src/lib/preview/text-preview.ts`) hands a leading `---` YAML block to markdown-it, which reads it as a rule and a setext heading, so `title: Test` shows as a bold line at the top. Render the block apart, as a code block or a small table as GitHub does, or leave it out of the preview.
 
-- **Search lets a recent body hit outrank an exact name match** (S): The index ranks names first (`apps/api/src/lib/mount/search-index.ts`), then `Drive.search` and `aggregate.ts` sort by date again. Merge by rank, and by date only inside one; the rank has to travel with each result through the relay for ⌘K.
-
 - **The file picker opens any folder the arrow keys land on after a pick** (S): With a file picked, every arrow move counts as a select (`useDriveItemController`), and `DriveBrowser.handleItemClick` opens a folder on select. A key should select a folder, and only Enter or a click open it.

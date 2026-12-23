@@ -59,6 +59,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first, and Share shows what the folder gives them too
 - **Files in an open folder** — when a folder's link also opens the files in it, their **Share** dialog, details and **Shared with** column say so and name the folder. They said **Restricted**
 - **Shared by me in Drive** — the list shows the files and folders you shared only with a link too. They were missing
+- **Finding a file by its name** — in ⌘K, the file with exactly the name you type comes before newer files that only mention the word. You can leave out accents and an ending such as `.pdf`
 - **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too
 - **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name, and the number fields in the side panels of Docs, Sheets, Slides and Vector say what they set

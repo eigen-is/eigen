@@ -80,4 +80,15 @@ describe('the recent files source', () => {
         const rows = await recentRows('rep', many);
         expect(rows.map((r) => r.id)).toEqual(['file.1', 'file.2', 'file.3']);
     });
+
+    test('a file with the exact name is kept, however many newer ones match', async () => {
+        const newer = ['1', '2', '3'].map((id) => recent(id, `Report ${id}.txt`));
+        const rows = await recentRows('report', [...newer, recent('exact', 'Report.txt')]);
+        expect(rows.map((r) => r.id)).toEqual(['file.exact', 'file.1', 'file.2']);
+    });
+
+    test('a file is kept by its exact name typed without the accents', async () => {
+        const rows = await recentRows('resume', [recent('cv', 'Résumé.pdf')]);
+        expect(rows.map((r) => r.id)).toEqual(['file.cv']);
+    });
 });

@@ -458,7 +458,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                     expect(image.details?.width).toBe(4);
 
                     await flushContentReindex(drive);
-                    const found = drive.search({ q: 'quizzaciously', limit: 20 }).map((hit) => hit.id);
+                    const found = drive.search({ q: 'quizzaciously', limit: 20 }).map((hit) => hit.path.id);
                     expect(found).toContain(copiedDoc.id);
                 });
             }

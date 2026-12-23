@@ -499,30 +499,30 @@ describe('Drive search', () => {
 
     test('a created folder is found by Drive.search', async () => {
         const id = await createFolder('zorptastic search folder');
-        expect(home.drive.search({ q: 'zorptastic', limit: 20 }).some((h) => h.id === id)).toBe(true);
+        expect(home.drive.search({ q: 'zorptastic', limit: 20 }).some((h) => h.path.id === id)).toBe(true);
     });
 
     test('an uploaded file is found by Drive.search', async () => {
         const file = new File([new Uint8Array([1, 2, 3])], 'glompy-report.txt', { type: 'text/plain' });
         const uploaded = await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, rootId, file);
-        expect(home.drive.search({ q: 'glompy', limit: 20 }).some((h) => h.id === uploaded.id)).toBe(true);
+        expect(home.drive.search({ q: 'glompy', limit: 20 }).some((h) => h.path.id === uploaded.id)).toBe(true);
     });
 
     test('renaming a folder removes the old name and indexes the new one', async () => {
         const id = await createFolder('frobnicate before');
-        expect(home.drive.search({ q: 'frobnicate', limit: 20 }).some((h) => h.id === id)).toBe(true);
+        expect(home.drive.search({ q: 'frobnicate', limit: 20 }).some((h) => h.path.id === id)).toBe(true);
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${id}/rename`, {
             newName: unique('snorkblat after'),
         });
 
         expect(home.drive.search({ q: 'frobnicate', limit: 20 })).toEqual([]);
-        expect(home.drive.search({ q: 'snorkblat', limit: 20 }).some((h) => h.id === id)).toBe(true);
+        expect(home.drive.search({ q: 'snorkblat', limit: 20 }).some((h) => h.path.id === id)).toBe(true);
     });
 
     test('trashing a folder removes it from search', async () => {
         const id = await createFolder('crinklepuff trash candidate');
-        expect(home.drive.search({ q: 'crinklepuff', limit: 20 }).some((h) => h.id === id)).toBe(true);
+        expect(home.drive.search({ q: 'crinklepuff', limit: 20 }).some((h) => h.path.id === id)).toBe(true);
 
         await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [id]);
 
@@ -531,7 +531,7 @@ describe('Drive search', () => {
 
     test('the root folder is not returned as a result', async () => {
         const root = present(await home.drive.getRootFolder(mountId), 'the root folder');
-        expect(home.drive.search({ q: root.name, limit: 20 }).some((h) => h.id === root.id)).toBe(false);
+        expect(home.drive.search({ q: root.name, limit: 20 }).some((h) => h.path.id === root.id)).toBe(false);
     });
 
     test('a punctuation-only query returns no results', () => {
@@ -544,7 +544,9 @@ describe('Drive search', () => {
         await mount.touchFile(container.id, 'zonkblat-internal.dat', 'application/octet-stream');
 
         // The container itself is searchable by its own name…
-        expect(home.drive.search({ q: 'zonkblat container', limit: 20 }).some((h) => h.id === container.id)).toBe(true);
+        expect(home.drive.search({ q: 'zonkblat container', limit: 20 }).some((h) => h.path.id === container.id)).toBe(
+            true,
+        );
 
         // …but its internal file row is hidden — search by the internal's unique name
         // returns nothing, even though the row exists in the paths table.

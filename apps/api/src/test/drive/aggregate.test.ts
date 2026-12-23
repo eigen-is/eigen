@@ -112,7 +112,9 @@ describe('Reads across homes', () => {
 
     test('file search logs a failed read and still returns the other homes', async () => {
         const errors = spyOn(console, 'error').mockImplementation(() => {});
-        const paths = await whileRestoring(brokenTeam, () => aggregateFileSearch(caller, NAME_TOKEN, 20));
+        const paths = await whileRestoring(brokenTeam, async () =>
+            (await aggregateFileSearch(caller, NAME_TOKEN, 20)).map((hit) => hit.path),
+        );
         expect(errors).toHaveBeenCalledWith(expect.stringContaining(brokenTeam), expect.anything());
         expectOnlyBrokenTeamMissing(paths);
     });

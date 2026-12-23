@@ -2903,10 +2903,10 @@ describe('Drive', () => {
         test('a file renamed to a text type is found by its text', async () => {
             const file = await upload('notes.bin', 'application/octet-stream', 'quokkaword in a note');
             const { drive } = await getHome(ownerId());
-            const found = () => drive.search({ q: 'quokkaword', limit: 10 }).find((path) => path.id === file.id);
+            const found = () => drive.search({ q: 'quokkaword', limit: 10 }).find((hit) => hit.path.id === file.id);
             await rename(file.id, 'notes.txt');
             const hit = await eventually(async () => found(), 'the text in the search index');
-            expect(hit.name).toBe('notes.txt');
+            expect(hit.path.name).toBe('notes.txt');
         });
 
         test('a rename stores the bare type, as an upload does', async () => {

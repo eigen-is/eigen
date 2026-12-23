@@ -58,6 +58,8 @@ import type { CheckCopy, CopyTree } from '../mount/copy';
 import { copySize } from '../mount/copy';
 import { nameTakenError } from '../mount/helpers';
 import { cleanName, validateName } from '../mount/names';
+import type { FileHit } from '../mount/search-index';
+import { mergeHits } from '../mount/search-index';
 import { extractText } from '../search/extract-text';
 import type { FileBytes, StorageFile } from '../storage';
 import { writeTempWithHash } from '../storage';
@@ -346,12 +348,11 @@ export class Drive {
     }
 
     // Owner-only, so SharedDrive has no wrapper.
-    public search(opts: { q: string; limit: number }): DrivePath[] {
-        const merged = this.getMounts().flatMap((mount) => mount.searchPaths(opts));
-        // Each mount ranks its own results, and the scores of two mounts can't be compared. So across
-        // mounts, the most recent wins.
-        merged.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-        return merged.slice(0, opts.limit);
+    public search(opts: { q: string; limit: number }): FileHit[] {
+        return mergeHits(
+            this.getMounts().flatMap((mount) => mount.searchPaths(opts)),
+            opts.limit,
+        );
     }
 
     // ---- Changing the tree ----

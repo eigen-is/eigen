@@ -2962,25 +2962,85 @@ describe('content search (upsertPathContent / clearPathContent / searchPaths bod
         upsertPathContent(mount, bodyHit, 'budget figures for z004term and more');
 
         const hits = mount.searchPaths({ q: 'z004term', limit: 20 });
-        const ids = hits.map((h) => h.id);
+        const ids = hits.map((h) => h.path.id);
         expect(ids).toContain(bodyHit);
         expect(ids).toContain(nameHit);
         // Name match outranks body-only match (structural boost).
         expect(ids.indexOf(nameHit)).toBeLessThan(ids.indexOf(bodyHit));
     });
 
+    const OLD = new Date('2020-01-01T00:00:00Z');
+
+    async function setRow(id: string, set: Partial<typeof paths.$inferInsert>): Promise<void> {
+        await mount.db.update(paths).set(set).where(eq(paths.id, id));
+    }
+
+    test('an old exact name makes the cut, and then the newest of the other names', async () => {
+        const exact = await mount.touchFile(rootId, 'Blorvex.txt', 'text/plain');
+        await setRow(exact, { updatedAt: OLD });
+        const others: string[] = [];
+        for (const year of [2023, 2025, 2022, 2024]) {
+            const id = await mount.createFolder(rootId, `blorvex${year}`);
+            await setRow(id, { updatedAt: new Date(`${year}-01-01T00:00:00Z`) });
+            others.push(id);
+        }
+
+        const hits = mount.searchPaths({ q: 'blorvex', limit: 3 });
+        expect(hits.map((hit) => [hit.path.id, hit.match])).toEqual([
+            [exact, 'exact'],
+            [others[1], 'name'],
+            [others[3], 'name'],
+        ]);
+    });
+
+    test.each([
+        ['Résumé.pdf', 'resume candidate', 'resume'],
+        ['Q4_Budget.xlsx', 'q4 budget draft', 'q4 budget'],
+    ])('%s is exact before newer names, as the index reads it', async (name, newer, q) => {
+        const exact = await mount.touchFile(rootId, name, 'application/octet-stream');
+        await setRow(exact, { updatedAt: OLD });
+        for (let i = 0; i < 8; i++) await mount.createFolder(rootId, `${newer} ${i}`);
+        expect(mount.searchPaths({ q, limit: 6 })[0]).toMatchObject({ path: { id: exact }, match: 'exact' });
+    });
+
+    test('an old text that is all about the word makes the cut before newer ones that mention it once', async () => {
+        const about = await mount.touchFile(rootId, 'about.txt', 'text/plain');
+        upsertPathContent(mount, about, 'grumtal grumtal grumtal');
+        await setRow(about, { updatedAt: OLD });
+        for (let i = 0; i < 3; i++) {
+            const id = await mount.touchFile(rootId, `mention-${i}.txt`, 'text/plain');
+            upsertPathContent(mount, id, 'a long note about the garden and the weather that says grumtal once');
+        }
+        expect(mount.searchPaths({ q: 'grumtal', limit: 2 }).map((hit) => hit.path.id)).toContain(about);
+    });
+
+    test.each(['NFC', 'NFD'])('a name with an accent, stored as %s, is exact in any case', async (form) => {
+        const id = await mount.touchFile(await mount.createFolder(rootId, form), 'Überblick.txt', 'text/plain');
+        await setRow(id, { name: 'Überblick.txt'.normalize(form) });
+        const found = mount.searchPaths({ q: 'überblick', limit: 20 }).find((hit) => hit.path.id === id);
+        expect(found?.match).toBe('exact');
+    });
+
+    test('words typed in decomposed form find the name and the text that hold them', async () => {
+        const byName = await mount.touchFile(rootId, 'Königsweg.txt', 'text/plain');
+        const byBody = await mount.touchFile(rootId, 'route.txt', 'text/plain');
+        upsertPathContent(mount, byBody, 'over de königsweg');
+        const hits = mount.searchPaths({ q: 'königsweg'.normalize('NFD'), limit: 20 });
+        expect(hits.map((hit) => hit.path.id)).toEqual([byName, byBody]);
+    });
+
     test('clearPathContent and AFTER DELETE both remove the content row from search', async () => {
         const f = await mount.touchFile(rootId, 'plain.txt', 'text/plain');
         upsertPathContent(mount, f, 'zelphine appears here');
-        expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(true);
+        expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.path.id === f)).toBe(true);
 
         clearPathContent(mount, f);
-        expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(false);
+        expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.path.id === f)).toBe(false);
 
         // Re-add, then delete the PATH — the AFTER DELETE trigger must clear path_content.
         upsertPathContent(mount, f, 'zelphine appears here');
         await mount.deletePath(f);
-        expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.id === f)).toBe(false);
+        expect(mount.searchPaths({ q: 'zelphine', limit: 20 }).some((h) => h.path.id === f)).toBe(false);
     });
 });
 
@@ -3087,7 +3147,7 @@ describe('trash/restore content reindex', () => {
         managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
         await managed.flush();
         await mount.reindexQueue?.drain();
-        expect(mount.searchPaths({ q: 'grendelone', limit: 20 }).some((h) => h.id === containerId)).toBe(true);
+        expect(mount.searchPaths({ q: 'grendelone', limit: 20 }).some((h) => h.path.id === containerId)).toBe(true);
 
         // Dirty it again, then trash and close it as Drive's trash does (the close syncs it, re-marking the
         // container; the 2-min cap defers that drain). Age the index stamp so a restore-time drain is due now.
@@ -3109,7 +3169,7 @@ describe('trash/restore content reindex', () => {
         );
         await mount.closeAllDatabases(); // settles the in-flight drain + cancels timers before asserting
         expect(ran).toBe(true);
-        expect(mount.searchPaths({ q: 'grendeltwo', limit: 20 }).some((h) => h.id === containerId)).toBe(true);
+        expect(mount.searchPaths({ q: 'grendeltwo', limit: 20 }).some((h) => h.path.id === containerId)).toBe(true);
     });
 });
 
@@ -3147,7 +3207,7 @@ describe('content reindex failure handling', () => {
         // The failed attempt stamped contentIndexedAt, so within the cap window the row is deferred —
         // still owed (dirty), but not due: no hot-spin on a persistently failing extract.
         expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100).map((p) => p.id)).not.toContain(txt);
-        expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.id === txt)).toBe(false);
+        expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.path.id === txt)).toBe(false);
 
         // Production retries once the 2-min cap elapses; age the attempt stamp so the drain sees the row
         // as due without a real wall-clock wait.
@@ -3157,7 +3217,7 @@ describe('content reindex failure handling', () => {
         shouldThrow = false;
         await queue.drain();
         await queue.close();
-        expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.id === txt)).toBe(true);
+        expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.path.id === txt)).toBe(true);
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
     });
 
@@ -3193,7 +3253,7 @@ describe('content reindex failure handling', () => {
         expect(new Set(extracted)).toEqual(new Set([first, second, third]));
         expect(extracted.slice(1)).not.toContain(refused);
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(refused);
-        const hits = mount.searchPaths({ q: 'zibbleretry', limit: 20 }).map((h) => h.id);
+        const hits = mount.searchPaths({ q: 'zibbleretry', limit: 20 }).map((h) => h.path.id);
         expect(hits.sort()).toEqual(extracted.slice(1).sort());
     });
 
@@ -3236,7 +3296,7 @@ describe('content reindex failure handling', () => {
         await queue.drain();
         await queue.close();
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
-        expect(mount.searchPaths({ q: 'quorblegone', limit: 20 }).some((h) => h.id === txt)).toBe(false);
+        expect(mount.searchPaths({ q: 'quorblegone', limit: 20 }).some((h) => h.path.id === txt)).toBe(false);
     });
 
     // A document trashed after the batch read has no live data.db by its capture. That is no failure to

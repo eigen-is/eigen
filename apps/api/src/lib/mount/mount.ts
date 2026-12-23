@@ -51,6 +51,7 @@ import { folderLocks } from './locks';
 import { buildStorageKey, MAX_FOLDER_DEPTH, TRASH_DIR, validateName } from './names';
 import type * as schema from './schema';
 import { oldSheets, paths } from './schema';
+import type { FileHit } from './search-index';
 import * as searchIndex from './search-index';
 import * as sizes from './sizes';
 import * as tempFiles from './temp-files';
@@ -1141,7 +1142,7 @@ export class Mount {
         this.reindexQueue?.kick();
     }
 
-    public searchPaths(opts: { q: string; limit: number }): DrivePath[] {
+    public searchPaths(opts: { q: string; limit: number }): FileHit[] {
         return searchIndex.searchPaths(this, opts);
     }
 

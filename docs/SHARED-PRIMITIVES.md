@@ -2312,6 +2312,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isEmailDraft` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `isEmlFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isExactName` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
+| `isExactTitle` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `isFolderType` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `isIcsFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isIcsMime` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
@@ -2358,7 +2359,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VCARD_ACCEPT` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `VCARD_MIMES` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `withEigenExtension` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
-| `WORD_GAP` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `BACKUP_JOB_STATES` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_KINDS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_LEVELS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
