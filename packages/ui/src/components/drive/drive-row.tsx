@@ -59,7 +59,7 @@ export function DriveRow({
     hideShared = false,
     hideModified = false,
     hideActions = false,
-    getItemDate = (path) => path.updatedAt,
+    getItemDate,
     ancestorBreadcrumb,
     unreadPathIds,
 }: DriveRowProps) {
@@ -73,7 +73,7 @@ export function DriveRow({
         dragOverItemId,
     } = controller;
     const presentation = getFilePresentation(item.mimeType, item.type, item.name);
-    const itemDate = getItemDate(item);
+    const itemDate = getItemDate ? getItemDate(item) : item.updatedAt;
 
     return (
         <div
