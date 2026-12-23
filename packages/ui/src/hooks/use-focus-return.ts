@@ -92,8 +92,8 @@ export function focusOrigin(): FocusOrigin {
     return { target, ring: hasFocusRing(target) };
 }
 
-// A list's trigger notes the origin here on a pointer's press, and the closing list reads and clears it. It is empty
-// for a list the keyboard opened, whose trigger gets the focus.
+// A list's trigger notes the origin here as it opens the list, and the closing list reads and clears it. A bar menu the
+// keyboard opened leaves it empty, and its trigger gets the focus.
 export const FocusOriginContext = createContext<RefObject<FocusOrigin | undefined>>({ current: undefined });
 
 // Tells a closing menu whether a dialog holds the focus, such as one its row opened, so the menu leaves the focus

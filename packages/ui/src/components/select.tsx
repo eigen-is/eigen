@@ -47,11 +47,13 @@ function SelectTrigger({
             data-slot="select-trigger"
             data-size={size}
             onPointerDown={(event) => {
+                const trigger = event.currentTarget;
                 // A form hears Cmd+Enter only while the focus is inside it, so a select in a form keeps the focus.
-                origin.current = event.currentTarget.form ? undefined : focusOrigin();
+                origin.current = trigger.form ? { target: trigger, ring: false } : focusOrigin();
                 onPointerDown?.(event);
             }}
             onKeyDown={(event) => {
+                origin.current = { target: event.currentTarget, ring: true };
                 onKeyDown?.(event);
                 preventModEnter(event);
             }}
@@ -75,6 +77,11 @@ function SelectContent({ children }: { children: React.ReactNode }) {
         <SelectPrimitive.Portal>
             <SelectPrimitive.Content
                 data-slot="select-content"
+                onKeyDown={(event) => {
+                    // The row has picked by now. The rest of the key press goes to what has the focus, and in a dialog
+                    // the pick opened it would submit the form.
+                    if (event.key === 'Enter') event.preventDefault();
+                }}
                 onCloseAutoFocus={(event) => {
                     if (!origin.current) return;
                     event.preventDefault();

@@ -166,6 +166,46 @@ test('a dialog the pick opened keeps the focus, and gives it back to the field a
     expect(focused()).toBe('Name');
 });
 
+// Such as the calendar's Custom recurrence, which its Repeat select opens over New event.
+test('a dialog opened from a select in a dialog form gives the focus back to the select', async () => {
+    function Form() {
+        const [open, setOpen] = useState(false);
+        return (
+            <FormDialog open onOpenChange={() => {}} title="Outer">
+                <FormDialogForm changed={false} submitLabel="Save" onSubmit={() => {}}>
+                    <input aria-label="Name" />
+                    <Kind onChange={() => setOpen(true)} />
+                    <FormDialog open={open} onOpenChange={setOpen} title="Beta">
+                        <FormDialogForm changed={false} submitLabel="Done" onSubmit={() => {}}>
+                            <input aria-label="Inside" />
+                        </FormDialogForm>
+                    </FormDialog>
+                </FormDialogForm>
+            </FormDialog>
+        );
+    }
+    await render(<Form />);
+    await pickOption(selectTrigger('Kind'), 'Beta');
+    expect(focused()).toBe('Inside');
+    await pressKeyAtFocus('Escape');
+    await nextTask();
+    expect(focused()).toBe('Kind');
+});
+
+// The browser sends the rest of the key press to what has the focus by then, where it would submit the dialog's form.
+test('Enter on a row that opens a dialog presses nothing in that dialog', async () => {
+    await render(page);
+    await focus(selectTrigger('Kind'));
+    await pressKeyAtFocus('Enter');
+    const pressed: boolean[] = [];
+    const listen = (event: KeyboardEvent) => pressed.push(event.defaultPrevented);
+    window.addEventListener('keydown', listen);
+    await pressKeyAtFocus('Enter');
+    window.removeEventListener('keydown', listen);
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(pressed).toEqual([true]);
+});
+
 test('a select in a dialog gives the focus back inside it, and the dialog still keeps the focus in', async () => {
     await render(
         <>
