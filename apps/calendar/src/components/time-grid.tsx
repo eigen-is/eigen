@@ -268,7 +268,7 @@ export function TimeGrid({
                     >
                         {bars.map((bar) => (
                             <EventBar
-                                key={`${bar.event.id}-${bar.event.occurrenceDate}-${bar.start}`}
+                                key={`${bar.event.id}-${bar.event.startTime.getTime()}-${bar.start}`}
                                 bar={bar}
                                 {...surfaceProps}
                                 onDragStart={moveEvent}

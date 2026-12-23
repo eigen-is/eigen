@@ -92,7 +92,7 @@ afterAll(() => {
     mock.module('@workspace/lib/contacts', () => realContacts);
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { MonthView } = await import('../../components/month-view');
 
@@ -114,9 +114,14 @@ afterEach(async () => {
     HTMLElement.prototype.getBoundingClientRect = realRect;
 });
 
-async function renderMonth(events: CalendarEventOccurrence[]) {
-    const month = () =>
-        createElement(MonthView, {
+// Shows other events in the month that renderMonth drew, as a refetch does.
+let show = async (_events: CalendarEventOccurrence[]) => {};
+
+async function renderMonth(first: CalendarEventOccurrence[]) {
+    const month = () => {
+        const [events, setEvents] = useState(first);
+        show = (next) => act(async () => setEvents(next));
+        return createElement(MonthView, {
             focus: new Date(2026, 9, 1),
             events,
             calendars: [work],
@@ -126,6 +131,7 @@ async function renderMonth(events: CalendarEventOccurrence[]) {
             onEventClick,
             openKey: undefined,
         });
+    };
     const router = createRouter({
         routeTree: createRootRoute({ component: month }),
         history: createMemoryHistory({ initialEntries: ['/'] }),
@@ -163,6 +169,15 @@ async function openMore() {
 }
 
 const popover = () => document.querySelector('[data-slot="popover-content"]');
+
+test('an event twice a day leaves the grid once it is gone', async () => {
+    const pill = (hour: number) =>
+        occurrence({ title: 'Pill', startTime: new Date(2026, 9, 9, hour), endTime: new Date(2026, 9, 9, hour, 15) });
+    const container = await renderMonth([pill(8), pill(20)]);
+    expect(container.querySelectorAll('[title="Pill"]')).toHaveLength(2);
+    await show([allDay('Trip', 9, 1)]);
+    expect(container.querySelectorAll('[title="Pill"]')).toHaveLength(0);
+});
 
 test('an event over three days is one bar, and two where it crosses into the next week', async () => {
     const container = await renderMonth([allDay('Retreat', 13, 3), allDay('Trip', 17, 3)]);
