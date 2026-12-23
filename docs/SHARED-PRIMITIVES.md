@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2857 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2864 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1343,7 +1343,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1550)
+## Utilities & constants (1557)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2470,6 +2470,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `advanceOf` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `anchorToScene` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
 | `applyCropChange` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
+| `ARROW_KEYS` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `ARROW_LABEL_PAD` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `ARROW_SHAPES` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `arrowCurveBeziers` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
@@ -2509,6 +2510,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CREATION_TOOL_TYPES` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
 | `cropCss` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `cropPlacement` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
+| `cropWrites` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `DEFAULT_ARROW_PROPS` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `DEFAULT_CORNERS` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `DEFAULT_ELEMENT_PROPS` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
@@ -2549,7 +2551,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `fitCrop` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `fitFrameViewport` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `fitImageSize` | `@workspace/lib/vector` | packages/lib/src/vector/image-fit.ts |
-| `flipCss` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
+| `flipCss` | `@workspace/lib/vector` | packages/lib/src/vector/image-flip.ts |
 | `flipImage` | `@workspace/lib/vector` | packages/lib/src/vector/image-flip.ts |
 | `focusSnapPoint` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
 | `followBindings` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
@@ -2857,6 +2859,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `contextMenuEvent` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `KEY_SOURCES` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `POINTER_SOURCES` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
+| `cropHandle` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
+| `cropOverlay` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
+| `drag` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
+| `loadPictures` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
+| `pointer` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
 | `drivePath` | `@workspace/ui/test/drive-path` | packages/ui/src/test/drive-path.ts |
 | `deleteBackward` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `expectFormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |

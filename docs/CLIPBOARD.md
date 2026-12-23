@@ -30,7 +30,7 @@ An HTML reader takes a size in pt as pt and in px at 96 dpi, through `readCssFon
 
 Every item carries `width` and `height` in the source app's document units, measured at copy time. A producer that stores one dimension measures the other before it writes: a docs figure stores only its width, so the copy handler measures the rendered `<img>`, or the frame of a cropped one, whose `<img>` is laid out larger than what shows.
 
-An image item's box is what shows. `crop` says which part of the picture that is, and `flipH` and `flipV` how it is mirrored, each left out when there is none ([CANVAS.md](CANVAS.md#a-crop-says-which-part-of-a-picture-its-box-shows)). Docs, Sheets and the canvas write and place all three.
+An image item's box is what shows, so a canvas stretches a pasted picture to it. `crop` says which part of the picture that is, and `flipH` and `flipV` how it is mirrored, each left out when there is none ([CANVAS.md](CANVAS.md#a-crop-says-which-part-of-a-picture-its-box-shows)). Docs, Sheets and the canvas write and place all three. The one box that isn't what shows is a canvas picture's on Fit or Fill: the item has no field for a fit, so another app draws it stretched. It reads the item only where the copy has no SVG, such as a selection too big for one ([§ The SVG flavor](#the-svg-flavor-is-skipped-for-text-only-chart-only-and-big-selections)).
 
 Images place straight from this box. A consumer that probes the image for its ratio looks it up by name in a media listing taken before the paste's own re-upload. It misses and lands the image at a default 4:3. The general rule: when a copy or upload returns a `DrivePath`, build the URL from that path (`resolveMediaUrlByPath`). By-name resolution is for render, where the listing has caught up.
 
