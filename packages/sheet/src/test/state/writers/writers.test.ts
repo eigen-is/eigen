@@ -13,6 +13,7 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
 import { onDropCellSelect, onDropCellSelectEnd } from '../../../state/modules/drop-cell';
+import { clearMeasureTextCache } from '../../../state/modules/fonts';
 import { runStyleOf, runsHtml } from '../../../state/modules/inline-string';
 import { fill } from '../../../state/writers/blocks';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
@@ -393,11 +394,26 @@ describe('typeCell', () => {
         test('the canvas gets its state back', () => {
             const { ctx, apply } = grid(wrapped);
             measuring(ctx);
-            const calls: string[] = [];
+            clearMeasureTextCache();
             const context = ctx.getRefs().canvas.current?.getContext('2d');
-            Object.assign(context ?? {}, { save: () => calls.push('save'), restore: () => calls.push('restore') });
+            if (!context) throw new Error('No canvas');
+            const saved: { font: string; textBaseline: CanvasTextBaseline }[] = [];
+            const measured: string[] = [];
+            const { measureText } = context;
+            Object.assign(context, {
+                font: 'the painter',
+                textBaseline: 'middle',
+                save: () => saved.push({ font: context.font, textBaseline: context.textBaseline }),
+                restore: () => Object.assign(context, saved.pop()),
+                measureText: (text: string) => {
+                    measured.push(context.font);
+                    return measureText.call(context, text);
+                },
+            });
             typeCell(ctx, apply, 0, 0, long);
-            expect(calls).toEqual(['save', 'restore']);
+            expect(measured).not.toContain('the painter');
+            expect(measured.length).toBeGreaterThan(0);
+            expect([context.font, context.textBaseline]).toEqual(['the painter', 'middle']);
         });
     });
 });

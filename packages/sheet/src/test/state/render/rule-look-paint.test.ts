@@ -1,6 +1,6 @@
-// A conditional format's text style on the grid: the painter draws a cell's text in the bold or italic a rule gives it,
-// and strokes its underline, as it does the cell's own. Each case paints the grid's own draw on a 2D context that records
-// the font of every text it fills and the lines it strokes.
+// A conditional format's look on the grid: the painter draws a cell's text in the bold or italic a rule gives it, strokes
+// its underline and fills it in its color, as it does the cell's own. Each case paints the grid's own draw on a 2D
+// context that records the font of every text it fills, the lines it strokes and the color of every rectangle.
 
 import { expect, test } from 'bun:test';
 import type { RuleLook } from '@workspace/lib/sheets';
@@ -21,13 +21,15 @@ Object.assign(globalThis, {
     },
 });
 
-type Painted = { fonts: Map<string, string>; strokes: number };
+type Painted = { fonts: Map<string, string>; strokes: number; fills: unknown[] };
 
 function painted(ctx: Context): Painted {
     const fonts = new Map<string, string>();
+    const fills: unknown[] = [];
     let strokes = 0;
     const state: Record<string | symbol, unknown> = {
         fillText: (text: string) => fonts.set(text, String(state.font)),
+        fillRect: () => fills.push(state.fillStyle),
         stroke: () => {
             strokes += 1;
         },
@@ -54,7 +56,7 @@ function painted(ctx: Context): Painted {
         offsetLeft: 0,
         offsetTop: 0,
     });
-    return { fonts, strokes };
+    return { fonts, strokes, fills };
 }
 
 // 50 in A1 is over 10 and 5 in B1 is not, so only A1 wears the rule's look.
@@ -87,4 +89,33 @@ test("a rule's bold and italic draw the text of the cells it formats in that fon
 
 test("a rule's underline and strikethrough are stroked under and through the text", () => {
     expect(paintedWith({}).strokes).toBe(paintedWith({ un: 1, cl: 1 }).strokes - 2);
+});
+
+// The number format ;;; shows no text for any number.
+test.each<[string, string, RuleLook, string]>([
+    ["the rule's fill over its own", ';;;', { bg: 'rgb(255, 0, 0)' }, '#ff0000'],
+    ["the rule's fill over its own, as a cell that shows its text", '0', { bg: 'rgb(255, 0, 0)' }, '#ff0000'],
+    ['its own fill, the alpha dropped, under a rule that sets none', ';;;', { bl: 1 }, '#0000ff'],
+])('a cell is painted in %s', (_, fa, look, fill) => {
+    const { fills } = painted(
+        bookContext(
+            workbookOf({
+                cells: { A1: 50 },
+                looks: [['A1', { fa, bg: 'rgba(0, 0, 255, 0.5)' }]],
+                records: {
+                    conditionalFormat: {
+                        f: {
+                            type: 'default',
+                            ranges: [[0, 0, 0, 0]],
+                            order: 'a0',
+                            look,
+                            conditionName: 'greaterThan',
+                            conditionValue: [10],
+                        },
+                    },
+                },
+            }),
+        ),
+    );
+    expect(fills.at(-1)).toBe(fill);
 });

@@ -24,12 +24,7 @@ import { selectionFactory, workbookContextFactory } from '../factories/context';
 // A cell's CSS, as the editor box and the copied HTML get it, of a cell holding x in a look, under a conditional
 // format's style.
 const styleOf = (look: CellAttrs, rule?: CellFormatStyle) =>
-    getStyleByCell(
-        bookContext(workbookOf({ cells: { A1: 'x' }, looks: [['A1', look]] })),
-        0,
-        0,
-        rule && { '0_0': rule },
-    );
+    getStyleByCell(bookContext(workbookOf({ cells: { A1: 'x' }, looks: [['A1', look]] })), 0, 0, rule && [[rule]]);
 const getFontStyleByCell = (look: CellAttrs, rule: CellFormatStyle = {}) => styleOf(look, rule);
 
 installHappyDom();

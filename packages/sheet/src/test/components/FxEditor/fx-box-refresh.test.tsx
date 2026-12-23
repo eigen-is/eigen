@@ -3,6 +3,7 @@
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { reader, workbookOf } from '../../book';
 import { stubMeasuringCanvas } from '../../state/factories/measuring-canvas';
 
 stubMeasuringCanvas(installHappyDom());
@@ -24,9 +25,10 @@ const refs = workbookRefs();
 // One selection object shared by every context below, so a new context moves nothing.
 const SELECTIONS = [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }];
 
-function contextShowing(editing = false): Context {
+function contextShowing(editing = false, a1 = 'stored'): Context {
     return {
         ...defaultContext(refs),
+        book: reader(workbookOf({ id: 'id_1', cells: { A1: a1 } })),
         currentSheetId: 'id_1',
         allowEdit: true,
         selections: SELECTIONS,
@@ -55,10 +57,12 @@ async function mount(context: Context, setContext?: (recipe: Recipe) => void) {
 
 test('a peer edit landing mid-keystroke leaves the open edit alone', async () => {
     const { store, box, unmount } = await mount(contextShowing());
+    expect(box.innerHTML).toBe('stored');
 
+    await act(async () => store.replace(contextShowing(true)));
     // What the user has typed so far, which only the editor writes.
     box.innerHTML = '=SUM(';
-    await act(async () => store.replace(contextShowing(true)));
+    await act(async () => store.replace(contextShowing(true, 'from a peer')));
     expect(box.innerHTML).toBe('=SUM(');
 
     await unmount();

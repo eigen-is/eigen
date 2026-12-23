@@ -69,6 +69,29 @@ export class RunList {
         return true;
     }
 
+    // The first and the last row that wear another look than in `other`, or none.
+    public unlike(other: RunList): Span | undefined {
+        let first = -1;
+        let end = 0;
+        let run = 0;
+        let otherRun = 0;
+        for (let row = 0; row < GRID_ROWS; ) {
+            const next = run + 1 < this.size ? this.startOf(run + 1) : GRID_ROWS;
+            const otherNext = otherRun + 1 < other.size ? other.startOf(otherRun + 1) : GRID_ROWS;
+            const look = this.size > 0 ? this.lookOf(run) : 0;
+            const otherLook = other.size > 0 ? other.lookOf(otherRun) : 0;
+            const after = Math.min(next, otherNext);
+            if (look !== otherLook) {
+                if (first < 0) first = row;
+                end = after;
+            }
+            if (next === after) run += 1;
+            if (otherNext === after) otherRun += 1;
+            row = after;
+        }
+        return first < 0 ? undefined : [first, end - 1];
+    }
+
     public clone(): RunList {
         const copy = new RunList();
         if (this.size === 0) return copy;

@@ -299,7 +299,7 @@ export function storedComponent(calendar: Calendar, resource: Pick<StoredResourc
 }
 
 export function eventById(calendar: Calendar, id: string): CalendarEvent | null {
-    const row = calendar.joinedEvents().where(eq(schema.events.id, id)).get();
+    const [row] = calendar.joinedEvents(eq(schema.events.id, id));
     return row ? calendar.toEvent(row) : null;
 }
 

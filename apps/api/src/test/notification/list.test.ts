@@ -1,8 +1,9 @@
 import { beforeAll, expect, setSystemTime, test } from 'bun:test';
 import type { Notification } from '@workspace/lib/types/notification';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { getHome } from '../../lib/home';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, collectSSE, freshUser, getTestContext } from '../setup';
 
 let user: TestUser;
 
@@ -68,4 +69,25 @@ test('the owner marks all her notifications read', async () => {
     expect(await assertJson<{ success: boolean }>(marked)).toEqual({ success: true });
     const list = await assertJson<Notification[]>(await authedRequest(owner.sessionToken, path));
     expect(list.map((n) => n.read)).toEqual([true, true]);
+});
+
+// Anyone can mail an invitation with a megabyte of title, and one that cancels 50 dates of it leaves 50 notices.
+test('a notice keeps the start of a very long title, in the list and in the live event', async () => {
+    const owner = await freshUser('Long');
+    const stream = await collectSSE(owner.id);
+    const long = 'a very long title '.repeat(50_000);
+    (await getHome(owner.id)).notify({
+        type: 'calendar-invite',
+        title: long,
+        body: long,
+        tag: 'calendar-invite:long:0',
+    });
+
+    const path = `/notifications/${owner.id}`;
+    const [stored] = await assertJson<Notification[]>(await authedRequest(owner.sessionToken, path));
+    expect(stored.title).toStartWith('a very long title');
+    expect(stored.body).toStartWith('a very long title');
+    expect(JSON.stringify([stored, stream.events]).length).toBeLessThan(5_000);
+    expect(stream.events.map((event) => event.type)).toContain(SSEventType.NOTIFICATION_CREATED);
+    stream.stop();
 });

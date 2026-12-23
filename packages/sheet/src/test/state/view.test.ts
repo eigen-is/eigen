@@ -14,14 +14,17 @@ import * as chartData from '../../engine/chart-data';
 import type { Context } from '../../state/context';
 import { sheetChartSvg } from '../../state/modules/chart';
 import { conditionalStyles } from '../../state/modules/condition-format';
-import { getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
+import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
 import { moveHighlightCell, moveHighlightRange } from '../../state/modules/selection-move';
 import type { Changed } from '../../state/view';
-import { changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
+import { bothChanged, changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
+import { byCell } from '../cell-styles';
 import { bookContext } from './factories/book-context';
 import { listRule, tickBox } from './factories/validations';
+
+const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 // A rule that styles the largest value of its ranges, unless `part` says another.
 const rule = (ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): ConditionalFormatRecord => ({
@@ -47,10 +50,27 @@ const typed = (row: number, column: number, v: number, sheet = 's1'): Op => ({
     sheet,
     cells: [[row, column, { v }]],
 });
-const styled = (ctx: Context) => Object.keys(conditionalStyles(ctx, [[0, 0, 20, 5]])).sort();
+const styled = (ctx: Context) => Object.keys(stylesIn(ctx, [[0, 0, 20, 5]])).sort();
 
 describe('the layout of a load', () => {
     const laidOut = (spec: SheetSpec) => bookContext(workbookOf(spec));
+
+    test('a layout that comes out the same keeps its arrays, and one that does not brings new ones', () => {
+        const workbook = workbookOf({ rows: [[[3, 3], { size: 40 }]] });
+        const ctx = bookContext(workbook);
+        const { visibledatarow, visibledatacolumn } = ctx;
+        settleView(ctx, [['s1', [0, 0, 0, 0]]], true);
+        expect(ctx.visibledatarow).toBe(visibledatarow);
+        expect(ctx.visibledatacolumn).toBe(visibledatacolumn);
+        version(
+            ctx,
+            workbook,
+            [{ kind: 'format', sheet: 's1', lines: 'rows', spans: [[4, 4]], set: { size: 50 } }],
+            'all',
+        );
+        expect(ctx.visibledatarow).not.toBe(visibledatarow);
+        expect(ctx.visibledatacolumn).toBe(visibledatacolumn);
+    });
 
     test('a sheet shows the default grid, each line its default size', () => {
         const ctx = laidOut({});
@@ -112,8 +132,8 @@ describe('the layout of a load', () => {
         const frozen = laidOut({ fields: { frozenRows: 150, frozenColumns: 40 } });
         expect([frozen.visibledatarow.length, frozen.visibledatacolumn.length]).toEqual([150, 40]);
         // The handles sit under the last frozen row and beside the last frozen column, past the default grid.
-        expect(getFrozenHandleTop(frozen)).toBe(150 * frozen.defaultrowlen);
-        expect(getFrozenHandleLeft(frozen)).toBe(40 * frozen.defaultcollen - 2);
+        expect(getFrozenHandleTop(freezeOf(frozen))).toBe(150 * frozen.defaultrowlen);
+        expect(getFrozenHandleLeft(freezeOf(frozen))).toBe(40 * frozen.defaultcollen - 2);
         expect(shown({ records: { comment: { k: { row: 300, column: 2 } } } })).toEqual([301, 26]);
         expect(shown({ records: { comment: { k: { row: 2, column: 60 } } } })).toEqual([100, 61]);
     });
@@ -203,6 +223,20 @@ describe('the layout of a load', () => {
         });
         expect(ctx.filterOptions?.items.map(({ col }) => col)).toEqual([0, 1, 3]);
         expect(ctx.filterOptions?.items[0]).toMatchObject({ left: width - 20, top: ctx.defaultrowlen, width: 20 });
+    });
+
+    test('a wider column moves its filter button with its edge', () => {
+        const workbook = workbookOf({ records: { filter: { f: { rect: [0, 0, 5, 1] } } } });
+        const ctx = bookContext(workbook);
+        const left = () => ctx.filterOptions?.items[0].left;
+        expect(left()).toBe(ctx.defaultcollen - 20);
+        version(
+            ctx,
+            workbook,
+            [{ kind: 'format', sheet: 's1', lines: 'columns', spans: [[0, 0]], set: { size: 200 } }],
+            'all',
+        );
+        expect(left()).toBe(180);
     });
 
     test('a filter that reaches past the shown grid stops at its edge, and a read-only view has none', () => {
@@ -539,4 +573,13 @@ describe('a chart drawing is kept until a version changes a cell the chart reads
             expect(drawn(ctx)).toBe(second);
         });
     }
+});
+
+test('bothChanged adds up what two versions changed, up to more cells than a list is worth', () => {
+    const cells = (count: number) => Array.from({ length: count }, (_, row) => ['s1', [row, 0, row, 0]] as const);
+    expect(bothChanged(cells(1), [['s2', [4, 4, 4, 4]]])).toEqual([...cells(1), ['s2', [4, 4, 4, 4]]]);
+    expect(bothChanged([], 'all')).toBe('all');
+    expect(bothChanged('all', [])).toBe('all');
+    expect(bothChanged(cells(200), cells(56))).toHaveLength(256);
+    expect(bothChanged(cells(200), cells(57))).toBe('all');
 });

@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
-import { eventsUrl, storedEvents } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
@@ -49,16 +49,16 @@ const newEvent = (calendarId: string, startTime: string, fields: object = {}) =>
     });
 
 // What these days draw of one event, in order.
-async function occurrencesOf(who: TestUser, uid: string, from: string, to: string) {
+async function readOccurrences(who: TestUser, uid: string, from: string, to: string) {
     const [start, end] = [Date.parse(from) / 1000, Date.parse(to) / 1000];
     const res = await call(who, 'GET', `/calendar/${who.id}/event-range/${start}/${end}`);
-    return (await assertJson<CalendarEventOccurrence[]>(res))
+    return (await drawnFrom(res))
         .filter((e) => e.uid === uid)
         .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
 }
 
 const startsOf = async (who: TestUser, uid: string, from: string, to: string) =>
-    (await occurrencesOf(who, uid, from, to)).map((e) => e.startTime.toISOString());
+    (await readOccurrences(who, uid, from, to)).map((e) => e.startTime.toISOString());
 
 // The copy Bob holds of an event he is invited to. The fan-out is fire-and-forget: his Home writes its own file after
 // Alice's call answered.
@@ -167,7 +167,7 @@ describe('A weekly series across a clock change', () => {
             '2025-10-26T22:30:00.000Z',
             '2025-11-02T22:30:00.000Z',
         ]);
-        const week = await occurrencesOf(alice, uid, '2025-10-20', '2025-10-27');
+        const week = await readOccurrences(alice, uid, '2025-10-20', '2025-10-27');
         expect(week.map((e) => e.occurrenceDate)).toEqual(['2025-10-26']);
         // The series has no end, so the Sunday of the next year is drawn too.
         expect(await startsOf(alice, uid, '2026-10-19', '2026-11-04')).toEqual([
@@ -210,7 +210,7 @@ describe('One occurrence after a clock change', () => {
         const { uid } = await newEvent(await newCalendar(), START, { ...SERIES, ...inviteBob() });
         await answerAsBob(await bobsCopy(uid), '2026-04-06');
 
-        const occurrences = await occurrencesOf(bob, uid, '2026-03-16', '2026-04-14');
+        const occurrences = await readOccurrences(bob, uid, '2026-03-16', '2026-04-14');
         expect(occurrences.map((e) => e.startTime.toISOString())).toEqual(STARTS);
         expect(occurrences.map((e) => e.data?.attendees?.[0].status)).toEqual([
             'pending',
@@ -262,7 +262,7 @@ describe('The date an exception in a calendar file is keyed on', () => {
 
     // Title and start of everything drawn of the series.
     const drawn = async (uid: string, from: string, to: string) =>
-        (await occurrencesOf(alice, uid, from, to)).map((e) => [e.title, e.startTime.toISOString()]);
+        (await readOccurrences(alice, uid, from, to)).map((e) => [e.title, e.startTime.toISOString()]);
 
     test('is the wall-clock date, on either side of midnight UTC', async () => {
         const calendarId = await newCalendar();
@@ -365,7 +365,7 @@ describe('The date an exception in a calendar file is keyed on', () => {
             ['0500-01-05', 'cancelled', ''],
             ['0500-01-06', 'confirmed', 'Ancient'],
         ]);
-        const ancient = await occurrencesOf(alice, uid, '0500-01-01', '0500-02-01');
+        const ancient = await readOccurrences(alice, uid, '0500-01-01', '0500-02-01');
         expect(ancient.map((e) => e.occurrenceDate)).toEqual(['0500-01-06']);
     });
 
@@ -401,7 +401,7 @@ test('an answer by the occurrence date that was drawn finds the override the las
     await answerAsBob(copy, '2026-06-02');
 
     const drawn = findOrFail(
-        await occurrencesOf(bob, uid, '2026-06-01', '2026-06-08'),
+        await readOccurrences(bob, uid, '2026-06-01', '2026-06-08'),
         (e) => e.startTime.toISOString() === '2026-06-03T03:00:00.000Z',
     );
     expect(drawn.occurrenceDate).toBe('2026-06-02');
@@ -438,7 +438,7 @@ describe('A series whose TZID is a Windows zone name', () => {
         hour12: false,
     });
     const inBerlin = async (uid: string) =>
-        (await occurrencesOf(alice, uid, '2026-03-01', '2026-05-01')).map(
+        (await readOccurrences(alice, uid, '2026-03-01', '2026-05-01')).map(
             (e) => `${e.title} ${berlin.format(e.startTime)}`,
         );
 

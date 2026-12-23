@@ -28,7 +28,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, which an older Eigen shows as unreadable. A recent edit that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset
-- **Big spreadsheets** — moving around a big workbook with many tabs in Sheets is smoother
+- **Big spreadsheets** — editing and moving around a big workbook in Sheets is smoother. While you hold a key, the values that follow it keep up, also on a slower computer
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 - **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones
 - **Softer colors** — Stickies cards, comments, calendar events, drop-down pills and the ready highlight styles in Sheets share one soft tint per color. Color scales and data bars are calmer, and the color picker has a soft row and a dull row. Its rows run gray, 500, soft, dull, 300, 400, 600, 800 and 950, and the calendar, label and sheet-tab pickers leave out the soft and dull rows
@@ -40,6 +40,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before. **Bottom 10** colors every number in a range that holds fewer than ten, not only the lowest
+- **Find bar in Sheets** — an open search counts its matches again when a cell changes
 - **Linking to cells in Sheets** — picking the range for a link only selects cells. It no longer ticks a tick box or opens a drop-down list on the way
 - **Renamed and moved cells in Sheets** — a drop-down list that takes its options from cells, and a link to a range, follow them when you rename their sheet, insert or delete rows and columns, or move them. A link to a sheet follows a rename. A link whose cells are all deleted goes away, and undo brings it back
 - **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so, and Admin's add dialog says which domain to enter. Admin's login page shows only the password form
@@ -64,7 +65,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Security
 
-- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a small calendar mail with thousands of guests or deleted dates, or with very old repeating events, no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
+- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or very old repeating events no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18
 

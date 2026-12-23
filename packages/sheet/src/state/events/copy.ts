@@ -38,7 +38,7 @@ export function handleCut(ctx: Context) {
 // A formula rule whose answers are still on their way may color a cell, so it refuses.
 function holdsConditionalFormat(ctx: Context, rects: readonly Rect[]): boolean {
     const read: RuleRead = { late: false };
-    return Object.keys(conditionalStyles(ctx, rects, read)).length > 0 || read.late;
+    return conditionalStyles(ctx, rects, read).length > 0 || read.late;
 }
 
 // Several ranges paste as one block only when they all span the same rows or the same columns.

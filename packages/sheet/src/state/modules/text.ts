@@ -13,7 +13,7 @@ import type { MeasureTextMetrics } from './fonts';
 import { getFontSet, getMeasureText } from './fonts';
 import { runStyleOf } from './inline-string';
 
-type LineSegment = {
+export type LineSegment = {
     startX: number;
     startY: number;
     endX: number;
@@ -60,8 +60,8 @@ export type CellTextInfo = {
     rotate?: number;
     textLeftAll?: number;
     textTopAll?: number;
-    asc?: number;
-    desc?: number;
+    // Where one level, undecorated line puts its ink. Other text gives none.
+    ink?: { left: number; top: number; right: number; bottom: number };
 };
 
 // What a cell shows: its value, the text it shows, its look, a rich cell's runs and the mark of a number kept as text.
@@ -121,11 +121,8 @@ export function getCellTextInfo(
     // Signed degrees in [-90, 90], where positive turns the text up.
     const rotation = typeof look.rt === 'number' && look.rt >= -90 && look.rt <= 90 ? look.rt : 0;
 
-    renderCtx.textAlign = 'start';
-
     if (!rich) {
         layout.fontset = getFontSet(look);
-        renderCtx.font = layout.fontset;
         layout.cancelLine = look.cl ?? 0;
         layout.underLine = look.un ?? 0;
         layout.fontSize = cellFontSize(look.fs);
@@ -136,7 +133,6 @@ export function getCellTextInfo(
     }
 
     if (look.rt === 'vertical') return stackedText(layout, rich ? [...wordsOf(runs, wrap)] : undefined, display);
-    renderCtx.textBaseline = 'alphabetic';
     if (rich || wrap) {
         const words = wordsOf(rich ? runs : [{ ...look, v: display }], wrap);
         return wrappedText(layout, words, rich, rotation, option.cellHeight ?? Infinity);
@@ -180,7 +176,6 @@ function* wordsOf(runs: readonly (CellStyle & { v: string })[], wrap: boolean): 
 // when the next piece would pass the cell's height, and a line break in a rich cell always starts one.
 function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display: string): CellTextInfo {
     const { renderCtx, cellWidth, cellHeight, horizontal, vertical, wrap, fontset } = layout;
-    renderCtx.textBaseline = 'top';
 
     const columns: CellTextWordGroup[][] = [];
     const columnHeights: number[] = [];
@@ -200,7 +195,7 @@ function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display:
                 continue;
             }
 
-            const measured = getMeasureText(isBreak ? 'M' : (run.v ?? ''), renderCtx, run.fontset);
+            const measured = getMeasureText(isBreak ? 'M' : (run.v ?? ''), renderCtx, run.fontset, 'top');
             const height = measured.actualBoundingBoxAscent + measured.actualBoundingBoxDescent + PADDING;
             filled += height;
             if (wrap && !isBreak && filled > cellHeight && columns[column] !== undefined) {
@@ -225,9 +220,9 @@ function stackedText(layout: TextLayout, runs: InlineRun[] | undefined, display:
             previous = run;
         }
     } else {
-        const measured = getMeasureText(display, renderCtx, fontset);
+        const measured = getMeasureText(display, renderCtx, fontset, 'top');
         const characters = display.split('');
-        const width = getMeasureText(characters[0], renderCtx, fontset).width + PADDING;
+        const width = getMeasureText(characters[0], renderCtx, fontset, 'top').width + PADDING;
         const height = measured.actualBoundingBoxDescent + measured.actualBoundingBoxAscent + PADDING;
         for (let i = 0; i < characters.length; i += 1) {
             filled += height;
@@ -483,7 +478,6 @@ function wrappedText(
 
     let offsetY = 0;
     if (rt !== 0 && rotation >= 0) {
-        renderCtx.textAlign = 'end';
         for (let j = 0; j < lines.length; j += 1) {
             const line = lines[j];
             const size = lineSizes[j];
@@ -780,8 +774,14 @@ function plainText(
     info.values.push(piece);
     info.textLeftAll = left;
     info.textTopAll = top;
-    info.asc = measured.actualBoundingBoxAscent;
-    info.desc = measured.actualBoundingBoxDescent;
+    if (rotation === 0 && !piece.cancelLine && !piece.underLine) {
+        info.ink = {
+            left: left - measured.actualBoundingBoxLeft,
+            top: top - measured.actualBoundingBoxAscent,
+            right: left + measured.actualBoundingBoxRight,
+            bottom: top + measured.actualBoundingBoxDescent,
+        };
+    }
     return info;
 }
 

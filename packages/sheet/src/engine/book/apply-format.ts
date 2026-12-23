@@ -166,7 +166,7 @@ export function applyFormat(book: Dress, op: FormatOp, over?: Workbook['over']):
     if (linked && !stopped) {
         extras.link(sweep, link);
         if (link) inverse.push({ kind: 'format', sheet, ranges: op.ranges, clear: ['link'] });
-        inverse.push(...heldLinks(sheet, links));
+        for (const format of heldLinks(sheet, links)) inverse.push(format);
     }
     if (restored.length > 0) {
         restored.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -240,7 +240,7 @@ export function planLinks(
             }
             if (!kept) lost.push([row, column, link]);
         });
-        restore.push(...heldLinks(sheet, lost));
+        for (const format of heldLinks(sheet, lost)) restore.push(format);
     }
     return {
         restore,

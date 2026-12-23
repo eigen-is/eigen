@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { parseIcs } from '../../lib/ical';
@@ -563,7 +564,9 @@ describe('an answer that names a date', () => {
 
         expect(await overrides()).toEqual([]);
         expect((await calendar.getEventsByUid(event.uid))[0].etag).toBe(event.etag);
-        const days = await calendar.getEventsInRange(new Date('2027-02-08'), new Date('2027-02-14'), calendarId);
+        const days = occurrencesOf(
+            await calendar.getEventsInRange(new Date('2027-02-08'), new Date('2027-02-14'), calendarId),
+        );
         expect(days.map((e) => e.occurrenceDate)).toEqual(['2027-02-08']);
     });
 

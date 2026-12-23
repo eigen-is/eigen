@@ -6,8 +6,9 @@ import type { RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import type { CellAttrs, ConditionalFormatRecord, Scalar } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import type { DataBar } from '../../engine/conditional-format';
-import { evaluateConditionalFormat, withRuleLook } from '../../engine/conditional-format';
+import { withRuleLook } from '../../engine/conditional-format';
 import { reader, workbookOf } from '../book';
+import { stylesOf } from '../cell-styles';
 
 type Rule = ConditionalFormatRecord extends infer R ? (R extends unknown ? Omit<R, 'order'> : never) : never;
 
@@ -34,7 +35,7 @@ const stop = (color: string, at: ScaleStop['at']): ScaleStop => ({ color, at });
 
 describe('engine/conditional-format — colorGradation', () => {
     test('2-color rule paints min/max cells with the configured stops', () => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf([[1], [10]], [scale([[0, 0, 1, 0]], stop('#ff0000', 'min'), stop('#00ff00', 'max'))]),
         );
         expect(styles['1_0']?.bg).toBe('#00ff00');
@@ -42,7 +43,7 @@ describe('engine/conditional-format — colorGradation', () => {
     });
 
     test('3-color rule paints min, the 50th percentile and max with its stops', () => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf(
                 [[0], [5], [10]],
                 [
@@ -66,7 +67,7 @@ describe('engine/conditional-format — colorGradation', () => {
         ['rgb() stops, their alpha dropped', 'rgba(0, 255, 0, 0.5)', 'rgb(255, 0, 0)'],
         ['space-syntax rgb() stops', 'rgb(0 255 0 / 50%)', 'rgb(255 0 0)'],
     ])('interpolates between %s', (_, low, high) => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf([[0], [5], [10]], [scale([[0, 0, 2, 0]], stop(low, 'min'), stop(high, 'max'))]),
         );
         // 5 is halfway between 0 and 10.
@@ -98,7 +99,7 @@ describe('engine/conditional-format — colorGradation', () => {
             [black, black, gray, white, white],
         ],
     ])('places stops at %s', (_, low, high, values, colors) => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf(
                 values.map((v) => [v]),
                 [scale([[0, 0, values.length - 1, 0]], stop(black, low), stop(white, high))],
@@ -112,7 +113,7 @@ describe('engine/conditional-format — colorGradation', () => {
         const sheet = sheetOf([[0], [5], [10], [20]], [scale([[0, 0, 3, 0]], stop(black, low), stop(white, high))]);
         const evaluate = (key: string, row: number, column: number) =>
             row === 0 && column === 0 ? answers?.[key] : undefined;
-        const styles = evaluateConditionalFormat(sheet, answers && { evaluate, within: [0, 0, 1, 0] });
+        const styles = stylesOf(sheet, answers && { evaluate, within: [0, 0, 1, 0] });
         return [0, 1, 2, 3].map((r) => styles[`${r}_0`]?.bg);
     };
     const [LOW, HIGH] = ['=[s2]!R1C1', '=[s2]!R2C1'];
@@ -153,7 +154,7 @@ describe('engine/conditional-format — colorGradation', () => {
     });
 
     test('a scale over a cell an earlier rule styled sets its fill from its own stops', () => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf(
                 [[1]],
                 [
@@ -171,20 +172,20 @@ describe('engine/conditional-format — colorGradation', () => {
             early: { ...when('greaterThan', [0], [[0, 0, 0, 0]], { bg: '#00ff00' }), order: 'a' },
         };
         const [sheet] = reader(workbookOf({ cells: { A1: 1 }, records: { conditionalFormat } })).sheets();
-        expect(evaluateConditionalFormat(sheet)['0_0']?.bg).toBe('#0000ff');
+        expect(stylesOf(sheet)['0_0']?.bg).toBe('#0000ff');
     });
 });
 
 describe('engine/conditional-format — comparison rules', () => {
     test('greaterThan gives its whole look to matching cells only', () => {
         const look: RuleLook = { fc: '#ffffff', bg: '#ff0000', bl: 1, it: 1, un: 1, cl: 1 };
-        const styles = evaluateConditionalFormat(sheetOf([[5, 50]], [when('greaterThan', [10], [[0, 0, 0, 1]], look)]));
+        const styles = stylesOf(sheetOf([[5, 50]], [when('greaterThan', [10], [[0, 0, 0, 1]], look)]));
         expect(styles['0_0']).toBeUndefined();
         expect(styles['0_1']).toEqual(look);
     });
 
     test('greaterThanOrEqual / lessThanOrEqual include the boundary value', () => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf(
                 [[5, 10, 15]],
                 [
@@ -199,15 +200,13 @@ describe('engine/conditional-format — comparison rules', () => {
     });
 
     test('notEqual matches every cell except the condition value', () => {
-        const styles = evaluateConditionalFormat(sheetOf([[0, 7]], [when('notEqual', ['0'], [[0, 0, 0, 1]])]));
+        const styles = stylesOf(sheetOf([[0, 7]], [when('notEqual', ['0'], [[0, 0, 0, 1]])]));
         expect(styles['0_0']).toBeUndefined();
         expect(styles['0_1']?.bg).toBe('#ff0000');
     });
 
     test('notBetween matches numeric cells outside the bounds only, boundaries excluded', () => {
-        const styles = evaluateConditionalFormat(
-            sheetOf([[1, 2, 5, 8, 9]], [when('notBetween', ['2', '8'], [[0, 0, 0, 4]])]),
-        );
+        const styles = stylesOf(sheetOf([[1, 2, 5, 8, 9]], [when('notBetween', ['2', '8'], [[0, 0, 0, 4]])]));
         expect(styles['0_0']?.bg).toBe('#ff0000');
         expect(styles['0_1']).toBeUndefined();
         expect(styles['0_2']).toBeUndefined();
@@ -217,7 +216,7 @@ describe('engine/conditional-format — comparison rules', () => {
 
     test("a later rule without a text color does not erase an earlier rule's text color", () => {
         // Excel resolves each style property by rule precedence.
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf(
                 [[5]],
                 [
@@ -230,36 +229,34 @@ describe('engine/conditional-format — comparison rules', () => {
     });
 
     test('aboveAverage matches cells strictly greater than the mean', () => {
-        const styles = evaluateConditionalFormat(sheetOf([[1, 2, 3, 100]], [when('aboveAverage', [], [[0, 0, 0, 3]])]));
+        const styles = stylesOf(sheetOf([[1, 2, 3, 100]], [when('aboveAverage', [], [[0, 0, 0, 3]])]));
         // mean = 26.5; only 100 is above
         expect(styles).toEqual({ '0_3': { bg: '#ff0000' } });
     });
 
     test('greaterThan skips text cells: ordering rules only match numbers', () => {
         // 'abc' > '5' is true in JS; Excel and Google never apply an ordering rule to a text cell.
-        const styles = evaluateConditionalFormat(sheetOf([['abc']], [when('greaterThan', ['5'], [[0, 0, 0, 0]])]));
+        const styles = stylesOf(sheetOf([['abc']], [when('greaterThan', ['5'], [[0, 0, 0, 0]])]));
         expect(styles['0_0']).toBeUndefined();
     });
 
     test('greaterThan coerces a string threshold and matches numeric cells', () => {
-        const styles = evaluateConditionalFormat(sheetOf([[10]], [when('greaterThan', ['9'], [[0, 0, 0, 0]])]));
+        const styles = stylesOf(sheetOf([[10]], [when('greaterThan', ['9'], [[0, 0, 0, 0]])]));
         expect(styles['0_0']?.bg).toBe('#ff0000');
     });
 
     test('equal coerces both sides so a "5.0" threshold matches numeric cell 5', () => {
-        const styles = evaluateConditionalFormat(sheetOf([[5]], [when('equal', ['5.0'], [[0, 0, 0, 0]])]));
+        const styles = stylesOf(sheetOf([[5]], [when('equal', ['5.0'], [[0, 0, 0, 0]])]));
         expect(styles['0_0']?.bg).toBe('#ff0000');
     });
 
     test('notEqual coerces both sides so a "5.0" threshold excludes numeric cell 5', () => {
-        const styles = evaluateConditionalFormat(sheetOf([[5]], [when('notEqual', ['5.0'], [[0, 0, 0, 0]])]));
+        const styles = stylesOf(sheetOf([[5]], [when('notEqual', ['5.0'], [[0, 0, 0, 0]])]));
         expect(styles['0_0']).toBeUndefined();
     });
 
     test('equal compares an error by its text', () => {
-        const styles = evaluateConditionalFormat(
-            sheetOf([['=1/0', '#DIV/0!']], [when('equal', ['#DIV/0!'], [[0, 0, 0, 1]])]),
-        );
+        const styles = stylesOf(sheetOf([['=1/0', '#DIV/0!']], [when('equal', ['#DIV/0!'], [[0, 0, 0, 1]])]));
         expect(Object.keys(styles).sort()).toEqual(['0_0', '0_1']);
     });
 });
@@ -268,7 +265,7 @@ describe('engine/conditional-format — stop', () => {
     const stopping = (rule: Rule): Rule => (rule.type === 'default' ? { ...rule, stop: 1 } : rule);
 
     test('a stop rule that styles a cell keeps the rules before it from styling that cell', () => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf(
                 [[5, 50]],
                 [
@@ -285,8 +282,17 @@ describe('engine/conditional-format — stop', () => {
 });
 
 describe('engine/conditional-format — dataBar', () => {
+    test('where every number lies below 0, the lowest fills its cell and the others end at the same edge', () => {
+        const styles = stylesOf(
+            sheetOf([[-100], [-90]], [{ type: 'dataBar', ranges: [[0, 0, 1, 0]], color: '#638ec6' }]),
+        );
+        const bar = { valueType: 'minus' as const, minusLen: 1, color: '#638ec6' };
+        expect(styles['0_0']?.dataBar).toEqual({ ...bar, valueLen: 1 });
+        expect(styles['1_0']?.dataBar).toEqual({ ...bar, valueLen: 0.9 });
+    });
+
     test('all-positive range renders plus bars sized proportionally to max', () => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf([[10], [20], [40]], [{ type: 'dataBar', ranges: [[0, 0, 2, 0]], color: '#638ec6' }]),
         );
         const bar = { valueType: 'plus' as const, plusLen: 1, minusLen: 0, color: '#638ec6' };
@@ -296,15 +302,13 @@ describe('engine/conditional-format — dataBar', () => {
     });
 
     test('mixed positive/negative range uses minus + plus bars on the same row split', () => {
-        const styles = evaluateConditionalFormat(
-            sheetOf([[-5], [10]], [{ type: 'dataBar', ranges: [[0, 0, 1, 0]], color: '#638ec6' }]),
-        );
+        const styles = stylesOf(sheetOf([[-5], [10]], [{ type: 'dataBar', ranges: [[0, 0, 1, 0]], color: '#638ec6' }]));
         expect(styles['0_0']?.dataBar?.valueType).toBe('minus');
         expect(styles['1_0']?.dataBar?.valueType).toBe('plus');
     });
 
     test('a bar counts the numbers a formula computes', () => {
-        const styles = evaluateConditionalFormat(
+        const styles = stylesOf(
             sheetOf([[10], ['=A1*4']], [{ type: 'dataBar', ranges: [[0, 0, 1, 0]], color: '#638ec6' }]),
         );
         expect(styles['0_0']?.dataBar).toMatchObject({ valueLen: 0.25 });
@@ -314,15 +318,15 @@ describe('engine/conditional-format — dataBar', () => {
 
 describe('engine/conditional-format — empty and formula rules', () => {
     test('a sheet without rules returns an empty map', () => {
-        expect(evaluateConditionalFormat(sheetOf([[1, 2]], []))).toEqual({});
+        expect(stylesOf(sheetOf([[1, 2]], []))).toEqual({});
     });
 
     test('formula rules are skipped when no evaluator is supplied', () => {
-        expect(evaluateConditionalFormat(sheetOf([[1]], [when('formula', ['=A1>0'], [[0, 0, 0, 0]])]))).toEqual({});
+        expect(stylesOf(sheetOf([[1]], [when('formula', ['=A1>0'], [[0, 0, 0, 0]])]))).toEqual({});
     });
 
     test('formula rules apply when an evaluator is supplied', () => {
-        const styles = evaluateConditionalFormat(sheetOf([[1]], [when('formula', ['=A1>0'], [[0, 0, 0, 0]])]), {
+        const styles = stylesOf(sheetOf([[1]], [when('formula', ['=A1>0'], [[0, 0, 0, 0]])]), {
             evaluate: () => true,
             within: [0, 0, 0, 0],
         });
@@ -332,7 +336,7 @@ describe('engine/conditional-format — empty and formula rules', () => {
     // xlsx sqrefs routinely run far past the used range, and each evaluation costs a ref shift and a parse.
     test('formula rules are not evaluated past the part of the grid they are given', () => {
         const seen: string[] = [];
-        const styles = evaluateConditionalFormat(sheetOf([[1, 2]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
+        const styles = stylesOf(sheetOf([[1, 2]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
             evaluate: (_key, r, c) => {
                 seen.push(`${r}_${c}`);
                 return true;
@@ -346,7 +350,7 @@ describe('engine/conditional-format — empty and formula rules', () => {
 
     test('formula rules are not evaluated before the part of the grid they are given', () => {
         const seen: string[] = [];
-        evaluateConditionalFormat(sheetOf([[1, 2, 3]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
+        stylesOf(sheetOf([[1, 2, 3]], [when('formula', ['=A1>0'], [[0, 0, 99, 2]])]), {
             evaluate: (_key, r, c) => {
                 seen.push(`${r}_${c}`);
                 return true;
@@ -367,7 +371,7 @@ describe('engine/conditional-format — a cell drawn with its rules', () => {
     test("keeps the cell's own bold under a rule that only colors, and is the cell's look with no rule", () => {
         const look: CellAttrs = { bl: 1, fc: '#111111' };
         expect(withRuleLook(look, { bg: '#ff0000' })).toEqual({ bl: 1, fc: '#111111', bg: '#ff0000' });
-        expect(withRuleLook(look, null)).toBe(look);
+        expect(withRuleLook(look, undefined)).toBe(look);
     });
 
     test("leaves a data bar out of the cell's look", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { shiftRRuleDays } from '../../lib/calendar/recurrence';
@@ -37,20 +38,20 @@ async function member(id: string): Promise<Organizer> {
 
 // What a calendar shows of every series it holds in 2027: each date's start and title, in order.
 async function shown(calendar: Calendar, calendarId: string): Promise<string[]> {
-    const rows = await calendar.getEventsInRange(
-        new Date('2027-01-01T00:00:00Z'),
-        new Date('2028-01-01T00:00:00Z'),
-        calendarId,
+    const rows = occurrencesOf(
+        await calendar.getEventsInRange(new Date('2027-01-01T00:00:00Z'), new Date('2028-01-01T00:00:00Z'), calendarId),
     );
     return rows.map((row) => `${row.startTime.toISOString()} ${row.allDay ? 'all day ' : ''}${row.title}`).toSorted();
 }
 
 // When each date of one series a calendar shows in January 2027 starts and ends.
 async function spans(o: Organizer, uid: string): Promise<string[]> {
-    const rows = await o.calendar.getEventsInRange(
-        new Date('2027-01-01T00:00:00Z'),
-        new Date('2027-02-01T00:00:00Z'),
-        o.calendarId,
+    const rows = occurrencesOf(
+        await o.calendar.getEventsInRange(
+            new Date('2027-01-01T00:00:00Z'),
+            new Date('2027-02-01T00:00:00Z'),
+            o.calendarId,
+        ),
     );
     return rows
         .filter((row) => row.uid === uid)

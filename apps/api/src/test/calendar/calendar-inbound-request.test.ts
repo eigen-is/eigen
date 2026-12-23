@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import * as contentLine from '@workspace/lib/content-line';
 import { countCalls } from '@workspace/lib/test/count-calls';
@@ -751,7 +752,7 @@ describe('a guest who removes this and following', () => {
     test('keeps no moved or cancelled occurrence past the cut', async () => {
         const { harness, calendar } = await cutCopy();
 
-        const range = await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01'));
+        const range = occurrencesOf(await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01')));
         expect(range.map((occurrence) => occurrence.occurrenceDate)).toEqual([
             '2026-05-04',
             '2026-05-05',
@@ -904,7 +905,7 @@ describe('a lone occurrence named in another zone', () => {
         const resource = findOrFail(await calendar.listResources(override.calendarId), (r) => r.uid === SERIES);
         const text = await resourceTextOf(calendar, override.calendarId, resource.uri);
         expect(text).toContain('RECURRENCE-ID;TZID=Pacific/Auckland:20260506T090000\r\n');
-        const range = await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01'));
+        const range = occurrencesOf(await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01')));
         expect(range).toHaveLength(10);
     });
 
@@ -935,7 +936,7 @@ describe('a lone occurrence named in another zone', () => {
         const resource = findOrFail(await calendar.listResources(override.calendarId), (r) => r.uid === SERIES);
         const text = await resourceTextOf(calendar, override.calendarId, resource.uri);
         expect(text).toContain('RECURRENCE-ID;TZID=Pacific/Auckland:20260506T090000\r\n');
-        const range = await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01'));
+        const range = occurrencesOf(await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01')));
         expect(range.map((o) => [o.occurrenceDate, o.title])).toEqual([
             ['2026-05-04', 'Auckland standup'],
             ['2026-05-05', 'Auckland standup'],
@@ -968,7 +969,7 @@ describe('a lone occurrence named in another zone', () => {
 
         const override = findOrFail(await calendar.getEventsByUid(SERIES), (e) => !!e.parentEventId);
         expect(override.recurrenceDate).toBe('2026-05-06');
-        const range = await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01'));
+        const range = occurrencesOf(await calendar.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01')));
         expect(range.map((o) => [o.occurrenceDate, o.title])).toEqual([
             ['2026-05-04', 'Holiday'],
             ['2026-05-05', 'Holiday'],

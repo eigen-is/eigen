@@ -67,6 +67,20 @@ export class Bands {
         }
     }
 
+    // The cells that wear another look here than in `other`, whose ids are of the same table: per stretch of columns the
+    // rows from the first that differs to the last.
+    public unlike(other: Bands): Rect[] {
+        const rects: Rect[] = [];
+        const firsts = new Set([...this.bands, ...other.bands].map(({ first }) => first));
+        const starts = [...firsts].sort((a, b) => a - b);
+        for (const [at, first] of starts.entries()) {
+            const list = this.bands[this.bandAt(first)].list;
+            const rows = list.unlike(other.bands[other.bandAt(first)].list);
+            if (rows) rects.push([rows[0], first, rows[1], (starts[at + 1] ?? GRID_COLUMNS) - 1]);
+        }
+        return rects;
+    }
+
     // How many spans tile a rectangle: what a write over it reads.
     public tiles([top, left, bottom, right]: Rect): number {
         const { bands } = this;
