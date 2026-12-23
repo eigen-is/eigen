@@ -36,5 +36,5 @@ export const demoRouter = new Elysia({ name: 'demo' }).get('/p/demo/enter', asyn
     const cookies = response.headers.getSetCookie();
     if (cookies.length > 0) set.headers['set-cookie'] = cookies;
     set.status = 302;
-    set.headers.location = '/space';
+    set.headers.location = '/space/';
 });
