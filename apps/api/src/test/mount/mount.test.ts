@@ -3165,6 +3165,28 @@ describe('the content reindex queue', () => {
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
     });
 
+    // The timer fires in the second a row comes due, so a drain that finds nothing then would set it again at once.
+    test('a drain extracts a changed path in the very second the cap ends', async () => {
+        const id = await mount.touchFile(rootId, 'reindex-due.txt', 'text/plain');
+        const extracted: string[] = [];
+        const queue = new ContentReindexQueue({
+            mount,
+            label: 'due-test',
+            extract: async (_mount, path) => {
+                extracted.push(path.id);
+                return 'body text';
+            },
+        });
+
+        mount.db.run(sql`
+            UPDATE paths SET contentIndexedAt = unixepoch() - ${CONTENT_REINDEX_CAP_SECONDS} WHERE id = ${id}
+        `);
+        await queue.drain();
+        await queue.close();
+
+        expect(extracted).toEqual([id]);
+    });
+
     test('keeps the event loop turning between the paths it extracts', async () => {
         for (let i = 0; i < 20; i++) await mount.touchFile(rootId, `reindex-turn-${i}.txt`, 'text/plain');
         const queue = new ContentReindexQueue({ mount, label: 'turn-test', extract: async () => 'body text' });

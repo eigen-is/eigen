@@ -21,14 +21,14 @@ export function clearPathContent(mount: Mount, pathId: string): void {
     mount.db.run(sql`DELETE FROM path_content WHERE pathId = ${pathId}`);
 }
 
-// The paths whose body changed and is due again: never indexed, or indexed longer ago than the cap. Only a real
-// write of a body sets the dirty mark, so this is the list of work. The limit keeps one turn of the queue small.
+// The paths whose body changed and is due again: never indexed, or last indexed at least the cap ago. Only a real
+// write of a body sets the dirty mark, so this is the list of work. The limit keeps one pass of the queue small.
 export function getContentDirtyPaths(mount: Mount, reindexCapSeconds: number, limit: number): DrivePath[] {
     const dirty = mount.db.all<{ id: string }>(sql`
         SELECT id FROM paths
         WHERE contentDirty = 1
           AND trashedAt IS NULL
-          AND (contentIndexedAt IS NULL OR contentIndexedAt < (unixepoch() - ${reindexCapSeconds}))
+          AND (contentIndexedAt IS NULL OR contentIndexedAt <= (unixepoch() - ${reindexCapSeconds}))
         LIMIT ${limit}
     `);
     if (dirty.length === 0) return [];
@@ -38,7 +38,7 @@ export function getContentDirtyPaths(mount: Mount, reindexCapSeconds: number, li
 }
 
 // When the first changed path that is not due yet becomes due, in epoch ms, or null when nothing changed. A path
-// never indexed is due at once, so a path marked during a turn is never left behind.
+// never indexed is due at once, so a path marked during a pass is never left behind.
 export function earliestPendingReindexAt(mount: Mount, reindexCapSeconds: number): number | null {
     const row = mount.db.all<{ dueSec: number | null }>(sql`
         SELECT MIN(CASE WHEN contentIndexedAt IS NULL THEN 0 ELSE contentIndexedAt + ${reindexCapSeconds} END) AS dueSec
