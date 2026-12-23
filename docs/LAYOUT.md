@@ -31,7 +31,7 @@ A list whose items open a detail is `ListDetailLayout`, as on the contacts, admi
 
 Mail's page is a `ListDetailLayout` too, which `useMailDetail` opens and closes over `?mailId=` and `?mode=compose`. Its virtualized list scrolls itself inside the list's body, and its reader and composer fill the detail's body themselves (`fillDetail`), so the column neither scrolls nor pads them ([MAIL.md](MAIL.md#the-open-message-and-the-composer-share-one-detail-column)).
 
-Drive's `DriveLayout` draws its `DriveDetail` as a `detail` column beside the `flex` list, with Share, Watch and the item's ⋮ in the bar and Open under the name. Every Drive listing and the editor apps' file lists open and close it through `useDetailHistory` in `useDriveListRoute`, so an arrow key's next row replaces the entry like a click on another row, and a delete closes it only when the open item went. A listing of many owners writes `?pid=&uid=&mid=` through `selectInSearch`; the folder page, whose URL names the owner and mount, writes `?pid=` alone.
+Drive's `DriveLayout` draws its `DriveDetail` as a `detail` column beside the `flex` list, with Share, Watch and the item's ⋮ in the bar and Open under the name. Every Drive listing and the editor apps' file lists open and close it through `useDetailHistory` in `useDriveListRoute`, so an arrow key's next row replaces the entry like a click on another row, and a delete closes it only when the open item went. The detail draws the listing's own row until the item's own answer (`usePathInfo`) is there, so it never blanks between two rows. A listing of many owners writes `?pid=&uid=&mid=` through `selectInSearch`; the folder page, whose URL names the owner and mount, writes `?pid=` alone.
 
 ## A column's width is its role on the page
 
