@@ -4,7 +4,7 @@
 // grid. The range picker takes the dialog's place, and its Select, Cancel or Escape brings it back with the draft, on
 // the link's sheet.
 
-import { describe, expect, mock, test } from 'bun:test';
+import { describe, expect, mock, spyOn, test } from 'bun:test';
 import type { CellLink, CellLinkType } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -14,6 +14,7 @@ import type { SheetsContext } from '../../state/factories/context';
 installHappyDom();
 
 const { act, createElement } = await import('react');
+const { toast } = await import('sonner');
 const { renderSheetDialog } = await import('../sheet-dialog');
 const { LinkEditCard } = await import('../../../components/LinkEditCard');
 const { showLinkCard } = await import('../../../state');
@@ -228,18 +229,21 @@ test('a click outside closes the dialog', async () => {
 });
 
 // A browser that refuses the clipboard rejects the write, which must reach the error toast, not the console.
-test('Copy link writes the address, and a refused clipboard rejects nothing unhandled', async () => {
+test('Copy link writes the address, and a refused clipboard toasts why and rejects nothing unhandled', async () => {
     const writeText = mock(() => Promise.reject(new Error('denied')));
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const unhandled = mock(() => {});
+    const toastError = spyOn(toast, 'error');
     process.on('unhandledRejection', unhandled);
     try {
         await hoverCard();
         await clickLabelled('Copy link');
         await settle();
         expect(writeText).toHaveBeenCalledWith('https://eigen.is');
+        expect(toastError.mock.calls).toEqual([['denied']]);
         expect(unhandled).not.toHaveBeenCalled();
     } finally {
+        toastError.mockRestore();
         process.off('unhandledRejection', unhandled);
     }
 });

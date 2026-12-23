@@ -1,7 +1,15 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
-import { BAND_WEIGHT, fits, formatsOf, MAX_STYLE_RUNS, MAX_VALUE_SLOTS, MIDWAY } from '@workspace/lib/sheets/limits';
+import {
+    BAND_WEIGHT,
+    EXTRA_WEIGHT,
+    fits,
+    formatsOf,
+    MAX_STYLE_RUNS,
+    MAX_VALUE_SLOTS,
+    MIDWAY,
+} from '@workspace/lib/sheets/limits';
 import type { InputOp, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
@@ -150,6 +158,13 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
     ];
     const full = (part: Partial<ListedSheet> = {}, less = 0) =>
         new Workbook(bookOf(sheetOf('S', part), ...ballast(MAX_VALUE_SLOTS - less, 0)));
+    // Sheets a batch adds that weigh `formats` in formats.
+    const added = (formats: number) =>
+        ballast(0, formats).map((sheet, at) => ({
+            ...sheet,
+            id: `added${at}`,
+            fields: { ...sheet.fields, name: `Added ${at}` },
+        }));
 
     test('an input of listed cells', () => {
         const book = full();
@@ -201,10 +216,14 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         const heavy = () => new Workbook(bookOf(sheetOf('S'), ...ballast(0, MAX_STYLE_RUNS - 32)));
         expect(formatsOf(heavy().weight())).toBe(MAX_STYLE_RUNS);
         // A mark weighs two units of five runs, a link five units.
-        for (const [content, cells] of [
-            [{ qp: 1 as const, v: 'a' }, MAX_STYLE_RUNS / 10],
-            [{ link: LINK }, MAX_STYLE_RUNS / 25],
+        for (const [content, units] of [
+            [{ qp: 1 }, 2],
+            [{ link: LINK }, 5],
         ] as const) {
+            const one = new Workbook(bookOf(sheetOf('S')));
+            applyOps(one, [input([[[0, 0, 0, 0], content]])]);
+            expect(one.weight()).toMatchObject({ slots: 0, extras: units });
+            const cells = MAX_STYLE_RUNS / (units * EXTRA_WEIGHT);
             const fill = (count: number) => [
                 input([[[0, 0, count - 1, 0], content]]),
                 input([[[0, 0, count - 1, 0], null]]),
@@ -212,9 +231,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
             const book = heavy();
             applyOps(book, fill(cells));
             expect(formatsOf(book.weight())).toBe(MAX_STYLE_RUNS);
-            const refused = heavy();
-            const key = content.qp ? 'too-many-cells' : 'too-many-formats';
-            if (!content.qp) expectUnwritten(refused, fill(cells + 1), key);
+            expectUnwritten(heavy(), fill(cells + 1), 'too-many-formats');
         }
         const link = (count: number) => [
             format([[0, 0, count - 1, 0]], { link: LINK }),
@@ -270,11 +287,11 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         // A column of a million stripes moves onto a plain sheet, after four sheets added bring the book near twice.
         const plain = sheetOf('P', { fields: { name: 'P', order: 'a1' } });
         const content = bookOf(sheetOf('S', striped(1_000_000)), plain, ...ballast(0, MAX_STYLE_RUNS - 1_000_064));
-        const added = (id: string, runs: number): Op => {
+        const tall = (id: string, runs: number): Op => {
             const sheet = sheetOf(id, { fields: { name: id, order: `b${id}` }, ...striped(runs) });
             return sheetAdd([sheet]);
         };
-        const adds = [added('A', 1_000_000), added('B', 1_000_000), added('C', 1_000_000), added('D', 990_000)];
+        const adds = [tall('A', 1_000_000), tall('B', 1_000_000), tall('C', 1_000_000), tall('D', 990_000)];
         const block: Op = { kind: 'move', sheet: 'S', from: [0, 0, LAST_ROW, 0], toSheet: 'P', toRow: 0, toColumn: 0 };
         const book = new Workbook(content);
         expect(formatsOf(book.weight())).toBe(MAX_STYLE_RUNS);
@@ -297,15 +314,11 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         // The book ends the batch at the limit. The sheets the batch adds before the move, and deletes after it, bring
         // it to twice the limit with the move weighed and `past` runs more.
         const batch = (past: number): Op[] => {
-            const added = ballast(0, MAX_STYLE_RUNS + grown - weighed + past).map((sheet, at) => ({
-                ...sheet,
-                id: `added${at}`,
-                fields: { ...sheet.fields, name: `Added ${at}` },
-            }));
+            const sheets = added(MAX_STYLE_RUNS + grown - weighed + past);
             return [
-                ...added.map((add): Op => sheetAdd([add])),
+                ...sheets.map((sheet): Op => sheetAdd([sheet])),
                 op,
-                ...added.map(({ id }): Op => ({ kind: 'sheet', delete: [id] })),
+                ...sheets.map(({ id }): Op => ({ kind: 'sheet', delete: [id] })),
             ];
         };
         const near = () => new Workbook(bookOf(source, ...ballast(0, MAX_STYLE_RUNS - grown - start)));
@@ -319,7 +332,7 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         expect(formatsOf(book.weight())).toBe(MAX_STYLE_RUNS - grown);
     });
 
-    test('a sheet added is weighed with its cells and its parts before the engine takes it', () => {
+    test('sheets added are weighed with their cells and their parts before the engine takes them', () => {
         const cells = reaching(MAX_VALUE_SLOTS, { v: 1 }).map(
             ([row, column]): Placed<ListedCell> => [row, column, { v: 1 }],
         );
@@ -332,20 +345,16 @@ describe('engine/book/room — a write may leave the book at twice a limit insid
         applyOps(book, add(0));
         expect(book.weight().slots).toBe(MAX_VALUE_SLOTS);
         expectUnwritten(full(), add(1), 'too-many-cells');
-        // Its formats: a sheet of one band of runs that brings the book to twice the limit, and one run more.
-        const heavy = (runs: number): Op[] => {
-            const bands = [0, runs];
-            for (let row = 0; row < runs; row += 1) bands.push(row, 1 + (row % 2));
-            const sheet = sheetOf('T', { fields: { name: 'T', order: 'a1' }, looks: [{ bl: 1 }, { it: 1 }], bands });
-            return [sheetAdd([sheet]), { kind: 'sheet', delete: ['T'] }];
+        // Its formats: a list that brings a book at the limit to twice the limit, and one run more.
+        const heavy = (formats: number): Op[] => {
+            const sheets = added(formats);
+            return [sheetAdd(sheets), { kind: 'sheet', delete: sheets.map(({ id }) => id) }];
         };
-        const light = () => new Workbook(bookOf(sheetOf('S'), ...ballast(0, MAX_STYLE_RUNS - 32)));
-        const room = MIDWAY * MAX_STYLE_RUNS - MAX_STYLE_RUNS - 32;
-        expect(room).toBeLessThanOrEqual(GRID_ROWS * 4);
-        const landed = light();
-        // A list holds a run a row at most, so the sheet is refused at the door of the limit, not of the grid.
-        expect(refusalOf(() => applyOps(landed, heavy(GRID_ROWS)))).toBeUndefined();
+        const styled = () => new Workbook(bookOf(sheetOf('S'), ...ballast(0, MAX_STYLE_RUNS - BAND_WEIGHT)));
+        const landed = styled();
+        applyOps(landed, heavy(MAX_STYLE_RUNS));
         expect(formatsOf(landed.weight())).toBe(MAX_STYLE_RUNS);
+        expectUnwritten(styled(), heavy(MAX_STYLE_RUNS + 1), 'too-many-formats');
     });
 
     test('a batch that ends one run or one slot over a limit is refused and leaves the bytes; at the limit it lands', () => {

@@ -8,7 +8,7 @@ import { listRule, tickBox } from '../../state/factories/validations';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { usePickingRange } = await import('../../../hooks/usePickingRange');
 const { cellGlyphAt, getFilterButtonAtPosition, selectionText } = await import('../../../state');
@@ -38,7 +38,10 @@ const SHEET: SheetSpec = {
     },
 };
 
-function Picker({ picking }: { picking: boolean }) {
+let setPicking: (picking: boolean) => void = () => {};
+function Picker({ first }: { first: boolean }) {
+    const [picking, set] = useState(first);
+    setPicking = set;
     usePickingRange({ picking, several: false, onPick: () => {} });
     return createElement('input', { 'aria-label': 'Range' });
 }
@@ -47,7 +50,7 @@ function Picker({ picking }: { picking: boolean }) {
 const focused = (element: Element | null) => document.activeElement === element;
 
 async function mount(picking = true) {
-    const grid = await mountWorkbook([SHEET], () => createElement(Picker, { picking }));
+    const grid = await mountWorkbook([SHEET], () => createElement(Picker, { first: picking }));
     const field = grid.find('input[aria-label="Range"]');
     await act(async () => field.focus());
     const selected = () => selectionText(grid.context(), 's1', true);
@@ -87,11 +90,21 @@ test.each([
 });
 
 test('a press on a link leaves no card, also once the pick ends', async () => {
-    const grid = await mount();
+    const grid = await mount(false);
+    const cards = () => document.querySelectorAll('button[aria-label="Edit link"]').length;
+    const hover = () => grid.send('.sheet-cell-table', 'mousemove', grid.at(0, 2));
+    await hover();
+    expect(cards()).toBe(1);
+    await act(async () => setPicking(true));
     await grid.pressCell(0, 2);
-    await grid.send('.sheet-cell-table', 'mousemove', grid.at(0, 2));
+    await hover();
     expect(grid.selected()).toBe('C1');
-    expect(grid.context().linkCard).toBeUndefined();
+    expect(cards()).toBe(0);
+    await act(async () => setPicking(false));
+    expect(cards()).toBe(0);
+    // The pick is over: the pointer opens the card again.
+    await hover();
+    expect(cards()).toBe(1);
 });
 
 test('a double click opens no editor', async () => {

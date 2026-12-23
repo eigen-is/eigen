@@ -501,7 +501,10 @@ test('a save the workbook refuses keeps the draft', async () => {
     await panel.click('Done');
     expect(panel.value('Value')).toBe('3');
     expect(panel.batches).toEqual([]);
-    expect(panel.context().draftRule).toBeDefined();
+    expect(panel.context().draftRule).toMatchObject({
+        sheetId: 's1',
+        rule: { conditionName: 'greaterThan', conditionValue: ['3'], ranges: [[0, 0, 0, 0]] },
+    });
     await panel.step((ctx) => {
         ctx.allowEdit = true;
     });
@@ -883,6 +886,7 @@ test('a panel that comes back from under another one shows its preview again', a
     await type('Value', '3');
     await panel.preview({ conditionValue: ['3'] });
     await panel.set({ hidden: true });
+    expect(panel.context().draftRule).toBeUndefined();
     await panel.set({ hidden: false });
     await panel.preview({ conditionValue: ['3'] });
 });
