@@ -131,7 +131,7 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
                     onValueChange={(picked) =>
                         edit({ ends: ENDS.find(({ value }) => value === picked)?.value ?? ends })
                     }
-                    className="gap-2"
+                    className="grid-cols-1 gap-2"
                 >
                     {ENDS.map(({ value, label }) => (
                         <div key={value} className="flex items-start gap-2">
@@ -152,7 +152,7 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
                                     min={firstDay}
                                     max={MAX_LOCAL_DATE}
                                     disabled={ends !== 'on'}
-                                    className="w-48"
+                                    className="w-48 min-w-0"
                                 />
                             )}
                             {value === 'after' && (
