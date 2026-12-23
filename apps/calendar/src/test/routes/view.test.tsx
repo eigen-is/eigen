@@ -90,7 +90,8 @@ const shared: SharedCalendar = {
 // The route's data, stubbed: one object per hook, so the effects that depend on them settle.
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 // Work is the default calendar but not the first, so a new event that lands in it was put there on purpose.
-const calendars = {
+let calendars: { data?: CalendarItem[]; isLoading: boolean } = {
+    isLoading: false,
     data: [calendar('personal', 'Personal', true), calendar('work', 'Work', true), calendar('hidden', 'Hidden', false)],
 };
 const sharedCalendars = { data: [shared] };
@@ -151,7 +152,7 @@ mock.module('@workspace/lib/api', () => ({
 }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
-    useCalendars: () => calendars,
+    useCalendars: () => useSyncExternalStore(subscribe, () => calendars),
     useSharedCalendars: () => sharedCalendars,
     useEvents: () => useSyncExternalStore(subscribe, () => ownEvents),
     useAllSharedCalendarEvents: () => useSyncExternalStore(subscribe, () => sharedEvents),
@@ -1355,6 +1356,19 @@ test("another app's link opens New event with a call, and leaves the URL at once
     await click(button('Cancel'));
     await settle();
     expect(dialogTitle()).toBeUndefined();
+});
+
+test('that dialog waits for the calendars, so its title has the focus', async () => {
+    const loaded = calendars;
+    calendars = { data: undefined, isLoading: true };
+    await open('/?new=call');
+    expect(dialogTitle()).toBeUndefined();
+    await act(async () => {
+        calendars = loaded;
+        for (const listener of listeners) listener();
+    });
+    expect(dialogTitle()).toBe('New event');
+    expect(document.activeElement?.getAttribute('placeholder')).toBe('Add title');
 });
 
 test('any other value of the link opens nothing', async () => {

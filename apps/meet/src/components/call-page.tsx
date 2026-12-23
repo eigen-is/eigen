@@ -27,6 +27,7 @@ export function CallPage({ meeting }: { meeting: MeetingRef }) {
         case 'moved':
         case 'refused':
         case 'ended':
+        case 'never-started':
         case 'sign-in':
             return <AfterCall session={session} phase={call.phase} />;
         case 'in-call':

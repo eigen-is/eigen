@@ -4,7 +4,7 @@
 
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, CalendarPerson } from '@workspace/lib/types/calendar';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { DAY_MS } from '../ical/wall-clock';
 import type { Calendar } from './calendar';
 import { expandRecurrence } from './recurrence';
@@ -16,9 +16,11 @@ export type CallEvent = { title: string; invited: boolean };
 const REACH_MS = [8, 62, 2 * 366, 5 * 366].map((days) => days * DAY_MS);
 
 export function eventOfCall(calendar: Calendar, meetingId: string, who: CalendarPerson | null): CallEvent | null {
+    // The + keeps SQLite off the index on parentEventId, which it would pick over the one on callId and read nearly
+    // every event through.
     const event = calendar
         .joinedEvents()
-        .where(and(eq(schema.resources.callId, meetingId), isNull(schema.events.parentEventId)))
+        .where(and(eq(schema.resources.callId, meetingId), sql`+${schema.events.parentEventId} IS NULL`))
         .all()
         .map((row) => calendar.toEvent(row))
         .find((row) => !row.invitation && row.status !== 'cancelled');

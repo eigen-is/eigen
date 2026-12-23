@@ -5,17 +5,19 @@
 
 import { askForCall } from '@workspace/lib/call';
 import { CALL_ASK_INTERVAL_MS, KNOCK_ASK_INTERVAL_MS } from '@workspace/lib/constants/call';
-import type { CallAnswer, CallPerson, MeetingRef } from '@workspace/lib/types/call';
+import type { CallAnswer, CallPerson, CallVisitor, MeetingRef } from '@workspace/lib/types/call';
 import { meetingKey } from '@workspace/lib/types/call';
 import type { LocalAudioTrack, LocalVideoTrack, Participant } from 'livekit-client';
 import { createLocalAudioTrack, createLocalVideoTrack, DisconnectReason, Room, RoomEvent, Track } from 'livekit-client';
 import type { DeviceState } from './call-device';
 import { CallDevice } from './call-device';
 import { deviceProblemOf, messageOf } from './device-problem';
-import type { Visitor } from './visitor';
 import { readDevices, readPass, readVisitor, saveDevice, savePass, saveVisitor, takeInstantMark } from './visitor';
 
+// Someone early asks this often, hears after a while that the link or the time may be wrong, and gives up in the end.
 const NOT_STARTED_ASK_MS = 15_000;
+const LONG_WAIT_MS = 5 * 60_000;
+const LONGEST_WAIT_MS = 60 * 60_000;
 const RETRY_MS = 5000;
 // With this many people in the call, a newcomer's microphone starts off.
 const MUTED_FROM = 5;
@@ -49,11 +51,15 @@ export type CallSnapshot = {
         | 'left'
         // The same person opened this call somewhere else.
         | 'moved'
+        // The page waited long enough for a call that didn't start.
+        | 'never-started'
         | Exclude<CallAnswer['status'], 'come-in'>;
     // The person clicked to join, so the page joins as soon as it may. Until then it only looks.
     wantsIn: boolean;
     // Not for an instant meeting, whose maker goes straight in.
     lobby: boolean;
+    // Nobody started the call for some minutes.
+    waitsLong: boolean;
     ready?: AnswerOf<'ready'>;
     cantKnock?: AnswerOf<'cant-knock'>['reason'];
     // Why a question or a connection failed, which is tried again.
@@ -69,7 +75,7 @@ export type CallSnapshot = {
 
 export type JoinOptions = { name?: string; leaveOther?: boolean };
 
-const NOT_IN_CALL = { wantsIn: false, lobby: true, answer: undefined, people: [] };
+const NOT_IN_CALL = { wantsIn: false, lobby: true, waitsLong: false, answer: undefined, people: [] };
 
 export class CallSession {
     public readonly microphone: CallDevice<LocalAudioTrack>;
@@ -78,7 +84,7 @@ export class CallSession {
     private readonly instant: boolean;
     private readonly listeners = new Set<() => void>();
     private snapshot: CallSnapshot;
-    private visitor: Visitor | null;
+    private visitor: CallVisitor | null;
     private room: Room | undefined;
     // Kept while a dropped connection is made again, since the person is still in the call.
     private roomName: string | undefined;
@@ -86,6 +92,8 @@ export class CallSession {
     private step = 0;
     private asking = false;
     private askAgain = false;
+    // Since when the answers say that the call hasn't started.
+    private earlySince: number | undefined;
     private timer: ReturnType<typeof setTimeout> | undefined;
     private freeLock: (() => void) | undefined;
 
@@ -100,6 +108,7 @@ export class CallSession {
             phase: 'asking',
             wantsIn: this.instant,
             lobby: !this.instant,
+            waitsLong: false,
             people: [],
             microphone: this.microphone.state,
             camera: this.camera.state,
@@ -117,10 +126,16 @@ export class CallSession {
 
     public start(): () => void {
         const goodbye = () => void this.disconnect();
+        // The browser's Back may show this page as it kept it, after its goodbye.
+        const returned = ({ persisted }: PageTransitionEvent) => {
+            if (persisted) void this.look();
+        };
         window.addEventListener('pagehide', goodbye);
+        window.addEventListener('pageshow', returned);
         void (this.instant ? this.join() : this.look());
         return () => {
             window.removeEventListener('pagehide', goodbye);
+            window.removeEventListener('pageshow', returned);
             goodbye();
         };
     }
@@ -205,10 +220,6 @@ export class CallSession {
         else void this.withDevice('speaker', (room) => room.switchActiveDevice(kind, id));
     }
 
-    public activeDevice(kind: MediaDeviceKind): string | undefined {
-        return readDevices()[kind] ?? this.room?.getActiveDevice(kind);
-    }
-
     public async startSound(): Promise<void> {
         await this.room?.startAudio();
     }
@@ -228,6 +239,13 @@ export class CallSession {
             // A second question would come from someone who is not in the call, and ask them to knock.
             this.askAgain = false;
         }
+        this.earlySince = answer.status === 'not-started' ? (this.earlySince ?? Date.now()) : undefined;
+        const waited = this.earlySince === undefined ? 0 : Date.now() - this.earlySince;
+        if (waited >= LONGEST_WAIT_MS) {
+            await this.disconnect();
+            this.set({ ...NOT_IN_CALL, phase: 'never-started' });
+            return;
+        }
         const inCall = answer.status === 'ready' ? answer.call?.people.length : undefined;
         if (inCall && inCall >= MUTED_FROM) this.microphone.turnOffUnlessTouched();
         // Someone early keeps the wish, and knocks by itself once the call goes on.
@@ -237,6 +255,7 @@ export class CallSession {
             ...NOT_IN_CALL,
             phase: answer.status,
             wantsIn,
+            waitsLong: waited >= LONG_WAIT_MS,
             ready: answer.status === 'ready' ? answer : undefined,
             cantKnock: answer.status === 'cant-knock' ? answer.reason : undefined,
             problem: undefined,
@@ -244,7 +263,7 @@ export class CallSession {
         // Another tab may join a call while this one only looks.
         if (!wantsIn) this.letGoOfLock();
         if (!ASKS_AGAIN.has(answer.status)) return;
-        this.askIn(wantsIn && answer.status === 'not-started' ? NOT_STARTED_ASK_MS : KNOCK_ASK_INTERVAL_MS);
+        this.askIn(answer.status === 'not-started' ? NOT_STARTED_ASK_MS : KNOCK_ASK_INTERVAL_MS);
     }
 
     private async connect(answer: ComeIn): Promise<void> {
@@ -355,6 +374,7 @@ export class CallSession {
     private nextStep(): number {
         clearTimeout(this.timer);
         this.askAgain = false;
+        this.earlySince = undefined;
         this.step += 1;
         return this.step;
     }
@@ -412,7 +432,10 @@ export class CallSession {
         const { localParticipant, remoteParticipants } = room;
         this.set({
             phase: room.state === 'connected' ? 'in-call' : 'reconnecting',
-            people: [this.asMe(personOf(localParticipant)), ...[...remoteParticipants.values()].map(personOf)],
+            people: [
+                ...personOf(localParticipant).map((me) => this.asMe(me)),
+                ...[...remoteParticipants.values()].flatMap(personOf),
+            ],
             soundBlocked: !room.canPlaybackAudio,
         });
     }
@@ -436,19 +459,23 @@ export class CallSession {
     }
 }
 
-function personOf(participant: Participant): PersonInCall {
-    const { kind, ref }: Pick<CallPerson, 'kind' | 'ref'> = JSON.parse(participant.metadata || '{}');
+// Nobody for a participant without metadata, which the API gives everyone it lets in.
+function personOf(participant: Participant): PersonInCall[] {
+    if (!participant.metadata) return [];
+    const { kind, ref }: Pick<CallPerson, 'kind' | 'ref'> = JSON.parse(participant.metadata);
     const camera = participant.getTrackPublication(Track.Source.Camera);
     const screen = participant.getTrackPublication(Track.Source.ScreenShare);
-    return {
-        identity: participant.identity,
-        name: participant.name ?? '',
-        kind,
-        ref,
-        isMe: false,
-        speaking: participant.isSpeaking,
-        muted: !participant.isMicrophoneEnabled,
-        camera: camera?.isMuted ? undefined : camera?.track,
-        screen: screen?.track,
-    };
+    return [
+        {
+            identity: participant.identity,
+            name: participant.name ?? '',
+            kind,
+            ref,
+            isMe: false,
+            speaking: participant.isSpeaking,
+            muted: !participant.isMicrophoneEnabled,
+            camera: camera?.isMuted ? undefined : camera?.track,
+            screen: screen?.track,
+        },
+    ];
 }

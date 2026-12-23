@@ -97,6 +97,17 @@ describe('an imported organizer', () => {
         expect(await claimed(uid)).toBe(true);
     });
 
+    test('takes over an event that got a call here, and the call lets go of it but stays', async () => {
+        const uid = await imported(olivia.email);
+        const { calendar, calls } = await getHome(mira.id);
+        const [{ id }] = await calendar.getEventsByUid(uid);
+        const { callId } = await calendar.updateEvent(calendarId, id, { call: { access: 'open' } });
+        await relayed(uid, { email: olivia.email, ref: testRef(olivia.id) }, olivia.id);
+        expect(await claimed(uid)).toBe(true);
+        expect(await storedText(uid)).not.toContain('X-EIGEN-CALL');
+        expect(await calls.getMeeting(String(callId))).toMatchObject({ access: 'open' });
+    });
+
     test('is claimed on a team event by the member who wrote the line, not by the team', async () => {
         const uid = await imported(olivia.email);
         await relayed(

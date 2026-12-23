@@ -1,19 +1,19 @@
-// The call as Float draws it in its small window: a shared screen or up to four people, mute and Leave. Its buttons
-// carry no tooltip, which would open in the call's tab instead.
+// The call as Float draws it in its small window: a shared screen or up to four people, the microphone and Leave. Its
+// buttons carry no tooltip, which would open in the call's tab instead.
 
 import { Button } from '@workspace/ui/components/button';
 import { cn } from '@workspace/ui/lib/utils';
 import { Mic, MicOff, PhoneOff } from 'lucide-react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
-import { Tile, Video } from './call-tiles';
+import { mostlyOthers, Tile, Video } from './call-tiles';
+import { microphoneLabel } from './device-buttons';
 
 const TILES_SHOWN = 4;
 
 export function FloatingCall({ session, call }: { session: CallSession; call: CallSnapshot }) {
     const { people } = call;
     const sharing = people.find((person) => person.screen);
-    const others = people.filter((person) => !person.isMe);
-    const shown = (others.length > 0 ? others : people).slice(0, TILES_SHOWN);
+    const shown = mostlyOthers(people, TILES_SHOWN);
     const { on } = call.microphone;
 
     return (
@@ -31,7 +31,7 @@ export function FloatingCall({ session, call }: { session: CallSession; call: Ca
                 <Button
                     variant="secondary"
                     size="icon-sm"
-                    aria-label={on ? 'Mute' : 'Unmute'}
+                    aria-label={microphoneLabel(on)}
                     onClick={() => session.microphone.toggle()}
                 >
                     {on ? <Mic /> : <MicOff className="text-destructive" />}

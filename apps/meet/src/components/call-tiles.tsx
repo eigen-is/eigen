@@ -1,24 +1,20 @@
 // The people in a call as tiles, each a camera or a face. While somebody shares a screen, that fills the room and the
 // tiles move to a strip beside it. The sound isn't here: the call session plays it.
 
-import { removeFromCall } from '@workspace/lib/call';
+import { useRemoveFromCall } from '@workspace/lib/call';
 import type { MeetingRef } from '@workspace/lib/types/call';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { KebabTrigger } from '@workspace/ui/components/layout/toolbar';
 import { UserAvatar } from '@workspace/ui/components/user';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { cn } from '@workspace/ui/lib/utils';
 import type { Track } from 'livekit-client';
 import { MicOff, UserRoundMinus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PersonInCall } from '../lib/call-session';
 
-type CallTilesProps = {
-    meeting: MeetingRef;
-    people: PersonInCall[];
-    ownsMeeting: boolean;
-    letsIn: boolean;
-};
+type CallTilesProps = { meeting: MeetingRef; people: PersonInCall[]; ownsMeeting: boolean };
 
 const COLUMNS = [
     'grid-cols-1',
@@ -27,19 +23,21 @@ const COLUMNS = [
     'grid-cols-3 lg:grid-cols-5',
 ];
 
-export function CallTiles({ meeting, people, ownsMeeting, letsIn }: CallTilesProps) {
-    const [removing, setRemoving] = useState<PersonInCall | null>(null);
+export function CallTiles({ meeting, people, ownsMeeting }: CallTilesProps) {
+    const removing = useDialogValue<PersonInCall>();
+    const removeFromCall = useRemoveFromCall(meeting);
+    const iAmColleague = people.some((person) => person.isMe && person.kind === 'colleague');
     const sharing = people.find((person) => person.screen);
     const columns = COLUMNS[people.length === 1 ? 0 : people.length <= 4 ? 1 : people.length <= 9 ? 2 : 3];
 
     const tiles = people.map((person) => {
-        const mayRemove = letsIn && !person.isMe && (ownsMeeting || person.kind !== 'colleague');
+        const mayRemove = iAmColleague && !person.isMe && (ownsMeeting || person.kind !== 'colleague');
         return (
             <Tile
                 key={person.identity}
                 person={person}
                 small={sharing !== undefined}
-                onRemove={mayRemove ? () => setRemoving(person) : undefined}
+                onRemove={mayRemove ? () => removing.openDialog(person) : undefined}
             />
         );
     });
@@ -59,17 +57,25 @@ export function CallTiles({ meeting, people, ownsMeeting, letsIn }: CallTilesPro
             ) : (
                 <div className={cn('grid min-h-0 flex-1 auto-rows-fr gap-3', columns)}>{tiles}</div>
             )}
-            <ConfirmDialog
-                open={removing !== null}
-                onOpenChange={(open) => !open && setRemoving(null)}
-                title={`Remove ${removing?.name} from the call?`}
-                description="They can ask to join again."
-                confirmText="Remove"
-                destructive
-                onConfirm={() => removing && removeFromCall(meeting, removing.identity)}
-            />
+            {removing.value && (
+                <ConfirmDialog
+                    open={removing.open}
+                    onOpenChange={removing.setOpen}
+                    title={`Remove ${removing.value.name} from the call?`}
+                    description="They can ask to join again."
+                    confirmText="Remove"
+                    destructive
+                    onConfirm={() => removing.value && removeFromCall.mutateAsync(removing.value.identity)}
+                />
+            )}
         </div>
     );
+}
+
+// The small views have room for a few people, and show the person themselves only while nobody else is there.
+export function mostlyOthers(people: readonly PersonInCall[], limit: number): PersonInCall[] {
+    const others = people.filter((person) => !person.isMe);
+    return (others.length > 0 ? others : people).slice(0, limit);
 }
 
 type TileProps = { person: PersonInCall; small: boolean; onRemove?: () => void };
@@ -101,7 +107,7 @@ export function Tile({ person, small, onRemove }: TileProps) {
             {onRemove && (
                 <div className="absolute top-1 right-1 rounded-md bg-background/85">
                     <DropdownMenu>
-                        <KebabTrigger />
+                        <KebabTrigger title={`More actions for ${name}`} />
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem variant="destructive" onClick={onRemove}>
                                 <UserRoundMinus />

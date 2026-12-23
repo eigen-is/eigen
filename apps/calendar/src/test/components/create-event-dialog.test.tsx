@@ -358,6 +358,9 @@ const callTypes = async () => {
     await pointAt(field('Who can join'));
     return [...document.querySelectorAll('[role="option"]')];
 };
+// What a screen reader says after the type.
+const callHint = () =>
+    document.getElementById(field('Who can join').getAttribute('aria-describedby') ?? '')?.textContent;
 const pickType = async (label: string) => {
     const option = (await callTypes()).find((o) => o.textContent === label);
     if (!option) throw new Error(`the call has no ${label}`);
@@ -388,9 +391,9 @@ test('the picked type goes out, and Remove call takes the call back', async () =
     await open();
     await type(titleField(), 'Standup');
     await act(async () => button('Add call')?.click());
-    expect(dialog()?.textContent).toContain('Colleagues and guests can join');
+    expect(callHint()).toBe('Colleagues and invited people can join');
     await pickType('Restricted');
-    expect(dialog()?.textContent).toContain('Only guests can join');
+    expect(callHint()).toBe('Only invited people can join');
     await create();
     expect(sentCall()).toEqual({ access: 'restricted' });
     await unmount();
@@ -402,6 +405,17 @@ test('the picked type goes out, and Remove call takes the call back', async () =
     await act(async () => named('Remove call').click());
     await create();
     expect(sentCall()).toBeUndefined();
+});
+
+test('Add call and Remove call hand the focus to what takes their place', async () => {
+    await open();
+    await act(async () => button('Add call')?.click());
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Who can join');
+    await act(async () => named('Remove call').click());
+    expect(document.activeElement?.textContent).toBe('Add call');
+    await unmount();
+    await openWithCall();
+    expect(document.activeElement?.getAttribute('placeholder')).toBe('Add title');
 });
 
 test('a call is a change, and the one the dialog opened with is not', async () => {

@@ -1,13 +1,9 @@
 // Your own picture on "Ready to join?", as in a mirror, with your name and the buttons of your microphone and camera on
 // it. Only you see it. It also says when the camera is off, or when the browser blocks one of the two.
 
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { cn } from '@workspace/ui/lib/utils';
-import type { LucideIcon } from 'lucide-react';
-import { Mic, MicOff, Video as VideoIcon, VideoOff } from 'lucide-react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
 import { Video } from './call-tiles';
-import { MicLevel } from './mic-level';
+import { DeviceButtons } from './device-buttons';
 
 type CameraPreviewProps = { name: string; session: CallSession; call: CallSnapshot };
 
@@ -35,41 +31,8 @@ export function CameraPreview({ name, session, call }: CameraPreviewProps) {
                         {problems.join(' ')}
                     </p>
                 )}
-                <div className="flex gap-3">
-                    <div className="relative">
-                        <PreviewButton
-                            on={microphone.on}
-                            icon={microphone.on ? Mic : MicOff}
-                            tooltipText={microphone.on ? 'Turn off microphone' : 'Turn on microphone'}
-                            onClick={() => session.microphone.toggle()}
-                        />
-                        {microphone.track && (
-                            <MicLevel key={microphone.track.mediaStreamTrack.id} track={microphone.track} />
-                        )}
-                    </div>
-                    <PreviewButton
-                        on={camera.on}
-                        icon={camera.on ? VideoIcon : VideoOff}
-                        tooltipText={camera.on ? 'Turn off camera' : 'Turn on camera'}
-                        onClick={() => session.camera.toggle()}
-                    />
-                </div>
+                <DeviceButtons session={session} call={call} />
             </div>
         </section>
-    );
-}
-
-type PreviewButtonProps = { on: boolean; icon: LucideIcon; tooltipText: string; onClick: () => void };
-
-function PreviewButton({ on, ...button }: PreviewButtonProps) {
-    return (
-        // The ghost variant has no fill of its own, and the picture under it can be as bright as its icon.
-        <div className="rounded-full border bg-background">
-            <TooltipButton
-                {...button}
-                variant={on ? 'default' : 'ghost'}
-                className={cn('size-12 rounded-full', !on && 'text-destructive')}
-            />
-        </div>
     );
 }

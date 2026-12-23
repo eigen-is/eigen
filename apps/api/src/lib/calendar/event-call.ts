@@ -4,10 +4,10 @@
 // hand over a file's edits with the link kept, put in or taken out. Who of the event's guests may walk in is another
 // module's question.
 
+import { linkOfMeeting, meetingOfLink, withoutLinkLine } from '@workspace/lib/call/call-link';
 import { MEETING_TITLE_MAX_LENGTH } from '@workspace/lib/constants/call';
 import type { EventCallInput } from '@workspace/lib/types/calendar';
 import type { Meeting, MeetingAccess } from '@workspace/lib/types/call';
-import { meetingKey } from '@workspace/lib/types/call';
 import { findWebLinks, truncateText } from '@workspace/lib/validation';
 import type ICAL from 'ical.js';
 import { getPublicAppUrl } from '../config/env';
@@ -88,8 +88,8 @@ export async function withCall<T>(
     }
 }
 
-// Whether the Meeting has a new type now. A live call hears nothing from here: the next question of a colleague in it,
-// 15 seconds later at most, reads the Meeting again, and a deleted one ends the call.
+// Whether the Meeting has a new type now. A live call hears nothing from here: the next question of a colleague in it
+// reads the Meeting again, and a deleted one ends the call.
 export async function retypeCall(calendar: Calendar, { live, retypes }: CallPlan): Promise<boolean> {
     if (!live || !retypes) return false;
     return !!(await calendar.home.calls.updateMeeting(live.id, { access: retypes }));
@@ -120,7 +120,7 @@ export function applyWithCall(
 // A new call takes the place of every link to a call here that the text holds already, such as that of a series a
 // phone split.
 export function textWithCall(calendar: Calendar, text: EventText, { does, callId }: NonNullable<FileCall>): EventText {
-    const link = `${meetUrl()}/${meetingKey({ ownerId: calendar.home.user.id, meetingId: callId })}`;
+    const link = linkOfMeeting(meetHome(), { ownerId: calendar.home.user.id, meetingId: callId });
     const swap = { keep: (held: string | null) => held, add: withLink, remove: withoutLink }[does];
     const [location, description] = [swap(text.location, link), swap(text.description, link)];
     if (does === 'remove' || location?.includes(link) || description?.includes(link)) return { location, description };
@@ -128,25 +128,17 @@ export function textWithCall(calendar: Calendar, text: EventText, { does, callId
     return { location, description: description ? `${link}\n${description}` : link };
 }
 
-function meetUrl(): string {
-    return getPublicAppUrl('VITE_APP_MEET_URL', '/meet');
+function meetHome(): string {
+    return `${getPublicAppUrl('VITE_APP_MEET_URL', '/meet')}/`;
 }
 
 function withLink(text: string | null, link: string): string | null {
-    const meet = new URL(`${meetUrl()}/`);
-    const old = findWebLinks(text ?? '').filter(({ href }) => {
-        const url = URL.parse(href);
-        if (url?.origin !== meet.origin || !url.pathname.startsWith(meet.pathname)) return false;
-        return /^[^/]+\/[^/]+\/?$/.test(url.pathname.slice(meet.pathname.length));
-    });
+    const old = findWebLinks(text ?? '').filter(({ href }) => meetingOfLink(meetHome(), href));
     return old.reduceRight((left, { start, end }) => left && left.slice(0, start) + link + left.slice(end), text);
 }
 
-// A line that held only the link goes with it.
 function withoutLink(text: string | null, link: string): string | null {
-    if (!text?.includes(link)) return text;
-    const lines = text.split('\n').filter((line) => line.trim() !== link);
-    return lines.join('\n').replaceAll(link, '') || null;
+    return withoutLinkLine(text, link).replaceAll(link, '') || null;
 }
 
 // The edit with its texts as they are stored. A text the save didn't name is written only when the other one's change

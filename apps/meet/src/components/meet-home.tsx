@@ -3,10 +3,9 @@
 
 import { newCallEventLink } from '@workspace/lib/calendar';
 import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';
-import { copyToClipboard } from '@workspace/lib/clipboard';
 import type { MeetingRef } from '@workspace/lib/types/call';
 import { DEFAULT_MEETING_ACCESS } from '@workspace/lib/types/call';
-import { Button } from '@workspace/ui/components/button';
+import { CopyInput } from '@workspace/ui/components/copy-input';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -19,7 +18,7 @@ import { SidebarBody, SidebarPrimaryButton } from '@workspace/ui/components/layo
 import type { SidebarProps } from '@workspace/ui/components/layout/sidebar/sidebar-container';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import { CalendarPlus, Copy, Keyboard, Link, Plus } from 'lucide-react';
+import { CalendarPlus, Keyboard, Link, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { markInstant } from '../lib/visitor';
 
@@ -124,7 +123,6 @@ function JoinForm() {
 type JoiningInfoProps = { meeting: MeetingRef; open: boolean; onOpenChange: (open: boolean) => void };
 
 function JoiningInfo({ meeting, open, onOpenChange }: JoiningInfoProps) {
-    const url = callUrl(meeting);
     return (
         <FormDialog
             open={open}
@@ -133,13 +131,7 @@ function JoiningInfo({ meeting, open, onOpenChange }: JoiningInfoProps) {
             title="Here's your joining information"
             description="Send this link to the people you want to meet. Save it, so you can use it later too."
         >
-            <div className="flex items-center gap-3 rounded-md bg-muted p-3">
-                <span className="min-w-0 flex-1 text-sm break-all">{url.replace(/^https?:\/\//, '')}</span>
-                <Button className="shrink-0" onClick={() => copyToClipboard(url, 'Link copied')}>
-                    <Copy />
-                    Copy link
-                </Button>
-            </div>
+            <CopyInput value={callUrl(meeting)} successMessage="Link copied" />
         </FormDialog>
     );
 }

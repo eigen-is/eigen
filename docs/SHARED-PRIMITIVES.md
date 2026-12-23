@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2847 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2852 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -405,7 +405,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (367)
+## Hooks (370)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -501,7 +501,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useUpdateCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useUpdateEvent` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
 | `useUpdateSharedCalendar` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/hooks/use-calendar.ts |
+| `useAnswerKnock` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-call-actions.ts |
 | `useCreateMeeting` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-create-meeting.ts |
+| `useRemoveFromCall` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-call-actions.ts |
+| `useShowInCall` | `@workspace/lib/call` | packages/lib/src/core/call/hooks/use-call-actions.ts |
 | `useAllChats` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat.ts |
 | `useAssignComment` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-comments.ts |
 | `useAutoMarkChatRead` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/use-chat-unread.ts |
@@ -777,7 +780,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (559)
+## Types (561)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1123,6 +1126,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CallAnswer` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `CallKnock` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `CallPerson` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `CallQuestion` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `CallVisitor` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `KnockAnswer` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `Meeting` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `MeetingAccess` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
@@ -1595,17 +1600,16 @@ rather than inlining `queryClient.invalidateQueries`.
 | `WEEK_STARTS_ON` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `weekdayHeader` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `writableShares` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
-| `answerKnock` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
 | `askForCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
 | `CALL_FRAME_NAME` | `@workspace/lib/call` | packages/lib/src/core/call/call-frame.ts |
 | `callUrl` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
 | `findCallLink` | `@workspace/lib/call` | packages/lib/src/core/call/find-call-link.ts |
 | `isFramedInCall` | `@workspace/lib/call` | packages/lib/src/core/call/call-frame.ts |
+| `linkOfMeeting` | `@workspace/lib/call` | packages/lib/src/core/call/call-link.ts |
+| `meetingOfLink` | `@workspace/lib/call` | packages/lib/src/core/call/call-link.ts |
 | `openCall` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
 | `parseCallLink` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
-| `removeFromCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
-| `showInCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
-| `withoutLinkLine` | `@workspace/lib/call` | packages/lib/src/core/call/find-call-link.ts |
+| `withoutLinkLine` | `@workspace/lib/call` | packages/lib/src/core/call/call-link.ts |
 | `applyChartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `BAR_GROUP_WIDTH` | `@workspace/lib/charts` | packages/lib/src/charts/scales.ts |
 | `canonicalChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
@@ -2382,6 +2386,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DEFAULT_MEETING_ACCESS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `KNOCK_ANSWERS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `MEETING_ACCESS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `MEETING_ACCESS_HINTS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `MEETING_ACCESS_LABELS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `meetingKey` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `CHART_BLANKS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |

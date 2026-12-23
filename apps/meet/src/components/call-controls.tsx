@@ -1,5 +1,5 @@
-// The foot of a call: the time and the meeting's title at the left, the buttons in the center, such as the microphone
-// with its live level, Share and Leave, and the number of people at the right. The call itself draws it, below the
+// The foot of a call: the time and the meeting's title at the left, the buttons in the center, such as the microphone,
+// Share and Leave, and the number of people at the right. The call itself draws it, below the
 // people or the document they share.
 
 import { callUrl } from '@workspace/lib/call';
@@ -16,16 +16,14 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { useNow } from '@workspace/ui/hooks/use-now';
-import { Room } from 'livekit-client';
+import type { LucideIcon } from 'lucide-react';
 import {
     EllipsisVertical,
     FileText,
     FileX,
     Link,
-    Mic,
-    MicOff,
     MonitorUp,
     MonitorX,
     PanelRight,
@@ -34,13 +32,12 @@ import {
     PictureInPicture2,
     ScreenShare,
     Users,
-    Video,
-    VideoOff,
 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment } from 'react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
+import { useCallDevices } from '../lib/use-call-devices';
 import type { Float } from '../lib/use-float';
-import { MicLevel } from './mic-level';
+import { DeviceButtons } from './device-buttons';
 import type { PeopleView } from './people-panel';
 import { FLOATING } from './people-panel';
 
@@ -58,8 +55,6 @@ type CallControlsProps = {
     onCloseDocument?: () => void;
 };
 
-const BUTTON = 'size-10 rounded-full';
-
 export function CallControls({
     meeting,
     title,
@@ -72,50 +67,33 @@ export function CallControls({
 }: CallControlsProps) {
     const now = useNow();
     const me = call.people.find((person) => person.isMe);
-    const { microphone, camera } = call;
 
     return (
-        <footer className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t bg-background px-3">
+        <footer className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t bg-background app-gutter-x">
             <p className="truncate pr-3 text-sm">
                 {formatTime(now)}
                 {title && <span className="max-sm:hidden"> | {title}</span>}
             </p>
             <div className="flex items-center gap-2">
-                <div className="relative">
-                    <TooltipButton
-                        icon={microphone.on ? Mic : MicOff}
-                        tooltipText={microphone.on ? 'Mute' : 'Unmute'}
-                        variant={microphone.on ? 'default' : 'ghost'}
-                        className={BUTTON}
-                        onClick={() => session.microphone.toggle()}
-                    />
-                    {microphone.track && (
-                        <MicLevel key={microphone.track.mediaStreamTrack.id} track={microphone.track} />
-                    )}
-                </div>
-                <TooltipButton
-                    icon={camera.on ? Video : VideoOff}
-                    tooltipText={camera.on ? 'Turn camera off' : 'Turn camera on'}
-                    variant={camera.on ? 'default' : 'ghost'}
-                    className={BUTTON}
-                    onClick={() => session.camera.toggle()}
-                />
+                <DeviceButtons session={session} call={call} />
                 <ShareMenu session={session} sharingScreen={me?.screen !== undefined} share={share} />
                 <MoreMenu
                     meeting={meeting}
                     session={session}
+                    call={call}
                     float={float}
                     people={people}
                     onCloseDocument={onCloseDocument}
                 />
-                <Button
-                    variant="destructive"
-                    className="h-10 w-14 rounded-full"
-                    aria-label="Leave"
-                    onClick={() => session.leave()}
-                >
-                    <PhoneOff />
-                </Button>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button variant="destructive" onClick={() => session.leave()}>
+                            <PhoneOff />
+                            <span className="max-sm:sr-only">Leave</span>
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Leave the call</TooltipContent>
+                </Tooltip>
             </div>
             <p className="flex items-center justify-end gap-1.5 text-sm text-muted-foreground">
                 <Users className="size-4" aria-label="People in the call" />
@@ -125,17 +103,28 @@ export function CallControls({
     );
 }
 
+function MenuButton({ icon: Icon, label, active }: { icon: LucideIcon; label: string; active?: boolean }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                    <Button variant={active ? 'secondary' : 'ghost'} size="icon" aria-label={label}>
+                        <Icon />
+                    </Button>
+                </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    );
+}
+
 type ShareMenuProps = { session: CallSession; sharingScreen: boolean; share: ShareControls };
 
 function ShareMenu({ session, sharingScreen, share }: ShareMenuProps) {
     const active = sharingScreen || share.stopDocument !== undefined;
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button variant={active ? 'default' : 'ghost'} size="icon" className={BUTTON} aria-label="Share">
-                    <MonitorUp />
-                </Button>
-            </DropdownMenuTrigger>
+            <MenuButton icon={MonitorUp} label="Share" active={active} />
             <DropdownMenuContent side="top">
                 {share.document && (
                     <DropdownMenuItem onClick={share.document}>
@@ -158,30 +147,15 @@ function ShareMenu({ session, sharingScreen, share }: ShareMenuProps) {
     );
 }
 
-const KINDS: { kind: MediaDeviceKind; label: string }[] = [
-    { kind: 'audioinput', label: 'Microphone' },
-    { kind: 'videoinput', label: 'Camera' },
-    { kind: 'audiooutput', label: 'Speaker' },
-];
+type MoreMenuProps = Pick<CallControlsProps, 'meeting' | 'session' | 'call' | 'float' | 'people' | 'onCloseDocument'>;
 
-type MoreMenuProps = Pick<CallControlsProps, 'meeting' | 'session' | 'float' | 'people' | 'onCloseDocument'>;
-
-function MoreMenu({ meeting, session, float, people, onCloseDocument }: MoreMenuProps) {
-    const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-    // Read as the menu opens, since a headset may have been plugged in.
-    const read = async (open: boolean) => {
-        // Without asking for a permission, which the call itself does.
-        if (open) setDevices(await Room.getLocalDevices(undefined, false));
-    };
+function MoreMenu({ meeting, session, call, float, people, onCloseDocument }: MoreMenuProps) {
+    const devices = useCallDevices(session, call);
     const floats = people?.view.kind === 'floating';
 
     return (
-        <DropdownMenu onOpenChange={read}>
-            <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className={BUTTON} aria-label="More">
-                    <EllipsisVertical />
-                </Button>
-            </DropdownMenuTrigger>
+        <DropdownMenu>
+            <MenuButton icon={EllipsisVertical} label="More" />
             <DropdownMenuContent side="top" className="max-w-80">
                 {people && (
                     <DropdownMenuItem
@@ -207,21 +181,15 @@ function MoreMenu({ meeting, session, float, people, onCloseDocument }: MoreMenu
                     <Link />
                     Copy link
                 </DropdownMenuItem>
-                {KINDS.map(({ kind, label }) => {
-                    const found = devices.filter((device) => device.kind === kind && device.deviceId);
-                    if (found.length === 0) return null;
-                    return (
-                        <Fragment key={kind}>
+                {devices
+                    .filter(({ options }) => options.length > 0)
+                    .map(({ label, used, options, pick }) => (
+                        <Fragment key={label}>
                             <DropdownMenuSeparator />
                             <DropdownMenuLabel>{label}</DropdownMenuLabel>
-                            <ChoiceMenuItems
-                                value={session.activeDevice(kind) ?? 'default'}
-                                options={found.map((device) => ({ value: device.deviceId, label: device.label }))}
-                                onChange={(id) => session.pickDevice(kind, id)}
-                            />
+                            <ChoiceMenuItems value={used} options={options} onChange={pick} />
                         </Fragment>
-                    );
-                })}
+                    ))}
             </DropdownMenuContent>
         </DropdownMenu>
     );

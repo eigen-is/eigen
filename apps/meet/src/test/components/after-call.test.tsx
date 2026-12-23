@@ -76,6 +76,7 @@ test.each<[Phase, string, string[]]>([
     ['left', "You've left the meeting", ['Rejoin', 'Return to home screen']],
     ['moved', 'You joined this call in another tab', ['Rejoin', 'Return to home screen']],
     ['ended', 'You are no longer in this call', ['Rejoin', 'Return to home screen']],
+    ['never-started', 'Check the link and the time', ['Try again', 'Return to home screen']],
     ['refused', 'Someone in the call denied your request.', ['Return to home screen']],
 ])('%s offers what makes sense', async (phase, words, offered) => {
     await after(phase, { id: 'anna', name: 'Anna' });

@@ -10,7 +10,7 @@ type Participant = { identity: string; name: string; metadata: string };
 export function installFakeLivekit() {
     const rooms = new Map<string, { metadata: string; people: Participant[] }>();
     const asked: { method: string; body: Record<string, unknown> }[] = [];
-    // The rooms every request about them fails for.
+    // The rooms and the methods whose every request fails.
     const broken = new Set<string>();
 
     const server = Bun.serve({
@@ -20,9 +20,9 @@ export function installFakeLivekit() {
             const method = new URL(request.url).pathname.split('/').at(-1) ?? '';
             const body = await request.json();
             asked.push({ method, body });
-            if (broken.has(body.room)) return new Response('broken', { status: 500 });
+            if (broken.has(body.room) || broken.has(method)) return new Response('broken', { status: 500 });
             if (method === 'CreateRoom') rooms.set(body.name, { metadata: body.metadata, people: [] });
-            if (method === 'DeleteRoom') rooms.delete(body.room);
+            if (method === 'DeleteRoom' && !rooms.delete(body.room)) return new Response('no room', { status: 404 });
             if (method === 'ListRooms') {
                 return Response.json({ rooms: [...rooms].map(([name, { metadata }]) => ({ name, metadata })) });
             }

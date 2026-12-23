@@ -1,9 +1,8 @@
 // The call itself, under Eigen's top bar: who knocks, then the people, a shared screen or a shared document with the
 // people over or beside it, and the call's buttons at the foot.
 
-import { useAuth, useIsGuest } from '@workspace/lib/auth';
-import { answerKnock, showInCall } from '@workspace/lib/call';
-import type { CallAnswer, CallKnock, KnockAnswer, MeetingRef } from '@workspace/lib/types/call';
+import { useAnswerKnock, useShowInCall } from '@workspace/lib/call';
+import type { CallAnswer, CallKnock, MeetingRef } from '@workspace/lib/types/call';
 import { isDocumentType } from '@workspace/lib/types/drive';
 import { Button } from '@workspace/ui/components/button';
 import { DriveFilePicker } from '@workspace/ui/components/drive/drive-file-picker';
@@ -31,16 +30,18 @@ type InCallProps = {
 };
 
 export function InCall({ meeting, session, call, answer }: InCallProps) {
-    const { user } = useAuth();
-    const isGuest = useIsGuest();
     const { setDocumentTitle } = useLayout();
-    const { title, knocks, showing: shown } = answer;
+    const { title, access, knocks, showing: shown } = answer;
     const float = useFloat();
     const [view, setView] = useState<PeopleView>(FLOATING);
     const [closedDocument, setClosedDocument] = useState<string>();
     const [picking, setPicking] = useState(false);
     const [cardClosed, setCardClosed] = useState(false);
+    const showInCall = useShowInCall(meeting);
     const me = call.people.find((person) => person.isMe);
+    const isColleague = me?.kind === 'colleague';
+    // Once somebody came, the link has been sent.
+    if (call.people.length > 1 && !cardClosed) setCardClosed(true);
 
     const screenShared = call.people.some((person) => person.screen);
     const documentOpen = shown !== null && shown.pathId !== closedDocument && !screenShared;
@@ -49,15 +50,15 @@ export function InCall({ meeting, session, call, answer }: InCallProps) {
     useEffect(() => setDocumentTitle(barTitle), [barTitle, setDocumentTitle]);
     useKeepCallOnThisPage();
 
-    const mayShare = user !== null && !isGuest;
     const share: ShareControls = {
-        document: mayShare ? () => setPicking(true) : undefined,
-        stopDocument: shown && shown.by === me?.name ? () => showInCall(meeting, null) : undefined,
+        document: isColleague ? () => setPicking(true) : undefined,
+        stopDocument: shown && shown.by === me?.name ? () => showInCall.mutate(null) : undefined,
     };
 
     return (
         <div className="flex min-w-0 flex-1 flex-col bg-muted/40">
-            <div className="flex flex-col gap-2 p-3 pb-0 empty:hidden">
+            {/* Always here, since a screen reader says only what changes in a region it already knows. */}
+            <div aria-live="polite" className="flex flex-col gap-2 p-3 pb-0 empty:p-0">
                 {call.phase === 'reconnecting' && <Notice>The connection dropped. Reconnecting...</Notice>}
                 {[call.microphone.problem, call.camera.problem, call.deviceProblem].map(
                     (problem) => problem && <Notice key={problem}>{problem}</Notice>,
@@ -79,14 +80,7 @@ export function InCall({ meeting, session, call, answer }: InCallProps) {
                     </Notice>
                 )}
                 {knocks.map((knock) => (
-                    <Knock
-                        key={knock.identity}
-                        knock={knock}
-                        onAnswer={async (picked) => {
-                            await answerKnock(meeting, knock.identity, picked);
-                            await session.ask();
-                        }}
-                    />
+                    <Knock key={knock.identity} meeting={meeting} knock={knock} onAnswered={session.ask} />
                 ))}
             </div>
             <div className="relative flex min-h-0 flex-1">
@@ -102,18 +96,14 @@ export function InCall({ meeting, session, call, answer }: InCallProps) {
                             }
                         />
                     ) : (
-                        <CallTiles
-                            meeting={meeting}
-                            people={call.people}
-                            ownsMeeting={answer.ownsMeeting}
-                            letsIn={answer.letsIn}
-                        />
+                        <CallTiles meeting={meeting} people={call.people} ownsMeeting={answer.ownsMeeting} />
                     ))}
                 {documentOpen && !float?.body && <PeoplePanel people={call.people} view={view} onChange={setView} />}
                 {float?.body && createPortal(<FloatingCall session={session} call={call} />, float.body)}
-                {call.people.length === 1 && !shown && !cardClosed && (
+                {isColleague && !shown && !cardClosed && (
                     <ReadyCard
                         meeting={meeting}
+                        access={access}
                         onShareDocument={() => setPicking(true)}
                         onClose={() => setCardClosed(true)}
                     />
@@ -129,7 +119,7 @@ export function InCall({ meeting, session, call, answer }: InCallProps) {
                 people={documentOpen ? { view, onChange: setView } : undefined}
                 onCloseDocument={documentOpen ? () => setClosedDocument(shown.pathId) : undefined}
             />
-            {mayShare && (
+            {isColleague && (
                 <DriveFilePicker
                     open={picking}
                     onOpenChange={setPicking}
@@ -139,7 +129,7 @@ export function InCall({ meeting, session, call, answer }: InCallProps) {
                     onSelect={([path]) => {
                         if (!path) return;
                         setClosedDocument(undefined);
-                        void showInCall(meeting, { ownerId: path.ownerId, mountId: path.mountId, pathId: path.id });
+                        showInCall.mutate({ ownerId: path.ownerId, mountId: path.mountId, pathId: path.id });
                     }}
                 />
             )}
@@ -167,20 +157,18 @@ function useKeepCallOnThisPage(): void {
 
 function Notice({ children, action }: { children: ReactNode; action?: ReactNode }) {
     return (
-        <div role="status" className="flex items-center gap-3 rounded-md border bg-background px-3 py-2 text-sm">
+        <div className="flex items-center gap-3 rounded-md border bg-background px-3 py-2 text-sm">
             <p className="flex-1">{children}</p>
             {action}
         </div>
     );
 }
 
-type KnockProps = {
-    knock: CallKnock;
-    onAnswer: (answer: KnockAnswer) => void;
-};
+type KnockProps = { meeting: MeetingRef; knock: CallKnock; onAnswered: () => void };
 
-function Knock({ knock, onAnswer }: KnockProps) {
-    const { name, email, kind, ref } = knock;
+function Knock({ meeting, knock, onAnswered }: KnockProps) {
+    const { mutate, isPending, variables } = useAnswerKnock(meeting);
+    const { identity, name, email, kind, ref } = knock;
     return (
         <section
             aria-label={`${name} wants to join`}
@@ -202,10 +190,21 @@ function Knock({ knock, onAnswer }: KnockProps) {
                 {kind === 'visitor' && <p className="text-muted-foreground">A visitor. Nobody checked this name.</p>}
             </div>
             <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => onAnswer('refuse')}>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    pending={isPending && variables.answer === 'refuse'}
+                    disabled={isPending && variables.answer !== 'refuse'}
+                    onClick={() => mutate({ identity, answer: 'refuse' }, { onSettled: onAnswered })}
+                >
                     Refuse
                 </Button>
-                <Button size="sm" onClick={() => onAnswer('let-in')}>
+                <Button
+                    size="sm"
+                    pending={isPending && variables.answer === 'let-in'}
+                    disabled={isPending && variables.answer !== 'let-in'}
+                    onClick={() => mutate({ identity, answer: 'let-in' }, { onSettled: onAnswered })}
+                >
                     Let in
                 </Button>
             </div>

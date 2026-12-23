@@ -1096,10 +1096,10 @@ test('a removed call asks "Discard changes?", and one added again in its place i
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
 });
 
-test('until the type is known the call shows none and takes no other', async () => {
+test('until the type is known the call shows none, and can be neither changed nor removed', async () => {
     await open(review);
     expect(callType()).toBe('');
-    expect(button('Remove call').disabled).toBe(false);
+    expect(button('Remove call').disabled).toBe(true);
     expect(field('Who can join').matches(':disabled')).toBe(true);
     expect(shownText('Location')).toBe('');
 });

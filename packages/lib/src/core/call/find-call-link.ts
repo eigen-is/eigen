@@ -1,6 +1,5 @@
 // Finds the call an event's texts lead to, for the Join on its card: a call on this server, Google Meet or Microsoft
-// Teams. The texts may be a stranger's, such as an invitation's, so an address counts only by its parsed origin. The
-// card and the event form also take the line that holds just the link out of the text they show.
+// Teams. The texts may be a stranger's, such as an invitation's, so an address counts only by its parsed origin.
 
 import { findWebLinks } from '@workspace/lib/validation';
 import { callUrl, parseCallLink } from './open-call';
@@ -23,9 +22,4 @@ export function findCallLink(location: string | null, description: string | null
         if (url && CALL_PATHS[url.origin]?.test(url.pathname)) return { written, href: url.href };
     }
     return null;
-}
-
-export function withoutLinkLine(text: string | null, link: string): string {
-    const lines = text?.split('\n') ?? [];
-    return lines.filter((line) => line.trim() !== link).join('\n');
 }

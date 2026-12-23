@@ -126,7 +126,9 @@ test('a meeting for later shows its link and opens nothing', async () => {
     await sidebar();
     await pickFromNew('Create a meeting for later');
     await waitUntil(() => text().includes("Here's your joining information"), 'the dialog');
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('localhost:3000/meet/anna/new');
+    expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe(
+        'http://localhost:3000/meet/anna/new',
+    );
     expect(made).toEqual([{ title: '', access: 'trusted' }]);
     expect(openCall).not.toHaveBeenCalled();
 });

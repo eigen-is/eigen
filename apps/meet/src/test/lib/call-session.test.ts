@@ -86,6 +86,49 @@ test('looking takes no lock and no place, and looks again after five seconds', a
     expect(isLocked()).toBe(false);
 });
 
+test('a call that has not started is asked about every 15 seconds, and given up after an hour', async () => {
+    jest.useFakeTimers();
+    const { session } = open();
+    const early = async () => {
+        questions.at(-1)?.answer({ status: 'not-started' });
+        for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    };
+    const pass = async (minutes: number) => {
+        for (let quarter = 0; quarter < minutes * 4; quarter++) {
+            jest.advanceTimersByTime(15_000);
+            await early();
+        }
+    };
+    await early();
+    jest.advanceTimersByTime(14_999);
+    expect(questions).toHaveLength(1);
+    jest.advanceTimersByTime(1);
+    expect(questions).toHaveLength(2);
+    await early();
+    expect(session.getSnapshot().waitsLong).toBe(false);
+    await pass(5);
+    expect(session.getSnapshot()).toMatchObject({ phase: 'not-started', waitsLong: true });
+    expect(tracks.map(({ live }) => live)).toEqual([true, true]);
+
+    await pass(55);
+    expect(session.getSnapshot().phase).toBe('never-started');
+    expect(tracks.map(({ live }) => live)).toEqual([false, false]);
+    const asked = questions.length;
+    jest.advanceTimersByTime(60_000);
+    expect(questions).toHaveLength(asked);
+});
+
+test('a page the browser brings back as it kept it looks again, with its devices on', async () => {
+    const { session } = await looking(ready());
+    await waitUntil(() => tracks.length === 2, 'the preview');
+    window.dispatchEvent(new Event('pagehide'));
+    await waitUntil(() => tracks.every(({ live }) => !live), 'the devices to stop');
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    expect((await nthQuestion(2)).asked.join).toBe(false);
+    await waitUntil(() => tracks.length === 4, 'the preview again');
+    expect(session.getSnapshot().camera.track).toBeDefined();
+});
+
 test('opening the page of a call that goes on in another tab leaves that call alone until the click', async () => {
     const first = await inCall();
     const second = open();
@@ -377,7 +420,6 @@ test('another device is used and remembered, before the call and in it', async (
     const microphone = tracks.find(({ source }) => source === 'microphone');
     await waitUntil(() => microphone?.deviceId === 'headset' && microphone.live, 'the headset');
     expect(rooms[0] && seen(rooms[0])).toEqual(['camera on', 'microphone on']);
-    expect(session.activeDevice('audioinput')).toBe('headset');
     expect(tracks).toHaveLength(2);
 
     await session.leave();

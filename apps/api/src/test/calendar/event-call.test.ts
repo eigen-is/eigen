@@ -168,13 +168,15 @@ describe('A save of an event with a call', () => {
     test('a new type alone writes no event, tells no guest and still judges the etag', async () => {
         const event = await create({ ...single, data: { attendees: [MAILED] }, call: { access: 'trusted' } });
         const told = spyOn(propagation, 'tellGuests');
+        const mailed = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const path = `${url}/${event.id}`;
         expect((await call(anna, 'PUT', path, { call: { access: 'open' }, etag: 'stale' })).status).toBe(412);
         expect((await read(event.id)).callAccess).toBe('trusted');
         const saved = await save(event.id, { call: { access: 'open' }, etag: event.etag });
         expect(saved).toMatchObject({ id: event.id, etag: event.etag, callId: event.callId });
         expect((await read(event.id)).callAccess).toBe('open');
-        expect(told).not.toHaveBeenCalled();
+        await Promise.all(told.mock.results.map((result) => result.value));
+        expect(mailed).not.toHaveBeenCalled();
     });
 
     test('a new type alone tells the open editors to read the event again, and the same type tells nobody', async () => {
@@ -659,6 +661,17 @@ describe('A move', () => {
         // The form sends what it shows, which may leave the link out.
         const moved = await assertJson<CalendarEvent>(await call(anna, 'PUT', path, { ...to, location: '' }));
         expect(moved).toMatchObject({ callId: null, location: event.location });
+
+        // A phone took the link out, and the move itself names no field.
+        const synced = await create({ ...single, call: { access: 'trusted' } });
+        const phone = await davRequest('PUT', `/dav/calendars/${anna.id}/${calendarId}/${synced.uri}`, {
+            email: anna.email,
+            headers: { 'Content-Type': 'text/calendar' },
+            body: vcal(veventOf(synced.uid, ['SUMMARY:Phone', 'DTSTART:20270104T090000Z', 'DTEND:20270104T100000Z'])),
+        });
+        expect(phone.status).toBe(204);
+        const kept = await assertJson<CalendarEvent>(await call(anna, 'PUT', `${url}/${synced.id}/move`, to));
+        expect(kept).toMatchObject({ title: 'Phone', callId: null, location: synced.location });
         expect(await fileOf(owner, moved)).not.toContain('X-EIGEN-CALL');
         expect((await meetingOf(anna.id, event.callId))?.access).toBe('trusted');
 

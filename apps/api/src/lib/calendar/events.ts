@@ -152,8 +152,10 @@ export async function updateEvent(
     const written = await calendar.writeLock.run(() =>
         writeSeries(calendar, calendarId, id, { scope, occurrence }, patch, user, expectedEtag),
     );
-    if (written.changed || written.retyped) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
-    if (written.changed) tellAll(calendar, user, written);
+    if (written.changed) {
+        calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
+        tellAll(calendar, user, written);
+    }
     return written.saved;
 }
 
@@ -224,9 +226,7 @@ export async function moveEvent(
         return written;
     });
 
-    if (moves || written.changed || written.retyped) {
-        calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
-    }
+    if (moves || written.changed) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
     if (moves) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, targetCalendarId);
     if (written.changed) tellAll(calendar, user, written);
     return requireEvent(calendar, id);
@@ -255,10 +255,10 @@ export async function moveToOwner(
         const series = seriesOf(calendar, requireEvent(calendar, id));
         const file = storedComponent(calendar, resource);
         const { invitation } = series.master;
-        if (Object.keys(patch).length && !invitation) {
+        if (!invitation) {
             const ctx = writeContext(true);
             const { edits } = editSeries(file, series, 'all', key, patch, ctx);
-            // The copy keeps the link of the call it came from.
+            // The copy keeps the link of the call it came from, also when a phone took it out of the file.
             const live = resource.callId ? await calendar.home.calls.getMeeting(resource.callId) : null;
             if (edits) applyWithCall(calendar, file, edits, series, keptCall(live), ctx);
         }
@@ -361,11 +361,10 @@ export function writeContext(actorIsOrganizer: boolean, revision?: Revision): Wr
 }
 
 // What a scoped write did: the series before it and after it, a split's new series, and the event it answers with.
-// `retyped` says that its call has another type, which the event's file doesn't hold.
+// `changed` also says that its call has another type, which the event's file doesn't hold.
 // `recurrenceId` is the deleted date's as its own VEVENT stated it, for a guest's decline.
 type Written = {
     changed: boolean;
-    retyped: boolean;
     saved: CalendarEvent;
     before: Series;
     after: Series;
@@ -418,15 +417,14 @@ export async function writeSeries(
     const written = { ...edit, before, recurrenceId, born: null };
     // A save that names no field writes nothing, though its empty edit would still make a date its own or split.
     if (patch && !Object.keys(patch).length && !(call && plan.makes) && !plan.removes) {
-        const retyped = await retypeCall(calendar, plan);
-        return { ...written, changed: false, retyped, saved: target, after: before };
+        return { ...written, changed: await retypeCall(calendar, plan), saved: target, after: before };
     }
     if (!organizer && split) throw new ApiError(400, 'Only the organizer splits a series');
 
-    const { changed, bornId } = await withCall(calendar, plan, patch?.title ?? before.master.title, user, (made) =>
+    const stored = await withCall(calendar, plan, patch?.title ?? before.master.title, user, (made) =>
         storeEdit(calendar, resource, component, edit, before, fileCalls(plan, made), ctx, user),
     );
-    const retyped = await retypeCall(calendar, plan);
+    const changed = (await retypeCall(calendar, plan)) || stored.changed;
 
     // A date or series that went is cancelled for its guests, at a revision the purge leaves no file to hold.
     const { sequence } = revisionAfter(ctx, raisedSequence(storedRevisions(component)), before.master);
@@ -434,9 +432,9 @@ export async function writeSeries(
     // A copy of single dates loses its dates one at a time.
     const left = eventById(calendar, before.master.id);
     const after = left ? seriesOf(calendar, left) : { ...before, master: gone };
-    const born = bornId ? seriesOf(calendar, requireEvent(calendar, bornId)) : null;
+    const born = stored.bornId ? seriesOf(calendar, requireEvent(calendar, stored.bornId)) : null;
     const date = edit.scope === 'this' ? after.dates.find((d) => d.recurrenceDate === edit.key) : undefined;
-    return { ...written, changed, retyped, saved: born?.master ?? date ?? after.master, after, born };
+    return { ...written, changed, saved: born?.master ?? date ?? after.master, after, born };
 }
 
 // Makes the edit in the stored file, and in that of a split's later half, and stores them or purges the one that is

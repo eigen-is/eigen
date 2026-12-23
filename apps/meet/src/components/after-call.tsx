@@ -1,5 +1,6 @@
-// The page after a call, for whoever left it, was refused, opened it somewhere else or lost it. Someone who left goes
-// back to Meet's home by themselves after a minute. A visitor has no home here, so they can only rejoin.
+// The page after a call, for whoever left it, was refused, opened it somewhere else, lost it or waited in vain for it.
+// Someone who left goes back to Meet's home by themselves after a minute. A visitor has no home here, so they can only
+// rejoin.
 
 import { getMeetAppUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
@@ -7,15 +8,17 @@ import { Button } from '@workspace/ui/components/button';
 import { Column, ColumnLayout } from '@workspace/ui/components/layout/app';
 import { useEffect, useState } from 'react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
+import { CHECK_THE_LINK } from './join-panel';
 import { SignInButton } from './sign-in-button';
 
-type AfterPhase = Extract<CallSnapshot['phase'], 'left' | 'moved' | 'refused' | 'ended' | 'sign-in'>;
+type AfterPhase = Extract<CallSnapshot['phase'], 'left' | 'moved' | 'refused' | 'ended' | 'never-started' | 'sign-in'>;
 
 const TEXTS: Record<AfterPhase, { title: string; hint?: string }> = {
     left: { title: "You've left the meeting" },
     moved: { title: 'You joined this call in another tab', hint: 'This tab is no longer in it.' },
     refused: { title: "You can't join this call", hint: 'Someone in the call denied your request.' },
     ended: { title: 'You are no longer in this call', hint: 'It ended, or your access was taken away.' },
+    'never-started': { title: "The call hasn't started", hint: CHECK_THE_LINK },
     'sign-in': { title: 'Sign in to join this call' },
 };
 
@@ -35,7 +38,7 @@ export function AfterCall({ session, phase }: { session: CallSession; phase: Aft
                         {phase === 'sign-in' && <SignInButton />}
                         {phase !== 'sign-in' && phase !== 'refused' && (
                             <Button variant="outline" onClick={() => session.look()}>
-                                Rejoin
+                                {phase === 'never-started' ? 'Try again' : 'Rejoin'}
                             </Button>
                         )}
                         {user && (

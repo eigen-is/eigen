@@ -2,12 +2,13 @@
 // it. The floating panel drags to a corner, or to the left or right edge, where it becomes the sidebar.
 
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { usePointerDrag } from '@workspace/ui/hooks/use-pointer-drag';
 import { cn } from '@workspace/ui/lib/utils';
 import { PanelLeft, PanelRight, PictureInPicture, X } from 'lucide-react';
 import type { PointerEvent } from 'react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { PersonInCall } from '../lib/call-session';
-import { Tile } from './call-tiles';
+import { mostlyOthers, Tile } from './call-tiles';
 
 export type PeopleView =
     | { kind: 'floating'; right: boolean; bottom: boolean }
@@ -52,41 +53,37 @@ export function PeoplePanel({ people, view, onChange }: PeoplePanelProps) {
 type FloatingPeopleProps = PeoplePanelProps & { view: Extract<PeopleView, { kind: 'floating' }> };
 
 function FloatingPeople({ people, view, onChange }: FloatingPeopleProps) {
-    const panel = useRef<HTMLElement>(null);
     const [edge, setEdge] = useState<'left' | 'right' | null>(null);
-    const others = people.filter((person) => !person.isMe);
-    const shown = (others.length > 0 ? others : people).slice(0, FLOATING_TILES);
+    const shown = mostlyOthers(people, FLOATING_TILES);
+
+    const startDrag = usePointerDrag();
 
     const drag = (down: PointerEvent<HTMLElement>) => {
-        const element = panel.current;
-        const room = element?.parentElement?.getBoundingClientRect();
-        if (!element || !room || (down.target instanceof Element && down.target.closest('button'))) return;
-        // The capture keeps the pointer here while it passes over the document's frame.
-        element.setPointerCapture(down.pointerId);
-        const edgeAt = (x: number) => (x > room.right - EDGE_PX ? 'right' : x < room.left + EDGE_PX ? 'left' : null);
-        element.onpointermove = (move) => {
-            element.style.translate = `${move.clientX - down.clientX}px ${move.clientY - down.clientY}px`;
-            setEdge(edgeAt(move.clientX));
-        };
+        const element = down.currentTarget;
+        const room = element.parentElement?.getBoundingClientRect();
+        const onButton = down.target instanceof Element && down.target.closest('button');
+        if (!room || onButton || down.button !== 0) return;
+        let dropped: PeopleView | undefined;
         const stop = () => {
-            element.onpointermove = null;
-            element.onpointerup = null;
-            element.onpointercancel = null;
             element.style.translate = '';
             setEdge(null);
         };
-        element.onpointercancel = stop;
-        element.onpointerup = (up) => {
-            stop();
-            const dropped = edgeAt(up.clientX);
-            if (dropped) onChange({ kind: 'sidebar', right: dropped === 'right' });
-            else
-                onChange({
-                    kind: 'floating',
-                    right: up.clientX > room.left + room.width / 2,
-                    bottom: up.clientY > room.top + room.height / 2,
-                });
-        };
+        startDrag(down, {
+            move: ({ clientX, clientY }) => {
+                element.style.translate = `${clientX - down.clientX}px ${clientY - down.clientY}px`;
+                const right = clientX > room.left + room.width / 2;
+                const docks = right ? clientX > room.right - EDGE_PX : clientX < room.left + EDGE_PX;
+                setEdge(docks ? (right ? 'right' : 'left') : null);
+                dropped = docks
+                    ? { kind: 'sidebar', right }
+                    : { kind: 'floating', right, bottom: clientY > room.top + room.height / 2 };
+            },
+            end: () => {
+                stop();
+                if (dropped) onChange(dropped);
+            },
+            cancel: stop,
+        });
     };
 
     return (
@@ -95,17 +92,16 @@ function FloatingPeople({ people, view, onChange }: FloatingPeopleProps) {
                 <div
                     aria-hidden="true"
                     className={cn(
-                        'absolute inset-y-0 z-10 w-52 border-2 border-dashed border-app bg-app/10',
+                        'absolute inset-y-0 w-52 border-2 border-dashed border-app bg-app/10',
                         edge === 'left' ? 'left-0' : 'right-0',
                     )}
                 />
             )}
             <aside
-                ref={panel}
                 aria-label="People"
                 onPointerDown={drag}
                 className={cn(
-                    'absolute z-20 flex w-28 cursor-grab touch-none flex-col gap-1.5 rounded-xl border bg-background p-1.5 shadow-xl select-none active:cursor-grabbing sm:w-48',
+                    'absolute flex w-28 cursor-grab touch-none flex-col gap-1.5 rounded-xl border bg-background p-1.5 shadow-xl select-none active:cursor-grabbing sm:w-48',
                     view.right ? 'right-4' : 'left-4',
                     view.bottom ? 'bottom-4' : 'top-4',
                 )}

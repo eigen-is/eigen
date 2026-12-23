@@ -33,14 +33,14 @@ let holder: { steal: () => void } | undefined;
 export const isLocked = (): boolean => holder !== undefined;
 
 export const MEETING: MeetingRef = { ownerId: 'anna', meetingId: 'weekly' };
-export const COME_IN: CallAnswer = {
+export const COME_IN: Extract<CallAnswer, { status: 'come-in' }> = {
     status: 'come-in',
     room: 'room-1',
     identity: 'me',
     token: 'token',
     title: 'Weekly',
     pass: 'pass',
-    letsIn: true,
+    access: 'trusted',
     ownsMeeting: true,
     knocks: [],
     showing: null,

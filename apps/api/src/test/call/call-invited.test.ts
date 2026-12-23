@@ -1,10 +1,11 @@
 // The guests of a calendar event in its call: who walks in because the event lists them, on the whole series or on the
 // date closest to now, through the calendar and calls routes with a stand-in for LiveKit.
 
+import { Database } from 'bun:sqlite';
 import { afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { CallAnswer, MeetingAccess } from '@workspace/lib/types/call';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { session as sessionSchema, user as userSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { updateServerConfig } from '../../lib/config/server-config';
@@ -84,7 +85,7 @@ const save = async (event: CalendarEvent, body: object) =>
 const ask = async (user: TestUser, { callId }: CalendarEvent, asked: object = {}): Promise<CallAnswer> =>
     assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, { meetingId: callId, join: true, ...asked }));
 
-const statusOf = async (user: TestUser, event: CalendarEvent) => (await ask(user, event)).status;
+const answerTo = async (user: TestUser, event: CalendarEvent) => (await ask(user, event)).status;
 
 // The event's file as a phone sends it, each VEVENT by its own lines.
 async function saveOnPhone({ calendarId, uri, uid }: CalendarEvent, vevents: string[][]): Promise<void> {
@@ -100,8 +101,8 @@ describe('A guest of the event walks in', () => {
     test('a colleague into a Restricted call, which they may start, and one who is not listed knocks', async () => {
         const event = await eventWith('restricted', { data: { attendees: [guest(tom, 'declined')] } });
         const other = await freshUser('Otto');
-        expect(await ask(tom, event)).toMatchObject({ status: 'come-in', letsIn: true, ownsMeeting: false });
-        expect(await statusOf(other, event)).toBe('ask-first');
+        expect(await ask(tom, event)).toMatchObject({ status: 'come-in', ownsMeeting: false });
+        expect(await answerTo(other, event)).toBe('ask-first');
     });
 
     test.each(['trusted', 'restricted'] as const)(
@@ -109,10 +110,10 @@ describe('A guest of the event walks in', () => {
         async (access) => {
             const event = await eventWith(access, { data: { attendees: [guest({ email: gus.email.toUpperCase() })] } });
             const stranger = await createTestGuest('Stan');
-            expect(await statusOf(gus, event)).toBe('not-started');
-            expect(await statusOf(anna, event)).toBe('come-in');
-            expect(await ask(gus, event)).toMatchObject({ status: 'come-in', letsIn: false });
-            expect(await statusOf(stranger, event)).toBe('ask-first');
+            expect(await answerTo(gus, event)).toBe('not-started');
+            expect(await answerTo(anna, event)).toBe('come-in');
+            expect(await ask(gus, event)).toMatchObject({ status: 'come-in' });
+            expect(await answerTo(stranger, event)).toBe('ask-first');
         },
     );
 
@@ -121,7 +122,7 @@ describe('A guest of the event walks in', () => {
         const { calls } = await getHome(anna.id);
         const read = spyOn(calls, 'getMeeting');
         try {
-            expect(await statusOf(gus, event)).toBe('not-started');
+            expect(await answerTo(gus, event)).toBe('not-started');
             expect(read).not.toHaveBeenCalled();
         } finally {
             read.mockRestore();
@@ -162,7 +163,7 @@ describe('A guest of the event walks in', () => {
         await listOnPhone(event, address);
         const colleague = await createTestUser(address, 'testpassword123', 'Nina');
         await ask(anna, event);
-        expect(await statusOf(colleague, event)).toBe('ask-first');
+        expect(await answerTo(colleague, event)).toBe('ask-first');
 
         // No sign-in makes a guest account here, but one stays when a domain becomes the server's own later.
         const proven = `${crypto.randomUUID()}.test`;
@@ -172,7 +173,7 @@ describe('A guest of the event walks in', () => {
                 await listOnPhone(event, own);
                 const insider = await createTestGuest('Ina');
                 getAuthDrizzleDb().update(userSchema).set({ email: own }).where(eq(userSchema.id, insider.id)).run();
-                expect([own, await statusOf(insider, event)]).toEqual([own, 'ask-first']);
+                expect([own, await answerTo(insider, event)]).toEqual([own, 'ask-first']);
             }
         } finally {
             await updateServerConfig({ memberDomains: {} });
@@ -206,15 +207,28 @@ describe('A guest of the event walks in', () => {
         await save(event, { data: { attendees: [] } });
         const { pass, room } = answer;
         expect((await ask(gus, event, { pass, room })).status).toBe('come-in');
-        expect(await statusOf(stan, event)).toBe('ask-first');
+        expect(await answerTo(stan, event)).toBe('ask-first');
     });
 
     test('nobody walks in on a cancelled event', async () => {
         const event = await eventWith('restricted', { data: { attendees: [guest(tom)] } });
         await save(event, { status: 'cancelled' });
         await ask(anna, event);
-        expect(await statusOf(tom, event)).toBe('ask-first');
+        expect(await answerTo(tom, event)).toBe('ask-first');
     });
+});
+
+test('the event of a call is found by the index on its Meeting', async () => {
+    // A fresh Home, because the connection prepares each statement once.
+    const { calendar } = await getHome((await freshUser('Paul')).id);
+    const prepared = spyOn(Database.prototype, 'prepare');
+    calendar.getEventOfCall(crypto.randomUUID(), null);
+    const queries = prepared.mock.calls.map(([query]) => query);
+    prepared.mockRestore();
+    const plans = queries.map((query) =>
+        calendar.db.all<{ detail: string }>(sql.raw(`EXPLAIN QUERY PLAN ${query}`)).map((row) => row.detail),
+    );
+    expect(plans.flat().join('; ')).toContain('idx_resources_call');
 });
 
 describe('A guest of one date walks in near that date alone', () => {
@@ -225,13 +239,13 @@ describe('A guest of one date walks in near that date alone', () => {
         return event;
     }
 
-    // Gus only looks, since who has a seat already is told that the call ended rather than to knock.
+    // Gus only looks, so he takes no place in the call.
     const lookedUp = async (event: CalendarEvent) => (await ask(gus, event, { join: false })).status;
 
     // What Gus hears at that moment. Anna asks first, so the call goes on.
     const at = async (time: number, event: CalendarEvent) => {
         setSystemTime(time);
-        expect(await statusOf(anna, event)).toBe('come-in');
+        expect(await answerTo(anna, event)).toBe('come-in');
         return lookedUp(event);
     };
 

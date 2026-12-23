@@ -2,7 +2,7 @@
 // share: the Meeting, who is in its call, and the answer to the one question a call page keeps asking, whether it may
 // be in this call.
 
-import type { DrivePathType } from './drive';
+import type { DrivePathRef, DrivePathType } from './drive';
 import type { Reference } from './owner';
 
 // What a Meeting's link holds: whose Home keeps it, and which one it is.
@@ -27,8 +27,8 @@ export const MEETING_ACCESS_LABELS: Record<MeetingAccess, string> = {
 
 export const MEETING_ACCESS_HINTS: Record<MeetingAccess, string> = {
     open: 'Anyone with the link can join',
-    trusted: 'Colleagues and guests can join',
-    restricted: 'Only guests can join',
+    trusted: 'Colleagues and invited people can join',
+    restricted: 'Only invited people can join',
 };
 
 export type Meeting = {
@@ -49,14 +49,14 @@ export type CallPerson = { identity: string; name: string; kind: CallPersonKind;
 export type CallKnock = CallPerson & { email?: string };
 
 // The document somebody shows. Its name is there only for a reader who may open it.
-export type ShownDocument = {
-    ownerId: string;
-    mountId: string;
-    pathId: string;
-    type: DrivePathType;
-    by: string;
-    name?: string;
-};
+export type ShownDocument = DrivePathRef & { type: DrivePathType; by: string; name?: string };
+
+// Someone without a login, by the random key their browser keeps and the name they typed.
+export type CallVisitor = { key: string; name: string };
+
+// What a call page sends each time it asks: whether it joins or only looks, a knock it wants to make, its pass, and the
+// room it is in now.
+export type CallQuestion = { visitor?: CallVisitor; join?: boolean; knock?: boolean; pass?: string; room?: string };
 
 export type CallAnswer =
     // `ask-first` is someone who may knock and has not yet.
@@ -70,9 +70,9 @@ export type CallAnswer =
           identity: string;
           token: string;
           title: string;
+          access: MeetingAccess;
           // Lets this person back in without knocking while the call goes on.
           pass: string;
-          letsIn: boolean;
           // The Meeting's owner or a member of the team that owns it, who may also remove a colleague.
           ownsMeeting: boolean;
           knocks: CallKnock[];

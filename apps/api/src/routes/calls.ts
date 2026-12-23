@@ -72,6 +72,7 @@ export const callsRouter = new Elysia({ name: 'calls' })
     .post(
         '/calls/:ownerId/remove',
         async ({ params: { ownerId }, body, user }): Promise<{ success: boolean }> => {
+            requireNonGuest(user);
             await removeFromCall({ ownerId, meetingId: body.meetingId }, user, body.identity);
             return { success: true };
         },
@@ -81,6 +82,7 @@ export const callsRouter = new Elysia({ name: 'calls' })
     .post(
         '/calls/:ownerId/show',
         async ({ params: { ownerId }, body, user }): Promise<{ success: boolean }> => {
+            requireNonGuest(user);
             await showInCall({ ownerId, meetingId: body.meetingId }, user, body.path);
             return { success: true };
         },

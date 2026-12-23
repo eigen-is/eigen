@@ -65,14 +65,15 @@ function CalendarView() {
 
     // What New event opens at while it is open: a clicked day, a picked range, or neither for the next quarter hour.
     const [creating, setCreating] = useState<{ date?: Date; times?: NewEventTimes; call?: boolean } | null>(null);
-    // A reload or Back would open it again if the URL kept asking.
+    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
+    // Only once the form can show, so its title takes the focus. A reload or Back would open it again if the URL kept
+    // asking.
     useEffect(() => {
-        if (!opensNew) return;
+        if (!opensNew || calendarsLoading) return;
         setCreating({ call: true });
         void navigate({ search: (prev) => ({ ...prev, new: undefined }), replace: true });
-    }, [opensNew, navigate]);
+    }, [opensNew, calendarsLoading, navigate]);
 
-    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
     const { data: sharedCalendars = [], isLoading: sharedLoading } = useSharedCalendars(ownerId);
 
     const days = useMemo(() => viewDays(mode, focus), [mode, focus]);

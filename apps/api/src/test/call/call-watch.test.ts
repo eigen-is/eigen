@@ -85,13 +85,18 @@ test('a removal that LiveKit failed is done at the next look', async () => {
     expect(livekit.requests('RemoveParticipant', room).at(-1)?.body).toMatchObject({ identity });
 });
 
-test('a call ends a minute after its last colleague left', async () => {
+test('a call ends a minute after its last colleague left, at a later look when LiveKit fails the first time', async () => {
     // Another call keeps the looks going.
     await comeIn(tom, await newMeeting());
     const { room } = await comeIn(anna, await newMeeting());
     await look(looked(room));
     livekit.rooms.get(room)?.people.splice(0);
     for (let seconds = 5; seconds <= 60; seconds += 5) await look(looked(room));
-    expect(livekit.rooms.has(room)).toBe(true);
+    expect(livekit.requests('DeleteRoom', room)).toHaveLength(0);
+    livekit.broken.add('DeleteRoom');
+    const logged = spyOn(console, 'error').mockImplementation(() => {});
+    await look(() => livekit.requests('DeleteRoom', room).length === 1);
+    logged.mockRestore();
+    livekit.broken.clear();
     await look(() => !livekit.rooms.has(room));
 });

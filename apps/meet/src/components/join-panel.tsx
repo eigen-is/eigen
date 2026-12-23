@@ -11,6 +11,8 @@ import type { CallSnapshot, JoinOptions } from '../lib/call-session';
 
 const FACES_SHOWN = 3;
 
+export const CHECK_THE_LINK = 'Check the link and the time with the person who invited you.';
+
 const KNOCK_PROBLEMS = {
     'nobody-lets-in': 'Nobody in the call can let you in right now. Try again in a minute.',
     'too-many': 'Too many people are waiting to join. Try again in a few minutes.',
@@ -63,19 +65,14 @@ export function JoinPanel({ call, visitorName, onJoin }: JoinPanelProps) {
                     }}
                 >
                     {visitorName && (
-                        <>
-                            <p className="font-medium">What's your name?</p>
-                            <TextField
-                                label="Your name"
-                                labelClassName="sr-only"
-                                placeholder="Your name"
-                                autoComplete="name"
-                                maxLength={VISITOR_NAME_MAX_LENGTH}
-                                value={visitorName.value}
-                                onChange={visitorName.onChange}
-                                problem={!name && FIELD_MESSAGES.nameMissing}
-                            />
-                        </>
+                        <TextField
+                            label="Your name"
+                            autoComplete="name"
+                            maxLength={VISITOR_NAME_MAX_LENGTH}
+                            value={visitorName.value}
+                            onChange={visitorName.onChange}
+                            problem={!name && FIELD_MESSAGES.nameMissing}
+                        />
                     )}
                     <Button type="submit" pending={pending} className="min-w-48">
                         {joinLabel(call)}
@@ -86,14 +83,17 @@ export function JoinPanel({ call, visitorName, onJoin }: JoinPanelProps) {
     );
 }
 
-function textOf({ phase, wantsIn, cantKnock }: CallSnapshot): string | undefined {
-    if (phase === 'not-started') return "The call hasn't started yet. You join as soon as it starts.";
+function textOf({ phase, wantsIn, waitsLong, cantKnock }: CallSnapshot): string | undefined {
+    if (phase === 'not-started') {
+        const text = "The call hasn't started yet. You join as soon as it starts.";
+        return waitsLong ? `${text} ${CHECK_THE_LINK}` : text;
+    }
     if (phase === 'waiting' && wantsIn) return 'Asking to be let in...';
     if (phase === 'full') return 'This call is full.';
     return cantKnock && KNOCK_PROBLEMS[cantKnock];
 }
 
-export function joinLabel({ phase, ready }: Pick<CallSnapshot, 'phase' | 'ready'>): string {
+function joinLabel({ phase, ready }: Pick<CallSnapshot, 'phase' | 'ready'>): string {
     switch (phase) {
         case 'busy':
             return 'Leave and join';

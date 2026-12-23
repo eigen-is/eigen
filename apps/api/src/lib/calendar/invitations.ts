@@ -26,6 +26,7 @@ import {
     guestCutOf,
     isNewerRevision,
     patchEvent,
+    setCallId,
     sizeCap,
     stampInvitationLink,
     storedOrganizer,
@@ -360,6 +361,8 @@ async function decideInboundRequest(
         // A claim stands whatever the message's revision, and the occurrences just added take the link too.
         stampInvitationLink(component, link);
         patchEvent(component, null, { data: { organizer: claim } }, events.writeContext(false));
+        // Only an organizer changes the call, so on an invitation nobody could remove it.
+        setCallId(component, null);
     } else if (!changed) {
         // A redelivery changes nothing, so it bumps no ctag and sends no second notice.
         return { kind: 'dropped', reason: 'nothing newer to apply' };
