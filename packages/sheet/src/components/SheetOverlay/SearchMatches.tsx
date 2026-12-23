@@ -16,7 +16,13 @@ type Lines = { top: number; bottom: number; left: number; right: number };
 // Lines can be sized down to a pixel, so a pane can show more cells than a render that follows a scroll can draw.
 const MOST_DRAWN = 1000;
 
-export function SearchMatches({ left, top, width, height, fixedLeft, fixedTop }: Props) {
+// With no matches nothing follows the scroll.
+export function SearchMatches(pane: Props) {
+    const searching = useWorkbook((c) => !!c.searchActive || !!c.searchHighlights?.length);
+    return searching ? <MatchesInView {...pane} /> : null;
+}
+
+function MatchesInView({ left, top, width, height, fixedLeft, fixedTop }: Props) {
     const { refs } = useContext(WorkbookContext);
     const visibledatarow = useWorkbook((c) => c.visibledatarow);
     const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
