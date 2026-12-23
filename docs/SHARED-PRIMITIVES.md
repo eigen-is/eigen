@@ -1329,7 +1329,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1516)
+## Utilities & constants (1517)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1777,6 +1777,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EMOJI_FAMILIES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `emptyContact` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
 | `encodeModifiedUtf7` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
+| `EVENT_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `FALLBACK_FONTS` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `FONT_FACES` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `fontLineHeight` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |

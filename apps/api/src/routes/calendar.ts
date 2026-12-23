@@ -2,7 +2,7 @@
 // Calendar of the owner in the URL, checks that the caller may use it, and passes the work to it. A team has a
 // calendar of its own too.
 
-import { CALENDAR_NAME_MAX_LENGTH, ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
+import { CALENDAR_NAME_MAX_LENGTH, EVENT_MAX_BYTES, ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
@@ -27,7 +27,6 @@ import {
     routedCalendar,
     syncTeamCalendars,
 } from '../lib/calendar/get-calendar';
-import { EVENT_MAX_BYTES } from '../lib/calendar/resource-store';
 import { ApiError, ICS_IMPORT_MAX_EVENTS, NOT_A_CALENDAR_FILE } from '../lib/core';
 import { contentDisposition, readBoundedBodyBytes } from '../lib/core/http';
 import { readImportSourceBytes } from '../lib/drive';

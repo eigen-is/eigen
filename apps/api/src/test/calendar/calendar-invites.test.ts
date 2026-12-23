@@ -245,12 +245,14 @@ describe('An invitation between two Homes', () => {
 
         const sse = await collectSSE(charlie.id);
         try {
-            await calendar.cancelInvitationOccurrence(orgEventId, organizer, {
-                recurrenceDate: '2026-06-08',
-                recurrenceId: { instant: at(WEEK), timezone: null },
-                sequence: 1,
-                dtstamp: new Date(),
-            });
+            await calendar.cancelInvitationOccurrences(orgEventId, organizer, [
+                {
+                    recurrenceDate: '2026-06-08',
+                    recurrenceId: { instant: at(WEEK), timezone: null },
+                    sequence: 1,
+                    dtstamp: new Date(),
+                },
+            ]);
 
             await eventually(
                 async () => sse.events.some((e) => e.type === SSEventType.CALENDAR_EVENT_UPDATED),

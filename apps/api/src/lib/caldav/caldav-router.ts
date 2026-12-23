@@ -2,10 +2,10 @@
 // WebDAV method and URL, such as PROPFIND, REPORT, PUT and MKCALENDAR, to a handler that answers in the format
 // those clients expect. Requests sign in with an app password over HTTP Basic auth.
 
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import Elysia from 'elysia';
 import { requireSelf } from '../auth/access';
 import { authenticateBasic } from '../auth/protocol-auth';
-import { EVENT_MAX_BYTES } from '../calendar/resource-store';
 import { readBoundedBody, readBoundedBodyBytes } from '../core/http';
 import { DAV_BODY_MAX_BYTES } from '../dav/body';
 import { parseCollectionPath } from '../dav/href';

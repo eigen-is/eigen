@@ -257,6 +257,22 @@ describe('the web form', () => {
         expect(stampsOf(resource)).toEqual([expected, expected]);
     });
 
+    test('the first reference of an event that held none reaches that guest in every block', () => {
+        const resource = parseResource(vcal(master(...people(false)), moved(...people(false))));
+        const attendees = [
+            row('anna@eigen.example', { ref: ANNA, status: 'accepted', name: 'Anna' }),
+            row('bob@eigen.example', { name: 'Bob' }),
+            row('olga@outside.org', { name: 'Olga' }),
+        ];
+        patchEvent(resource, null, { data: { attendees } }, CTX);
+
+        expect(stampsOf(resource).map((stamps) => stamps['attendee mailto:anna@eigen.example'])).toEqual([ANNA, ANNA]);
+        expect(stampsOf(resource).map((stamps) => stamps['attendee mailto:bob@eigen.example'])).toEqual([
+            undefined,
+            undefined,
+        ]);
+    });
+
     test('a guest the save adds carries its reference into every block it joins', () => {
         const resource = stored();
         const attendees = [
