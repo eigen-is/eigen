@@ -1,6 +1,7 @@
 // EigenApp is the root every Eigen app renders around its router: the hotkeys, the query client, auth, theme,
-// the server event stream, uploads, previews and the command palette. It also keeps a file dropped
-// outside a drop target from navigating the tab away, and binds the print key to print the open document.
+// the server event stream, uploads, previews and the command palette. It asks for the server's config beside the
+// session, so the first page has both. It also keeps a file dropped outside a drop target from navigating the tab
+// away, and binds the print key to print the open document.
 
 import type { HotkeysProviderOptions } from '@tanstack/react-hotkeys';
 import { HotkeysProvider, useHotkey } from '@tanstack/react-hotkeys';
@@ -8,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@workspace/lib/auth';
 import { PRINT_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
+import { publicConfigQuery } from '@workspace/lib/public';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { printDocument } from '../../../lib/print-element';
@@ -60,6 +62,9 @@ export function EigenApp({ children }: EigenAppProps) {
                 },
             }),
     );
+    useEffect(() => {
+        queryClient.prefetchQuery(publicConfigQuery);
+    }, [queryClient]);
 
     return (
         <HotkeysProvider defaultOptions={HOTKEY_DEFAULTS}>

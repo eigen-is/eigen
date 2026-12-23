@@ -1,6 +1,7 @@
 // The Vite config of every web app: each app's own config calls createAppConfig with its name, which sets the app's base
-// path, dev port and build folder and adds the plugins all apps share, such as the security headers in each app's HTML
-// and the React Compiler. Scripts that start a dev stack of their own read the ports from APP_PORTS.
+// path, dev port and build folder and adds the plugins all apps share, such as the security headers in each app's HTML,
+// what a built page loads beside its scripts, and the React Compiler. Scripts that start a dev stack of their own read
+// the ports from APP_PORTS.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -45,6 +46,7 @@ export function createAppConfig(appName: string) {
             appUrlsPlugin(),
             webAppMetadataPlugin(),
             securityAndThemePlugin(),
+            appName !== 'index' && preloadPlugin(),
             tanstackRouter({
                 target: 'react',
                 autoCodeSplitting: true,
@@ -138,6 +140,25 @@ function webAppMetadataPlugin(): Plugin {
 </head>`,
             );
         },
+    };
+}
+
+// Every app asks for the session and the server's config before it draws, so its page starts both beside its scripts.
+// Only a build: in dev the scripts take seconds, and the browser warns about a preload nothing has used yet.
+function preloadPlugin(): Plugin {
+    let apiHost = '';
+    return {
+        name: 'eigen-preload',
+        apply: 'build',
+        configResolved(config) {
+            apiHost = config.env.VITE_API_HOST ?? '';
+        },
+        transformIndexHtml: () =>
+            ['auth/get-session', 'p/config'].map((read) => ({
+                tag: 'link',
+                attrs: { rel: 'preload', as: 'fetch', href: `${apiHost}/${read}`, crossorigin: 'use-credentials' },
+                injectTo: 'head',
+            })),
     };
 }
 
