@@ -440,8 +440,8 @@ export class Calendar {
         const event = buildCalendarEvent(type, ownerId);
         this.home.broadcast(event);
         const owner = parseReference(ownerId);
-        const shares = calendarId ? this.calendarById(calendarId)?.shares : null;
-        loadedReaders(ownerId, owner?.kind === 'team' ? [owner.ref] : (shares ?? []).map((share) => share.targetId))
+        const sharedWith = calendarId ? this.calendarById(calendarId)?.shares : null;
+        loadedReaders(ownerId, owner?.kind === 'team' ? [owner.ref] : (sharedWith ?? []).map((share) => share.targetId))
             .then((readers) => broadcastToHomes(readers, event))
             .catch((error: unknown) => console.error(`calendar: telling the readers of ${ownerId} failed`, error));
     }
