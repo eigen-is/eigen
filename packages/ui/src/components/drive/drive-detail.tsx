@@ -43,9 +43,9 @@ type DriveDetailProps = {
 export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailProps) {
     const { user } = useAuth();
     const runner = useDriveFileActionRunner(path, siblings, actions.capabilities.canWrite);
-    // An arrow key held down a list draws rows it only passes, so whatever else it asks of an item waits for this answer.
-    const { data: answer } = usePathInfo(path.ownerId, path.mountId, path.id);
-    const isAnswered = !!answer;
+    // An arrow key held down a list draws rows it only passes, so whatever else it asks of an item waits for this answer,
+    // a refusal included.
+    const { isFetched: isAnswered } = usePathInfo(path.ownerId, path.mountId, path.id);
 
     // The buttons draw the rows the view offers for this item, with the rows' own labels and icons.
     const driveAction = (id: DriveActionId) => actions.actionsFor([path]).find((action) => action.id === id);
