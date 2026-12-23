@@ -300,6 +300,24 @@ describe('buildSections', () => {
         expect(sections.topHit?.id).toBe('f.exact');
     });
 
+    test.each([
+        ['file:meeting', 'file'],
+        ['mail:from:bob meeting', 'mail'],
+    ] as const)('%s finds the exact name behind its prefix and filters', (input, scope) => {
+        const sections = buildSections({
+            action: [],
+            contact: [],
+            smart: [],
+            mail: [mailResult('mail.start', 'Meeting notes', 1), mailResult('mail.exact', 'Meeting', 0)],
+            file: [fileResult('file.start', 'Meeting notes', 1), fileResult('file.exact', 'Meeting.txt', 0)],
+            help: [],
+            recent: [],
+            input,
+            scope,
+        });
+        expect(sections.topHit?.id).toBe(`${scope}.exact`);
+    });
+
     test('a title that is no file keeps what follows its last dot', () => {
         const sections = buildSections({
             action: [],

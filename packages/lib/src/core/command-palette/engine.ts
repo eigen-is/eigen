@@ -3,6 +3,7 @@
 
 import type { PaletteResult, PaletteScope, Sections } from '@workspace/lib/types/command-palette';
 import { uniqBy } from 'es-toolkit';
+import { parseQuery } from './parse-query';
 import { fileMatchQuality, structuralMatchQuality } from './rank';
 
 type BuildInput = {
@@ -92,12 +93,11 @@ export function buildSections(input: BuildInput): Sections {
             ...helpList,
             ...scopedActions,
         ];
+        const { q: words } = parseQuery(input.input);
         let bestQuality = 0;
         for (const r of candidates) {
             const q =
-                r.kind === 'file'
-                    ? fileMatchQuality(input.input, r.payload.name)
-                    : structuralMatchQuality(input.input, r.title);
+                r.kind === 'file' ? fileMatchQuality(words, r.payload.name) : structuralMatchQuality(words, r.title);
             if (q && QUALITY_RANK[q] > bestQuality) {
                 bestQuality = QUALITY_RANK[q];
                 topHit = { ...r, group: 'top-hit' };
