@@ -500,7 +500,9 @@
         margin: 0;
     }
 
-    p + p {
+    /* No sibling rule here may match a doc's own paragraphs, or each Enter makes the browser style every later block
+       again. They have no margin above without one. */
+    p + p:where(:not(.eigen-doc > *)) {
         margin-top: 0.5em;
     }
 
@@ -545,13 +547,13 @@
         margin-bottom: var(--doc-space-after, 11pt);
     }
 
-    & > * + * {
+    & > :where(:not(:first-child)) {
         margin-top: 0.75em;
     }
 
     /* A paragraph's space before is its own (DOCUMENT_PARAGRAPH_FORMAT's 0), so one follows another at the space after
        the first alone, as in Word and Google Docs. */
-    & > p + p {
+    & > p + p:where(:not(.eigen-doc > *)) {
         margin-top: 0;
     }
 
