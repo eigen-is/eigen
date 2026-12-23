@@ -24,7 +24,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list. That box takes `from:` and `to:` now too
 - **Mail apps that set themselves up** — Thunderbird finds your mail server by your email address, also when your mail domain differs from your web address, and offers your calendars and contacts when the two share a domain. For that, `autoconfig.` before the mail domain must point at your server
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
-- **Crop and flip pictures in Docs, Sheets, Slides and Vector** — double-click a picture to crop it: drag the black handles, or drag the picture under them. A crop hides a part and never removes it. Right-click to flip a picture, or to take its crop off with **Reset image**
+- **Crop and flip pictures in Docs, Sheets, Slides and Vector** — double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
 
 ### Changed
 
@@ -42,7 +42,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Cropped and flipped pictures from Office** — they look in Slides, Docs and Sheets as in the file, no longer squashed or the wrong way round, and stay so in a download and when you copy them. The cut-off part stays in the document
+- **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, no longer squashed or the wrong way round. They stay so when you download or copy them
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
