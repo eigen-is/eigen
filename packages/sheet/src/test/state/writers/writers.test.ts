@@ -2,7 +2,7 @@
 // writer's batch is read as the wire reads it and landed on the workbook the context reads, so a test sees what the
 // cells then hold, show and wear, and what the batch said.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setSystemTime, test } from 'bun:test';
 import { parseA1Range } from '@workspace/formula/text';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { fittedRowHeight, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
@@ -89,6 +89,29 @@ describe('typeCell', () => {
         typeCell(ctx, apply, 0, 0, '2026-01-05');
         expect(sheet().date(0, 0)).toBe(46027);
         expect(sheet().display(0, 0)).toBe('2026-01-05');
+    });
+
+    test('a typed date without a year is of this year, and a date rule takes a written date', () => {
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            records: {
+                validation: {
+                    d: {
+                        ranges: [[0, 0, 0, 0]],
+                        order: 'a0',
+                        rule: { type: 'date', condition: 'greaterThan', values: [45000], reject: 1 },
+                    },
+                },
+            },
+        });
+        setSystemTime(new Date(2027, 5, 1));
+        expect(typeCell(ctx, apply, 0, 0, '15 Jun 2024')).toBe(true);
+        typeCell(ctx, apply, 1, 0, '15 June');
+        setSystemTime();
+        expect([0, 1].map((row) => [sheet().value(row, 0), sheet().display(row, 0)])).toEqual([
+            [45458, '15 Jun 2024'],
+            [46553, '15 June'],
+        ]);
     });
 
     test('a typed error is an error, and a text behind a quote is that text, marked', () => {

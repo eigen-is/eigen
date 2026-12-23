@@ -4,31 +4,10 @@
 // here; showing a number in its format is the formula package's numberDisplay.
 
 import { formatKind, isError } from '@workspace/formula/format';
-import { parseNumber } from '@workspace/formula/text';
+import { parseDateTime, parseNumber, serialDate } from '@workspace/formula/text';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Literal } from './book/handle';
-import { ID_CARD_NUMBER, isdatetime, isPlainNumber } from './validation';
-
-const DAY_MS = 86_400_000;
-// Excel serial 1 is 1900-01-01, and serial 60 is the 1900-02-29 that never existed
-// (the Lotus leap-year bug), so every date from 1900-03-01 on sits one day later.
-const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 31);
-const LOTUS_LEAP_MS = Date.UTC(1900, 2, 1);
-
-// A Date's Excel serial, from its local calendar fields: a Date a person typed or picked means that local day, which
-// west of Greenwich is the day before in UTC.
-export function dateToSerial(value: Date): number {
-    const local = Date.UTC(
-        value.getFullYear(),
-        value.getMonth(),
-        value.getDate(),
-        value.getHours(),
-        value.getMinutes(),
-        value.getSeconds(),
-        value.getMilliseconds(),
-    );
-    return (local - EXCEL_EPOCH_MS + (local >= LOTUS_LEAP_MS ? DAY_MS : 0)) / DAY_MS;
-}
+import { ID_CARD_NUMBER, isPlainNumber } from './validation';
 
 // Excel's uppercase TRUE/FALSE, for a typed or imported boolean and a formula's alike.
 export function booleanDisplay(value: boolean): string {
@@ -83,12 +62,22 @@ export function breaksLineAfter(code: number): boolean {
 // digits with their commas, the decimals and what stands behind.
 const AMOUNT = /^([\s(+\-\p{Sc}]*)(?=[.\d])([\d,]*)(?:\.(\d*))?([\s)%\p{Sc}]*)$/u;
 
-// A time of day on its own, such as 13:45 or 1:45:30 PM, which a cell holds as the fraction of a day it is.
-const TIME = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?:\s?([AP]M))?$/i;
+// The time a text ends with, such as 13:45 or 1:45:30 PM: its hours, its seconds and its half of the day.
+const CLOCK = /(?:^|\s)(\d{1,4}):[0-5]\d(:[0-5]\d)?(\s?[AP]M)?$/i;
+
+const YEAR_FIRST = /^\d{4}([/-])\d\d?\1\d\d?$/;
+
+// A date with its month by name, by what comes first: the day, the year or the month. A year is two or four digits.
+const WRITTEN =
+    /^(?:\d\d?[ /-]*[a-z]+(?:[ /-]*\d\d(?:\d\d)?)?|\d{4}[ /-]*[a-z]+(?:[ /-]*\d\d?)?|[a-z]+[ /-]*\d[\d, ]*)$/i;
+
+// A day and a month alone. One that touches its day or a mark before it, such as MAR1 or JUN-24, is a code.
+const YEARLESS = /^(?:\d\d?[ /-]+[a-z]+|[a-z]+ +\d\d?)$/i;
 
 // A person's typed text as a number, a boolean or itself, with the number format a number brings: 1,000.50 is 1000.5
-// in #,##0.00, and 3.5 brings none, as in Excel. An amount is what a formula reads in the same text.
-export function parseCellInput(text: string): { value: string | number | boolean; fa?: string } {
+// in #,##0.00, and 3.5 brings none, as in Excel. An amount and a date are what a formula
+// reads in the same text; a date without a year is of `year`, or text when none is given.
+export function parseCellInput(text: string, year?: number): { value: string | number | boolean; fa?: string } {
     const typed = text.trim();
     if (/^(true|false)$/i.test(text)) return { value: text.toUpperCase() === 'TRUE' };
     if (ID_CARD_NUMBER.test(typed)) return { value: text };
@@ -96,21 +85,33 @@ export function parseCellInput(text: string): { value: string | number | boolean
     const amount = AMOUNT.exec(typed);
     const number = amount ? parseNumber(typed) : undefined;
     if (amount && number !== undefined) return { value: number, fa: amountFormat(amount) };
-    if (isdatetime(typed, '24') || isdatetime(typed, '12')) {
-        const value = dateToSerial(new Date(typed.replace(/-/g, '/').replace(/\s?(AM|PM)/i, ' $1')));
-        const clock = `h:mm${/:\d+:/.test(typed) ? ':ss' : ''}${/[AP]M$/i.test(typed) ? ' AM/PM' : ''}`;
-        return { value, fa: Number.isInteger(value) ? 'yyyy-MM-dd' : `yyyy-MM-dd ${clock}` };
-    }
-    const time = TIME.exec(typed);
-    if (time && Number(time[1]) <= (time[4] ? 12 : 23)) {
-        const [, hour, minute, second = '0', half] = time;
-        const hours = half ? (Number(hour) % 12) + (half.toUpperCase() === 'PM' ? 12 : 0) : Number(hour);
-        return {
-            value: (hours * 3600 + Number(minute) * 60 + Number(second)) / 86400,
-            fa: `h:mm${time[3] ? ':ss' : ''}${half ? ' AM/PM' : ''}`,
-        };
-    }
-    return { value: text };
+    return readDate(typed, year) ?? { value: text };
+}
+
+// A text the marks of a date or a time let through, as a formula reads it. Hours past a day alone are a duration.
+function readDate(typed: string, year: number | undefined): { value: number; fa: string } | undefined {
+    const clock = CLOCK.exec(typed);
+    const date = clock ? typed.slice(0, clock.index).trimEnd() : typed;
+    const elapsed = clock !== null && Number(clock[1]) > 23;
+    if (date !== '' && (elapsed || !(YEAR_FIRST.test(date) || WRITTEN.test(date)))) return undefined;
+    const yearless = YEARLESS.test(date);
+    // The engine reads AM and PM only after a space.
+    const value = parseDateTime(typed.replace(/\s?([AP]M)$/i, ' $1'), yearless ? year : undefined);
+    // It also reads Feb 30 as February 1930, a day of no year here.
+    if (value === undefined || (yearless && serialDate(Math.floor(value)).year !== year)) return undefined;
+    const time = clock && `${elapsed ? '[h]' : 'h'}:mm${clock[2] ? ':ss' : ''}${clock[3] ? ' AM/PM' : ''}`;
+    return { value, fa: [date && dateFormat(date), time].filter(Boolean).join(' ') };
+}
+
+// The format that shows a date as it was typed, an all-digit one with its zeros.
+function dateFormat(date: string): string {
+    if (YEAR_FIRST.test(date)) return 'yyyy-MM-dd';
+    return date
+        .replace(/[a-z]+/i, (month) => (month.length === 3 ? 'MMM' : 'MMMM'))
+        .replace(/\d{4}/, 'yyyy')
+        .replace(/^(\d\d?\D+)\d\d$/, '$1yy')
+        .replace(/0\d/, 'dd')
+        .replace(/\d+/, 'd');
 }
 
 // A plain number too long or too small to read in full brings E notation, with up to five of its decimals.

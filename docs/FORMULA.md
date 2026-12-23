@@ -28,7 +28,7 @@ Accepted: the transcendental functions, such as `LN`, `EXP`, `LOG`, the trigonom
 | Entry | What it holds |
 |---|---|
 | `@workspace/formula` | The engine, the function registry `FUNCTIONS` and the error values |
-| `@workspace/formula/text` | The parser and printers, A1 labels, sheet names, the edit transforms, the xlsx dialect, the stored-format constants and the reading of a typed number |
+| `@workspace/formula/text` | The parser and printers, A1 labels, sheet names, the edit transforms, the xlsx dialect, the stored-format constants and the reading of a typed number or date |
 | `@workspace/formula/format` | Number display and `isError` |
 | `@workspace/formula/names` | The function names and their argument counts, for the formula editor's hints |
 

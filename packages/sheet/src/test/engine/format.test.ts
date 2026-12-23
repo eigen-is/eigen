@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
-import { parseNumber } from '@workspace/formula/text';
+import { parseDateTime, parseNumber } from '@workspace/formula/text';
 import { formatAfter, numberText, parseCellInput, wrapsText } from '../../engine/format';
 
 describe('engine/format — numberText', () => {
@@ -73,15 +73,6 @@ describe('engine/format — parseCellInput', () => {
         ['€5%', 0.05, '0%', '5%'],
         ['true', true, undefined, 'TRUE'],
         ['FALSE', false, undefined, 'FALSE'],
-        ['2020-02-29', 43890, 'yyyy-MM-dd', '2020-02-29'],
-        ['2020-01-05 1:30 PM', 43835.5625, 'yyyy-MM-dd h:mm AM/PM', '2020-01-05 1:30 PM'],
-        ['2020-1-5 1:30:05', 43835.06255787037, 'yyyy-MM-dd h:mm:ss', '2020-01-05 1:30:05'],
-        ['2020-01-05 1:30PM', 43835.5625, 'yyyy-MM-dd h:mm AM/PM', '2020-01-05 1:30 PM'],
-        ['2020/1/5 13:30', 43835.5625, 'yyyy-MM-dd h:mm', '2020-01-05 13:30'],
-        ['13:45', 0.5729166666666666, 'h:mm', '13:45'],
-        ['9:30:05', 0.39589120370370373, 'h:mm:ss', '9:30:05'],
-        ['1:45:30 pm', 0.5732638888888889, 'h:mm:ss AM/PM', '1:45:30 PM'],
-        ['12:15 AM', 0.010416666666666666, 'h:mm AM/PM', '12:15 AM'],
     ] as const)('%p is %p in the format %p, shown as %p', (typed, value, fa, shown) => {
         const read = parseCellInput(typed);
         expect(read).toEqual({ value, fa });
@@ -94,17 +85,69 @@ describe('engine/format — parseCellInput', () => {
         ['a comma for decimals', ['1,5', '€12,50', '€1.234,56', '5,50 €']],
         ['a currency by its letters, or twice', ['5 EUR', 'EUR 5', 'kr 5', '£1k', '$5$', '€']],
         ['ratios, fractions and codes', ['16:9', '9:5', '1/2', '1 1/2', '1/2024', '1-2-3', '5/1/2026', '4 PM']],
-        ['no day of the calendar', ['2020-00-05', '2020-04-31', '2019-02-29']],
-        ['no time of a day', ['1:60', '13:00 PM', '2020-01-01 24:00', '2020-01-01 1:60', '2020-01-01 13:00 PM']],
-        ['half of a time', ['2020-01-01 AM', '2020/1/1PM']],
+        ['no day of the calendar', ['2020-00-05', '2020-04-31', '2019-02-29', '31 Jun 2024', '29 Feb 2023']],
+        ['no day of this year', ['Feb 30', 'Jun 45', '29 Feb', 'Feb 29']],
+        ['a month with no day apart from it', ['MAR1', '1MAR', 'JUN24', 'SEP-12', 'Jun-24', 'Jun/24', 'Jun', '12Dec3']],
+        ['a day or a month in other words', ['15 juni 2024', 'Sat 15 Jun 2024', '15th June 2024', '15 Jun. 2024']],
+        ['a year of one or three digits', ['12 Dec 3', '15 Jun 024', '2024 Jun 015 x']],
+        ['no time of a day', ['1:60', '13:00 PM', '25:00 PM', '2020-01-01 24:00', '2020-01-01 1:60', '4:5:6']],
+        ['half of a time', ['2020-01-01 AM', '2020/1/1PM', '15 Jun 2024 14']],
         ['a resident ID', ['110101199003078888']],
     ])('stays text: %s', (_what, texts) => {
-        expect(texts.map((typed) => parseCellInput(typed))).toEqual(texts.map((value) => ({ value })));
+        expect(texts.map((typed) => parseCellInput(typed, 2026))).toEqual(texts.map((value) => ({ value })));
     });
 
-    test('an amount is the number a formula reads in the same text', () => {
+    // The format mirrors the text, so what is shown reads back as the same date.
+    test.each([
+        ['2020-02-29', 43890, 'yyyy-MM-dd', '2020-02-29'],
+        ['2020/1/5', 43835, 'yyyy-MM-dd', '2020-01-05'],
+        ['1900-01-15', 16, 'yyyy-MM-dd', '1900-01-15'],
+        ['1850-06-15', -18095, 'yyyy-MM-dd', '1850-06-15'],
+        ['15 Jun 2024', 45458, 'd MMM yyyy', '15 Jun 2024'],
+        ['5 JUNE 2024', 45448, 'd MMMM yyyy', '5 June 2024'],
+        ['05-jun-24', 45448, 'dd-MMM-yy', '05-Jun-24'],
+        ['15/Jun/2024', 45458, 'd/MMM/yyyy', '15/Jun/2024'],
+        ['15Jun2024', 45458, 'dMMMyyyy', '15Jun2024'],
+        ['Jun 15, 2024', 45458, 'MMM d, yyyy', 'Jun 15, 2024'],
+        ['June 15 2024', 45458, 'MMMM d yyyy', 'June 15 2024'],
+        ['2024 Jun 05', 45448, 'yyyy MMM dd', '2024 Jun 05'],
+        ['2024-Jun-15', 45458, 'yyyy-MMM-d', '2024-Jun-15'],
+        ['June 2024', 45444, 'MMMM yyyy', 'June 2024'],
+        ['DEC-2024', 45627, 'MMM-yyyy', 'Dec-2024'],
+        ['15 June', 46188, 'd MMMM', '15 June'],
+        ['15-Jun', 46188, 'd-MMM', '15-Jun'],
+        ['May 5', 46147, 'MMM d', 'May 5'],
+        ['2020-01-05 1:30PM', 43835.5625, 'yyyy-MM-dd h:mm AM/PM', '2020-01-05 1:30 PM'],
+        ['2020-1-5 1:30:05', 43835.06255787037, 'yyyy-MM-dd h:mm:ss', '2020-01-05 1:30:05'],
+        ['15 Jun 2024 14:30', 45458 + 14.5 / 24, 'd MMM yyyy h:mm', '15 Jun 2024 14:30'],
+        ['15 Jun 14:30', 46188 + 14.5 / 24, 'd MMM h:mm', '15 Jun 14:30'],
+        ['13:45', 0.5729166666666666, 'h:mm', '13:45'],
+        ['1:45:30 pm', 0.5732638888888889, 'h:mm:ss AM/PM', '1:45:30 PM'],
+        ['12:15 AM', 0.010416666666666666, 'h:mm AM/PM', '12:15 AM'],
+        ['24:00', 1, '[h]:mm', '24:00'],
+        ['100:30', 100.5 / 24, '[h]:mm', '100:30'],
+        ['40:00:00', 40 / 24, '[h]:mm:ss', '40:00:00'],
+    ] as const)('%p is the date or time %p in the format %p, shown as %p', (typed, value, fa, shown) => {
+        const read = parseCellInput(typed, 2026);
+        expect(read).toEqual({ value, fa });
+        expect(numberDisplay(read.value, fa)).toBe(shown);
+        expect(parseCellInput(shown, 2026).value).toBe(value);
+    });
+
+    test('a date without a year is text where no year is given', () => {
+        expect([parseCellInput('15 June'), parseCellInput('15 June 14:30')]).toEqual([
+            { value: '15 June' },
+            { value: '15 June 14:30' },
+        ]);
+    });
+
+    test('an amount, a date and a time are the number a formula reads in the same text', () => {
         const amounts = ['€1,234.56', '(£5)', '5 ₺', '12.5%', '1,000'];
+        const dates = ['15 Jun 24', 'June 2024', '2024-06-15 9:05', '100:30', '1900-01-01'];
         expect(amounts.map((typed): unknown => parseCellInput(typed).value)).toEqual(amounts.map(parseNumber));
+        expect(dates.map((typed): unknown => parseCellInput(typed).value)).toEqual(
+            dates.map((typed) => parseDateTime(typed)),
+        );
     });
 });
 

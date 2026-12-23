@@ -173,6 +173,15 @@ describe('a condition', () => {
         expect(matches(cond('dateAfter', '2026-06-11'), {})).toBe(false);
     });
 
+    test('a date with its month written out is that day, of this year where it names none', () => {
+        const june = `${new Date().getFullYear()}-06-11`;
+        expect(matches(cond('dateEqual', '11 Jun 2026'), dated('2026-06-11'))).toBe(true);
+        expect(matches(cond('dateEqual', '11 Jun 2026'), dated('2026-06-12'))).toBe(false);
+        expect(matches(cond('dateEqual', '11 June'), dated(june))).toBe(true);
+        expect(matches(cond('dateAfter', '11 June'), dated(june))).toBe(false);
+        expect(matches(cond('greaterThan', '11 Jun 2026'), dated('2026-06-12'))).toBe(true);
+    });
+
     test('unparseable date input is a no-op: every cell matches', () => {
         expect(matches(cond('dateEqual', 'not a date'), dated('2026-06-11'))).toBe(true);
         expect(matches(cond('dateBefore', 'garbage'), said('x'))).toBe(true);

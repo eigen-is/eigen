@@ -3,8 +3,10 @@
 // key, a double click, the formula bar or Insert function, so a read-only grid refuses them all here. It loads the cell
 // only as it opens: from then on the text is the person's, whatever a peer does to the cell or its row.
 
+import { formatKind, numberDisplay } from '@workspace/formula/format';
 import { escapeHtml } from '@workspace/lib/html';
 import type { Sheet } from '../../engine/book/handle';
+import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
 import { functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
@@ -48,11 +50,16 @@ export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
     return formula === null ? escapeHtml(cellEditText(sheet, r, c)) : functionHTMLGenerate(formula);
 }
 
-// The text a value is edited as: a date, a boolean or a percent as the grid shows it, any other as it is held.
+// The text a value is edited as: a boolean or a percent as the grid shows it, a date or a time as the grid shows it
+// where that reads back as the same day, else in full from its year on, and any other value as it is held.
 export function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     if (value === null || typeof value === 'string') return value ?? '';
     const shown = sheet.display(r, c);
-    const asHeld = typeof value === 'number' && sheet.date(r, c) === null && !shown.includes('%');
-    return asHeld ? String(value) : shown;
+    if (typeof value !== 'number' || shown.includes('%')) return shown;
+    const kind = formatKind(sheet.look(r, c).fa ?? 'General');
+    if (kind !== 'date' && kind !== 'time') return String(value);
+    const { value: read } = parseCellInput(shown, new Date().getFullYear());
+    if (typeof read === 'number' && (kind === 'time' || Math.floor(read) === Math.floor(value))) return shown;
+    return numberDisplay(value, Number.isInteger(value) ? 'yyyy-MM-dd' : 'yyyy-MM-dd h:mm:ss');
 }

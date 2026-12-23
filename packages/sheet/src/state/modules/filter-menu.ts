@@ -64,19 +64,14 @@ export function conditionHiddenRows(
     return hidden;
 }
 
-// A condition's operand: its text in lower case, and the number a cell would hold with it typed in, such as €5 or 25%.
-type Operand = { text: string; number?: number };
-
-function readOperand(typed: string): Operand {
-    const { value } = parseCellInput(typed);
-    return { text: typed.toLowerCase(), number: typeof value === 'number' ? value : undefined };
-}
+// A condition's operand: its text in lower case, and what a cell would hold with it typed in, such as €5 or 15 June.
+type Operand = { text: string; value: string | number | boolean; fa?: string };
 
 // Numeric when both sides read as numbers, a text compare that ignores case otherwise.
-function compareFilterValues(cellValue: string, { text, number }: Operand): number {
-    const numeric = number !== undefined && isRealNum(cellValue);
+function compareFilterValues(cellValue: string, { text, value }: Operand): number {
+    const numeric = typeof value === 'number' && isRealNum(cellValue);
     const a = numeric ? Number(cellValue) : cellValue.toLowerCase();
-    const b = numeric ? number : text;
+    const b = numeric ? value : text;
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -88,12 +83,17 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
     for (let i = 0; i < known.arity; i += 1) {
         if (isRealNull(values[i])) return () => true;
     }
-    const needle = known.arity > 0 ? values[0].toLowerCase() : '';
+    const year = new Date().getFullYear();
+    const [first, second] = values.map(
+        (typed): Operand => ({
+            text: typed.toLowerCase(),
+            ...parseCellInput(typed, year),
+        }),
+    );
 
     if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
-        const { value: serial, fa } = parseCellInput(values[0]);
-        if (!fa || formatKind(fa) !== 'date') return () => true;
-        const day = numberDisplay(serial, 'YYYY-MM-DD');
+        if (!first.fa || formatKind(first.fa) !== 'date') return () => true;
+        const day = numberDisplay(first.value, 'YYYY-MM-DD');
         return (sheet: Sheet, r: number, c: number) => {
             const value = sheet.date(r, c);
             if (value == null) return false;
@@ -104,7 +104,6 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
         };
     }
 
-    const [first, second] = values.map(readOperand);
     return (sheet: Sheet, r: number, c: number) => {
         const raw = scalarText(sheet, r, c);
         const blank = isRealNull(raw);
@@ -115,15 +114,15 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
             case 'isNotEmpty':
                 return !blank;
             case 'textContains':
-                return !blank && display.includes(needle);
+                return !blank && display.includes(first.text);
             case 'textNotContains':
-                return blank || !display.includes(needle);
+                return blank || !display.includes(first.text);
             case 'textStartsWith':
-                return !blank && display.startsWith(needle);
+                return !blank && display.startsWith(first.text);
             case 'textEndsWith':
-                return !blank && display.endsWith(needle);
+                return !blank && display.endsWith(first.text);
             case 'textEquals':
-                return !blank && display === needle;
+                return !blank && display === first.text;
             case 'greaterThan':
                 return !blank && compareFilterValues(raw, first) > 0;
             case 'greaterThanOrEqual':

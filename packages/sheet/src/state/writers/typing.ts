@@ -186,7 +186,7 @@ export function indexed(texts: Map<string, number>, { f, ...rest }: CellContent)
 export function valueContent(typed: string): { content: Pick<CellContent, 'v' | 'e' | 'qp'>; fa?: string } {
     if (ERROR_LITERALS.includes(typed)) return { content: { v: typed, e: 1 } };
     if (typed.startsWith("'")) return { content: { v: typed.slice(1), qp: 1 } };
-    const { value, fa } = parseCellInput(typed);
+    const { value, fa } = parseCellInput(typed, new Date().getFullYear());
     return { content: { v: value }, fa };
 }
 

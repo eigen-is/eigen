@@ -129,9 +129,9 @@ test('a formula formatted as a date opens as its formula', () => {
 });
 
 test('a date with no formula still opens as the date it shows', () => {
-    const date = { v: 46026, m: '04/01/2026', ct: { fa: 'dd/MM/yyyy', t: 'd' } };
+    const date = { v: 46026, m: '4 Jan 2026', ct: { fa: 'd MMM yyyy', t: 'd' } };
     openCellEditor(contextWith(date), 0, 0, { caret: 'end' });
-    expect(input.textContent).toBe('04/01/2026');
+    expect(input.textContent).toBe('4 Jan 2026');
 });
 
 // A cell's text and its runs' styles come from the book, which any collaborator or an uploaded xlsx wrote, and the
@@ -209,6 +209,22 @@ test('a cell shows in the bar as a person edits it: a formula, a date and a perc
     const formula = document.createElement('div');
     formula.innerHTML = cellTextHtml(sheet, 5, 0);
     expect(formula.textContent).toBe('=A1*2');
+});
+
+// The text a cell opens with is what a person edits, so read as typed it must be the cell's own day or time.
+test.each([
+    ['d MMM yyyy', 45458, '15 Jun 2024'],
+    ['yyyy-MM-dd', 45458.5, '2024-06-15'],
+    ['dd/MM/yyyy', 45458, '2024-06-15'],
+    ['dd/MM/yyyy HH:mm:ss', 45458.5, '2024-06-15 12:00:00'],
+    ['d MMM', 45458, '2024-06-15'],
+    ['MMMM yyyy', 45458, '2024-06-15'],
+    ['HH:mm:ss', 0.5, '12:00:00'],
+    ['[h]:mm', 40 / 24, '40:00'],
+    ['[h]:mm', -0.25, '1899-12-29 18:00:00'],
+])('a date or time in %p opens as text that reads back: %p as %p', (fa, value, text) => {
+    const sheet = cellsOfFirst({ cells: { A1: value }, looks: [['A1', { fa }]] });
+    expect(cellTextHtml(sheet, 0, 0)).toBe(text);
 });
 
 function cellsOfFirst(spec: SheetSpec) {
