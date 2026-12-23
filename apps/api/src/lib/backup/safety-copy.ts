@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import type { MountConfig } from '@workspace/lib/types';
 import type { BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { PATHS } from '../config/paths';
-import { ApiError } from '../core';
+import { ApiError, isGone } from '../core';
 import { createMountConfig, createMountStorage } from '../mount/helpers';
 import type { StorageBackend } from '../storage';
 import { readHomeMounts } from './enumerate-homes';
@@ -113,7 +113,7 @@ function homeFolders(homeDir: string): string[] {
     const parent = path.dirname(homeDir);
     const homeName = path.basename(homeDir);
     const folders = [homeDir];
-    if (!fs.existsSync(parent)) return folders;
+    if (isGone(parent)) return folders;
     for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
         if (entry.isDirectory() && parseSafetyCopyName(entry.name)?.homeName === homeName) {
             folders.push(path.join(parent, entry.name));
@@ -127,7 +127,7 @@ function homeFolders(homeDir: string): string[] {
 async function deleteRemoteObjects(folder: string, homeDir: string): Promise<void> {
     const remote = remoteMountsOf(folder);
     if (remote.length === 0) return;
-    if (!fs.existsSync(homeDir)) {
+    if (isGone(homeDir)) {
         console.warn(`[backup] ${path.basename(folder)}: no live home to compare against, leaving its objects alone`);
         return;
     }
@@ -137,11 +137,11 @@ async function deleteRemoteObjects(folder: string, homeDir: string): Promise<voi
     for (const { id, mountDir, metadataPath, config } of remote) {
         // Nothing to hold the copy's keys against: the mount is gone from the live home, and an
         // object it may still hold is not this delete's to judge.
-        if (!fs.existsSync(path.join(homeDir, PATHS.DRIVE.ROOT, id, PATHS.DRIVE.METADATA_DB))) continue;
+        if (isGone(path.join(homeDir, PATHS.DRIVE.ROOT, id, PATHS.DRIVE.METADATA_DB))) continue;
         const referenced = new Set<string>();
         for (const dir of referencing) {
             const referencingDb = path.join(dir, PATHS.DRIVE.ROOT, id, PATHS.DRIVE.METADATA_DB);
-            if (fs.existsSync(referencingDb)) {
+            if (!isGone(referencingDb)) {
                 for (const key of storageKeysIn(referencingDb)) referenced.add(key);
             }
         }
@@ -169,7 +169,7 @@ function remoteMountsOf(folder: string): RemoteMount[] {
         if (settings.storageType !== 's3') continue;
         const mountDir = path.join(folder, PATHS.DRIVE.ROOT, id);
         const metadataPath = path.join(mountDir, PATHS.DRIVE.METADATA_DB);
-        if (!fs.existsSync(metadataPath)) continue;
+        if (isGone(metadataPath)) continue;
         // A mount with no S3 config of its own keeps its objects in the server's default bucket. On a bucket two
         // servers share, only its versioning can undo a delete.
         const config = createMountConfig(id, settings);

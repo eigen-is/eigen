@@ -23,6 +23,7 @@ import { rejectionOf } from '../rejection-test-helpers';
 import { securityLogText } from '../security-log-test-helpers';
 import { getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { whileUnreadable } from '../unreadable-test-helpers';
 import { findOrFail } from '../wait-test-helpers';
 
 // What setup leaves in data/server/ beside the allowlist, and an older server's auth database.
@@ -110,6 +111,13 @@ describe('Backup snapshotServer', () => {
         } finally {
             rmSync(stray, { force: true });
         }
+    });
+
+    test.skipIf(process.getuid?.() === 0)('a server file it cannot read fails the backup', async () => {
+        const target = mkdtempSync(join(TEST_DATA_DIR, 'server-unreadable-'));
+        await whileUnreadable(getServerDataPath(SERVER_FILES.config), 'folder', async () => {
+            expect((await rejectionOf(snapshotServer(target, at))).message).toContain('EACCES');
+        });
     });
 
     test('the three databases pass quick_check and the folder verifies', async () => {

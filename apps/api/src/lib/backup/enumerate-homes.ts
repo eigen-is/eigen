@@ -13,6 +13,7 @@ import { asc } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { team, user } from '../../../auth-schema';
 import { getDataRoot, getTeamHomePath, getUserHomePath, PATHS, TEAM_HOMES_DIR, USER_HOMES_DIR } from '../config/paths';
+import { isGone } from '../core';
 import { isGuest } from '../user/guest';
 import { isRestoreStagingName, parseSafetyCopyName } from './paths';
 
@@ -35,10 +36,10 @@ export function enumerateHomes(usersDbPath: string): { homes: ServerHome[]; orph
         const teams = db.select({ id: team.id, name: team.name }).from(team).orderBy(asc(team.id)).all();
         const homes: ServerHome[] = [
             ...users
-                .filter((row) => !isGuest(row) && fs.existsSync(getUserHomePath(row.id)))
+                .filter((row) => !isGuest(row) && !isGone(getUserHomePath(row.id)))
                 .map((row): ServerHome => ({ ownerId: row.id, kind: 'user', name: row.name })),
             ...teams
-                .filter((row) => fs.existsSync(getTeamHomePath(row.id)))
+                .filter((row) => !isGone(getTeamHomePath(row.id)))
                 .map((row): ServerHome => ({ ownerId: teamOwnerId(row.id), kind: 'team', name: row.name })),
         ];
         const orphans = [
@@ -97,7 +98,7 @@ export function listHomeMounts(): HomeMounts[] {
 // A home folder's mounts off its settings.json, so no home boots: none without the file, null when it does not read.
 export function readHomeMounts(folder: string): Record<string, BackupMountSettings> | null {
     const settingsPath = path.join(folder, PATHS.SETTINGS);
-    if (!fs.existsSync(settingsPath)) return {};
+    if (isGone(settingsPath)) return {};
     try {
         return parseHomeMountSettings(fs.readFileSync(settingsPath, 'utf8'));
     } catch {

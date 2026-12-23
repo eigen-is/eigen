@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { chmodSync, existsSync, readFileSync, renameSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -30,6 +30,7 @@ import {
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
+import { whileUnreadable } from '../unreadable-test-helpers';
 import { findOrFail, present } from '../wait-test-helpers';
 import { MARKER_DB_CONFIG, snapshotInto, waitForJob } from './backup-test-helpers';
 
@@ -370,6 +371,20 @@ describe('Backup of a drive that holds no object at all', () => {
         } finally {
             chmodSync(dataDir, 0o755);
         }
+    });
+
+    // The drive could not open it either, so only the settings name it.
+    test.skipIf(process.getuid?.() === 0)('a drive whose metadata.db cannot be read fails the home', async () => {
+        const { home } = await newUser('unreadable-metadata');
+        const id = 'unreadable-metadata';
+        await home.settings.set({ mounts: { [id]: { storageType: 'local-key', maxSizeMB: 100, enabled: true } } });
+        const mountDir = join(home.homeDir, PATHS.DRIVE.ROOT, id);
+        mkdirSync(mountDir, { recursive: true });
+        const metadataPath = join(mountDir, PATHS.DRIVE.METADATA_DB);
+        writeFileSync(metadataPath, '');
+        await whileUnreadable(metadataPath, 'folder', async () => {
+            expect((await rejectionOf(snapshotInto(home))).message).toContain(`mount ${id} cannot be opened`);
+        });
     });
 
     // An open document is copied from its handle, which reads no storage, so it cannot vouch for the store.
