@@ -22,6 +22,9 @@ import { calendarPersonOf, referenceForAddress } from '../user/references';
 // Above this a body is a mailed calendar export, not a scheduling message.
 const IMIP_MAX_EVENTS = 50;
 
+// A few bytes of an EXDATE become a row and a stamped line, so a mail deletes this many dates: four years of weekdays.
+const IMIP_MAX_EXCLUSIONS = 1000;
+
 // A REPLY's date counts only when the rule yields it, and checking that expands the series from its start to that
 // date, so a REPLY answers this many.
 const IMIP_MAX_REPLY_DATES = 5;
@@ -132,7 +135,7 @@ export function summarizeCalendarInvite(attachment: Attachment, recipient: Calen
     const cal = extractCalendarAttachment({ attachments: [attachment] });
     if (!cal) return null;
     try {
-        const { events, method: parsedMethod } = parseIcs(cal.ics);
+        const { events, method: parsedMethod } = parseIcs(cal.ics, { maxEvents: IMIP_MAX_EVENTS, maxExclusions: 0 });
         const event = events[0];
         if (!event) return null;
         const organizer = event.data?.organizer;
@@ -174,8 +177,17 @@ export async function processInboundImip(
         return;
     }
 
-    const { events, method: parsedMethod, skipped } = parseIcs(calAttachment.ics);
-    if (skipped > 0) console.info(`iMIP: skipped ${skipped} unreadable events from ${sender}`);
+    const {
+        events,
+        method: parsedMethod,
+        skipped,
+    } = parseIcs(calAttachment.ics, {
+        maxEvents: IMIP_MAX_EVENTS,
+        maxExclusions: IMIP_MAX_EXCLUSIONS,
+    });
+    if (skipped > 0) {
+        console.info(`iMIP: skipped ${skipped} events from ${sender}, unreadable or past the first ${IMIP_MAX_EVENTS}`);
+    }
     const method = parsedMethod ?? calAttachment.method;
     if (!method || events.length === 0) return;
 
@@ -191,11 +203,7 @@ export async function processInboundImip(
 
     const calendar = home.calendar;
 
-    if (events.length > IMIP_MAX_EVENTS) {
-        console.info(`iMIP: acting on the first ${IMIP_MAX_EVENTS} of ${events.length} events from ${sender}`);
-    }
-    const acted = events.slice(0, IMIP_MAX_EVENTS);
-    for (const parsed of acted) {
+    for (const parsed of events) {
         if (parsed.endTime < parsed.startTime) parsed.endTime = parsed.startTime;
     }
 
@@ -207,7 +215,7 @@ export async function processInboundImip(
     const statusIn = (parsed: ParsedEvent) => parsed.data?.attendees?.find(sentBy)?.status;
     let replyDates = 0;
     // A mail may carry several series. Each is decided on its own, with a turn of the event loop between two.
-    for await (const [[uid, named]] of inChunks([...Map.groupBy(acted, (parsed) => parsed.uid)], 1)) {
+    for await (const [[uid, named]] of inChunks([...Map.groupBy(events, (parsed) => parsed.uid)], 1)) {
         if (method === 'REQUEST') {
             if (!isForRecipient(method, named, recipient)) continue;
             await calendar.receiveRequest(named, {
@@ -245,9 +253,8 @@ export async function processInboundImip(
             }
             for (const parsed of named) {
                 const { recurrenceDate } = parsed;
-                if (!recurrenceDate || ++replyDates > IMIP_MAX_REPLY_DATES) continue;
                 const answer = statusIn(parsed);
-                if (!answer) continue;
+                if (!recurrenceDate || !answer || ++replyDates > IMIP_MAX_REPLY_DATES) continue;
                 const occurrence = { ...parsed, recurrenceDate };
                 await calendar.receiveRsvpForOccurrence(ownerEvent.id, answerer, answer, occurrence);
             }

@@ -7,12 +7,14 @@ import {
     composeInviteRequest,
     composeRsvpReply,
     processInboundImip,
+    summarizeCalendarInvite,
 } from '../../lib/calendar/imip';
 import { dateOf } from '../../lib/calendar/series';
 import { getMailDomain } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import { buildResource, parseIcs, serializeEventForImip, serializeResource } from '../../lib/ical';
 import * as icalParse from '../../lib/ical/ical-parse';
+import * as vtimezone from '../../lib/ical/vtimezone';
 import { verifyImipSender } from '../../lib/mail/imip-auth';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
@@ -749,20 +751,53 @@ describe('A zone name Intl rejects', () => {
     });
 });
 
+const calendarMail = (ics: string, sender: string) => ({
+    attachments: [
+        {
+            contentType: 'text/calendar; method=REQUEST',
+            content: new TextEncoder().encode(ics),
+            index: 0,
+            size: ics.length,
+        },
+    ],
+    from: { text: sender, value: [{ name: '', address: sender }] },
+});
+
+// A daily series from 1 April 2026 without its first `n` later dates, in a zone only the file defines.
+const thinned = (uid: string, n: number, lines: string[] = []) => {
+    const at = (i: number) =>
+        `${new Date(Date.UTC(2026, 3, 1 + i)).toISOString().slice(0, 10).replace(/-/g, '')}T100000`;
+    const deleted = Array.from({ length: n }, (_, i) => at(i + 1));
+    const zone = VTIMEZONE_NEW_YORK.map((line) => line.replace('America/New_York', 'Custom'));
+    const series = vevent(uid, [
+        `DTSTART;TZID=Custom:${at(0)}`,
+        'RRULE:FREQ=DAILY',
+        `EXDATE;TZID=Custom:${deleted.join(',')}`,
+        ...inviting(alice),
+        ...lines,
+    ]);
+    return { zone, series, at };
+};
+
+describe('The card of a mailed invitation', () => {
+    test('reads none of the dates its series deleted', () => {
+        const { zone, series } = thinned(crypto.randomUUID(), 3_000, ['SUMMARY:Standup']);
+        const [attachment] = calendarMail(message('REQUEST', zone, series), ORG).attachments;
+        const offsets = spyOn(vtimezone, 'vtimezoneOffset');
+        offsets.mockClear();
+        try {
+            const invite = summarizeCalendarInvite(attachment, { email: alice.email });
+            expect(invite?.summary).toBe('Standup');
+            expect(offsets.mock.calls.length).toBeLessThan(10);
+        } finally {
+            offsets.mockRestore();
+        }
+    });
+});
+
 describe('What one verified mail writes', () => {
     const VERIFIED = { verified: true, reason: 'dkim pass' };
 
-    const calendarMail = (ics: string, sender: string) => ({
-        attachments: [
-            {
-                contentType: 'text/calendar; method=REQUEST',
-                content: new TextEncoder().encode(ics),
-                index: 0,
-                size: ics.length,
-            },
-        ],
-        from: { text: sender, value: [{ name: '', address: sender }] },
-    });
     const process = async (ics: string, sender: string, verdict = VERIFIED) =>
         processInboundImip(await getHome(alice.id), calendarMail(ics, sender), verdict);
 
@@ -831,7 +866,9 @@ describe('What one verified mail writes', () => {
         const info = spyOn(console, 'info').mockImplementation(() => {});
         try {
             await process(message('REPLY', vevent(uid, [`ATTENDEE;PARTSTAT=ACCEPTED:mailto:${guest}`])), guest);
-            expect(info.mock.calls.flat()).toContain(`iMIP: skipped 1 unreadable events from ${guest}`);
+            expect(info.mock.calls.flat()).toContain(
+                `iMIP: skipped 1 events from ${guest}, unreadable or past the first 50`,
+            );
         } finally {
             info.mockRestore();
         }
@@ -854,6 +891,23 @@ describe('What one verified mail writes', () => {
 
         const answered = (await storedOf(alice, uid)).flatMap((row) => row.recurrenceDate ?? []);
         expect(answered.sort()).toEqual(['2026-05-10', '2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14']);
+    });
+
+    test('a REPLY that repeats the deleted dates of its series keeps the answer for one date', async () => {
+        const { uid, guest } = await meetingWith('FREQ=DAILY;COUNT=20');
+        const answer = (partstat: string, lines: string[]) =>
+            vevent(uid, [...lines, `ATTENDEE;PARTSTAT=${partstat}:mailto:${guest}`]);
+        const deleted = Array.from({ length: 6 }, (_, i) => `2026050${i + 4}T100000Z`);
+        const series = ['DTSTART:20260504T100000Z', 'RRULE:FREQ=DAILY;COUNT=20', `EXDATE:${deleted.join(',')}`];
+        const date = ['RECURRENCE-ID:20260515T100000Z', 'DTSTART:20260515T100000Z'];
+
+        await process(message('REPLY', answer('ACCEPTED', series), answer('DECLINED', date)), guest);
+
+        const answers = (await storedOf(alice, uid)).map((e) => [e.recurrenceDate, e.data?.attendees?.[0]?.status]);
+        expect(answers.sort()).toEqual([
+            [null, 'accepted'],
+            ['2026-05-15', 'declined'],
+        ]);
     });
 
     // The series' answer is the sender's answer on every date, so it goes first and a date's own answer stands.
@@ -938,6 +992,26 @@ describe('What one verified mail writes', () => {
             expect(broadcasts).toEqual([SSEventType.CALENDAR_INVITE_CANCELLED, SSEventType.CALENDAR_EVENT_UPDATED]);
         });
 
+        test('delivered twice is one write and one notice, and a newer one still counts', async () => {
+            const uid = crypto.randomUUID();
+            await process(message('REQUEST', whole(uid)), ORG);
+            const cancel = (sequence: number) =>
+                told(() => process(message('CANCEL', dated(uid, 2, sequence)), ORG)).then((did) => [
+                    did.writes,
+                    did.notices.length,
+                ]);
+
+            expect([await cancel(2), await cancel(2), await cancel(3)]).toEqual([
+                [1, 1],
+                [0, 0],
+                [1, 1],
+            ]);
+            expect(await statusesOf(uid)).toEqual([
+                [null, 'confirmed'],
+                ['2026-05-02', 'cancelled'],
+            ]);
+        });
+
         test('for dates of a copy that holds no series is one write, and the last date takes the copy', async () => {
             const uid = crypto.randomUUID();
             await process(message('REQUEST', dated(uid, 2)), ORG);
@@ -975,6 +1049,51 @@ describe('What one verified mail writes', () => {
             expect(await statusesOf(uid)).toEqual([]);
             expect([writes, notices.length]).toEqual([1, 1]);
         });
+    });
+
+    test('is every date the series still has, however many it deleted', async () => {
+        const uid = crypto.randomUUID();
+        const { zone, series, at } = thinned(uid, 60);
+        const moved = vevent(uid, [
+            `RECURRENCE-ID;TZID=Custom:${at(65)}`,
+            `DTSTART;TZID=Custom:${at(65).replace('T10', 'T15')}`,
+            'SUMMARY:Moved',
+            ...inviting(alice),
+        ]);
+
+        await process(message('REQUEST', zone, series, moved), ORG);
+
+        const drawn = await drawnOf(alice, uid, '2026-04-02', '2026-06-08');
+        expect(drawn.map((e) => [e.occurrenceDate, e.title])).toEqual([
+            ['2026-06-01', ''],
+            ['2026-06-02', ''],
+            ['2026-06-03', ''],
+            ['2026-06-04', ''],
+            ['2026-06-05', 'Moved'],
+            ['2026-06-06', ''],
+            ['2026-06-07', ''],
+        ]);
+    });
+
+    test('is a thousand deleted dates at most, which repeat no text of the event', async () => {
+        const uid = crypto.randomUUID();
+        const { zone, series } = thinned(uid, 3_000, ['SUMMARY:Standup']);
+
+        await process(message('REQUEST', zone, series), ORG);
+
+        const deleted = (await storedOf(alice, uid)).filter((e) => e.status === 'cancelled');
+        expect(deleted).toHaveLength(1_000);
+        expect(new Set(deleted.map((e) => e.title))).toEqual(new Set(['']));
+    });
+
+    test('is nothing for a UID no calendar client could store', async () => {
+        const [long, longest] = ['u'.repeat(256), 'u'.repeat(255)];
+        const request = (uid: string) => vevent(uid, ['DTSTART:20260420T120000Z', ...inviting(alice)]);
+
+        await process(message('REQUEST', request(long), request(longest)), ORG);
+
+        expect(await storedOf(alice, long)).toEqual([]);
+        expect(await storedOf(alice, longest)).toHaveLength(1);
     });
 
     test('lets the event loop turn between two series', async () => {

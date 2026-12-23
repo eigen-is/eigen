@@ -43,7 +43,7 @@ import { eventForResource } from './event-input';
 import * as events from './events';
 import { answerOrganizer } from './invite-propagation';
 import { constrainRRule, isSeriesMove } from './recurrence';
-import { prepareResource } from './resource-store';
+import { isStorableUid, prepareResource } from './resource-store';
 import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
 import { exceptionEdit, moved } from './series-edit';
@@ -104,11 +104,15 @@ export async function cancelInvitationOccurrences(
                 if (!linked || !resource) return null;
                 const component = events.storedComponent(calendar, resource);
                 const revisions = storedRevisions(component);
+                const live = storedRecurrenceIds(component);
                 const edits = new Map<string, VEventEdit>();
                 const dates = new Map<string, CalendarEvent>();
                 for (const occurrence of occurrences) {
                     const key = occurrenceKey(occurrence, linked);
-                    if (!isNewerRevision(occurrence, revisions.get(key) ?? null)) continue;
+                    const held = revisions.get(key) ?? null;
+                    if (!isNewerRevision(occurrence, held)) continue;
+                    // A date already cancelled here counts only at a newer revision, so a redelivery tells nobody.
+                    if (held && !live.has(key) && isNewerRevision(held, occurrence)) continue;
                     // A copy of single dates has no series to remove a date from, only the dates it holds.
                     const date = linked.recurrenceDate
                         ? copies.find((e) => e.recurrenceDate === key)
@@ -123,7 +127,11 @@ export async function cancelInvitationOccurrences(
                 if (!edits.size) return null;
                 applyEdits(component, edits);
                 if (component.getFirstSubcomponent('vevent')) {
-                    await events.writeComponent(calendar, resource, component);
+                    const { calendarId, uri } = resource;
+                    const prepared = prepareResource(calendarId, component, resource.id);
+                    // A cancellation is a removal, so like a delete it is credited whole and no budget refuses it.
+                    const creditBytes = prepared.bytes.byteLength;
+                    await calendar.writeResource({ calendarId, uri, prepared, creditBytes });
                 } else {
                     await calendar.purgeResource(resource);
                 }
@@ -417,6 +425,7 @@ async function fileNewInvitation(
     if (!organizer || cleanAddress(organizer.email) !== link.organizerEmail) {
         return { kind: 'dropped', reason: 'the ICS organizer is not the sender' };
     }
+    if (!isStorableUid(requested[0].uid)) return { kind: 'dropped', reason: 'the UID is not storable' };
     const calendarId =
         replaces?.resource.calendarId ??
         calendar.db
@@ -474,7 +483,7 @@ async function fileNewInvitation(
 
 type GuestMatcher = (guest: Attendee) => boolean;
 
-// Whether a guest line is this person's. A spelling is judged once, as every date repeats its series' guests.
+// Whether a guest line is this person's. Each spelling is judged once.
 function guestMatcher(who: CalendarPerson): GuestMatcher {
     const judged = new Map<string, boolean>();
     return (guest) => {
@@ -618,8 +627,8 @@ async function rsvpForOccurrence(
 
         const key = occurrenceKey(occurrence, parent);
         const held = seriesOf(calendar, parent).dates.find((date) => date.recurrenceDate === key);
-        // A deleted occurrence is an EXDATE, which carries no attendee list to record a PARTSTAT in, so a date the guest
-        // restores starts from the series. A date the rule doesn't yield is no occurrence, and no answer makes it one.
+        // A deleted occurrence is an EXDATE, which carries no attendee list to record a PARTSTAT in, so a date
+        // the guest restores starts from the series. No answer makes a date the rule doesn't yield one.
         const own = held?.status === 'cancelled' ? null : held;
         if (held && !own && !restoreCancelled) return null;
         if (!held && !ruleYields(parent.rrule, parent.startTime, parent.timezone, [key]).yields(key)) return null;

@@ -488,7 +488,7 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
             o.user,
             master.etag,
         );
-        expect(await editedDates(o, master)).toEqual(['2027-01-11 Moved', '2027-01-18 Renamed', '2027-01-25 Weekly']);
+        expect(await editedDates(o, master)).toEqual(['2027-01-11 Moved', '2027-01-18 Renamed', '2027-01-25 ']);
     });
 
     // A rule with no dates at all makes rrule step to year 9999, so the move must not walk it.

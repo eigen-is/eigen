@@ -20,7 +20,6 @@ import { handleReport } from './report';
 import { handleDelete, handleGet, handlePut } from './resource';
 
 export const caldavRouter = new Elysia({ name: 'caldav' })
-    // PROPFIND /dav/ — discovery root
     .route('PROPFIND', '/dav', async ({ request }) => {
         const user = await authenticateBasic(request);
         // Discovery serves its props whatever the body names, but a bad body is still a 400 (RFC 4918 § 9.1).
@@ -33,7 +32,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         return handleRootPropfind(user.id);
     })
 
-    // PROPFIND /dav/principals/:ownerId/
     .route('PROPFIND', '/dav/principals/:ownerId', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);
@@ -47,7 +45,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         return handlePrincipalPropfind(params.ownerId);
     })
 
-    // PROPFIND /dav/calendars/:ownerId/ — calendar home
     .route('PROPFIND', '/dav/calendars/:ownerId', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);
@@ -58,7 +55,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         return handleCalendarHomePropfind(params.ownerId, calendars, depth, parsePropfind(body), wantsBrief(request));
     })
 
-    // PROPFIND /dav/calendars/:ownerId/* — calendar collection or event listing
     .route('PROPFIND', '/dav/calendars/:ownerId/*', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);
@@ -89,7 +85,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         return handleCalendarPropfind(params.ownerId, calendar, resources, depth, req, brief);
     })
 
-    // GET .ics resource
     .get('/dav/calendars/:ownerId/*', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);
@@ -108,7 +103,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         return handleGet(home.calendar, parsed.collection, parsed.resource);
     })
 
-    // PUT .ics resource
     .put('/dav/calendars/:ownerId/*', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);
@@ -135,7 +129,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         );
     })
 
-    // DELETE an .ics resource, or the calendar collection itself
     .delete('/dav/calendars/:ownerId/*', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);
@@ -151,7 +144,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         return handleDelete(home.calendar, parsed.collection, parsed.resource, ifMatch);
     })
 
-    // REPORT — calendar-query, multiget, sync-collection
     .route('REPORT', '/dav/calendars/:ownerId/*', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);
@@ -166,7 +158,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         return handleReport(home.calendar, parsed.collection, collection, params.ownerId, body);
     })
 
-    // MKCALENDAR — creates a calendar at the client-chosen URL (one path segment, no resource part).
     .route('MKCALENDAR', '/dav/calendars/:ownerId/*', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);
@@ -178,7 +169,6 @@ export const caldavRouter = new Elysia({ name: 'caldav' })
         return handleMkcalendar(home.calendar, params.ownerId, parsed.collection, body);
     })
 
-    // PROPPATCH
     .route('PROPPATCH', '/dav/calendars/:ownerId/*', async ({ request, params }) => {
         const user = await authenticateBasic(request);
         requireSelf(params.ownerId, user.id);

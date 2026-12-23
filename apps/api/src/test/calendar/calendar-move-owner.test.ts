@@ -223,7 +223,7 @@ describe('A move to a calendar of another owner', () => {
         expect(was).toEqual([
             '2027-01-11 confirmed Edited 09:00',
             '2027-01-18 confirmed Weekly 11:00',
-            '2027-01-25 cancelled Weekly 09:00',
+            '2027-01-25 cancelled  09:00',
             'series confirmed Weekly 09:00',
         ]);
         expect(await seriesIn(from(), series.uid)).toEqual([]);
@@ -248,7 +248,7 @@ describe('A move to a calendar of another owner', () => {
         expect(await seriesIn(oliviaCal, copy.uid)).toEqual([
             '2027-01-11 confirmed Edited 10:00',
             '2027-01-18 confirmed Renamed 11:00',
-            '2027-01-25 cancelled Renamed 10:00',
+            '2027-01-25 cancelled  10:00',
             'series confirmed Renamed 10:00',
         ]);
     });

@@ -280,7 +280,7 @@ describe('The date an exception in a calendar file is keyed on', () => {
         expect((await putFile(calendarId, uid, body)).status).toBe(204);
 
         expect(await exceptionsOf(calendarId, uid)).toEqual([
-            ['2026-01-14', 'cancelled', 'Late Standup'],
+            ['2026-01-14', 'cancelled', ''],
             ['2026-01-15', 'confirmed', 'Moved occurrence'],
             ['2026-01-16', 'cancelled', 'Late Standup'],
         ]);
@@ -362,7 +362,7 @@ describe('The date an exception in a calendar file is keyed on', () => {
         expect((await putFile(calendarId, uid, body)).status).toBe(201);
 
         expect(await exceptionsOf(calendarId, uid)).toEqual([
-            ['0500-01-05', 'cancelled', 'Daily'],
+            ['0500-01-05', 'cancelled', ''],
             ['0500-01-06', 'confirmed', 'Ancient'],
         ]);
         const ancient = await occurrencesOf(alice, uid, '0500-01-01', '0500-02-01');

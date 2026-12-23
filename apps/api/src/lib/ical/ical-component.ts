@@ -134,8 +134,8 @@ export function buildResource(events: readonly EventToBuild[], grow?: SizeCap): 
 
 type SizeCap = (text: string) => void;
 
-// Takes the text a write adds and refuses it past what one event may hold, before the rest is built. A date repeats what
-// its series holds and a mail reminder its event's title, so a short message can ask for many times the limit.
+// Takes the text a write adds and refuses it past what one event may hold, before the rest is built. A date repeats
+// what its series holds and a mail reminder its event's title, so a short message can ask for many times the limit.
 export function sizeCap(): SizeCap {
     let written = 0;
     return (text) => {
@@ -176,8 +176,8 @@ export function serializeEventForImip(
     return serializeResource(vcalendar);
 }
 
-// What applyEdits does to one occurrence key. A master's `moves` gives each edited and cancelled date's new key by its old
-// one, null for a date that goes.
+// What applyEdits does to one occurrence key. A master's `moves` gives each edited and cancelled date's new key by its
+// old one, null for a date that goes.
 export type VEventEdit =
     | { kind: 'patch'; patch: EventPatch; ctx: WriteContext; moves?: ReadonlyMap<string, string | null> }
     | { kind: 'override'; event: EventToBuild; ctx: WriteContext }
@@ -283,8 +283,8 @@ export function patchEvent(
     return applyEdits(resource, new Map([[recurrenceKey, { kind: 'patch', patch, ctx }]]));
 }
 
-// Guests answer the ORGANIZER (RFC 5546), and an event on one person's calendar has none (RFC 5545). So a VEVENT names
-// one exactly while it has guests: the line the file holds, else one for `organizer`, and none while that has no address.
+// Guests answer the ORGANIZER (RFC 5546), and an event on one person's calendar has none (RFC 5545). So a VEVENT
+// names one while it has guests: the file's own line, else one for `organizer`, and none if that has no address.
 export function keepOrganizers(resource: ICAL.Component, organizer: Organizer, ctx: WriteContext): boolean {
     const vevents = resource.getAllSubcomponents('vevent');
     const held = vevents.find((vevent) => vevent.hasProperty('organizer'))?.getFirstProperty('organizer');
@@ -354,8 +354,8 @@ export function raisedSequence(revisions: ReadonlyMap<string | null, Revision>):
     return highest + 1;
 }
 
-// The one rule for a revision (RFC 5546 § 2.1.4). A receiver mirrors what a message states, as a number of its own would
-// outrank the organizer's next update; the organizer's scheduling change takes `raised`, any other write keeps `held`.
+// The one rule for a revision (RFC 5546 § 2.1.4). A receiver mirrors what a message states, as a number of its own
+// would outrank the organizer's next update; their scheduling change takes `raised`, any other write keeps `held`.
 export function revisionAfter(ctx: WriteContext, raised: number | null, held: Revision, stated?: number): Revision {
     const stamped = !!ctx.dtstamp || ctx.actorIsOrganizer;
     return {
@@ -565,12 +565,8 @@ function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Comp
     const organizer = event.data?.organizer;
     if (organizer) vevent.addProperty(addressProperty('organizer', organizer));
 
+    for (const attendee of event.data?.attendees ?? []) vevent.addProperty(attendeeProperty(attendee));
     grow?.(vevent.toString());
-    for (const attendee of event.data?.attendees ?? []) {
-        const line = attendeeProperty(attendee);
-        grow?.(line.toICALString());
-        vevent.addProperty(line);
-    }
 
     // Eigen's own lines come last, in restampResource's order, so re-stamping a freshly built resource produces the
     // same bytes.
@@ -864,7 +860,7 @@ function scheduleOf(vevent: ICAL.Component, start?: Date | null): Schedule {
     return { when, guests: vevent.getAllProperties('attendee').map((prop) => calAddress(prop.getFirstValue())) };
 }
 
-// A date mostly repeats the lines of its series, so the addresses are cleaned only where the lines differ.
+// The addresses are cleaned only where the lines differ.
 function sameSchedule(a: Schedule, b: Schedule, clean: AddressCleaner): boolean {
     if (a.when !== b.when || a.guests.length !== b.guests.length) return false;
     if (a.guests.every((guest, i) => guest === b.guests[i])) return true;
@@ -877,7 +873,7 @@ function sameSchedule(a: Schedule, b: Schedule, clean: AddressCleaner): boolean 
 
 type AddressCleaner = (spelling: string) => string;
 
-// cleanAddress for one write, which cleans each spelling once, as every date repeats its series' guests.
+// cleanAddress for one write, which cleans each spelling once.
 function addressCleaner(): AddressCleaner {
     const cleaned = new Map<string, string>();
     return (spelling) => {

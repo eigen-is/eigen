@@ -1,7 +1,7 @@
 // What a repeat rule may ask of an expansion. rrule walks a rule step by step from DTSTART to the window, so the cost
-// follows the numbers a rule states, not its size in the file. A rule past these limits stays in the stored bytes and its
-// event stays, without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and the
-// expansion takes its bounds from here.
+// follows the numbers a rule states, not its size in the file. A rule past these limits stays in the stored bytes and
+// its event stays, without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and
+// the expansion takes its bounds from here.
 
 import type { Options } from 'rrule';
 import { RRule } from 'rrule';
@@ -10,10 +10,13 @@ const SUB_DAILY_FREQUENCIES = new Set<number>([RRule.HOURLY, RRule.MINUTELY, RRu
 
 // RFC 5545's busiest daily example fires 24 times a day. More is a sub-daily rule in daily words.
 const MAX_TIMES_A_DAY = 24;
+// rrule tries every BYSETPOS value at every step, so a long list costs what a sub-daily rule does. A month has 31 days.
+const MAX_SET_POSITIONS = 31;
 
 function isSubDaily(options: Partial<Options>): boolean {
     const listed = (value: number | number[] | null | undefined) => (Array.isArray(value) ? value.length : 1);
     return (
+        listed(options.bysetpos) > MAX_SET_POSITIONS ||
         (options.freq !== undefined && SUB_DAILY_FREQUENCIES.has(options.freq)) ||
         listed(options.byhour) * listed(options.byminute) * listed(options.bysecond) > MAX_TIMES_A_DAY
     );
@@ -27,7 +30,7 @@ export function isSubDailyRrule(rrule: string): boolean {
     }
 }
 
-// A start far from the window costs the same walk at DAILY, and the window's span doesn't bound it; 1900–2200 is 110k steps.
+// A start far from the window costs a long walk whatever the window's span. 1900 to 2200 is 110k steps at DAILY.
 const MIN_RECURRENCE_START = Date.UTC(1900, 0, 1);
 export const MAX_RECURRENCE_START = Date.UTC(2200, 0, 1);
 
