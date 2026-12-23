@@ -40,7 +40,7 @@ function figureImage(view: EditorView, pos: number): HTMLImageElement | null {
 }
 
 // The whole picture's own ratio, not its crop's, off its <img>: its natural size, or as drawn for an SVG that has none.
-// None before it draws.
+// None before it draws. A stored height stretches such an SVG as drawn, so ask only of a figure without one.
 export function pictureRatio(view: EditorView, pos: number): number | null {
     const img = figureImage(view, pos);
     if (!img) return null;
@@ -136,7 +136,7 @@ export const CropKeys = Extension.create({
 // A dragged frame within the page: no wider than `maxWidth`, unless it was already. What it loses comes off the edges
 // that moved, so an edge the drag left alone stays put.
 function fitCropFrame(next: Box, start: Box, maxWidth: number): Box {
-    const width = clamp(next.width, 1, Math.max(maxWidth, start.width));
+    const width = clamp(next.width, 1, Math.max(Math.min(maxWidth, MAX_PAPER_PX), start.width));
     const height = clamp(next.height, 1, MAX_PAPER_PX);
     const west = (start.x - next.x) / (next.width - start.width || 1);
     const north = (start.y - next.y) / (next.height - start.height || 1);

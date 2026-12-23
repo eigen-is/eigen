@@ -138,7 +138,10 @@ export const FigureNode = Node.create({
             },
             crop: {
                 default: null,
-                parseHTML: (element: HTMLElement) => ownImg(element)?.getAttribute('data-crop') ?? null,
+                parseHTML: (element: HTMLElement) => {
+                    const crop = ownImg(element)?.getAttribute('data-crop');
+                    return crop && parseCrop(crop) ? crop : null;
+                },
             },
             flipH: flipAttribute('data-flip-h'),
             flipV: flipAttribute('data-flip-v'),
@@ -206,7 +209,10 @@ export const FigureNode = Node.create({
             ? [
                   'span',
                   { class: 'figure-crop', style: inlineStyle(flip) || null },
-                  ['http://www.w3.org/2000/svg svg', { width, height, viewBox: `0 0 ${width} ${height}` }],
+                  [
+                      'http://www.w3.org/2000/svg svg',
+                      { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' },
+                  ],
                   img,
               ]
             : img;

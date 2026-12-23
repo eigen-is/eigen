@@ -13,13 +13,13 @@ import {
     buildTextClipboardItem,
     clipboardTextItemHasContent,
     pasteFromClipboard,
-    readClipboardBox,
     writeEigenClipboard,
 } from '@workspace/lib/clipboard';
 import { getFontName, readCssFontSize } from '@workspace/lib/constants/fonts';
 import type { FigureAttrs, TitleType } from '@workspace/lib/docs/eigendoc';
 import {
     chartBox,
+    fitFrame,
     ITALIC_HEADING_LEVELS,
     ITALIC_HEADING_SELECTOR,
     isStoryNode,
@@ -285,16 +285,13 @@ function atomContent(
     if (item.type === 'image') {
         const mediaName = storedNames.get(item.mediaName);
         if (!mediaName) return null;
-        const { width, height } = readClipboardBox(item);
         const flips = { flipH: item.flipH || null, flipV: item.flipV || null };
         // A crop is drawn in the box, so it keeps the height; any other picture takes its own ratio.
-        const crop = item.crop ? { height, crop: item.crop } : {};
-        return { type: 'figure', attrs: { mediaName, width, caption: item.caption, ...crop, ...flips } };
+        const size = item.crop ? { ...fitFrame(item, columnWidth), crop: item.crop } : { width: item.width };
+        return { type: 'figure', attrs: { mediaName, caption: item.caption, ...size, ...flips } };
     }
     if (item.type !== 'chart') return null;
     // Its parts as they came, an attribute each.
     const parts = newChartSpecParts(item.parts);
-    const scale = Math.min(1, columnWidth / item.width);
-    const { look } = item;
-    return { type: 'chart', attrs: { ...parts, width: item.width * scale, height: item.height * scale, ...look } };
+    return { type: 'chart', attrs: { ...parts, ...fitFrame(item, columnWidth), ...item.look } };
 }

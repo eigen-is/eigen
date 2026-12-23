@@ -47,6 +47,7 @@ function FigureView(props: NodeViewProps) {
     const { node, selected, editor, getPos, decorations } = props;
     const imageRef = useRef<HTMLImageElement>(null);
     const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+    const [unsized, setUnsized] = useState(false);
     const [failedSrc, setFailedSrc] = useState<string | null>(null);
     const imageProcessed = useRef(false);
 
@@ -78,7 +79,19 @@ function FigureView(props: NodeViewProps) {
     useEffect(() => {
         imageProcessed.current = false;
         setAspectRatio(null);
+        setUnsized(false);
     }, [mediaName]);
+
+    // An SVG without a width and a height of its own has the ratio the browser lays it out at from its viewBox, once no
+    // stored height stretches it.
+    useEffect(() => {
+        if (!unsized || height) return;
+        const frame = requestAnimationFrame(() => {
+            const { clientWidth = 0, clientHeight = 0 } = imageRef.current ?? {};
+            if (clientWidth > 0 && clientHeight > 0) setAspectRatio(clientWidth / clientHeight);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [unsized, height]);
 
     const getMaxWidth = useCallback(() => figureMaxWidth(editor, layout), [editor, layout]);
     const fit = useCallback(
@@ -119,17 +132,11 @@ function FigureView(props: NodeViewProps) {
             return;
         }
 
-        // An SVG without a width and a height of its own reports 0x0. It gets a width, and its ratio is read
-        // once the browser has laid it out from its viewBox.
+        // An SVG without a width and a height of its own reports 0x0. It gets a width, and its ratio is read once drawn.
         if (!width) {
             setAttributes({ width: Math.round(maxWidth === Infinity ? FIGURE_DEFAULT_WIDTH : maxWidth) });
         }
-        requestAnimationFrame(() => {
-            if (!imageRef.current) return;
-            const w = imageRef.current.clientWidth;
-            const h = imageRef.current.clientHeight;
-            if (w > 0 && h > 0) setAspectRatio(w / h);
-        });
+        setUnsized(true);
     }, [getMaxWidth, setAttributes, width, selected, editor]);
 
     const drawn = resize.preview?.size;
