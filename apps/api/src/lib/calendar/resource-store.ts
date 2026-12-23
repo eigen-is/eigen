@@ -17,9 +17,6 @@ export type Tx = DatabaseTx<typeof schema>;
 
 const ICS_SUFFIX = '.ics';
 
-// CalDAV bounds a PUT body against this before buffering and advertises it as C:max-resource-size.
-export const EVENT_MAX_BYTES = 5_242_880;
-
 // A resource's stored size is the length of its bytes; no column beside them can drift from them.
 export const resourceBytes = sql<number>`length(${schema.resources.ics})`;
 

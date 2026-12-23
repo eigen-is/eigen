@@ -3,6 +3,7 @@
 // calendar import use it. A PUT is judged whole inside the calendar's write lock, its parse included,
 // against the state it overwrites.
 
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
 import { and, eq, gt, gte, inArray, isNull, lte, or } from 'drizzle-orm';
@@ -16,7 +17,6 @@ import { acceptStamp, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import { seriesInWindow } from './occurrences';
 import {
-    EVENT_MAX_BYTES,
     PURGED_RESOURCE,
     prepareResource,
     resourceBytes,

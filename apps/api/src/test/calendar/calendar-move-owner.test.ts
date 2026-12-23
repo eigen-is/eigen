@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';
-import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import { homeFolderExists } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';

@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
-import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';

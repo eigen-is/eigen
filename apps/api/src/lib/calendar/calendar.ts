@@ -2,7 +2,7 @@
 // iCalendar file it came from, and every other column is read from that file. The class is the one door to that data
 // for callers such as the REST routes, the CalDAV server and the invitation code. It also checks names and colors.
 
-import { CALENDAR_NAME_MAX_LENGTH, DEFAULT_CALENDAR_COLOR } from '@workspace/lib/constants/calendar';
+import { CALENDAR_NAME_MAX_LENGTH, DEFAULT_CALENDAR_COLOR, EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { EIGEN_ACCENT_COLORS_SHUFFLED, isHexColor } from '@workspace/lib/constants/colors';
 import type {
     Attendee,
@@ -50,7 +50,7 @@ import type { JoinedEvent } from './mappers';
 import { dbCalendarToCalendarItem, toEvent } from './mappers';
 import * as occurrences from './occurrences';
 import type { CalendarCollection, PurgedResource, ResourceWrite, Tx } from './resource-store';
-import { EVENT_MAX_BYTES, resourceBytes, sanitizeCalendarId } from './resource-store';
+import { resourceBytes, sanitizeCalendarId } from './resource-store';
 import * as schema from './schema';
 import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propagation';
 import * as shares from './shares';
