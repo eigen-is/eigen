@@ -22,7 +22,10 @@ export function useImageActions(
         onReset: () =>
             changeEach((el) => {
                 const size = el.type === 'image' && el.crop ? sizeOf(el) : undefined;
-                return size ? { crop: '', height: (el.width * size.height) / size.width } : {};
+                if (!size) return {};
+                // The middle holds still, as in Google Slides.
+                const height = (el.width * size.height) / size.width;
+                return { crop: '', height, y: el.y + (el.height - height) / 2 };
             }),
     };
 }

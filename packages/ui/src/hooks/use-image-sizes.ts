@@ -13,15 +13,11 @@ export function useImageSizes(urls: readonly string[]): ReadonlyMap<string, Imag
     const key = urls.join('\n');
     useEffect(() => {
         if (key === '') return;
-        let current = true;
         for (const url of new Set(key.split('\n'))) {
             readImageSizeFromUrl(url).then((size) => {
-                if (current && size) setSizes((known) => new Map(known).set(url, size));
+                if (size) setSizes((known) => new Map(known).set(url, size));
             });
         }
-        return () => {
-            current = false;
-        };
     }, [key]);
     return sizes;
 }

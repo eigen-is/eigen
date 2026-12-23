@@ -184,6 +184,13 @@ const field = (id: string) => {
     const { x, y, width, height, angle, crop, flipH, flipV } = el;
     return { x, y, width, height, angle, crop, flipH, flipV };
 };
+const centre = ({ x, y, width, height }: ReturnType<typeof field>) => [x + width / 2, y + height / 2];
+// An edit right before a command, which the undo manager would merge with it if the command weren't sealed.
+const editBefore = () =>
+    act(async () => {
+        const shape = doc.getMap('elements').get('shape');
+        if (shape instanceof Y.Map) shape.set('x', 1810);
+    });
 const resetRow = () =>
     [...document.querySelectorAll('[role="menuitem"]')].find((row) => row.textContent?.trim() === 'Reset image');
 const panelButton = (name: string) =>
@@ -226,26 +233,29 @@ describe.each(DOORS)('from $door', ({ run, resetDisabled }) => {
     test('Flip vertically flips each of several pictures in its place, in one undo step', async () => {
         const before = [field('wide'), field('tall')];
         await select(['wide', 'tall']);
+        await editBefore();
         await run(['wide', 'tall'], 'Flip vertically');
         expect([field('wide'), field('tall')]).toEqual([
             { ...before[0], flipV: true, angle: 330 },
             { ...before[1], flipV: false },
         ]);
-        expect(undoManager.undoStack).toHaveLength(1);
+        expect(undoManager.undoStack).toHaveLength(2);
         await act(async () => undoManager.undo());
         expect([field('wide'), field('tall')]).toEqual(before);
     });
 
-    test("Reset image takes each crop off at the picture's own ratio, in one undo step", async () => {
+    test("Reset image takes each crop off at the picture's own ratio about its middle, in one undo step", async () => {
         const before = [field('wide'), field('tall'), field('whole')];
         await select(['wide', 'tall', 'whole']);
+        await editBefore();
         await run(['wide', 'tall', 'whole'], 'Reset image');
         expect([field('wide'), field('tall'), field('whole')]).toEqual([
-            { ...before[0], crop: '', height: 50 },
-            { ...before[1], crop: '', height: 400 },
+            { ...before[0], crop: '', height: 50, y: 55 },
+            { ...before[1], crop: '', height: 400, y: -120 },
             before[2],
         ]);
-        expect(undoManager.undoStack).toHaveLength(1);
+        expect([field('wide'), field('tall')].map(centre)).toEqual(before.slice(0, 2).map(centre));
+        expect(undoManager.undoStack).toHaveLength(2);
         await act(async () => undoManager.undo());
         expect([field('wide'), field('tall'), field('whole')]).toEqual(before);
     });
