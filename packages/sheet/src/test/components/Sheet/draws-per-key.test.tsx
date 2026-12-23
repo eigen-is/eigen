@@ -143,6 +143,32 @@ test("a typed value and the worker's posts for it paint two frames", async () =>
     expect(draws).toHaveBeenCalledTimes(2);
 });
 
+// A busy page runs key presses and frames before the worker's messages, so a held key would keep painting old values.
+// Here a key is pressed right after a frame drew, behind the values of the edit before it.
+test('a key pressed right after a draw paints with the values that already waited', async () => {
+    const { input, press } = await mountGrid();
+    draws.mockImplementationOnce(() => {
+        setTimeout(() => workers.deliver());
+        const bold = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true };
+        const keydown = new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true, ...bold });
+        queueMicrotask(() => input.dispatchEvent(keydown));
+    });
+    await press('q');
+    input.textContent = 'q';
+    await press('Enter');
+    await settle();
+    expect(draws).toHaveBeenCalledTimes(2);
+});
+
+// Sizing the canvas clears it, so a resize that comes right after a draw has to paint again.
+test('a resize right after a draw paints the cleared canvas', async () => {
+    const { press } = await mountGrid();
+    draws.mockImplementationOnce(() => queueMicrotask(() => window.dispatchEvent(new window.Event('resize'))));
+    await press('b', detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true });
+    await settle();
+    expect(draws).toHaveBeenCalledTimes(2);
+});
+
 // A Session that loads the document again replaces the one the grid listened to. The entry it finds in the log was
 // never handed to the first Session, so only the new one's book shows it.
 test('a load in a new Session paints the grid with its book', async () => {

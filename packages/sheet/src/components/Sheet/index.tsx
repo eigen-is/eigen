@@ -18,9 +18,10 @@ type DrawnFrame = { ctx: Painted; scroll: ScrollPos };
 
 const MemoizedSheetOverlay = memo(SheetOverlay);
 
-// Whether `ctx` paints another picture than `drawn`: only when a field the painter reads was replaced.
-function paintedChanged(drawn: Painted, ctx: Painted) {
-    return PAINTED_KEYS.some((key) => drawn[key] !== ctx[key]);
+// Whether `ctx` paints another picture than the canvas shows: only when a field the painter reads was replaced, or the
+// canvas was cleared.
+function paintedChanged(drawn: DrawnFrame | undefined, ctx: Painted) {
+    return !drawn || PAINTED_KEYS.some((key) => drawn.ctx[key] !== ctx[key]);
 }
 
 export const Sheet: React.FC = () => {
@@ -28,6 +29,8 @@ export const Sheet: React.FC = () => {
     const { subscribe, getContext, setContext, refs } = useContext(WorkbookContext);
 
     const rafIdRef = useRef(0);
+    // Set from a draw until the messages that waited behind it have landed.
+    const catchUpRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     // Sizing the canvas clears its bitmap, even to the same size, so whatever sizes it forgets the frame.
     const drawnRef = useRef<DrawnFrame | undefined>(undefined);
     // Set by resize, so the redraw skips a hidden surface.
@@ -69,6 +72,7 @@ export const Sheet: React.FC = () => {
 
     const scheduleRedraw = useCallback(() => {
         const draw = () => {
+            rafIdRef.current = 0;
             if (!visibleRef.current) return;
             const ctx = getContext();
             const canvas = refs.canvas.current;
@@ -79,13 +83,22 @@ export const Sheet: React.FC = () => {
                 scrollTop: refs.globalCache.scrollTop,
             };
             const drawn = drawnRef.current;
-            if (!drawn || paintedChanged(drawn.ctx, ctx) || !scrollFrame(canvas, ctx, freeze, drawn.scroll, scroll)) {
+            if (!drawn || paintedChanged(drawn, ctx) || !scrollFrame(canvas, ctx, freeze, drawn.scroll, scroll)) {
                 drawFrame(canvas, ctx, scroll, freeze);
             }
             drawnRef.current = { ctx, scroll };
+            // The browser runs key presses and frames before the worker's messages, so a key held on a busy page would
+            // paint old values over and over while the new ones wait. A timer lands after the messages already waiting,
+            // and until it does a new version books no frame.
+            catchUpRef.current ??= setTimeout(() => {
+                catchUpRef.current = undefined;
+                if (paintedChanged(drawnRef.current, getContext())) book();
+            });
         };
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = requestAnimationFrame(draw);
+        const book = () => {
+            rafIdRef.current ||= requestAnimationFrame(draw);
+        };
+        book();
     }, [getContext, refs.canvas, refs.globalCache]);
 
     // A loaded font changes the text's widths and a canvas whose bitmap the browser dropped comes back blank, so
@@ -107,8 +120,8 @@ export const Sheet: React.FC = () => {
     // A version from before the subscription, such as the first sizing or a new Session's, paints too.
     useEffect(() => {
         const onVersion = () => {
-            const drawn = drawnRef.current;
-            if (!drawn || paintedChanged(drawn.ctx, getContext())) scheduleRedraw();
+            if (catchUpRef.current !== undefined) return;
+            if (paintedChanged(drawnRef.current, getContext())) scheduleRedraw();
         };
         onVersion();
         return subscribe(onVersion);
@@ -123,7 +136,12 @@ export const Sheet: React.FC = () => {
     }, [refs.globalCache, scheduleRedraw]);
 
     useEffect(() => {
-        return () => cancelAnimationFrame(rafIdRef.current);
+        return () => {
+            cancelAnimationFrame(rafIdRef.current);
+            rafIdRef.current = 0;
+            clearTimeout(catchUpRef.current);
+            catchUpRef.current = undefined;
+        };
     }, []);
 
     // eigen-paper keeps the grid, its headers and its overlays light in dark mode, as paper is.
