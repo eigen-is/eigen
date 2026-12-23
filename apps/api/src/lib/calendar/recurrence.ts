@@ -29,8 +29,9 @@ import {
 } from '../ical/wall-clock';
 import type { Series } from './types';
 
-// How far a monthly or yearly rule may take an edited date from the day its series moved it to.
-const NEAREST_DAYS = 14;
+// How far a monthly or yearly rule may take a date from the day its series moved it to. A weekly one takes it nowhere
+// else, or an edit would land in a week the rule skips.
+const nearestDays = (rrule: string | null) => (/FREQ=(MONTHLY|YEARLY)/i.test(rrule ?? '') ? 14 : 0);
 
 export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEnd: Date): EventInRange['dates'] {
     if (!event.rrule) return [];
@@ -65,25 +66,31 @@ export function isSeriesMove(before: Schedule, after: Schedule): boolean {
 }
 
 // Where the organizer's move of a series takes each edited and cancelled date by key, null for one that goes, and each
-// edited date's new times. `yielded` says which keys were dates of the old rule.
+// edited date's new times. `yielded` says which keys were dates of the old rule, `moved` where the user's move alone
+// puts the start, and `picked` that the rule is a new one.
 export function seriesMoves(
     before: Series,
     yielded: (key: string) => boolean,
     after: Schedule,
+    moved: SeriesStart,
+    picked: boolean,
 ): { moves: Map<string, string | null>; patches: Map<string, EventPatch> } {
     const from = before.master;
-    const days = (seriesDay(after).getTime() - seriesDay(from).getTime()) / DAY_MS;
+    const near = nearestDays(after.rrule);
+    // The first date of a monthly rule can be weeks past the moved start, and its other dates don't go as far.
+    const days = (seriesDay(near ? moved : after).getTime() - seriesDay(from).getTime()) / DAY_MS;
     const later = (key: string, n: number) => occurrenceDateToString(new Date(Date.parse(key) + n * DAY_MS));
-    const near = /FREQ=(MONTHLY|YEARLY)/i.test(after.rrule ?? '') ? NEAREST_DAYS : 0;
     const held = before.dates.flatMap((date) => (date.recurrenceDate ? [{ date, key: date.recurrenceDate }] : []));
     const keys = held.map(({ key }) => key);
     const ahead = keys.flatMap((key) => [key, later(key, days - near), later(key, days + near)]);
     const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
+    // A date of its own that a new rule keeps is not the place for an edit of a day it drops.
+    const wasDate = picked ? ruleYields(from.rrule, from.startTime, from.timezone, ahead) : () => false;
     const moving = held.filter(({ key }) => yielded(key));
     const dates = moving.map(({ date, key }) => {
         const aim = later(key, days);
         const nearby = Array.from({ length: near }, (_, n) => [later(aim, -n - 1), later(aim, n + 1)]).flat();
-        const to = [key, aim, ...nearby].find(yields);
+        const to = yields(key) ? key : [aim, ...nearby].find((day) => yields(day) && !wasDate(day));
         const off = to === key ? -1 : Math.abs(Date.parse(to ?? aim) - Date.parse(aim));
         return { date, key, to, off };
     });
@@ -124,9 +131,8 @@ export function truncateRRule(rrule: string, cutDate: string, series: Pick<Sched
     return endBefore(options, new Date(cutDate), series);
 }
 
-// Makes a rule and its event fit: the start moves to the first day the rule names, or Eigen would hide a start that
-// other clients show, and an UNTIL takes the form that keeps the day it names. A picked rule starts as soon as it can,
-// while a kept one skips the weeks or months it skipped before.
+// The start moves to the first day the rule names, since Eigen would hide a start other clients show, and an UNTIL
+// takes the form its event needs. A `kept` rule skips the weeks it skipped before.
 export function settleRule<T extends Schedule>(event: T, kept = false): T {
     const { rrule, startTime, endTime, allDay } = event;
     if (!rrule) return event;
@@ -153,14 +159,28 @@ export function settleRule<T extends Schedule>(event: T, kept = false): T {
 function firstDayOf(rrule: string, day: Date, kept: boolean): string | undefined {
     try {
         const interval = kept ? RRule.parseString(rrule).interval : 1;
-        return firstRepeatDay(rrule, occurrenceDateToString(day), interval);
+        const start = occurrenceDateToString(day);
+        const first = firstRepeatDay(rrule, start, interval);
+        // A month's weekday counted again can fall before the moved start.
+        const near = kept && first !== start ? nearestDays(rrule) : 0;
+        return near ? firstRepeatDay(rrule, occurrenceDateToString(daysAfter(day, -near))) : first;
     } catch {
         return undefined;
     }
 }
 
+// How many days a series goes along when the user moves one of its dates. A rule that names several days, or another
+// one than that date's, keeps them, so its series stays, but for the whole weeks of a weekly one.
+export function daysAlong(rrule: string, fromDay: Date, days: number): number {
+    const { freq, byweekday, bymonthday } = RRule.parseString(rrule);
+    const named = [byweekday ?? [], bymonthday ?? []].flat();
+    const turns = [byweekday ?? []].flat().length === 1 || (named.length === 1 && named[0] === fromDay.getUTCDate());
+    if (turns || named.length === 0) return days;
+    return freq === RRule.WEEKLY ? days - (days % 7) : 0;
+}
+
 // RRule skips a start its rule doesn't name, so a part that names the start's one day moves with the date the user
-// moved, and the last day moves as far.
+// moved, and the last day moves as far as the series.
 export function shiftRRuleDays(
     rrule: string,
     fromDay: Date,
@@ -193,7 +213,8 @@ export function shiftRRuleDays(
     // An UNTIL earlier in the day than the series starts leaves that day out.
     const wall = before.timezone ? wallClockDate(before.startTime, before.timezone) : before.startTime;
     const clock = wall.getTime() - seriesDay(before).getTime();
-    return endBefore(options, daysAfter(new Date(options.until.getTime() - clock), offset + 1), after);
+    const lastDay = new Date(options.until.getTime() - clock);
+    return endBefore(options, daysAfter(lastDay, daysAlong(rrule, fromDay, offset) + 1), after);
 }
 
 // The UTC midnight some days after the day a wall-clock time falls on.
