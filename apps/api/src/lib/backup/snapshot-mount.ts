@@ -98,7 +98,7 @@ export async function snapshotMountData(
             );
         };
         // Deleted for good since the copy: there are no bytes to take, and its row leaves the archive after the walk.
-        const isGone = async () => !(await mount.getPath(row.id));
+        const rowGone = async () => !(await mount.getPath(row.id));
 
         const container = managedDbContainer(row, byId);
         if (container) {
@@ -107,7 +107,7 @@ export async function snapshotMountData(
             // no bytes anywhere. A gone row is never read.
             const source = await mount
                 .withPathLock(container.id, async () =>
-                    (await isGone()) ? null : stageManagedDbCopy(mount, row.id, destPath, 'open-handle-first'),
+                    (await rowGone()) ? null : stageManagedDbCopy(mount, row.id, destPath, 'open-handle-first'),
                 )
                 .catch(async (error: unknown) => {
                     // A permanent delete from the trash locks the item it deletes, which can be a folder around this
@@ -142,11 +142,11 @@ export async function snapshotMountData(
                 const fromStorage = !mount.pendingStagedCopy(storageKey);
                 const file = await mount.readKey(storageKey).catch(fail);
                 if (!file) {
-                    if (live.size && !(await isGone())) recordLost(live.size, storageKey);
+                    if (live.size && !(await rowGone())) recordLost(live.size, storageKey);
                     return null;
                 }
                 const copy = captureFile(file, destPath, entryPath).catch(async (error: unknown) => {
-                    if (!isMissingObjectCause(error) || !(await isGone())) fail(error);
+                    if (!isMissingObjectCause(error) || !(await rowGone())) fail(error);
                     fs.rmSync(destPath, { force: true });
                     return null;
                 });

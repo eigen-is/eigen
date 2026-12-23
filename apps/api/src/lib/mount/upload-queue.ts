@@ -5,9 +5,10 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { and, asc, eq, lte, sql } from 'drizzle-orm';
+import { asc, eq, lte, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { settlesWithin } from '../../utils/timing';
+import { isGone } from '../core';
 import type { StorageBackend } from '../storage';
 import { UPLOAD_PUT_TIMEOUT_MS } from '../storage';
 import { isSqliteFile } from './helpers';
@@ -80,7 +81,7 @@ export class UploadQueue {
         const rows = this.db.select().from(pendingUploads).all();
         const referenced = new Set<string>();
         for (const row of rows) {
-            if (fs.existsSync(this.resolveStagingPath(row.stagingPath))) {
+            if (!isGone(this.resolveStagingPath(row.stagingPath))) {
                 referenced.add(row.stagingPath);
             } else {
                 // The staged copy is gone, after a crash between the two deletes of an ack or after a
@@ -88,7 +89,7 @@ export class UploadQueue {
                 console.warn(
                     `[sync] dropping pending upload for ${row.storageKey}: staged copy ${row.stagingPath} is gone`,
                 );
-                this.db.delete(pendingUploads).where(eq(pendingUploads.storageKey, row.storageKey)).run();
+                this.deletePendingRow(row.storageKey);
             }
         }
         // A failed read or delete only leaves stray files on disk, and must not stop the queue.
@@ -206,7 +207,14 @@ export class UploadQueue {
                 .limit(1)
                 .get();
             if (!row) break;
-            await semaphore.run(() => this.performUpload(row.storageKey, row.stagingPath, row.attempt, row.isDatabase));
+            await semaphore.run(() =>
+                this.performUpload(
+                    row.storageKey,
+                    this.resolveStagingPath(row.stagingPath),
+                    row.attempt,
+                    row.isDatabase,
+                ),
+            );
         }
         if (this.closing) return;
         // The queue's own timer drains again when the earliest row that backed off is due.
@@ -232,45 +240,43 @@ export class UploadQueue {
     // never throws.
     private async performUpload(
         storageKey: string,
-        storedStaging: string,
+        stagingPath: string,
         attempt: number,
         isDatabase: boolean,
     ): Promise<void> {
         if (this.closing) return;
-        // storedStaging is the row's own value. The file operations use the absolute path, and the row
-        // writes match the stored value.
-        const stagingPath = this.resolveStagingPath(storedStaging);
         const current = this.getPendingStagingPath(storageKey);
         if (current !== stagingPath) {
             // A newer copy replaced this one, or the upload was canceled.
             await bestEffortUnlink(stagingPath);
             return;
         }
-        const file = Bun.file(stagingPath);
-        if (!(await file.exists())) {
-            // A cancel or a newer copy deleted the staged copy before its PUT began. The delete only
-            // drops a row that still points at this copy.
-            if (!this.closing) this.deletePendingRow(storageKey, storedStaging);
+        // Nothing awaits from here to the PUT, so a later cancel or newer copy finds it in putting.
+        if (isGone(stagingPath)) {
+            this.deletePendingRow(storageKey);
             return;
         }
         // Only a managed database has a header to check, and a VACUUM INTO copy without one is a disk fault. A
         // restore's plain files, such as PNGs and PDFs, have none.
-        if (isDatabase && !isSqliteFile(stagingPath)) {
+        let corrupt: boolean;
+        try {
+            corrupt = isDatabase && !isSqliteFile(stagingPath);
+        } catch (err) {
+            // It may hold the only copy of its bytes, so it waits until the disk can read it.
+            console.error(`[sync] cannot read the staged copy for ${storageKey} (attempt ${attempt + 1}):`, err);
+            this.backOff(storageKey, attempt);
+            return;
+        }
+        if (corrupt) {
             // Uploading this copy would put garbage over the good object, so it is dropped and the next sync stages
-            // again. During a teardown both stay, and the next open drops them.
+            // again.
             console.error(`[sync] dropping corrupt staged copy for ${storageKey} (${stagingPath})`);
-            if (this.closing) return;
-            this.deletePendingRow(storageKey, storedStaging);
+            this.deletePendingRow(storageKey);
             await bestEffortUnlink(stagingPath);
             return;
         }
 
-        // close() may have run during the awaits above. A Home that refuses the hold is closing, so the queue stops now
-        // and the close's final syncs only stage.
-        if (this.closing) return;
-        // A cancel or a newer copy during the awaits above took the row. Nothing awaits from here to the PUT, so a later
-        // cancel finds it in putting.
-        if (this.getPendingStagingPath(storageKey) !== stagingPath) return;
+        // A Home that refuses the hold is closing, so the queue stops now and the close's final syncs only stage.
         if (!this.holdHome()) {
             this.closing = true;
             return;
@@ -278,6 +284,7 @@ export class UploadQueue {
         // The orphans of this key when the PUT starts. If they all settle during the PUT, nobody knows
         // whether a landed one committed before or after it.
         const orphansAtStart = this.orphans.get(storageKey);
+        const file = Bun.file(stagingPath);
         const put = { canceled: false };
         this.putting.set(storageKey, put);
         this.inFlight.add(stagingPath);
@@ -331,13 +338,7 @@ export class UploadQueue {
             }
         }
         if (!putOk && stillCurrent) {
-            // A failed PUT of the current row backs off for a retry and keeps the staged copy.
-            const next = attempt + 1;
-            this.db
-                .update(pendingUploads)
-                .set({ attempt: next, nextAttemptAt: Date.now() + uploadBackoffMs(next) })
-                .where(eq(pendingUploads.storageKey, storageKey))
-                .run();
+            this.backOff(storageKey, attempt);
             return;
         }
         // An ack of the current row clears the row. In every case left, the staged copy is not needed.
@@ -353,7 +354,7 @@ export class UploadQueue {
                     .run();
                 return;
             }
-            this.db.delete(pendingUploads).where(eq(pendingUploads.storageKey, storageKey)).run();
+            this.deletePendingRow(storageKey);
             const orphan = this.orphans.get(storageKey);
             if (orphan) {
                 // A timed-out PUT of this key may still land over this ack. The acked bytes are kept, so
@@ -393,11 +394,17 @@ export class UploadQueue {
         this.releaseHold = undefined;
     }
 
-    // Drops the pending row only while it points at this staged copy, so the row of a newer copy stays.
-    private deletePendingRow(storageKey: string, storedStaging: string): void {
+    private deletePendingRow(storageKey: string): void {
+        this.db.delete(pendingUploads).where(eq(pendingUploads.storageKey, storageKey)).run();
+    }
+
+    // A failed attempt keeps its row and staged copy for the retry.
+    private backOff(storageKey: string, attempt: number): void {
+        const next = attempt + 1;
         this.db
-            .delete(pendingUploads)
-            .where(and(eq(pendingUploads.storageKey, storageKey), eq(pendingUploads.stagingPath, storedStaging)))
+            .update(pendingUploads)
+            .set({ attempt: next, nextAttemptAt: Date.now() + uploadBackoffMs(next) })
+            .where(eq(pendingUploads.storageKey, storageKey))
             .run();
     }
 

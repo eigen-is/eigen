@@ -43,6 +43,8 @@ import {
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { whileUnreadable } from '../unreadable-test-helpers';
+import { present } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'sync-resilience');
 const OWNER_ID = 'test-owner-id';
@@ -604,6 +606,36 @@ describe("the freshest bytes survive a copy, a data-dir move and a restart's tem
         expect(readdirSync(mount.tmpDir)).toEqual(before);
     });
 
+    // The older stored object in its place would be edited and staged over the newer bytes.
+    test.skipIf(process.getuid?.() === 0)(
+        'a read or an open of an unreadable staged copy fails instead of serving the older stored object',
+        async () => {
+            const { mount, fault } = await createS3Mount('staged-unreadable');
+            await mount.init();
+            const { dataDbId } = await provisionDoc(mount);
+            const managed = await mount.createDatabase(docConfigNoSnap, dataDbId);
+            managed.db.insert(docSchema.items).values({ id: 1, data: 'stored' }).run();
+            await managed.flush();
+            await mount.uploadQueue?.drain({ flushNow: true });
+            fault.failNextWrites = 9999;
+            managed.db.insert(docSchema.items).values({ id: 2, data: 'staged' }).run();
+            await mount.closeDatabase(dataDbId);
+            await mount.uploadQueue?.drain({ flushNow: true });
+            expect(await countBackingRows(mount, dataDbId, TEST_DIR)).toBe(1);
+
+            const staged = present(mount.pendingStagedCopy(await mount.getStorageKey(dataDbId)), 'the staged copy');
+            await whileUnreadable(staged, 'folder', async () => {
+                expect(await statusOf(mount.readBytes(dataDbId))).toBe(503);
+                expect(await statusOf(readItems(mount, docConfigNoSnap, dataDbId))).toBe(503);
+            });
+
+            expect((await readItems(mount, docConfigNoSnap, dataDbId)).map((row) => row.data)).toEqual([
+                'stored',
+                'staged',
+            ]);
+        },
+    );
+
     test("a delayed restart preserves an open doc's crash-recovery temp but sweeps stale transient temps", async () => {
         const { mount } = await createS3Mount('tmp-sweep-restart');
         await mount.init();
@@ -710,6 +742,36 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
         await mount.uploadQueue?.drain({ flushNow: true });
         expect(await countBackingRows(mount, dataDbId, TEST_DIR)).toBe(3); // good object intact, not overwritten
     });
+
+    test.skipIf(process.getuid?.() === 0).each(['folder', 'file'] as const)(
+        'a crash temp behind a locked %s fails the open, and the next one still recovers its unsynced edit',
+        async (locked) => {
+            const { mount } = await createS3Mount(`crash-temp-locked-${locked}`);
+            await mount.init();
+            const { dataDbId } = await provisionDoc(mount);
+            const managed = await mount.createDatabase(docConfigNoSnap, dataDbId);
+            managed.db.insert(docSchema.items).values({ id: 1, data: 'stored' }).run();
+            await mount.closeDatabase(dataDbId);
+            await mount.uploadQueue?.drain({ flushNow: true });
+
+            const tempPath = mount.getTempPath(dataDbId);
+            await Bun.write(tempPath, mount.storage.read(await mount.getStorageKey(dataDbId)));
+            const crashed = new Database(tempPath);
+            crashed.run('PRAGMA journal_mode = DELETE;');
+            crashed.run("INSERT INTO items (id, data) VALUES (2, 'unsynced')");
+            crashed.close();
+
+            await whileUnreadable(tempPath, locked, async () => {
+                const error = await rejectionOf(readItems(mount, docConfigNoSnap, dataDbId));
+                expect(error.message).toContain('EACCES');
+            });
+
+            expect((await readItems(mount, docConfigNoSnap, dataDbId)).map((row) => row.data)).toEqual([
+                'stored',
+                'unsynced',
+            ]);
+        },
+    );
 
     test('a valid but content-empty temp does not collapse a larger stored object', async () => {
         const { mount } = await createS3Mount('collapse-temp-guard');

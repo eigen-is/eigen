@@ -44,7 +44,7 @@ Comments and tests name these by number ("invariant 7").
 
 ## Pending uploads survive a restart
 
-`pending_uploads` lives in `metadata.db`, so a restart or a Home reopen resumes every un-acked upload. `reconcile` re-enqueues each row whose staged copy exists and drops, with a log line, each row whose copy is gone. It deletes staged files no row names, which a crash between staging and the row insert leaves behind.
+`pending_uploads` lives in `metadata.db`, so a restart or a Home reopen resumes every un-acked upload. `reconcile` re-enqueues each row whose staged copy is there and drops, with a log line, each row whose copy is gone. Gone means `ENOENT` alone (`isGone`): a copy the disk can't read, such as on `EACCES`, keeps its row and its file, and each try counts as a failed upload until it can be read. It deletes staged files no row names, which a crash between staging and the row insert leaves behind.
 
 A row stores the staged copy's file name, joined onto the mount's current `staging/` folder. So moving the data folder to another host, a per-home restore or a changed bind mount keeps every pending row. A whole-server restore (`./eigen restore`) replays the archive's pending uploads, except those the live mount uploaded since ([BACKUP.md](BACKUP.md#an-s3-mount-keeps-its-bucket-as-it-is)).
 
@@ -61,6 +61,7 @@ The mount's startup sweep removes `tmp/` files older than an hour, but never one
 **Invariant: an empty or invalid working copy never overwrites a non-trivial stored object. The worst case is a document that answers errors, never a wipe.** Adopting a crash temp is only safe if it holds real data. A failed or empty GET leaves a 0-byte temp, which is itself a valid empty SQLite file, and `markDirty` would then upload that emptiness over the good object.
 
 - `buildDocumentDb` adopts a temp only if `isViableRecoveryTemp` passes: it has the SQLite header and is not collapsed against the size the row knows, with its `-wal` counted. Otherwise it re-fetches through `downloadToTemp`, which first removes the temp, journals included (`Mount.cleanupTemp`). A `-wal` left beside the re-fetched file would be replayed into it.
+- A temp that is there but can't be read fails the open and stays, since it may hold unsynced edits. The next open tries it again.
 - A temp with a valid header and a corrupt body passes that check and is adopted: the open throws, the stored object stays good, and the temp stays, so that document keeps answering errors until someone removes the temp. Only a disk fault or a power loss writes one.
 - An open (`Mount.holdDatabase`, `withDatabase`) and `createDatabase` pass their intent down as the mount's `mode`, which becomes `ManagedDatabase`'s `mustExist`. A `mustExist` open uses `{ create: false }` and refuses a missing or 0-byte working copy with a 503.
 - A download or a staged-copy recovery writes a `tmp/<uuid>` side file and renames it onto the working-copy path (`replaceTempFrom`). A process killed mid-GET leaves no partial temp for the next open to adopt.
@@ -69,7 +70,7 @@ Which failure answers 410 and which 503 is in [STORAGE.md](STORAGE.md#a-gone-obj
 
 ## Reads serve the staged copy first
 
-A pending staged copy holds bytes newer than the stored object, so every read on the mount serves it first: `readKey` and `readRange` (`apps/api/src/lib/mount/mount.ts`) and `downloadToTemp` (`apps/api/src/lib/mount/temp-files.ts`). A document open looks at the crash temp first and then downloads through `downloadToTemp`. A staged copy that vanishes during the read usually had its PUT land, so `downloadToTemp` then reads the stored object. A cancel on delete or a dropped corrupt copy removes one too, and both leave the stored object as the copy to read. So a reopen, a copy, a copy across mounts and a backup read the newest bytes during an outage, never a stale or missing object.
+A pending staged copy holds bytes newer than the stored object, so every read on the mount serves it first: `readKey` and `readRange` (`apps/api/src/lib/mount/mount.ts`) and `downloadToTemp` (`apps/api/src/lib/mount/temp-files.ts`). A pending copy that can't be read fails the read: an edit on the older stored object would be staged over the newer bytes. A document open looks at the crash temp first and then downloads through `downloadToTemp`. A staged copy that vanishes during the read usually had its PUT land, so `downloadToTemp` then reads the stored object. A cancel on delete or a dropped corrupt copy removes one too, and both leave the stored object as the copy to read. So a reopen, a copy, a copy across mounts and a backup read the newest bytes during an outage, never a stale or missing object.
 
 ## An overwrite of a key the queue owes joins the queue
 
@@ -105,7 +106,7 @@ A request may hang for good, so an orphan counts as on the wire, holding the Hom
 
 ## A staged database that isn't SQLite is dropped, not uploaded
 
-Before a PUT, a staged copy whose row says `isDatabase` must pass the SQLite header check (`isSqliteFile`). One that fails is a disk fault after `VACUUM INTO`, and uploading it would ack garbage over the good object. The queue drops it loudly, so the object stays last-good and the next dirty sync re-stages from the live temp. `isDatabase` is false only for the plain files a per-home restore stages (`materializeMount`), which have no header to check.
+Before a PUT, a staged copy whose row says `isDatabase` must pass the SQLite header check (`isSqliteFile`). One that fails is a disk fault after `VACUUM INTO`, and uploading it would ack garbage over the good object. The queue drops it loudly, so the object stays last-good and the next dirty sync re-stages from the live temp. A copy whose header can't be read is not dropped but tried again later, as after a failed PUT. `isDatabase` is false only for the plain files a per-home restore stages (`materializeMount`), which have no header to check.
 
 ## Backoff belongs to each queue
 

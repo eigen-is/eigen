@@ -10,7 +10,7 @@ import type { SQL } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import { PATHS } from '../config/paths';
 import { getS3Config, getServerSettings } from '../config/server-settings';
-import { ApiError } from '../core';
+import { ApiError, isEnoent } from '../core';
 import type { StorageBackend } from '../storage';
 import { LocalStorage, S3Storage } from '../storage';
 
@@ -61,7 +61,8 @@ export function rethrowPathWriteError(e: unknown, name: string): never {
 }
 
 // The 16-byte header is the cheapest proof that a working copy is a database, which an empty or partial download
-// fails. An open and an upload refuse such a file, so it never goes up over good stored bytes.
+// fails. An open and an upload refuse such a file, so it never goes up over good stored bytes. A file that is there
+// but can't be read throws, as its bytes may be good.
 export function isSqliteFile(filePath: string): boolean {
     let fd: number | null = null;
     try {
@@ -70,8 +71,9 @@ export function isSqliteFile(filePath: string): boolean {
         const read = fs.readSync(fd, header, 0, 16, 0);
         // SQLite magic: the 15 ASCII bytes "SQLite format 3" followed by a NUL terminator.
         return read === 16 && header.toString('latin1', 0, 15) === 'SQLite format 3' && header[15] === 0;
-    } catch {
-        return false;
+    } catch (error) {
+        if (isEnoent(error)) return false;
+        throw error;
     } finally {
         if (fd !== null) fs.closeSync(fd);
     }
