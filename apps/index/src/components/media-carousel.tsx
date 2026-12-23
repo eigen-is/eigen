@@ -68,18 +68,19 @@ export function MediaCarousel({ slides, autoplay, caption, onOpen }: MediaCarous
                 onKeyDown={onKeyDown}
                 {...drag.handlers}
             >
-                {slides.map(({ type, src, caption }, i) => (
+                {slides.map(({ type, src, caption, size }, i) => (
                     <figure key={i} className="media-carousel-slide">
                         <div className="media-frame">
                             {type === 'video' ? (
                                 <LoopingVideo
                                     src={src}
                                     label={caption.text}
+                                    size={size}
                                     playing={i === current}
                                     onClick={() => open(i)}
                                 />
                             ) : (
-                                <img src={src} alt={caption.text} onClick={() => open(i)} />
+                                <img src={src} alt={caption.text} {...size} onClick={() => open(i)} />
                             )}
                             <ExpandButton onClick={() => open(i)} />
                         </div>

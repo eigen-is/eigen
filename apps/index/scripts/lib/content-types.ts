@@ -67,14 +67,18 @@ export type ArticleMeta = {
 
 export type ContentManifest = { articles: ArticleMeta[] };
 
+// The pixels of a picture, or of a film's poster. A page writes them on the element, so the browser reserves its space.
+export type MediaSize = { width: number; height: number };
+
 // A picture or a film of a media grid. The grid shows `thumbnail`, or a film's `poster`, and the lightbox the `src`.
-// The caption is its text alternative too, so the build requires one.
+// The caption is its text alternative too, so the build requires one. `size` is that of the picture the grid shows.
 export type MediaItem = {
     src: string;
     type: 'image' | 'video';
     caption: string;
     thumbnail?: string;
     poster?: string;
+    size?: MediaSize;
 };
 
 export const gridColumns = ['1', '2', '3', '4', '5', '6'] as const;
@@ -85,10 +89,10 @@ export type MediaGridData = { columns: (typeof gridColumns)[number]; items: Medi
 export type MediaCaption = { html: string; text: string };
 
 // A looping video's `src` names its files without their endings, and so does a video slide's.
-export type MediaVideoData = { src: string; caption: MediaCaption };
+export type MediaVideoData = { src: string; caption: MediaCaption; size?: MediaSize };
 
 export type MediaCarouselData = {
-    slides: { type: 'image' | 'video'; src: string; caption: MediaCaption }[];
+    slides: { type: 'image' | 'video'; src: string; caption: MediaCaption; size?: MediaSize }[];
     autoplay: boolean;
     caption?: MediaCaption;
 };

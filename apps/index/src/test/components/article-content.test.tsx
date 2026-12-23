@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
+import { join } from 'node:path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -9,6 +10,8 @@ const { hydrateRoot } = await import('react-dom/client');
 const { renderToString } = await import('react-dom/server');
 const { ArticleContent } = await import('../../components/article-content');
 const { renderMarkdown } = await import('../../../scripts/lib/render-markdown');
+const { parseContentFile } = await import('../../../scripts/lib/frontmatter');
+const { aboutFrontmatterSchema, blogFrontmatterSchema } = await import('../../../scripts/lib/content-types');
 
 const RealMatchMedia = window.matchMedia;
 afterEach(() => {
@@ -547,6 +550,27 @@ describe('prerender', () => {
         expect(page.querySelector('.media-video source')?.getAttribute('src')).toBe(
             '/data/about/media/sheets-chart.av1.mp4',
         );
+    });
+
+    // A page opened at a section scrolls to a heading, which moves if a picture above it takes its space only once loaded.
+    test.each([
+        ['about/sheets.md', aboutFrontmatterSchema],
+        ['blog/2026-08-14-eigen-demo.md', blogFrontmatterSchema],
+    ])('every picture and film of %s reserves the space it takes', async (article, schema) => {
+        const source = await Bun.file(join(import.meta.dir, '../../data', article)).text();
+        const page = document.createElement('div');
+        page.innerHTML = renderToString(
+            <ArticleContent body={renderMarkdown(parseContentFile(source, schema).body)} />,
+        );
+        const media = Array.from(page.querySelectorAll('img, video'));
+        expect(media.length).toBeGreaterThan(0);
+        const unsized = media.filter((item) => !item.getAttribute('width') || !item.getAttribute('height'));
+        expect(unsized.map((item) => item.outerHTML)).toEqual([]);
+        for (const video of page.querySelectorAll('video')) {
+            const poster = Bun.file(join(import.meta.dir, '../../../public', video.getAttribute('poster') ?? ''));
+            const { width, height } = await new Bun.Image(await poster.bytes()).metadata();
+            expect([video.getAttribute('width'), video.getAttribute('height')]).toEqual([`${width}`, `${height}`]);
+        }
     });
 
     test('the first client render is the server markup, also for a reader who asked for less motion', async () => {
