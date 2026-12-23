@@ -107,10 +107,11 @@ export function shownPerson(
             };
         }
         default: {
-            // No answer yet, and none for a visitor's address: a member's or a team's name waits for it.
+            // No answer yet, and none for a visitor's address: a member's or a team's name waits for it. The photo
+            // doesn't, as every answer gives it this URL.
             const kind = parseReference(ref)?.kind;
             if (ref && kind !== 'email')
-                return { displayName: '', resolvedEmail: '', avatarSrc: getPublicAvatarUrl('') };
+                return { displayName: '', resolvedEmail: '', avatarSrc: getPublicAvatarUrl(ref) };
             return {
                 displayName: given.name || ref,
                 resolvedEmail: givenEmail(ref, given),

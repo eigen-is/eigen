@@ -142,6 +142,8 @@ Every time Eigen shows a person, the browser looks up the reference (`usePerson`
 | an own-domain address in old data | the name the message or event gave, else the plain address |
 | a team | the team's name |
 
+Only a name waits for the answer. The address of a member's or a team's photo follows from the reference, whatever the answer is, so the photo loads at once.
+
 There is a public lookup for a visitor on a public link, which gives a current member's name and photo by id and nothing more. A signed-in user also gets a member's address and a former member's name. No lookup answers "who has this address?". That question is exactly what put the new Anna's photo on the old Anna's messages.
 
 Mail is the one place where the sender is an address by nature. The mail reader shows a member as the sender only when the server says so: the From address belongs to a member, and the mail arrived after that member's account was made. So old mail from a deleted member never shows the next holder of the address ([MAIL.md](MAIL.md)). Accepted: a forged From on the own domain shows the member, as the From line itself does. Reopen when the server records which senders it verified at delivery.
