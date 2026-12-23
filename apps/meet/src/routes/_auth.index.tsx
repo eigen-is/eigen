@@ -17,7 +17,7 @@ function MeetPage() {
             rootRoute={RootRoute}
             sidebar={({ condensed }) => <MeetSidebar ownerId={user.id} condensed={condensed} />}
         >
-            <MeetHome />
+            <MeetHome ownerId={user.id} />
         </AppShell>
     );
 }

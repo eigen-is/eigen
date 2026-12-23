@@ -1,5 +1,5 @@
-// Finds the call an event's texts lead to, for the Join on its card: a call on this server, Google Meet or Microsoft
-// Teams. The texts may be a stranger's, such as an invitation's, so an address counts only by its parsed origin.
+// Finds the call an event's texts lead to, for a Join such as the one on its card: a call on this server, Google Meet or
+// Microsoft Teams. The texts may be a stranger's, such as an invitation's, so an address counts only by its parsed origin.
 
 import { findWebLinks } from '@workspace/lib/validation';
 import { callUrl, parseCallLink } from './open-call';

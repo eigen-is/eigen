@@ -1,6 +1,8 @@
-// Meet's start page, and New in its sidebar, which makes a meeting for now or for later, or joins one by its link. A
-// meeting for now opens at once, one for later shows its link to send, and one for a set time is made in Calendar.
+// Meet's start page, which lists the meetings of the coming week, and New in its sidebar, which makes a meeting for now
+// or for later, or joins one by its link. A meeting for now opens at once, one for later shows its link to send, and one
+// for a set time is made in Calendar.
 
+import { useIsGuest } from '@workspace/lib/auth';
 import { newCallEventLink } from '@workspace/lib/calendar';
 import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';
 import type { MeetingRef } from '@workspace/lib/types/call';
@@ -13,7 +15,7 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Column, ColumnLayout, EmptyState } from '@workspace/ui/components/layout/app';
+import { Column, ColumnLayout } from '@workspace/ui/components/layout/app';
 import { SidebarBody, SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar';
 import type { SidebarProps } from '@workspace/ui/components/layout/sidebar/sidebar-container';
 import { TextField } from '@workspace/ui/components/text-field';
@@ -21,12 +23,14 @@ import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { CalendarPlus, Keyboard, Link, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { markInstant } from '../lib/visitor';
+import { MeetingList, NoMeetings } from './meeting-list';
 
-export function MeetHome() {
+export function MeetHome({ ownerId }: { ownerId: string }) {
+    const isGuest = useIsGuest(); // and so without a calendar
     return (
         <ColumnLayout>
             <Column id="meetings" width="flex" onBack="sidebar">
-                <EmptyState hint="Use the “New” button to start a meeting or to join one with a link." />
+                {isGuest ? <NoMeetings /> : <MeetingList ownerId={ownerId} />}
             </Column>
         </ColumnLayout>
     );

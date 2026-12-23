@@ -11,7 +11,7 @@ Branch `poc/calls`. The spec is `docs/proposals/PROPOSAL_VIDEO_CALLS.md`. The ow
 
 ## Not built
 
-- In Meet: the list of meetings on its home, the menu with a Meeting's title, type and Delete (the API has them, and the event form sets the type and removes a call), turning knocking off, the chime for a knock, messages (option A or B is open) and Follow.
+- In Meet: the menu with a Meeting's title, type and Delete (the API has them, and the event form sets the type and removes a call), turning knocking off, the chime for a knock, messages (option A or B is open) and Follow.
 - Elsewhere: huddles, ringing, and what calls add in Mail, Contacts and Space.
 - The `calls` Compose profile, setup's question, our own LiveKit image and the test in Admin. The settings in `scripts/calls-poc/` are for trying it out.
 - `calls.db` does not count toward storage. Meet is missing from the command palette.

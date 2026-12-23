@@ -11,6 +11,7 @@ import {
     isFreeBusyEvent,
     isSeriesOccurrence,
     parseDayKey,
+    shownEvents,
     useAllSharedCalendarEvents,
     useCalendars,
     useEvents,
@@ -85,10 +86,10 @@ function CalendarView() {
         to,
     );
 
-    const allEvents = useMemo(() => {
-        const visibleCalendarIds = new Set(calendars.filter((c) => c.visible).map((c) => c.id));
-        return [...ownEvents.filter((e) => visibleCalendarIds.has(e.calendarId)), ...sharedEvents];
-    }, [calendars, ownEvents, sharedEvents]);
+    const allEvents = useMemo(
+        () => shownEvents(ownEvents, calendars, sharedEvents),
+        [ownEvents, calendars, sharedEvents],
+    );
 
     const listsLoading = isLoading || calendarsLoading || sharedLoading || sharedEventsLoading;
 

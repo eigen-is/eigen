@@ -5,7 +5,7 @@ How Eigen gets audio and video calls: start a meeting with one click, send its l
 **Status:** a proposal, partly built. The `poc/calls` branch holds the first part, which is kept and built on. The rest of this text describes the whole plan, so check this list before you count on something:
 
 - **Built:** `calls.db` and the three types, Ready to join?, knocking, visitors, removing someone, audio, camera and screen sharing, a shared document with the faces floating or in a sidebar, the window above other programs, the page after the call, and [an event's call in the calendar](#meetings-in-the-calendar).
-- **Not built in Meet:** the list of meetings on its home, the menu with the title, who can join and Delete, turning knocking off, the chime and notification for a knock, messages, Follow, and Meet in the command palette.
+- **Not built in Meet:** the menu with the title, who can join and Delete, turning knocking off, the chime and notification for a knock, messages, Follow, and Meet in the command palette.
 - **Not built elsewhere:** huddles, rings, Insert meeting link in Mail, Call in Contacts, default devices in Space, and starting from a document.
 - **Not built for the operator:** the `calls` Compose profile with setup's question, our own LiveKit image and the test in Admin, and counting `calls.db` toward storage.
 
@@ -73,7 +73,7 @@ The sidebar holds **New**, as in every app. **New** opens a menu:
 - **Schedule in Calendar** opens a new event that already has a call ([Meetings in the calendar](#meetings-in-the-calendar)).
 - **Join with a link** opens a dialog with a field for the link. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. Google Meet keeps this field on the page, but a link is mostly clicked where it was sent, so here it takes no room.
 
-The page itself lists the meetings from your calendar, today's first, each with Join. Without any, the page shows the same sentence as an empty folder in Drive. The page doesn't list calls that are going on, past calls or Meetings without an event. You come back to one of those through its link, as in Google Meet.
+The page itself lists the meetings from your calendar for today and the week after it, today's first, each with Join until it ends ([CALENDAR.md](../CALENDAR.md#an-events-call-is-a-meeting-in-the-calendars-home)). Without any, the page shows the same sentence as an empty folder in Drive. The page doesn't list calls that are going on, past calls or Meetings without an event. You come back to one of those through its link, as in Google Meet.
 
 ### Ready to join?
 
@@ -152,7 +152,7 @@ A leaked link is cured by deleting the Meeting, which also ends its call, and ma
 
 ## Meetings in the calendar
 
-**Status:** built on the `poc/calls` branch: the Meeting of an event, its link, the live guest check, the split, the row in the event form, Schedule in Calendar and Join on the event's card ([CALENDAR.md](../CALENDAR.md#an-events-call-is-a-meeting-in-the-calendars-home)). Meet's home doesn't show today's and the coming week's meetings yet.
+**Status:** built on the `poc/calls` branch: the Meeting of an event, its link, the live guest check, the split, the row in the event form, Schedule in Calendar, Join on the event's card and the list on Meet's home ([CALENDAR.md](../CALENDAR.md#an-events-call-is-a-meeting-in-the-calendars-home)).
 
 **Add call** in the event form makes a Meeting in the Home that owns the calendar, and puts its link in Location, or on the first line of the description when Location is taken. Every calendar app and every mailed invitation already carries those two, so nothing new is written for Google, Apple or Outlook. **Schedule in Calendar** in Meet opens the same form with the call already on. The form shows who can join: Trusted by default, with Open and Restricted beside it.
 
@@ -166,7 +166,7 @@ A leaked link is cured by deleting the Meeting, which also ends its call, and ma
 - **Whoever may write the event decides about its call.** They can add it, pick its type and remove it. Remove call deletes the Meeting and takes the line and the link out.
 - **The server makes the Meeting in the same request as the save.** A save may ask for a new one, keep its own or remove it, so no save can point an event at somebody else's. A removed Meeting goes before the event is written too. When the save is refused, a new row goes again and a removed one comes back. A crash in between leaves one unused row or a dead link.
 
-**Join is one reader of links.** The event card, and Meet's home for today and the coming week, show Join when Location or the description holds a link to a call on this server, a Google Meet link or a Teams link, matched on the parsed address. The last two work on a server without calls too. The event card is built, Meet's home isn't.
+**Join is one reader of links.** The event card, and Meet's home for today and the coming week, show Join when Location or the description holds a link to a call on this server, a Google Meet link or a Teams link, matched on the parsed address. The last two work on a server without calls too.
 
 ## Huddles
 

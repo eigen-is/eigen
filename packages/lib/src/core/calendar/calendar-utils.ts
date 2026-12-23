@@ -38,6 +38,10 @@ export function formatEventTime(event: CalendarEventOccurrence): string {
     return formatTime(event.startTime);
 }
 
+export function formatEventHours(event: CalendarEventOccurrence): string {
+    return event.allDay ? 'All day' : `${formatTime(event.startTime)} – ${formatTime(event.endTime)}`;
+}
+
 // The grid lays events out with local Date getters, so every surface labelling a zone-less event must resolve it here
 // too.
 export function viewerTimeZone(): string {
@@ -177,6 +181,17 @@ export function occurrencesOf(events: readonly EventInRange[]): CalendarEventOcc
             return dates.map((date) => ({ ...event, ...date, endTime: new Date(date.startTime.getTime() + length) }));
         })
         .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+}
+
+// The events of the viewer's own calendars they didn't hide, and those of the calendars shared with them, which are read
+// only while shown.
+export function shownEvents(
+    own: readonly CalendarEventOccurrence[],
+    calendars: readonly CalendarItem[],
+    shared: readonly CalendarEventOccurrence[],
+): CalendarEventOccurrence[] {
+    const visibleIds = new Set(calendars.filter((calendar) => calendar.visible).map((calendar) => calendar.id));
+    return [...own.filter((event) => visibleIds.has(event.calendarId)), ...shared];
 }
 
 // The shared calendars the viewer may write to, which a picker offers and a drag may change.
