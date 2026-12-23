@@ -14,9 +14,9 @@ import type { SheetsContext } from '../factories/context';
 import { contextFactory } from '../factories/context';
 
 const RED = { style: 1, color: '#f00' };
-const BLUE = { style: 1, color: '#00f' };
+const BLUE = { style: 13, color: '#00f' };
 
-type Stroke = { color: string; from: [number, number]; to: [number, number] };
+type Stroke = { color: string; width: number; from: [number, number]; to: [number, number] };
 
 // The strokes of a paint of A1:D4 over a sheet of these looks.
 function strokesOf(
@@ -29,6 +29,7 @@ function strokesOf(
     if (!sheet) throw new Error('No sheet');
     const strokes: Stroke[] = [];
     let strokeStyle = '';
+    let lineWidth = 0;
     let move: [number, number] = [0, 0];
     let line: [number, number] = [0, 0];
     const renderCtx = {
@@ -37,7 +38,7 @@ function strokesOf(
         beginPath() {},
         closePath() {},
         stroke() {
-            strokes.push({ color: strokeStyle, from: move, to: line });
+            strokes.push({ color: strokeStyle, width: lineWidth, from: move, to: line });
         },
         setLineDash() {},
         moveTo(x: number, y: number) {
@@ -49,7 +50,9 @@ function strokesOf(
         set strokeStyle(v: string) {
             strokeStyle = v;
         },
-        set lineWidth(_v: number) {},
+        set lineWidth(v: number) {
+            lineWidth = v;
+        },
     };
     const pass = {
         sheetCtx: ctx,
@@ -107,11 +110,11 @@ describe('drawCellBorders shared-edge determinism', () => {
 });
 
 describe('drawCellBorders under spilling text', () => {
-    test('a span keeps the left side of its first column and the right side of its last', () => {
+    test('a span keeps the left side of its first column and the right side of its last, each at its width', () => {
         const strokes = strokesOf([['A1:C1', { bdl: RED, bdr: BLUE }]], {}, { 0: [{ source: 0, stc: 0, edc: 2 }] });
-        expect(verticals(strokes).map(({ color, from }) => [color, from[0]])).toEqual([
-            ['#f00', -1.5],
-            ['#00f', 220.5],
+        expect(verticals(strokes).map(({ color, width, from }) => [color, width, from[0]])).toEqual([
+            ['#f00', 1, -1.5],
+            ['#00f', 3, 220.5],
         ]);
     });
 });

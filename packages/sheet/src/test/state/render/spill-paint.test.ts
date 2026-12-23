@@ -101,12 +101,23 @@ describe('a centred text', () => {
 // glyph can start left of where it is laid.
 describe('a text whose ink reaches past its cell', () => {
     test.each([
-        ['within', 0, 0, false],
-        ['past the right edge', 0, 3, true],
-        ['past the left edge', 3, 0, true],
-    ])('%s', (_, left, right, clips) => {
+        ['within', { left: 0, right: 0, ascent: 8 }, 1, false],
+        ['past the right edge', { left: 0, right: 3, ascent: 8 }, 1, true],
+        ['past the left edge', { left: 3, right: 0, ascent: 8 }, 1, true],
+        ['past the bottom edge, at the top of its cell', { left: 0, right: 0, ascent: 20 }, 1, true],
+        [
+            'past the bottom edge, as a text taller than its cell shows its top',
+            { left: 0, right: 0, ascent: 20 },
+            2,
+            true,
+        ],
+    ])('%s', (_, { left, right, ascent }, vt, clips) => {
         const ctx = bookContext(
-            workbookOf({ columns: [[[0, 1], { size: 20 }]], cells: { A1: 'ab', B1: 'x' }, looks: [['A1', { ht: 1 }]] }),
+            workbookOf({
+                columns: [[[0, 1], { size: 20 }]],
+                cells: { A1: 'ab', B1: 'x' },
+                looks: [['A1', { ht: 1, vt }]],
+            }),
         );
         const clipped = new Map<string, boolean>();
         const saved: boolean[] = [];
@@ -122,7 +133,7 @@ describe('a text whose ink reaches past its cell', () => {
             fillText: (text: string) => clipped.set(text, clip),
             measureText: (text: string) => ({
                 width: widthOf(text),
-                actualBoundingBoxAscent: 8,
+                actualBoundingBoxAscent: ascent,
                 actualBoundingBoxDescent: 2,
                 actualBoundingBoxLeft: left,
                 actualBoundingBoxRight: widthOf(text) + right,

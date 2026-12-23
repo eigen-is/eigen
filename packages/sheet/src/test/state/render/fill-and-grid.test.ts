@@ -144,6 +144,18 @@ describe("a cell's background", () => {
         const plain = merged([['B1', { bg: '#ff0000' }]]);
         expect([colorAt(plain, 0, 0), colorAt(plain, 146, 0)]).toEqual(['#ffffff', '#ffffff']);
     });
+
+    test("a merge's fill is the one a rule gives its first cell, over that cell's own", () => {
+        const paint = painted(
+            grid({
+                cells: { A1: 1 },
+                merges: ['A1:B1'],
+                looks: [['A1', { bg: '#ff0000' }]],
+                records: { conditionalFormat: { r: { ...fillRule, ranges: [[0, 0, 0, 0]] } } },
+            }),
+        );
+        expect([colorAt(paint, 0, 0), colorAt(paint, 146, 0)]).toEqual(['#00ff00', '#00ff00']);
+    });
 });
 
 describe('the grid lines', () => {
