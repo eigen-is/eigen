@@ -287,6 +287,38 @@ test('a dialog opened from a menu with its own trigger gives the focus back to t
     expect(document.activeElement?.id).toBe('file-menu');
 });
 
+// Such as Drive's list, which takes the focus as the dialog leaves the page and hears its keys from there.
+test('a list that took the focus as a dialog closed keeps it from the button of its row', async () => {
+    let open = () => {};
+    const focusList = () => document.querySelector<HTMLElement>('[data-list]')?.focus();
+    function Page() {
+        const [isOpen, setOpen] = useState(false);
+        open = () => setOpen(true);
+        return createElement(
+            'div',
+            { 'data-list': '', tabIndex: 0 },
+            createElement('button', { 'data-opener': '' }, 'More'),
+            createElement(
+                Dialog,
+                { open: isOpen, onOpenChange: setOpen },
+                createElement(
+                    DialogContent,
+                    { 'aria-describedby': undefined, onCloseAutoFocus: focusList },
+                    createElement(DialogTitle, null, 'Rename'),
+                ),
+            ),
+        );
+    }
+    ({ unmount } = await renderInDocument(createElement(Page)));
+    document.querySelector<HTMLElement>('[data-opener]')?.focus();
+    await act(async () => open());
+    await settle();
+    await pressEscape();
+    await settle();
+    expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
+    expect(document.activeElement?.hasAttribute('data-list')).toBe(true);
+});
+
 // The sheet's handler prevents the default even when it leaves the focus alone, because a press outside put it where
 // the user wanted it.
 test('a caller that prevents the default on close decides where the focus goes', async () => {

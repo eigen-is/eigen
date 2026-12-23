@@ -166,6 +166,55 @@ test('a dialog the pick opened keeps the focus, and gives it back to the field a
     expect(focused()).toBe('Name');
 });
 
+// Such as the calendar's Custom recurrence, which its Repeat select opens over New event.
+test.each([
+    ['a mouse', () => pickOption(selectTrigger('Kind'), 'Beta')],
+    [
+        'the keyboard',
+        async () => {
+            await focus(selectTrigger('Kind'));
+            for (const key of ['Enter', 'ArrowDown', 'Enter']) await pressKeyAtFocus(key);
+        },
+    ],
+])('a dialog %s opened from a select in a dialog form gives the focus back to the select', async (_, pick) => {
+    function Form() {
+        const [open, setOpen] = useState(false);
+        return (
+            <FormDialog open onOpenChange={() => {}} title="Outer">
+                <FormDialogForm changed={false} submitLabel="Save" onSubmit={() => {}}>
+                    <input aria-label="Name" />
+                    <Kind onChange={() => setOpen(true)} />
+                    <FormDialog open={open} onOpenChange={setOpen} title="Beta">
+                        <FormDialogForm changed={false} submitLabel="Done" onSubmit={() => {}}>
+                            <input aria-label="Inside" />
+                        </FormDialogForm>
+                    </FormDialog>
+                </FormDialogForm>
+            </FormDialog>
+        );
+    }
+    await render(<Form />);
+    await pick();
+    expect(focused()).toBe('Inside');
+    await pressKeyAtFocus('Escape');
+    await nextTask();
+    expect(focused()).toBe('Kind');
+});
+
+// The browser sends the rest of the key press to what has the focus by then, where it would submit the dialog's form.
+test('Enter on a row that opens a dialog presses nothing in that dialog', async () => {
+    await render(page);
+    await focus(selectTrigger('Kind'));
+    await pressKeyAtFocus('Enter');
+    const pressed: boolean[] = [];
+    const listen = (event: KeyboardEvent) => pressed.push(event.defaultPrevented);
+    window.addEventListener('keydown', listen);
+    await pressKeyAtFocus('Enter');
+    window.removeEventListener('keydown', listen);
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(pressed).toEqual([true]);
+});
+
 test('a select in a dialog gives the focus back inside it, and the dialog still keeps the focus in', async () => {
     await render(
         <>
@@ -254,6 +303,29 @@ test.each([
     if (from === 'dialog') await focus(document.querySelector<HTMLElement>('[role="dialog"]') ?? document.body);
     else if (from) expect(focused()).toBe(from);
     await pickOption(selectTrigger('Kind'), 'Beta', pointer);
+    expect(focused()).toBe('Kind');
+    await pressKeyAtFocus('Enter', { metaKey: true });
+    await nextTask();
+    expect(save).toHaveBeenCalledTimes(1);
+});
+
+// Such as Custom recurrence, whose weekdays go as its unit turns to months.
+test('after a pick that removes the last focused field Cmd+Enter still submits a dialog form', async () => {
+    function Form() {
+        const [picked, setPicked] = useState(false);
+        return (
+            <FormDialog open onOpenChange={() => {}} title="New">
+                <FormDialogForm changed={false} submitLabel="Save" onSubmit={save}>
+                    <Kind onChange={() => setPicked(true)} />
+                    {!picked && <button type="button" aria-label="Monday" />}
+                </FormDialogForm>
+            </FormDialog>
+        );
+    }
+    await render(<Form />);
+    save.mockClear();
+    await focus(named('Monday'));
+    await pickOption(selectTrigger('Kind'), 'Beta');
     expect(focused()).toBe('Kind');
     await pressKeyAtFocus('Enter', { metaKey: true });
     await nextTask();

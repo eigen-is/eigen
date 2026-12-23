@@ -3,7 +3,7 @@
 // file of the new series with the edits that file takes. The event writes call it inside the write lock, and the
 // invitation receiver builds and patches a date of a series here too. It reads and writes nothing itself.
 
-import { guestKey, occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
+import { guestKey, occurrenceDateToString, wallClockDate } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type ICAL from 'ical.js';
 import { ApiError } from '../core';
@@ -16,10 +16,9 @@ import {
     fromWallClock,
     ruleYields,
     seriesDay,
-    wallClockDate,
 } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
-import { isSeriesMove, seriesMoves, shiftRRuleDays, truncateRRule } from './recurrence';
+import { daysAlong, isSeriesMove, seriesMoves, settleRule, shiftRRuleDays, truncateRRule } from './recurrence';
 import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
@@ -153,7 +152,13 @@ function seriesEdits(
     const wall = (at: Pick<CalendarEvent, 'startTime' | 'allDay'>) => wallClockDate(at.startTime, zone(at)).getTime();
     const [was, now, held] = [wall(date), wall(to), wall(master)];
     const clocks = (now - was) % DAY_MS !== 0 || to.allDay !== date.allDay;
-    const days = now - (now % DAY_MS) - (was - (was % DAY_MS));
+    const typedDays = now - (now % DAY_MS) - (was - (was % DAY_MS));
+    const [fromDay, toDay] = [seriesDay(date), seriesDay(to)];
+    const picked = typed.rrule !== stored.rrule && typed.rrule;
+    // The series' own first date takes the start where the user puts it, whatever days its rule keeps.
+    const isFirst = !key || key === occurrenceDateToString(seriesDay(stored));
+    const days =
+        picked || isFirst || !master.rrule ? typedDays : daysAlong(master.rrule, fromDay, typedDays / DAY_MS) * DAY_MS;
     const shift = days + (clocks ? (now % DAY_MS) - (held % DAY_MS) : 0);
     // A series nothing moved keeps its instant, which a wall clock can't always name twice.
     const startTime =
@@ -164,19 +169,18 @@ function seriesEdits(
         event.endTime.getTime() - event.startTime.getTime();
     const typedLength = typed.endTime ? typed.endTime.getTime() - to.startTime.getTime() : lengthOf(date);
     const endTime = new Date(startTime.getTime() + (typedLength === lengthOf(date) ? lengthOf(master) : typedLength));
-    // A rule the user picked names its days already, and the one they kept moves with the start.
-    const kept = !typed.rrule || typed.rrule === stored.rrule;
-    const rrule = kept && master.rrule ? shiftRRuleDays(master.rrule, date, to) : typed.rrule || master.rrule;
+    const slot = { startTime, endTime, allDay, timezone };
+    const rrule = picked || (master.rrule && shiftRRuleDays(master.rrule, fromDay, toDay, master, slot));
     validateEventInput({ startTime, endTime, rrule });
-
-    const after = { startTime, endTime, allDay, timezone, rrule };
+    // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
+    const after = picked || days ? settleRule({ ...slot, rrule }, !picked) : { ...slot, rrule };
     const { moves, patches } = isSeriesMove(master, after)
-        ? seriesMoves(series, yields, after)
+        ? seriesMoves(series, yields, after, slot, !!picked)
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;
     const patch = {
-        ...moved({ ...typed, startTime, endTime, allDay, timezone: timezone ?? typed.timezone }, stored),
-        rrule: rrule !== stored.rrule ? rrule : undefined,
+        ...moved({ ...typed, ...after, timezone: timezone ?? typed.timezone }, stored),
+        rrule: after.rrule !== stored.rrule ? after.rrule : undefined,
         data: typed.data && { ...typed.data, attendees: attendees && seriesGuests(master, date, attendees) },
     };
     const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves: new Map([...dropped, ...moves]) }]]);

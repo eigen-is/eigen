@@ -3,7 +3,7 @@
 // mail or a previewed file, and keeps no `X-EIGEN-*` fact, so a forged organizer link, person stamp or row id goes
 // nowhere. Only projectResource, which the calendar store runs on a resource it wrote, reads Eigen's own lines.
 
-import { localToUtc, normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
+import { localToUtc, normalizeTimezone, wallClockDate } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, EventData, ImipMethod, Organizer, Reminder } from '@workspace/lib/types/calendar';
 import { IMIP_METHODS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -11,7 +11,7 @@ import { parseReference } from '@workspace/lib/types/owner';
 import ICAL from 'ical.js';
 import { isExpandableRrule, isOutOfRangeRecurrenceStart, isSubDailyRrule } from './recurrence-limits';
 import { vtimezoneOffset } from './vtimezone';
-import { DAY_MS, recurrenceKey, recurrenceKeyIn, wallClockDate } from './wall-clock';
+import { DAY_MS, recurrenceKey, recurrenceKeyIn } from './wall-clock';
 
 // Lowercase, because ical.js lowercases every name it reads.
 export const EIGEN = {

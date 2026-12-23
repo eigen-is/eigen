@@ -90,7 +90,7 @@ An admin runs an organisation without the command line, people who leave include
 Calendar does what people do in Google Calendar every day.
 
 - **Guests of an event made on a phone get no invitation** (M): A CalDAV PUT mails nobody ([CALDAV.md](CALDAV.md)), so guests of a meeting made in Apple Calendar or Thunderbird first hear of it when someone edits it on the web. Needs `calendar-auto-schedule` (RFC 6638), with one place that strips Eigen's own properties.
-- **Every other week, and reminders in the event form** (S): The Repeat picker has no interval and the form no reminder, though the API and CalDAV keep both. Fix with it that an email reminder goes to the organizer, not to the calendar's owner (`alarmComponent` in `apps/api/src/lib/ical/ical-component.ts`).
+- **Reminders in the event form** (S): The form has no reminder field, though the API and CalDAV keep reminders. Fix with it that an email reminder goes to the organizer, not to the calendar's owner (`alarmComponent` in `apps/api/src/lib/ical/ical-component.ts`).
 - **A peek for events beside the block, and quick create** (M): The owner likes Google's small card, and rules on both after seeing previews, since no other Eigen app opens an item beside it. A phone keeps the column.
 - **More drags in the calendar views** (S–M): Drag between the all-day lane and the hours, and over days in the month to create an event.
 - **Drag events on a touch screen** (S–M): A long press starts the drag; today a finger only scrolls and taps.

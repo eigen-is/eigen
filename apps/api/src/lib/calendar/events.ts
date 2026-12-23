@@ -41,6 +41,7 @@ import * as davStore from './dav-store';
 import { eventForResource, stampPeople, validateEventInput } from './event-input';
 import type { MovedIn } from './home-calls';
 import { answerOrganizer, organizerOf, tellGuests } from './invite-propagation';
+import { settleRule } from './recurrence';
 import { prepareResource, resourceBytes } from './resource-store';
 import * as schema from './schema';
 import { dateOf, seriesOf } from './series';
@@ -75,7 +76,7 @@ export async function createEvent(
     validateEventInput(args);
     const uid = args.uid || crypto.randomUUID();
     const event = eventForResource({ id: crypto.randomUUID(), calendarId, uid, input: args, now: new Date() });
-    const resource = buildResource([event]);
+    const resource = buildResource([settleRule(event)]);
     const added = await calendar.writeLock.run(() => storeNew(calendar, calendarId, resource, user));
     return announceNew(calendar, calendarId, added, user);
 }
