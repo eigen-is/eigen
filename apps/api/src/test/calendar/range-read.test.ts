@@ -194,6 +194,28 @@ describe('a range read', () => {
         expect(drawn(await calendar.getEventsInRange(...MONTH_GRID)).sort()).toEqual(drawn(each).sort());
     });
 
+    // Edit event shows this rule and compares a save against it. A write compares the stored row, which holds none.
+    test('answers an edited date with the rule of its series, also where the series itself has no date', async () => {
+        const harness = await makeCalendar();
+        const calendarId = await defaultCalendarId(harness);
+        const blocks = [
+            ev('weekly', ['DTSTART:20260504T090000Z', 'DTEND:20260504T100000Z', 'RRULE:FREQ=WEEKLY;COUNT=4']),
+            ev('weekly', ['RECURRENCE-ID:20260511T090000Z', 'DTSTART:20260512T090000Z', 'DTEND:20260512T100000Z']),
+            ev('weekly', ['RECURRENCE-ID:20260518T090000Z', 'DTSTART:20260420T090000Z', 'DTEND:20260420T100000Z']),
+        ];
+        expect((await putResource(harness.instance, calendarId, 'weekly.ics', vcal(...blocks))).ok).toBe(true);
+        const april = await harness.instance.getEventsInRange(new Date('2026-04-01'), new Date('2026-05-01'));
+        const may = await harness.instance.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01'));
+
+        expect(may.map((o) => [o.occurrenceDate, o.rrule])).toEqual([
+            ['2026-05-04', 'FREQ=WEEKLY;COUNT=4'],
+            ['2026-05-11', 'FREQ=WEEKLY;COUNT=4'],
+            ['2026-05-25', 'FREQ=WEEKLY;COUNT=4'],
+        ]);
+        expect(april.map((o) => [o.occurrenceDate, o.rrule])).toEqual([['2026-05-18', 'FREQ=WEEKLY;COUNT=4']]);
+        expect(await harness.instance.getEventById(calendarId, april[0].id)).toMatchObject({ rrule: null });
+    });
+
     test('maps only the overrides of the window, however many the series holds', async () => {
         const harness = await makeCalendar();
         const calendarId = await defaultCalendarId(harness);

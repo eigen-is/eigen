@@ -108,7 +108,8 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
             allDay,
             startTime: start,
             endTime: end,
-            // An edited date is read with no rule, so only a rule the user picked is one.
+            // Only a rule that differs: the scope question leaves out "This event" for one, and the server moves a kept
+            // rule along with the start.
             ...(rrule !== opened.rrule && { rrule }),
             timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
         };

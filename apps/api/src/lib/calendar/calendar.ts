@@ -389,14 +389,14 @@ export class Calendar {
 
     // --- Events (reads) ---
 
-    // An override's series rides along, because the series decides whose event the override is.
+    // An override's series rides along, because the series decides whose event the override is and how it repeats.
     public joinedEvents() {
         const series = alias(schema.events, 'series');
         return this.db
             .select({
                 events: getTableColumns(schema.events),
                 resources: { uri: schema.resources.uri, etag: schema.resources.etag },
-                series: { id: series.id, data: series.data },
+                series: { id: series.id, rrule: series.rrule, data: series.data },
             })
             .from(schema.events)
             .innerJoin(schema.resources, eq(schema.events.resourceId, schema.resources.id))

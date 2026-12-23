@@ -116,6 +116,7 @@ export type CalendarEvent = {
     updatedAt: Date;
 };
 
+// `rrule` is the series' rule on every date, also on an edited one, whose stored event holds none.
 export type CalendarEventOccurrence = CalendarEvent & {
     // The occurrence's key in its series, a YYYY-MM-DD day that stays when the occurrence moves.
     occurrenceDate: string;

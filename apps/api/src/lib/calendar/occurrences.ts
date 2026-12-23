@@ -74,7 +74,8 @@ export async function getEventsInRange(
                 ),
             )
             .all()
-            .map((row) => calendar.toEvent(row));
+            // Its own row holds no rule, and the browser shows the one it repeats by.
+            .map((row) => ({ ...calendar.toEvent(row), rrule: row.series?.rrule ?? null }));
 
         const replacedByParent = Map.groupBy(exceptions, (exception) => exception.parentEventId);
 
