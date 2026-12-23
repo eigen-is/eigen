@@ -5,7 +5,7 @@
 // held gesture undo as one step. A worker that fails or falls behind hands the grid a Session that reloads.
 
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
-import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
+import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
@@ -15,11 +15,12 @@ import type { Intent } from '../engine/book/derive';
 import { blankSheet, DressCopy } from '../engine/book/dress';
 import { cellsOf } from '../engine/book/handle';
 import type { Notice } from '../engine/book/log';
+import type { ChangedCells } from '../engine/book/value-view';
 import { ValueView } from '../engine/book/value-view';
 import { writeAhead } from './ahead';
 import type { Context } from './context';
 import { RuleAnswers } from './rule-answers';
-import type { Changed, ChangedCells } from './view';
+import type { Changed } from './view';
 import { settleView } from './view';
 
 // The tab's document as a Session reaches it, which the host builds once over its collab document.
@@ -287,9 +288,8 @@ export class Session {
         return true;
     }
 
-    // The step's edit, one batch at the end of the log. One past what a book may weigh midway is refused before the
-    // copy holds gigabytes, and so is one the log's readers would read as none. It answers the cells the edit changed in
-    // the copy, or null when it refused it.
+    // Logs the step's edit and writes it into the copy, and answers the cells it changed there, or null when it refused
+    // the edit: before the copy holds gigabytes, or where the log's readers would read none.
     private apply(ctx: Context, ops: Op[]): ChangedCells | null {
         const { g } = this;
         if (!ctx.allowEdit || g === undefined) return null;
@@ -401,7 +401,7 @@ export class Session {
     private readonly show = (): void => {
         cancelAnimationFrame(this.frame);
         this.frame = 0;
-        const cells: (readonly [string, Rect])[] = [];
+        const parts: ChangedCells[] = [];
         let all = false;
         let laysOut = false;
         let landed = false;
@@ -425,16 +425,16 @@ export class Session {
             if (post.notice) this.notice = NOTICES[post.notice];
             // A load's refusal is why the book shows blank, which the Context says.
             else if (post.refusal && !fresh) this.notice = REFUSED[post.refusal];
-            const worn = dress && this.dress.wear(dress);
+            const dressed = dress && this.dress.wear(dress);
             const valued = this.view.land(values);
             this.settled = post.settled;
             // What the tab wrote ahead comes back as it is, and changes nothing. A line that did change moves the cells
             // after it, as a post of every column may.
-            all ||= fresh || valued === 'all' || worn?.lines === true;
-            if (valued !== 'all') cells.push(...valued);
-            cells.push(...(worn?.cells ?? []));
+            all ||= fresh || valued === 'all' || dressed?.lines === true;
+            if (valued !== 'all') parts.push(valued);
+            if (dressed) parts.push(dressed.cells);
             // A sheet's other parts lay the view out anew.
-            laysOut ||= worn !== undefined && worn.cells.length > 0;
+            laysOut ||= dressed !== undefined && dressed.cells.length > 0;
         }
         if (landed) {
             if (this.waiting && this.taken >= this.waiting.n) this.waiting = undefined;
@@ -442,15 +442,15 @@ export class Session {
             this.pending = this.pending.filter(({ n }) => n > this.taken);
             for (const { ops } of this.pending) {
                 const ahead = writeAhead(this.dress, this.view, ops);
-                cells.push(...ahead.cells);
+                parts.push(ahead.cells);
                 laysOut ||= ahead.laysOut;
             }
         }
-        this.version(all ? 'all' : cells, all || laysOut, answered);
+        this.version(all ? 'all' : parts.flat(), all || laysOut, answered);
     };
 
-    // A new version of the Context: of the book too, with a new handle, when a cell changed, and the view settled on
-    // what changed. `answered` are the cells rule answers landed for color anew.
+    // Cuts a new version of the Context, with a new handle of the book when a cell changed. `answered` are the cells that
+    // new rule answers may color otherwise: the book did not change there, but the canvas paints them again.
     private version(changed: Changed, laysOut: boolean, answered?: ChangedCells): void {
         const { refusal, settled, notice } = this;
         this.notice = undefined;

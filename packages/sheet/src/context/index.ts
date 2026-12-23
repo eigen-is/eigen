@@ -50,7 +50,7 @@ function useWorkbook<T>(select: (context: Context) => T): T {
     return useSyncExternalStore(subscribe, () => select(getContext()));
 }
 
-// The open sheet's cells and their pixel edges, which most parts of the grid lay out from.
+// The open sheet's cells and their pixel edges, for a part that places several things on the grid.
 function useGrid(): GridView {
     return {
         book: useWorkbook((c) => c.book),

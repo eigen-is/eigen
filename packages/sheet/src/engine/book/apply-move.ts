@@ -74,7 +74,6 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
     landing.extras.move(op, source.extras);
     plan.commit();
 
-    const inverse: (MoveOp | FormatOp | InputOp | RecordOp)[] = [back];
     // Each look the landed-on cells wore, put back whole over the cells that wore it.
     const worn: [look: number, rect: Rect][] = [];
     for (const { c0, c1, r0, r1, look } of covered) {
@@ -84,10 +83,14 @@ export function applyMove(book: Workbook, op: MoveOp, checked: boolean): (MoveOp
             if (both) worn.push([look, both]);
         }
     }
-    inverse.push(...wornLooks(book, op.toSheet, worn), ...links.restore);
-    if (held) inverse.push(held);
-    inverse.push(...plan.restore);
-    inverse.push(...movedBack(lostInputs(book, result), back));
+    const inverse = [
+        back,
+        ...wornLooks(book, op.toSheet, worn),
+        ...links.restore,
+        ...(held ? [held] : []),
+        ...plan.restore,
+        ...movedBack(lostInputs(book, result), back),
+    ];
     links.commit();
     return inverse;
 }

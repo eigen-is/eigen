@@ -144,6 +144,17 @@ test('the toolbar shows the run at the caret, and moves with it', async () => {
     expect(boldButton(container)?.className).not.toContain('bg-secondary');
 });
 
+test("Format › Text › Text color shows the caret's color", async () => {
+    const { container, input } = await openEditor('plain <span style="color: #ff0000">red</span>');
+    await select(input, 8);
+    await openMenu(container, 'Format');
+    await openSubmenu('Text');
+    const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        item.textContent?.includes('Text color'),
+    );
+    expect(row?.querySelector<HTMLElement>('[style]')?.style.backgroundColor).toBe('#ff0000');
+});
+
 // The toolbar and the Format menu re-render only when the style at the caret changes.
 test('a caret moved inside one run keeps the style it had', async () => {
     const { input } = await openEditor('hello world');

@@ -67,6 +67,19 @@ test('a tab per sheet in tab order, with its name, its color and a hidden one hi
     expect(tabs()[0].getAttribute('aria-current')).toBe('true');
 });
 
+test('a tab follows its sheet to its new place, name and color', async () => {
+    const dialog = await openTabs(bookParams(workbookOf({ id: 's1', name: 'First' }, { id: 's2', name: 'Last' })));
+    await dialog.setContext((ctx) => {
+        ctx.book = bookParams(
+            workbookOf({ id: 's2', name: 'Last' }, { id: 's1', name: 'Renamed', fields: { color: '#00ff00' } }),
+        ).book;
+    });
+    expect(tabs().map((tab) => tab.textContent)).toEqual(['Last', 'Renamed']);
+    const color = (tab: HTMLElement) =>
+        tab.querySelector<HTMLElement>('[aria-hidden="true"][style]')?.style.backgroundColor;
+    expect(tabs().map(color)).toEqual([undefined, '#00ff00']);
+});
+
 test('All sheets lists the shown sheets, each with its color', async () => {
     await openTabs();
     const all = document.querySelector<HTMLElement>('button[aria-label="All sheets"]');

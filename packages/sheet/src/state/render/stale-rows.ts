@@ -6,8 +6,8 @@
 import type { Rect, Span } from '@workspace/lib/sheets/ops';
 import { meets } from '@workspace/lib/sheets/rect';
 import { joinedSpans } from '../../engine/book/line-runs';
+import type { ChangedCells } from '../../engine/book/value-view';
 import { countsRanges } from '../../engine/conditional-format';
-import type { ChangedCells } from '../view';
 import { mainVisibleRange } from './geometry';
 import type { Painted } from './types';
 

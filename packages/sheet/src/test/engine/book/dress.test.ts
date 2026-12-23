@@ -145,6 +145,8 @@ describe('Dress', () => {
         const rows: SheetContent['rows'] = [[[3, 3], { size: 40 }]];
         expect(post({ rows })).toEqual({ cells: [], lines: true });
         expect(post({ rows: structuredClone(rows) })).toEqual({ cells: [], lines: false });
+        const columns: SheetContent['columns'] = [[[1, 1], { size: 200 }]];
+        expect(post({ columns })).toEqual({ cells: [], lines: true });
         expect(post({ extras: [[2, 2, { qp: 1 }]] })).toEqual({ cells: [['sheet-1', WHOLE_GRID]], lines: false });
     });
 

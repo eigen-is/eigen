@@ -7,7 +7,7 @@
 import { compareRules } from '@workspace/lib/sheets';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type { WorkbookWeight } from '@workspace/lib/sheets/limits';
-import type { CellAttrs, Placed, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
+import type { CellAttrs, Placed, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import { Bands } from './bands';
@@ -16,6 +16,7 @@ import { Extras } from './extras';
 import { LineRuns } from './line-runs';
 import { LookTable } from './look-table';
 import { BookRecords, repeats } from './records';
+import type { ChangedCells } from './value-view';
 
 // The parts of one sheet; its fields and records are the record store's. Each part takes a line op as the op's one
 // map and a move itself, called on the part a block lands on.
@@ -43,12 +44,8 @@ export const DRESS_PARTS: readonly DressPart[] = ['records', 'bands', 'rows', 'c
 // `order` names every sheet in tab order: a sheet it leaves out is gone, and a new one comes with all its parts.
 export type DressPost = { order: string[]; sheets: SheetDress[] };
 
-// What a post changed: the cells that look different, by sheet, and whether a line did.
-export type Worn = { cells: (readonly [sheet: string, rect: Rect])[]; lines: boolean };
-
-function differ(held: LineRuns | undefined, posted: SheetContent['rows'] | undefined): boolean {
-    return posted !== undefined && !repeats(held?.content(), posted);
-}
+// What a post changed: the cells that look different, and whether a line did.
+type DressChange = { cells: ChangedCells; lines: boolean };
 
 // A look table that holds fewer looks is not swept: the looks no cell wears then cost next to nothing.
 const LOOK_SWEEP_FLOOR = 64;
@@ -191,9 +188,10 @@ export class DressCopy extends Dress {
 
     // Takes a post: each part it names replaces the one held, and the sheets stand in its order. Returns what looks
     // different then, which is nothing when the post repeats what the tab wrote ahead of it.
-    public wear({ order, sheets }: DressPost): Worn {
+    public wear({ order, sheets }: DressPost): DressChange {
         const { held } = this;
-        const worn: Worn = { cells: [], lines: false };
+        const cells: ChangedCells[number][] = [];
+        let lines = false;
         for (const { id, records, bands, rows, columns, extras } of sheets) {
             const old = this.parts.get(id);
             const recordsChanged = records !== undefined && this.records.wear(id, records.fields, records.records);
@@ -211,10 +209,12 @@ export class DressCopy extends Dress {
                 extras: marks,
             };
             this.parts.set(id, part);
-            worn.lines ||= differ(old?.rows, rows) || differ(old?.columns, columns);
+            lines ||= differ(old?.rows, rows) || differ(old?.columns, columns);
             if (!old || recordsChanged || (extras && !repeats(old.extras.cells(WHOLE_GRID), extras))) {
-                worn.cells.push([id, WHOLE_GRID]);
-            } else if (bands) worn.cells.push(...part.bands.unlike(old.bands).map((rect) => [id, rect] as const));
+                cells.push([id, WHOLE_GRID]);
+            } else if (bands) {
+                for (const rect of part.bands.unlike(old.bands)) cells.push([id, rect]);
+            }
         }
         const kept = new Map<string, BookSheet>();
         for (const id of order) {
@@ -224,6 +224,10 @@ export class DressCopy extends Dress {
         for (const [id, part] of this.parts) if (!kept.has(id)) this.forget(id, part);
         this.parts = kept;
         this.sweepLooks();
-        return worn;
+        return { cells, lines };
     }
+}
+
+function differ(held: LineRuns | undefined, posted: SheetContent['rows'] | undefined): boolean {
+    return posted !== undefined && !repeats(held?.content(), posted);
 }

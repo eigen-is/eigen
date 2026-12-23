@@ -225,6 +225,20 @@ describe('the layout of a load', () => {
         expect(ctx.filterOptions?.items[0]).toMatchObject({ left: width - 20, top: ctx.defaultrowlen, width: 20 });
     });
 
+    test('a wider column moves its filter button with its edge', () => {
+        const workbook = workbookOf({ records: { filter: { f: { rect: [0, 0, 5, 1] } } } });
+        const ctx = bookContext(workbook);
+        const left = () => ctx.filterOptions?.items[0].left;
+        expect(left()).toBe(ctx.defaultcollen - 20);
+        version(
+            ctx,
+            workbook,
+            [{ kind: 'format', sheet: 's1', lines: 'columns', spans: [[0, 0]], set: { size: 200 } }],
+            'all',
+        );
+        expect(left()).toBe(180);
+    });
+
     test('a filter that reaches past the shown grid stops at its edge, and a read-only view has none', () => {
         const rect: Rect = [0, 0, 5000, 100];
         const filter = { f: { rect } };

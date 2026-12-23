@@ -17,13 +17,13 @@ export type Run = Given & { sheet: string; column: number; top: number };
 // characters of text the book's cells hold, as its engine counts them for the limit.
 export type ValuePost = { all?: string[]; runs: Run[]; news: News; text: number };
 
+// Cells that changed, as rectangles by sheet id: their content, their look or their value.
+export type ChangedCells = readonly (readonly [sheet: string, rect: Rect])[];
+
 type Column = Given;
 
 // The ids whose text or formula a post tells anew, so a cell that keeps its id holds another one.
 type Told = { texts: () => ReadonlySet<number>; shapes: () => ReadonlySet<number> };
-
-// A longer run of rows fills the screen, which is drawn whole whatever the run repeats, so it is not compared.
-const MOST_COMPARED = 1000;
 
 // The texts under their ids, each cut out of its string when read. The engine reuses a forgotten text's id, so the
 // strings are joined into one again, of each id's last text, once they hold twice what the last join left.
@@ -95,7 +95,7 @@ export class ValueView {
 
     // Takes a post and returns the cells it changed, as a run of rows a column, or 'all' for every column. A post forgets
     // what was written ahead, so what the worker has yet to take must be written again after it.
-    public land({ all, runs, news, text }: ValuePost): 'all' | [sheet: string, rect: Rect][] {
+    public land({ all, runs, news, text }: ValuePost): 'all' | ChangedCells {
         this.text = text;
         for (const tell of news.texts) this.texts.land(tell);
         for (const tell of news.shapes) {
@@ -108,7 +108,7 @@ export class ValueView {
             this.sheets = new Map(all.map((id) => [id, []]));
             this.slots = 0;
         }
-        const changed: [string, Rect][] = [];
+        const changed: ChangedCells[number][] = [];
         const told: Told = {
             texts: once(() => new Set(news.texts.flatMap(({ ids }) => [...ids]))),
             shapes: once(() => new Set(news.shapes.flatMap(({ ids }) => [...ids]))),
@@ -258,14 +258,13 @@ export class ValueView {
         const { top, kind, length } = run;
         let last = Math.max(top + kind.length, held && length < held.length ? held.length : 0) - 1;
         let first = top;
-        if (last - first >= MOST_COMPARED) return [first, last];
-        while (first <= last && this.repeats(held, run, first, told)) first += 1;
-        while (last > first && this.repeats(held, run, last, told)) last -= 1;
+        while (first <= last && this.rowRepeats(held, run, first, told)) first += 1;
+        while (last > first && this.rowRepeats(held, run, last, told)) last -= 1;
         return first <= last ? [first, last] : undefined;
     }
 
     // Whether a row of a run holds what the column held there, a row past the end of either being empty.
-    private repeats(held: Column | undefined, run: Run, row: number, told: Told): boolean {
+    private rowRepeats(held: Column | undefined, run: Run, row: number, told: Told): boolean {
         const inHeld = held !== undefined && row < held.length;
         const inRun = row - run.top < run.kind.length;
         const shape = inHeld ? held.shape[row] : 0;
