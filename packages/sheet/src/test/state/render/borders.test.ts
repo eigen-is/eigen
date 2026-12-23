@@ -126,8 +126,25 @@ describe('drawCellBorders over a merge', () => {
         expect(diagonals[0].to[0] - diagonals[0].from[0]).toBeGreaterThan(74);
     });
 
-    test('a hidden row draws no border', () => {
-        const strokes = strokesOf([['A2', { bdt: RED }]], { rows: [[[1, 1], { hidden: 1 }]] });
-        expect(strokes).toEqual([]);
+    test.each<[string, SheetSpec]>([
+        ['a person hid', { rows: [[[1, 1], { hidden: 1 }]] }],
+        [
+            'the filter leaves out',
+            {
+                records: {
+                    filter: { f: { rect: [0, 0, 3, 0] } },
+                    filterColumn: { c: { filter: 'f', column: 0, rows: [[1, 1]] } },
+                },
+            },
+        ],
+    ])('a row %s draws no border, and takes none from the row above', (_, spec) => {
+        const strokes = strokesOf(
+            [
+                ['A1', { bdb: BLUE }],
+                ['A2', { bdt: RED, bdb: RED }],
+            ],
+            spec,
+        );
+        expect(strokes.map(({ color }) => color)).toEqual(['#00f']);
     });
 });

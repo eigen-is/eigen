@@ -59,7 +59,7 @@ export function drawCellBorders(pass: RenderPass) {
         renderCtx.stroke();
     };
 
-    // The sides of each cell in view that shows one, by row then column, the order a neighbor's side is read in.
+    // The sides of each cell on screen that has one: a cell out of sight takes no edge from its neighbor.
     const width = colEnd - colStart + 1;
     const placeOf = (r: number, c: number) => (r - rowStart) * width + c - colStart;
     const bordered = new Map<number, { r: number; c: number; sides: CellBorderSides }>();
@@ -67,7 +67,9 @@ export function drawCellBorders(pass: RenderPass) {
         const own = lookBorderSides(look);
         if (!own) continue;
         for (let row = r0; row <= r1; row += 1) {
+            if (sheet.isRowOut(row)) continue;
             for (let column = c0; column <= c1; column += 1) {
+                if (sheet.column(column).hidden) continue;
                 const merge = mergeAt(row, column);
                 const sides = merge ? mergeEdgeSides(own, merge, row, column) : own;
                 if (sides) bordered.set(placeOf(row, column), { r: row, c: column, sides });
@@ -79,8 +81,6 @@ export function drawCellBorders(pass: RenderPass) {
 
     renderCtx.save();
     for (const { r: row, c: column, sides } of [...bordered.values()].sort(byRow)) {
-        if (sheet.row(row).hidden || sheet.column(column).hidden) continue;
-
         const startY = rowStartY(sheetCtx.visibledatarow, row, scrollHeight);
         const startX = colStartX(sheetCtx.visibledatacolumn, column, scrollWidth);
         const endY = rowEndY(sheetCtx.visibledatarow, row, scrollHeight);
