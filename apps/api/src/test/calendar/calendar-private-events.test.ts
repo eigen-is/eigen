@@ -212,6 +212,18 @@ describe('a private event on a shared calendar', () => {
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [3] });
     });
 
+    test('is never open through a line that ends the event before its CLASS', async () => {
+        const cal = await sharedCalendar();
+        const uid = newUid();
+        // ical.js takes the first line for a property and stores it as END:VEVENT.
+        const lines = [...SECRET_LINES, ...at('03'), 'END;VALUE=UNKNOWN:VEVENT', 'CLASS:PRIVATE'];
+        const { calendar } = await getHome(cal.owner);
+        const put = await putResource(calendar, cal.id, `${uid}.ics`, vcal(veventOf(uid, lines)));
+
+        expect(await readerSees(cal)).toEqual({ open: [], blocks: [] });
+        expect(put).toMatchObject({ ok: false, error: 'invalid' });
+    });
+
     test('that was cancelled is no block', async () => {
         const cal = await sharedCalendar();
         const uid = newUid();

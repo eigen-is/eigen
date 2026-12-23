@@ -44,7 +44,7 @@ export type ExclusionStamp = { id: string; sequence: number; dtstamp: Date | nul
 const EIGEN_PREFIX = 'x-eigen-';
 
 // ical.js types every jCal array as `any[]`; narrowed here to a component's name, properties and subcomponents.
-type JCalComponent = [string, unknown[], JCalComponent[]];
+type JCalComponent = [string, [string, ...unknown[]][], JCalComponent[]];
 
 // RFC 5545 reaches three levels, VCALENDAR, VEVENT and VALARM. More is no calendar, and ical.js walks to the root per
 // property.
@@ -59,6 +59,10 @@ export function parseCalendarStream(ics: string): ICAL.Component[] {
     let level = roots;
     for (let depth = 0; level.length; depth++) {
         if (depth === MAX_NESTING) throw new ICAL.parse.ParserError('Calendar nested too deep');
+        // ical.js reads `END;VALUE=UNKNOWN:VEVENT` as a property and writes it back as the end of the component.
+        if (level.some(([, props]) => props.some(([name]) => name === 'begin' || name === 'end'))) {
+            throw new ICAL.parse.ParserError('A BEGIN or END with a parameter');
+        }
         level = level.flatMap((component) => component[2]);
     }
     return roots.map((root) => hydrated(new ICAL.Component(root)));
