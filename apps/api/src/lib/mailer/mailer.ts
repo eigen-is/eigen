@@ -59,9 +59,9 @@ export type OutboundMail = {
 // Whether the server took the message for anyone, and the recipients it refused; unsent, only those refused for good.
 export type SendOutcome = { sent: boolean; refused: string[] };
 
-// nodemailer waits two minutes for a server that doesn't answer, and ten for one that goes silent halfway. A server
-// may scan a mail for a while before it takes it, so silence gets longer.
-const TIMEOUTS = { connectionTimeout: 10_000, socketTimeout: 120_000 };
+// nodemailer waits two minutes for a server whose firewall drops packets. This also bounds the greeting and STARTTLS,
+// which a server may hold back for a while.
+const CONNECTION_TIMEOUT_MS = 30_000;
 
 export function systemSender(): OutboundAddress {
     const { senderName, senderAddress } = getServerSettings().mail;
@@ -112,7 +112,7 @@ export function createTransport(): Mail {
             secure: false,
             requireTLS: false,
             tls: { rejectUnauthorized: false },
-            ...TIMEOUTS,
+            connectionTimeout: CONNECTION_TIMEOUT_MS,
         });
     }
     const port = Number(process.env['SMTP_RELAY_PORT'] || DEFAULT_RELAY_PORT);
@@ -133,7 +133,7 @@ export function createTransport(): Mail {
         // Credentials only over verified TLS: without requireTLS, a relay offering no STARTTLS gets them in the clear.
         requireTLS: Boolean(user),
         tls: { rejectUnauthorized: Boolean(user) },
-        ...TIMEOUTS,
+        connectionTimeout: CONNECTION_TIMEOUT_MS,
     });
 }
 

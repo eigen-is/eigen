@@ -100,9 +100,9 @@ export function calendarInviteTag(organizerEventId: string, startTime: Date): st
     return `calendar-invite:${organizerEventId}:${startTime.getTime()}`;
 }
 
-// Not the invitation's tag: whoever saves an event they are a guest of holds that one too.
+// Each save has a row of its own: a guest it removed is in no later save, so a shared row would drop their name.
 export function calendarUnsentTag(eventId: string, startTime: Date): string {
-    return `calendar-unsent:${eventId}:${startTime.getTime()}`;
+    return `calendar-unsent:${eventId}:${startTime.getTime()}:${crypto.randomUUID()}`;
 }
 
 export function parseCalendarInviteTag(tag: string): { eventId: string; startTime: number } | null {

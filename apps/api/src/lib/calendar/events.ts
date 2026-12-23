@@ -121,7 +121,7 @@ async function storeNew(calendar: Calendar, calendarId: string, file: ICAL.Compo
 // The Home organizes what has guests, and they hear of it as new.
 function announceNew(calendar: Calendar, calendarId: string, added: Series, user?: User): CalendarEvent {
     calendar.announce(SSEventType.CALENDAR_EVENT_CREATED, calendarId);
-    if (user && !added.master.invitation) tell(calendar, user, [{ before: null, after: added }]);
+    if (user && !added.master.invitation) tell(calendar, user, null, added);
     return added.master;
 }
 
@@ -140,7 +140,7 @@ export async function updateEvent(
     );
     if (written.changed) {
         calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
-        tellAll(calendar, user, [written]);
+        tellAll(calendar, user, written);
     }
     return written.saved;
 }
@@ -214,7 +214,7 @@ export async function moveEvent(
 
     if (moves || written.changed) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, calendarId);
     if (moves) calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, targetCalendarId);
-    if (written.changed) tellAll(calendar, user, [written]);
+    if (written.changed) tellAll(calendar, user, written);
     return requireEvent(calendar, id);
 }
 
@@ -431,7 +431,8 @@ export async function writeSeries(
 function tellDeleted(calendar: Calendar, calendarId: string, deleted: readonly Written[], user?: User): void {
     const owner = calendar.home.user;
     const me = calendarPersonOf(owner);
-    for (const { before, scope, key, recurrenceId } of deleted) {
+    for (const written of deleted) {
+        const { before, scope, key, recurrenceId } = written;
         if (user && before.master.invitation) {
             const date = scope === 'this' ? dateOf(before, key) : null;
             const held = date ? [date] : [before.master, ...before.dates];
@@ -439,26 +440,23 @@ function tellDeleted(calendar: Calendar, calendarId: string, deleted: readonly W
                 answerOrganizer({ ...(date ?? before.master), recurrenceId }, owner, 'declined');
             }
         }
+        tellAll(calendar, user, written);
     }
-    tellAll(calendar, user, deleted);
     calendar.announce(SSEventType.CALENDAR_EVENT_DELETED, calendarId);
 }
 
 // Once the organizer's write commits, its guests hear it, and a split's new series invites them as new.
-function tellAll(calendar: Calendar, user: User | undefined, written: readonly Written[]): void {
-    if (!user) return;
-    const changes = written
-        .filter(({ before }) => !before.master.invitation)
-        .flatMap(({ before, after, born }) => [{ before, after }, ...(born ? [{ before: null, after: born }] : [])]);
-    tell(calendar, user, changes);
+function tellAll(calendar: Calendar, user: User | undefined, { before, after, born }: Written): void {
+    if (user && !before.master.invitation) tell(calendar, user, before, after, born);
 }
 
-type SeriesChange = { before: Series | null; after: Series };
-
 // A Home delivery from its start, so a shutdown also waits for the lookups before its first push, and for the mails.
-function tell(calendar: Calendar, user: User, changes: readonly SeriesChange[]): void {
-    const told = Promise.all(changes.map(({ before, after }) => tellGuests(calendar.home, user, before, after)));
-    trackDelivery(told.then((unsent) => noticeUnsent(calendar.home, user, unsent.flat()))).catch(console.error);
+function tell(calendar: Calendar, user: User, before: Series | null, after: Series, born: Series | null = null): void {
+    const told = Promise.all([
+        tellGuests(calendar, user, before, after),
+        born ? tellGuests(calendar, user, null, born) : [],
+    ]);
+    trackDelivery(told.then((unsent) => noticeUnsent(calendar, user, unsent.flat()))).catch(console.error);
 }
 
 // An event a write under the lock just stored or read through its series, so only a delete since then misses it.

@@ -70,14 +70,11 @@ describe('createTransport', () => {
     test.each([
         ['Postfix', '1'],
         ['the relay', '0'],
-    ])('gives up on %s after ten seconds without a connection and two minutes of silence', (_server, mailEnabled) => {
+    ])('gives up on %s after thirty seconds without a connection', (_server, mailEnabled) => {
         relay('587');
         process.env['MAIL_ENABLED'] = mailEnabled;
         process.env['SMTP_HOST'] = 'postfix';
-        expect(transportOptions(createTransport())).toMatchObject({
-            connectionTimeout: 10_000,
-            socketTimeout: 120_000,
-        });
+        expect(transportOptions(createTransport())['connectionTimeout']).toBe(30_000);
     });
 
     test('without hosted mail and without a relay it refuses to send, naming the missing key', () => {

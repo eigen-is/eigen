@@ -10,7 +10,6 @@ import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/ca
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
-import { Semaphore } from '../../utils/semaphore';
 import { isHostedAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
@@ -22,13 +21,10 @@ import type { OutboundICalEvent, OutboundMail } from '../mailer/mailer';
 import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
 import { calendarPersonOf, referenceOfUser, resolveReferences } from '../user/references';
+import type { Calendar } from './calendar';
 import { guestMessages } from './guest-messages';
 import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRsvpReply } from './imip';
 import type { GuestMessage, InvitationRequest, Series } from './types';
-
-// Every mail opens a connection of its own, and Microsoft 365 refuses a client that holds more than three.
-const MAILS_AT_ONCE = 3;
-const mailQueue = new Semaphore(MAILS_AT_ONCE);
 
 // How many guests a notice names before it counts the rest.
 const NAMED_GUESTS = 3;
@@ -36,11 +32,12 @@ const NAMED_GUESTS = 3;
 // Tells each guest a committed web write concerns once, and answers the messages whose mail did not leave. The
 // calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer.
 export async function tellGuests(
-    organizerHome: Home,
+    calendar: Calendar,
     user: User,
     before: Series | null,
     after: Series,
 ): Promise<GuestMessage[]> {
+    const organizerHome = calendar.home;
     // An event that lost its last guests names no organizer any more, so their cancellation names the one they held.
     const events = [after, before].flatMap((series) => (series ? [series.master, ...series.dates] : []));
     const organizer = organizerOf(organizerHome, user, events.find((e) => e.data?.organizer)?.data?.organizer);
@@ -69,7 +66,7 @@ export async function tellGuests(
         }
         const event = date ?? master;
         const series = date ? master : undefined;
-        const sent = mailInTurn(() => {
+        const sent = mailInTurn(calendar, () => {
             if (method === 'CANCEL') return composeCancelEmail(event, named, [guest], series);
             const file = files.get(date) ?? composeInviteRequest(event, named, series, date ? [] : after.dates);
             files.set(date, file);
@@ -107,7 +104,7 @@ export async function tellGuests(
                 ) {
                     // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
                     const to = { ...guest, email: reach.member.email };
-                    mails.push(mailInTurn(() => composeInviteEmail(event, named, [to])).then(() => null));
+                    mails.push(mailInTurn(calendar, () => composeInviteEmail(event, named, [to])).then(() => null));
                 }
             }
         } catch (error) {
@@ -118,9 +115,9 @@ export async function tellGuests(
 }
 
 // Composed when its turn comes, so a long guest list never holds all its mails at once.
-async function mailInTurn(compose: () => OutboundMail): Promise<boolean> {
+async function mailInTurn(calendar: Calendar, compose: () => OutboundMail): Promise<boolean> {
     try {
-        return await mailQueue.run(async () => sendMail(compose()));
+        return await calendar.mailQueue.run(async () => sendMail(compose()));
     } catch (error) {
         console.error('Failed to compose an invitation mail:', error);
         return false;
@@ -129,7 +126,7 @@ async function mailInTurn(compose: () => OutboundMail): Promise<boolean> {
 
 // One notice for one save, to the member who saved and the calendar's owner. A cancellation comes before what is new,
 // so the last message names an event that still exists.
-export async function noticeUnsent(organizerHome: Home, user: User, unsent: readonly GuestMessage[]): Promise<void> {
+export async function noticeUnsent(calendar: Calendar, user: User, unsent: readonly GuestMessage[]): Promise<void> {
     const last = unsent.at(-1);
     if (!last) return;
     let what = 'Update';
@@ -138,9 +135,9 @@ export async function noticeUnsent(organizerHome: Home, user: User, unsent: read
     const guests = [...new Map(unsent.map(({ guest }) => [guestKey(guest), guest.name || guest.email])).values()];
     const names = guests.slice(0, NAMED_GUESTS);
     const others = guests.length - names.length;
-    if (others) names.push(others === 1 ? '1 other' : `${others} others`);
+    if (others) names.push(`${others} more`);
     const event = last.date ?? last.master;
-    await pushToHomes(new Set([user.id, organizerHome.user.id]), {
+    await pushToHomes(new Set([user.id, calendar.home.user.id]), {
         type: 'notification',
         notification: {
             type: 'calendar-invite-unsent',
