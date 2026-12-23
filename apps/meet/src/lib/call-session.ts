@@ -117,6 +117,7 @@ export class CallSession {
         try {
             const answer = await askForCall(this.meeting, {
                 visitor: this.visitor ?? undefined,
+                join: true,
                 knock: this.wantsIn,
                 pass: readPass(this.meeting),
                 room: this.roomName,
@@ -131,10 +132,10 @@ export class CallSession {
         } finally {
             this.asking = false;
         }
-        if (this.askAgain) {
-            this.askAgain = false;
-            void this.ask();
-        }
+        const again = this.askAgain;
+        this.askAgain = false;
+        // Not after the page left, since the question would take a place in the call again.
+        if (again && this.freeLock) void this.ask();
     };
 
     public async leave(): Promise<void> {
@@ -297,8 +298,6 @@ export class CallSession {
 
     private async disconnect(): Promise<void> {
         clearTimeout(this.timer);
-        // A question still on its way must not be followed by another, which would take a place in the call again.
-        this.askAgain = false;
         this.freeLock?.();
         this.freeLock = undefined;
         await this.closeRoom();

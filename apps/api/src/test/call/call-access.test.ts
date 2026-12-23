@@ -1,11 +1,12 @@
 // Who gets a token for a call, who knocks and who hears no, through the calls routes, with a stand-in for LiveKit that
 // keeps its rooms and records what the API asked of it.
 
-import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test';
+import { beforeAll, beforeEach, expect, setSystemTime, spyOn, test } from 'bun:test';
 import type { CallAnswer, Meeting, MeetingAccess } from '@workspace/lib/types/call';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
+import { installFakeLivekit } from '../livekit-test-helpers';
 import type { TestUser } from '../setup';
 import {
     app,
@@ -21,24 +22,9 @@ import {
 } from '../setup';
 
 type Place = { meetingId: string };
-type Asked = { knock?: boolean; pass?: string; room?: string; visitor?: { key: string; name: string } };
+type Asked = { join?: boolean; knock?: boolean; pass?: string; room?: string; visitor?: { key: string; name: string } };
 
-const livekit = { rooms: new Map<string, string>(), asked: [] as { method: string; body: Record<string, unknown> }[] };
-const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: async (request) => {
-        const method = new URL(request.url).pathname.split('/').at(-1) ?? '';
-        const body = await request.json();
-        livekit.asked.push({ method, body });
-        if (method === 'CreateRoom') livekit.rooms.set(body.name, body.metadata);
-        if (method === 'DeleteRoom') livekit.rooms.delete(body.room);
-        if (method === 'ListRooms') {
-            return Response.json({ rooms: [...livekit.rooms].map(([name, metadata]) => ({ name, metadata })) });
-        }
-        return Response.json({});
-    },
-});
+const livekit = installFakeLivekit();
 
 let anna: TestUser;
 let tom: TestUser;
@@ -46,18 +32,10 @@ let guest: TestUser;
 let mountId: string;
 
 beforeAll(async () => {
-    process.env['LIVEKIT_URL'] = `http://127.0.0.1:${server.port}`;
-    process.env['LIVEKIT_API_KEY'] = 'eigen';
-    process.env['LIVEKIT_API_SECRET'] = 'a-secret-of-the-tests';
     await ensureServer();
     [anna, tom] = await Promise.all([freshUser('Anna'), freshUser('Tom')]);
     guest = await createTestGuest('Gus');
     mountId = await firstMountId(anna.sessionToken, anna.id);
-});
-
-afterAll(async () => {
-    for (const key of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET']) delete process.env[key];
-    await server.stop(true);
 });
 
 beforeEach(() => {
@@ -71,7 +49,7 @@ async function newDocument(): Promise<DrivePath> {
 }
 
 async function ask(user: TestUser, place: Place, asked: Asked = {}): Promise<CallAnswer> {
-    return assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, { ...place, ...asked }));
+    return assertJson(await call(user, 'POST', `/calls/${anna.id}/ask`, { ...place, join: true, ...asked }));
 }
 
 async function askAsVisitor(place: Place, asked: Asked = {}, ip = freshIp()): Promise<CallAnswer> {
@@ -79,7 +57,7 @@ async function askAsVisitor(place: Place, asked: Asked = {}, ip = freshIp()): Pr
         new Request(`http://localhost/calls/${anna.id}/ask`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Real-IP': ip },
-            body: JSON.stringify({ ...place, ...asked }),
+            body: JSON.stringify({ ...place, join: true, ...asked }),
         }),
     );
     return assertJson(response);
@@ -119,7 +97,7 @@ test('two people walk into the same room, with only the rights to talk', async (
     // LiveKit counts a token without a start as revoked.
     expect(claims.iat).toBeNumber();
     expect(JSON.stringify(claims)).not.toContain(tom.email);
-    expect(livekit.rooms.get(first.room)).not.toContain('Weekly');
+    expect(livekit.rooms.get(first.room)?.metadata).not.toContain('Weekly');
 });
 
 test('someone whose Home answers late still lands in the room that opened meanwhile', async () => {
@@ -176,10 +154,17 @@ test('removing someone takes them out and revokes their token', async () => {
     const place = await newMeeting('trusted');
     await comeIn(ask(anna, place));
     const { room, identity } = await comeIn(ask(tom, place));
-    await assertJson(await call(anna, 'POST', `/calls/${anna.id}/remove`, { ...place, identity }));
+    const second = Math.floor(Date.now() / 1000);
+    setSystemTime(second * 1000 + 500);
+    try {
+        await assertJson(await call(anna, 'POST', `/calls/${anna.id}/remove`, { ...place, identity }));
+    } finally {
+        setSystemTime();
+    }
     const removal = livekit.asked.find(({ method }) => method === 'RemoveParticipant');
     expect(removal?.body).toMatchObject({ room, identity });
-    expect(removal?.body['revoke_token_ts']).toBeGreaterThan(Date.now() / 1000 - 5);
+    // A second ahead, since LiveKit compares whole seconds.
+    expect(removal?.body['revoke_token_ts']).toBe(second + 1);
     expect(await ask(tom, place, { room })).toEqual({ status: 'ended' });
 });
 
@@ -282,4 +267,52 @@ test('deleting it ends its call', async () => {
     await assertJson(await call(anna, 'DELETE', `/calls/${anna.id}/meetings/${place.meetingId}`));
     expect(livekit.rooms.has(room)).toBe(false);
     expect(await ask(tom, place, { room })).toEqual({ status: 'ended' });
+});
+
+test('looking starts no call, takes no place, and tells only a colleague who is there', async () => {
+    const place = await newMeeting('open');
+    const look = { join: false };
+    expect(await ask(tom, place, look)).toEqual({
+        status: 'ready',
+        alreadyIn: false,
+        call: { title: 'Weekly', people: [] },
+    });
+    expect(livekit.asked.filter(({ method }) => method === 'CreateRoom')).toHaveLength(0);
+
+    await comeIn(ask(anna, place));
+    expect(await ask(tom, place, look)).toMatchObject({ status: 'ready', alreadyIn: false });
+    expect(await ask(guest, place, look)).toEqual({ status: 'ready', alreadyIn: false });
+    expect(await askAsVisitor(place, { visitor: visitor(), ...look })).toEqual({ status: 'ready', alreadyIn: false });
+    const show = await call(tom, 'POST', `/calls/${anna.id}/show`, { ...place, path: null });
+    expect(show.status).toBe(403);
+});
+
+test('one address can take no more than ten places in an open call', async () => {
+    const place = await newMeeting('open');
+    await comeIn(ask(anna, place));
+    const ip = freshIp();
+    for (let i = 0; i < 10; i++) await comeIn(askAsVisitor(place, { visitor: visitor() }, ip));
+    expect(await askAsVisitor(place, { visitor: visitor() }, ip)).toEqual({ status: 'full' });
+    await comeIn(ask(tom, place));
+});
+
+test('a new type and title count for who comes next, and remove nobody', async () => {
+    const place = await newMeeting('open');
+    await comeIn(ask(anna, place));
+    const vera = visitor();
+    const { pass, room } = await comeIn(askAsVisitor(place, { visitor: vera }));
+    const change = { access: 'restricted', title: ' Budget ' };
+    const path = `/calls/${anna.id}/meetings/${place.meetingId}`;
+    expect(await assertJson(await call(anna, 'PATCH', path, change))).toMatchObject({ title: 'Budget' });
+    expect(await askAsVisitor(place, { visitor: visitor() })).toEqual({ status: 'ask-first' });
+    expect((await comeIn(askAsVisitor(place, { visitor: vera, pass, room }))).title).toBe('Budget');
+});
+
+test('a type that changed while the call was being made counts from the next question of a colleague', async () => {
+    const place = await newMeeting('open');
+    await comeIn(ask(anna, place));
+    // Past the route, as a change that found no call yet would be.
+    await (await getHome(anna.id)).calls.updateMeeting(place.meetingId, { access: 'restricted' });
+    await comeIn(ask(anna, place));
+    expect(await askAsVisitor(place, { visitor: visitor() })).toEqual({ status: 'ask-first' });
 });

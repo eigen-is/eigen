@@ -48,6 +48,8 @@ export type CallAnswer =
     // `ask-first` is someone who may knock and has not yet.
     | { status: 'not-started' | 'sign-in' | 'ask-first' | 'waiting' | 'refused' | 'full' | 'ended' }
     | { status: 'cant-knock'; reason: 'nobody-lets-in' | 'too-many' }
+    // For someone who may walk in and only looks. A guest or a visitor isn't told what the call is or who is there.
+    | { status: 'ready'; alreadyIn: boolean; call?: { title: string; people: CallPerson[] } }
     | {
           status: 'come-in';
           room: string;

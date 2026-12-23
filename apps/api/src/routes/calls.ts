@@ -46,6 +46,7 @@ export const callsRouter = new Elysia({ name: 'calls' })
                         name: t.String({ minLength: 1, maxLength: VISITOR_NAME_MAX_LENGTH }),
                     }),
                 ),
+                join: t.Optional(t.Boolean()),
                 knock: t.Optional(t.Boolean()),
                 pass: t.Optional(t.String({ maxLength: 64 })),
                 room: t.Optional(idSchema),
@@ -109,7 +110,7 @@ export const callsRouter = new Elysia({ name: 'calls' })
             requireNonGuest(user);
             await requireSelfOrMember(params.ownerId, user.id);
             const { calls } = await getHome(params.ownerId);
-            const meeting = await calls.updateMeeting(params.meetingId, body);
+            const meeting = await calls.updateMeeting(params.meetingId, { ...body, title: body.title?.trim() });
             meetingChanged(meeting);
             return meeting;
         },

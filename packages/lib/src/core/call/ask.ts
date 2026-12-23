@@ -7,6 +7,7 @@ import { AppError, onMutationError } from '../api-error';
 
 type CallQuestion = {
     visitor?: { key: string; name: string };
+    join?: boolean;
     knock?: boolean;
     pass?: string;
     room?: string;
