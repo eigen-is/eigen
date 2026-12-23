@@ -896,10 +896,15 @@ describe('getUniqueFileName', () => {
         expect(getUniqueFileName('readme', (name) => used.has(name))).toBe('readme (3)');
     });
 
-    test('handles many collisions', () => {
-        const used = new Set<string>();
-        for (let i = 2; i <= 51; i++) used.add(`file (${i}).txt`);
-        expect(getUniqueFileName('file.txt', (name) => used.has(name))).toBe('file (52).txt');
+    test('finds the number after a thousand taken ones in a few checks', () => {
+        const used = new Set(Array.from({ length: 1_000 }, (_, i) => `file (${i + 2}).txt`));
+        let checks = 0;
+        const isTaken = (name: string) => {
+            checks++;
+            return used.has(name);
+        };
+        expect(getUniqueFileName('file.txt', isTaken)).toBe('file (1002).txt');
+        expect(checks).toBeLessThanOrEqual(25);
     });
 
     test.each([
