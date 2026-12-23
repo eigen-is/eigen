@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_ROWS } from '@workspace/formula/text';
 import {
     BAND_WEIGHT,
     EXTRA_WEIGHT,
@@ -37,9 +37,8 @@ import { below, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { modelAfter, modelOf } from './model';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 const RICH: Run[] = [{ v: 'bold ', bl: 1 }, { v: 'plain' }];
 
