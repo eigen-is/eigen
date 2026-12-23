@@ -24,7 +24,7 @@ export function ImageContent({ image }: { image: Readonly<ImageRecord> }) {
                 alt=""
                 draggable={false}
                 decoding="async"
-                className={crop ? 'absolute max-w-none' : 'block size-full'}
+                className={crop ? undefined : 'block size-full'}
                 style={crop ? cropCss(crop) : undefined}
             />
         </div>

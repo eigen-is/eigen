@@ -73,12 +73,14 @@ describe('where the whole picture lies on its frame', () => {
     });
 });
 
-test('a crop in CSS places the whole picture around its frame in percentages', () => {
+test("a crop in CSS places the whole picture around its frame in percentages, past a page's max-width", () => {
     expect(cropCss(crop(0.25, 0, 0.25, -1))).toEqual({
+        position: 'absolute',
         left: '-50%',
         top: '0%',
         width: '200%',
         height: '50%',
+        maxWidth: 'none',
     });
 });
 

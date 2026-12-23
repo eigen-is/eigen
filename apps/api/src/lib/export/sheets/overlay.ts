@@ -86,9 +86,8 @@ export function withFloatingOverlay(
     return `<div ${styleAttr(styles, box)}>${table}${overlay}</div>`;
 }
 
-// Images and charts at their stored boxes, rotated about their centers, in the editor's stacking order. CSS
-// applies the last transform first, so a flip mirrors a box before it turns. An image whose name resolves to nothing,
-// such as a deleted file, renders nothing.
+// In the editor's stacking order. CSS applies the last transform first, so a flip mirrors a box before it turns. An
+// image whose name resolves to nothing, such as a deleted file, renders nothing.
 function renderFloatingObjects(
     floating: readonly FloatingObject[],
     mediaUrls: MediaUrls,
@@ -114,8 +113,8 @@ function renderFloatingObjects(
             const picture = (style: string) => `<img ${style} src="${escapeHtml(src)}" alt="">`;
             const crop = parseCrop(item.object.crop);
             if (crop) {
-                const { left, top, width, height } = cropCss(crop);
-                const whole = `position:absolute;left:${left};top:${top};width:${width};height:${height}`;
+                const { position, left, top, width, height, maxWidth } = cropCss(crop);
+                const whole = `position:${position};left:${left};top:${top};width:${width};height:${height};max-width:${maxWidth}`;
                 parts.push(`<div ${place(';overflow:hidden')}>${picture(styleAttr(styles, whole))}</div>`);
             } else {
                 parts.push(picture(place()));

@@ -107,7 +107,7 @@ describe('Sheets HTML export — floating images', () => {
             'screen',
         );
         const [frame] = classesFor(out, 'overflow:hidden;transform:rotate(30deg) scale(-1, 1)');
-        const [picture] = classesFor(out, 'position:absolute;left:-50%;top:0%;width:200%;height:50%');
+        const [picture] = classesFor(out, 'position:absolute;left:-50%;top:0%;width:200%;height:50%;max-width:none');
         expect(out.html).toContain(`<div class="${frame}"><img class="${picture}" src="${PIXEL}" alt=""></div>`);
         const [flipped] = classesFor(out, 'height:40px;transform:scale(1, -1)');
         expect(out.html).toContain(`<img class="${flipped}" src="${PIXEL}" alt="">`);

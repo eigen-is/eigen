@@ -37,10 +37,25 @@ export function cropPlacement({ l, t, r, b }: ImageCrop): { x: number; y: number
     return { x: -l * width, y: -t * height, width, height };
 }
 
-// The whole picture's box as CSS, for an absolutely placed picture inside the box that clips it.
-export function cropCss(crop: ImageCrop): { left: string; top: string; width: string; height: string } {
+// The whole picture's place in the box that clips it, as CSS. Page styles such as Tailwind's cap an image at its
+// parent's width, which a cropped one is wider than.
+export function cropCss(crop: ImageCrop): {
+    position: 'absolute';
+    left: string;
+    top: string;
+    width: string;
+    height: string;
+    maxWidth: 'none';
+} {
     const { x, y, width, height } = cropPlacement(crop);
-    return { left: `${x * 100}%`, top: `${y * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` };
+    return {
+        position: 'absolute',
+        left: `${x * 100}%`,
+        top: `${y * 100}%`,
+        width: `${width * 100}%`,
+        height: `${height * 100}%`,
+        maxWidth: 'none',
+    };
 }
 
 // The crop that draws a picture of this size in the box as the fit does. A fit past the ratio a stored crop allows is
