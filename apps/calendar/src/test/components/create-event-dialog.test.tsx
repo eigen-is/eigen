@@ -388,7 +388,9 @@ test('the picked type goes out, and Remove call takes the call back', async () =
     await open();
     await type(titleField(), 'Standup');
     await act(async () => button('Add call')?.click());
+    expect(dialog()?.textContent).toContain('Colleagues and guests can join');
     await pickType('Restricted');
+    expect(dialog()?.textContent).toContain('Only guests can join');
     await create();
     expect(sentCall()).toEqual({ access: 'restricted' });
     await unmount();

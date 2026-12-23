@@ -1,10 +1,15 @@
-// The row of the event dialogs for the event's call: Add call, or who can join it and a Remove button. The dialog owns
+// The row of the event dialogs for the event's call: Add call, or who can join it, in a word and a sentence, and a Remove button. The dialog owns
 // the value and saves it with the event; the server makes the call then and puts its link in the event. A server
 // without calls offers no new one, and still shows the call an event has.
 
 import { useCallsEnabled, usePublicConfig } from '@workspace/lib/public';
 import type { EventCallInput } from '@workspace/lib/types/calendar';
-import { DEFAULT_MEETING_ACCESS, MEETING_ACCESS, MEETING_ACCESS_LABELS } from '@workspace/lib/types/call';
+import {
+    DEFAULT_MEETING_ACCESS,
+    MEETING_ACCESS,
+    MEETING_ACCESS_HINTS,
+    MEETING_ACCESS_LABELS,
+} from '@workspace/lib/types/call';
 import { Button } from '@workspace/ui/components/button';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { OptionSelect } from '@workspace/ui/components/option-select';
@@ -29,6 +34,8 @@ export function CallField({ call, onChange, changesOwner = false }: CallFieldPro
         value,
         label: MEETING_ACCESS_LABELS[value],
     }));
+
+    const hint = changesOwner ? 'You can change the call after the move' : call && MEETING_ACCESS_HINTS[call.access];
 
     return (
         <div className="flex items-center gap-3">
@@ -59,9 +66,7 @@ export function CallField({ call, onChange, changesOwner = false }: CallFieldPro
                         />
                     </>
                 )}
-                {changesOwner && (
-                    <span className="text-xs text-muted-foreground">You can change the call after the move</span>
-                )}
+                {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
             </div>
         </div>
     );

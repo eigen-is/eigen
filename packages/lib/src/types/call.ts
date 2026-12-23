@@ -25,6 +25,12 @@ export const MEETING_ACCESS_LABELS: Record<MeetingAccess, string> = {
     restricted: 'Restricted',
 };
 
+export const MEETING_ACCESS_HINTS: Record<MeetingAccess, string> = {
+    open: 'Anyone with the link can join',
+    trusted: 'Colleagues and guests can join',
+    restricted: 'Only guests can join',
+};
+
 export type Meeting = {
     id: string;
     ownerId: string;
