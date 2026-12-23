@@ -464,17 +464,15 @@ export class Drive {
                 ),
             ),
         );
-        const uploaded: DrivePath[] = [];
-        for (const result of settled) {
-            if (result.status === 'rejected') throw result.reason;
-            uploaded.push(result.value);
-        }
-
+        const landed = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
         // Watchers hear about the batch once. The notification is tagged on the folder, so the
         // last file stands for all of them.
-        const last = uploaded.at(-1);
+        const last = landed.at(-1);
         if (last) await this.fanOutUpload(mount, user, last);
-        return uploaded;
+
+        const failed = settled.find((result) => result.status === 'rejected');
+        if (failed) throw failed.reason;
+        return landed;
     }
 
     public async createFileFromData(
