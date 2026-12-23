@@ -9,6 +9,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 ## Calendar
 
 - **A series in a time zone only its file defines drifts an hour across summer time** (M): Such as Outlook's "Customized Time Zone". It is expanded in UTC, while single events read right through `vtimezoneOffset` (`apps/api/src/lib/ical/vtimezone.ts`).
+- **A team calendar shared by name with someone outside the team never loads for them** (S, a product choice): It shows in their list, but its events answer 403 (`checkCalendarAccess`). Refuse such a share, or let them in.
+- **A Custom repeat can't be picked back** (S): `RecurrencePicker` lists **Custom** only while it is picked, so after you try another repeat it is gone until you cancel. Keep the option while the dialog is open.
 
 ## Mail
 
@@ -26,6 +28,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Interface
 
+- **A chat message that arrives while its tab is hidden is marked read** (S): The pop-up shows, but `useAutoMarkChatRead` reads the bell row at once, so someone who misses the pop-up finds nothing unread. Mark it read when the tab is visible again.
 - **Cancel or Save on a page's edit form drops the focus** (S): Team settings and a user's page in Admin take away the button that had the focus, so a keyboard user starts over at the top. FORMS.md promises it goes back to what opened the form. `useFocusReturn` does this through `data-focus-key`, which the Edit button in Team settings lacks.
 
 ## Code and tests

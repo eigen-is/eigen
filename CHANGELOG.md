@@ -52,18 +52,16 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first, and Share shows what the folder gives them too
 - **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too
-- **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name instead of "Team members", and the fields for size, position and spacing in the side panels of Docs, Sheets, Slides and Vector say what they set instead of only a number
+- **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name, and the number fields in the side panels of Docs, Sheets, Slides and Vector say what they set
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
-- **Editing events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. Saving an event you didn't change no longer asks which dates to change or whether to mail the guests
+- **Repeating events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**
 - **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off
-- **Settings after a disk error** — a settings file the disk can't read for a moment is no longer replaced by the defaults: Eigen, or that one account, stays closed until it can be read. Waiting uploads and unsaved edits are kept too, and a backup that can't read something says so instead of ending as complete
+- **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error, where it could be saved cut short. A settings file the disk can't read for a moment is no longer replaced by the defaults
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
-- **Calendar mail with a huge guest list** — a small invitation, update or cancellation for an event with thousands of guests no longer makes the server hang
-- **Uploads on a full disk** — a file, a mail attachment or a copy that no longer fits on the server's disk fails with an error. Before, it could be saved cut short, also over a good older file
 
 ### Security
 
-- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
+- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a small calendar mail about an event with thousands of guests no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
 
 ## [0.5.2] - 2026-12-18
 

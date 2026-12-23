@@ -328,7 +328,7 @@ The server backup routes (`apps/api/src/routes/server-backup.ts`) have no downlo
 
 ## ./eigen restore stages while Eigen runs, then swaps under a marker
 
-`./eigen restore <archive>` takes a name in `backups/` or a path, which the launcher mounts read-only into a one-off container. It works in three steps so that Eigen is down only for the swap, which is renames and a few small reads:
+`./eigen restore <archive>` takes a name in `backups/` or a path, which the launcher mounts read-only into a one-off container. It works in three steps so that Eigen is down only for the swap, which is renames and a read of each S3 drive's `metadata.db` that has uploads waiting:
 
 1. Stage (`restore <archive> --stage`, as uid 1000 while Eigen runs). It reads the archive and checks every member's sha256, refuses before anything moves, shows level, version, age, home count, failed homes, whether `.env.production` is in it and, with mail on in the `.env.production` it restores with, whether the DKIM key and the TLS certificate are, and asks. Then it extracts member by member into `data/.restoring/`, verifies each, and installs each home by its mode. A stale `data/.restoring/` from a stage that died is wiped first; `stage.lock` in it keeps two stages apart.
 2. Pull: on a release install, the images the archive's `.env.production` pins, while Eigen still runs. An archive from before a release added an image pins none for it (`ADDED_IMAGES` in `eigen`), and its Compose files run none.
@@ -352,7 +352,7 @@ The swap decides this, not the stage: Eigen runs on after the stage, and its que
 
 The swap reads a private copy of each `metadata.db`, the live one and the staged one, and of its `-wal`, so an upload only recorded in the `-wal` a killed API left counts too. It never opens one in place: SQLite writes, chowns and deletes files beside a database, and as root it would do so to whatever file uid 1000 hard-linked or named there. So nothing is written to the live data.
 
-Accepted: the live `metadata.db` is the only evidence of what the bucket holds. Where it does not know the key (a new machine, a home re-keyed or restored from before the file since) or still has a newer upload pending, the archive's copy lands over whatever newer object the bucket holds; only the bucket's versioning keeps the newer bytes. Where an older restore or a changed bucket made it know the key without the upload having reached this bucket, the archive's copy is dropped; those bytes are in the archive. Asking the bucket would need its credentials and a request per upload while Eigen is down. Reopen if a restore on an unversioned bucket loses a file this way.
+Accepted: the live `metadata.db` is the only evidence of what the bucket holds. Where it does not know the key (a new machine, a home re-keyed or restored from before the file since) or still has a newer upload pending, the archive's copy lands over whatever newer object the bucket holds, which is open in [ROADMAP.md](ROADMAP.md#p1). Where an older restore or a changed bucket made it know the key without the upload having reached this bucket, the archive's copy is dropped; those bytes are in the archive. Asking the bucket would need its credentials and a request per upload while Eigen is down. Reopen if a restore on an unversioned bucket loses a file this way.
 
 `--s3-from-archive` uploads a Full + S3 archive's objects under fresh keys instead, as a per-home restore does. It is for a damaged bucket. The default avoids doubling an intact one.
 
