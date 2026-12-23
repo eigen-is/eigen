@@ -4,7 +4,7 @@
 
 import { useMediaResolver } from '@workspace/lib/drive';
 import type { ImageSize, VectorElement, VectorElementPatch, VectorImageElement } from '@workspace/lib/vector';
-import { drawnCrop, flipImage } from '@workspace/lib/vector';
+import { drawnCrop, flipImage, uncroppedFrame } from '@workspace/lib/vector';
 import { useImageSizes } from '../../../hooks/use-image-sizes';
 import type { ImageActions } from '../../context-menu';
 
@@ -13,7 +13,7 @@ export function useImageActions(
     changeEach: (patch: (el: VectorElement) => VectorElementPatch) => void,
     croppingId: string | null,
     setCroppingId: (id: string | null) => void,
-): ImageActions & { cropping: boolean } {
+): Required<ImageActions> & { cropping: boolean } {
     const { resolveMediaUrl } = useMediaResolver();
     const images = elements.filter((el): el is VectorImageElement => el.type === 'image');
     const cropped = images.filter((el) => el.crop !== '');
@@ -31,10 +31,7 @@ export function useImageActions(
         onReset: () =>
             changeEach((el) => {
                 const size = el.type === 'image' && el.crop ? sizeOf(el) : undefined;
-                if (!size) return {};
-                // The middle holds still, as in Google Slides.
-                const height = (el.width * size.height) / size.width;
-                return { crop: '', height, y: el.y + (el.height - height) / 2 };
+                return size ? { crop: '', ...uncroppedFrame(el, size) } : {};
             }),
     };
 }

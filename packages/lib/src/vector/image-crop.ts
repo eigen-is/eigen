@@ -1,7 +1,8 @@
 // The stored crop of a picture: which part of the source its frame shows. A crop is one string of four numbers, so two
 // people who crop at once never mix halves of two crops, and the reader takes only the text the writer writes. It also
 // says where the whole picture lies around its frame, which every surface that draws a picture asks, such as the canvas,
-// and which crop draws a fitted picture, for a format that knows no fit, such as pptx.
+// which crop draws a fitted picture, for a format that knows no fit, such as pptx, and what the frame becomes as the
+// crop comes off.
 
 import type { ImageSize } from './image-fit';
 import type { ObjectFit } from './types';
@@ -69,6 +70,16 @@ export function fitCrop(fit: ObjectFit, picture: Partial<ImageSize>, box: ImageS
     const kept = Math.min(Math.max(across ? 1 / ratio : ratio, 1 / MAX_CROP_RATIO), MAX_CROP_RATIO);
     const inset = (1 - kept) / 2;
     return across ? { l: inset, t: 0, r: inset, b: 0 } : { l: 0, t: inset, r: 0, b: inset };
+}
+
+// The frame of a picture as Reset image takes its crop off: the picture's own ratio gives the height, and the width and
+// the middle hold still, as in Google Slides.
+export function uncroppedFrame(
+    { y, width, height }: { y: number } & ImageSize,
+    picture: ImageSize,
+): { y: number; height: number } {
+    const own = (width * picture.height) / picture.width;
+    return { y: y + (height - own) / 2, height: own };
 }
 
 type StoredFlip = boolean | 1 | null;
