@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, calendars, sharing]
 related: [calendar/create-event, calendar/share-calendar, calendar/show-hide-calendars]
 order: 35
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 Put an event on the wrong calendar? Move it without retyping anything, from the same **Edit event** dialog you use for every other change.
@@ -14,7 +14,7 @@ Put an event on the wrong calendar? Move it without retyping anything, from the 
 
 1. Click the event. Its details open in a panel at the right.
 2. Click **Edit event** (the pencil icon) at the top of the panel.
-3. At the bottom of the dialog, open the calendar picker (the dropdown next to the calendar icon) and choose the calendar you want.
+3. Near the bottom of the dialog, open the calendar picker (the dropdown next to the calendar icon) and choose the calendar you want.
 4. Click **Save**.
 
 Between two of your own calendars, everything stays as it was: the guests, the organizer, and the repeats. For a repeating event, the whole series moves, with every occurrence you changed on its own.
