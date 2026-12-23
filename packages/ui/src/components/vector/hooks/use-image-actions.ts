@@ -19,12 +19,14 @@ export function useImageActions(
     const cropped = images.filter((el) => el.crop !== '');
     const sole = elements.length === 1 ? images[0] : undefined;
     const sizes = useImageSizes((sole ? [sole] : cropped).flatMap((el) => resolveMediaUrl(el.mediaName) ?? []));
-    const sizeOf = (el: VectorImageElement): ImageSize | undefined => sizes.get(resolveMediaUrl(el.mediaName) ?? '');
-    const cropping = sole !== undefined && sole.id === croppingId;
+    const sizeOf = (el: VectorImageElement): ImageSize | null | undefined =>
+        sizes.get(resolveMediaUrl(el.mediaName) ?? '');
+    const canCrop = !!sole && !!resolveMediaUrl(sole.mediaName) && drawnCrop(sole, sizeOf(sole)) !== null;
+    const cropping = canCrop && sole.id === croppingId;
 
     return {
         cropping,
-        canCrop: sole !== undefined && !!resolveMediaUrl(sole.mediaName) && drawnCrop(sole, sizeOf(sole)) !== null,
+        canCrop,
         onCrop: () => setCroppingId(sole && !cropping ? sole.id : null),
         onFlip: (axis) => changeEach((el) => (el.type === 'image' ? flipImage(el, axis) : {})),
         canReset: cropped.length > 0 && cropped.every(sizeOf),

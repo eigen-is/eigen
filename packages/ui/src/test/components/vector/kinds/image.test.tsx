@@ -70,8 +70,14 @@ class LoadedImage {
             return;
         }
         [this.naturalWidth, this.naturalHeight] = SIZES[id];
-        if (id === 'slow') arriveSlow = () => this.onload();
-        else queueMicrotask(() => this.onload());
+        // The canvas and the panel each load it.
+        const others = arriveSlow;
+        if (id === 'slow') {
+            arriveSlow = () => {
+                others();
+                this.onload();
+            };
+        } else queueMicrotask(() => this.onload());
     }
 }
 const realImage = Object.getOwnPropertyDescriptor(window, 'Image');
@@ -95,6 +101,7 @@ const ELEMENTS: (NewVectorElement & { id: string })[] = [
 ];
 
 beforeEach(() => {
+    arriveSlow = () => {};
     provider.destroy();
     doc = new Y.Doc();
     provider = new WebsocketProvider('ws://localhost:1', 'test', doc, { connect: false });
@@ -111,15 +118,20 @@ afterEach(() => unmount());
 let container: HTMLElement;
 let setSelection = (_ids: string[]) => {};
 let pickTool = (_tool: VectorTool) => {};
+let pickedTool: VectorTool = 'select';
+let allowEdit = (_canEdit: boolean) => {};
 
-async function select(ids: string[], canEdit = true) {
+async function select(ids: string[], mayEdit = true) {
     function Host() {
+        const [canEdit, setCanEdit] = useState(mayEdit);
+        allowEdit = setCanEdit;
         const canvas = useCanvasDoc('owner', 'mount', 'drawing', VECTOR_STYLE_DEFAULTS);
         const [selectedIds, setSelectedIds] = useState(ids);
         const [croppingId, setCroppingId] = useState<string | null>(null);
         const [tool, setTool] = useState<VectorTool>('select');
         setSelection = setSelectedIds;
         pickTool = setTool;
+        pickedTool = tool;
         return createElement(
             Fragment,
             null,
@@ -343,6 +355,16 @@ const press = (key: string, init: KeyboardEventInit = {}) =>
     act(async () => {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
     });
+// A mouse press and release on the canvas. The browser counts the clicks of a double-click in `detail`.
+const scene = () => container.querySelector('.origin-top-left');
+async function click(clientX: number, clientY: number, detail = 1) {
+    await pointer('pointerdown', scene(), clientX, clientY);
+    await act(async () => {
+        const init = { bubbles: true, clientX, clientY, detail };
+        scene()?.dispatchEvent(new MouseEvent('mousedown', init));
+    });
+    await pointer('pointerup', scene(), clientX, clientY);
+}
 const doubleClick = (id: string) =>
     act(async () => {
         const at = ELEMENTS.find((el) => el.id === id);
@@ -379,7 +401,7 @@ const WAYS_IN: [string, () => Promise<unknown>][] = [
 const WAYS_OUT: [string, () => Promise<unknown>][] = [
     ['Escape', () => press('Escape')],
     ['Enter', () => press('Enter')],
-    ['a press outside the picture', () => pointer('pointerdown', container.querySelector('.origin-top-left'), 5, 900)],
+    ['a press outside the picture', () => click(5, 900)],
     ['another selection', () => act(async () => setSelection(['wide']))],
     ['another tool', () => act(async () => pickTool('rectangle'))],
     ['the panel', async () => act(async () => panelButton('Crop image')?.click())],
@@ -558,5 +580,124 @@ describe('crop mode', () => {
         await press('Delete');
         expect(doc.getMap('elements').has('tall')).toBe(false);
         expect(overlay()).toBeNull();
+    });
+
+    test('a double-click outside only closes it, and the next one places a text box again', async () => {
+        const count = () => doc.getMap('elements').size;
+        const twice = async () => {
+            await click(5, 900);
+            await click(5, 900, 2);
+            await act(async () => {
+                scene()?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 5, clientY: 900 }));
+            });
+        };
+        await select(['whole']);
+        await doubleClick('whole');
+        await twice();
+        expect(overlay()).toBeNull();
+        expect(count()).toBe(ELEMENTS.length);
+        await twice();
+        expect(count()).toBe(ELEMENTS.length + 1);
+    });
+
+    test('a double-click on the picture leaves it open', async () => {
+        await select(['whole']);
+        await doubleClick('whole');
+        await doubleClick('whole');
+        expect(overlay()).not.toBeNull();
+    });
+
+    test('the wheel moves the page, except during a drag', async () => {
+        const wheel = async () => {
+            const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 });
+            await act(async () => {
+                scene()?.dispatchEvent(event);
+                await new Promise(requestAnimationFrame);
+            });
+            const layer = scene();
+            return layer instanceof HTMLElement ? layer.style.transform : '';
+        };
+        await select(['tall']);
+        await doubleClick('tall');
+        const moved = await wheel();
+        expect(await wheel()).not.toBe(moved);
+        for (const target of [overlay(), handle('e')]) {
+            const before = scene()?.getAttribute('style');
+            await drag(target, 30, 0, false);
+            await wheel();
+            expect(scene()?.getAttribute('style')).toBe(before ?? '');
+            await press('Escape');
+            await wheel();
+            expect(scene()?.getAttribute('style')).not.toBe(before ?? '');
+            await pointer('pointerup', document, 30, 0);
+        }
+    });
+
+    test('a press on it takes the focus off a panel field, so the arrow keys move the picture', async () => {
+        await select(['tall']);
+        await doubleClick('tall');
+        const before = stored('tall');
+        for (const target of [overlay(), handle('e')]) {
+            const input = container.querySelector('input');
+            await act(async () => input?.focus());
+            expect(document.activeElement).toBe(input);
+            await pointer('pointerdown', target, 0, 0);
+            await pointer('pointerup', document, 0, 0);
+            expect(document.activeElement?.contains(scene())).toBe(true);
+        }
+        await press('ArrowRight');
+        expect(stored('tall').crop).not.toBe(before.crop);
+    });
+
+    test('the button is not pressed while the size of a fitted picture is on its way', async () => {
+        await change('slow', { crop: '', objectFit: 'contain' });
+        await select(['slow']);
+        await doubleClick('slow');
+        expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('false');
+        await act(async () => arriveSlow());
+        expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    test('a fitted picture without a size of its own is cropped from its box', async () => {
+        await change('broken', { crop: '', objectFit: 'contain' });
+        await select(['broken']);
+        await doubleClick('broken');
+        await drag(handle('e'), -50, 0);
+        expect(stored('broken')).toMatchObject({ width: 150, crop: '0 0 0.25 0' });
+    });
+
+    test('the panel starts it with another tool picked, which gives way to Select', async () => {
+        await select(['tall']);
+        await act(async () => pickTool('rectangle'));
+        await act(async () => panelButton('Crop image')?.click());
+        expect(overlay()).not.toBeNull();
+        expect(pickedTool).toBe('select');
+    });
+
+    test('a picture selected again later is not in crop mode', async () => {
+        await select(['tall']);
+        await doubleClick('tall');
+        await act(async () => setSelection(['wide']));
+        await act(async () => setSelection(['tall']));
+        expect(overlay()).toBeNull();
+    });
+
+    test('it ends when the right to edit goes, and stays ended when it returns', async () => {
+        await select(['tall']);
+        await doubleClick('tall');
+        await act(async () => allowEdit(false));
+        expect(overlay()).toBeNull();
+        await act(async () => allowEdit(true));
+        expect(overlay()).toBeNull();
+    });
+
+    // The shape's edge is 140 from the frame, far from the picture's own at 100.
+    test('a handle snaps to another element too', async () => {
+        await change('shape', { x: 640, y: 300 });
+        await change('whole', { x: 2400 });
+        await select(['tall']);
+        await doubleClick('tall');
+        await drag(handle('e'), 137, 0);
+        expect(stored('tall').width).toBe(340);
     });
 });
