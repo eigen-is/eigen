@@ -44,7 +44,7 @@ const RRULE_LAST_YEAR = 9999;
 // 28 years hold every weekday of every date, leap days included.
 const CYCLE_YEARS = 28;
 
-function inYear(date: Date, year: number): Date {
+export function inYear(date: Date, year: number): Date {
     const moved = new Date(date);
     moved.setUTCFullYear(year);
     return moved;

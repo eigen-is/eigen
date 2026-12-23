@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
+import { RRule } from 'rrule';
 import { expandRecurrence } from '../../lib/calendar/recurrence';
 import { parseIcs, parseResource, projectResource } from '../../lib/ical';
 import { isExpandableRrule, isSubDailyRrule } from '../../lib/ical/recurrence-limits';
-import { computeOccurrenceTimes } from '../../lib/ical/wall-clock';
+import { computeOccurrenceTimes, DAY_MS } from '../../lib/ical/wall-clock';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { cpuClock } from '../cpu-time';
 import { vcal } from '../ics-test-helpers';
@@ -276,5 +278,60 @@ describe('a window far past any recurring start', () => {
         const row = rowWith('FREQ=DAILY', new Date('2199-12-01T09:00:00Z'));
         const days = expandRecurrence(row, new Date('2199-12-30'), new Date('2199-12-31'));
         expect(days).toHaveLength(1);
+    });
+});
+
+// Thursday 31 January 1901 and Monday 29 February 1904: a start in the middle of its week, and days most months lack.
+const OLD_STARTS = [new Date('1901-01-31T09:00:00Z'), new Date('1904-02-29T09:00:00Z')];
+const OLD_RULES = [
+    'FREQ=DAILY',
+    'FREQ=DAILY;INTERVAL=3',
+    'FREQ=DAILY;INTERVAL=2;BYDAY=MO,TH;BYHOUR=9,17',
+    'FREQ=WEEKLY;INTERVAL=3',
+    'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,MO;WKST=SU',
+    'FREQ=WEEKLY;BYDAY=MO,WE,FR,SU;BYSETPOS=2',
+    'FREQ=MONTHLY',
+    'FREQ=MONTHLY;INTERVAL=5;BYDAY=-1FR',
+    'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=2,-1',
+    'FREQ=YEARLY',
+    'FREQ=YEARLY;INTERVAL=3;BYMONTH=1,2',
+    'FREQ=YEARLY;BYDAY=20MO',
+    'FREQ=DAILY;INTERVAL=3;UNTIL=20261210T090000Z',
+    'FREQ=WEEKLY;INTERVAL=3;COUNT=2190',
+];
+
+describe('a series that began long ago', () => {
+    test.each(OLD_RULES)('%s falls on the dates a walk from its start gives', (rrule) => {
+        for (const start of OLD_STARTS) {
+            const walk = new RRule({ ...RRule.parseString(rrule), dtstart: start });
+            for (const [day, length] of [
+                ['1901-02-10', 40],
+                ['2026-12-01', 31],
+                ['2026-12-16', 400],
+                ['2028-01-10', 60],
+                ['2103-12-30', 1500],
+            ] as const) {
+                const from = new Date(`${day}T00:00:00Z`);
+                const to = new Date(from.getTime() + length * DAY_MS);
+                const dates = expandRecurrence(rowWith(rrule, start), from, to).map((o) => o.startTime);
+                expect(dates).toEqual(walk.between(from, to, true));
+            }
+        }
+    });
+
+    test.each([
+        ['daily', 'FREQ=DAILY'],
+        ['weekly', 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
+        ['monthly', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
+        ['yearly', 'FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
+    ])('a %s one costs what a new one does', async (_name, rrule) => {
+        const yearFrom = (start: string) => ({
+            run: () => {
+                const row = rowWith(rrule, new Date(start));
+                for (let i = 0; i < 40; i++) expandRecurrence(row, new Date('2026-01-01'), new Date('2027-01-01'));
+            },
+        });
+        const ratio = await costRatio(yearFrom('1901-01-01T09:00:00Z'), yearFrom('2025-01-01T09:00:00Z'));
+        expect(ratio).toBeLessThan(7); // about 1, and about 50 when the walk starts at the series' first date
     });
 });

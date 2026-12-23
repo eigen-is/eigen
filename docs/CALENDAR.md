@@ -209,7 +209,7 @@ An event ends at its `DTEND`, or at its `DURATION`, as Apple and Outlook both wr
 
 ## Expansion is bounded because it walks from DTSTART
 
-`rrule.between` steps from DTSTART to the window on the shared event loop, and a rule with no next date walks on to rrule's last year, 9999, whatever the window. rrule takes no step limit, so the cost follows the numbers a rule states, and `recurrence-limits.ts` bounds them before anything walks:
+`rrule.between` steps from DTSTART to the window on the shared event loop, so a range read first moves DTSTART near the window by whole intervals (`startNear`, `wall-clock.ts`), and a series from 1900 costs what a new one does. A rule with a `COUNT` can't move, because its end follows from its first date, so it still walks the whole way. A rule with no next date walks on to rrule's last year, 9999, whatever the window. rrule takes no step limit, so the cost follows the numbers a rule states, and `recurrence-limits.ts` bounds them before anything walks:
 
 - A sub-daily rule, or one with more than 31 `BYSETPOS` values, which rrule tries at every step, is a 400 at the REST boundary. In a parsed `.ics` it is stripped from the projection, because refusing a whole file or invite over it is worse.
 - A recurring DTSTART must fall between 1900 and 2200, and a window starting past 2200 has no repeats.
