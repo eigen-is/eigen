@@ -111,6 +111,7 @@ export const callsRouter = new Elysia({ name: 'calls' })
             await requireSelfOrMember(params.ownerId, user.id);
             const { calls } = await getHome(params.ownerId);
             const meeting = await calls.updateMeeting(params.meetingId, { ...body, title: body.title?.trim() });
+            if (!meeting) throw new ApiError(404, 'Meeting not found');
             meetingChanged(meeting);
             return meeting;
         },

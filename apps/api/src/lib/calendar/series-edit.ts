@@ -30,7 +30,7 @@ type Yields = ReturnType<typeof ruleYields>;
 
 // `scope` and `key` are what the write took: a split from the first date is the whole series. `edits` null means the
 // whole series goes.
-type SeriesEdit = {
+export type SeriesEdit = {
     scope: RecurrenceScope;
     key: string;
     edits: Edits | null;

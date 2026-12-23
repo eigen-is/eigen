@@ -7,6 +7,7 @@ import type { CallAnswer, MeetingAccess } from '@workspace/lib/types/call';
 import { eq, inArray } from 'drizzle-orm';
 import { session as sessionSchema, user as userSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
+import { updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import * as mailer from '../../lib/mailer/mailer';
 import { defaultCalendarOf, eventsUrl } from '../calendar-test-helpers';
@@ -30,6 +31,7 @@ installFakeLivekit();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+const stamp = (time: number) => new Date(time).toISOString().replace(/[-:]|\.\d+/g, '');
 const keyOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 // Tomorrow at nine, the first date of every weekly series below. The clock then never goes back more than 24 days, past
 // which no timer reaches, and the Home of a later test would close at once.
@@ -84,6 +86,16 @@ const ask = async (user: TestUser, { callId }: CalendarEvent, asked: object = {}
 
 const statusOf = async (user: TestUser, event: CalendarEvent) => (await ask(user, event)).status;
 
+// The event's file as a phone sends it, each VEVENT by its own lines.
+async function saveOnPhone({ calendarId, uri, uid }: CalendarEvent, vevents: string[][]): Promise<void> {
+    const put = await davRequest('PUT', `/dav/calendars/${anna.id}/${calendarId}/${uri}`, {
+        email: anna.email,
+        headers: { 'Content-Type': 'text/calendar' },
+        body: vcal(...vevents.map((lines) => veventOf(uid, ['SUMMARY:Weekly', ...lines]))),
+    });
+    expect(put.status).toBe(204);
+}
+
 describe('A guest of the event walks in', () => {
     test('a colleague into a Restricted call, which they may start, and one who is not listed knocks', async () => {
         const event = await eventWith('restricted', { data: { attendees: [guest(tom, 'declined')] } });
@@ -134,31 +146,46 @@ describe('A guest of the event walks in', () => {
     });
 
     // A phone writes the guest's line, so an address nobody holds yet lands on the event without a stamp.
-    async function listOnPhone(event: CalendarEvent, email: string): Promise<void> {
-        const lines = ['DTSTART:20270104T090000Z', 'DTEND:20270104T100000Z', 'SUMMARY:Weekly'];
-        const people = [`ORGANIZER:mailto:${anna.email}`, `ATTENDEE:mailto:${email}`];
-        const path = `/dav/calendars/${anna.id}/${event.calendarId}/${event.uri}`;
-        const put = await davRequest('PUT', path, {
-            email: anna.email,
-            headers: { 'Content-Type': 'text/calendar' },
-            body: vcal(veventOf(event.uid, [...lines, ...people])),
-        });
-        expect(put.status).toBe(204);
-    }
+    const listOnPhone = (event: CalendarEvent, email: string, organizer = anna.email) =>
+        saveOnPhone(event, [
+            [
+                'DTSTART:20270104T090000Z',
+                'DTEND:20270104T100000Z',
+                `ORGANIZER:mailto:${organizer}`,
+                `ATTENDEE:mailto:${email}`,
+            ],
+        ]);
 
     test('an address without a stamp brings in neither a colleague nor a guest on the own domain', async () => {
         const event = await eventWith('restricted');
-        const [address, own] = [freshAddress('new'), freshAddress('own')];
+        const address = freshAddress('new');
         await listOnPhone(event, address);
         const colleague = await createTestUser(address, 'testpassword123', 'Nina');
         await ask(anna, event);
         expect(await statusOf(colleague, event)).toBe('ask-first');
 
-        await listOnPhone(event, own);
-        // No sign-in makes a guest account here, but one stays when the server's mail domain changes to its own.
-        const insider = await createTestGuest('Ina');
-        getAuthDrizzleDb().update(userSchema).set({ email: own }).where(eq(userSchema.id, insider.id)).run();
-        expect(await statusOf(insider, event)).toBe('ask-first');
+        // No sign-in makes a guest account here, but one stays when a domain becomes the server's own later.
+        const proven = `${crypto.randomUUID()}.test`;
+        await updateServerConfig({ memberDomains: { [proven]: true } });
+        try {
+            for (const own of [freshAddress('own'), `ina@${proven}`]) {
+                await listOnPhone(event, own);
+                const insider = await createTestGuest('Ina');
+                getAuthDrizzleDb().update(userSchema).set({ email: own }).where(eq(userSchema.id, insider.id)).run();
+                expect([own, await statusOf(insider, event)]).toEqual([own, 'ask-first']);
+            }
+        } finally {
+            await updateServerConfig({ memberDomains: {} });
+        }
+    });
+
+    test('the guests somebody else organizes an event for are not those of its call', async () => {
+        const event = await eventWith('trusted', { data: { attendees: [guest(gus)] } });
+        await listOnPhone(event, gus.email);
+        await ask(anna, event);
+        expect((await ask(gus, event, { join: false })).status).toBe('ready');
+        await listOnPhone(event, gus.email, 'olga@else.test');
+        expect((await ask(gus, event, { join: false })).status).toBe('ask-first');
     });
 
     test('the call shows the title the event has now', async () => {
@@ -216,6 +243,33 @@ describe('A guest of one date walks in near that date alone', () => {
         expect(await at(FIRST + 14 * DAY + HOUR / 2, event)).toBe('ready');
         expect(await at(FIRST + 14 * DAY + 3.4 * DAY, event)).toBe('ready');
         expect(await at(FIRST + 14 * DAY + 3.7 * DAY, event)).toBe('ask-first');
+    });
+
+    test('at the moment two dates are exactly as close, and while one that is longer than a day goes on', async () => {
+        const event = await dated();
+        expect(await at(FIRST + 7 * DAY + HOUR + (7 * DAY - HOUR) / 2, event)).toBe('ready');
+
+        const long = await dated({ endTime: new Date(FIRST + 6 * DAY) });
+        // Half a day before the end of a date, and one and a half before the start of the next.
+        expect(await at(FIRST + 7 * DAY + 5.5 * DAY, long)).toBe('ask-first');
+        expect(await at(FIRST + 14 * DAY + 5.5 * DAY, long)).toBe('ready');
+    });
+
+    // A phone's series that the index can't repeat, with Tom on every date and Gus on that of week 2.
+    test.each([
+        ['listed one by one', `RDATE:${stamp(FIRST + 7 * DAY)},${stamp(FIRST + 14 * DAY)}`],
+        ['by a rule that is too long', 'RRULE:FREQ=DAILY;COUNT=5000'],
+    ])('never in a series whose dates are %s, where its own guests still walk in', async (_, dates) => {
+        const event = await eventWith('restricted');
+        const times = (from: number) => [`DTSTART:${stamp(from)}`, `DTEND:${stamp(from + HOUR)}`];
+        const people = [`ORGANIZER:mailto:${anna.email}`, `ATTENDEE:mailto:${tom.email}`];
+        const second = FIRST + 14 * DAY;
+        await saveOnPhone(event, [
+            [...times(FIRST), dates, ...people],
+            [`RECURRENCE-ID:${stamp(second)}`, ...times(second), ...people, `ATTENDEE:mailto:${gus.email}`],
+        ]);
+        expect(await at(FIRST, event)).toBe('ask-first');
+        expect((await ask(tom, event, { join: false })).status).toBe('ready');
     });
 
     test('at the time the date was moved to, and not near its old slot', async () => {

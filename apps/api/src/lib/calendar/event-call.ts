@@ -1,13 +1,14 @@
 // The call of a calendar event. The event's file names a Meeting in the calendar's Home, and its Location or
 // description holds the Meeting's link, which any calendar app and any invitation carries. The event writes ask here
-// for a new Meeting that goes again when the save fails, and for a file's edits with the link kept, replaced or taken
-// out. Who of the event's guests may walk in is another module's question.
+// what a save does to the Meeting, let it be made or deleted around the write that names it or stops naming it, and
+// hand over a file's edits with the link kept, put in or taken out. Who of the event's guests may walk in is another
+// module's question.
 
 import { MEETING_TITLE_MAX_LENGTH } from '@workspace/lib/constants/call';
 import type { EventCallInput } from '@workspace/lib/types/calendar';
-import type { MeetingAccess } from '@workspace/lib/types/call';
+import type { Meeting, MeetingAccess } from '@workspace/lib/types/call';
 import { meetingKey } from '@workspace/lib/types/call';
-import { truncateText } from '@workspace/lib/validation';
+import { findWebLinks, truncateText } from '@workspace/lib/validation';
 import type ICAL from 'ical.js';
 import { getPublicAppUrl } from '../config/env';
 import { applyEdits, rewriteTexts, setCallId } from '../ical';
@@ -18,19 +19,17 @@ import type { Calendar } from './calendar';
 import type { Edits } from './series-edit';
 import type { Series } from './types';
 
-// The Meeting a file named and the one it names after the write, the same one when the event keeps its call. Null
-// leaves the file as it is.
-type CallChange = { from: string | null; to: string | null } | null;
+// What a write does to the call of one file, and the Meeting it is about. Null leaves the file as it is.
+type FileCall = { does: 'keep' | 'add' | 'remove'; callId: string } | null;
 
+// `live` is the Meeting the event has, unless it was deleted from the call itself. `removes` is the one whose line and
+// link go, and `makes` and `retypes` are the types of a new Meeting and of the one that stays.
 type CallPlan = {
-    // The type of the Meeting the save has to make first.
-    makes: MeetingAccess | undefined;
-    // Whether the event changes for its call alone. A new type is only the Meeting's.
-    writes: boolean;
-    // For the series and for a split's later half, given the new Meeting.
-    changes: (made: string | null) => { series: CallChange; later: CallChange };
-    // Changes the stored Meeting, once the event is stored.
-    settle: () => Promise<void>;
+    split: boolean;
+    live: Meeting | null;
+    removes: string | null;
+    makes?: MeetingAccess;
+    retypes?: MeetingAccess;
 };
 
 // What a save does to the call of an event whose file names the Meeting `held`. A split's later half never shares the
@@ -42,45 +41,58 @@ export async function planCall(
     asked: EventCallInput | undefined,
     split: boolean,
 ): Promise<CallPlan> {
-    const { calls } = calendar.home;
-    const live = held ? await calls.getMeeting(held) : null;
+    const live = held ? await calendar.home.calls.getMeeting(held) : null;
     const makes = split && asked === undefined ? live?.access : split || !live ? asked?.access : undefined;
-    const removes = asked === null && held !== null;
-    return {
-        makes,
-        writes: asked !== undefined && (!!makes || removes),
-        changes: (made) => {
-            const kept = live && { from: held, to: held };
-            const next = made || removes ? { from: held, to: made } : null;
-            return split ? { series: kept, later: next } : { series: next ?? kept, later: null };
-        },
-        // A live call hears nothing from here: the next question of a colleague in it, 15 seconds later at most, reads
-        // the Meeting again, and a deleted one ends the call.
-        settle: async () => {
-            if (!live || split || asked === undefined) return;
-            if (!asked) await calls.deleteMeeting(live.id);
-            else if (asked.access !== live.access) await calls.updateMeeting(live.id, { access: asked.access });
-        },
-    };
+    const retypes = makes || asked?.access === live?.access ? undefined : asked?.access;
+    return { split, live, removes: asked === null ? held : null, makes, retypes };
 }
 
-// The Meeting is made before the event that names it is stored, so a save that fails takes it away again.
-export async function withNewMeeting<T>(
+// What the write does to the series' file and to that of a split's later half, given the new Meeting.
+export function fileCalls(
+    { split, live, removes }: CallPlan,
+    made: string | null,
+): { series: FileCall; later: FileCall } {
+    const kept = keptCall(live);
+    let next: FileCall = null;
+    if (made) next = { does: 'add', callId: made };
+    else if (removes) next = { does: 'remove', callId: removes };
+    return split ? { series: kept, later: next } : { series: next ?? kept, later: null };
+}
+
+export function keptCall(live: Meeting | null): FileCall {
+    return live && { does: 'keep', callId: live.id };
+}
+
+// Makes or deletes the Meeting before the event is written, and undoes that when the write fails. A split's Meeting
+// stays with the earlier half.
+export async function withCall<T>(
     calendar: Calendar,
+    { split, removes, makes }: CallPlan,
     title: string,
-    access: MeetingAccess,
     user: User | undefined,
-    save: (callId: string) => Promise<T>,
+    write: (made: string | null) => Promise<T>,
 ): Promise<T> {
-    const { home } = calendar;
+    const { calls, user: owner } = calendar.home;
     const name = truncateText(title.trim(), MEETING_TITLE_MAX_LENGTH);
-    const { id } = await home.calls.createMeeting(name, access, referenceOfUser(user ?? home.user));
+    const made = makes ? await calls.createMeeting(name, makes, referenceOfUser(user ?? owner)) : null;
+    const deleted = removes && !split ? await calls.deleteMeeting(removes) : null;
     try {
-        return await save(id);
+        return await write(made?.id ?? null);
     } catch (error) {
-        await home.calls.deleteMeeting(id);
+        const undo = async () => {
+            if (made) await calls.deleteMeeting(made.id);
+            if (deleted) await calls.restoreMeeting(deleted);
+        };
+        await undo().catch((err) => console.error('calendar: undoing the call of a failed save failed:', err));
         throw error;
     }
+}
+
+// Whether the Meeting has a new type now. A live call hears nothing from here: the next question of a colleague in it,
+// 15 seconds later at most, reads the Meeting again, and a deleted one ends the call.
+export async function retypeCall(calendar: Calendar, { live, retypes }: CallPlan): Promise<boolean> {
+    if (!live || !retypes) return false;
+    return !!(await calendar.home.calls.updateMeeting(live.id, { access: retypes }));
 }
 
 // Makes the edits and leaves the link in every VEVENT that had it, whatever text the save typed over it, so a form that
@@ -90,40 +102,51 @@ export function applyWithCall(
     file: ICAL.Component,
     edits: Edits,
     series: Series,
-    change: CallChange,
+    call: FileCall,
     ctx: WriteContext,
 ): void {
-    if (!change) {
+    if (!call) {
         applyEdits(file, edits);
         return;
     }
-    const rewrite = (text: EventText) => textWithCall(calendar, text, change);
+    const rewrite = (text: EventText) => textWithCall(calendar, text, call);
     const rows = new Map([series.master, ...series.dates].map((row) => [row.recurrenceDate, row]));
     applyEdits(file, new Map([...edits].map(([key, edit]) => [key, withTexts(edit, rows.get(key), rewrite)])));
     // Last, since a date follows its series only while both hold the same text, and can lose the link that way.
     rewriteTexts(file, rewrite, ctx);
-    setCallId(file, change.to);
+    setCallId(file, call.does === 'remove' ? null : call.callId);
 }
 
-export function textWithCall(calendar: Calendar, text: EventText, { from, to }: NonNullable<CallChange>): EventText {
-    const ownerId = calendar.home.user.id;
-    const linkOf = (meetingId: string) =>
-        `${getPublicAppUrl('VITE_APP_MEET_URL', '/meet')}/${meetingKey({ ownerId, meetingId })}`;
-    const { location, description } = from && from !== to ? replaceLink(text, linkOf(from), to && linkOf(to)) : text;
-    if (!to || [location, description].some((held) => held?.includes(linkOf(to)))) return { location, description };
-    if (!location?.trim()) return { location: linkOf(to), description };
-    return { location, description: description ? `${linkOf(to)}\n${description}` : linkOf(to) };
+// A new call takes the place of every link to a call here that the text holds already, such as that of a series a
+// phone split.
+export function textWithCall(calendar: Calendar, text: EventText, { does, callId }: NonNullable<FileCall>): EventText {
+    const link = `${meetUrl()}/${meetingKey({ ownerId: calendar.home.user.id, meetingId: callId })}`;
+    const swap = { keep: (held: string | null) => held, add: withLink, remove: withoutLink }[does];
+    const [location, description] = [swap(text.location, link), swap(text.description, link)];
+    if (does === 'remove' || location?.includes(link) || description?.includes(link)) return { location, description };
+    if (!location?.trim()) return { location: link, description };
+    return { location, description: description ? `${link}\n${description}` : link };
+}
+
+function meetUrl(): string {
+    return getPublicAppUrl('VITE_APP_MEET_URL', '/meet');
+}
+
+function withLink(text: string | null, link: string): string | null {
+    const meet = new URL(`${meetUrl()}/`);
+    const old = findWebLinks(text ?? '').filter(({ href }) => {
+        const url = URL.parse(href);
+        if (url?.origin !== meet.origin || !url.pathname.startsWith(meet.pathname)) return false;
+        return /^[^/]+\/[^/]+\/?$/.test(url.pathname.slice(meet.pathname.length));
+    });
+    return old.reduceRight((left, { start, end }) => left && left.slice(0, start) + link + left.slice(end), text);
 }
 
 // A line that held only the link goes with it.
-function replaceLink({ location, description }: EventText, link: string, next: string | null): EventText {
-    const replaced = (text: string | null) => {
-        if (!text?.includes(link)) return text;
-        if (next) return text.replaceAll(link, next);
-        const lines = text.split('\n').filter((line) => line.trim() !== link);
-        return lines.join('\n').replaceAll(link, '') || null;
-    };
-    return { location: replaced(location), description: replaced(description) };
+function withoutLink(text: string | null, link: string): string | null {
+    if (!text?.includes(link)) return text;
+    const lines = text.split('\n').filter((line) => line.trim() !== link);
+    return lines.join('\n').replaceAll(link, '') || null;
 }
 
 // The edit with its texts as they are stored. A text the save didn't name is written only when the other one's change

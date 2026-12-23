@@ -31,14 +31,20 @@ function lists(event: CalendarEvent, who: CalendarPerson): boolean {
 }
 
 // Every date but an edited one has the guests of the series, so only the closest edited date can add someone, and only
-// while no other date is closer.
+// while no other date is closer. A series with dates the index leaves out can't tell that.
 function isOnClosestDate(calendar: Calendar, series: CalendarEvent, who: CalendarPerson): boolean {
     const now = new Date();
     const { events } = schema;
     const seconds = Math.floor(now.getTime() / 1000);
     const row = calendar
         .joinedEvents()
-        .where(and(eq(events.parentEventId, series.id), ne(events.status, 'cancelled')))
+        .where(
+            and(
+                eq(events.parentEventId, series.id),
+                ne(events.status, 'cancelled'),
+                eq(schema.resources.hasUnindexedRecurrence, false),
+            ),
+        )
         .orderBy(sql`max(${events.startTime} - ${seconds}, ${seconds} - ${events.endTime}, 0)`)
         .limit(1)
         .get();

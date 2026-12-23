@@ -19,7 +19,7 @@ import type {
 import { meetingKey } from '@workspace/lib/types/call';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import { parseOwnerId } from '@workspace/lib/types/owner';
-import { getAuthSecret, isInternalAddress } from '../config/server-config';
+import { getAuthSecret, isMemberDomainAddress } from '../config/server-config';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import { ApiError, WindowLimiter } from '../core';
 import type { CallAccess } from '../drive/acl';
@@ -299,10 +299,10 @@ async function meetingAt({ ownerId, meetingId }: MeetingRef, who: CalendarPerson
 }
 
 // A colleague is a guest by the stamp alone, since their address may have been someone else's. A guest account proved
-// its address, and one on the server's own domain is never an outside person's.
+// its address, and one on a domain of the server's own is never an outside person's.
 function guestOf(user: User): CalendarPerson | null {
     if (!isGuest(user)) return { ref: referenceOfUser(user) };
-    return isInternalAddress(user.email) ? null : { email: user.email };
+    return isMemberDomainAddress(user.email) ? null : { email: user.email };
 }
 
 // An owner, a drive or a path that is gone or never was. Any other failure says nothing about the person.

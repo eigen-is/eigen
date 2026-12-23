@@ -6,11 +6,15 @@ import path from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventDetail, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import type { MeetingAccess } from '@workspace/lib/types/call';
+import { SSEventType } from '@workspace/lib/types/sse';
 import * as propagation from '../../lib/calendar/invite-propagation';
+import { CALLS_DB_CONFIG } from '../../lib/call/db-config';
+import { meetings } from '../../lib/call/schema';
 import { getPublicAppUrl } from '../../lib/config/env';
 import { PATHS } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
+import { ApiError } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import { sizeHome } from '../../lib/home/home-jobs';
 import { parseIcs } from '../../lib/ical';
@@ -20,7 +24,16 @@ import { davRequest } from '../dav-test-helpers';
 import { readRows } from '../db-test-helpers';
 import { vcal, veventOf } from '../ics-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { addMember, assertJson, authedRequest, call, createTeam, freshUser, getTestContext } from '../setup';
+import {
+    addMember,
+    assertJson,
+    authedRequest,
+    call,
+    collectSSE,
+    createTeam,
+    freshUser,
+    getTestContext,
+} from '../setup';
 import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 const MB = 1024 * 1024;
@@ -61,13 +74,13 @@ const save = async (id: string, body: object) =>
 const read = async (id: string, user = anna, at = url) =>
     assertJson<CalendarEventDetail>(await call(user, 'GET', `${at}/${id}`));
 
-type MeetingRow = { id: string; title: string; access: MeetingAccess; createdBy: string };
+type MeetingRow = { id: string; title: string; access: MeetingAccess; createdBy: string; createdAt: number };
 
 // Every Meeting an owner has, none while the Home has no calls.db.
 async function meetingsOf(ownerId: string): Promise<MeetingRow[]> {
     const file = path.join((await getHome(ownerId)).homeDir, PATHS.CALLS.DB);
     if (!(await Bun.file(file).exists())) return [];
-    return readRows<MeetingRow>(file, 'SELECT id, title, access, createdBy FROM meetings ORDER BY id');
+    return readRows<MeetingRow>(file, 'SELECT * FROM meetings ORDER BY id');
 }
 
 async function meetingOf(ownerId: string, callId: string | null): Promise<MeetingRow | undefined> {
@@ -108,7 +121,7 @@ describe('A new event with a call', () => {
     test("makes a Meeting in the calendar's Home, one line in the file and the link in Location", async () => {
         const event = await create({ ...single, call: { access: 'restricted' } });
         const { callId } = event;
-        expect(await meetingOf(anna.id, callId)).toEqual({
+        expect(await meetingOf(anna.id, callId)).toMatchObject({
             id: String(callId),
             title: 'Budget',
             access: 'restricted',
@@ -162,6 +175,36 @@ describe('A save of an event with a call', () => {
         expect(saved).toMatchObject({ id: event.id, etag: event.etag, callId: event.callId });
         expect((await read(event.id)).callAccess).toBe('open');
         expect(told).not.toHaveBeenCalled();
+    });
+
+    test('a new type alone tells the open editors to read the event again, and the same type tells nobody', async () => {
+        const event = await create({ ...single, call: { access: 'trusted' } });
+        const sse = await collectSSE(anna.id);
+        const updates = () => sse.events.filter(({ type }) => type === SSEventType.CALENDAR_EVENT_UPDATED).length;
+        try {
+            await save(event.id, { call: { access: 'trusted' } });
+            await save(event.id, { call: { access: 'open' } });
+            expect(updates()).toBe(1);
+            await assertJson(
+                await call(anna, 'PUT', `${url}/${event.id}/move`, {
+                    targetCalendarId: calendarId,
+                    call: { access: 'restricted' },
+                }),
+            );
+            expect(updates()).toBe(2);
+        } finally {
+            sse.stop();
+        }
+    });
+
+    test('a new type for a Meeting deleted at the same moment is no error', async () => {
+        const event = await create({ ...single, call: { access: 'trusted' } });
+        const { calls } = await getHome(anna.id);
+        const meeting = await calls.getMeeting(String(event.callId));
+        await calls.deleteMeeting(String(event.callId));
+        spyOn(calls, 'getMeeting').mockResolvedValueOnce(meeting);
+        const saved = await save(event.id, { title: 'Renamed', call: { access: 'open' } });
+        expect(saved).toMatchObject({ title: 'Renamed', callId: event.callId });
     });
 
     test.each([
@@ -218,6 +261,33 @@ describe('A save of an event with a call', () => {
         expect(sent).not.toContain('X-EIGEN');
     });
 
+    test('its Meeting takes the title typed in the same save, cut to the length a Meeting holds', async () => {
+        const event = await create(single);
+        const saved = await save(event.id, { title: 'x'.repeat(250), call: { access: 'trusted' } });
+        expect((await meetingOf(anna.id, saved.callId))?.title).toBe('x'.repeat(200));
+    });
+
+    test('every link that is there as text already gives way to the new one, and other text stays', async () => {
+        const old = linkOf(anna.id, crypto.randomUUID());
+        const meet = getPublicAppUrl('VITE_APP_MEET_URL', '/meet');
+        const others = `Join: LINK.\n${meet}/\n${meet}/a/b/c\nhttps://else.test/meet/a/b\nhttps://else.test/?at=${old}`;
+        const typed = { location: `${old}/?from=mail`, description: others.replace('LINK', linkOf('other', 'one')) };
+        const texts = { location: null, description: `Old: ${old}` };
+
+        const event = await create({ ...weekly, ...typed });
+        await save(event.id, { scope: 'this', occurrence: '2027-01-11', ...texts });
+        const saved = await save(event.id, { call: { access: 'trusted' } });
+        const link = linkOf(anna.id, saved.callId);
+        expect(await textsOf(anna.id, event.uid)).toEqual({
+            series: [link, others.replace('LINK', link)],
+            '2027-01-11': [null, `Old: ${link}`],
+        });
+
+        const born = await create({ ...single, ...typed, call: { access: 'trusted' } });
+        const own = linkOf(anna.id, born.callId);
+        expect(born).toMatchObject({ location: own, description: others.replace('LINK', own) });
+    });
+
     test('a description typed while adding one reaches a date with its own Location too', async () => {
         const event = await create(weekly);
         await save(event.id, { scope: 'this', occurrence: '2027-01-11', location: 'Room 1' });
@@ -233,7 +303,11 @@ describe('A save of an event with a call', () => {
         const event = await create({ ...single, call: { access: 'open' } });
         await (await getHome(anna.id)).calls.deleteMeeting(String(event.callId));
         expect((await read(event.id)).callAccess).toBeNull();
-        expect((await save(event.id, { title: 'Budget' })).etag).toBe(event.etag);
+        // The form shows a dead link as text, so a save may leave it or take it out.
+        const { location } = event;
+        expect(await save(event.id, { title: 'Renamed' })).toMatchObject({ location, callId: event.callId });
+        expect((await save(event.id, { location: 'Room 4' })).description).toBeNull();
+        await save(event.id, { location });
 
         const saved = await save(event.id, { call: { access: 'trusted' } });
         expect(saved.callId).not.toBe(event.callId);
@@ -338,6 +412,69 @@ describe('A refused save leaves no Meeting', () => {
             expect((await call(anna, 'PUT', `${url}/${big.id}`, { ...later, ...open })).status).toBe(507);
         });
         expect(await meetingsOf(anna.id)).toEqual(before);
+    });
+});
+
+describe('The Meeting and the event are written one after the other', () => {
+    // The next write of an event fails at once, after `first` looked at what is stored by then.
+    async function refuseWrite(first: () => Promise<unknown> = async () => null): Promise<void> {
+        const { calendar } = await getHome(anna.id);
+        spyOn(calendar, 'writeResource').mockImplementationOnce(async () => {
+            await first();
+            throw new ApiError(507, 'Full');
+        });
+    }
+
+    test('a removed Meeting goes first, and a refused write puts the same row back', async () => {
+        const event = await create({ ...single, call: { access: 'restricted' } });
+        const home = await getHome(anna.id);
+        const { db } = await home.getLocalDatabase(CALLS_DB_CONFIG, PATHS.CALLS.DB);
+        db.update(meetings)
+            .set({ createdAt: new Date('2026-01-01') })
+            .run();
+        const before = await meetingsOf(anna.id);
+        const held: unknown[] = [];
+        await refuseWrite(async () => held.push(await home.calls.getMeeting(String(event.callId))));
+        expect((await call(anna, 'PUT', `${url}/${event.id}`, { call: null })).status).toBe(507);
+        expect(held).toEqual([null]);
+        expect(await meetingsOf(anna.id)).toEqual(before);
+        expect(await read(event.id)).toMatchObject({ etag: event.etag, callAccess: 'restricted' });
+    });
+
+    test.each([
+        ['making', undefined, { access: 'open' }, 'deleteMeeting'],
+        ['removing', { access: 'open' }, null, 'restoreMeeting'],
+    ] as const)(
+        'a refused save says its own error when %s its Meeting can not be undone',
+        async (_, had, asked, undo) => {
+            const event = await create({ ...single, call: had });
+            const { calls } = await getHome(anna.id);
+            await refuseWrite(async () => {
+                spyOn(calls, undo).mockRejectedValueOnce(new Error('no undo'));
+            });
+            const logged = spyOn(console, 'error').mockImplementation(() => {});
+            expect((await call(anna, 'PUT', `${url}/${event.id}`, { call: asked })).status).toBe(507);
+            expect(logged).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    test.each(['create', 'update'])('a %s that fails once its event is stored keeps the Meeting', async (kind) => {
+        const event = kind === 'update' ? await create(single) : null;
+        const { calendar } = await getHome(anna.id);
+        const write = calendar.writeResource.bind(calendar);
+        spyOn(calendar, 'writeResource').mockImplementationOnce(async (...writes) => {
+            await write(...writes);
+            spyOn(calendar, 'joinedEvents').mockImplementationOnce(() => {
+                throw new Error('unreadable');
+            });
+        });
+        const before = await meetingsOf(anna.id);
+        const body = { ...single, title: `Kept ${kind}`, call: { access: 'open' } };
+        const failed = await call(anna, event ? 'PUT' : 'POST', event ? `${url}/${event.id}` : url, body);
+        expect(failed.status).toBe(500);
+        expect(await meetingsOf(anna.id)).toHaveLength(before.length + 1);
+        const stored = findOrFail(storedEvents(calendar, calendarId), ({ title }) => title === body.title);
+        expect((await meetingOf(anna.id, stored.callId))?.access).toBe('open');
     });
 });
 

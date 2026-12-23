@@ -1,5 +1,5 @@
 // Calls is the part of a user's or a team's Home that keeps its Meetings, each a link somebody can send for a call. The
-// calls routes make and change them here, and a call that is asked for reads its
+// calls routes and the saves of a calendar event make and change them here, and a call that is asked for reads its
 // Meeting through the home relay. The live calls themselves are not in it.
 
 import * as path from 'node:path';
@@ -8,7 +8,6 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import { PATHS } from '../config/paths';
 import type { ManagedDatabase } from '../core';
-import { ApiError } from '../core';
 import type { Home } from '../home';
 import { CALLS_DB_CONFIG } from './db-config';
 import * as schema from './schema';
@@ -32,16 +31,26 @@ export class Calls {
         return this.toMeeting(db.insert(schema.meetings).values(values).returning().get());
     }
 
-    public async updateMeeting(id: string, change: { title?: string; access?: MeetingAccess }): Promise<Meeting> {
+    // Null once the Meeting is gone.
+    public async updateMeeting(
+        id: string,
+        change: { title?: string; access?: MeetingAccess },
+    ): Promise<Meeting | null> {
         const { db } = await this.open();
         const row = db.update(schema.meetings).set(change).where(eq(schema.meetings.id, id)).returning().get();
-        if (!row) throw new ApiError(404, 'Meeting not found');
-        return this.toMeeting(row);
+        return row ? this.toMeeting(row) : null;
     }
 
-    public async deleteMeeting(id: string): Promise<void> {
+    public async deleteMeeting(id: string): Promise<Meeting | null> {
         const { db } = await this.open();
-        db.delete(schema.meetings).where(eq(schema.meetings.id, id)).run();
+        const row = db.delete(schema.meetings).where(eq(schema.meetings.id, id)).returning().get();
+        return row ? this.toMeeting(row) : null;
+    }
+
+    // Puts back what deleteMeeting took, under the same link.
+    public async restoreMeeting(meeting: Meeting): Promise<void> {
+        const { db } = await this.open();
+        db.insert(schema.meetings).values(meeting).run();
     }
 
     private open(): Promise<ManagedDatabase<typeof schema>> {
