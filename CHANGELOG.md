@@ -52,6 +52,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Sharing inside a shared folder** — someone you share a file with keeps it when you stop sharing its folder, whichever you shared first, and Share shows what the folder gives them too
 - **Finding mail by sender in the search at the top** — typing only `from:anna` or `to:anna` shows just the mail it finds, no longer recent files and actions that have nothing to do with it
 - **Sharing in a file's activity** — a line shows who opened or closed a link, set its expiry date, gave someone another role or changed **Editors can share**. If you watch the file, you hear of these changes too
+- **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name instead of "Team members"
 
 ### Security
 

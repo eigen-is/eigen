@@ -39,7 +39,8 @@ export function OwnerInfoPopover({
         <PopoverTrigger asChild>
             <button
                 type="button"
-                aria-label={team ? 'Team members' : 'User info'}
+                // A picture alone has no text, so its tooltip is its name; a row is named by what it shows.
+                aria-label={tooltipText}
                 className={cn(
                     'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     triggerClassName,

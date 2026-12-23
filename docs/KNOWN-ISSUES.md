@@ -30,7 +30,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 ## Sharing, teams and accounts
 
 - **The ACL route stores an entry that gives nothing** (XS): An API client that adds a person, team or outside address with neither read nor write gets a 200, and an outside address gets a share mail for a file it can't open. The Share dialog never sends it. Refuse it in `mergeACLDelta` (`apps/api/src/lib/drive/acl.ts`).
-- **A screen reader hears "Team members" and not which team** (XS): A team's row in Share's access list is a button whose `aria-label` replaces the name (`packages/ui/src/components/user/owner-info-popover.tsx`). Keep the label only where the button shows just an avatar.
 - **Members on an international mail domain see `xn--` in their own address** (S): On a server whose mail domain or SSO member domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
 
 ## Interface
