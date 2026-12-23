@@ -131,6 +131,25 @@ describe('an import summary', () => {
         ).toBe("1 part of the document lost its layout; 1 picture can't be shown.");
     });
 
+    // The numbers are right as the file saved them, so the sentence says only that they no longer follow their cells.
+    test('results that stay fixed are said to be saved values, after what was left out', () => {
+        expect(lossSummary([{ code: 'results-fixed', count: 7 }], 'import')).toBe(
+            "7 formula results are saved values and won't update.",
+        );
+        expect(
+            lossSummary(
+                [
+                    { code: 'results-fixed', count: 1 },
+                    { code: 'charts-simplified', count: 1 },
+                    { code: 'formulas-dropped', count: 2 },
+                ],
+                'import',
+            ),
+        ).toBe(
+            "2 formulas were not imported; 1 chart was simplified; 1 formula result is a saved value and won't update.",
+        );
+    });
+
     test("an xlsx's dropped conditional formats and validations have their nouns", () => {
         expect(
             lossSummary(

@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, import, excel, xlsx, spreadsheet]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 110
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Bring an Excel workbook into Sheets. Import it into a spreadsheet you have open, or convert an `.xlsx` file in Drive into a new spreadsheet.
@@ -20,7 +20,7 @@ Bring an Excel workbook into Sheets. Import it into a spreadsheet you have open,
 
 Before it replaces, Eigen saves a version of the spreadsheet, so you can get the old content back from **File → Version history**. See [See and restore previous versions of a file](/support/drive/file-versions).
 
-When you insert, a sheet whose name is already taken gets "(Copy)" added, so **Budget** comes in as **Budget(Copy)**.
+When you insert, a sheet whose name is already taken gets a number, so **Budget** comes in as **Budget (2)**.
 
 ## Convert an Excel file in Drive
 
@@ -31,10 +31,12 @@ Drive creates a new spreadsheet in the same folder and opens it in Sheets. The o
 
 ## What comes across
 
-Every sheet comes across with its values, formulas, and formatting, including conditional formatting, data validation, frozen rows, hidden sheets, and [charts](/support/sheets/add-a-chart). Formulas show the results Excel saved, and calculate again when you edit a cell they read.
+Every sheet comes across with its values, formulas, and formatting, including conditional formatting, data validation, frozen rows, hidden sheets, and [charts](/support/sheets/add-a-chart). Formulas calculate again when you edit a cell they read.
+
+Some results stay as the file saved them and no longer update, such as those of a formula that fills several cells, reads another workbook, or adds up a cell over several sheets. Check those before you rely on them.
 
 Fonts become Eigen's own: Calibri or Arial shows in Inter, Times New Roman in Source Serif 4, and Courier New in JetBrains Mono.
 
-After an import into an open spreadsheet, a message counts what didn't come across, such as comments. Keep the original `.xlsx` file in Drive if you need those.
+After an import into an open spreadsheet, a message counts the results that won't update and what didn't come across, such as a chart Eigen can't draw. Keep the original `.xlsx` file in Drive if you need those.
 
 To import a password-protected file, open it in Excel, remove the password, and save it first.

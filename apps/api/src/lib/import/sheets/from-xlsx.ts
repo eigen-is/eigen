@@ -2,7 +2,7 @@
 // warnings for what it left out. It runs in the transform process, which an xlsx import, convert or insert hands the
 // file to, and the sheets it reads become a whole book or the tabs a `sheet` op adds to one.
 
-import { FUNCTIONS } from '@workspace/formula';
+import { FUNCTIONS, staysFixed } from '@workspace/formula';
 import {
     intersect,
     MOST_TEXT,
@@ -90,6 +90,9 @@ export function readXlsx(
             emitted.text.charge(text);
         };
         const losses = lossCounter();
+        const filledColumns = budget(MAX_CELLS, tooLarge);
+        // The stored keys whose cells keep the value they came with.
+        const fixedKeys = new Set<string>();
         const inline = nameInliner(book.definedNames, losses.lost, emitted.inlined.charge);
         const read = book.sheets.filter(({ path }) => book.pkg.zip.entry(path) !== undefined);
         // No workbook holds more, and their names are repaired against each other before a sheet is weighed.
@@ -132,8 +135,11 @@ export function readXlsx(
                 }
                 const resolved = resolveTables(parsed, id, row, findTable);
                 const intersected = plain ? intersect(resolved, FUNCTIONS) : resolved;
-                const key = storedKey('reason' in intersected ? resolved : intersected);
-                return typeof key === 'string' ? key : undefined;
+                const tree = 'reason' in intersected ? resolved : intersected;
+                const key = storedKey(tree);
+                if (typeof key !== 'string') return undefined;
+                if (staysFixed(tree, FUNCTIONS)) fixedKeys.add(key);
+                return key;
             };
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
@@ -159,11 +165,10 @@ export function readXlsx(
                 charge,
                 chargeValue: emitted.values.charge,
                 links: worksheet.links,
-                stored: (formula, row, column, plain) => {
-                    const key = keyOf(formula, row, column, plain);
-                    if (key === undefined) losses.lost('formulas-dropped');
-                    return key;
-                },
+                stored: keyOf,
+                fixed: (key) => fixedKeys.has(key),
+                lost: losses.lost,
+                spendColumns: filledColumns.spend,
             });
             order = generateKeyBetween(order, null);
             const merge = Object.fromEntries(worksheet.merges.map((rect) => [`${id}/${rect[0]}_${rect[1]}`, { rect }]));

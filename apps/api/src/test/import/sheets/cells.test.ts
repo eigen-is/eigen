@@ -48,6 +48,9 @@ function read(
             const key = storedText(`=${options.inline?.(formula) ?? formula}`, row, column, () => undefined);
             return typeof key === 'string' ? key : undefined;
         },
+        fixed: () => false,
+        lost: () => {},
+        spendColumns: () => true,
         links: new Map((options.links ?? []).map(([row, column, link]) => [cellKey(row, column), link])),
     });
     const at = (ref: string) => {

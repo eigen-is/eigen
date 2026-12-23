@@ -25,6 +25,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mail apps that set themselves up** — Thunderbird finds your mail server by your email address, also when your mail domain differs from your web address, and offers your calendars and contacts when the two share a domain. For that, `autoconfig.` before the mail domain must point at your server
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 
+- **Saved results in Excel files** — after you import an Excel file, a message counts the formula results that no longer update, such as those of a formula over several sheets or one that fills several cells
+
 ### Changed
 
 - **Spreadsheets after the update (breaking)** — a spreadsheet converts to a new format once someone opens it, which an older Eigen shows as unreadable. A recent edit that touched a rule or a link is lost whole, its cell changes too, also in an older version you restore

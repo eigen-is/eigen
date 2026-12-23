@@ -196,6 +196,7 @@ export const COUNTED_WARNING_CODES = [
     'cells-dropped',
     'texts-cut',
     'formulas-dropped',
+    'results-fixed',
     'number-formats-dropped',
     'cell-formats-dropped',
     'links-dropped',

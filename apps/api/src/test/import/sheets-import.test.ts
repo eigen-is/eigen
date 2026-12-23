@@ -388,22 +388,34 @@ describe('Sheets xlsx import/convert', () => {
         expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Totals', 'Data (2)', 'Summary']);
     });
 
-    test('an import answers with what the file held that did not come over', async () => {
-        const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }]), 'summary-target.xlsx');
-        const iconSet = '<cfRule type="iconSet" priority="1"><iconSet iconSet="3Arrows"/></cfRule>';
-        const bytes = xlsxFixture({
-            sheets: [
-                {
-                    data: rowsXml([['A1', 5]]),
-                    after: `<conditionalFormatting sqref="A1">${iconSet}</conditionalFormatting>`,
-                },
-            ],
-        });
-        const result = await assertJson<ImportResult>(
-            await importRequest(sheetsDoc.id, toTransferableBuffer(bytes), 'replace'),
-        );
-        expect(result).toEqual({ success: true, summary: '1 conditional format was not imported.' });
-    });
+    test.each(['insert', 'replace'] as const)(
+        'an %s answers with what the file held that did not come over',
+        async (mode) => {
+            const sheetsDoc = await uploadAndConvert(
+                buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }]),
+                `${mode}-summary.xlsx`,
+            );
+            const iconSet = '<cfRule type="iconSet" priority="1"><iconSet iconSet="3Arrows"/></cfRule>';
+            const bytes = xlsxFixture({
+                sheets: [
+                    {
+                        data: rowsXml([
+                            ['A1', 5],
+                            ['B1', { formula: 'SUM(Jan:Mar!A1)', result: 60 }],
+                        ]),
+                        after: `<conditionalFormatting sqref="A1">${iconSet}</conditionalFormatting>`,
+                    },
+                ],
+            });
+            const result = await assertJson<ImportResult>(
+                await importRequest(sheetsDoc.id, toTransferableBuffer(bytes), mode),
+            );
+            expect(result).toEqual({
+                success: true,
+                summary: "1 conditional format was not imported; 1 formula result is a saved value and won't update.",
+            });
+        },
+    );
 
     test('a replace saves a version first, which a restore brings back', async () => {
         const sheetsDoc = await uploadAndConvert(
