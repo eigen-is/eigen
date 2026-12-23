@@ -134,13 +134,14 @@ export function truncateRRule(rrule: string, cutDate: string, series: Pick<Sched
 }
 
 // Makes a rule and its event fit: the start moves to the first day the rule names, or Eigen would hide a start that
-// other clients show, and an UNTIL takes the form that keeps the day it names.
-export function settleRule<T extends Schedule>(event: T): T {
+// other clients show, and an UNTIL takes the form that keeps the day it names. A picked rule starts as soon as it can,
+// while a kept one skips the weeks or months it skipped before.
+export function settleRule<T extends Schedule>(event: T, kept = false): T {
     const { rrule, startTime, endTime, allDay } = event;
     if (!rrule) return event;
     const zone = allDay ? null : event.timezone;
     const day = seriesDay(event);
-    const first = firstDayOf(rrule, day);
+    const first = firstDayOf(rrule, day, kept);
     if (!first) return event;
     const days = (Date.parse(first) - day.getTime()) / DAY_MS;
     const start = days ? laterInZone(startTime, zone ?? 'UTC', days) : startTime;
@@ -158,9 +159,10 @@ export function settleRule<T extends Schedule>(event: T): T {
 }
 
 // rrule refuses some rules only once it expands them, and such an event is kept without its repeats.
-function firstDayOf(rrule: string, day: Date): string | undefined {
+function firstDayOf(rrule: string, day: Date, kept: boolean): string | undefined {
     try {
-        return firstRepeatDay(rrule, occurrenceDateToString(day));
+        const interval = kept ? RRule.parseString(rrule).interval : 1;
+        return firstRepeatDay(rrule, occurrenceDateToString(day), interval);
     } catch {
         return undefined;
     }

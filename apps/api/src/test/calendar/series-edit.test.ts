@@ -469,6 +469,32 @@ describe('A rule kept on a series that moves to another day', () => {
     });
 
     test.each([
+        [
+            'fortnightly weekdays',
+            '2027-01-04',
+            'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;COUNT=4',
+            ['2027-01-18', '2027-01-22'],
+            ['2027-01-18', '2027-01-21', '2027-02-01', '2027-02-04'],
+        ],
+        [
+            'a weekday every other month',
+            '2026-12-14',
+            'FREQ=MONTHLY;INTERVAL=2;BYDAY=+2MO',
+            ['2027-02-08', '2027-02-09'],
+            ['2027-02-09'],
+        ],
+    ])('%s: a skipped week or month stays skipped', async (_, start, rrule, [occurrence, moved], expected) => {
+        const o = await organizer();
+        const at = (day: string) => ({
+            startTime: new Date(`${day}T09:00:00Z`),
+            endTime: new Date(`${day}T10:00:00Z`),
+        });
+        const { id } = await series(o, { ...at(start), rrule });
+        await update(o, id, { scope: 'all', occurrence, ...at(moved) });
+        expect(await days(o)).toEqual(expected);
+    });
+
+    test.each([
         ['title', { title: 'Renamed' }, '20270105T100000'],
         [
             'time',

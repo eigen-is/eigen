@@ -170,7 +170,7 @@ function seriesEdits(
     validateEventInput({ startTime, endTime, rrule });
     // An imported start its rule leaves out stays where it is until the user moves the day or picks a rule.
     const settles = picked || fromDay.getTime() !== toDay.getTime();
-    const after = settles ? settleRule({ ...slot, rrule }) : { ...slot, rrule };
+    const after = settles ? settleRule({ ...slot, rrule }, !picked) : { ...slot, rrule };
     const { moves, patches } = isSeriesMove(master, after)
         ? seriesMoves(series, yields, after)
         : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };

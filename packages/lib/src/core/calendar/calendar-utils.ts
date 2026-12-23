@@ -236,13 +236,13 @@ export function rruleToText(rrule: string | null | undefined, timezone: string |
     }
 }
 
-// The first day a rule names on or after a day (YYYY-MM-DD), whatever its interval and its end, or undefined for a rule
-// that names none, such as every 30 February.
-export function firstRepeatDay(rrule: string, day: string): string | undefined {
+// The first day a rule names on or after a day (YYYY-MM-DD), whatever its end, or undefined for a rule that names none,
+// such as every 30 February. An interval counts from that day, and without one no week, month or year is skipped.
+export function firstRepeatDay(rrule: string, day: string, interval = 1): string | undefined {
     const dtstart = new Date(`${day}T00:00:00Z`);
     const until = new Date(dtstart);
-    until.setUTCFullYear(until.getUTCFullYear() + LONGEST_REPEAT_GAP_YEARS);
-    const options = { ...RRule.parseString(rrule), interval: 1, count: null };
+    until.setUTCFullYear(until.getUTCFullYear() + LONGEST_REPEAT_GAP_YEARS * interval);
+    const options = { ...RRule.parseString(rrule), interval, count: null };
     const first = new RRule({ ...options, dtstart, until }, true).after(dtstart, true);
     return first ? occurrenceDateToString(first) : undefined;
 }
