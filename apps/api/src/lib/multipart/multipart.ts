@@ -1,14 +1,15 @@
-// Streaming multipart/form-data parser, derived from @mjackson/multipart-parser (MIT
-// © Michael Jackson) but reshaped to yield part bodies incrementally as events instead
-// of buffering each part in memory. Supports exactly what our upload routes need:
-// browser/fetch-generated multipart bodies read from a web ReadableStream on Bun.
+// Reads a multipart/form-data request, such as a Drive upload or a mail attachment, and yields its parts as
+// events while the bytes come in, so a large file is never held in memory. It supports what a browser, fetch
+// or curl sends, and answers a body or header it can't read with a 400. Derived from
+// @mjackson/multipart-parser (MIT © Michael Jackson), which buffers each part whole.
 
+import { ApiError } from '../core/errors';
 import type { PartialTailSearchFunction, SearchFunction } from './buffer-search';
 import { createPartialTailSearch, createSearch } from './buffer-search';
 
-export class MultipartParseError extends Error {
+export class MultipartParseError extends ApiError {
     public constructor(message: string) {
-        super(message);
+        super(400, message);
         this.name = 'MultipartParseError';
     }
 }
@@ -26,6 +27,8 @@ export type MultipartEvent =
     | { type: 'end'; size: number };
 
 const MAX_HEADER_SIZE = 8 * 1024;
+// The RFC 2046 limit. The search for a boundary can cost its length for every byte of the body.
+const MAX_BOUNDARY_LENGTH = 70;
 
 const StateStart = 0;
 const StateAfterBoundary = 1;
@@ -216,6 +219,9 @@ export async function* parseMultipartRequest(
     const boundary = getMultipartBoundary(contentType);
     if (!boundary) {
         throw new MultipartParseError('Invalid Content-Type header: missing boundary');
+    }
+    if (boundary.length > MAX_BOUNDARY_LENGTH) {
+        throw new MultipartParseError('Invalid Content-Type header: boundary too long');
     }
     if (!request.body) {
         throw new MultipartParseError('Request body is empty');

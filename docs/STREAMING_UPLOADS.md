@@ -60,7 +60,7 @@ The mount's startup `tmp/` sweep ([SYNC.md § A crash temp is adopted and re-syn
 
 ## The parser is ours
 
-`apps/api/src/lib/multipart/` derives from `@mjackson/multipart-parser` (MIT) but yields body bytes as events instead of buffering each part whole. Upstream buffers on purpose, because its earlier per-part body stream deadlocked with its synchronous generator design. The flat event shape sidesteps that. It has no dependencies and supports exactly one case: a browser- or fetch-generated `multipart/form-data` body read from a web `ReadableStream` on Bun.
+`apps/api/src/lib/multipart/` derives from `@mjackson/multipart-parser` (MIT) but yields body bytes as events instead of buffering each part whole. Upstream buffers on purpose, because its earlier per-part body stream deadlocked with its synchronous generator design. The flat event shape sidesteps that. It has no dependencies and supports exactly one case: a `multipart/form-data` body as a browser, fetch or curl writes it, read from a web `ReadableStream` on Bun. It refuses a boundary over 70 characters, the RFC 2046 limit, with a 400, because the search for the boundary can cost its length for every byte of the body, all on the event loop.
 
 ## See also
 
