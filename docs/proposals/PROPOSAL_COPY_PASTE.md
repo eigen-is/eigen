@@ -14,9 +14,9 @@ A copy writes `EigenClipboardData` twice: on the `application/eigen-clipboard` t
 
 **The gap.** A sheets copy writes the payload but puts no cells in it. A paste in the same tab is served from `ctx.copyState`, which holds coordinates and re-reads the live cells, so formulas and formats survive. In another tab or another login there is no `copyState`, and the paste falls back to the HTML table: values and some styling, no formulas, number formats, conditional formats, validation or links ([CLIPBOARD.md § Sheets serves its own copies from memory](../CLIPBOARD.md#sheets-serves-its-own-copies-from-memory)).
 
-**The plan** lives in [SHEETS-TODO.md § Clipboard](../SHEETS-TODO.md#clipboard-put-sheets-on-the-shared-system): a `cells` item built from the shapes ops carry (`CellRecord`, `CellAttrs` and the record shapes in `packages/lib/src/sheets/ops.ts`), a producer beside `copy` (`state/modules/clipboard.ts`), one paste path that takes the block whether it came from the wire or from `copyState`, and a flipped read order. Its "must not break" list holds: the visible `<table>` keeps going out verbatim for Excel, Google Sheets and Docs. Before building it the owner answers SHEETS-TODO's Q3 to Q9 (the in-memory cache, the item, the size cap, images, formula references, cut, and paste into a doc or slide).
+**The plan** lives in [SHEETS-TODO.md § Clipboard](../SHEETS-TODO.md#clipboard-put-sheets-on-the-shared-system): a `cells` item built from the shapes ops carry (`CellRecord`, `CellAttrs` and the record shapes in `packages/lib/src/sheets/ops.ts`), a producer beside `copy` (`state/modules/clipboard.ts`), one paste path that takes the block whether it came from the wire or from `copyState`, and a flipped read order. Its "must not break" list holds: the visible `<table>` keeps going out verbatim for Excel, Google Sheets and Docs. Before building it the owner answers SHEETS-TODO's Q4 and Q9 (the item, with formulas between files and the size cap, and paste into a doc or slide).
 
-**Why the item and not a v2 envelope.** A `cells` item is one more kind in the existing union. The reader drops an unknown kind, so a tab on an older build pastes the HTML table as it does now. The item carries its own source anchor and sheet name, which Q7 needs to shift formula references, so nothing else needs a source block.
+**Why the item and not a v2 envelope.** A `cells` item is one more kind in the existing union. The reader drops an unknown kind, so a tab on an older build pastes the HTML table as it does now. The item carries its own source anchor and sheet name, which shifting formula references needs, so nothing else needs a source block.
 
 ## 2. Cells and chart sheets share one block writer
 
@@ -56,7 +56,7 @@ None of them needs a new item kind to be useful: text and the standard file form
 
 ## 5. Smaller polish (after 1.0)
 
-- **Cut across tabs copies.** Docs and the canvas delete on cut, so a paste anywhere carries the content. A sheets cut moves the cells only when pasted in the same tab (`copyState.cut`, landed by `pasteCut` in `state/writers/paste/paste.ts`); in another tab it acts as a copy and says nothing. SHEETS-TODO's Q8 recommends keeping that and saying so. No cross-tab bus is needed.
+- **Cut across tabs copies.** Docs and the canvas delete on cut, so a paste anywhere carries the content. A sheets cut moves the cells only when pasted in the same tab (`copyState.cut`, landed by `pasteCut` in `state/writers/paste/paste.ts`); in another tab it acts as a copy and says nothing, which is accepted ([CLIPBOARD.md](../CLIPBOARD.md)). No cross-tab bus is needed.
 - **Paste formats only in Sheets**: Sheets pastes values alone within a tab ([CLIPBOARD.md](../CLIPBOARD.md#sheets-serves-its-own-copies-from-memory)), but not formats alone.
 - **Docs: Edit › Paste without formatting**, a row in [DOCS-TODO.md § After 1.0](../DOCS-TODO.md#after-10). Reading the clipboard from a menu asks the browser's permission, and the owner chose to wait.
 - **An image URL pasted alone becomes an image** in Docs and on the canvas. The browser can rarely fetch it, since few sites allow cross-origin reads, so this needs the server-side fetch route that [DOCS-TODO.md](../DOCS-TODO.md#features)'s row on figures with an external `src` already asks for, and the owner's yes.
@@ -90,7 +90,7 @@ Ideas from 2026-12-03, unranked beyond the first two. Each becomes a row when th
 ## Dropped from the old v2 design
 
 - **A v2 envelope with a `source` block and a `content` list.** The v1 union already grows by kind, and the one kind that needs a source anchor carries its own.
-- **A BroadcastChannel bus** for cut and large payloads. It reaches only tabs of one browser profile, so it helps neither another login nor another machine. Cut needs no bus (item 5), and the size question has a cap and an honest fallback (SHEETS-TODO's Q5).
+- **A BroadcastChannel bus** for cut and large payloads. It reaches only tabs of one browser profile, so it helps neither another login nor another machine. Cut needs no bus (item 5), and the size question has a cap and an honest fallback (SHEETS-TODO's Q4).
 - **A converter registry.** Each host keeps its own paste ladder ([CLIPBOARD.md § Each app keeps its own paste ladder](../CLIPBOARD.md#each-app-keeps-its-own-paste-ladder)), and a conversion is a function in the host that needs it.
 - **An async write that throws for the caller to toast.** Errors surface through the hooks' own notifications ([NOTIFICATIONS.md](../NOTIFICATIONS.md)).
 

@@ -52,7 +52,7 @@ The stored text is canonical: equal formulas print equal text. Text that does no
 
 The parser keeps Excel's limits: 64 levels of nesting, 255 arguments and 8,192 characters (`MAX_STORED_LENGTH`). We count the stored text, not the typed one, since that is what a cell keeps, an op carries and a load reads.
 
-Accepted: a long formula with many references to other sheets can be refused where Excel takes it. The longest formula in our corpus, the real xlsx files we test against, stores 3,364 characters. Reopen if a real file meets the bound.
+Accepted: a long formula with many references to other sheets can be refused where Excel takes it. The longest formula in our corpus, the real xlsx files we test against, stores 3,364 characters. The bound counts the sheet's id in each reference, so on a tab made in Eigen it is reached from about 1,900 typed characters. Reopen if a real file meets the bound.
 
 ## Equal stored text is one shape
 
@@ -166,7 +166,7 @@ An insert or delete of rows or columns (`Engine.editLines`), a move of a block (
 
 One edit can take many spans of lines at once, such as the 5,000 rows a filtered delete removes, in one plan. A filled formula depends on its cell only through that cell's line, so the transform cuts a filled block into stretches that come out the same and rewrites each once (`hostClasses` in `src/edit/transform.ts`).
 
-The edit plan (`src/recalc/edit-plan.ts`) works it all out before a cell moves. `EditResult.rewrites` reports every block whose old text an undo cannot derive back, with that text as `lost`, which the host writes back after the inverse edit. So `=SUM(R1C1:R1048576C1)` under five inserted rows is reported though its text did not change: the delete that undoes the insert would end it at row 1,048,571. A removed sheet rewrites nothing: a reference to it reads `#REF!` until its id comes back. A line edit visits every block of its sheet, so a sheet of a million one-cell blocks costs about 0.5 s an edit ([SHEETS-TODO.md § The new formula engine](SHEETS-TODO.md#the-new-formula-engine)).
+The edit plan (`src/recalc/edit-plan.ts`) works it all out before a cell moves. `EditResult.rewrites` reports every block whose old text an undo cannot derive back, with that text as `lost`, which the host writes back after the inverse edit. So `=SUM(R1C1:R1048576C1)` under five inserted rows is reported though its text did not change: the delete that undoes the insert would end it at row 1,048,571. A removed sheet rewrites nothing: a reference to it reads `#REF!` until its id comes back. A line edit visits every block of its sheet, so a sheet of a million one-cell blocks costs about 0.5 s an edit. Accepted: it takes a sheet where almost every formula has a text of its own, and visiting only the blocks whose references cross the edit needs positions that shift. Reopen if a real file does it.
 
 ## An edit that would lose a cell or a formula is refused
 

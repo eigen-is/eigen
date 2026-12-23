@@ -55,6 +55,7 @@ Examples: [CODE-EXAMPLES.md § Code Style](CODE-EXAMPLES.md#code-style).
 - Think about every `await`: `if (!asyncFn())` is always false. Fire-and-forget has a `.catch()`; skip the `await` only when blocking hurts response time and failure is acceptable
 - Sanitize user paths: refuse `..`, `/` and control characters before filesystem or header use; never put raw user input in an HTTP header
 - `for (const x of arr)`, not `arr.forEach` (es-toolkit's `forEach(coll, fn)` excepted); flip one when you touch it
+- No new `es-toolkit/compat` import: its null and path handling differs from the core's
 - Theme tokens, not colors (`text-muted-foreground`, not `text-gray-500`; `selection-handle` for selection UI). Merge classes with `cn()` from `@workspace/ui/lib/utils`, never `clsx`, `twMerge` or concatenation
 - Name for grep: `use*`, `Eigen*`, `*Dialog`, `*Provider`, `invalidate*`, `*Keys`. Never reuse a dependency's name (`useSearchQuery`, not `useSearch`) or give three helpers one name (`isMobile`)
 - Z-index: app components set none, and above 50 needs a comment ([LAYOUT.md § One z-index scale, and app code sets none](LAYOUT.md#one-z-index-scale-and-app-code-sets-none))

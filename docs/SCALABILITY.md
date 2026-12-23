@@ -57,7 +57,7 @@ Both numbers rest on one get over 500 closed user homes in the API image, in Doc
 
 The cap decides how long the server stalls, not how long the list takes. Four stays near the floor of about 50 ms that one open alone shows there, and in an outage it takes four hung homes, not one, to hold every slot. The deadline is twice the 500-home list at that cap, rounded up to whole seconds. A cold open of an `s3` mount does not contact the bucket, so a slow bucket does not slow a healthy open. What the measurement cannot show: production disk and CPU, likely slower, so every gap in the table is optimistic; real bucket latency; a cold page cache; and first opens after an upgrade, which run migrations synchronously.
 
-A load asks far fewer homes than 500: Recent only the owners in the user's list, Watched every team and everyone who shared with the user. The real cost is homes held open: each read keeps its home open for its idle time, so a large load raises the file descriptors in use until those homes close ([PROPOSAL_FD_BUDGET.md](proposals/PROPOSAL_FD_BUDGET.md)).
+A load asks far fewer homes than 500: Recent only the owners in the user's list, Watched every team and everyone who shared with the user. The real cost is homes held open: each read keeps its home open for its idle time, so a large load raises the file descriptors in use until those homes close: an open user Home holds 18 files and a team Home 9. Docker Compose sets the limit to 1,048,576, and Bun raises a lower soft limit to the hard one when it starts.
 
 ## A receive method finishes the job on the target
 
@@ -107,4 +107,3 @@ The access changes of one path reach each target in the order they were made, si
 ## See also
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the pitfall that every route carries `:ownerId` and every cross-home call uses the relay
-- [PROPOSAL_FD_BUDGET.md](proposals/PROPOSAL_FD_BUDGET.md): what sets how many Homes one process can hold

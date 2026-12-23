@@ -78,7 +78,7 @@ The Text tool is a tool like Select and Eraser, not a kind: its entry sits in `V
 
 The reader drops an element whose type no kind has.
 
-A drawing's PDF, preview and SVG download are sized from the element boxes (`sceneBounds`), so text that spills past the outermost element of the drawing is cut off there ([CANVAS-TODO](CANVAS-TODO.md)).
+A drawing's PDF, preview and SVG download are sized from the element boxes (`sceneBounds`), so text that spills past the outermost element of the drawing is cut off there. Accepted: it is rare, and making the shape bigger fixes it. Reopen if users report cut text.
 
 ## An open path keeps its text but reads as empty
 

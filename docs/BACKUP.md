@@ -352,7 +352,7 @@ The swap decides this, not the stage: Eigen runs on after the stage, and its que
 
 The swap reads a private copy of each `metadata.db`, the live one and the staged one, and of its `-wal`, so an upload only recorded in the `-wal` a killed API left counts too. It never opens one in place: SQLite writes, chowns and deletes files beside a database, and as root it would do so to whatever file uid 1000 hard-linked or named there. So nothing is written to the live data.
 
-Accepted: the live `metadata.db` is the only evidence of what the bucket holds. Where it does not know the key (a new machine, a home re-keyed or restored from before the file since) or still has a newer upload pending, the archive's copy lands over whatever newer object the bucket holds, which is open in [ROADMAP.md](ROADMAP.md#p1). Where an older restore or a changed bucket made it know the key without the upload having reached this bucket, the archive's copy is dropped; those bytes are in the archive. Asking the bucket would need its credentials and a request per upload while Eigen is down. Reopen if a restore on an unversioned bucket loses a file this way.
+Accepted: the live `metadata.db` is the only evidence of what the bucket holds. Where it does not know the key (a new machine, a home re-keyed or restored from before the file since) or still has a newer upload pending, the archive's copy lands over whatever newer object the bucket holds. Where an older restore or a changed bucket made it know the key without the upload having reached this bucket, the archive's copy is dropped; those bytes are in the archive. Asking the bucket would need its credentials and a request per upload while Eigen is down. Reopen if a restore on an unversioned bucket loses a file this way.
 
 `--s3-from-archive` uploads a Full + S3 archive's objects under fresh keys instead, as a per-home restore does. It is for a damaged bucket. The default avoids doubling an intact one.
 
@@ -419,6 +419,7 @@ The backup runs in the API, whose container mounts `data/`, `backups/` and `.env
 
 - **Verify** on a server archive copied back from the bucket or another machine, once an operator asks. Such an archive lists with no verdict, cannot be uploaded (`startArchiveUpload` answers 409 without a readable record) and is checked only when `./eigen restore` stages it. The job would stream one member at a time into `extractArtifact`, run `verifyFolder` and wipe it, after a room check for the largest member. Retention skips an archive without a readable record (`pruneLocalArchives`), and the verify writes one, so it also marks the record and retention leaves a marked archive alone.
 - A user could move their own Home to another Eigen server, as Bluesky's PDS lets a user take their account elsewhere, if Eigen ever wants it. Today only a server's owner moves a home, by uploading its archive ([An archive from another machine goes in by upload or scp](#an-archive-from-another-machine-goes-in-by-upload-or-scp)). The hard part is identity: owner ids, shares and mail addresses belong to the old server.
+- A backup could hold only what changed since the last one, once full archives of a large server take too long. The manifest already has a hash per file to compare.
 
 ## See also
 
@@ -426,4 +427,3 @@ The backup runs in the API, whose container mounts `data/`, `backups/` and `.env
 - [COLLAB.md](COLLAB.md#home-replacement-closes-every-socket): the socket half of a per-home restore
 - [SYNC.md](SYNC.md): the upload queue a restored `s3` mount drains through
 - [SELF-HOSTING.md](SELF-HOSTING.md) and the help center's [Back up and restore the whole server](https://eigen.is/support/self-hosting/back-up-and-restore): the operator's side
-- [PROPOSAL_BACKUP_RESTORE.md](proposals/PROPOSAL_BACKUP_RESTORE.md): moving a mount between storage backends while it serves

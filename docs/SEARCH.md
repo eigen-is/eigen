@@ -107,7 +107,6 @@ Each container's `comments.db` carries `comments_fts`, served by the collab comm
 - Calendar events could get an index in `calendar.db`, as mail has in `mail.db` ([ROADMAP.md](ROADMAP.md#packs-from-the-follow-the-money-checklist)).
 - A room's whole chat history could be searchable, not only the newest part Drive indexes ([ROADMAP.md](ROADMAP.md#p2-finish-whats-already-started)).
 - Paths other users shared into the home could be searched too ([ROADMAP.md](ROADMAP.md#p2-finish-whats-already-started)).
-- An optional semantic pass could re-rank what FTS5 finds, never replace it. It needs a GPU sidecar a typical host lacks, so it is an idea, not a plan.
 
 ## See also
 

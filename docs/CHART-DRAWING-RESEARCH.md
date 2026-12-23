@@ -175,6 +175,6 @@ Eigen: the layout is the scene description (`ChartLayout` in `types/chart.ts`) a
 
 ## Recommendations, ranked
 
-What these comparisons recommend for Eigen, ranked by what a user notices and with each one's size, is the open work in [CHARTS-TODO.md § Drawing as Office and Google do](CHARTS-TODO.md#drawing-as-office-and-google-do), rows 1 to 10.
+What these comparisons recommend for Eigen, ranked by what a user notices and with each one's size, is the open work in [CHARTS-TODO.md § Drawing as Office and Google do](CHARTS-TODO.md#drawing-as-office-and-google-do), rows 1 to 8.
 
 Not recommended: a canvas painter (no kind drawn today needs it, and the SVG-only seam is what makes print and docx identical); paging or scrolling legends (a static export can't page, and "+N" is better than LO's silent drop); pixel snapping (WeasyPrint and the docx picture scale anyway, and Chart.js's seam fix exists for canvas antialiasing).

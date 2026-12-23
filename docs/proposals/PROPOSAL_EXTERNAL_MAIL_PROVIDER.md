@@ -21,7 +21,7 @@ This proposal lets Eigen's Mail app work on a mailbox the user already has at an
 - **Migrating off the provider.** A one-shot IMAP import into the Maildir is a separate, smaller piece of work that can reuse this proposal's IMAP plumbing.
 - **Calendar and contacts sync with the provider.** Eigen keeps its own; only mail and identity are in scope.
 - **Serving IMAP for these mailboxes.** Dovecot fronts the local Maildir; with an external mailbox, protocol clients talk to the provider directly.
-- **JMAP.** [PROPOSAL_STALWART_MAIL.md](PROPOSAL_STALWART_MAIL.md) covers a JMAP store for a server Eigen runs itself. It is a different goal; the two share the `MailStore` seam and nothing else.
+- **JMAP.** A JMAP store for a server Eigen runs itself is a different goal; it would share the `MailStore` seam and nothing else.
 
 ## What exists today (verified against source)
 
@@ -58,7 +58,7 @@ This proposal lets Eigen's Mail app work on a mailbox the user already has at an
 - **Sync.** On `init`: list folders, then per folder fetch what changed — `CONDSTORE`/`QRESYNC` where the server offers them, a UID-range fetch plus a flags refresh where it doesn't. `watch()` holds an `IDLE` on INBOX and turns server pushes into the existing `received` / `flagsChanged` / `deleted` events. Because homes idle out, there is no push while the user is away: mail is current when they open Eigen, and new-mail notifications only fire during a session. That is an accepted limit of v1, not a bug to engineer around.
 - **Folders.** Eigen's Sent / Drafts / Trash / Junk / Archive map onto the provider's folders through `SPECIAL-USE` (RFC 6154), with a name-based fallback. Other folders list as they are.
 - **Flags.** `seen`, `replied`, `flagged`, `draft` are the IMAP system flags; `forwarded` is the `$Forwarded` keyword where the server permits keywords; `trashed` is a move to Trash.
-- **Search.** `search()` is synchronous and runs on the summary index today, so parity costs nothing: the same query over the same table. Server-side full-text (`UID SEARCH`) is a later, async addition.
+- **Search.** `search()` is synchronous and runs on the summary index today, so parity costs nothing: the same query over the same table. Server-side full-text (`UID SEARCH`) is a later, async addition, and `search()` and `getSummary()` get async types together with it.
 - **Drafts stay local in v1.** The temp-file machinery (`persistDraftTemp`) and a draft saved under one id every few seconds assume a local Maildir, not a provider's IMAP. Drafts are kept in the home directory and are not visible in other clients until sent. Appending to the provider's Drafts folder is a follow-up.
 - **No welcome mail.** `Mail.init` skips the seed when the store is remote.
 - **Library.** `imapflow` is the candidate — same maintainers as the already-used `nodemailer`, with XOAUTH2, IDLE, CONDSTORE/QRESYNC and SPECIAL-USE built in. Verify it under Bun before committing to it.

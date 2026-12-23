@@ -231,8 +231,7 @@ The instance lock blocks this: a second API on the same data dir exits at boot (
 
 **Each of the three services needs its own `ulimits: nofile:` block.** The pin currently lives on the
 single `eigen-api` service; the anchor that clones the three cluster services must carry it, or each
-process inherits the Docker default and hits the fd wall described below. See
-[PROPOSAL_FD_BUDGET.md](PROPOSAL_FD_BUDGET.md).
+process inherits the Docker default and hits the fd wall described below.
 
 ## What Works Without Changes
 
@@ -255,8 +254,7 @@ resource. A warm user Home holds ~18 fds (six SQLite WAL triples), and
 an fd burst happens in *seconds* — one ACL fan-out to a 26-member team opens 26 Homes in a fraction of a second — while
 the idle window that releases them is minutes long. So fds, not memory, decide how many Homes one
 process can hold, and exhaustion shows up as `SQLITE_IOERR` in whatever subsystem opens the next file.
-Per-process fd limits are therefore a hard input to any cluster sizing here. Accounting and the
-proposed startup check are in [PROPOSAL_FD_BUDGET.md](PROPOSAL_FD_BUDGET.md).
+Per-process fd limits are therefore a hard input to any cluster sizing here.
 
 ## Acceptable Tradeoffs
 
