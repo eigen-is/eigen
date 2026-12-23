@@ -4,10 +4,10 @@
 // files it made. A file past `cap`, the upload limit or the mount's room if lower, answers 413.
 // Drive calls it when an upload request arrives.
 
-import type { CryptoHasher, FileSink } from 'bun';
 import { ApiError, payloadTooLarge } from '../core';
 import type { Mount } from '../mount';
-import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
+import { MaxFileSizeExceededError, parseMultipartRequest, readPartBody } from '../multipart';
+import { writeTempWithHash } from '../storage';
 
 export type StreamResult = {
     tempId: string;
@@ -17,55 +17,27 @@ export type StreamResult = {
     fileName: string;
 };
 
-type InFlightFile = {
-    tempId: string;
-    writer: FileSink;
-    hasher: CryptoHasher;
-    fileName: string;
-    mimeType: string;
-};
-
 export async function streamFilesToTemp(mount: Mount, request: Request, cap: number): Promise<StreamResult[]> {
     const results: StreamResult[] = [];
-    let current: InFlightFile | null = null;
+    const tempIds: string[] = [];
 
     try {
-        for await (const event of parseMultipartRequest(request, { maxFileSize: cap })) {
-            if (event.type === 'part') {
-                if (!event.filename) continue; // non-file field: chunks fall through unconsumed
-                const tempId = crypto.randomUUID();
-                current = {
-                    tempId,
-                    writer: Bun.file(mount.getTempPath(tempId)).writer({ highWaterMark: 256 * 1024 }),
-                    hasher: new Bun.CryptoHasher('sha256'),
-                    fileName: event.filename,
-                    mimeType: event.mediaType || 'application/octet-stream',
-                };
-            } else if (event.type === 'chunk') {
-                if (current) {
-                    current.hasher.update(event.data);
-                    current.writer.write(event.data);
-                }
-            } else if (event.type === 'end' && current) {
-                await current.writer.end();
-                results.push({
-                    tempId: current.tempId,
-                    hash: current.hasher.digest('hex'),
-                    size: event.size,
-                    mimeType: current.mimeType,
-                    fileName: current.fileName,
-                });
-                current = null;
-            }
+        const events = parseMultipartRequest(request, { maxFileSize: cap });
+        for await (const event of events) {
+            if (event.type !== 'part' || !event.filename) continue; // a non-file field's chunks pass by unread
+            const tempId = crypto.randomUUID();
+            tempIds.push(tempId);
+            const { size, hash } = await writeTempWithHash(mount.getTempPath(tempId), readPartBody(events));
+            results.push({
+                tempId,
+                hash,
+                size,
+                mimeType: event.mediaType || 'application/octet-stream',
+                fileName: event.filename,
+            });
         }
     } catch (e) {
-        if (current) {
-            try {
-                await current.writer.end();
-            } catch {}
-            await mount.cleanupTemp(current.tempId);
-        }
-        await Promise.all(results.map((r) => mount.cleanupTemp(r.tempId)));
+        await Promise.all(tempIds.map((tempId) => mount.cleanupTemp(tempId)));
         if (e instanceof MaxFileSizeExceededError) throw payloadTooLarge();
         throw e;
     }

@@ -32,7 +32,7 @@ import type {
 } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
 import { mailboxNameProblem } from '@workspace/lib/validation';
-import type { BunFile, FileSink } from 'bun';
+import type { BunFile } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { PATHS } from '../config/paths';
 import { isHostedAddress } from '../config/server-config';
@@ -954,34 +954,23 @@ export class MaildirStore {
     // -- Draft temp staging --
 
     public async persistDraftTemp(
-        write: (writer: FileSink) => Promise<number>,
+        write: (tempPath: string) => Promise<{ size: number }>,
         filename: string,
         contentType: string,
     ): Promise<DraftAttachmentUpload> {
         await this.storage.mkdir(DRAFT_ATTACHMENTS_DIR);
         const tempId = crypto.randomUUID();
-        const writer = this.storage.file(this.getDraftTempPath(tempId)).writer({ highWaterMark: 256 * 1024 });
-        let size: number;
         try {
-            size = await write(writer);
-            await writer.end();
-        } catch (e) {
-            try {
-                await writer.end();
-            } catch {}
-            await this.cleanupDraftTemp(tempId);
-            throw e;
-        }
-        // As the saved part will be named, so a send that names its upload finds the part.
-        const meta = { filename: mailAttachmentName({ filename, contentType }, 0), size, contentType };
-        try {
+            const { size } = await write(this.storage.absolutePath(this.getDraftTempPath(tempId)));
+            // As the saved part will be named, so a send that names its upload finds the part.
+            const meta = { filename: mailAttachmentName({ filename, contentType }, 0), size, contentType };
             await this.storage.write(this.getDraftTempMetaPath(tempId), JSON.stringify(meta));
+            await this.recountStaged();
+            return { tempId, ...meta };
         } catch (e) {
             await this.cleanupDraftTemp(tempId);
             throw e;
         }
-        await this.recountStaged();
-        return { tempId, ...meta };
     }
 
     public async readDraftTempFile(

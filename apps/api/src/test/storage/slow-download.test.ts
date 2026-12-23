@@ -9,7 +9,7 @@ import type { Mount } from '../../lib/mount/mount';
 import { getContentDirtyPaths } from '../../lib/mount/search-index';
 import { setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { extractText } from '../../lib/search/extract-text';
-import { streamStorageFile } from '../../lib/storage/deadline';
+import { writeTempWithHash } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION, HOUR_MS } from '../../lib/versioning/retention';
 import { snapshotContainerDataDb } from '../../lib/versioning/snapshot';
@@ -28,6 +28,7 @@ import {
     settleContainer,
     settlesWithin,
 } from '../fault-storage-helpers';
+import { whileDiskFull } from '../full-disk-test-helpers';
 import { seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { getTestContext } from '../setup';
@@ -171,13 +172,11 @@ describe('Whole-body reads', () => {
         expect(await rejectionOf(mount.readBytes(fileId))).toMatchObject({ status: 503 });
     });
 
-    test('a chunk handler that fails surfaces its own error, not a 503', async () => {
+    test('a full disk surfaces its own error, not a 503', async () => {
         const { key } = await storedFile('g.bin');
-        const local = new Error('ENOSPC');
-        const failing = streamStorageFile(mount.storage.read(key), () => {
-            throw local;
-        });
-        expect(await rejectionOf(failing)).toBe(local);
+        const tempPath = mount.getTempPath(crypto.randomUUID());
+        const failing = whileDiskFull(1024, () => writeTempWithHash(tempPath, mount.storage.read(key)));
+        expect(await rejectionOf(failing)).toMatchObject({ code: 'EFBIG' });
     });
 
     test('mount teardown does not wait on a text extraction whose GET stalls', async () => {
