@@ -111,10 +111,7 @@ test('Apply of an unticked date hides its row where it stands then, after a peer
         looks: [['A3', { fa: 'yyyy-mm-dd' }]],
         records: { filter: { f: { rect: [0, 0, 2, 0] } } },
     });
-    const year = [...document.querySelectorAll('[data-slot="popover-content"] div')].find(
-        (row) => row.querySelector(':scope > span.truncate')?.textContent === '2023',
-    );
-    await act(async () => year?.querySelector<HTMLElement>('[role="checkbox"]')?.click());
+    await act(async () => field('2023').click());
     menu.peerInsertsRow(1);
     await act(async () => button('Apply')?.click());
     expect(menu.applied()).toEqual(filtered([[3, 3]]));
