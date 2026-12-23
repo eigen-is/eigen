@@ -1,7 +1,7 @@
 // Repairs a parent-to-child reference structure in a Yjs doc after a concurrent merge, such as a stickies board's
 // columns and the task ids each lists. A child two parents list stays only in the last parent in document order, and
-// a child no parent lists joins the first. A host runs it on sync and after every remote merge; a well-formed doc
-// writes nothing.
+// a child no parent lists joins the first. A host runs it on the first sync with write and inside a drop; a
+// well-formed doc writes nothing.
 
 import type * as Y from 'yjs';
 import { getIdArray, getItemMapRoot } from './yjs-utils';
