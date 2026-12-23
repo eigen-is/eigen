@@ -59,10 +59,8 @@ export function stillHolding(book: Workbook, apply: readonly Op[], written: read
     return held;
 }
 
-// Whether cells hold what the edit left, folded from the inverse's last word on them, or what they hold now, through
-// each written op; the inverse writes, restyles or rebinds a cell only then. What they hold now is read in rectangles
-// of equal content, and each is cut only by the rectangles the step's ops write over it, so an empty area costs one
-// comparison per rectangle.
+// Whether cells hold what the edit left: the inverse's last word on them, or what they hold now, through each written
+// op. It reads rectangles of equal content, cut only where the step's ops write, so an empty area costs one comparison.
 function asLeft(book: Workbook, part: BookSheet, sheet: string, apply: readonly Op[], written: readonly Op[]): Holds {
     const marks: Mark[] = [];
     const index = new RectIndex();

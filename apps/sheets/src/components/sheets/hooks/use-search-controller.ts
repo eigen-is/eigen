@@ -61,9 +61,8 @@ function toDocMatch(m: SearchResult): DocSearchMatch {
     return { id: `${m.sheetId}:${m.r}:${m.c}`, label: m.value, context: `${m.sheetName} · ${m.cellPosition}` };
 }
 
-// The cell an id names. It parses from the right, because a sheet id may itself hold a ':'. A malformed id gives null,
-// since the search contract asks every call to tolerate a bad id and never throw. An id of a cell that changed since
-// is well formed, and the Workbook then does nothing with it.
+// The cell an id names, read from the right, as a sheet id may itself hold a ':'. A malformed id gives null, since the
+// search contract asks every call to tolerate a bad id.
 function cellOf(id: string): { sheetId: string; r: number; c: number } | null {
     const parts = id.split(':');
     if (parts.length < 3) return null;
