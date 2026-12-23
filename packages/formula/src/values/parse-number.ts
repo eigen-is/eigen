@@ -218,9 +218,8 @@ function readDateTime(text: string, start: number, end: number, thisYear: number
     return date === undefined ? undefined : date + time;
 }
 
-// A date of three parts, in digits with / or - between them or with the month by name, or of two: a month and a
-// year of four digits, or that year and a month by name, which is its first day, or a month and a day of
-// `thisYear`. A year of four digits comes first or last. A month by name may touch its digits, as in 2026JANUARY1.
+// A date of three parts, such as 1/5/2026 or 2026JANUARY1, or of two: a month and a year of four digits, which is its
+// first day, or a month and a day of `thisYear`.
 function readDate(text: string, from: number, to: number, thisYear: number | undefined): number | undefined {
     const named = !isDigit(text.charCodeAt(from));
     const firstEnd = named ? lettersEnd(text, from, to) : digitsEnd(text, from, to);

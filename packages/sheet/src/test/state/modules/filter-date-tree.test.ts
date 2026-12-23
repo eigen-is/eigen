@@ -16,6 +16,7 @@ import { contextFactory } from '../factories/context';
 
 function date(iso: string): Cell {
     const { value: v, fa } = parseCellInput(iso);
+    if (typeof v !== 'number') throw new Error(`${iso} is no date`);
     return { v, m: iso, ct: { fa, t: 'd' } };
 }
 

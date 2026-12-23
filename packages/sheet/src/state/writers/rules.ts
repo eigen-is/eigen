@@ -128,7 +128,7 @@ function ruleCut(ctx: Context, sheet: Sheet, rects: readonly Rect[], saved: stri
 // no merge covers but its top-left, so TRUE and FALSE the cells held stay.
 function uncheckedRuns(sheet: Sheet, ranges: readonly Rect[], unchecked: string): [Rect, InputContent][] {
     const { value } = parseCellInput(unchecked);
-    // The box names its value by the text the value reads as, which €0 as the number 0 is not.
+    // The box compares its cell with this text, so a value that reads as another one, such as €0 as 0, is kept as text.
     const content = { v: String(value).toUpperCase() === unchecked.toUpperCase() ? value : unchecked };
     const { lastRow, lastColumn } = sheet.extent();
     const runs: [Rect, InputContent][] = [];
