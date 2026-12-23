@@ -138,6 +138,20 @@ export class UploadQueue {
         return this.getPendingStagingPath(storageKey) !== null || this.orphans.has(storageKey);
     }
 
+    // `write` makes the staged copy, whose path this answers. A copy that gets no row goes at once: no retry uses it, and
+    // on a full disk it takes the room the retry needs. It never awaits, so no delete cancels the key before its row.
+    public stage(storageKey: string, isDatabase: boolean, write: (stagingPath: string) => void): string {
+        const stagingPath = this.newStagingPath();
+        try {
+            write(stagingPath);
+            this.enqueueStaged(storageKey, stagingPath, isDatabase);
+        } catch (error) {
+            fs.rmSync(stagingPath, { force: true });
+            throw error;
+        }
+        return stagingPath;
+    }
+
     // isDatabase says what the copy holds: a managed database gets the SQLite header check before its PUT, a plain file
     // (only a restore stages one) does not.
     public enqueueStaged(storageKey: string, stagingPath: string, isDatabase: boolean): void {
@@ -467,10 +481,9 @@ export class UploadQueue {
         if (this.getPendingStagingPath(storageKey) !== null) return;
         // The kept bytes go through the queue again, so they land after the orphan. That happens even when
         // the orphan failed: a lost response can hide a commit, and the same PUT twice does no harm.
+        const { lastAcked } = orphan;
         try {
-            const stagingPath = this.newStagingPath();
-            fs.writeFileSync(stagingPath, orphan.lastAcked);
-            this.enqueueStaged(storageKey, stagingPath, orphan.isDatabase);
+            this.stage(storageKey, orphan.isDatabase, (stagingPath) => fs.writeFileSync(stagingPath, lastAcked));
         } catch (err) {
             console.error(`[sync] failed to re-stage acked bytes for ${storageKey}:`, err);
         }

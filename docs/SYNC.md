@@ -22,7 +22,7 @@ write → ManagedDatabase (WAL, local temp)
         └─ UploadQueue.drain → [per-destination Semaphore] → storage.write(S3) → ack: delete row + staged copy
 ```
 
-A sync never awaits the PUT. `onSync` (`apps/api/src/lib/mount/document-db.ts`) writes the staged copy with `VACUUM INTO` and calls `enqueueStaged`, which writes the row before it returns and kicks the drain. So `close` and the sync tick return after the local write. `VACUUM INTO` captures committed frames still in the WAL, so the copy is complete without a checkpoint, and it is frozen while the live file keeps changing.
+A sync never awaits the PUT. `onSync` (`apps/api/src/lib/mount/document-db.ts`) calls `UploadQueue.stage`, which writes the staged copy with `VACUUM INTO`, writes its row before it returns and kicks the drain. So `close` and the sync tick return after the local write. `VACUUM INTO` captures committed frames still in the WAL, so the copy is complete without a checkpoint, and it is frozen while the live file keeps changing.
 
 Only container databases, the plain files a per-home restore stages and an overwrite of a key the queue still owes ([§ An overwrite of a key the queue owes joins the queue](#an-overwrite-of-a-key-the-queue-owes-joins-the-queue)) go through the queue. A container create first checks that the key is free, a HEAD under the storage deadline. Reads and the other plain-file PUTs (uploads, editor saves, WebDAV) still wait on the bucket: reads under the idle deadline in [STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline), a direct PUT with no ceiling at all ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#storage-versions-and-collaboration)).
 
@@ -35,7 +35,7 @@ A queue exists only when `buildUploadDestinationKey` (`apps/api/src/lib/mount/he
 Comments and tests name these by number ("invariant 7").
 
 1. The payload is a frozen `VACUUM INTO` staged copy, captured at enqueue, never the live temp. The row's `paths.size` is stat'd from that staged copy too, so it matches the object that range requests and WebDAV HEAD are served against. On `local` and `local-key`, which have no queue, the sync writes the working copy itself to storage, and the size comes from that working copy. Only a sync writes the size: a close whose final sync failed leaves the row on the size of the stored object.
-2. Staged copies live in the per-mount `staging/` folder, which the startup `tmp/` sweep never touches. A staged copy lives until its PUT acks.
+2. Staged copies live in the per-mount `staging/` folder, which the startup `tmp/` sweep never touches. A staged copy lives until its PUT acks. A copy that fails, or whose row cannot be written, goes at once, because on a full disk every retry would leave one more.
 3. Local bytes count as synced only on ack. `ManagedDatabase` moves its dirty watermark once the copy is staged and its row written. The row is the durable marker, and only an ack clears it.
 4. At most one pending upload per storage key, and the newest staged copy wins (a primary-key upsert on `pending_uploads`). The superseded copy is deleted unless it is mid-PUT, in which case the worker deletes it afterwards.
 5. Every enqueue is on disk in `metadata.db` before the producer returns, and `UploadQueue.reconcile` runs before the `tmp/` sweep at mount init, so replay can't lose to it.
