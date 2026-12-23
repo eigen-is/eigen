@@ -1051,11 +1051,40 @@ test('a right-click on an image offers a writer Cut, Copy and Delete, and Delete
     const figure = bodyView()?.querySelector('.figure');
     if (!figure) throw new Error('no figure');
     await act(async () => figure.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(menuRows()).toEqual(['Cut', 'Copy', '—', 'Delete']);
+    expect(menuRows()).toEqual([
+        'Cut',
+        'Copy',
+        '—',
+        'Flip horizontally',
+        'Flip vertically',
+        'Reset image',
+        '—',
+        'Delete',
+    ]);
     expect(document.querySelector('[role="menuitem"][data-variant="destructive"]')?.textContent?.trim()).toBe('Delete');
 
     await pick('Delete');
     expect(doc.getXmlFragment('default').toString()).not.toContain('figure');
+});
+
+test("an image's menu mirrors it, which one Undo takes back, and the image stays selected", async () => {
+    writeFigure();
+    await render(WRITER);
+    const editor = bodyEditor();
+    const figure = bodyView()?.querySelector('.figure');
+    for (const flip of ['Flip horizontally', 'Flip vertically']) {
+        await rightClick(figure);
+        await pick(flip);
+        yUndoPluginKey.getState(editor.state)?.undoManager.stopCapturing();
+    }
+    const flips = () => {
+        const { flipH, flipV } = editor.state.doc.nodeAt(1)?.attrs ?? {};
+        return [flipH, flipV];
+    };
+    expect(flips()).toEqual([true, true]);
+    expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 1 });
+    await act(async () => void editor.commands.undo());
+    expect(flips()).toEqual([true, null]);
 });
 
 test('a right-click on an image offers Add comment where comments are on, which comments on the image', async () => {
@@ -1064,7 +1093,7 @@ test('a right-click on an image offers Add comment where comments are on, which 
     const figure = bodyView()?.querySelector('.figure');
     if (!figure) throw new Error('no figure');
     await act(async () => figure.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(menuRows()).toEqual(['Cut', 'Copy', '—', 'Add comment', '—', 'Delete']);
+    expect(menuRows().slice(-4)).toEqual(['—', 'Add comment', '—', 'Delete']);
 
     await pick('Add comment');
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('New comment');

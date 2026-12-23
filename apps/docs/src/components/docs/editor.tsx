@@ -94,6 +94,7 @@ import { useOutlineShown } from './hooks/use-outline-shown';
 import { useSelectionPanel } from './hooks/use-selection-panel';
 import { cellBackground, selectCellCommands } from './hooks/use-toolbar-state';
 import { useYMapRead } from './hooks/use-y-map-read';
+import { FigureImageMenuItems } from './image-actions';
 import type { DocLink } from './link-at';
 import type { LinkDialogTarget } from './link-dialog';
 import { LinkDialog, linkDialogTarget } from './link-dialog';
@@ -531,6 +532,7 @@ const TiptapEditor = ({
     const menuLink = selectionItem?.link;
     const [linkDialog, setLinkDialog] = useState<(LinkDialogTarget & { open: boolean }) | null>(null);
     const figureContextMenu = useContextMenu<{
+        picture: boolean;
         imagePath: DrivePath | undefined;
         chart: EigenClipboardChartItem | null;
         comment: CommentContextMenuItem | null;
@@ -543,7 +545,8 @@ const TiptapEditor = ({
         if (!canWrite && !imagePath && !chart && !comment) return;
         // Selected first, so Add comment anchors to it.
         editor.commands.setNodeSelection(pos);
-        figureContextMenu.handleContextMenu(event, { imagePath, chart, comment });
+        const picture = node.type.name === 'figure';
+        figureContextMenu.handleContextMenu(event, { picture, imagePath, chart, comment });
     };
     const menuChart = figureContextMenu.item?.chart;
     // Only the body's images, charts and text boxes open this menu, and a comment anchors on each.
@@ -1082,6 +1085,7 @@ const TiptapEditor = ({
                             onCopy={() => runClipboardCommand(editor, 'copy')}
                         />
                     }
+                    image={canWrite && figureContextMenu.item?.picture && <FigureImageMenuItems editor={editor} />}
                     output={
                         (figureContextMenu.item?.imagePath || menuChart) && (
                             <>

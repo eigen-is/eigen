@@ -13,7 +13,7 @@ export function useImageActions(
     changeEach: (patch: (el: VectorElement) => VectorElementPatch) => void,
     croppingId: string | null,
     setCroppingId: (id: string | null) => void,
-): ImageActions & { cropping: boolean } {
+): Required<ImageActions> & { cropping: boolean } {
     const { resolveMediaUrl } = useMediaResolver();
     const images = elements.filter((el): el is VectorImageElement => el.type === 'image');
     const cropped = images.filter((el) => el.crop !== '');

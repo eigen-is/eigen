@@ -543,6 +543,32 @@ test('a locked Width edit of a cropped image keeps its frame in ratio and its cr
     });
 });
 
+const button = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label);
+
+test.each([
+    ['the body', {}],
+    ['a band', { band: true }],
+    ['a note', { note: true }],
+])(
+    'in %s the panel flips an image and back, and Reset image takes its crop and height off',
+    async (_where, options) => {
+        const editor = await mount({ height: 50, crop: '0.5 0 0 0' }, options);
+        const attrs = () => editor.state.doc.nodeAt(2)?.attrs;
+        await click(toggle('Flip horizontally'));
+        await click(toggle('Flip vertically'));
+        expect(attrs()).toMatchObject({ flipH: true, flipV: true, crop: '0.5 0 0 0' });
+        await click(toggle('Flip vertically'));
+
+        const reset = button('Reset image');
+        if (!reset) throw new Error('no Reset image');
+        await click(reset);
+        expect(attrs()).toMatchObject({ width: 200, height: null, crop: null, flipH: true, flipV: null });
+        expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 2 });
+        expect(reset.disabled).toBe(true);
+    },
+);
+
 // A picture still uploading resolves in this tab, so the panel has a thumbnail of it.
 test("a cropped, mirrored image's thumbnail shows the part the page shows, at most 96 px tall", async () => {
     const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });

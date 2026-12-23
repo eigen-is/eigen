@@ -142,10 +142,10 @@ export function ClipboardMenuItems({
 }
 
 export type ImageActions = {
-    // Starts crop mode, or ends it.
-    onCrop: () => void;
+    // Starts crop mode, or ends it. Omitted where there is none, such as on a phone, and the row hides.
+    onCrop?: () => void;
     // Only one picture at a time, once it is drawn and, if it is fitted into its box, its own size is known.
-    canCrop: boolean;
+    canCrop?: boolean;
     onFlip: (axis: FlipAxis) => void;
     onReset: () => void;
     // False without a crop to take off, and while the picture's own size isn't known.
@@ -155,9 +155,11 @@ export type ImageActions = {
 export function ImageMenuItems({ onCrop, canCrop, onFlip, onReset, canReset }: ImageActions) {
     return (
         <>
-            <DropdownMenuItem onClick={onCrop} disabled={!canCrop}>
-                <Crop className="h-4 w-4" /> Crop image
-            </DropdownMenuItem>
+            {onCrop && (
+                <DropdownMenuItem onClick={onCrop} disabled={!canCrop}>
+                    <Crop className="h-4 w-4" /> Crop image
+                </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => onFlip('horizontal')}>
                 <FlipHorizontal className="h-4 w-4" /> Flip horizontally
             </DropdownMenuItem>

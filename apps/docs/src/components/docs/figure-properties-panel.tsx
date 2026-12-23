@@ -20,12 +20,14 @@ import { Input } from '@workspace/ui/components/input';
 import type { CoupledSize } from '@workspace/ui/components/properties-panel';
 import {
     AlignmentPicker,
+    FlipRow,
     numberAtStep,
     PropertiesPanel,
     PropertyCheckbox,
     PropertyRow,
     PropertySection,
     PropertyToggle,
+    ResetImageButton,
     useCoupledSize,
     usePropertyRowName,
 } from '@workspace/ui/components/properties-panel';
@@ -42,6 +44,7 @@ import {
 } from './extensions/figure-frame';
 import { FramedPicture } from './extensions/framed-picture';
 import { inBand, selectionDrawsInLine } from './extensions/positioned-figure';
+import { imageActions } from './image-actions';
 
 // The most the panel's thumbnail takes, in px, as its max-h-24 does before the picture's height is known.
 const PREVIEW_HEIGHT = 96;
@@ -247,6 +250,7 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
         },
     });
     const previewUrl = figure.mediaName ? resolveMediaUrl(figure.mediaName) : null;
+    const { onFlip, canReset, onReset } = imageActions(editor);
     const previewScale = height ? Math.min(1, PREVIEW_HEIGHT / height) : 1;
 
     return (
@@ -297,6 +301,8 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
             />
 
             <PropertySection title="Image">
+                <FlipRow onFlip={onFlip} />
+                <ResetImageButton onReset={onReset} disabled={!canReset} />
                 <PropertyRow label="Alt" aria-label="Alt text">
                     <FigureField
                         value={alt}
