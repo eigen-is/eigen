@@ -147,7 +147,6 @@ The engine computes 231 of Excel's 524 functions (`packages/formula/FUNCTIONS.md
 
 - [ ] **Text Excel accepts and the parser refuses**: `=A1:C2!A1#`, `=A1:b6_x2!B2`, `=(A1,@B1:B3)` (the A1 grammar binds `@` looser than a union), and a bare sheet name or a defined name with a combining mark, such as Thai or Hindi vowel signs (`=กข้!A1`; quoted it works) or an i with a combining dot (`=i̇ndex*2`, which the xlsx reader then neither inlines nor parses). **S**
 - [ ] **3-D references are not built**: `=SUM(Sales:Data!A1)` is read and kept but not computed, so a typed one is `#REF!` and a loaded one keeps the value it came with, however its sheets change. It needs the evaluator and the reverse index reading every sheet of the span, and a sheet added, removed or moved changing which those are. **M**
-- [ ] **A formula typed into a General cell that returns a date shows its serial**: `=DATE(2026,1,5)` shows 46027, where Excel gives the cell a date format at entry. Ruled with the engine (11 Nov 2026): the typing writer sets the number format in the same batch, as an input, so nothing is derived at display. A formula's value is known only once the worker computes it (`typeCell` in `state/writers/typing.ts`), so the writer needs to know from the formula's text that it returns a date, such as a registry flag on `DATE`, `TODAY` and their kin. **S**
 
 ### Number display (numfmt)
 

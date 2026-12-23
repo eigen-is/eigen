@@ -149,6 +149,19 @@ describe('engine/format — parseCellInput', () => {
             dates.map((typed) => parseDateTime(typed)),
         );
     });
+
+    test('a no-break space, as copied web text has it, is a space', () => {
+        const spaced = [0xa0, 0x202f].map((code) => String.fromCharCode(code));
+        expect(spaced.map((space) => parseCellInput(`5${space}€`))).toEqual([
+            { value: 5, fa: '#,##0.00 €' },
+            { value: 5, fa: '#,##0.00 €' },
+        ]);
+        expect(spaced.map((space) => parseCellInput(`15${space}Jun${space}2024`).fa)).toEqual([
+            'd MMM yyyy',
+            'd MMM yyyy',
+        ]);
+        expect(spaced.map((space) => parseCellInput(`5${space}EUR`).value)).toEqual(spaced.map((s) => `5${s}EUR`));
+    });
 });
 
 describe('engine/format — formatAfter, the format a cell has once a number is typed into it', () => {

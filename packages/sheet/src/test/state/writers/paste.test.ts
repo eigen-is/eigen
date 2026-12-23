@@ -936,8 +936,14 @@ describe('a paste of plain text', () => {
                 ['A3', { fa: 'dd/MM/yyyy' }],
             ],
         });
-        paste('A1', { text: '€5\n€5\n5\n(€1,234.50)' });
-        expect([0, 1, 2, 3].map((row) => sheet().display(row, 0))).toEqual(['€5.00', '5.00', '5', '-€1,234.50']);
+        paste('A1', { text: '€5\n€5\n5\n(€1,234.50)\n=DATE(2026,1,5)' });
+        expect([0, 1, 2, 3, 4].map((row) => sheet().display(row, 0))).toEqual([
+            '€5.00',
+            '5.00',
+            '5',
+            '-€1,234.50',
+            '05/01/2026',
+        ]);
         expect(batches).toHaveLength(1);
     });
 

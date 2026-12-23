@@ -9,6 +9,11 @@ import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Literal } from './book/handle';
 import { ID_CARD_NUMBER, isPlainNumber } from './validation';
 
+// The formats of the menu's Date, Time and Date time, which a formula such as TODAY gives its cell too.
+export const DATE_FORMAT = 'dd/MM/yyyy';
+export const TIME_FORMAT = 'HH:mm:ss';
+export const DATE_TIME_FORMAT = `${DATE_FORMAT} ${TIME_FORMAT}`;
+
 // Excel's uppercase TRUE/FALSE, for a typed or imported boolean and a formula's alike.
 export function booleanDisplay(value: boolean): string {
     return value ? 'TRUE' : 'FALSE';
@@ -74,11 +79,14 @@ const WRITTEN =
 // A day and a month alone. One that touches its day or a mark before it, such as MAR1 or JUN-24, is a code.
 const YEARLESS = /^(?:\d\d?[ /-]+[a-z]+|[a-z]+ +\d\d?)$/i;
 
+// The no-break spaces that text copied from a web page has where a person types a space, as in 5 €.
+const NO_BREAK_SPACE = /[\u00a0\u202f]/g;
+
 // A person's typed text as a number, a boolean or itself, with the number format a number brings: 1,000.50 is 1000.5
-// in #,##0.00, and 3.5 brings none, as in Excel. An amount and a date are what a formula
-// reads in the same text; a date without a year is of `year`, or text when none is given.
+// in #,##0.00, and 3.5 brings none, as in Excel. An amount and a date are what a formula reads in the same text; a date
+// without a year is of `year`, or text when none is given.
 export function parseCellInput(text: string, year?: number): { value: string | number | boolean; fa?: string } {
-    const typed = text.trim();
+    const typed = text.replace(NO_BREAK_SPACE, ' ').trim();
     if (/^(true|false)$/i.test(text)) return { value: text.toUpperCase() === 'TRUE' };
     if (ID_CARD_NUMBER.test(typed)) return { value: text };
     if (isPlainNumber(typed)) return { value: Number(typed), fa: scientificFormat(Number(typed)) };
@@ -146,7 +154,7 @@ export function formatAfter(held: string, brought = 'General'): string {
 }
 
 // The currency a number format shows, such as € in €0.00 and in Excel's [$€-409]0.00, whose [$ is no dollar.
-function currencyOf(fa: string): string | undefined {
+export function currencyOf(fa: string): string | undefined {
     const found = /\[\$([^\]-]+)|(?<!\[)\p{Sc}/u.exec(fa);
     return found?.[1] ?? found?.[0];
 }

@@ -33,15 +33,17 @@ function grid(...specs: SheetSpec[]) {
     const book: Workbook = workbookOf(...specs);
     const ctx: Context = bookContext(book, { allowEdit: true });
     const batches: Op[][] = [];
+    const inverses: Op[][] = [];
     const apply = (ops: Op[]) => {
         const batch = readEntry(JSON.stringify({ g: book.g, now: 45_000, seed: 1, ops }));
         if (!batch) throw new Error(`no batch on the wire: ${JSON.stringify(ops)}`);
         batches.push(ops);
-        applyOps(book, batch.ops);
+        inverses.push(applyOps(book, batch.ops));
         book.engine.recalc();
         return true;
     };
-    return { ctx, apply, batches, sheet: () => reader(book).sheets()[0] };
+    const undo = () => applyOps(book, inverses.pop() ?? []);
+    return { ctx, apply, undo, batches, sheet: () => reader(book).sheets()[0] };
 }
 
 // A canvas whose every character is 7 px wide and 0.8 px tall a point of its font's size above the baseline, 3 px
@@ -203,6 +205,59 @@ describe('typeCell', () => {
         expect(sheet().formula(2, 0)).toBe('=SUM(A1:A2)*2');
         expect(batches).toHaveLength(1);
         expect(batches[0]).toHaveLength(1);
+    });
+
+    test('a formula gives a General cell its number format in the same batch, and one undo takes both back', () => {
+        const { ctx, apply, sheet, batches, undo } = grid({
+            id: 'S',
+            cells: { A1: 46026 },
+            looks: [
+                ['A1', { fa: 'dd/MM/yyyy' }],
+                ['B2', { fa: '0.00' }],
+            ],
+        });
+        for (const column of [1, 0]) typeCell(ctx, apply, 1, column, '=A1+30');
+        expect([sheet().display(1, 0), sheet().display(1, 1)]).toEqual(['03/02/2026', '46056.00']);
+        expect(batches.map((ops) => ops.map((op) => op.kind))).toEqual([['input'], ['format', 'input']]);
+        undo();
+        expect([sheet().content(1, 0), sheet().look(1, 0).fa]).toEqual([null, undefined]);
+    });
+
+    test('the same formula typed again gives a General cell its format, and changes nothing where it has one', () => {
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            cells: { A1: '=TODAY()', A2: '=TODAY()', A3: '=TODAY()' },
+            looks: [
+                ['A2', { fa: '0.00' }],
+                ['A3', { fa: 'dd/MM/yyyy' }],
+            ],
+        });
+        for (const row of [0, 1, 2]) typeCell(ctx, apply, row, 0, '=TODAY()');
+        expect(batches).toHaveLength(1);
+        expect(sheet().look(0, 0).fa).toBe('dd/MM/yyyy');
+    });
+
+    test('a date format the old formula gave leaves with it, one a person chose stays, and so does a currency', () => {
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            cells: { A1: 46026, B1: 5, C1: '=TODAY()', C2: '=TODAY()', C3: '=TODAY()', C4: '=TODAY()', C5: '=B1*2' },
+            looks: [
+                ['A1', { fa: 'yyyy-MM-dd' }],
+                ['B1', { fa: '€#,##0.00' }],
+                ['C1:C3', { fa: 'dd/MM/yyyy' }],
+                ['C4', { fa: 'd MMM yyyy' }],
+                ['C5', { fa: '€#,##0.00' }],
+            ],
+        });
+        const typed = ['=TODAY()-A1', '=B1+1', '7', '=1+1', '=1+1'];
+        for (const [row, text] of typed.entries()) typeCell(ctx, apply, row, 2, text);
+        expect(typed.map((_, row) => sheet().look(row, 2).fa)).toEqual([
+            undefined,
+            '€#,##0.00',
+            undefined,
+            'd MMM yyyy',
+            '€#,##0.00',
+        ]);
     });
 
     test('a formula that names a sheet reads that sheet', () => {

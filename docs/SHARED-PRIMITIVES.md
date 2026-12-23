@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2824 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2825 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1329,7 +1329,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1531)
+## Utilities & constants (1532)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1361,6 +1361,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `dateSerial` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `daysInMonth` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `editOf` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |
+| `endsAt` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `ERROR_LITERALS` | `@workspace/formula/text` | packages/formula/src/text/lexer.ts |
 | `findSheetByName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `firstPushed` | `@workspace/formula/text` | packages/formula/src/edit/map.ts |

@@ -1,10 +1,9 @@
-// The writer of typing: what a person typed into a cell becomes one batch. A text that starts with = is a formula, any
-// other a number, a date, a boolean, an error or a text, and a number typed with a mark such as a percent or a currency
-// sign gives its cell that format where its own shows another kind of number. The row is fitted to what was typed in the same batch, so undo takes both back; `rowFit` is that
-// fit, which the looks writers add too. `commitEdit` types the open editor, and the writers that type many cells, such
-// as a paste of text, type them through `typedCells`.
+// The writer of typing: what a person typed into a cell becomes one batch, so one undo takes all of it back: what the
+// cell then holds, the number format a number such as €5 or a formula such as =TODAY() gives it, and the height its row
+// is fitted to. `commitEdit` types the open editor, and the writers that type many cells, such as a paste of text, type
+// them through `typedCells`. `rowFit` is the row's fit, which the looks writers add too.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { formatKind, numberDisplay } from '@workspace/formula/format';
 import { ERROR_LITERALS, GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
 import { cellFontSize, fittedRowHeight } from '@workspace/lib/sheets';
 import { MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
@@ -25,6 +24,7 @@ import { textOf } from '../../engine/book/extras';
 import type { Book, Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import { formatAfter, parseCellInput, wrapsText } from '../../engine/format';
+import { formulaFormat } from '../../engine/formula-format';
 import type { Context } from '../context';
 import { cancelNormalSelected } from '../modules/cell';
 import { cellEditText } from '../modules/cell-editor';
@@ -120,11 +120,26 @@ function typedContent(
     else if (typed.startsWith('=') && typed.length > 1) {
         const stored = storedText(typed, row, column, find);
         if (typeof stored !== 'string') return TOO_LONG.formula;
-        read.content = { f: stored };
+        read = { content: { f: stored }, display: text, fa: typedFormulaFormat(book, sheet, row, column, stored) };
     } else if (typed !== '') read = typedValue(book, sheet, row, column, typed);
     const link = read.content && sheet.content(row, column)?.link;
     if (read.content && link) read.content.link = link;
     return read;
+}
+
+// The number format a formula gives the cell it is typed in, where that changes. A cell keeps a format of its own, but
+// a date or a time its old formula gave goes with that formula, or =1+1 typed over =TODAY() would show a date.
+function typedFormulaFormat(book: Book, sheet: Sheet, row: number, column: number, stored: string): string | undefined {
+    const host = { book, sheet, row, column };
+    const held = sheet.look(row, column).fa ?? 'General';
+    if (held !== 'General') {
+        const old = sheet.content(row, column)?.f;
+        const kind = formatKind(held);
+        const given = old !== undefined && (kind === 'date' || kind === 'time') && formulaFormat(host, old) === held;
+        if (!given) return undefined;
+    }
+    const fa = formulaFormat(host, stored);
+    return fa === held ? undefined : fa;
 }
 
 // A typed value in the cell's format or the one it brings. A rule that names the text itself, such as a list with the

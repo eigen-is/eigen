@@ -1,6 +1,8 @@
 // The number and date formats the Format menu offers, in Google's groups, and the ones its date and time dialog
 // lists. The custom number dialog keeps its own presets.
 
+import { DATE_FORMAT, DATE_TIME_FORMAT, TIME_FORMAT } from '../../engine/format';
+
 // The one currency the menu offers. The Custom currencies dialog reaches the others.
 export const MENU_CURRENCY = '€';
 
@@ -25,9 +27,9 @@ export const NUMBER_MENU_PRESETS = [
         { text: 'Currency rounded', value: `${MENU_CURRENCY}#,##0`, example: `${MENU_CURRENCY}1,000` },
     ],
     [
-        { text: 'Date', value: 'dd/MM/yyyy', example: '26/09/2008' },
-        { text: 'Time', value: 'HH:mm:ss', example: '15:59:00' },
-        { text: 'Date time', value: 'dd/MM/yyyy HH:mm:ss', example: '26/09/2008 15:59:00' },
+        { text: 'Date', value: DATE_FORMAT, example: '26/09/2008' },
+        { text: 'Time', value: TIME_FORMAT, example: '15:59:00' },
+        { text: 'Date time', value: DATE_TIME_FORMAT, example: '26/09/2008 15:59:00' },
         { text: 'Duration', value: '[h]:mm:ss', example: '24:01:00' },
     ],
 ];
