@@ -78,7 +78,7 @@ describe('An invitation between two Homes', () => {
         assertJson<CalendarEvent>(await call(alice, 'PUT', `${eventsUrl(alice, aliceCalendarId)}/${event.id}`, body));
 
     // What the six weeks from START on draw of one event, in order.
-    async function occurrencesOf(who: TestUser, uid: string) {
+    async function readOccurrences(who: TestUser, uid: string) {
         const from = START.getTime() / 1000 - 86400;
         const res = await call(who, 'GET', `/calendar/${who.id}/event-range/${from}/${from + 43 * 86400}`);
         return (await drawnFrom(res))
@@ -86,16 +86,17 @@ describe('An invitation between two Homes', () => {
             .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
     }
 
-    const datesOf = async (who: TestUser, uid: string) => (await occurrencesOf(who, uid)).map((e) => e.occurrenceDate);
+    const datesOf = async (who: TestUser, uid: string) =>
+        (await readOccurrences(who, uid)).map((e) => e.occurrenceDate);
     const answersOf = async (who: TestUser, uid: string) =>
-        (await occurrencesOf(who, uid)).map((e) => e.data?.attendees?.[0].status);
+        (await readOccurrences(who, uid)).map((e) => e.data?.attendees?.[0].status);
 
     // The fan-out is fire-and-forget: the other Home writes its own file after the call answered.
     const untilDrawn = (who: TestUser, uid: string, is: (e: CalendarEventOccurrence) => boolean = () => true) =>
-        eventually(async () => (await occurrencesOf(who, uid)).find(is), `the event in the calendar of ${who.name}`);
+        eventually(async () => (await readOccurrences(who, uid)).find(is), `the event in the calendar of ${who.name}`);
     const untilGone = (who: TestUser, uid: string) =>
         eventually(
-            async () => (await occurrencesOf(who, uid)).length === 0,
+            async () => (await readOccurrences(who, uid)).length === 0,
             `the event to leave the calendar of ${who.name}`,
         );
 
@@ -113,7 +114,7 @@ describe('An invitation between two Homes', () => {
             expect(linked.data?.organizerEventId).toBe(event.id);
             // Unlike a mailed file, the relayed REQUEST lists the guests alone, never the organizer.
             expect(linked.data?.attendees?.map((a) => a.email)).toEqual([bob.email]);
-            expect(await occurrencesOf(bob, event.uid)).toHaveLength(1);
+            expect(await readOccurrences(bob, event.uid)).toHaveLength(1);
         });
 
         test('an attendee whose free-text address is no valid address still gets the mailed invitation', async () => {
@@ -156,7 +157,7 @@ describe('An invitation between two Homes', () => {
             const event = await invite('Planning Session', [bob.email]);
             await save(event, { title: 'Planning Session v2', data: { attendees: event.data?.attendees } });
             await untilDrawn(bob, event.uid, (e) => e.title === 'Planning Session v2');
-            expect(await occurrencesOf(bob, event.uid)).toHaveLength(1);
+            expect(await readOccurrences(bob, event.uid)).toHaveLength(1);
         });
     });
 
@@ -179,7 +180,7 @@ describe('An invitation between two Homes', () => {
             expect(deleted.status).toBe(200);
 
             await untilDrawn(alice, event.uid, (e) => e.data?.attendees?.[0].status === 'declined');
-            expect(await occurrencesOf(bob, event.uid)).toEqual([]);
+            expect(await readOccurrences(bob, event.uid)).toEqual([]);
         });
     });
 
@@ -394,7 +395,7 @@ describe('An invitation between two Homes', () => {
             // Guests are told in list order, so Bob's copy means the fan-out went past Alice.
             await untilDrawn(bob, event.uid);
 
-            expect((await occurrencesOf(alice, event.uid)).map((e) => e.data?.organizerEventId)).toEqual([undefined]);
+            expect((await readOccurrences(alice, event.uid)).map((e) => e.data?.organizerEventId)).toEqual([undefined]);
         });
 
         // The event lands in the owner's own calendar, so the owner gets no copy, and the answer stays theirs to give.
@@ -403,7 +404,7 @@ describe('An invitation between two Homes', () => {
             // The owner comes first on the list, so Charlie's copy means the fan-out went past them.
             await untilDrawn(charlie, created.uid);
 
-            const stored = await occurrencesOf(alice, created.uid);
+            const stored = await readOccurrences(alice, created.uid);
             expect(stored.map((e) => e.calendarId)).toEqual([created.calendarId]);
             const owner = findOrFail(stored[0].data?.attendees ?? [], (a) => a.email === alice.email);
             expect(owner.status).toBe('pending');
@@ -572,7 +573,7 @@ describe('An invitation between two Homes', () => {
                 const res = await answerAsBob(copyId, { status, scope: 'this', recurrenceDate: '2026-06-11' });
                 expect(res.status).toBe(200);
                 const occurrence = findOrFail(
-                    await occurrencesOf(bob, event.uid),
+                    await readOccurrences(bob, event.uid),
                     (e) => e.startTime.toISOString() === '2026-06-12T03:00:00.000Z',
                 );
                 expect(occurrence.data?.attendees?.[0].status).toBe(status);

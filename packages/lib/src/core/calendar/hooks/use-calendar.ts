@@ -112,7 +112,8 @@ export function useEvents(ownerId: string, from: number, to: number) {
             return occurrencesOf(response.data);
         },
         staleTime: STALE_TIME.TWO_MINUTES,
-        // Sharing would walk an event's guest list again for each of its dates, and leave each date a list of its own.
+        // Sharing would walk an event's guest list again for each of its dates, and after a change leave
+        // each date a list of its own.
         structuralSharing: false,
         enabled: !!ownerId,
     });

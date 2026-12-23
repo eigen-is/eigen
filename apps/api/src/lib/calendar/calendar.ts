@@ -408,14 +408,13 @@ export class Calendar {
             .where(where)
             .all();
         const series = new Map<string | null, JoinedEvent['series']>();
-        for (const { parentEventId } of rows.map((row) => row.events)) {
-            if (!parentEventId || series.has(parentEventId)) continue;
+        for (const id of new Set(rows.flatMap((row) => row.events.parentEventId ?? []))) {
             const master = this.db
                 .select({ rrule: schema.events.rrule, data: schema.events.data })
                 .from(schema.events)
-                .where(eq(schema.events.id, parentEventId))
+                .where(eq(schema.events.id, id))
                 .get();
-            series.set(parentEventId, master ?? null);
+            series.set(id, master ?? null);
         }
         return rows.map((row) => ({ ...row, series: series.get(row.events.parentEventId) ?? null }));
     }

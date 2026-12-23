@@ -579,10 +579,24 @@ describe('Calendar', () => {
             expect(event.createByUserId).toBe(testRef(bob.id));
         });
 
-        test('free-busy permission returns only time blocks', async () => {
+        test('free-busy permission returns only time blocks, a series on the day that is read', async () => {
             const { calendarId } = await sharedCalendar(grant(bob, 'write'), grant(charlie, 'free-busy'));
+            await newEvent(alice, calendarId, {
+                title: 'Standup',
+                startTime: '2025-03-10T08:00:00.000Z',
+                endTime: '2025-03-10T08:30:00.000Z',
+                rrule: 'FREQ=DAILY',
+            });
             const blocks = await assertJson<FreeBusyBlock[]>(await readRange(charlie, calendarId));
-            expect(blocks).toEqual([{ ...ONE_HOUR, status: 'confirmed' }]);
+            expect(blocks).toEqual([
+                {
+                    startTime: new Date('2025-03-12T08:00:00Z'),
+                    endTime: new Date('2025-03-12T08:30:00Z'),
+                    allDay: false,
+                    status: 'confirmed',
+                },
+                { ...ONE_HOUR, status: 'confirmed' },
+            ]);
         });
 
         test('free-busy permission hides a cancelled event and refuses to open any', async () => {

@@ -76,15 +76,15 @@ describe('Occurrence edits of an invited series', () => {
         return assertJson<CalendarEvent>(await putEvent(seriesId, body));
     }
 
-    async function occurrencesOf(token: string, ownerId: string, uid: string): Promise<CalendarEventOccurrence[]> {
+    async function readOccurrences(token: string, ownerId: string, uid: string): Promise<CalendarEventOccurrence[]> {
         const from = Math.floor(Date.parse('2027-01-01T00:00:00Z') / 1000);
         const to = Math.floor(Date.parse('2027-04-01T00:00:00Z') / 1000);
         const all = await drawnFrom(await authedRequest(token, `/calendar/${ownerId}/event-range/${from}/${to}`));
         return all.filter((e) => e.uid === uid).sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate));
     }
 
-    const bobOccurrences = (uid: string) => occurrencesOf(ctx.bob.user.sessionToken, ctx.bob.user.id, uid);
-    const aliceOccurrences = (uid: string) => occurrencesOf(ctx.alice.user.sessionToken, ctx.alice.user.id, uid);
+    const bobOccurrences = (uid: string) => readOccurrences(ctx.bob.user.sessionToken, ctx.bob.user.id, uid);
+    const aliceOccurrences = (uid: string) => readOccurrences(ctx.alice.user.sessionToken, ctx.alice.user.id, uid);
 
     function untilBob(uid: string, predicate: (occurrences: CalendarEventOccurrence[]) => boolean) {
         return eventually(async () => {

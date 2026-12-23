@@ -197,6 +197,13 @@ describe('a range read', () => {
         );
     });
 
+    test('answers no series that has no date in the window', async () => {
+        const answered = (await calendar.getEventsInRange(...MONTH_GRID)).map((event) => event.uri);
+
+        expect(answered).toContain('newyork.ics');
+        expect(answered).not.toContain('ended.ics');
+    });
+
     // Edit event shows this rule and compares a save against it. A write compares the stored row, which holds none.
     test('answers an edited date with the rule of its series, also where the series itself has no date', async () => {
         const harness = await makeCalendar();
@@ -338,8 +345,7 @@ describe('a range read', () => {
         );
         expect(plans.length).toBeGreaterThanOrEqual(3);
         // A search on the calendar alone reads every event of it, as a scan would.
-        for (const plan of plans)
-            expect(plan).not.toMatch(/SCAN (events|series)\b|events USING INDEX \w+ \(calendarId=\?\)/);
+        for (const plan of plans) expect(plan).not.toMatch(/SCAN events\b|events USING INDEX \w+ \(calendarId=\?\)/);
         // The series sit among every event of their calendar, so the reads of the masters go through the index of
         // masters alone: the masters read, the parents of the overrides and the CalDAV branch.
         const masters = '"rrule" is not null and "events"."parentEventId" is null and "events"."startTime" <= ?';

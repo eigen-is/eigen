@@ -34,7 +34,7 @@ describe('Removing one occurrence of a series', () => {
         );
     }
 
-    async function occurrencesOf(uid: string): Promise<CalendarEventOccurrence[]> {
+    async function readOccurrences(uid: string): Promise<CalendarEventOccurrence[]> {
         const all = await drawnFrom(
             await authedRequest(
                 ctx.alice.user.sessionToken,
@@ -81,11 +81,11 @@ describe('Removing one occurrence of a series', () => {
     test('deleting a moved occurrence drops that instance and stores an EXDATE, not a cancelled override', async () => {
         const parent = await series('Occurrence Delete Live');
         await moveTarget(parent, 'Occurrence Delete Live (moved)');
-        expect(await occurrencesOf(parent.uid)).toHaveLength(4);
+        expect(await readOccurrences(parent.uid)).toHaveLength(4);
 
         await deleteDate(parent.id, TARGET);
 
-        const remaining = await occurrencesOf(parent.uid);
+        const remaining = await readOccurrences(parent.uid);
         expect(remaining).toHaveLength(3);
         expect(remaining.find((e) => e.occurrenceDate === TARGET)).toBeUndefined();
         const home = await getHome(ctx.alice.user.id);
@@ -143,7 +143,7 @@ describe('Removing one occurrence of a series', () => {
             const before = findOrFail(await home.calendar.listResources(calendarId), (r) => r.uid === held);
             const series = findOrFail(await home.calendar.getEventsByUid(held), (e) => !e.parentEventId);
             await deleteDate(series.id, TARGET);
-            expect(await occurrencesOf(held)).toHaveLength(3);
+            expect(await readOccurrences(held)).toHaveLength(3);
             const after = findOrFail(await home.calendar.listResources(calendarId), (r) => r.uid === held);
             expect(after.etag).toBe(before.etag);
         }
