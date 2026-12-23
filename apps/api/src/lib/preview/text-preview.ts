@@ -67,6 +67,26 @@ function getLanguageFromFileName(fileName: string): string | undefined {
     return LANGUAGE_MAP[getExtension(fileName)];
 }
 
+// Splits a leading YAML frontmatter block (`---` on line 1 through its closing `---` line) from a Markdown body.
+function splitFrontmatter(content: string): { frontmatter: string | null; rest: string } {
+    const normalized = content.replace(/\r\n/g, '\n');
+    if (!normalized.startsWith('---\n')) {
+        return { frontmatter: null, rest: content };
+    }
+    const closeIndex = normalized.indexOf('\n---\n', 3);
+    const endsWithFence = closeIndex === -1 && normalized.endsWith('\n---');
+    if (closeIndex === -1 && !endsWithFence) {
+        return { frontmatter: null, rest: content };
+    }
+    const fenceStart = closeIndex === -1 ? normalized.length - 4 : closeIndex;
+    const frontmatter = normalized.slice(4, fenceStart);
+    if (frontmatter === '') {
+        return { frontmatter: null, rest: content };
+    }
+    const rest = closeIndex === -1 ? '' : normalized.slice(closeIndex + 5);
+    return { frontmatter, rest };
+}
+
 // The mode is the narrow one: this renders bytes, and the collab modes come from the Yjs loaders.
 export async function generateTextPreview(
     content: string,
@@ -76,8 +96,13 @@ export async function generateTextPreview(
     if (mode === 'markdown') {
         const MarkdownIt = (await import('markdown-it')).default;
         const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
+        const { frontmatter, rest } = splitFrontmatter(content);
+        const raw =
+            frontmatter !== null
+                ? `<pre><code>${escapeHtml(frontmatter)}</code></pre>\n${md.render(rest)}`
+                : md.render(content);
         // Same ref-stripping sanitizer as every preview body: a `![](http://…)` image must not beacon viewers
-        const body = sanitizeExportHtml(md.render(content));
+        const body = sanitizeExportHtml(raw);
         return { body, mode };
     }
 

@@ -45,7 +45,7 @@ type ScreenPreviewResult = ImagePreview | { type: 'redirect' } | null;
 
 // A format names the shape of its renderer's output and is part of the cache name. Bump it whenever that shape or a
 // typed payload's type changes: a parser refuses only a body it can't read, so the old shape would be served.
-export const TEXT_FORMAT = 'f9';
+export const TEXT_FORMAT = 'f10';
 // The screen previews' formats. The SVG's is bumped whenever what the inliner takes in changes.
 const WEBP_SCREEN_FORMAT = 'screen';
 const SVG_SCREEN_FORMAT = 'screen-f2';

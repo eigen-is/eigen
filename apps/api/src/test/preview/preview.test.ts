@@ -126,6 +126,36 @@ describe('Preview', () => {
         expect(data.mode).toBe('markdown');
     });
 
+    test('markdown frontmatter renders as an escaped code block instead of a heading', async () => {
+        const content =
+            '---\r\ntitle: Test <b>raw</b>\r\ntags: [a, b]\r\n---\r\nSome text\r\n\r\n---\r\n\r\nAfter rule';
+        const { res } = await uploadAndTextPreview('frontmatter.md', content, 'text/markdown');
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.body).toContain('<pre><code>title: Test &lt;b&gt;raw&lt;/b&gt;\ntags: [a, b]</code></pre>');
+        expect(data.body).not.toContain('<h2>title: Test');
+        expect(data.body).toContain('<p>Some text</p>');
+        expect(data.body).toContain('<hr>');
+        expect(data.body).toContain('<p>After rule</p>');
+        expect(data.mode).toBe('markdown');
+    });
+
+    test('markdown with a later rule or unclosed fence leaves content as markdown', async () => {
+        const laterRule = 'Intro\n---\nSection\n---\nEnd';
+        const { res: resLater } = await uploadAndTextPreview('later-rule.md', laterRule, 'text/markdown');
+        expect(resLater.status).toBe(200);
+        const dataLater = await resLater.json();
+        expect(dataLater.body).not.toContain('<pre><code>');
+        expect(dataLater.body).toContain('<h2>Intro</h2>');
+
+        const unclosed = '---\ntitle: Test\nSome text';
+        const { res: resUnclosed } = await uploadAndTextPreview('unclosed.md', unclosed, 'text/markdown');
+        expect(resUnclosed.status).toBe(200);
+        const dataUnclosed = await resUnclosed.json();
+        expect(dataUnclosed.body).not.toContain('<pre><code>');
+        expect(dataUnclosed.body).toContain('<hr>');
+    });
+
     test('markdown remote image cannot beacon a viewer', async () => {
         // The body renders as live DOM in the drive hero, so a `.md` image pointing at a
         // remote URL must not survive into an <img src> that fetches on every view.
