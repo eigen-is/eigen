@@ -4,7 +4,7 @@
 
 import { expect } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, parseA1, parseStored, printA1, printStored } from '@workspace/formula/text';
-import { newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
+import { exceedsChartSpecBytes, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import type {
     ChartRecord,
     LinesOp,
@@ -152,6 +152,17 @@ export function chartOf(data: Omit<RangeChartData, 'source'>): ChartRecord {
         data: { source: 'range', ...data },
     };
     return { index: 'a0', x: 10, y: 20, width: 400, height: 300, ...newChartSpecParts(spec) };
+}
+
+// The chart of the longest name that keeps it inside its size bound, which one digit more in a ref then passes.
+export function chartAtBound(chartNamed: (name: string) => ChartRecord): ChartRecord {
+    let [low, high] = [1, 70_000];
+    while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (exceedsChartSpecBytes(chartNamed('n'.repeat(middle)))) high = middle - 1;
+        else low = middle;
+    }
+    return chartNamed('n'.repeat(low));
 }
 
 export function chartData(chart: ChartRecord | undefined) {

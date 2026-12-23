@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
-import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type {
     Batch,
     CellAttrs,
@@ -41,7 +40,7 @@ import { randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
-import { chartOf, formulaRule, ref } from './records-fixtures';
+import { chartAtBound, chartOf, formulaRule, ref } from './records-fixtures';
 
 const LAST_ROW = GRID_ROWS - 1;
 const LAST_COLUMN = GRID_COLUMNS - 1;
@@ -730,20 +729,12 @@ function longOf(term: string): string {
 }
 const LONG = longOf('R[-9]C');
 // A chart on the edge of its size bound, whose refs to sheet a grow when a million rows are inserted above them.
-const bigChart = (() => {
-    const padded = (length: number) =>
-        chartOf({
-            categories: null,
-            series: Array.from({ length: 32 }, (_, i) => ({
-                id: `s-${i}`,
-                name: 'n'.repeat(length),
-                values: ref('a', [0, 0], [i, i]),
-            })),
-        });
-    let length = 1;
-    while (!exceedsChartSpecBytes(padded(length + 1))) length += 1;
-    return padded(length);
-})();
+const bigChart = chartAtBound((name) =>
+    chartOf({
+        categories: null,
+        series: Array.from({ length: 32 }, (_, i) => ({ id: `s-${i}`, name, values: ref('a', [0, 0], [i, i]) })),
+    }),
+);
 
 // One clause of EMPTY each: the book, and the insert that is refused on it, three rows or one column, above and
 // before cells of the book, so an insert that reached the engine would show.
