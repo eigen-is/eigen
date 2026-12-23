@@ -12,7 +12,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import { dropdownItems, getCellDataValidation } from '../../state';
+import { dropdownItems, getCellDataValidation, scalarText } from '../../state';
 import { typeCell } from '../../state/writers/typing';
 
 export function DropdownList() {
@@ -34,8 +34,9 @@ export function DropdownList() {
         const list = [...dropdownItems({ book }, rule).options.keys()];
         const allowsSeveral = rule.type === 'list' && rule.several === 1;
         const sheet = book.sheet(currentSheetId);
-        const text = sheet?.display(row, column) ?? '';
-        const selected = text !== '' ? text.split(',') : [];
+        // The item 7 in a 0.00 cell shows as 7.00, and May 2026 is held as a day number.
+        const texts = sheet ? [sheet.display(row, column), scalarText(sheet, row, column)] : [];
+        const selected = texts.flatMap((text) => text.split(','));
         return { row, column, list, allowsSeveral, selected };
     }, [book, currentSheetId, selections]);
 

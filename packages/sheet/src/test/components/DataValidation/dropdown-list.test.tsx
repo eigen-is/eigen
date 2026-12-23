@@ -74,3 +74,10 @@ test('an item the cell holds as a date is ticked, and stays as another is', asyn
         { kind: 'input', sheet: 'id_1', cells: [[1, 1, { v: 'May 2026,June 2026' }]] },
     ]);
 });
+
+test('an item the cell shows in its number format is ticked, and stays as another is', async () => {
+    const seven: Cell = { v: 7, m: '7.00', ct: { fa: '0.00', t: 'n' } };
+    const list = await openList(true, seven, ['7', '8']);
+    await tick('8');
+    expect(typed(list.applied())[0]).toMatchObject({ kind: 'input', cells: [[1, 1, { v: '7,8' }]] });
+});
