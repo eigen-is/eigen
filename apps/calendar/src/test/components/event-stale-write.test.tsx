@@ -65,6 +65,7 @@ const dentist: CalendarEventOccurrence = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    private: false,
     sequence: 0,
     etag: 'v1',
     data: null,

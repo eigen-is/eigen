@@ -96,6 +96,18 @@ export function isEigenName(name: string): boolean {
     return bareName(name).startsWith(EIGEN_PREFIX);
 }
 
+export function isClass(prop: ICAL.Property): boolean {
+    return bareName(prop.name) === 'class';
+}
+
+// Every CLASS but PUBLIC is private, one no standard knows included (RFC 5545 § 3.8.1.3). The value is read undecoded,
+// because decoding one under a wrong VALUE type throws.
+export function isPrivate(vevent: ICAL.Component): boolean {
+    return vevent
+        .getAllProperties()
+        .some((prop) => isClass(prop) && String(prop.toJSON()[3]).toUpperCase() !== 'PUBLIC');
+}
+
 export function propTzid(prop: ICAL.Property | null | undefined): string | null {
     const raw = prop?.getParameter('tzid') || null;
     const tzid = Array.isArray(raw) ? raw[0] : raw;
@@ -309,6 +321,8 @@ export type ParsedEvent = {
     rrule: string | null;
     timezone: string | null;
     status: 'confirmed' | 'tentative' | 'cancelled';
+    // By its own CLASS or its series'.
+    private: boolean;
     sequence: number;
     // RFC 5546 § 2.1.5 breaks a SEQUENCE tie with it, so a receiver can order two messages sent without a bump.
     dtstamp: Date | null;
@@ -419,6 +433,9 @@ function readResource(
     const vevents = resource.getAllSubcomponents('vevent');
 
     const starts = seriesStarts(vevents);
+    const privateSeries = new Set(
+        vevents.filter((vevent) => isPrivate(vevent) && !vevent.getFirstProperty('recurrence-id')).map(uidOf),
+    );
 
     const results: ReadEvent[] = [];
     let skipped = Math.max(vevents.length - maxEvents, 0);
@@ -523,6 +540,7 @@ function readResource(
                     rrule,
                     timezone: tzid,
                     status,
+                    private: isPrivate(vevent) || privateSeries.has(uid),
                     sequence,
                     dtstamp,
                     recurrenceDate,
@@ -585,6 +603,7 @@ function readResource(
                                 rrule: null,
                                 timezone: tzid,
                                 status: 'cancelled',
+                                private: privateSeries.has(uid),
                                 sequence,
                                 dtstamp,
                                 recurrenceDate: key,

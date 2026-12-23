@@ -42,6 +42,7 @@ function event(fields: Fields): CalendarEventOccurrence {
         parentEventId: null,
         recurrenceDate: null,
         status: 'confirmed',
+        private: false,
         sequence: 0,
         etag: 'etag-1',
         data: null,

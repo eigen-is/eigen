@@ -48,6 +48,7 @@ const MOCK_EVENT: CalendarEvent = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    private: false,
     sequence: 0,
     etag: 'abc',
     data: {
@@ -706,6 +707,7 @@ describe('A zone name Intl rejects', () => {
                     rrule: 'FREQ=WEEKLY;COUNT=3',
                     timezone: BAD_ZONE,
                     status: 'confirmed',
+                    private: false,
                     sequence: 0,
                     dtstamp: null,
                     recurrenceDate: null,

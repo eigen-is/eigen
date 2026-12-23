@@ -201,6 +201,7 @@ function requestedEvent(
         rrule: event.rrule,
         timezone: event.timezone,
         status: event.status,
+        private: event.private,
         sequence: event.sequence,
         // The organizer's own revision, so the guest can order this message against the next: the fan-out is unordered.
         dtstamp: event.updatedAt,

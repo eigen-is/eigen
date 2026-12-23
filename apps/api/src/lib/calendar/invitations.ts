@@ -388,6 +388,8 @@ function requestedEdit(
             ...moved({ title, description, location, startTime, endTime, allDay, timezone, status }, existing),
             // A series message with no rule ends a repeat the copy could expand: its organizer stopped the series.
             rrule: key === null ? (constrainRRule(parsed, cut) ?? (existing.rrule ? null : undefined)) : undefined,
+            // The mark on a copy is the guest's own, so a message only ever turns it on.
+            private: parsed.private || undefined,
             data: attendees ? { ...existing.data, attendees } : undefined,
         };
         return { kind: 'patch', patch, ctx: events.writeContext(false, parsed) };
@@ -441,6 +443,8 @@ async function fileNewInvitation(
     });
     if (stale) return { kind: 'dropped', reason: 'nothing newer to apply' };
     const kept = replaces?.dates.values().next().value?.data;
+    // A date the series states no exception for shows through its master, so one private date hides the whole copy.
+    const heldPrivate = [...(replaces?.dates.values() ?? [])].some((copy) => copy.private);
     const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
 
     const now = new Date();
@@ -453,6 +457,7 @@ async function fileNewInvitation(
             now,
             input: {
                 ...parsed,
+                private: parsed.private || heldPrivate,
                 data: {
                     ...parsed.data,
                     organizer: { ...organizer, userId: link.organizerUserId },

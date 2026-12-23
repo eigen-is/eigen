@@ -888,6 +888,7 @@ async function main(): Promise<void> {
             parentEventId: null,
             recurrenceDate: null,
             status: 'confirmed',
+            private: false,
             sequence: 0,
             etag: '',
             data: {

@@ -32,6 +32,7 @@ const rowWith = (rrule: string, startTime = START): CalendarEvent => ({
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    private: false,
     sequence: 0,
     etag: '',
     data: null,

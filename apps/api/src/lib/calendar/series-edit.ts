@@ -100,7 +100,7 @@ function dateAlone(series: Series, yields: Yields, at: string, typed: EventPatch
     const edited: Partial<CalendarEvent> =
         series.dates.find((date) => date.recurrenceDate === at && date.status !== 'cancelled') ?? {};
     const { title, description, location, startTime, endTime, allDay, timezone, status, data } = edited;
-    const own = { title, description, location, startTime, endTime, allDay, timezone, status };
+    const own = { title, description, location, startTime, endTime, allDay, timezone, status, private: edited.private };
     const shown = { ...own, ...typed, data: data ? { ...data, ...typed.data } : typed.data };
     const one = { master: { ...master, ...computeOccurrenceTimes(master, at), rrule: null }, dates: [] };
     const gone = new Map(series.dates.flatMap((date) => date.recurrenceDate ?? []).map((date) => [date, null]));

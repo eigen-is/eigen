@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import ICAL from 'ical.js';
-import { parseIcs, parseResource } from '../../lib/ical';
+import { parseIcs, parseResource, serializeResource } from '../../lib/ical';
+import { readMarks } from '../../lib/ical/marks';
 import { cpuClock } from '../cpu-time';
-import { vcal } from '../ics-test-helpers';
+import { vcal, veventOf } from '../ics-test-helpers';
 
 // A CalDAV resource holds one UID, but a preview and an import feed the parser whole files: a calendar
 // export carries every series the calendar holds, each in the timezone its author kept it in.
@@ -442,5 +443,49 @@ describe('parseIcs over zone spellings', () => {
 
         expect(events).toHaveLength(1000);
         expect(new Set(events.map((event) => event.timezone))).toEqual(new Set([zone]));
+    });
+});
+
+// A message is read through its components and a stored file through its text, so each case goes through both.
+describe('which events of a file are private', () => {
+    const START = 'DTSTART:20260302T090000Z';
+    const date = (day: string, id: string, ...lines: string[]) => [
+        `RECURRENCE-ID:202603${day}T090000Z`,
+        `DTSTART:202603${day}T120000Z`,
+        `X-EIGEN-EVENT-ID:${id}`,
+        ...lines,
+    ];
+    const series = (...lines: string[]) => [START, 'RRULE:FREQ=DAILY', 'X-EIGEN-EVENT-ID:series', ...lines];
+    const LONG = 'x'.repeat(80);
+
+    test.each<[string, string[][], boolean[]]>([
+        ['no CLASS', [series(), date('03', 'a')], [false, false]],
+        ['a private series and its dates', [series('CLASS:PRIVATE'), date('03', 'a')], [true, true]],
+        ['a series that follows its date in the file', [date('03', 'a'), series('CLASS:PRIVATE')], [true, true]],
+        ['a public date of a private series', [series('CLASS:X-A'), date('03', 'a', 'CLASS:PUBLIC')], [true, true]],
+        ['one private date', [series(), date('03', 'a', 'CLASS:PRIVATE'), date('04', 'b')], [false, true, false]],
+        [
+            'one private date of a copy that holds no series',
+            [date('03', 'a', 'CLASS:PRIVATE'), date('04', 'b', 'CLASS:PUBLIC')],
+            [true, false],
+        ],
+        ['a value of a wrong type', [series('CLASS;VALUE=DATE:PUBLIC')], [true]],
+        ['a folded parameter', [series(`CLASS;X-A=${LONG}:PUBLIC`), date('03', 'a')], [false, false]],
+        ['a group and a quoted parameter', [series(`A.CLASS;X-A="${LONG}:PUBLIC":Private`)], [true]],
+        [
+            'a private date whose alarm says public',
+            [date('03', 'a', 'CLASS:PRIVATE', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'CLASS:PUBLIC', 'END:VALARM')],
+            [true],
+        ],
+    ])('%s', (_, events, expected) => {
+        const file = vcal(...events.map((lines) => veventOf('one@else', lines)));
+        expect(parseIcs(file).events.map((event) => event.private)).toEqual(expected);
+
+        const marks = readMarks(serializeResource(parseResource(file)));
+        const ids = events.map((lines) => lines.flatMap((line) => line.split('X-EIGEN-EVENT-ID:')[1] ?? [])[0]);
+        expect(ids.map(marks.isPrivate)).toEqual(expected);
+        expect(marks.holdsPrivate).toBe(expected.includes(true));
+        // An id no VEVENT names, such as a cancelled date's, is hidden where anything is.
+        expect(marks.isPrivate('unnamed')).toBe(expected.includes(true));
     });
 });

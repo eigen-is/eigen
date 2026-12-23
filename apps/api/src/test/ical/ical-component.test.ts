@@ -181,6 +181,7 @@ const MASTER: CalendarEvent = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    private: false,
     sequence: 3,
     etag: 'e',
     data: {
@@ -356,6 +357,40 @@ describe('kitchen-sink fidelity under a patch', () => {
             false,
         );
         expect(changedProperties(before, masterOf(resource))).toEqual([]);
+    });
+});
+
+describe('a private mark', () => {
+    const classOf = (vevent: ICAL.Component) =>
+        vevent
+            .getAllProperties()
+            .filter((prop) => /(^|\.)class$/.test(prop.name))
+            .map((prop) => prop.toICALString());
+
+    test('is written on a private row alone, and travels in the outbound iMIP body', () => {
+        const resource = buildResource([MASTER, { ...OVERRIDE, private: true }]);
+        expect(classOf(masterOf(resource))).toEqual([]);
+        expect(classOf(overridesOf(resource)[0])).toEqual(['CLASS:PRIVATE']);
+        expect(serializeEventForImip({ ...MASTER, private: true }, 'REQUEST')).toContain('\r\nCLASS:PRIVATE\r\n');
+    });
+
+    test.each<[string, string[], boolean, string[]]>([
+        ['hides an event with no CLASS', [], true, ['CLASS:PRIVATE']],
+        ['hides a public one', ['CLASS:PUBLIC'], true, ['CLASS:PRIVATE']],
+        ['keeps the spelling of one hidden already', ['CLASS:CONFIDENTIAL'], true, ['CLASS:CONFIDENTIAL']],
+        ['keeps an unknown value, which hides it', ['CLASS:X-SECRET'], true, ['CLASS:X-SECRET']],
+        ['opens a grouped line', ['A.CLASS:PRIVATE'], false, ['CLASS:PUBLIC']],
+        ['opens every line at once', ['CLASS:PRIVATE', 'CLASS:X-SECRET'], false, ['CLASS:PUBLIC']],
+        ['leaves an open event without a line', [], false, []],
+        ['keeps the spelling of an open one', ['CLASS;X-A=1:public'], false, ['CLASS;X-A=1:public']],
+    ])('a patch %s', (_, lines, hidden, expected) => {
+        const resource = parseResource(vcal(clientSeries(...lines)));
+        const changed = patchEvent(resource, null, { private: hidden }, CTX);
+
+        expect(classOf(masterOf(resource))).toEqual(expected);
+        expect(changed).toBe(lines.join() !== expected.join());
+        // No guest's time or answer changes, so it is no rescheduling.
+        expect(propertyOf(masterOf(resource), 'sequence').toICALString()).toBe('SEQUENCE:3');
     });
 });
 

@@ -192,6 +192,7 @@ describe('CalDAV client sync on web-created events', () => {
             rrule,
             timezone: null,
             status: 'confirmed',
+            private: false,
             sequence,
             dtstamp: null,
             recurrenceDate: null,

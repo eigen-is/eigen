@@ -257,6 +257,7 @@ export function useAllSharedCalendarEvents(
                         data: null,
                         createByUserId: null,
                         invitation: false,
+                        private: false,
                         createdAt: new Date(0),
                         updatedAt: new Date(0),
                         dates: [{ startTime, occurrenceDate: occurrenceDateToString(startTime) }],

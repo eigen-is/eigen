@@ -639,6 +639,7 @@ describe('An invitation to one occurrence of a series the guest does not hold', 
             rrule: recurrenceDate ? null : 'FREQ=WEEKLY;COUNT=4',
             timezone: null,
             status: 'confirmed' as const,
+            private: false,
             sequence,
             dtstamp: new Date(dtstamp),
             data: {

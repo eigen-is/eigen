@@ -112,6 +112,8 @@ export type CalendarEvent = {
     // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
     // the series for an override.
     invitation: boolean;
+    // Its own CLASS or its series' says so, and then who may only read the calendar gets a FreeBusyBlock.
+    private: boolean;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -168,6 +170,7 @@ export type UpdateEventInput = {
     rrule?: string | null;
     timezone?: string | null;
     status?: 'confirmed' | 'tentative' | 'cancelled';
+    private?: boolean;
     data?: EventData | null;
 };
 

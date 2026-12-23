@@ -42,6 +42,7 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     // exclusion.
     recurrenceDate?: string | null;
     status?: CalendarEvent['status'];
+    private?: boolean;
     sequence?: number;
     // Set only by an invitation receiver. The organizer's stamp replaces the local clock, so the next message can be
     // ordered against it, and a copy of one date keeps the organizer's RECURRENCE-ID.

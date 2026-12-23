@@ -36,6 +36,7 @@ const event = (p: Partial<CalendarEventOccurrence>): CalendarEventOccurrence => 
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    private: false,
     sequence: 0,
     etag: '1',
     data: null,
