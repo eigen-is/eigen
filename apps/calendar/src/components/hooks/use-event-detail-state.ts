@@ -5,7 +5,7 @@
 // save the URL takes the saved occurrence's key. The view route calls it with the URL's pair and the events it loaded.
 
 import { useAuth } from '@workspace/lib/auth';
-import { isFreeBusyEvent, isSeriesOccurrence } from '@workspace/lib/calendar';
+import { isFreeBusyEvent, isSeriesOccurrence, toLocalDateString } from '@workspace/lib/calendar';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
@@ -64,7 +64,9 @@ export function useEventDetailState({
     let nearest = Number.POSITIVE_INFINITY;
     for (const e of events) {
         if (!open || isFreeBusyEvent(e) || !isNamedBy(e, open)) continue;
-        const distance = Math.abs(e.startTime.getTime() - focus.getTime());
+        // Counted from midnight, an afternoon's event of the day before is nearer than the day's own.
+        const onDay = toLocalDateString(e.startTime) === toLocalDateString(focus);
+        const distance = onDay ? 0 : Math.abs(e.startTime.getTime() - focus.getTime());
         if (distance < nearest) {
             found = e;
             nearest = distance;
