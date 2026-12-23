@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
 
 installHappyDom();
@@ -11,17 +11,20 @@ const { useDialogOpen, useMenuOpen } = await import('../../hooks/use-dialog-open
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 function mount(useOpen = useDialogOpen) {
-    let latest: boolean | null = null;
+    const answers: boolean[] = [];
     function Harness() {
-        latest = useOpen();
+        answers.push(useOpen());
         return null;
     }
     const root = createRoot(document.createElement('div'));
-    act(() => root.render(createElement(Harness)));
+    const render = () => act(() => root.render(createElement(Harness)));
+    render();
     return {
+        // Every render's answer, the first one's too.
+        answers,
+        render,
         get open() {
-            if (latest === null) throw new Error('hook has not rendered');
-            return latest;
+            return answers.at(-1);
         },
         unmount: () => act(() => root.unmount()),
     };
@@ -59,6 +62,54 @@ describe('useDialogOpen', () => {
         wrapper.remove();
         await settle();
         expect(h.open).toBe(false);
+        h.unmount();
+    });
+
+    test('a page left with a dialog open does not answer for the next one', async () => {
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        document.body.appendChild(dialog);
+        const left = mount();
+        expect(left.open).toBe(true);
+        left.unmount();
+        dialog.remove();
+
+        const h = mount();
+        expect(h.answers).not.toContain(true);
+        document.body.appendChild(dialog);
+        await settle();
+        expect(h.open).toBe(true);
+
+        dialog.remove();
+        await settle();
+        expect(h.open).toBe(false);
+        h.unmount();
+    });
+
+    test('a second reader that mounts under an open dialog reads true at once', async () => {
+        const first = mount();
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        document.body.appendChild(dialog);
+        await settle();
+
+        const second = mount();
+        expect(second.answers).not.toContain(false);
+        dialog.remove();
+        await settle();
+        expect(first.open).toBe(false);
+        expect(second.open).toBe(false);
+        first.unmount();
+        second.unmount();
+    });
+
+    test('a render does not search the page', () => {
+        const h = mount();
+        const search = spyOn(document, 'querySelector');
+        h.render();
+        expect(h.answers.length).toBeGreaterThan(1);
+        expect(search).not.toHaveBeenCalled();
+        search.mockRestore();
         h.unmount();
     });
 });

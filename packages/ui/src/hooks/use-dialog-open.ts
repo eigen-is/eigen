@@ -18,11 +18,21 @@ const OPEN_MENU =
 // One observer for every subscriber, alive only while one is mounted.
 const listeners = new Set<() => void>();
 let observer: MutationObserver | null = null;
+// A canvas renders on every pointer move and searching its page is slow, so a render reads what the observer last saw.
+let dialogOpen = false;
+let menuOpen = false;
+
+function readPage() {
+    dialogOpen = isDialogOpen();
+    menuOpen = isMenuOpen();
+}
 
 function subscribe(onChange: () => void): () => void {
     listeners.add(onChange);
     if (!observer) {
+        readPage();
         observer = new MutationObserver(() => {
+            readPage();
             for (const listener of listeners) listener();
         });
         observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['data-state'] });
@@ -36,17 +46,20 @@ function subscribe(onChange: () => void): () => void {
     };
 }
 
+// Without an observer, as on the first render, what it last saw may be old, so the page answers.
+const getDialogSnapshot = () => (observer ? dialogOpen : isDialogOpen());
+const getMenuSnapshot = () => (observer ? menuOpen : isMenuOpen());
 const getServerSnapshot = () => false;
 
 export const isDialogOpen = () => document.querySelector(OPEN_DIALOG) !== null;
 export const isMenuOpen = () => document.querySelector(OPEN_MENU) !== null;
 
 export function useDialogOpen(): boolean {
-    return useSyncExternalStore(subscribe, isDialogOpen, getServerSnapshot);
+    return useSyncExternalStore(subscribe, getDialogSnapshot, getServerSnapshot);
 }
 
 // Is a menu open? A bar menu leaves the page live, so its arrow keys, Delete and letters reach the
 // document keymap too.
 export function useMenuOpen(): boolean {
-    return useSyncExternalStore(subscribe, isMenuOpen, getServerSnapshot);
+    return useSyncExternalStore(subscribe, getMenuSnapshot, getServerSnapshot);
 }
