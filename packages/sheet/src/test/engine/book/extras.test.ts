@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS } from '@workspace/formula/text';
 import type { Placed, Rect } from '@workspace/lib/sheets/ops';
 import { meets, WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { CellLink } from '@workspace/lib/sheets/types';
@@ -9,13 +9,11 @@ import { Extras, textOf } from '../../../engine/book/extras';
 import { ColumnSweep } from '../../../engine/book/rect-index';
 import type { Random } from './book-fixtures';
 import { below, lineMap, moveOp, randomOf } from './book-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 const LINK: Extra = { link: { type: 'webpage', address: 'https://eigen.is' } };
 const QUOTED: Extra = { qp: 1 };
 const RICH: Extra = { s: [{ v: 'a', bl: 1 }, { v: 'b' }], link: { type: 'sheet', sheet: 's1' } };
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
-
 // The weight of entries counted the slow way: an entry two units, its link three more, each run of its text one.
 function weightOf(cells: readonly Placed<Extra>[]): number {
     return cells.reduce((sum, [, , { s, link }]) => sum + 2 + (link ? 3 : 0) + (s?.length ?? 0), 0);

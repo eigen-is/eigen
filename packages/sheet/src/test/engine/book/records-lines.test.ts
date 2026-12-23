@@ -23,8 +23,6 @@ import {
     inverseOf,
     keyOf,
     keyOfRule,
-    LAST_COLUMN,
-    LAST_ROW,
     moveBlock,
     ref,
     rowsAt,
@@ -32,6 +30,7 @@ import {
     storeOfSheets,
     typedAt,
 } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 type Records = SheetContent['records'];
 

@@ -7,6 +7,7 @@ import { expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { LinesOp, MoveOp, RecordOp, Rect, SheetContent, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import { meets } from '@workspace/lib/sheets/rect';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { listRule } from '../../state/factories/validations';
@@ -47,7 +48,6 @@ function rectOn(random: Random): Rect {
     const [left, right] = spanOn(random, GRID_COLUMNS);
     return [top, left, bottom, right];
 }
-const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
 function recordsOn(random: Random, id: string): { records: SheetContent['records']; fields: Partial<SheetFields> } {
     const records: SheetContent['records'] = {

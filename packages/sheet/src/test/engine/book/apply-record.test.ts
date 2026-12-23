@@ -2,14 +2,13 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type { Op, RecordOp, Records, SheetFields } from '@workspace/lib/sheets/ops';
-import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { below, engineTabs, randomOf, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
+import { refusalOf } from './room-fixtures';
 
 function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
     return {
@@ -27,16 +26,6 @@ function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<Li
 
 function bookOf(...sheets: ListedSheet[]): Workbook {
     return new Workbook(bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets }));
-}
-
-function refusalOf(run: () => unknown): RefusalKey | undefined {
-    try {
-        run();
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
 }
 
 function fields(id: string, set: RecordOp & { type: 'sheet' } extends { set: infer S } ? S : never): RecordOp {

@@ -10,7 +10,6 @@ import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { FromWorker } from '../../../engine/book/book-worker';
@@ -27,6 +26,7 @@ import { batchOf, randomAnyOp, randomBookContent } from './batches';
 import { below, randomOf } from './book-fixtures';
 import { decoded } from './bytes';
 import { modelOf } from './model';
+import { refusalOf } from './room-fixtures';
 
 const STEPS = 14;
 
@@ -192,13 +192,8 @@ describe('the mirror law', () => {
                         if (at < entries.length) drawn.count('late');
                         let refusal: RefusalKey | undefined;
                         if (own && batch.g === head.g) {
-                            try {
-                                applyOps(head, batch.ops);
-                            } catch (error) {
-                                if (!(error instanceof Refusal)) throw error;
-                                refusal = error.key;
-                                drawn.count(`refused ${refusal}`);
-                            }
+                            refusal = refusalOf(() => applyOps(head, batch.ops));
+                            if (refusal) drawn.count(`refused ${refusal}`);
                         }
                         entries.splice(at, 0, JSON.stringify(batch));
                         body.take({ t: 'log', at, entries: [entries[at]], own });

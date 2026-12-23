@@ -3,13 +3,13 @@ import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, CellContent, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedCell } from '@workspace/lib/test/sheet-runs';
 import { addedSheets, bookFrom, listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
 import { DrawnCases, seedChunks } from '../../seeds';
+import { land } from './apply-laws';
 import {
     batchOf,
     LATER,
@@ -21,10 +21,11 @@ import {
     someSheet,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { below, randomOf } from './book-fixtures';
+import { below, pick, randomOf } from './book-fixtures';
 import { bytes, decoded, fold } from './bytes';
 import type { Model } from './model';
 import { modelOf } from './model';
+import { outcomeOf, refusalOf, sheetOf } from './room-fixtures';
 
 // The shapes a computed load must meet before its first pass, on every sheet of the start: a formula that holds
 // #REF! until its switch turns, one that reads it, one that always holds #REF!, a loop and a reader of it, the clock
@@ -48,24 +49,6 @@ const LOOP = /^=R\[1\]C\+R\d+C\d+$/;
 const PAST_SLOTS: Op = inputOp('s0', {
     cells: [1, 2, 3, 4].map((column) => [GRID_ROWS - 1, column, { v: 1 }] as const),
 });
-
-type Landed = { refused: RefusalKey; inverse?: undefined } | { refused?: undefined; inverse: Op[] };
-
-// A batch as a host lands it: its ops, then its clock, which a refused batch never reaches.
-function land(book: Workbook, { ops, now, seed }: Batch): Landed {
-    try {
-        const inverse = applyOps(book, ops);
-        book.setClock(now, seed);
-        return { inverse };
-    } catch (error) {
-        if (error instanceof Refusal) return { refused: error.key };
-        throw error;
-    }
-}
-
-function pick<T>(random: Random, list: readonly T[]): T {
-    return list[below(random, list.length)];
-}
 
 // A random book with the trap on every sheet, to be computed whole, and half the time its computed fold.
 function startOf(random: Random): Book {
@@ -218,27 +201,26 @@ describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
                         ? afterLoadBatch(random, model, tags)
                         : batchOf(random, model, randomAnyOp, 6);
                     log.push(batch);
-                    const expected = land(replay, batch);
+                    const landOn = (book: Workbook) => outcomeOf(() => land(book, batch));
+                    const expected = landOn(replay);
                     // The replaying reader runs its pass after every batch, as a tab does.
                     const replayed = bytes(replay);
                     if (lazy) {
-                        const got = land(lazy, batch);
-                        expect(got.refused).toBe(expected.refused);
-                        if (got.inverse && expected.inverse) {
-                            expect(withoutValues(got.inverse)).toEqual(withoutValues(expected.inverse));
-                        }
+                        const got = landOn(lazy);
+                        if (typeof got === 'string' || typeof expected === 'string') expect(got).toEqual(expected);
+                        else expect(withoutValues(got)).toEqual(withoutValues(expected));
                     }
                     if (!loaded) continue;
-                    const got = land(loaded, batch);
-                    expect(got.refused).toBe(expected.refused);
-                    expect(got.inverse).toEqual(expected.inverse);
+                    const got = landOn(loaded);
+                    expect(got).toEqual(expected);
                     expect(bytes(loaded)).toBe(replayed);
-                    if (expected.refused) drawn.count(`refused ${expected.refused}`);
-                    if (expected.inverse) for (const op of batch.ops) drawn.count(`checked ${op.kind}`);
+                    const refused = typeof expected === 'string';
+                    if (refused) drawn.count(`refused ${expected}`);
+                    else for (const op of batch.ops) drawn.count(`checked ${op.kind}`);
                     if (!folds.includes(at)) continue;
                     // The batch that met the load before its first pass.
-                    drawn.count(expected.refused ? 'after load refused' : 'after load landed');
-                    if (expected.refused) continue;
+                    drawn.count(refused ? 'after load refused' : 'after load landed');
+                    if (refused) continue;
                     for (const op of batch.ops) drawn.count(`after load ${op.kind}`);
                     for (const tag of new Set(batch.ops.map((op) => tags.get(op))))
                         if (tag) drawn.count(`after load ${tag}`);
@@ -308,22 +290,22 @@ describe('engine/book — LAW 7: every reader refuses alike', () => {
                     const { now, seed: found } = taking.content();
                     const own: Op[][] = [];
                     for (let extra = below(random, 3); extra > 0; extra -= 1) {
-                        const landed = land(
-                            taking,
-                            pastNowAndThen(random, batchOf(random, modelOf(taking.content()), randomAnyOp, 4)),
-                        );
-                        drawn.count(landed.refused ? 'own refused' : 'own landed');
-                        if (landed.inverse) own.push(landed.inverse);
+                        const model = modelOf(taking.content());
+                        const batch = pastNowAndThen(random, batchOf(random, model, randomAnyOp, 4));
+                        const inverse = outcomeOf(() => land(taking, batch));
+                        drawn.count(typeof inverse === 'string' ? 'own refused' : 'own landed');
+                        if (typeof inverse !== 'string') own.push(inverse);
                     }
                     for (const inverse of own.reverse()) {
-                        expect(land(taking, { g: start.g, now, seed: found, ops: inverse }).refused).toBeUndefined();
+                        expect(refusalOf(() => land(taking, { now, seed: found, ops: inverse }))).toBeUndefined();
                         drawn.count('own taken back');
                     }
                     const batch = pastNowAndThen(random, batchOf(random, modelOf(replay.content()), randomAnyOp, 6));
                     log.push(batch);
-                    refusals.replay.push(land(replay, batch).refused);
-                    refusals.taking.push(land(taking, batch).refused);
-                    if (loaded) refusals.loaded.push(land(loaded, batch).refused);
+                    const refusalOn = (book: Workbook) => refusalOf(() => land(book, batch));
+                    refusals.replay.push(refusalOn(replay));
+                    refusals.taking.push(refusalOn(taking));
+                    if (loaded) refusals.loaded.push(refusalOn(loaded));
                     if (random() < 0.5) bytes(replay);
                 }
                 expect(refusals.taking).toEqual(refusals.replay);
@@ -357,17 +339,7 @@ describe('engine/book — a kept formula typed with no value', () => {
     // It holds #REF! from the write, so its inverse carries that #REF! as given whether a pass ran or not.
     test('is taken back alike before a pass and after one', () => {
         const inverses = [false, true].map((pass) => {
-            const sheet = {
-                id: 'a',
-                fields: { name: 'a', order: 'a0' },
-                cells: [],
-                looks: [],
-                bands: [],
-                rows: [],
-                columns: [],
-                records: {},
-            };
-            const book = new Workbook(bookFrom({ g: 1, now: 1, seed: 1, computed: false, sheets: [sheet] }));
+            const book = new Workbook(bookFrom({ g: 1, now: 1, seed: 1, computed: false, sheets: [sheetOf('a')] }));
             applyOps(book, [inputOp('a', { cells: [[0, 0, { f: "='[b.xlsx]S'!R1C1" }]] })]);
             if (pass) bytes(book);
             return applyOps(book, [inputOp('a', { cells: [[0, 0, { v: 1 }]] })]);

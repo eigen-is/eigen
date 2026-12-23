@@ -6,13 +6,14 @@
 import { describe, expect, test } from 'bun:test';
 import { compareRules, rangesAfter } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, LinesOp, MoveOp, Rect, Span, ValidationRecord } from '@workspace/lib/sheets/ops';
-import { intersect } from '@workspace/lib/sheets/rect';
+import { intersect, meets } from '@workspace/lib/sheets/rect';
 import { LineMap } from '../../../engine/book/record-lines';
 import type { BookRecords } from '../../../engine/book/records';
 import { listRule } from '../../state/factories/validations';
 import type { Random } from './book-fixtures';
-import { below, randomOf } from './book-fixtures';
-import { LAST_COLUMN, LAST_ROW, planned, rowsAt, storeOf } from './records-fixtures';
+import { below, pick, randomOf } from './book-fixtures';
+import { planned, rowsAt, storeOf } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 const CASES = 120;
 const STEPS = 6;
@@ -22,9 +23,7 @@ const COLUMN_EDGES = [0, 3, 4, 7, 8, 15, 16, 8192, LAST_COLUMN - 9, LAST_COLUMN]
 const SIZES = [1, 1, 2, 8, 9, 32, 33, 64, 65, 5000];
 const ORDERS = ['a0', 'a1', 'a1', 'a2', 'a3'];
 
-const pick = <T>(random: Random, list: readonly T[]): T => list[below(random, list.length)];
 const clamp = (value: number, last: number) => Math.max(0, Math.min(last, value));
-const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 const rowOn = (random: Random) => clamp(pick(random, ROW_EDGES) + below(random, 5) - 2, LAST_ROW);
 const columnOn = (random: Random) => clamp(pick(random, COLUMN_EDGES) + below(random, 5) - 2, LAST_COLUMN);
 
