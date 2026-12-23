@@ -7,7 +7,6 @@
 import { redirect, useSearch } from '@tanstack/react-router';
 import { safeRedirect } from '@workspace/lib/api';
 import { cleanAddress } from '@workspace/lib/validation';
-import { z } from 'zod';
 import { LoginPage } from './login-page';
 
 function LoginRoute({ adminsOnly }: { adminsOnly: boolean }) {
@@ -19,25 +18,26 @@ function LoginRoute({ adminsOnly }: { adminsOnly: boolean }) {
     return <LoginPage email={email ? cleanAddress(email) : undefined} adminsOnly={adminsOnly} />;
 }
 
-const loginSearchSchema = z.object({
-    redirect: z
-        .string()
-        .optional()
-        .catch('')
-        .transform((target) => target && safeRedirect(target)),
-    email: z.string().optional().catch(''),
-});
+type LoginSearch = { redirect?: string; email?: string };
+
+// Every param gets a value, undefined included: the router keeps the raw one of a param this leaves out.
+function validateLoginSearch({ redirect, email }: Record<string, unknown>): LoginSearch {
+    return {
+        redirect: typeof redirect === 'string' && redirect ? safeRedirect(redirect) : undefined,
+        email: typeof email === 'string' ? email : undefined,
+    };
+}
 
 export function createLoginRouteOptions(fallback = '/', { adminsOnly = false } = {}) {
     return {
         component: () => <LoginRoute adminsOnly={adminsOnly} />,
-        validateSearch: loginSearchSchema,
+        validateSearch: validateLoginSearch,
         beforeLoad: async ({
             context,
             search,
         }: {
             context: { auth: { isAuthenticated: boolean } };
-            search: { redirect?: string; email?: string };
+            search: LoginSearch;
         }) => {
             if (!context.auth.isAuthenticated) return;
             const target = search.redirect || fallback;
