@@ -219,6 +219,8 @@ Shared rows know their group: a `FileAction` names one, and `FileActionMenuItems
 
 Bar menus (File, Edit, Format) keep Google's order, which users know from Docs, except that their delete rows go last and red.
 
+A context menu closes in one step, without the fade a dropdown has. Its rows are drawn from the item its host holds, and closing clears that item, so a fade would show the menu shrinking to an empty bar. `ContextMenuAnchor` hides the closed menu, which Radix then removes at once. `animate-none` would lose there, since `animate-out` comes later in the built stylesheet.
+
 ## The app bar's menus are one Radix Menubar
 
 **The menus at the left of a document app's bar are one shadcn `Menubar`, each menu an `AppBarMenu`.** They are non-modal, as Google's are: a press outside closes the menu and also reaches what is under it, so it focuses an input or selects a cell. Where that press would change something, it only closes the menu: the canvas and a formula being composed ask `pressClosesMenu` (`menubar.tsx`) on their pointerdown, which runs before Radix closes the menu. The icon row's dropdowns and the share kebab are `modal={false}` for the same reason.
@@ -314,6 +316,14 @@ Only `apps/drive` mounts `DriveLayout` directly. Docs, Stickies, Slides and Shee
 ## Every Drive list has one empty text and one error text
 
 `DriveList` draws both, so no page passes copy of its own. An empty list shows `EmptyState`'s default sentence in place of the table or grid, so it centers in the whole list area, with a hint only where you can drop or create (the button's own label when the list creates one kind). Drawn below the table, the two `flex-1` children split the column and the sentence sat in its lower half. A failed load shows `ErrorState`'s default sentence alone, with no error detail; the error boundary shows the same one. A page that needs other words is a different screen, such as `RequestAccessView` for a folder you can't read.
+
+## A loader waits 300 ms before it shows
+
+Most waits in Eigen end within 100 ms. A loader for one of those is a flash, and where it takes room the page around it jumps twice. So a loader that stands for a wait takes the class `eigen-late` (`globals.css`), a 300 ms animation that keeps it hidden and out of the layout, in Chrome, Safari and Firefox alike, also under reduced motion. A screen reader finds it once it shows. `LoadingState`, `LoadingScreen`, a pending `Button`, `SidebarSection` and `StorageUsage` have it built in.
+
+- The class is not in `EigenLoader` itself, because some places show that as a steady part of the page, such as the setup wizard's logo, the progress dialog and the sheet's computing chip. There a late arrival would be the jump.
+- The message of a `LoadingState` doesn't wait. It explains a wait that is already long or that went wrong, such as a document whose storage is slow, and the loader stands by then.
+- Each loader counts its own 300 ms, so a chain of waits, one after the other, stays blank a little longer.
 
 ## A file's icon comes from its name as well as its MIME type
 

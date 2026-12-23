@@ -49,6 +49,15 @@ test('the menu draws the rows the host passed', async () => {
     await cleanup();
 });
 
+// The host drops its item as the menu closes, so a menu that faded out would show itself empty. happy-dom has no built
+// CSS, so the class is what a test can see.
+test('a closing menu is hidden at once', async () => {
+    const { cleanup } = await mountInTransformedHost();
+    const hidden = document.querySelector('[role="menu"]')?.classList.contains('data-[state=closed]:hidden');
+    await cleanup();
+    expect(hidden).toBe(true);
+});
+
 // On Windows the menu key's contextmenu comes as the key comes up, when the menu it opened holds the focus. A
 // right-click inside the menu keeps the browser's own menu, as before.
 test('a key’s contextmenu inside the menu opens no browser menu over it, and a pointer’s stays the browser’s', async () => {

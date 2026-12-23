@@ -87,7 +87,7 @@ beforeEach(() => {
             const url = String(input instanceof Request ? input.url : input);
             asked.push(new URL(url).pathname);
             const ids: string[] = init?.body ? (JSON.parse(String(init.body)) as { ids: string[] }).ids : [];
-            if (url.endsWith('/users/lookup') && lookupHeld) return new Promise<Response>(() => {});
+            if (/\/(users\/lookup|p\/users)$/.test(url) && lookupHeld) return new Promise<Response>(() => {});
             if (url.endsWith('/users/lookup'))
                 return Response.json(Object.fromEntries(ids.map((id) => [id, LOOKUP[id]])));
             if (url.endsWith('/p/users')) {
@@ -249,6 +249,24 @@ describe('usePerson before the lookup answers', () => {
         const { seen, unmount } = await render(ANNA, {});
         expect(seen.latest?.isLoading).toBe(true);
         await unmount();
+    });
+
+    // A photo that changed with the answer would load a second picture over the first.
+    test.each([
+        ['a member', ANNA, VIEWER],
+        ['a former member', LEAVER, VIEWER],
+        ['an id nobody knows', NOBODY, VIEWER],
+        ['a team', TEAM, VIEWER],
+        ['a member, to a visitor', ANNA, null],
+        ['a former member, to a visitor', LEAVER, null],
+    ])('%s has the photo they keep once it answers', async (_who, reference, viewer) => {
+        auth.user = viewer;
+        lookupHeld = true;
+        const { seen, unmount } = await render(reference, {});
+        const before = seen.latest?.avatarSrc;
+        await unmount();
+        lookupHeld = false;
+        expect(before).toBe((await shown(reference)).avatarSrc);
     });
 });
 

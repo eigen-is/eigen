@@ -1,10 +1,12 @@
 // Draws one context menu at a point, for a host that holds its state in useContextMenu, such as a Drive listing, a
 // chat or a canvas. The menu opens below a zero-size trigger at that point, keeps its keys and presses from the host
-// underneath, and gives the focus back through restoreFocus as it closes.
+// underneath, and gives the focus back through restoreFocus as it closes. It closes in one step, without the fade other
+// menus have, because its rows go with the host's item and the fade would show an empty menu.
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@workspace/ui/components/dropdown-menu';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { cn } from '../../lib/utils';
 
 type ContextMenuAnchorProps = {
     contextMenu: {
@@ -43,7 +45,7 @@ export function ContextMenuAnchor({ contextMenu, children, className, onCloseAut
                 side="bottom"
                 align="start"
                 collisionPadding={8}
-                className={className}
+                className={cn('data-[state=closed]:hidden', className)}
                 // A Radix menu never stops its events, and portaled content still bubbles through the React tree.
                 // Without these stops, a key or a click in the menu would reach the host underneath, such as a list's
                 // keys or a grid's selection. A canvas host hit-tests on pointerdown and would clear the selection the

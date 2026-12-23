@@ -42,7 +42,7 @@ export function StorageUsage({ className, condensed = false, onlyWhenNearlyFull 
                         <span className="text-xs font-normal text-muted-foreground">Storage</span>
                         <span className="text-xs text-muted-foreground">
                             {storageLoading ? (
-                                <EigenLoader />
+                                <EigenLoader className="eigen-late" />
                             ) : storageData ? (
                                 `${formatFileSize(totalUsed)} / ${formatFileSize(totalMax)}`
                             ) : (

@@ -5,6 +5,7 @@ import type { DrivePath } from '../../../../types/drive';
 import { PERSON_REFUSALS } from '../../../../validation';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, trackingClient } from '../../../transfer-harness';
+import { waitUntil } from '../../../wait-until';
 
 installTransferHarness();
 
@@ -131,6 +132,18 @@ describe('the sharing reads', () => {
         await unmount();
         return queryClient;
     }
+
+    test("whether someone else's folder may be written in is unknown until the server answers", async () => {
+        const { useCanWriteFolder } = await import('../../../../core/drive/hooks/use-drive-access');
+        const seen: (boolean | undefined)[] = [];
+        const { unmount } = await renderHook(() => {
+            seen.push(useCanWriteFolder(TEAM, 'm2', 'folder'));
+        }, trackingClient().queryClient);
+        await waitUntil(() => seen.at(-1) !== undefined, 'the server to answer');
+        await unmount();
+        expect(seen[0]).toBeUndefined();
+        expect(seen.at(-1)).toBe(false);
+    });
 
     test('a missing path asks the server nothing', async () => {
         await read(undefined);

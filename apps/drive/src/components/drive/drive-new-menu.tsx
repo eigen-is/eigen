@@ -1,7 +1,7 @@
 // The New button at the top of the Drive sidebar: a menu that creates a folder or a document, or uploads files, into
 // the folder the user has open, else their own drive root. The app shell draws it. It is greyed out in a folder the
-// user may only view and until that folder has loaded, and after a new folder or an upload the view moves to the
-// folder it went into.
+// user may only view. Until that is known, and the folder has loaded, the menu opens with its rows greyed, and they work
+// as soon as it is. After a new folder or an upload the view moves to the folder it went into.
 
 import { useMatch, useNavigate } from '@tanstack/react-router';
 import { useCanWriteFolder, usePathInfo, useRootFolder } from '@workspace/lib/drive';
@@ -49,7 +49,7 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
 
     const targetPath = (routeMatch ? (isAlias ? urlRoot : currentPath) : rootPath) ?? null;
     const canWriteFolder = useCanWriteFolder(currentOwnerId ?? '', currentMountId ?? '', currentPathId ?? '');
-    const canCreate = !!targetPath && (!routeMatch || canWriteFolder);
+    const canWrite = routeMatch ? canWriteFolder : true;
 
     const handleAfterAction = () => {
         if (!targetPath) return;
@@ -73,11 +73,11 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <SidebarPrimaryButton label="New" condensed={condensed} disabled={!canCreate} />
+                    <SidebarPrimaryButton label="New" condensed={condensed} disabled={canWrite === false} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align={condensed ? 'center' : 'start'}>
                     {createItems.map(({ kind, icon: Icon, label, onSelect }) => (
-                        <DropdownMenuItem key={kind} onClick={onSelect}>
+                        <DropdownMenuItem key={kind} disabled={!targetPath || !canWrite} onClick={onSelect}>
                             <Icon className="h-4 w-4" />
                             {label}
                         </DropdownMenuItem>

@@ -21,6 +21,8 @@ type CommentThreadProps = {
     // The container this comment sits in: its notifications are tagged with that path, not the chat's.
     pathId: string;
     chatName: string;
+    // Whether the comment index counts a reply. A thread without one loads in silence, so its card keeps its height.
+    hasReplies: boolean;
     // The card the thread belongs to, drawn above the messages.
     lead?: ReactNode;
     // Whether the reply box takes the focus as the thread shows, as it does in a dialog.
@@ -28,17 +30,26 @@ type CommentThreadProps = {
     className?: string;
 };
 
-export function CommentThread({ ownerId, mountId, pathId, chatName, lead, autoFocus, className }: CommentThreadProps) {
+export function CommentThread({
+    ownerId,
+    mountId,
+    pathId,
+    chatName,
+    hasReplies,
+    lead,
+    autoFocus,
+    className,
+}: CommentThreadProps) {
     const { resolveChatId, isChatMissing } = useMediaResolver();
     const chatId = resolveChatId(chatName);
 
-    // A name the listing lacks waits for the listing's refetch, with the loading line the message list shows. A thread
+    // A name the listing lacks waits for the listing's refetch, as the message list waits for its messages. A thread
     // known to be gone shows the card alone, such as a visitor's, whose listing has no chat folder.
     if (!chatId) {
         return (
             <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', className)}>
                 {lead}
-                {!isChatMissing(chatName) && <LoadingState />}
+                {hasReplies && !isChatMissing(chatName) && <LoadingState />}
             </div>
         );
     }
@@ -50,6 +61,7 @@ export function CommentThread({ ownerId, mountId, pathId, chatName, lead, autoFo
             mountId={mountId}
             pathId={pathId}
             chatId={chatId}
+            hasReplies={hasReplies}
             lead={lead}
             autoFocus={autoFocus}
             className={className}
@@ -62,6 +74,7 @@ function CommentThreadInner({
     mountId,
     pathId,
     chatId,
+    hasReplies,
     lead,
     autoFocus,
     className,
@@ -87,7 +100,7 @@ function CommentThreadInner({
                     </>
                 }
                 messages={chat.messages}
-                isLoading={chat.isLoading}
+                isLoading={chat.isLoading && hasReplies}
                 viewer={chat.viewer}
                 ownerId={ownerId}
                 mountId={mountId}

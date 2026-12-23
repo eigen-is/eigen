@@ -56,7 +56,7 @@ When something was stripped, the reader says "Remote images are hidden" beside a
 
 ## A mailbox name is a folder name, not an id
 
-The sidebar shows the six standard mailboxes, then every other folder on disk whose name Eigen can address, so a folder a mail client made just shows up. A custom name is literal: `Projects` and `projects` are two folders. Dovecot writes non-ASCII names in modified UTF-7, which `mailboxDisplayName` decodes. Which names the store refuses: [IMAP.md](IMAP.md#a-mailbox-name-is-refused-only-for-what-breaks-a-path).
+The sidebar's column stands from the start: empty until Mail knows whose mailbox it shows, then with the six standard mailboxes, which every account has, before the server has listed them. So the list beside it never moves aside. The column goes only when there is no mailbox to show. The sidebar shows the six standard mailboxes, then every other folder on disk whose name Eigen can address, so a folder a mail client made just shows up. A custom name is literal: `Projects` and `projects` are two folders. Dovecot writes non-ASCII names in modified UTF-7, which `mailboxDisplayName` decodes. Which names the store refuses: [IMAP.md](IMAP.md#a-mailbox-name-is-refused-only-for-what-breaks-a-path).
 
 ## The web app makes, renames and deletes folders the way a mail app does
 

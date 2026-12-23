@@ -101,7 +101,7 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
             <AccountSwitcher condensed={condensed} />
             <EmailComposeButton condensed={condensed} />
 
-            <SidebarSection condensed={condensed} loading={isLoading}>
+            <SidebarSection condensed={condensed}>
                 {standardMailboxList.map((item) => (
                     <MailboxRow key={item.path} item={item} condensed={condensed} onMoveToFolder={moveTo} />
                 ))}

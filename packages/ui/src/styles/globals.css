@@ -594,6 +594,20 @@
         @apply rounded-none shadow-[0_1px_2px_0_rgb(0_0_0/0.08)];
     }
 
+    /* A loader that stands only for a wait: a short one ends before it shows. Until then it takes no room and a screen
+       reader finds none. Not `display: none`, which Firefox ignores in an animation. */
+    .eigen-late {
+        animation: eigen-late 0.3s;
+    }
+
+    @keyframes eigen-late {
+        from,
+        to {
+            position: fixed;
+            visibility: hidden;
+        }
+    }
+
     .eigen-search-flash {
         animation: eigen-search-ring-flash 1.1s ease-out;
     }

@@ -144,6 +144,7 @@ test('a thread the chat folder does not list shows the loading line and no reply
             mountId: 'm1',
             pathId: 'doc-1',
             chatName: card.chatName ?? '',
+            hasReplies: true,
         }),
     ));
     expect(document.querySelector('svg')).not.toBeNull();
