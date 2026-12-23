@@ -1,6 +1,6 @@
 // The bell in every app's top bar: the unread count, and a list of the user's notifications that opens what each one
-// names. The list stays blank while its first fetch runs, rather than say there are none. describeNotification gives
-// each row its words, and the row shows who acted by reference.
+// names. It says there are none only once its first fetch has answered. describeNotification gives each row its words,
+// and the row shows who acted by reference.
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { peopleInChatPreview } from '@workspace/lib/chat';
@@ -23,6 +23,7 @@ import { ActivityRow } from '../../activity-row';
 import { Button } from '../../button';
 import { CountBadge } from '../../count-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '../../popover';
+import { LoadingState } from './loading-state';
 import { NotificationBadge } from './notification-badge';
 
 type PreviewOptions = Parameters<typeof describeNotification>[1];
@@ -128,6 +129,11 @@ export function NotificationBell() {
                     )}
                 </div>
                 <div className="max-h-80 sm:max-h-112 overflow-y-auto">
+                    {isPending && (
+                        <div className="h-21">
+                            <LoadingState />
+                        </div>
+                    )}
                     {notifications.length === 0 && !isPending && (
                         <div className="px-3 py-8 text-center text-sm text-muted-foreground">No notifications</div>
                     )}

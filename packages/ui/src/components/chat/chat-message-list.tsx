@@ -63,8 +63,7 @@ type MessageActions = { canSaveAttachments: boolean; canEdit: boolean; canDelete
 
 function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
     if (prev.author !== curr.author) return false;
-    const diff = new Date(curr.createdAt).getTime() - new Date(prev.createdAt).getTime();
-    return diff < 5 * 60 * 1000;
+    return curr.createdAt.getTime() - prev.createdAt.getTime() < 5 * 60 * 1000;
 }
 
 export function ChatMessageList({
@@ -223,7 +222,7 @@ export function ChatMessageList({
         <div ref={scrollRef} className={cn('flex-1 overflow-y-auto relative', className)}>
             {lead}
             {isFetchingOlderMessages && (
-                <div className="flex justify-center py-3">
+                <div className="eigen-late flex justify-center py-3">
                     <EigenLoader />
                 </div>
             )}
@@ -428,6 +427,15 @@ function MessageRow({
         </div>
     ) : null;
 
+    const header = !grouped && (
+        <div className="flex items-baseline gap-2">
+            <UserNameCard reference={message.author} className="text-sm font-medium text-foreground" />
+            <span className="text-xs text-muted-foreground">{formatDateTime(message.createdAt)}</span>
+            {message.type === 'whisper' && <span className="text-xs text-primary font-medium italic">whisper</span>}
+            {message.editedAt && <span className="text-xs text-muted-foreground">(edited)</span>}
+        </div>
+    );
+
     if (message.type === 'emote') {
         return (
             <div
@@ -444,12 +452,7 @@ function MessageRow({
                     )}
                 </div>
                 <div className="flex-1 min-w-0 pb-1">
-                    {!grouped && (
-                        <div className="flex items-baseline gap-2">
-                            <UserNameCard reference={message.author} className="text-sm font-medium text-foreground" />
-                            <span className="text-xs text-muted-foreground">{formatDateTime(message.createdAt)}</span>
-                        </div>
-                    )}
+                    {header}
                     <RichContent
                         text={message.content}
                         plainNames
@@ -475,13 +478,7 @@ function MessageRow({
                     {!grouped && <UserAvatar reference={message.author} size="sm" />}
                 </div>
                 <div className="flex-1 min-w-0 pb-1">
-                    {!grouped && (
-                        <div className="flex items-baseline gap-2">
-                            <UserNameCard reference={message.author} className="text-sm font-medium text-foreground" />
-                            <span className="text-xs text-muted-foreground">{formatDateTime(message.createdAt)}</span>
-                            <span className="text-xs text-primary font-medium italic">whisper</span>
-                        </div>
-                    )}
+                    {header}
                     <RichContent
                         text={message.content}
                         className="text-sm text-muted-foreground italic whitespace-pre-wrap break-words"
@@ -500,13 +497,7 @@ function MessageRow({
         >
             <div className="w-9 shrink-0 pt-0.5">{!grouped && <UserAvatar reference={message.author} size="sm" />}</div>
             <div className="flex-1 min-w-0 pb-1">
-                {!grouped && (
-                    <div className="flex items-baseline gap-2">
-                        <UserNameCard reference={message.author} className="text-sm font-medium text-foreground" />
-                        <span className="text-xs text-muted-foreground">{formatDateTime(message.createdAt)}</span>
-                        {message.editedAt && <span className="text-xs text-muted-foreground">(edited)</span>}
-                    </div>
-                )}
+                {header}
                 {editBox || (
                     <>
                         <RichContent

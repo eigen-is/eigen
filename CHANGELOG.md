@@ -29,9 +29,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset
 - **Big spreadsheets** — editing and moving around a big workbook in Sheets is smoother. While you hold a key, the values that follow it keep up, also on a slower computer
 - **Opening Mail and Drive** — both build up in fewer steps, nothing moves aside as Mail loads, and Drive's **New** button has its full color at once. A loading sign shows only when a wait lasts
-- **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the next and previous photo load ahead, so an arrow key shows them sooner
-- **Cards and comments** — a card without replies keeps its size as you open it, where it made room for a loading sign and shrank again
-- **Long chats, big drawings and long docs** — writing in a long chat, moving through a big folder in Drive, typing and panning in a big drawing or a long deck, and pressing Enter in a long doc are smoother
+- **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the photos before and after load ahead, so an arrow key shows them sooner
+- **Long chats, big drawings and long docs** — sending a message in a long chat, moving through a big folder in Drive, panning a big drawing, typing in a big drawing or a long deck, and pressing Enter in a long doc are smoother
 - **Menus** — menus, submenus and dropdown lists open at once, without a fade
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
 - **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones

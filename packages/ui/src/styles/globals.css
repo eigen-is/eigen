@@ -208,8 +208,6 @@
     --text-2xs: 0.6875rem;
     --text-2xs--line-height: 1rem;
 
-    --animate-accordion-down: accordion-down 0.2s ease-out;
-    --animate-accordion-up: accordion-up 0.2s ease-out;
     --animate-collapsible-down: collapsible-down 0.2s ease-out;
     --animate-collapsible-up: collapsible-up 0.2s ease-out;
     --animate-preview-wait: preview-wait 0s 400ms forwards;
@@ -218,24 +216,6 @@
     @keyframes preview-wait {
         to {
             --preview-fade-from: 0;
-        }
-    }
-
-    @keyframes accordion-down {
-        from {
-            height: 0;
-        }
-        to {
-            height: var(--radix-accordion-content-height);
-        }
-    }
-
-    @keyframes accordion-up {
-        from {
-            height: var(--radix-accordion-content-height);
-        }
-        to {
-            height: 0;
         }
     }
 
@@ -606,6 +586,11 @@
        reader finds none. Not `display: none`, which Firefox ignores in an animation. */
     .eigen-late {
         animation: eigen-late 0.3s;
+    }
+
+    /* What a late loader takes the place of, such as a button's icon: it goes in the frame the loader shows. */
+    .eigen-until-late {
+        animation: eigen-late 0s 0.3s forwards;
     }
 
     @keyframes eigen-late {

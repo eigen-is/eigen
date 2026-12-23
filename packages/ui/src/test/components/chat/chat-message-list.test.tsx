@@ -440,7 +440,7 @@ test('a deleted message between two of one author keeps them in one group', asyn
 // Older messages land above the one the reader is on, and the list keeps that message where it was. Left at the top,
 // it would ask for the next page at once, and the next, until the whole history had loaded. The scroller's height is
 // faked here as 100 px a message; whether a real browser keeps the position needs a look in one.
-test('an older page that lands keeps the reader where they were, and asks for no more on its own', async () => {
+test('an older page loads behind a late loader, keeps the reader where they were and asks for no more', async () => {
     const older = Array.from(
         { length: 10 },
         (_, i): ChatMessage => ({
@@ -480,6 +480,7 @@ test('an older page that lands keeps the reader where they were, and asks for no
     scroller.scrollTop = 50;
     await act(async () => scroller.dispatchEvent(new Event('scroll')));
     expect(asked.count).toBe(1);
+    expect(scroller.querySelector('.eigen-late [aria-label="Loading"]')).not.toBeNull();
 
     await act(async () => page.land());
     expect(scroller.scrollTop).toBe(1050);

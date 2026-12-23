@@ -1,7 +1,7 @@
 // The sidebar's unread counts come from the last mailbox list the server sent, so a refetch that fails, such as on a
-// burst of 429s, keeps them, and a list that has yet to arrive, or never did, shows the mailboxes without counts. The Folders section
-// always shows, with a + to make one, and says so when the list failed to arrive; a custom folder has a pencil to edit
-// it and takes dropped mail, and a folder whose delete runs is hidden.
+// burst of 429s, keeps them, and a list that has yet to arrive, or never did, shows the mailboxes without counts. The
+// Folders section always shows, with a + to make one, and says so when the list failed to arrive; a custom folder has a
+// pencil to edit it and takes dropped mail, and a folder whose delete runs is hidden.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

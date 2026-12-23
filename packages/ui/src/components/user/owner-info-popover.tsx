@@ -55,14 +55,14 @@ export function OwnerInfoPopover({ reference, tooltipText, triggerClassName, chi
 
 function TeamMembersContent({ reference }: { reference?: Reference }) {
     const { displayName } = usePerson(reference);
-    const { data: members = [] } = useTeamMembers(parseOwnerId(reference ?? '').id);
+    const { data: members = [], isPending } = useTeamMembers(parseOwnerId(reference ?? '').id);
 
     return (
         <CollapsibleUserList
             title={displayName}
             count={members.length}
             collapseThreshold={Number.POSITIVE_INFINITY}
-            summaryLines={[`${members.length} ${members.length === 1 ? 'member' : 'members'}`]}
+            summaryLines={isPending ? [] : [`${members.length} ${members.length === 1 ? 'member' : 'members'}`]}
         >
             {members.map((member) => (
                 <UserItem key={member.userId} reference={member.ref} />

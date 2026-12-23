@@ -1,5 +1,6 @@
-// The icon-only button of every toolbar, panel and dialog: flat, with its tooltip as its name. It takes no outline
-// variant, so an icon can't grow a border: only a button with text has an edge.
+// The icon-only button of every toolbar, panel and dialog: flat, with its tooltip as its name. While it is pending, its
+// icon stays until the button's spinner shows, which takes its place. It takes no outline variant, so an icon can't grow
+// a border: only a button with text has an edge.
 
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '../../../lib/utils';
@@ -49,8 +50,7 @@ export const TooltipButton = ({
                     // Keeps the focus where it was on a press. The click still fires.
                     onMouseDown={preventFocusLoss ? (e: React.MouseEvent) => e.preventDefault() : undefined}
                 >
-                    {/* A pending Button draws its spinner, which takes the icon's place. */}
-                    {!pending && <Icon className="h-4 w-4" />}
+                    <Icon className={cn('h-4 w-4', pending && 'eigen-until-late')} />
                 </Button>
             </TooltipTrigger>
             <TooltipContent>{tooltipText}</TooltipContent>

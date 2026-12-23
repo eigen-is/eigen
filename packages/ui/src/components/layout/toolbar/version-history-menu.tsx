@@ -22,6 +22,7 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
 } from '../../dropdown-menu';
+import { LoadingState } from '../app/loading-state';
 
 // Only the menu rows. Its owner renders RestoreVersionDialog and DeleteHistoryDialog outside the menu's content,
 // where Radix would unmount them the moment the menu closes.
@@ -35,7 +36,7 @@ export function VersionHistoryMenu({
     // The size of the listed versions, which the dialog says it frees.
     onRequestDeleteHistory: (size: number) => void;
 }) {
-    const { data } = useVersions(path.ownerId, path.mountId, path.id);
+    const { data: versions = [], isPending } = useVersions(path.ownerId, path.mountId, path.id);
     const save = useSaveVersion(path.ownerId, path.mountId, path.id);
     const isEffectiveOwner = useIsEffectiveOwner(path.ownerId);
 
@@ -51,31 +52,29 @@ export function VersionHistoryMenu({
                 <DropdownMenuSubContent className="min-w-[240px]">
                     {/* Only the list scrolls, so Delete history stays in view below a long one. */}
                     <div className="max-h-64 overflow-y-auto">
-                        {data && data.length > 0 ? (
-                            data.map((snapshot) => (
-                                <DropdownMenuItem
-                                    key={snapshot.id}
-                                    className="flex items-center justify-between gap-4"
-                                    onSelect={() => onRequestRestore(snapshot)}
-                                >
-                                    <span>{formatDateTime(snapshot.createdAt)}</span>
-                                    <span className="text-xs text-muted-foreground">Restore</span>
-                                </DropdownMenuItem>
-                            ))
-                        ) : (
+                        {isPending && <LoadingState />}
+                        {versions.length === 0 && !isPending && (
                             <DropdownMenuItem disabled>No versions yet</DropdownMenuItem>
                         )}
+                        {versions.map((snapshot) => (
+                            <DropdownMenuItem
+                                key={snapshot.id}
+                                className="flex items-center justify-between gap-4"
+                                onSelect={() => onRequestRestore(snapshot)}
+                            >
+                                <span>{formatDateTime(snapshot.createdAt)}</span>
+                                <span className="text-xs text-muted-foreground">Restore</span>
+                            </DropdownMenuItem>
+                        ))}
                     </div>
                     {isEffectiveOwner && (
                         <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                                 variant="destructive"
-                                disabled={!data || data.length === 0}
+                                disabled={versions.length === 0}
                                 onSelect={() =>
-                                    onRequestDeleteHistory(
-                                        (data ?? []).reduce((sum, snapshot) => sum + snapshot.size, 0),
-                                    )
+                                    onRequestDeleteHistory(versions.reduce((sum, snapshot) => sum + snapshot.size, 0))
                                 }
                             >
                                 <Trash2 className="h-4 w-4" /> Delete history…

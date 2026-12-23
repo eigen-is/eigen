@@ -5,7 +5,7 @@
 // admins use, such as Admin, shows only the password form, since an admin always signs in with a password.
 
 import { redirect, useSearch } from '@tanstack/react-router';
-import { safeRedirect } from '@workspace/lib/api';
+import { readRedirect } from '@workspace/lib/api';
 import { cleanAddress } from '@workspace/lib/validation';
 import { LoginPage } from './login-page';
 
@@ -23,7 +23,7 @@ type LoginSearch = { redirect?: string; email?: string };
 // Every param gets a value, undefined included: the router keeps the raw one of a param this leaves out.
 function validateLoginSearch({ redirect, email }: Record<string, unknown>): LoginSearch {
     return {
-        redirect: typeof redirect === 'string' && redirect ? safeRedirect(redirect) : undefined,
+        redirect: readRedirect(redirect),
         email: typeof email === 'string' ? email : undefined,
     };
 }
