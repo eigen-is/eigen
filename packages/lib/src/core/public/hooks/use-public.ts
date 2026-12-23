@@ -1,6 +1,6 @@
 // Hooks over the public API, which answers before anyone signs in: the server's config and what it implies, such as
-// whether the server hosts mail and whether the signed-in user has a mailbox there or in a team, and the landing
-// page's waitlist signup.
+// whether the server hosts mail or offers calls and whether the signed-in user has a mailbox there or in a team, and
+// the landing page's waitlist signup.
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { publicApi } from '@workspace/lib/api';
@@ -66,7 +66,7 @@ export function useDemoMode(): boolean {
 }
 
 // Off until the config lands, so a server without calls never flashes Meet.
-function useCallsEnabled(): boolean {
+export function useCallsEnabled(): boolean {
     const { data } = usePublicConfig();
     return data?.callsEnabled === true;
 }

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2841 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2847 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -405,7 +405,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (366)
+## Hooks (367)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -659,6 +659,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMarkNotificationRead` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
 | `useNotifications` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
 | `useUnreadNotificationCount` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
+| `useCallsEnabled` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useDemoMode` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useEnabledApps` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useHasMailAccount` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
@@ -1340,7 +1341,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1537)
+## Utilities & constants (1542)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1574,6 +1575,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MIN_BLOCK_MINUTES` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `monthWeekLayout` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
 | `movedTimes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
+| `newCallEventLink` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-view.ts |
 | `normalizeTimezone` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `nthWeekdayOfMonth` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `occurrenceDateToString` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
@@ -1597,11 +1599,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `askForCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
 | `CALL_FRAME_NAME` | `@workspace/lib/call` | packages/lib/src/core/call/call-frame.ts |
 | `callUrl` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
+| `findCallLink` | `@workspace/lib/call` | packages/lib/src/core/call/find-call-link.ts |
 | `isFramedInCall` | `@workspace/lib/call` | packages/lib/src/core/call/call-frame.ts |
 | `openCall` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
 | `parseCallLink` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
 | `removeFromCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
 | `showInCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
+| `withoutLinkLine` | `@workspace/lib/call` | packages/lib/src/core/call/find-call-link.ts |
 | `applyChartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `BAR_GROUP_WIDTH` | `@workspace/lib/charts` | packages/lib/src/charts/scales.ts |
 | `canonicalChartTypes` | `@workspace/lib/charts` | packages/lib/src/charts/preset.ts |
@@ -2375,8 +2379,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BACKUP_LEVELS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_REASONS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_VERIFY_STATUSES` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
+| `DEFAULT_MEETING_ACCESS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `KNOCK_ANSWERS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `MEETING_ACCESS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
+| `MEETING_ACCESS_LABELS` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `meetingKey` | `@workspace/lib/types/call` | packages/lib/src/types/call.ts |
 | `CHART_BLANKS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_LOOK_FIELDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |

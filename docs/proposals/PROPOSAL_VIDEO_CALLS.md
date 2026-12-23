@@ -147,7 +147,7 @@ A leaked link is cured by deleting the Meeting, which also ends its call, and ma
 
 ## Meetings in the calendar
 
-**Status:** the server's part is built on the `poc/calls` branch: the Meeting of an event, its link, the live guest check and the split ([CALENDAR.md](../CALENDAR.md#an-events-call-is-a-meeting-in-the-calendars-home)). The event form, Schedule in Calendar and Join are not.
+**Status:** built on the `poc/calls` branch: the Meeting of an event, its link, the live guest check, the split, the row in the event form, Schedule in Calendar and Join on the event's card ([CALENDAR.md](../CALENDAR.md#an-events-call-is-a-meeting-in-the-calendars-home)). Meet's home doesn't show today's and the coming week's meetings yet.
 
 **Add call** in the event form makes a Meeting in the Home that owns the calendar, and puts its link in Location, or on the first line of the description when Location is taken. Every calendar app and every mailed invitation already carries those two, so nothing new is written for Google, Apple or Outlook. **Schedule in Calendar** in Meet opens the same form with the call already on. The form shows who can join: Trusted by default, with Open and Restricted beside it.
 

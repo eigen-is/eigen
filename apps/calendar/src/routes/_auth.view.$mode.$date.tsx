@@ -3,6 +3,7 @@
 // unknown mode or day is the not-found page. A click on an event opens its detail column, which `?eventId=` and, for
 // an occurrence of a series, `?occurrence=` name; on a phone it covers the grid. A click on the open event edits it. A
 // click on empty time opens New event there, or only closes an open event, and a drawn range opens it either way.
+// `?new=call` opens it with a call and leaves the URL at once.
 
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import {
@@ -48,21 +49,28 @@ export const Route = createFileRoute('/_auth/view/$mode/$date')({
         return { mode: params.mode, focus };
     },
     component: CalendarView,
-    validateSearch: (search: Record<string, unknown>): { eventId?: string; occurrence?: string } => ({
+    validateSearch: (search: Record<string, unknown>): { eventId?: string; occurrence?: string; new?: 'call' } => ({
         eventId: typeof search.eventId === 'string' ? search.eventId : undefined,
         occurrence: typeof search.occurrence === 'string' ? search.occurrence : undefined,
+        new: search.new === 'call' ? 'call' : undefined,
     }),
 });
 
 function CalendarView() {
     const { user, mode, focus } = Route.useRouteContext();
-    const { eventId, occurrence } = Route.useSearch();
+    const { eventId, occurrence, new: opensNew } = Route.useSearch();
     const navigate = Route.useNavigate();
     const { isMobile } = useLayout();
     const ownerId = user.id;
 
     // What New event opens at while it is open: a clicked day, a picked range, or neither for the next quarter hour.
-    const [creating, setCreating] = useState<{ date?: Date; times?: NewEventTimes } | null>(null);
+    const [creating, setCreating] = useState<{ date?: Date; times?: NewEventTimes; call?: boolean } | null>(null);
+    // A reload or Back would open it again if the URL kept asking.
+    useEffect(() => {
+        if (!opensNew) return;
+        setCreating({ call: true });
+        void navigate({ search: (prev) => ({ ...prev, new: undefined }), replace: true });
+    }, [opensNew, navigate]);
 
     const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
     const { data: sharedCalendars = [], isLoading: sharedLoading } = useSharedCalendars(ownerId);
@@ -193,6 +201,7 @@ function CalendarView() {
                         }}
                         defaultDate={creating?.date}
                         initial={creating?.times}
+                        call={creating?.call}
                     />
                 </Column>
             </PhoneDetail>

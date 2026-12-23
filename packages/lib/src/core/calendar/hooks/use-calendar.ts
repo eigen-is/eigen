@@ -9,7 +9,7 @@ import { skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@t
 import { calendarApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type {
-    CalendarEvent,
+    CalendarEventDetail,
     CalendarEventOccurrence,
     CalendarItem,
     CalendarOption,
@@ -115,13 +115,13 @@ export function useEvents(ownerId: string, from: number, to: number) {
     });
 }
 
-// A range read answers occurrences; only the stored row holds what the series itself has, such as its guests. `id` is
-// null while nothing needs it.
+// A range read answers occurrences; only the stored row holds what the series itself has, such as its guests or who can
+// join its call. `id` is null while nothing needs it.
 export function useEvent(ownerId: string, calendarId: string, id: string | null) {
     return useQuery({
         queryKey: calendarKeys.event(ownerId, calendarId, id ?? ''),
         queryFn: id
-            ? async (): Promise<CalendarEvent> => {
+            ? async (): Promise<CalendarEventDetail> => {
                   const response = await calendarApi({ ownerId }).calendars({ calId: calendarId }).events({ id }).get();
                   if (response.error) throw new AppError(response);
                   return response.data;

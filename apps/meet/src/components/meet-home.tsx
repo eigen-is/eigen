@@ -1,9 +1,11 @@
 // Meet's start page, and New in its sidebar, which makes a meeting for now or for later, or joins one by its link. A
-// meeting for now opens at once, and one for later shows its link to send.
+// meeting for now opens at once, one for later shows its link to send, and one for a set time is made in Calendar.
 
+import { newCallEventLink } from '@workspace/lib/calendar';
 import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import type { MeetingRef } from '@workspace/lib/types/call';
+import { DEFAULT_MEETING_ACCESS } from '@workspace/lib/types/call';
 import { Button } from '@workspace/ui/components/button';
 import {
     DropdownMenu,
@@ -17,7 +19,7 @@ import { SidebarBody, SidebarPrimaryButton } from '@workspace/ui/components/layo
 import type { SidebarProps } from '@workspace/ui/components/layout/sidebar/sidebar-container';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import { Copy, Keyboard, Link, Plus } from 'lucide-react';
+import { CalendarPlus, Copy, Keyboard, Link, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { markInstant } from '../lib/visitor';
 
@@ -37,7 +39,7 @@ export function MeetSidebar({ ownerId, condensed }: SidebarProps & { ownerId: st
     const [joining, setJoining] = useState(false);
     const create = (use: (meeting: MeetingRef) => void) =>
         createMeeting.mutate(
-            { title: '', access: 'trusted' },
+            { title: '', access: DEFAULT_MEETING_ACCESS },
             { onSuccess: ({ id }) => use({ ownerId, meetingId: id }) },
         );
 
@@ -63,6 +65,12 @@ export function MeetSidebar({ ownerId, condensed }: SidebarProps & { ownerId: st
                     >
                         <Plus />
                         Start an instant meeting
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                        <a href={newCallEventLink()}>
+                            <CalendarPlus />
+                            Schedule in Calendar
+                        </a>
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setJoining(true)}>
                         <Keyboard />

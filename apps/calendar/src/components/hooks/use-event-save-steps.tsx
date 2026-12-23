@@ -60,10 +60,16 @@ export function useMailsGuests(
     ownerId: string,
 ): (changes: EventChanges, scope: RecurrenceScope | null) => boolean {
     const me = useMyCalendarPerson();
-    // A date with its own guest list holds the series' list only on the series' own row.
-    const { data: series } = useEvent(ownerId, event.calendarId, event.parentEventId);
+    // A date with its own guest list holds the series' list only on the series' own row, and only an event's own row
+    // says whether its call still exists.
+    const ownRow = event.parentEventId || (event.callId && event.id);
+    const { data: series } = useEvent(ownerId, event.calendarId, ownRow);
 
     return (changes, scope) => {
+        // Nobody hears of who can join, which isn't in the event, but a split gives the later dates a call of their own.
+        const { call, ...others } = changes;
+        const onlyAccess = !!call && !!series?.callAccess && Object.keys(others).length === 0;
+        if (onlyAccess && scope !== 'this-and-following') return false;
         // A series not loaded, or failed to, may have guests.
         if (scope !== 'this' && event.parentEventId && !series) return true;
         const owner = ownerId === me.ref ? me : { ref: parseReference(ownerId)?.ref };
@@ -166,8 +172,8 @@ export function useEventSaveSteps(event: CalendarEventOccurrence, ownerId: strin
                     onOpenChange={closed}
                     title="Edit recurring event"
                     onConfirm={(scope) => next({ ...question, scope })}
-                    // A date holds no rule of its own, so a new rule is for this and the following dates, or all.
-                    options={'rrule' in question.changes ? SERIES_SCOPES : undefined}
+                    // A date holds no rule or call of its own, so a new one is for this and the following dates, or all.
+                    options={'rrule' in question.changes || 'call' in question.changes ? SERIES_SCOPES : undefined}
                 />
                 <ConfirmDialog
                     open={open && question.step === 'send'}

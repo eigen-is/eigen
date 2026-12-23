@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, attendees]
 related: [calendar/get-started, calendar/invite-people, calendar/recurring-events]
 order: 30
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 Add an event to your calendar, fill in when it is and who comes, and change or delete it later.
@@ -17,9 +17,10 @@ Add an event to your calendar, fill in when it is and who comes, and change or d
 3. Pick a start and an end time, or tick **All day** if the event has no specific time.
 4. To make it repeat, open the dropdown that shows **Does not repeat** and pick how often. See [Create a recurring event](/support/calendar/recurring-events).
 5. To invite people, type a name or email address into **Add guests** and click **+**. See [Invite people and manage attendees](/support/calendar/invite-people).
-6. Add a room or address in **Add location** and notes in **Add description**, if you want. A web address you add there, such as a meeting link, opens with a click from the event's details.
-7. If you have more than one calendar, choose the one the event belongs to in the picker at the bottom. It also lists calendars others shared with you that you can edit.
-8. Click **Create**.
+6. For a video call, click **Add call** and pick who can join without asking: **Trusted** for everyone in your organization and your guests, **Restricted** for your guests only, or **Open** for anyone with the link. The button is there only if your server has video calls.
+7. Add a room or address in **Add location** and notes in **Add description**, if you want. A web address you add there opens with a click from the event's details. For a Google Meet or Microsoft Teams link, the details show a **Join** button.
+8. If you have more than one calendar, choose the one the event belongs to in the picker at the bottom. It also lists calendars others shared with you that you can edit.
+9. Click **Create**.
 
 ## Edit an event
 

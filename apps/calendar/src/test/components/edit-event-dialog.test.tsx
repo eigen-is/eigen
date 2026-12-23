@@ -1,6 +1,7 @@
 // Edit event saves only what the user changed, and asks what a save of an event asks: which events of a series it
 // changes, whether to mail the guests, and what a move to another calendar does. With nothing changed it asks and
-// writes nothing, and a Cancel or a refused save brings the form back as it was typed.
+// writes nothing, and a Cancel or a refused save brings the form back as it was typed. The event's call is one more
+// thing to change, and its link stays out of the fields.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -10,6 +11,7 @@ import type {
     SharedCalendar,
     UpdateEventInput,
 } from '@workspace/lib/types/calendar';
+import type { MeetingAccess } from '@workspace/lib/types/call';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -19,6 +21,8 @@ import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { dialogTitles } from '../dialog-titles';
 
+const previousMeetUrl = process.env.VITE_APP_MEET_URL;
+process.env.VITE_APP_MEET_URL = 'http://localhost:3000/meet';
 installHappyDom();
 
 const created = new Date('2026-10-01T00:00:00Z');
@@ -104,7 +108,7 @@ let calendars = oneCalendar;
 const noShares = { data: [] };
 let sharedCalendars: { data: SharedCalendar[] } = noShares;
 const noMaster = { data: undefined };
-let master: { data: CalendarEventOccurrence | undefined } = noMaster;
+let master: { data: (CalendarEventOccurrence & { callAccess?: MeetingAccess | null }) | undefined } = noMaster;
 const idle = {
     mutateAsync: mock(async (_input: unknown): Promise<CalendarEventOccurrence | undefined> => undefined),
     isPending: false,
@@ -126,6 +130,8 @@ const moveEvent = {
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
+const realPublic = { ...(await import('@workspace/lib/public')) };
+const publicConfig = { data: { publicLinks: true } };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
@@ -135,7 +141,12 @@ mock.module('@workspace/lib/calendar', () => ({
     useCreateEvent: () => idle,
     useDeleteEvent: () => deleteEvent,
     useMoveEvent: () => moveEvent,
-    useEvent: () => master,
+    useEvent: (_ownerId: string, _calendarId: string, id: string | null) => (id ? master : noMaster),
+}));
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => publicConfig,
+    useCallsEnabled: () => true,
 }));
 let suggestions: ContactSuggestion[] = [];
 mock.module('@workspace/lib/contacts', () => ({
@@ -147,6 +158,9 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
     mock.module('@workspace/lib/contacts', () => realContacts);
+    mock.module('@workspace/lib/public', () => realPublic);
+    if (previousMeetUrl === undefined) delete process.env.VITE_APP_MEET_URL;
+    else process.env.VITE_APP_MEET_URL = previousMeetUrl;
 });
 
 // A rejected save the dialog leaves unhandled would surface here, after the toast the hook already showed.
@@ -1011,4 +1025,147 @@ test("a member picked for a deleted guest's address, once she is removed, is sen
     expect(updateEvent.mutateAsync.mock.calls.at(-1)?.[0].data?.attendees).toEqual([
         { email, name: 'Anna de Boer', status: 'pending', role: 'required', ref: NEW_ANNA },
     ]);
+});
+
+// An event with a call, whose link the server put in the Location, and its own row with who can join.
+const CALL_LINK = `http://localhost:3000/meet/${session.user.id}/m1`;
+const review: CalendarEventOccurrence = { ...dentist, title: 'Review', location: CALL_LINK, callId: 'm1' };
+const openReview = (event = review, callAccess: MeetingAccess | null = 'trusted') => {
+    master = { data: { ...event, callAccess } };
+    return open(event);
+};
+const callType = () => field('Who can join').textContent;
+const hasButton = (label: string) =>
+    [...document.querySelectorAll('[role="dialog"] button')].some((b) => b.textContent === label);
+const shownText = (label: string) => {
+    const box = field(label);
+    return box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement ? box.value : undefined;
+};
+const at = { calendarId: 'work', id: 'e1', etag: '1' };
+
+test("the fields leave out the call's link, and a Save with nothing changed sends nothing", async () => {
+    const taken = { ...review, location: 'Room 1', description: `${CALL_LINK}\nAgenda` };
+    for (const [event, location, description] of [
+        [review, '', ''],
+        [taken, 'Room 1', 'Agenda'],
+    ] as const) {
+        await openReview(event);
+        expect([shownText('Location'), shownText('Description')]).toEqual([location, description]);
+        expect(callType()).toBe('Trusted');
+        await save();
+        await settle();
+        await unmount();
+    }
+    expect(dialogTitles()).toEqual([]);
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+test('a call is added, changed and removed as what it is, and nothing else goes along', async () => {
+    await open();
+    await click('Add call');
+    await save();
+    await settle();
+    await unmount();
+
+    await openReview();
+    await pick('Trusted', 'Restricted');
+    await save();
+    await settle();
+    await unmount();
+
+    await openReview();
+    await click('Remove call');
+    await save();
+    await settle();
+    expect(sentUpdates()).toEqual([
+        { ...at, call: { access: 'trusted' } },
+        { ...at, call: { access: 'restricted' } },
+        { ...at, call: null },
+    ]);
+});
+
+test('a removed call asks "Discard changes?", and one added again in its place is no change', async () => {
+    await openReview();
+    await click('Remove call');
+    await pressEscape();
+    expect(dialogTitles()).toContain('Discard changes?');
+    await click('Keep editing');
+    await click('Add call');
+    await save();
+    await settle();
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+test('until the type is known the call shows none and takes no other', async () => {
+    await open(review);
+    expect(callType()).toBe('');
+    expect(button('Remove call').disabled).toBe(false);
+    expect(field('Who can join').matches(':disabled')).toBe(true);
+    expect(shownText('Location')).toBe('');
+});
+
+test('a call deleted from the call itself leaves its link as text, and another can be added', async () => {
+    await openReview(review, null);
+    expect(shownText('Location')).toBe(CALL_LINK);
+    await click('Add call');
+    await save();
+    await settle();
+    expect(sentUpdates()).toEqual([{ ...at, call: { access: 'trusted' } }]);
+});
+
+test('a changed call of a series asks between this and following and all', async () => {
+    const series = { ...standup, location: CALL_LINK, callId: 'm1' };
+    await openReview(series);
+    await pick('Trusted', 'Restricted');
+    await save();
+    expect(scopeOptions()).toEqual(['This and following events', 'All events in series']);
+    await pickScope('all');
+    expect(sentUpdates()).toMatchObject([{ id: 's1', scope: 'all', call: { access: 'restricted' } }]);
+});
+
+// Guests hear of a new or a lost link. A new type is on the Meeting alone, unless a split makes the later dates another.
+test.each([
+    ['a new type', () => pick('Trusted', 'Restricted'), null, false],
+    ['a removed call', () => click('Remove call'), null, true],
+    ['a new type of every date', () => pick('Trusted', 'Restricted'), 'all', false],
+    ['a new type of the later dates', () => pick('Trusted', 'Restricted'), 'this-and-following', true],
+] as const)('%s asks to mail the guests only when they hear of it', async (_, change, scope, asks) => {
+    await openReview({ ...(scope ? standup : review), location: CALL_LINK, callId: 'm1', data: guests });
+    await change();
+    await save();
+    if (scope) await pickScope(scope);
+    await settle();
+    expect(dialogTitles().includes(SEND)).toBe(asks);
+    expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(asks ? 0 : 1);
+});
+
+test('an invitation offers no call', async () => {
+    await open(invitation);
+    expect(hasButton('Add call')).toBe(false);
+});
+
+test('a move to another owner leaves the call as it is, says so and sends none', async () => {
+    sharedCalendars = { data: [theirWork] };
+    await openReview();
+    await pick('Trusted', 'Restricted');
+    await pick('Work', 'Their work');
+    expect(callType()).toBe('Trusted');
+    expect(field('Who can join').matches(':disabled')).toBe(true);
+    expect(button('Remove call').disabled).toBe(true);
+    expect(dialogText().join('')).toContain('You can change the call after the move');
+    await save();
+    await settle();
+    expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
+        { ...at, targetCalendarId: 'work', targetOwnerId: 'u2' },
+    ]);
+});
+
+test('a move within one owner takes the changed call along', async () => {
+    calendars = twoCalendars;
+    await openReview();
+    await click('Remove call');
+    await pick('Work', 'Personal');
+    await save();
+    await settle();
+    expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input.call)).toEqual([null]);
 });

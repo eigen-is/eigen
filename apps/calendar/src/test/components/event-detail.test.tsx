@@ -4,7 +4,8 @@
 // closes it. A delete of a series offers every scope on every date and is one delete of the series that names the date,
 // an invitation's too. A delete says who hears of it: the event's guests, or an invitation's organizer. Its body is the
 // event's title and time with no block, the calendar under them, then the event's sections. A shared calendar's event
-// names its creator, with their address only in the creator's card.
+// names its creator, with their address only in the creator's card. An event whose text holds the link of a call has a
+// Join above its place.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -334,4 +335,27 @@ test("an event on a shared calendar names its creator, and the creator's address
 
     expect(text).toContain('Created by Bea de Wit');
     expect(text).not.toContain('bea@test.eigen.is');
+});
+
+const MEET = 'https://meet.google.com/abc-defg-hij';
+const joinLink = () => [...(column()?.querySelectorAll('a') ?? [])].find((a) => a.textContent === 'Join');
+const captions = () => [...(column()?.querySelectorAll('h3') ?? [])].map((h) => h.textContent);
+
+test('Join opens the call in a new tab, and a Location that holds only its link is left out', async () => {
+    await open({ ...dentist, location: MEET, description: 'Agenda' });
+    expect([joinLink()?.href, joinLink()?.target, joinLink()?.rel]).toEqual([MEET, '_blank', 'noopener noreferrer']);
+    expect(captions()).toEqual(['Call', 'Description']);
+});
+
+test('a link on a line of the description shows once, and the Location stays', async () => {
+    await open({ ...dentist, location: 'Room 1', description: `${MEET}\nAgenda` });
+    expect(joinLink()?.href).toBe(MEET);
+    expect(captions()).toEqual(['Call', 'Location', 'Description']);
+    expect(column()?.textContent).not.toContain(MEET);
+});
+
+test('an event with no link of a call has no Join', async () => {
+    await open({ ...dentist, location: 'https://maps.example/room', description: 'Agenda' });
+    expect(joinLink()).toBeUndefined();
+    expect(captions()).toEqual(['Location', 'Description']);
 });

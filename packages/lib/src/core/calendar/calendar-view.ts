@@ -82,6 +82,11 @@ export function calendarEventLink({ date, eventId }: { date: Date; eventId: stri
     return getCalendarAppUrl(`?date=${toLocalDateString(date)}&eventId=${encodeURIComponent(eventId)}`);
 }
 
+// Opens New event with a call already added.
+export function newCallEventLink(): string {
+    return getCalendarAppUrl('?new=call');
+}
+
 function startOfWeek(date: Date): Date {
     return addDays(date, -((date.getDay() - WEEK_STARTS_ON + 7) % 7));
 }

@@ -1345,3 +1345,19 @@ test('with the focus in the open event the view keys do nothing, and with it on 
     await typeKey('m');
     expect(path()).toBe('/view/month/2026-10-14');
 });
+
+test("another app's link opens New event with a call, and leaves the URL at once", async () => {
+    const { path, search, index } = await open('/?new=call');
+    expect(dialogTitle()).toBe('New event');
+    expect(document.querySelector('[role="dialog"] [aria-label="Who can join"]')?.textContent).toBe('Trusted');
+    expect(path()).toStartWith('/view/');
+    expect([search(), index()]).toEqual([{}, 0]);
+    await click(button('Cancel'));
+    await settle();
+    expect(dialogTitle()).toBeUndefined();
+});
+
+test('any other value of the link opens nothing', async () => {
+    await open(`${OCTOBER}?new=party`);
+    expect(dialogTitle()).toBeUndefined();
+});

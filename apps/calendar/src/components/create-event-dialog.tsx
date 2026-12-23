@@ -1,7 +1,7 @@
 // The New event dialog, opened from the toolbar, a click on a day or a slot, or a drag over a range of the time grid.
 // It starts at the times the view gives, or else at the next quarter hour, on the clicked day when there is one, for
-// a new event's length, in the default calendar, and saves through useCreateEvent. It shows no form until the
-// calendars have loaded, so the event always has a calendar to go to.
+// a new event's length, in the default calendar, with a call when the caller asks for one, and saves through
+// useCreateEvent. It shows no form until the calendars have loaded, so the event always has a calendar to go to.
 
 import { useAuth } from '@workspace/lib/auth';
 import {
@@ -14,12 +14,14 @@ import {
     viewerTimeZone,
 } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
-import type { Attendee } from '@workspace/lib/types/calendar';
+import type { Attendee, EventCallInput } from '@workspace/lib/types/calendar';
+import { DEFAULT_MEETING_ACCESS } from '@workspace/lib/types/call';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
 import { calendarKey } from './calendar-utils';
+import { CallField } from './call-field';
 import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
 import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
 import { roundToNext15Minutes, toTimeString } from './time-select';
@@ -32,17 +34,23 @@ type CreateEventDialogProps = {
     onOpenChange: (open: boolean) => void;
     defaultDate?: Date;
     initial?: NewEventTimes;
+    // Starts with a call added.
+    call?: boolean;
 };
 
-export function CreateEventDialog({ open, onOpenChange, defaultDate, initial }: CreateEventDialogProps) {
+export function CreateEventDialog({ open, onOpenChange, defaultDate, initial, call }: CreateEventDialogProps) {
     return (
         <FormDialog open={open} onOpenChange={onOpenChange} title="New event">
-            <CreateEventForm defaultDate={defaultDate} initial={initial} />
+            <CreateEventForm defaultDate={defaultDate} initial={initial} call={call} />
         </FormDialog>
     );
 }
 
-function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 'open' | 'onOpenChange'>) {
+function CreateEventForm({
+    defaultDate,
+    initial,
+    call: startsWithCall = false,
+}: Omit<CreateEventDialogProps, 'open' | 'onOpenChange'>) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
     const { data: calendars } = useCalendars(ownerId);
@@ -76,6 +84,8 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
     const [times, setTimes] = useState(seed);
     const [attendees, setAttendees] = useState<Attendee[]>([]);
     const guestInput = useGuestInput({ attendees, onChange: setAttendees });
+    const [seedCall] = useState((): EventCallInput => (startsWithCall ? { access: DEFAULT_MEETING_ACCESS } : null));
+    const [call, setCall] = useState(seedCall);
 
     // Until the user picks one, the default calendar follows the list.
     const defaultCal = calendarOptions.find((c) => c.id === defaultCalendar(calendars ?? [])?.id);
@@ -91,6 +101,7 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
         selectedCalKey !== defaultCalKey ||
         timesDiffer(times, seed) ||
         attendees.length > 0 ||
+        call?.access !== seedCall?.access ||
         guestInput.hasText;
 
     return (
@@ -113,6 +124,7 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
                     rrule: times.rrule,
                     timezone: times.allDay ? null : viewerTimeZone(),
                     data: guests.length > 0 ? { attendees: guests } : undefined,
+                    call: call ?? undefined,
                 });
             }}
         >
@@ -124,6 +136,7 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
                 calendarOptions={calendarOptions}
                 timezone={viewerTimeZone()}
                 guests={<AttendeeEditor attendees={attendees} onChange={setAttendees} input={guestInput} />}
+                call={<CallField call={call} onChange={setCall} />}
             />
         </FormDialogForm>
     );

@@ -1,5 +1,5 @@
 // Meet's start page: only the link of a call on this server opens, whatever is pasted, and New makes a meeting for
-// later, whose link it shows, or for now, which skips "Ready to join?".
+// later, whose link it shows, or for now, which skips "Ready to join?", or opens Calendar's New event with a call.
 
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -102,7 +102,12 @@ async function pickFromNew(label: string) {
     const trigger = button('New');
     if (!trigger) throw new Error('no New button');
     await pressTrigger(trigger);
-    expect(menuRows()).toEqual(['Create a meeting for later', 'Start an instant meeting', 'Join with a link']);
+    expect(menuRows()).toEqual([
+        'Create a meeting for later',
+        'Start an instant meeting',
+        'Schedule in Calendar',
+        'Join with a link',
+    ]);
     const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((r) => r.textContent === label);
     await act(async () => row?.click());
 }
@@ -133,4 +138,14 @@ test('an instant meeting opens at once, and only the tab knows that it is one', 
     expect(openCall.mock.calls).toEqual([[meeting]]);
     expect(takeInstantMark(meeting)).toBe(true);
     expect(takeInstantMark(meeting)).toBe(false);
+});
+
+test("Schedule in Calendar is a link to Calendar's New event with a call, in this tab", async () => {
+    await sidebar();
+    await pressTrigger(button('New') ?? document.body);
+    const row = [...document.querySelectorAll('a[role="menuitem"]')].find(
+        (r) => r.textContent === 'Schedule in Calendar',
+    );
+    expect([row?.getAttribute('href'), row?.getAttribute('target')]).toEqual(['/?new=call', null]);
+    expect(made).toEqual([]);
 });

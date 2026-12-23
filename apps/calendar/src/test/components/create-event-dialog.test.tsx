@@ -3,6 +3,7 @@
 // goes out with the event, and one the field refuses keeps the dialog open with the reason. The guest row's buttons are
 // named and save nothing. A save the server refuses keeps the dialog open with no unhandled rejection, every opening
 // starts empty, and there is no form until the calendars have loaded. An emptied date keeps the form and its old date.
+// A call goes out with the event only once it was added, or when the dialog opened with one.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -36,6 +37,9 @@ const noSuggestions = { suggestions: [], isLoading: false };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
+const realPublic = { ...(await import('@workspace/lib/public')) };
+let publicConfig = { publicLinks: true };
+let callsEnabled = true;
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendar,
@@ -44,6 +48,11 @@ mock.module('@workspace/lib/calendar', () => ({
     useCreateEvent: () => createEvent,
 }));
 mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContactSuggestions: () => noSuggestions }));
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => ({ data: publicConfig }),
+    useCallsEnabled: () => callsEnabled,
+}));
 // The lookup and the address book know no one, so a guest row shows the address it was given.
 const realFetch = globalThis.fetch;
 const lookup = spyOn(globalThis, 'fetch').mockImplementation(
@@ -58,6 +67,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
     mock.module('@workspace/lib/contacts', () => realContacts);
+    mock.module('@workspace/lib/public', () => realPublic);
 });
 
 // A rejected save the dialog leaves unhandled would surface here, after the toast the hook already showed.
@@ -87,6 +97,8 @@ beforeEach(() => {
     createEvent.mutateAsync.mockImplementation(async () => {});
     onOpenChange.mockClear();
     calendars = loaded;
+    publicConfig = { publicLinks: true };
+    callsEnabled = true;
     unhandled.length = 0;
 });
 
@@ -332,4 +344,102 @@ test('there is no form until the calendars have loaded', async () => {
     await open();
     expect(dialog()?.querySelector('input')).toBeNull();
     expect(button('Create')).toBeUndefined();
+});
+
+const sentCall = () => createEvent.mutateAsync.mock.calls[0]?.[0].call;
+// Radix opens its Select and picks an option on the pointer events, not on click.
+const pointAt = (element: Element) =>
+    act(async () => {
+        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+const callTypes = async () => {
+    await pointAt(field('Who can join'));
+    return [...document.querySelectorAll('[role="option"]')];
+};
+const pickType = async (label: string) => {
+    const option = (await callTypes()).find((o) => o.textContent === label);
+    if (!option) throw new Error(`the call has no ${label}`);
+    await pointAt(option);
+};
+const openWithCall = async () => {
+    ({ unmount } = await renderInDocument(createElement(CreateEventDialog, { open: true, onOpenChange, call: true })));
+};
+
+test('an event gets no call by itself, and Add call gives it one that Trusted people join', async () => {
+    await open();
+    await type(titleField(), 'Standup');
+    await create();
+    expect(sentCall()).toBeUndefined();
+    await unmount();
+    createEvent.mutateAsync.mockClear();
+
+    await open();
+    await type(titleField(), 'Standup');
+    await act(async () => button('Add call')?.click());
+    expect(field('Who can join').textContent).toBe('Trusted');
+    expect(button('Add call')).toBeUndefined();
+    await create();
+    expect(sentCall()).toEqual({ access: 'trusted' });
+});
+
+test('the picked type goes out, and Remove call takes the call back', async () => {
+    await open();
+    await type(titleField(), 'Standup');
+    await act(async () => button('Add call')?.click());
+    await pickType('Restricted');
+    await create();
+    expect(sentCall()).toEqual({ access: 'restricted' });
+    await unmount();
+    createEvent.mutateAsync.mockClear();
+
+    await open();
+    await type(titleField(), 'Standup');
+    await act(async () => button('Add call')?.click());
+    await act(async () => named('Remove call').click());
+    await create();
+    expect(sentCall()).toBeUndefined();
+});
+
+test('a call is a change, and the one the dialog opened with is not', async () => {
+    const pressEscape = () =>
+        act(async () => {
+            titleField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        });
+    await openWithCall();
+    await pressEscape();
+    expect(titles()).toEqual(['New event']);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+    await unmount();
+
+    await open();
+    await act(async () => button('Add call')?.click());
+    await pressEscape();
+    expect(titles()).toContain('Discard changes?');
+});
+
+test('a dialog opened with a call sends it', async () => {
+    await openWithCall();
+    await type(titleField(), 'Standup');
+    await create();
+    expect(sentCall()).toEqual({ access: 'trusted' });
+});
+
+test('Open is offered only while public links are on', async () => {
+    const labels = async () => {
+        await openWithCall();
+        const shown = (await callTypes()).map((option) => option.textContent);
+        await unmount();
+        return shown;
+    };
+    expect(await labels()).toEqual(['Open', 'Trusted', 'Restricted']);
+    publicConfig = { publicLinks: false };
+    expect(await labels()).toEqual(['Trusted', 'Restricted']);
+});
+
+test('a server without calls offers none', async () => {
+    callsEnabled = false;
+    await open();
+    expect(button('Add call')).toBeUndefined();
 });

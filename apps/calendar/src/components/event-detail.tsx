@@ -1,5 +1,5 @@
 // The detail column that opens at the right when you click an event in a calendar view, such as the week grid. It shows
-// the event's time, place, guests and calendar, and a guest of an invitation can reply to it here. Its bar edits,
+// the event's time, call, place, guests and calendar, and a guest of an invitation can reply to it here. Its bar edits,
 // deletes or exports the event, and a delete or a reply on a repeating event first asks which occurrences it applies
 // to. A save or a reply keeps the column open on the event as saved; a delete closes it. The view route mounts it for
 // the event its URL names, and calls its `edit` when that event is clicked again.
@@ -15,6 +15,7 @@ import {
     useRsvp,
     useSharedCalendarLabel,
 } from '@workspace/lib/calendar';
+import { findCallLink, withoutLinkLine } from '@workspace/lib/call';
 import type {
     CalendarEventOccurrence,
     CalendarItem,
@@ -30,7 +31,7 @@ import { DetailColumn, DetailSection } from '@workspace/ui/components/layout/app
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserNameCard } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { Calendar, Check, Download, HelpCircle, Pencil, Trash2, X as XIcon } from 'lucide-react';
+import { Calendar, Check, Download, HelpCircle, Pencil, Trash2, Video, X as XIcon } from 'lucide-react';
 import type { Ref } from 'react';
 import { useImperativeHandle, useMemo, useState } from 'react';
 import { EditEventDialog } from './edit-event-dialog';
@@ -78,6 +79,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     const sharedCalendars = useMemo(() => (sharedCalendar ? [sharedCalendar] : []), [sharedCalendar]);
     const sharedCalendarLabel = useSharedCalendarLabel(sharedCalendars);
 
+    const call = findCallLink(event.location, event.description);
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
@@ -175,8 +177,18 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                     allDay={event.allDay}
                     timezone={event.timezone}
                     rrule={event.rrule}
-                    location={event.location}
-                    description={event.description}
+                    call={
+                        call && (
+                            <Button size="sm" asChild>
+                                <a href={call.href} target="_blank" rel="noopener noreferrer">
+                                    <Video />
+                                    Join
+                                </a>
+                            </Button>
+                        )
+                    }
+                    location={call ? withoutLinkLine(event.location, call.written) : event.location}
+                    description={call ? withoutLinkLine(event.description, call.written) : event.description}
                     organizer={event.data?.organizer}
                     attendees={attendees}
                     meta={

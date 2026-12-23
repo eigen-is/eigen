@@ -1,8 +1,8 @@
 // One event as it reads when nobody is editing it, such as a stored occurrence in the calendar's detail column or an
 // event an .ics file holds in its quick look: its title and time as plain rows, with no block, a meta line the surface
-// may give, such as its calendar, then its place, guests and description, each under its caption. A web address in the
-// place or description is a link. It is data alone: the surface around it owns answering, editing and deleting, and may
-// add sections of its own, such as the reply to an invitation.
+// may give, such as its calendar, then its call if the surface gives a way in, its place, guests and description, each
+// under its caption. A web address in the place or description is a link. It is data alone: the surface around it owns
+// joining, answering, editing and deleting, and may add sections of its own, such as the reply to an invitation.
 
 import { formatEventWhen, rruleToText, viewerTimeZone } from '@workspace/lib/calendar';
 import { remainingLine } from '@workspace/lib/transfer';
@@ -22,6 +22,7 @@ export type EventDetailCardProps = {
     allDay: boolean;
     timezone?: string | null;
     rrule?: string | null;
+    call?: ReactNode;
     location?: string | null;
     description?: string | null;
     organizer?: Organizer | null;
@@ -40,6 +41,7 @@ export function EventDetailCard({
     allDay,
     timezone,
     rrule,
+    call,
     location,
     description,
     organizer,
@@ -68,6 +70,8 @@ export function EventDetailCard({
             </div>
 
             {meta && <DetailMeta>{meta}</DetailMeta>}
+
+            {call && <DetailSection label="Call">{call}</DetailSection>}
 
             {location && (
                 <DetailSection label="Location">

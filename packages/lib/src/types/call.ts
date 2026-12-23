@@ -17,6 +17,14 @@ export function meetingKey({ ownerId, meetingId }: MeetingRef): string {
 export const MEETING_ACCESS = ['open', 'trusted', 'restricted'] as const;
 export type MeetingAccess = (typeof MEETING_ACCESS)[number];
 
+export const DEFAULT_MEETING_ACCESS: MeetingAccess = 'trusted';
+
+export const MEETING_ACCESS_LABELS: Record<MeetingAccess, string> = {
+    open: 'Open',
+    trusted: 'Trusted',
+    restricted: 'Restricted',
+};
+
 export type Meeting = {
     id: string;
     ownerId: string;

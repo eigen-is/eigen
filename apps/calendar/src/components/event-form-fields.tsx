@@ -1,6 +1,7 @@
 // The fields the New event and Edit event dialogs share: title, dates and times, all day, repeat, calendar, place
-// and notes. The dialogs own the state; this file moves an end along with its start date, keeps it after a new start
-// time, hands them only whole dates, and turns the fields into the start and end a save sends.
+// and notes, with room for the dialog's guests and call. The dialogs own the state; this file moves an end along with
+// its start date, keeps it after a new start time, hands them only whole dates, and turns the fields into the start
+// and end a save sends.
 
 import { addDays, MAX_LOCAL_DATE, occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
@@ -63,6 +64,7 @@ type EventFormFieldsProps = {
     calendarOptions: CalendarOption[];
     timezone: string;
     guests: ReactNode;
+    call?: ReactNode;
     // An invitation's details belong to the organizer: updateEvent's linked-event guard drops them anyway.
     detailsDisabled?: boolean;
 };
@@ -75,6 +77,7 @@ export function EventFormFields({
     calendarOptions,
     timezone,
     guests,
+    call,
     detailsDisabled,
 }: EventFormFieldsProps) {
     const id = useId();
@@ -205,6 +208,8 @@ export function EventFormFields({
                     <div className="flex-1">{guests}</div>
                 </div>
             )}
+
+            {call}
 
             <div className="flex items-start gap-3">
                 <MapPin className="h-4 w-4 mt-2.5 text-muted-foreground shrink-0" />
