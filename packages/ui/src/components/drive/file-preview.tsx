@@ -14,8 +14,9 @@ import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { cn, IMAGE_CHECKERBOARD_STYLE } from '@workspace/ui/lib/utils';
 import { ArrowRight, FolderDown } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import { EigenLoader } from '../braket/eigen-loader';
 import { useFileActionRunner } from '../file-actions/use-file-action-runner';
+import { EmptyState } from '../layout/app/empty-state';
+import { LoadingState } from '../layout/app/loading-state';
 import { PREVIEW_BODY_MAX_HEIGHT, PreviewLightbox, previewFitStyle } from '../preview-lightbox';
 import { EmlPreviewContent, MailEmlPreviewContent } from './eml-preview-content';
 import { getFileIcon } from './file-presentation';
@@ -102,7 +103,9 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
                         aspectRatio={aspectRatio}
                     />
                 )}
-                {previewMode === 'video' && <PreviewVideo src={info.embedUrl} aspectRatio={aspectRatio} />}
+                {previewMode === 'video' && (
+                    <PreviewVideo src={info.embedUrl} poster={info.thumbnailUrl} aspectRatio={aspectRatio} />
+                )}
                 {previewMode === 'audio' && (
                     <div className="bg-background rounded-lg p-8 flex flex-col items-center gap-4">
                         <span className="text-sm text-muted-foreground">{info.name}</span>
@@ -157,25 +160,13 @@ function MailTextPreviewContent({ part }: { part: MailPartRef }) {
 }
 
 function TextPreviewBody({ data, isLoading }: { data: TextPreviewResult | undefined; isLoading: boolean }) {
-    if (isLoading) {
-        return (
-            <div className={cn('flex items-center justify-center', PREVIEW_PANE_CLASS)}>
-                <EigenLoader className="text-2xl text-white" />
-            </div>
-        );
-    }
-
-    if (!data?.body) {
-        return (
-            <div className={cn('flex items-center justify-center', PREVIEW_PANE_CLASS, 'text-white text-sm')}>
-                No preview available
-            </div>
-        );
-    }
-
     return (
         <div className={cn(PREVIEW_PANE_CLASS, 'overflow-auto rounded bg-background')}>
-            {data.mode === 'eigendoc' ? (
+            {isLoading ? (
+                <LoadingState />
+            ) : !data?.body ? (
+                <EmptyState message="No preview available" />
+            ) : data.mode === 'eigendoc' ? (
                 // eigen-paper draws the page light, as the editor does, and keeps the dark theme's rules off the prose.
                 // `isolate` keeps a figure set behind the text on the paper, and `overflow-hidden` cuts one placed past
                 // the paper's edge.
@@ -222,11 +213,12 @@ function TextPreviewBody({ data, isLoading }: { data: TextPreviewResult | undefi
 }
 
 // Without a stored size, as for a mail part, the film fits the room once its metadata gives its shape.
-function PreviewVideo({ src, aspectRatio }: { src: string; aspectRatio?: number }) {
+function PreviewVideo({ src, poster, aspectRatio }: { src: string; poster?: string; aspectRatio?: number }) {
     const [loadedRatio, setLoadedRatio] = useState<number>();
     return (
         <video
             src={src}
+            poster={poster}
             controls
             autoPlay
             className="rounded"

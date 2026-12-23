@@ -1,5 +1,5 @@
 // Quick look shows a picture's thumbnail until the picture has loaded, then the picture alone, and only then loads the
-// pictures next to it. A mail part shows its original file, so it loads none ahead.
+// pictures next to it. A mail part shows its original file, so it loads none ahead. A film shows its thumbnail too.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { subjectFromMailAttachment, subjectFromPath } from '@workspace/lib/file-subject';
 import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
@@ -101,4 +101,10 @@ test('a picture in a mail loads none ahead', async () => {
     await open(mailPhoto(1), [mailPhoto(0), mailPhoto(1), mailPhoto(2)]);
     await fire('load');
     expect(pictures()).toEqual(['1']);
+});
+
+test("a film shows the file's thumbnail until it can play", async () => {
+    const film = drivePath({ id: 'film', name: 'film.mp4', mimeType: 'video/mp4', thumbnail: 'film.webp' });
+    await open(subjectFromPath(film), []);
+    expect(document.querySelector('video')?.getAttribute('poster')).toContain('/thumb/film.webp');
 });

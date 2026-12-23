@@ -25,11 +25,12 @@ const session = { user: { id: 'owner-1' } };
 const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 
-let textPreview: TextPreviewResult = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
+let isLoading = false;
+let textPreview: TextPreviewResult | undefined = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
 const realDrive = await import('@workspace/lib/drive');
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    useTextPreview: () => ({ data: textPreview, isLoading: false }),
+    useTextPreview: () => ({ data: textPreview, isLoading }),
 }));
 
 const { act, createElement } = await import('react');
@@ -99,6 +100,23 @@ test('quick look draws an eigendoc on the docs page', async () => {
     const { container, unmount } = await renderQuickLook();
     expectPageBox(container.querySelector<HTMLElement>('.eigen-prose')?.parentElement, '210mm');
     await unmount();
+});
+
+// The pane the body later fills, so it never pops in on the dark backdrop.
+test.each([
+    ['while its body loads', true, '[aria-label="Loading"]'],
+    ['when it has no body', false, 'p'],
+])('quick look draws the pane of a doc %s', async (_, loading, content) => {
+    textPreview = undefined;
+    isLoading = loading;
+    try {
+        const { container, unmount } = await renderQuickLook();
+        expect(container.querySelectorAll(`.overflow-auto.bg-background ${content}`)).toHaveLength(1);
+        await unmount();
+    } finally {
+        isLoading = false;
+        textPreview = { mode: 'eigendoc', body: '<p>Quarterly report</p>' };
+    }
 });
 
 test.each([
