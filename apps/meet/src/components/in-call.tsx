@@ -68,7 +68,9 @@ function CallRoom({ meeting, session, call, answer }: InCallProps) {
         <div className="flex min-w-0 flex-1 flex-col bg-muted/40">
             <div className="flex flex-col gap-2 p-3 pb-0 empty:hidden">
                 {call.phase === 'reconnecting' && <Notice>The connection dropped. Reconnecting...</Notice>}
-                {call.deviceProblem && <Notice>{call.deviceProblem}</Notice>}
+                {[call.microphone.problem, call.camera.problem, call.deviceProblem].map(
+                    (problem) => problem && <Notice key={problem}>{problem}</Notice>,
+                )}
                 {call.soundBlocked && (
                     <Notice action={<Button onClick={() => session.startSound()}>Turn on sound</Button>}>
                         Your browser waits for a click before it plays the call.
@@ -128,6 +130,7 @@ function CallRoom({ meeting, session, call, answer }: InCallProps) {
             </div>
             <CallControls
                 meeting={meeting}
+                title={title}
                 session={session}
                 call={call}
                 float={float}

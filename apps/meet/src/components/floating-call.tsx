@@ -14,7 +14,7 @@ export function FloatingCall({ session, call }: { session: CallSession; call: Ca
     const sharing = people.find((person) => person.screen);
     const others = people.filter((person) => !person.isMe);
     const shown = (others.length > 0 ? others : people).slice(0, TILES_SHOWN);
-    const muted = people.find((person) => person.isMe)?.muted ?? true;
+    const { on } = call.microphone;
 
     return (
         <div className="flex h-dvh flex-col gap-2 bg-background p-2">
@@ -31,10 +31,10 @@ export function FloatingCall({ session, call }: { session: CallSession; call: Ca
                 <Button
                     variant="secondary"
                     size="icon-sm"
-                    aria-label={muted ? 'Unmute' : 'Mute'}
-                    onClick={() => session.toggleMicrophone()}
+                    aria-label={on ? 'Mute' : 'Unmute'}
+                    onClick={() => session.microphone.toggle()}
                 >
-                    {muted ? <MicOff className="text-destructive" /> : <Mic />}
+                    {on ? <Mic /> : <MicOff className="text-destructive" />}
                 </Button>
                 <Button variant="destructive" size="sm" onClick={() => session.leave()}>
                     <PhoneOff />

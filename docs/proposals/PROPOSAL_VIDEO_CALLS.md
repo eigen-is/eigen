@@ -61,7 +61,7 @@ The owner asked on 23 December 2026 that these screens copy Google Meet: the sam
 
 ### Meet's home
 
-No sidebar. In a row at the top stand a field **Enter a meeting link** with **Join** in it, and the button **New** beside it. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. **New** opens a menu:
+No sidebar. In a row at the top stand a field **Enter a meeting link** with **Join** in it, and the button **New** beside it. A link of a call on this server opens its "Ready to join?" screen, and anything else says so under the field. Join stays disabled while the field is empty, as in Google Meet. **New** opens a menu:
 
 - **Create a meeting for later** makes a Meeting and shows its link in a dialog, "Here's your joining information", with **Copy link**. Nobody is in it yet. The link works whenever you want.
 - **Start an instant meeting** makes a Meeting and takes you into its call at once, in the same tab.
@@ -74,10 +74,10 @@ Below the row stand the meetings from your calendar, today's first, each with Jo
 Every link opens this screen first. Only an instant meeting skips it, since its maker just asked to start. The tab remembers that once, and the link never says it. Nobody in the call sees or hears you here.
 
 - **Left, your own picture:** a large preview of your camera with your name at its top, and the microphone and camera buttons on it at the bottom, with the live level of your microphone. Both start on, as in Google Meet, and you join as you set them. Under the preview stand three menus: microphone, speaker and camera.
-- **Right, the call:** "Ready to join?", the faces and names of who is in the call, or "No one else is here", and one large button. Only a colleague sees who is there, since nobody in the call can see who looks. It reads **Join now** for whoever walks in, **Ask to join** for whoever knocks, and **Switch here** when you are in this call in another tab or on another device.
+- **Right, the call:** "Ready to join?", the faces and names of who is in the call, or "No one else is here", and one large button. Only a colleague sees who is there, since nobody in the call can see who looks. It reads **Join now** for whoever walks in, **Ask to join** for whoever knocks, and **Switch here** when you are in this call in another tab or on another device. A new visitor to an Open meeting reads Ask to join too, since the server knows them only once they gave a name, and walks in as they click.
 - **Someone who has to knock** learns nothing of the call before they are in: not its title and not who is there.
 - **A visitor** types their name above the button, and finds **Sign in** at the top right, where everyone else sees their own name and address.
-- **While you wait** to be let in, or for the call to start, your preview stays and the right side says what you wait for. Once you are let in, you join at once. The camera and the microphone are turned off as soon as this screen goes, such as when you are refused.
+- **While you wait** to be let in, or for the call to start, your preview stays and the right side says what you wait for. Once you are let in, you join at once. The page has one microphone and one camera, which this screen and the call share, so what you set in one is what the other shows. Both are turned off when you leave, are refused or close the page.
 - **When the browser blocks the camera or the microphone,** the preview says so and you can still join.
 
 ### After the call
@@ -267,13 +267,13 @@ The call page asks the API one thing, again and again: "may I be in this call?" 
 | Answer | Who gets it | Asks again |
 |---|---|---|
 | **Ready** | Someone who may walk in and only looks, from "Ready to join?", with whether they are in the call already, and for a colleague the title and who is there. It starts no call, takes no place and gives no token | Every 5 seconds |
-| **Ask first** | Someone who has to knock and hasn't yet | When they click |
+| **Ask first** | Someone who has to knock and hasn't yet | Every 5 seconds |
 | **Not started** | Anyone who may not start the call, while no colleague is in it | Every 15 seconds, for an hour |
 | **Sign in first** | A visitor, while public links are off | After they signed in |
 | **Waiting** | Someone who knocked. Their place goes when they stop asking for 30 seconds | Every 5 seconds |
 | **Can't knock now** | Someone who knocks while knocking is off or too many wait. The page says which | When they click |
 | **Refused** | Someone who was refused | Not by itself |
-| **Full** | Someone who may join a call with 25 people in it | When they click |
+| **Full** | Someone who may join a call with 25 people in it | Every 5 seconds, which only looks. They join when they click |
 | **Come in** | Someone who may join, with a LiveKit token | Every 15 seconds while they are in the call |
 | **Ended** | Someone in a call whose Meeting was deleted, or who may no longer be in it | Not by itself |
 

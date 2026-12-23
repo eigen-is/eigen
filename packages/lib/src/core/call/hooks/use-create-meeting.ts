@@ -1,4 +1,4 @@
-// Making a Meeting, the stored link of a call, such as from Meet's New meet.
+// Making a Meeting, the stored link of a call, such as from the New button on Meet's start page.
 
 import { useMutation } from '@tanstack/react-query';
 import { callsApi } from '@workspace/lib/api';

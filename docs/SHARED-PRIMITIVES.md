@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2823 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2824 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1333,7 +1333,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1526)
+## Utilities & constants (1527)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1591,6 +1591,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `callUrl` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
 | `isFramedInCall` | `@workspace/lib/call` | packages/lib/src/core/call/call-frame.ts |
 | `openCall` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
+| `parseCallLink` | `@workspace/lib/call` | packages/lib/src/core/call/open-call.ts |
 | `removeFromCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
 | `showInCall` | `@workspace/lib/call` | packages/lib/src/core/call/ask.ts |
 | `applyChartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |

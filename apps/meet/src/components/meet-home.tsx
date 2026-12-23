@@ -1,29 +1,126 @@
-// Meet's start page: New meet, which makes a meeting and opens its call in this tab. The meetings of your calendar come
-// here later.
+// Meet's start page: a field for the link of a meeting, and New, which makes a meeting for now or for later. A meeting
+// for now opens at once, and one for later shows its link to send.
 
-import { openCall, useCreateMeeting } from '@workspace/lib/call';
+import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';
+import { copyToClipboard } from '@workspace/lib/clipboard';
+import type { MeetingRef } from '@workspace/lib/types/call';
+import { Button } from '@workspace/ui/components/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@workspace/ui/components/dropdown-menu';
+import { FormDialog } from '@workspace/ui/components/form-dialog';
+import { FormShell } from '@workspace/ui/components/form-shell';
+import { InputGroupButton } from '@workspace/ui/components/input-group';
 import { EmptyState } from '@workspace/ui/components/layout/app';
-import { SidebarBody, SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar';
-import type { SidebarProps } from '@workspace/ui/components/layout/sidebar/sidebar-container';
+import { TextField } from '@workspace/ui/components/text-field';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
+import { Copy, Keyboard, Link, Plus, VideoIcon } from 'lucide-react';
+import { useState } from 'react';
+import { markInstant } from '../lib/visitor';
 
-export function MeetHome() {
-    return <EmptyState message="Start a meeting with New meet." hint="Meetings from your calendar will show here." />;
+export function MeetHome({ ownerId }: { ownerId: string }) {
+    const createMeeting = useCreateMeeting(ownerId);
+    const later = useDialogValue<MeetingRef>();
+    const create = (use: (meeting: MeetingRef) => void) =>
+        createMeeting.mutate(
+            { title: '', access: 'trusted' },
+            { onSuccess: ({ id }) => use({ ownerId, meetingId: id }) },
+        );
+
+    return (
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+            <div className="mx-auto flex w-full max-w-2xl items-start gap-2 p-4">
+                <JoinByLink />
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild disabled={createMeeting.isPending}>
+                        <Button className="h-10 rounded-full" pending={createMeeting.isPending}>
+                            {!createMeeting.isPending && <VideoIcon />}
+                            New
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => create(later.openDialog)}>
+                            <Link />
+                            Create a meeting for later
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            onClick={() =>
+                                create((meeting) => {
+                                    markInstant(meeting);
+                                    openCall(meeting);
+                                })
+                            }
+                        >
+                            <Plus />
+                            Start an instant meeting
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+            <EmptyState
+                icon={<VideoIcon className="size-10" />}
+                message="Start a meeting with New, or enter the link of one."
+            />
+            {later.value && <JoiningInfo meeting={later.value} open={later.open} onOpenChange={later.setOpen} />}
+        </div>
+    );
 }
 
-export function MeetSidebar({ ownerId, condensed }: SidebarProps & { ownerId: string }) {
-    const createMeeting = useCreateMeeting(ownerId);
-    const start = async () => {
-        const { id } = await createMeeting.mutateAsync({ title: '', access: 'trusted' });
-        openCall({ ownerId, meetingId: id });
-    };
+function JoinByLink() {
+    const [link, setLink] = useState('');
+    const isEmpty = link.trim() === '';
+    const meeting = parseCallLink(link);
     return (
-        <SidebarBody>
-            <SidebarPrimaryButton
-                label="New meet"
-                condensed={condensed}
-                pending={createMeeting.isPending}
-                onClick={start}
+        <FormShell
+            className="min-w-0 flex-1 [&_[data-slot=input-group]]:h-10 [&_[data-slot=input-group]]:rounded-full"
+            onSubmit={() => {
+                if (!meeting) return false;
+                openCall(meeting);
+            }}
+        >
+            <TextField
+                label="Enter a meeting link"
+                labelClassName="sr-only"
+                placeholder="Enter a meeting link"
+                inputMode="url"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={link}
+                onChange={setLink}
+                problem={!isEmpty && !meeting && "That isn't a link of a meeting on this server."}
+                addon={<Keyboard />}
+                endAddon={
+                    <InputGroupButton type="submit" size="sm" className="rounded-full" disabled={isEmpty}>
+                        Join
+                    </InputGroupButton>
+                }
             />
-        </SidebarBody>
+        </FormShell>
+    );
+}
+
+type JoiningInfoProps = { meeting: MeetingRef; open: boolean; onOpenChange: (open: boolean) => void };
+
+function JoiningInfo({ meeting, open, onOpenChange }: JoiningInfoProps) {
+    const url = callUrl(meeting);
+    return (
+        <FormDialog
+            open={open}
+            onOpenChange={onOpenChange}
+            size="sm"
+            title="Here's your joining information"
+            description="Send this link to the people you want to meet. Save it, so you can use it later too."
+        >
+            <div className="flex items-center gap-3 rounded-md bg-muted p-3">
+                <span className="min-w-0 flex-1 text-sm break-all">{url.replace(/^https?:\/\//, '')}</span>
+                <Button className="shrink-0" onClick={() => copyToClipboard(url, 'Link copied')}>
+                    <Copy />
+                    Copy link
+                </Button>
+            </div>
+        </FormDialog>
     );
 }

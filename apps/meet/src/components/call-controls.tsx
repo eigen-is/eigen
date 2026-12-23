@@ -1,7 +1,10 @@
-// The buttons at the foot of a call, in its center: microphone with a live level, camera, share, more and Leave.
+// The foot of a call: the time and the meeting's title at the left, the buttons in the center, such as the microphone
+// with its live level, Share and Leave, and the number of people at the right. The call itself draws it, below the
+// people or the document they share.
 
 import { callUrl } from '@workspace/lib/call';
 import { copyToClipboard } from '@workspace/lib/clipboard';
+import { formatTime } from '@workspace/lib/date';
 import type { MeetingRef } from '@workspace/lib/types/call';
 import { Button } from '@workspace/ui/components/button';
 import {
@@ -14,8 +17,8 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import type { LocalAudioTrack } from 'livekit-client';
-import { createAudioAnalyser, Room } from 'livekit-client';
+import { useNow } from '@workspace/ui/hooks/use-now';
+import { Room } from 'livekit-client';
 import {
     EllipsisVertical,
     FileText,
@@ -34,9 +37,10 @@ import {
     Video,
     VideoOff,
 } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { CallSession, CallSnapshot } from '../lib/call-session';
 import type { Float } from '../lib/use-float';
+import { MicLevel } from './mic-level';
 import type { PeopleView } from './people-panel';
 import { FLOATING } from './people-panel';
 
@@ -44,6 +48,7 @@ export type ShareControls = { document?: () => void; stopDocument?: () => void }
 
 type CallControlsProps = {
     meeting: MeetingRef;
+    title: string;
     session: CallSession;
     call: CallSnapshot;
     float: Float | null;
@@ -55,30 +60,45 @@ type CallControlsProps = {
 
 const BUTTON = 'size-10 rounded-full';
 
-export function CallControls({ meeting, session, call, float, share, people, onCloseDocument }: CallControlsProps) {
+export function CallControls({
+    meeting,
+    title,
+    session,
+    call,
+    float,
+    share,
+    people,
+    onCloseDocument,
+}: CallControlsProps) {
+    const now = useNow();
     const me = call.people.find((person) => person.isMe);
-    const muted = me?.muted ?? true;
+    const { microphone, camera } = call;
 
     return (
         <footer className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t bg-background px-3">
-            <span />
+            <p className="truncate pr-3 text-sm">
+                {formatTime(now)}
+                {title && <span className="max-sm:hidden"> | {title}</span>}
+            </p>
             <div className="flex items-center gap-2">
                 <div className="relative">
                     <TooltipButton
-                        icon={muted ? MicOff : Mic}
-                        tooltipText={muted ? 'Unmute' : 'Mute'}
-                        variant={muted ? 'ghost' : 'default'}
+                        icon={microphone.on ? Mic : MicOff}
+                        tooltipText={microphone.on ? 'Mute' : 'Unmute'}
+                        variant={microphone.on ? 'default' : 'ghost'}
                         className={BUTTON}
-                        onClick={() => session.toggleMicrophone()}
+                        onClick={() => session.microphone.toggle()}
                     />
-                    {call.microphone && !muted && <Level track={call.microphone} />}
+                    {microphone.track && (
+                        <MicLevel key={microphone.track.mediaStreamTrack.id} track={microphone.track} />
+                    )}
                 </div>
                 <TooltipButton
-                    icon={me?.camera ? Video : VideoOff}
-                    tooltipText={me?.camera ? 'Turn camera off' : 'Turn camera on'}
-                    variant={me?.camera ? 'default' : 'ghost'}
+                    icon={camera.on ? Video : VideoOff}
+                    tooltipText={camera.on ? 'Turn camera off' : 'Turn camera on'}
+                    variant={camera.on ? 'default' : 'ghost'}
                     className={BUTTON}
-                    onClick={() => session.toggleCamera()}
+                    onClick={() => session.camera.toggle()}
                 />
                 <ShareMenu session={session} sharingScreen={me?.screen !== undefined} share={share} />
                 <MoreMenu
@@ -204,26 +224,5 @@ function MoreMenu({ meeting, session, float, people, onCloseDocument }: MoreMenu
                 })}
             </DropdownMenuContent>
         </DropdownMenu>
-    );
-}
-
-// The bar under the microphone moves with your voice, so "can you hear me?" has an answer on screen. It writes the DOM
-// itself, since a render per frame would be wasteful.
-function Level({ track }: { track: LocalAudioTrack }) {
-    const ref = useRef<HTMLSpanElement>(null);
-    useEffect(() => {
-        const { calculateVolume, cleanup } = createAudioAnalyser(track);
-        const timer = setInterval(() => {
-            ref.current?.style.setProperty('width', `${Math.min(100, Math.round(calculateVolume() * 200))}%`);
-        }, 100);
-        return () => {
-            clearInterval(timer);
-            void cleanup();
-        };
-    }, [track]);
-    return (
-        <span aria-hidden="true" className="absolute -bottom-1 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-muted">
-            <span ref={ref} data-testid="mic-level" className="block h-full w-0 rounded-full bg-success" />
-        </span>
     );
 }

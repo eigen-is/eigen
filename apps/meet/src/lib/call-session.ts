@@ -1,25 +1,34 @@
-// One call page's call, from the first question to the goodbye. It asks the API whether it may be in the call, on the
-// clock each answer sets, and joins the LiveKit room once it may. A browser lock keeps it to one call per browser. The
-// page draws the snapshot this hands out after every change.
+// One call page's call, from the first look to the goodbye. While the person is on "Ready to join?" it only looks, which
+// takes no place in the call. After their click it asks the API to join, on the clock each answer sets, and enters the
+// LiveKit room once it may, with the microphone and the camera it keeps for the page. A browser lock keeps it to one
+// call per browser. The page draws the snapshot this hands out after every change.
 
 import { askForCall } from '@workspace/lib/call';
 import { CALL_ASK_INTERVAL_MS, KNOCK_ASK_INTERVAL_MS } from '@workspace/lib/constants/call';
 import type { CallAnswer, CallPerson, MeetingRef } from '@workspace/lib/types/call';
 import { meetingKey } from '@workspace/lib/types/call';
-import type { LocalAudioTrack, Participant } from 'livekit-client';
-import { DisconnectReason, MediaDeviceFailure, Room, RoomEvent, Track } from 'livekit-client';
+import type { LocalAudioTrack, LocalVideoTrack, Participant } from 'livekit-client';
+import { createLocalAudioTrack, createLocalVideoTrack, DisconnectReason, Room, RoomEvent, Track } from 'livekit-client';
+import type { DeviceState } from './call-device';
+import { CallDevice } from './call-device';
+import { deviceProblemOf, messageOf } from './device-problem';
 import type { Visitor } from './visitor';
-import { readDevices, readPass, readVisitor, saveDevice, savePass, saveVisitor } from './visitor';
+import { readDevices, readPass, readVisitor, saveDevice, savePass, saveVisitor, takeInstantMark } from './visitor';
 
 const NOT_STARTED_ASK_MS = 15_000;
 const RETRY_MS = 5000;
+// With this many people in the call, a newcomer's microphone starts off.
+const MUTED_FROM = 5;
 // The page in a call holds this lock, which the browser frees when the page closes or crashes, and says which call it is.
 const CALL_LOCK = 'eigen-call';
 const LOCKED_CALL_KEY = 'eigen-call-now';
-// From this many others on, a newcomer joins muted.
-const JOIN_MUTED_FROM = 5;
+// The answers after which the page asks again by itself.
+const ASKS_AGAIN: ReadonlySet<CallAnswer['status']> = new Set(['ready', 'ask-first', 'full', 'waiting', 'not-started']);
+// The answers after which nobody needs the devices any more.
+const OVER: ReadonlySet<CallAnswer['status']> = new Set(['refused', 'ended', 'sign-in']);
 
-type ComeIn = Extract<CallAnswer, { status: 'come-in' }>;
+type AnswerOf<Status extends CallAnswer['status']> = Extract<CallAnswer, { status: Status }>;
+type ComeIn = AnswerOf<'come-in'>;
 
 export type PersonInCall = CallPerson & {
     isMe: boolean;
@@ -38,28 +47,43 @@ export type CallSnapshot = {
         | 'in-call'
         | 'reconnecting'
         | 'left'
-        // The same person opened a call somewhere else.
+        // The same person opened this call somewhere else.
         | 'moved'
-        | 'failed'
         | Exclude<CallAnswer['status'], 'come-in'>;
-    reason?: string;
+    // The person clicked to join, so the page joins as soon as it may. Until then it only looks.
+    wantsIn: boolean;
+    // Not for an instant meeting, whose maker goes straight in.
+    lobby: boolean;
+    ready?: AnswerOf<'ready'>;
+    cantKnock?: AnswerOf<'cant-knock'>['reason'];
+    // Why a question or a connection failed, which is tried again.
+    problem?: string;
     answer?: ComeIn;
     people: PersonInCall[];
-    microphone?: LocalAudioTrack;
-    // What went wrong with a device, while the call itself goes on.
+    microphone: DeviceState<LocalAudioTrack>;
+    camera: DeviceState<LocalVideoTrack>;
+    // What went wrong with the shared screen or the speaker, while the call itself goes on.
     deviceProblem?: string;
     soundBlocked: boolean;
 };
 
+export type JoinOptions = { name?: string; leaveOther?: boolean };
+
+const NOT_IN_CALL = { wantsIn: false, lobby: true, answer: undefined, people: [] };
+
 export class CallSession {
+    public readonly microphone: CallDevice<LocalAudioTrack>;
+    public readonly camera: CallDevice<LocalVideoTrack>;
     private readonly meeting: MeetingRef;
+    private readonly instant: boolean;
     private readonly listeners = new Set<() => void>();
-    private snapshot: CallSnapshot = { phase: 'asking', people: [], soundBlocked: false };
+    private snapshot: CallSnapshot;
     private visitor: Visitor | null;
     private room: Room | undefined;
     // Kept while a dropped connection is made again, since the person is still in the call.
     private roomName: string | undefined;
-    private wantsIn = false;
+    // Counts the person's steps, such as a click to join or to leave. An answer to a question from before one is dropped.
+    private step = 0;
     private asking = false;
     private askAgain = false;
     private timer: ReturnType<typeof setTimeout> | undefined;
@@ -68,6 +92,19 @@ export class CallSession {
     public constructor(meeting: MeetingRef, signedIn: boolean) {
         this.meeting = meeting;
         this.visitor = signedIn ? null : readVisitor();
+        this.instant = takeInstantMark(meeting);
+        const showDevices = () => this.showDevices();
+        this.microphone = new CallDevice('microphone', 'audioinput', createLocalAudioTrack, showDevices);
+        this.camera = new CallDevice('camera', 'videoinput', createLocalVideoTrack, showDevices);
+        this.snapshot = {
+            phase: 'asking',
+            wantsIn: this.instant,
+            lobby: !this.instant,
+            people: [],
+            microphone: this.microphone.state,
+            camera: this.camera.state,
+            soundBlocked: false,
+        };
     }
 
     // For useSyncExternalStore, as getSnapshot is.
@@ -81,30 +118,38 @@ export class CallSession {
     public start(): () => void {
         const goodbye = () => void this.disconnect();
         window.addEventListener('pagehide', goodbye);
-        void this.join();
+        void (this.instant ? this.join() : this.look());
         return () => {
             window.removeEventListener('pagehide', goodbye);
             goodbye();
         };
     }
 
-    // One tab of a browser has the call. The same call moves here at once, and another one only when the person says so,
-    // with `leaveOther`.
-    public async join(leaveOther = false): Promise<void> {
-        this.set({ phase: 'asking', reason: undefined, deviceProblem: undefined });
-        const hasLock = this.freeLock !== undefined || (await this.takeLock(leaveOther));
-        if (!hasLock) {
-            const isSameCall = localStorage.getItem(LOCKED_CALL_KEY) === meetingKey(this.meeting);
-            if (!isSameCall) return this.set({ phase: 'busy' });
-            await this.takeLock(true);
-        }
+    // Opens "Ready to join?".
+    public async look(): Promise<void> {
+        this.nextStep();
+        this.useDevices(true);
+        this.set({ phase: 'asking', wantsIn: false, lobby: true, ready: undefined, problem: undefined });
         await this.ask();
     }
 
-    public async askToJoin(name?: string): Promise<void> {
+    // One tab of a browser has the call. The same call moves here at once, and another one only when the person says so,
+    // with `leaveOther`.
+    public async join({ name, leaveOther = false }: JoinOptions = {}): Promise<void> {
+        const step = this.nextStep();
         if (name) this.visitor = saveVisitor(name);
-        this.wantsIn = true;
-        await this.ask();
+        this.useDevices(true);
+        // "Ready to join?" already showed what went wrong with them.
+        this.microphone.forgetProblem();
+        this.camera.forgetProblem();
+        this.set({ wantsIn: true, problem: undefined, deviceProblem: undefined });
+        if (!this.freeLock && !(await this.takeLock(leaveOther))) {
+            if (step !== this.step) return;
+            const isSameCall = localStorage.getItem(LOCKED_CALL_KEY) === meetingKey(this.meeting);
+            if (!isSameCall) return this.set({ phase: 'busy', wantsIn: false });
+            await this.takeLock(true);
+        }
+        if (step === this.step) await this.ask();
     }
 
     public readonly ask = async (): Promise<void> => {
@@ -114,45 +159,35 @@ export class CallSession {
         }
         this.asking = true;
         clearTimeout(this.timer);
+        const { step } = this;
+        const { wantsIn } = this.snapshot;
         try {
             const answer = await askForCall(this.meeting, {
                 visitor: this.visitor ?? undefined,
-                join: true,
-                knock: this.wantsIn,
+                join: wantsIn,
+                // Whoever was in the call already doesn't knock by itself.
+                knock: wantsIn && !this.roomName,
                 pass: readPass(this.meeting),
                 room: this.roomName,
             });
-            // The page may have left while it asked.
-            if (this.freeLock) await this.act(answer);
+            if (step === this.step) await this.act(answer);
         } catch (error) {
-            if (!this.freeLock) return;
-            // An error is no refusal, so a call that goes on goes on.
-            if (!this.roomName) this.set({ phase: 'failed', reason: messageOf(error) });
-            this.askIn(RETRY_MS);
+            if (step === this.step) {
+                // An error is no refusal, so a call that goes on goes on.
+                if (!this.roomName) this.set({ problem: messageOf(error) });
+                this.askIn(RETRY_MS);
+            }
         } finally {
             this.asking = false;
         }
         const again = this.askAgain;
         this.askAgain = false;
-        // Not after the page left, since the question would take a place in the call again.
-        if (again && this.freeLock) void this.ask();
+        if (again) void this.ask();
     };
 
     public async leave(): Promise<void> {
         await this.disconnect();
-        this.set({ phase: 'left', answer: undefined, people: [], microphone: undefined });
-    }
-
-    public async toggleMicrophone(): Promise<void> {
-        await this.withDevice('microphone', async ({ localParticipant }) => {
-            await localParticipant.setMicrophoneEnabled(!localParticipant.isMicrophoneEnabled);
-        });
-    }
-
-    public async toggleCamera(): Promise<void> {
-        await this.withDevice('camera', async ({ localParticipant }) => {
-            await localParticipant.setCameraEnabled(!localParticipant.isCameraEnabled);
-        });
+        this.set({ ...NOT_IN_CALL, phase: 'left' });
     }
 
     public async toggleScreen(): Promise<void> {
@@ -163,15 +198,15 @@ export class CallSession {
         });
     }
 
-    public async pickDevice(kind: MediaDeviceKind, id: string): Promise<void> {
-        await this.withDevice(kind === 'videoinput' ? 'camera' : 'microphone', async (room) => {
-            await room.switchActiveDevice(kind, id);
-            saveDevice(kind, id);
-        });
+    public pickDevice(kind: MediaDeviceKind, id: string): void {
+        saveDevice(kind, id);
+        if (kind === 'audioinput') this.microphone.pick(id);
+        else if (kind === 'videoinput') this.camera.pick(id);
+        else void this.withDevice('speaker', (room) => room.switchActiveDevice(kind, id));
     }
 
     public activeDevice(kind: MediaDeviceKind): string | undefined {
-        return this.room?.getActiveDevice(kind);
+        return readDevices()[kind] ?? this.room?.getActiveDevice(kind);
     }
 
     public async startSound(): Promise<void> {
@@ -179,8 +214,8 @@ export class CallSession {
     }
 
     private async act(answer: CallAnswer): Promise<void> {
+        this.useDevices(!OVER.has(answer.status));
         if (answer.status === 'come-in') {
-            this.wantsIn = false;
             savePass(this.meeting, answer.pass);
             this.set({ answer });
             this.askIn(CALL_ASK_INTERVAL_MS);
@@ -193,24 +228,34 @@ export class CallSession {
             // A second question would come from someone who is not in the call, and ask them to knock.
             this.askAgain = false;
         }
-        const reason = answer.status === 'cant-knock' ? answer.reason : undefined;
-        this.set({ phase: answer.status, reason, answer: undefined, people: [], microphone: undefined });
-        // After "not started" the wish stays, so someone early knocks by itself once the call goes on.
-        if (answer.status === 'refused' || answer.status === 'cant-knock') this.wantsIn = false;
-        if (answer.status === 'waiting') this.askIn(KNOCK_ASK_INTERVAL_MS);
-        if (answer.status === 'not-started' || answer.status === 'full') this.askIn(NOT_STARTED_ASK_MS);
+        const inCall = answer.status === 'ready' ? answer.call?.people.length : undefined;
+        if (inCall && inCall >= MUTED_FROM) this.microphone.turnOffUnlessTouched();
+        // Someone early keeps the wish, and knocks by itself once the call goes on.
+        const waits = answer.status === 'waiting' || answer.status === 'not-started';
+        const wantsIn = this.snapshot.wantsIn && waits;
+        this.set({
+            ...NOT_IN_CALL,
+            phase: answer.status,
+            wantsIn,
+            ready: answer.status === 'ready' ? answer : undefined,
+            cantKnock: answer.status === 'cant-knock' ? answer.reason : undefined,
+            problem: undefined,
+        });
+        // Another tab may join a call while this one only looks.
+        if (!wantsIn) this.letGoOfLock();
+        if (!ASKS_AGAIN.has(answer.status)) return;
+        this.askIn(wantsIn && answer.status === 'not-started' ? NOT_STARTED_ASK_MS : KNOCK_ASK_INTERVAL_MS);
     }
 
     private async connect(answer: ComeIn): Promise<void> {
         await this.closeRoom();
-        this.set({ phase: 'connecting' });
-        const devices = readDevices();
+        // The call stays on screen while a dropped connection is made again.
+        const again = this.snapshot.phase === 'reconnecting';
+        if (!again) this.set({ phase: 'connecting' });
         const room = new Room({
             adaptiveStream: true,
             dynacast: true,
-            audioCaptureDefaults: { deviceId: devices.audioinput },
-            videoCaptureDefaults: { deviceId: devices.videoinput },
-            audioOutput: { deviceId: devices.audiooutput },
+            audioOutput: { deviceId: readDevices().audiooutput },
         });
         this.room = room;
         this.roomName = answer.room;
@@ -223,12 +268,17 @@ export class CallSession {
             console.error('Joining the call failed:', error);
             await this.closeRoom();
             const cause = "Can't reach the call server: your network or the server's firewall blocks it.";
-            this.set({ phase: 'failed', reason: cause });
+            this.set({ problem: cause });
             this.askIn(RETRY_MS);
             return;
         }
-        // Not awaited: the browser's permission question can stay open longer than the API waits for the next ask.
-        if (room.remoteParticipants.size < JOIN_MUTED_FROM) void this.toggleMicrophone();
+        // Only from here on, since LiveKit also says Disconnected of a connection that was never made.
+        room.on(RoomEvent.Disconnected, (reason) => this.onDisconnected(room, reason));
+        this.set({ problem: undefined });
+        // Also for a guest or a visitor, whom the API doesn't tell who is there.
+        if (!again && room.remoteParticipants.size >= MUTED_FROM) this.microphone.turnOffUnlessTouched();
+        this.microphone.attach(room);
+        this.camera.attach(room);
         this.refresh();
     }
 
@@ -258,65 +308,95 @@ export class CallSession {
         room.on(RoomEvent.DataReceived, (_payload, sender) => {
             if (!sender) void this.ask();
         });
-        room.on(RoomEvent.Disconnected, (reason) => {
-            if (this.room !== room) return;
-            if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
-                void this.disconnect();
-                this.set({ phase: 'moved', answer: undefined, people: [] });
-            } else {
-                // Removed, ended or only a lost connection: the API's answer tells which. One may be on its way already.
-                this.room = undefined;
-                this.set({ phase: 'reconnecting' });
-                if (!this.asking) void this.ask();
-            }
-        });
+    }
+
+    private onDisconnected(room: Room, reason?: DisconnectReason): void {
+        if (this.room !== room) return;
+        if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+            void this.disconnect();
+            this.set({ ...NOT_IN_CALL, phase: 'moved' });
+            return;
+        }
+        // Removed, ended or only a lost connection: the API's answer tells which. One may be on its way already.
+        this.useDevices(false);
+        this.letGoOfRoom();
+        this.set({ phase: 'reconnecting' });
+        if (!this.asking) void this.ask();
     }
 
     private takeLock(steal: boolean): Promise<boolean> {
+        const { step } = this;
+        const key = meetingKey(this.meeting);
+        // Before the lock moves, since the tab that loses it reads here which call took it.
+        if (steal) localStorage.setItem(LOCKED_CALL_KEY, key);
         return new Promise((resolve) => {
             const hold = (lock: Lock | null): Promise<void> | undefined => {
-                if (!lock) {
+                // The person may have left while the browser answered.
+                if (!lock || step !== this.step) {
                     resolve(false);
                     return;
                 }
                 const held = new Promise<void>((free) => {
                     this.freeLock = free;
                 });
-                localStorage.setItem(LOCKED_CALL_KEY, meetingKey(this.meeting));
+                localStorage.setItem(LOCKED_CALL_KEY, key);
                 resolve(true);
                 return held;
             };
             navigator.locks.request(CALL_LOCK, steal ? { steal } : { ifAvailable: true }, hold).catch(async () => {
-                // Another tab took it.
-                this.freeLock = undefined;
-                clearTimeout(this.timer);
-                await this.closeRoom();
-                this.set({ phase: 'moved', answer: undefined, people: [] });
+                // Another tab took it, for this call or for another one.
+                const isSameCall = localStorage.getItem(LOCKED_CALL_KEY) === key;
+                await this.disconnect();
+                this.set({ ...NOT_IN_CALL, phase: isSameCall ? 'moved' : 'left' });
             });
         });
     }
 
-    private async disconnect(): Promise<void> {
+    private nextStep(): number {
         clearTimeout(this.timer);
+        this.askAgain = false;
+        this.step += 1;
+        return this.step;
+    }
+
+    private async disconnect(): Promise<void> {
+        this.nextStep();
+        this.letGoOfLock();
+        this.useDevices(false);
+        await this.closeRoom();
+    }
+
+    private letGoOfLock(): void {
         this.freeLock?.();
         this.freeLock = undefined;
-        await this.closeRoom();
     }
 
     private async closeRoom(): Promise<void> {
         const { room } = this;
-        this.room = undefined;
+        this.letGoOfRoom();
         this.roomName = undefined;
         await room?.disconnect();
     }
 
-    private async withDevice(device: string, use: (room: Room) => Promise<void>): Promise<void> {
-        if (!this.room) return;
+    private letGoOfRoom(): void {
+        this.room = undefined;
+        this.microphone.detach();
+        this.camera.detach();
+    }
+
+    private useDevices(inUse: boolean): void {
+        this.microphone.use(inUse);
+        this.camera.use(inUse);
+    }
+
+    private async withDevice(device: string, use: (room: Room) => Promise<unknown>): Promise<void> {
+        const { room } = this;
+        if (!room) return;
+        this.set({ deviceProblem: undefined });
         try {
-            await use(this.room);
-            this.set({ deviceProblem: undefined });
+            await use(room);
         } catch (error) {
-            this.set({ deviceProblem: deviceProblemOf(device, error) });
+            if (this.room === room) this.set({ deviceProblem: deviceProblemOf(device, error) });
         }
         this.refresh();
     }
@@ -332,12 +412,22 @@ export class CallSession {
         const { localParticipant, remoteParticipants } = room;
         this.set({
             phase: room.state === 'connected' ? 'in-call' : 'reconnecting',
-            people: [localParticipant, ...remoteParticipants.values()].map((person) =>
-                personOf(person, person === localParticipant),
-            ),
-            microphone: localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack,
+            people: [this.asMe(personOf(localParticipant)), ...[...remoteParticipants.values()].map(personOf)],
             soundBlocked: !room.canPlaybackAudio,
         });
+    }
+
+    private showDevices(): void {
+        this.set({
+            microphone: this.microphone.state,
+            camera: this.camera.state,
+            people: this.snapshot.people.map((person) => (person.isMe ? this.asMe(person) : person)),
+        });
+    }
+
+    // The own tile shows what the person set, also before the room heard of it.
+    private asMe(person: PersonInCall): PersonInCall {
+        return { ...person, isMe: true, muted: !this.microphone.state.on, camera: this.camera.state.track };
     }
 
     private set(change: Partial<CallSnapshot>): void {
@@ -346,7 +436,7 @@ export class CallSession {
     }
 }
 
-function personOf(participant: Participant, isMe: boolean): PersonInCall {
+function personOf(participant: Participant): PersonInCall {
     const { kind, ref }: Pick<CallPerson, 'kind' | 'ref'> = JSON.parse(participant.metadata || '{}');
     const camera = participant.getTrackPublication(Track.Source.Camera);
     const screen = participant.getTrackPublication(Track.Source.ScreenShare);
@@ -355,27 +445,10 @@ function personOf(participant: Participant, isMe: boolean): PersonInCall {
         name: participant.name ?? '',
         kind,
         ref,
-        isMe,
+        isMe: false,
         speaking: participant.isSpeaking,
         muted: !participant.isMicrophoneEnabled,
         camera: camera?.isMuted ? undefined : camera?.track,
         screen: screen?.track,
     };
-}
-
-function deviceProblemOf(device: string, error: unknown): string | undefined {
-    const failure = MediaDeviceFailure.getFailure(error);
-    // Closing the browser's own picker of a screen is no problem.
-    if (device === 'screen' && failure === MediaDeviceFailure.PermissionDenied) return undefined;
-    if (device === 'screen' && failure === MediaDeviceFailure.DeviceInUse) {
-        return "Your computer doesn't let this browser record the screen. Allow it in the computer's privacy settings.";
-    }
-    if (failure === MediaDeviceFailure.PermissionDenied) return `Your browser blocks the ${device} for this page.`;
-    if (failure === MediaDeviceFailure.NotFound) return `No ${device} was found.`;
-    if (failure === MediaDeviceFailure.DeviceInUse) return `Another program is using the ${device}.`;
-    return `The ${device} did not start: ${messageOf(error)}`;
-}
-
-function messageOf(error: unknown): string {
-    return error instanceof Error ? error.message : 'Something went wrong';
 }
