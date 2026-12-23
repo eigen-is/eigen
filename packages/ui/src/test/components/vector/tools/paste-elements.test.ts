@@ -180,7 +180,7 @@ describe('planForeignPaste', () => {
     const planned = (item: EigenClipboardImageItem) =>
         planForeignPaste([item], { x: 0, y: 0 }, 'media-1', VECTOR_STYLE_DEFAULTS, undefined).partials[0];
 
-    // While a picture has a crop its fit is not read, so a crop taken off later leaves the picture stretched.
+    // An item's box is what shows, so a picture its app drew stretched lands stretched and is not letterboxed.
     test('a cropped, mirrored picture from another app lands cropped and mirrored in its box', () => {
         const item = { ...imageItem('pic.png', 'media-1'), crop: '0.5 0 0 0', flipH: true };
         expect(planned(item)).toMatchObject({
@@ -192,10 +192,9 @@ describe('planForeignPaste', () => {
         });
     });
 
-    test('a picture that is only mirrored keeps the fit of a new picture', () => {
+    test('a picture that is only mirrored fills its box too', () => {
         const partial = planned({ ...imageItem('pic.png', 'media-1'), flipV: true });
-        expect(partial).toMatchObject({ flipV: true });
-        expect(partial).not.toHaveProperty('objectFit');
+        expect(partial).toMatchObject({ flipV: true, objectFit: 'fill' });
         expect(partial).not.toHaveProperty('crop');
     });
 });
