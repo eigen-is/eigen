@@ -12,7 +12,8 @@ import { TooltipButton } from '../layout/toolbar/tooltip-button';
 // The key of the bubble menu the toolbar sits in, so the toolbar can ask the menu to place itself again.
 export const LIGHT_EDITOR_BUBBLE_MENU = 'lightEditorBubbleMenu';
 
-export function LightEditorToolbar({ editor }: { editor: Editor }) {
+// Whether the editor has checklists is passed in: one that React shows late is destroyed by then, and has no schema.
+export function LightEditorToolbar({ editor, taskList }: { editor: Editor; taskList: boolean }) {
     const [linkUrl, setLinkUrl] = useState('');
     const [showLinkInput, setShowLinkInput] = useState(false);
     const linkField = useRef<HTMLInputElement>(null);
@@ -84,7 +85,7 @@ export function LightEditorToolbar({ editor }: { editor: Editor }) {
                 onClick={() => editor.chain().focus().toggleOrderedList().run()}
                 tooltipText="Numbered list"
             />
-            {editor.schema.nodes.taskList && (
+            {taskList && (
                 <TooltipButton
                     icon={ListChecks}
                     active={active.taskList}

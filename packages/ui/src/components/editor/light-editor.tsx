@@ -111,7 +111,7 @@ export function LightEditor({
     return (
         <div className={containerClassName}>
             <BubbleMenu editor={editor} pluginKey={LIGHT_EDITOR_BUBBLE_MENU}>
-                <LightEditorToolbar editor={editor} />
+                <LightEditorToolbar editor={editor} taskList={taskList} />
             </BubbleMenu>
             <EditorContent editor={editor} className="flex-1 flex flex-col [&>.tiptap]:flex-1" />
         </div>
