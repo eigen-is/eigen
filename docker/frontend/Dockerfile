@@ -19,7 +19,7 @@ RUN bun install --frozen-lockfile --ignore-scripts
 
 COPY . .
 
-# The index prerender writes canonical URLs and sitemap.xml only when DOMAIN is set.
+# The index prerender writes canonical URLs only when DOMAIN is set.
 ARG DOMAIN=
 
 RUN bun run --sequential --filter './apps/*' build
