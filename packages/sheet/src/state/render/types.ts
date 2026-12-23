@@ -73,7 +73,7 @@ export type RenderPass = {
     commentAt: (r: number, c: number) => string | undefined;
     cellOverflowMap: CellOverflowMap;
     drawGridLines: boolean;
-    // rgbToHex, each color read once a pass: a sheet has far fewer colors than cells.
+    // rgbToHex, which reads each color once a pass, as cells share their colors.
     hexOf: (color: string) => string;
     // The cells add their grid lines here, and drawMain strokes them all at once. That saves thousands of
     // strokes per draw, and a corner where two lines cross is blended once, not twice.

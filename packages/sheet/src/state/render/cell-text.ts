@@ -13,7 +13,6 @@ import { getFontSet } from '../modules/fonts';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextInfo, CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
-import { rgbToHex } from '../utils';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { RenderPass } from './types';
 
@@ -115,7 +114,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
 
     const textInfo = getCellTextInfo(parts, renderCtx, { cellWidth, cellHeight });
 
-    renderCtx.fillStyle = rgbToHex(parts.look.fc || DEFAULT_TEXT_COLOR);
+    renderCtx.fillStyle = pass.hexOf(parts.look.fc || DEFAULT_TEXT_COLOR);
 
     cellTextRender(textInfo, renderCtx, { left, top, origin: pass.origin });
 
