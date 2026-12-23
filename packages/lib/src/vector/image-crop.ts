@@ -70,6 +70,13 @@ export function fitCrop(fit: ObjectFit, picture: Partial<ImageSize>, box: ImageS
     return across ? { l: inset, t: 0, r: inset, b: 0 } : { l: 0, t: inset, r: 0, b: inset };
 }
 
+type StoredFlip = boolean | 1 | null;
+
+// The CSS transform that mirrors a picture about the middle of its frame. Each app stores a flip in a form of its own.
+export function flipCss({ flipH, flipV }: { flipH?: StoredFlip; flipV?: StoredFlip }): string | undefined {
+    return flipH || flipV ? `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})` : undefined;
+}
+
 // Office counts a share in 100,000ths.
 function round5(n: number): number {
     return Math.round(n * 100_000) / 100_000;

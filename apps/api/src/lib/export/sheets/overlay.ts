@@ -4,7 +4,7 @@
 
 import { escapeHtml } from '@workspace/lib/html';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
-import { cropCss, parseCrop } from '@workspace/lib/vector';
+import { cropCss, flipCss, parseCrop } from '@workspace/lib/vector';
 import type { Book } from '@workspace/sheet/engine';
 import { readSheetChart, renderSheetChartSvg } from '@workspace/sheet/engine';
 import type { CssClasses } from './cell-html';
@@ -97,9 +97,8 @@ function renderFloatingObjects(
 ): string {
     const parts: string[] = [];
     for (const { item, box } of floating) {
-        const { flipH, flipV } = item.kind === 'image' ? item.object : {};
         const turn = box.angle && `rotate(${box.angle}deg)`;
-        const mirror = (flipH || flipV) && `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})`;
+        const mirror = item.kind === 'image' && flipCss(item.object);
         const transforms = [turn, mirror].filter(Boolean).join(' ');
         const transform = transforms && `;transform:${transforms};transform-origin:center center`;
         const place = (extra = '') =>

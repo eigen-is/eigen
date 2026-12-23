@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2832 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2833 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1332,7 +1332,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1536)
+## Utilities & constants (1537)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2535,6 +2535,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `fitCrop` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `fitFrameViewport` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `fitImageSize` | `@workspace/lib/vector` | packages/lib/src/vector/image-fit.ts |
+| `flipCss` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `focusSnapPoint` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
 | `followBindings` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
 | `FONT_STYLES` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |

@@ -7,7 +7,7 @@
 import type { CommandProps } from '@tiptap/core';
 import { Node } from '@tiptap/core';
 import type { DOMOutputSpec } from '@tiptap/pm/model';
-import { cropPlacement, parseCrop } from '../../../vector';
+import { cropCss, flipCss, parseCrop } from '../../../vector';
 import type { FigureFrameAttrs } from './figure-frame';
 import {
     figureFrameAttributes,
@@ -65,12 +65,9 @@ export function readFigureAttrs(attrs: Record<string, unknown>): FigureAttrs {
 
 // How a figure draws its picture, as CSS: the flip, which goes on the picture or on the frame that clips it, and the
 // whole picture's place in that frame, in shares of the frame.
-export function figurePictureStyle({ crop, flipH, flipV }: FigureAttrs) {
-    const { x, y, width, height } = cropPlacement(parseCrop(crop) ?? { l: 0, t: 0, r: 0, b: 0 });
-    return {
-        flip: flipH || flipV ? { transform: `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})` } : {},
-        place: { left: `${x * 100}%`, top: `${y * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` },
-    };
+export function figurePictureStyle(figure: FigureAttrs) {
+    const { left, top, width, height } = cropCss(parseCrop(figure.crop) ?? { l: 0, t: 0, r: 0, b: 0 });
+    return { flip: { transform: flipCss(figure) }, place: { left, top, width, height } };
 }
 
 export const inlineStyle = (style: Record<string, string | undefined>) =>
