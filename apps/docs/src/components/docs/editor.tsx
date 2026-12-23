@@ -228,6 +228,7 @@ const TiptapEditor = ({
     const needsScaleRef = useRef(false);
     const documentRef = useRef<HTMLDivElement | null>(null);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+    const pressedRef = useRef<EventTarget | null>(null);
     const handleAddCommentRef = useRef<(() => void) | null>(null);
     const openCommentRef = useRef((_cardId: string) => {});
     const toggleCommentsRef = useRef(() => {});
@@ -386,6 +387,7 @@ const TiptapEditor = ({
     const story = useOpenStory(editor, storyEditors, bandsAllowed);
     leaveStoryRef.current = story.leave;
     const openStory = (pos: number, at: { left: number; top: number } | null) => {
+        endCropping(activeEditor);
         setEditingBand(null);
         story.open(pos, { focus: true, at, selection: null });
     };
@@ -436,6 +438,7 @@ const TiptapEditor = ({
     jumpToHeadingRef.current = jumpToHeading;
     // A double-click puts the caret where it was, a menu at the band's end.
     const enterBand = (root: BandRoot, at?: { left: number; top: number }) => {
+        endCropping(activeEditor);
         story.close();
         setEditingBand(root);
         const band = bands[root];
@@ -848,12 +851,18 @@ const TiptapEditor = ({
                                         pageless ? 'eigen-paper bg-white' : 'bg-muted',
                                         needsScale && 'overflow-x-hidden',
                                     )}
+                                    onPointerDownCapture={(e) => {
+                                        pressedRef.current = e.target;
+                                    }}
                                     onClick={(e) => {
+                                        // Safari gives a drag from the page to the grey a click here, which began there.
+                                        const pressed = pressedRef.current ?? e.target;
+                                        pressedRef.current = null;
                                         // A press in the text changes the selection, which ends a crop too.
-                                        if (e.target instanceof Element && !activeEditor.view.dom.contains(e.target)) {
+                                        if (pressed instanceof Element && !activeEditor.view.dom.contains(pressed)) {
                                             endCropping(activeEditor);
                                         }
-                                        if (e.target === scrollContainerRef.current && !editingBand) {
+                                        if (pressed === scrollContainerRef.current && !editingBand) {
                                             editor.commands.blur();
                                         }
                                     }}

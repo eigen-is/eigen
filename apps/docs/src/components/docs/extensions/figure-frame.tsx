@@ -459,7 +459,7 @@ export function FigureFrame({
                         ? placeStyle(place.top, place.left, place.width)
                         : { cursor: isEditable && !dragSurface && !cropChrome ? 'grab' : undefined }
                 }
-                onPointerDown={place || dragSurface ? press(place ? startMove : undefined) : undefined}
+                onPointerDown={(place && !cropChrome) || dragSurface ? press(place ? startMove : undefined) : undefined}
                 onContextMenu={openMenu}
             >
                 {/* Shrink-wraps the content so the inset-0 ObjectTransform ring lands exactly on it. It takes no focus:

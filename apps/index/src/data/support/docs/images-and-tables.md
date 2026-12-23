@@ -34,9 +34,11 @@ On a wide screen, selecting an image also opens the **Image** panel on the right
 - **Reset image**: take a crop off and give the image its own proportions back.
 - **Replace image**: swap in a different file at the same place.
 
-**Format → Image** has **Replace image**, the flips, **Reset image**, and the same styles, on any screen.
+**Format → Image** has **Replace image**, the flips, **Reset image**, and the same styles, on any screen. On a computer it has **Crop image** too.
 
 ## Crop an image
+
+On a computer, you can choose which part of an image shows. A phone shows the crop but can't change it.
 
 1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
 2. Drag a black handle to choose what stays. The rest of the picture shows faded.

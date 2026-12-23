@@ -124,7 +124,9 @@ test('a double-click crops the picture, which draws no grips meanwhile and keeps
     expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 2 });
     expect(document.querySelectorAll('.eigen-selection-handle').length).toBe(0);
     expect(document.querySelectorAll('.eigen-crop-handle').length).toBe(8);
-    expect(content()?.querySelector('img')?.className).toContain('invisible');
+    // Paper has no overlay, so the picture prints from its own place.
+    expect(content()?.querySelector('img')?.className).toContain('invisible print:visible');
+    expect(overlay()?.closest('.print\\:hidden')).not.toBeNull();
     expect(content()?.closest('.figure')?.getAttribute('draggable')).not.toBe('true');
 });
 
@@ -189,14 +191,25 @@ test('a frame dragged back to the whole picture stores no crop', async () => {
     expect(attrsAt(editor)).toMatchObject({ width: 200, height: 100, crop: null });
 });
 
-// The column is 600 px and the paper 800, and a wrapped figure keeps half the column.
+// The column is 600 px and the paper 800, and a wrapped figure keeps half the column. The new room is on the side of the
+// handle.
 test.each([
-    ['block', 600, '0 0 -2 0'],
-    ['wrap-left', 300, '0 0 -0.5 0'],
-])('a %s frame dragged past its room stops at %d px', async (layout, width, crop) => {
+    ['block', 'e', 900, 600, '0 0 -2 0'],
+    ['block', 'w', -900, 600, '-2 0 0 0'],
+    ['wrap-left', 'e', 900, 300, '0 0 -0.5 0'],
+])('a %s frame dragged %s by %d stops at %d px', async (layout, side, dx, width, crop) => {
     const { editor } = await mountCropping({ layout });
-    await drag(handle('e'), 900, 0);
+    await drag(handle(side), dx, 0);
     expect(attrsAt(editor)).toMatchObject({ width, height: 100, crop });
+});
+
+// The largest paper is 2112 px, and the picture's bottom stays where it is.
+test('a north handle dragged past the largest paper stops there', async () => {
+    const { editor } = await mountCropping();
+    await drag(handle('n'), 0, -3000);
+    const { width, height, crop } = attrsAt(editor);
+    expect([width, Math.round(height)]).toEqual([200, 2112]);
+    expect(crop).toMatch(/^0 -20\.\d+ 0 0$/);
 });
 
 test('a south handle leaves the width of a picture wider than its column alone', async () => {
@@ -221,6 +234,26 @@ test('a drag on the picture moves it under a frame that stays', async () => {
     await drag(overlay(), 20, 0);
     expect(attrsAt(editor)).toMatchObject({ width: 100, height: 100, crop: '0.15 0 0.35 0' });
     expect(writes()).toBe(1);
+});
+
+test("a drag on the picture keeps a peer's resize done meanwhile", async () => {
+    const { editor } = await mountCropping({ width: 100, height: 100, crop: '0.25 0 0.25 0' });
+    await pointer('pointerdown', overlay());
+    await pointer('pointermove', document, 20);
+    await act(async () => void editor.commands.updateFigure({ width: 300, height: 300 }));
+    await pointer('pointerup', document, 20);
+    expect(attrsAt(editor)).toMatchObject({ width: 300, height: 300, crop: '0.15 0 0.35 0' });
+});
+
+// The picture snaps back within 5 px or so, and the frame has no room past the column.
+test.each([
+    ['a drag on the picture that snaps back', 200, () => overlay(), 5],
+    ['a handle with no room left', 600, () => handle('e'), 40],
+    ['the other handle with no room left', 600, () => handle('w'), -40],
+])('%s writes nothing', async (_what, width, target, dx) => {
+    const { writes } = await mountCropping({ width });
+    await drag(target(), dx, 0);
+    expect(writes()).toBe(0);
 });
 
 test.each([
@@ -299,6 +332,14 @@ test.each([
     expect(chrome?.style.getPropertyValue('--figure-left')).toBe('50px');
     await pointer('pointerup', document, dx, dy);
     expect(attrsAt(editor, 1)).toEqual(attrs);
+});
+
+test('a drag of its caption moves no picture that is being cropped', async () => {
+    const { editor, writes } = await mount({ ...FRONT, caption: 'A cat' });
+    await doubleClick();
+    await drag(document.querySelector('.figcaption'), 30, 30);
+    expect(writes()).toBe(0);
+    expect(attrsAt(editor, 1)).toMatchObject({ offsetX: 50, offsetY: 40 });
 });
 
 test('Escape and the arrows of a picture over the text go to its crop before they leave the picture', async () => {

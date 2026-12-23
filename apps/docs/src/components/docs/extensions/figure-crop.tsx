@@ -85,12 +85,19 @@ function cropStart(figure: FigureAttrs, { width, height }: FigureSize): CropDraf
     );
 }
 
-function writeCrop(editor: Editor, pos: number, figure: FigureAttrs, { frame, crop }: CropDraft): boolean {
-    return editor.commands.resizeFigure(pos, {
-        width: frame.width,
-        height: frame.height,
-        crop: serializeCrop(crop) || null,
-        ...shiftedOffsets(figure, { dx: frame.x, dy: frame.y }),
+// Writes only what changed since `start`, so a drag of the picture keeps a peer's resize done meanwhile, and one that
+// changes nothing is no undo step. A crop on a figure that stores no height gets its frame's.
+function writeCrop(editor: Editor, pos: number, start: CropDraft, { frame, crop }: CropDraft) {
+    const figure = readFigureAttrs(editor.state.doc.nodeAt(pos)?.attrs ?? {});
+    const cropped = serializeCrop(crop) !== serializeCrop(start.crop);
+    const wider = frame.width !== start.frame.width;
+    const taller = frame.height !== start.frame.height;
+    if (!cropped && !wider && !taller) return;
+    editor.commands.resizeFigure(pos, {
+        ...(cropped && { crop: serializeCrop(crop) || null }),
+        ...(wider && { width: frame.width }),
+        ...((taller || !figure.height) && { height: frame.height }),
+        ...shiftedOffsets(figure, { dx: frame.x - start.frame.x, dy: frame.y - start.frame.y }),
     });
 }
 
@@ -101,7 +108,7 @@ function nudgePicture(editor: Editor, pos: number, dx: number, dy: number) {
     const height = figure.height ?? (width && ratio ? width / ratio : null);
     if (!width || !height) return;
     const start = cropStart(figure, { width, height });
-    writeCrop(editor, pos, figure, applyCropChange(start, { kind: 'photo', dx, dy }, flipsOf(figure)));
+    writeCrop(editor, pos, start, applyCropChange(start, { kind: 'photo', dx, dy }, flipsOf(figure)));
 }
 
 export const CropKeys = Extension.create({
@@ -206,7 +213,7 @@ export function FigureCrop({ editor, getPos, figure, src, size, getMaxWidth, scr
                 onTransform={(change, start) => setPreview(applied(change, start))}
                 onCommit={(change, start) => {
                     const pos = getPos();
-                    if (pos !== undefined) writeCrop(editor, pos, figure, applied(change, start));
+                    if (pos !== undefined) writeCrop(editor, pos, start, applied(change, start));
                 }}
                 onGestureEnd={() => {
                     limits.current = null;

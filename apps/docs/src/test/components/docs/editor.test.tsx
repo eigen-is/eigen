@@ -1119,6 +1119,13 @@ async function dropWest(dx: number) {
     endUndoStep();
 }
 
+const clickBeside = () =>
+    act(async () => {
+        const grey = bodyView()?.closest<HTMLElement>('.overflow-y-scroll');
+        grey?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        grey?.click();
+    });
+
 async function noteView() {
     await act(async () => void bodyEditor().commands.setTextSelection(6));
     await openMenu('Insert');
@@ -1155,7 +1162,47 @@ test('Undo of a crop in the body stays in crop mode, and a click beside the page
     expect(imageCrop(image) ?? null).toBeNull();
     expect(cropping()).toBe(true);
 
-    await act(async () => image.closest<HTMLElement>('.overflow-y-scroll')?.click());
+    await clickBeside();
+    expect(cropping()).toBe(false);
+});
+
+// Safari sends the click to what holds both ends of a drag, which is the scroll box.
+test('a drag of a crop handle let go beside the page stays in crop mode', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    await dropWest(25);
+    await act(async () => bodyView()?.closest<HTMLElement>('.overflow-y-scroll')?.click());
+    expect(cropping()).toBe(true);
+});
+
+test("opening a band ends the body's crop", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    await openMenu('Insert');
+    await openSubmenu('Page elements');
+    await pick('Footer');
+    expect(editing()).toEqual(['footer']);
+    expect(cropping()).toBe(false);
+});
+
+test("opening a note ends the body's crop", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const note = await noteView();
+    await pressEscape(note ?? null);
+    await cropImage(await selectedImage('default'));
+    const mark = bodyView()?.querySelector('.footnote-ref');
+    await act(async () => void mark?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    expect(document.activeElement?.closest('.ProseMirror') === note).toBe(true);
+    expect(cropping()).toBe(false);
+});
+
+test('a phone crops no image', async () => {
+    write('default', 'Hello');
+    await render({ canWrite: true, isMobile: true, width: 390 });
+    await cropImage(await selectedImage('default'));
     expect(cropping()).toBe(false);
 });
 
@@ -1164,7 +1211,7 @@ test("a click beside the page ends a note's crop", async () => {
     await render(WRITER);
     await cropImage(await selectImage(await noteView()));
     expect(cropping()).toBe(true);
-    await act(async () => bodyView()?.closest<HTMLElement>('.overflow-y-scroll')?.click());
+    await clickBeside();
     expect(cropping()).toBe(false);
 });
 
