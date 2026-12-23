@@ -1,8 +1,7 @@
 // Conditional formats as the canvas and the HTML export draw them: a sheet's rules, read from its book, give each cell
-// its look keys and data bars, the rules applied first to last by their order keys, and withRuleLook lays those keys
-// over the cell's own look. A rule counts what it needs over its ranges once (rangeStylers) and then styles any part of
-// them (styleRange), so a paint styles only what it paints.
-// Beside the evaluator sits the cut of a range around an area (rangeWithout), which the xlsx export's rules use.
+// its look keys and data bars, and withRuleLook lays those keys over the cell's own look. A rule counts what it needs
+// over its ranges once (rangeStylers) and then styles any part of them (styleRange), so a paint styles only what it
+// paints. Beside the evaluator sits the cut of a range around an area (rangeWithout), which the xlsx export's rules use.
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
 import type { RuleLook, ScaleStop } from '@workspace/lib/sheets';
@@ -83,8 +82,10 @@ function extremes(numbers: readonly number[]): { min: number; max: number } | nu
     return { min, max };
 }
 
+type Channels = readonly [red: number, green: number, blue: number];
+
 // A stop's red, green and blue, read from a hex or an rgb(), its alpha dropped.
-function parseColorChannels(color: string): [number, number, number] {
+function parseColorChannels(color: string): Channels {
     const { red, green, blue } = hexChannels(parseRgb(color)?.hex ?? color, [3, 4, 6, 8]) ?? {
         red: 0,
         green: 0,
@@ -93,10 +94,13 @@ function parseColorChannels(color: string): [number, number, number] {
     return [red, green, blue];
 }
 
-function colorBetween(color1: string, color2: string, value1: number, value2: number, value: number) {
-    const [r1, g1, b1] = parseColorChannels(color1);
-    const [r2, g2, b2] = parseColorChannels(color2);
-
+function colorBetween(
+    [r1, g1, b1]: Channels,
+    [r2, g2, b2]: Channels,
+    value1: number,
+    value2: number,
+    value: number,
+): string {
     const v12 = value1 - value2;
     const v10 = value1 - value;
 
@@ -227,14 +231,13 @@ function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): Ra
     };
 }
 
-// A scale's stops stand where their places fall among the counted numbers. A value below the first stop or above the
-// last takes that stop's color, and one between two stops a color between theirs. Places out of order are sorted and the
-// colors stay in theirs, as Excel draws them.
-function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly ScaleStop<number>[]): RangeStyler | null {
-    const numbers = numbersIn(sheet, ranges);
-    const bounds = extremes(numbers);
-    if (!bounds) return null;
-    const { min, max } = bounds;
+// A value past the first or the last stop takes that stop's color, and one between two stops a color between theirs.
+// Places out of order are sorted and the colors stay in theirs, as Excel draws them.
+function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly ScaleStop<number>[]): RangeStyler {
+    // A count reads every cell, and a stop at a plain number needs none.
+    const counts = stops.some(({ at }) => at === 'min' || at === 'max' || !('number' in at));
+    const numbers = counts ? numbersIn(sheet, ranges) : [];
+    const { min, max } = extremes(numbers) ?? { min: 0, max: 0 };
     let sorted: number[] | undefined;
     const places = stops.map(({ at }) => {
         if (at === 'min') return min;
@@ -245,11 +248,12 @@ function scaleStyler(sheet: Sheet, ranges: readonly Rect[], stops: readonly Scal
         return percentile(sorted, at.percentile);
     });
     places.sort((a, b) => a - b);
+    const channels = stops.map(({ color }) => parseColorChannels(color));
     const colorOf = (n: number): string => {
         if (n <= places[0]) return stops[0].color;
         for (let i = 1; i < stops.length; i += 1) {
             if (n === places[i]) return stops[i].color;
-            if (n < places[i]) return colorBetween(stops[i - 1].color, stops[i].color, places[i - 1], places[i], n);
+            if (n < places[i]) return colorBetween(channels[i - 1], channels[i], places[i - 1], places[i], n);
         }
         return stops[stops.length - 1].color;
     };

@@ -4,6 +4,7 @@
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
+import { memoize } from 'es-toolkit';
 import { conditionalStyles } from './modules/condition-format';
 import { clearMeasureTextCache, defaultFont } from './modules/fonts';
 import { drawCellBorders } from './render/borders';
@@ -15,6 +16,7 @@ import { inViewLookup } from './render/in-view';
 import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS } from './render/overflow';
 import { collectVisibleCells, renderCells, renderMergedCells } from './render/phases';
 import type { Painted, RenderPass } from './render/types';
+import { rgbToHex } from './utils';
 
 // The measured-text cache survives the multi-pass draw bursts; 100ms without a
 // drawMain call invalidates it.
@@ -155,6 +157,7 @@ export class Canvas {
             commentAt,
             cellOverflowMap,
             drawGridLines: this.sheetCtx.showGridLines,
+            hexOf: memoize(rgbToHex),
             gridLines: new Path2D(),
         };
 

@@ -341,6 +341,19 @@ describe('engine/conditional-format edges — scales, bars and blanks', () => {
         expect(styles['1_0']?.bg).toBe('#ffff00');
     });
 
+    test('a scale between two fixed numbers styles the numbers of its range and nothing in a range without one', () => {
+        const stops: ScaleStop[] = [
+            { color: '#000000', at: { number: 0 } },
+            { color: '#00ff00', at: { number: 1 } },
+        ];
+        const styled = (rows: (Scalar | null)[][]) =>
+            evaluateConditionalFormat(
+                sheetOf(rows, [{ type: 'colorGradation', ranges: [[0, 0, 2, 0]], stops }], [['A3', DATE]]),
+            );
+        expect(styled([['x'], [null], [45_000]])).toEqual({});
+        expect(styled([['x'], [0.5], [45_000]])).toEqual({ '1_0': { bg: 'rgb(0, 128, 0)' } });
+    });
+
     test('a stop written as #rgba blends as its color', () => {
         const stops: ScaleStop[] = [
             { color: '#f00f', at: 'min' },
