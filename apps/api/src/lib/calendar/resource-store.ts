@@ -65,7 +65,8 @@ export type PreparedResource = {
     duplicateMaster: boolean;
 };
 
-// One file a write stores at `uri`. `creditBytes` is the size of the stored file it replaces.
+// One file a write stores at `uri`. `creditBytes` is what the budget doesn't charge: the size of the stored file it
+// replaces, or its own size for a removal.
 export type ResourceWrite = { calendarId: string; uri: string; prepared: PreparedResource; creditBytes: number };
 
 // The pure half of a resource write: a component in, the bytes it serializes to and the rows they project

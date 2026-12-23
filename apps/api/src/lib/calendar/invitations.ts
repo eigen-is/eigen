@@ -123,7 +123,11 @@ export async function cancelInvitationOccurrences(
                 if (!edits.size) return null;
                 applyEdits(component, edits);
                 if (component.getFirstSubcomponent('vevent')) {
-                    await events.writeComponent(calendar, resource, component);
+                    const { calendarId, uri } = resource;
+                    const prepared = prepareResource(calendarId, component, resource.id);
+                    // A cancellation is a removal, so like a delete it is credited whole and no budget refuses it.
+                    const creditBytes = prepared.bytes.byteLength;
+                    await calendar.writeResource({ calendarId, uri, prepared, creditBytes });
                 } else {
                     await calendar.purgeResource(resource);
                 }

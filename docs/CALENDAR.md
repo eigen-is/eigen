@@ -311,7 +311,7 @@ Some reads take another owner's id before any permission exists: the share check
 
 ## Calendar shares the home data budget
 
-Calendar counts against the home data quota with mail and contacts ([QUOTA.md](QUOTA.md)). `Calendar.size()` answers from the in-memory `eventsBytes`, so a device sync costs no query per resource. Each commit reads its delta inside its transaction and applies it after, so a rolled-back write moves nothing. A rewrite is credited the bytes it replaces, so a shrinking edit is never refused. A delete and a move within one Home are not metered. A move to another owner stores a new copy in the target Home, which counts against that Home's budget and can refuse the move with a 507. An inbound invitation over budget is dropped while its mail still lands, because a fire-and-forget receiver has nobody to answer a 507 to.
+Calendar counts against the home data quota with mail and contacts ([QUOTA.md](QUOTA.md)). `Calendar.size()` answers from the in-memory `eventsBytes`, so a device sync costs no query per resource. Each commit reads its delta inside its transaction and applies it after, so a rolled-back write moves nothing. A rewrite is credited the bytes it replaces, so a shrinking edit is never refused. A delete and a move within one Home are not metered, and nor is a message that cancels dates of a series, though each date adds an `EXDATE` and its stamp to the file. A move to another owner stores a new copy in the target Home, which counts against that Home's budget and can refuse the move with a 507. An inbound invitation over budget is dropped while its mail still lands, because a fire-and-forget receiver has nobody to answer a 507 to.
 
 ## Every write is announced to every Home that sees the calendar
 
