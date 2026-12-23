@@ -1,6 +1,7 @@
 // A team's Members section gives each member a remove button named after them, so a screen reader hears whom it
 // removes. The organization's default team, which every user joins, is the exception: there nobody can be removed,
-// so no row has the button and the section says which team it is. The button asks before it removes anyone.
+// so no row has the button and the section says which team it is. The button asks before it removes anyone. The section
+// counts the members, or says there are none, only once the list has arrived.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -26,15 +27,16 @@ mock.module('@workspace/lib/public', () => ({
         isLoading: false,
     }),
 }));
+const ADA_AND_NAMELESS = [
+    { userId: U1, ref: U1, name: 'Ada', email: 'ada@test.eigen.is' },
+    { userId: U2, ref: U2, name: '', email: 'nameless@test.eigen.is' },
+];
+// What the members' fetch has brought, undefined while it runs.
+let members: typeof ADA_AND_NAMELESS | undefined = ADA_AND_NAMELESS;
 const realTeam = { ...(await import('@workspace/lib/team')) };
 mock.module('@workspace/lib/team', () => ({
     ...realTeam,
-    useTeamMembers: () => ({
-        data: [
-            { userId: U1, ref: U1, name: 'Ada', email: 'ada@test.eigen.is' },
-            { userId: U2, ref: U2, name: '', email: 'nameless@test.eigen.is' },
-        ],
-    }),
+    useTeamMembers: () => ({ data: members, isPending: members === undefined }),
 }));
 const removeMember = mock(async (_member: { teamId: string; userId: string }) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
@@ -55,7 +57,10 @@ const { TeamMembersSection } = await import('../../../components/admin/team-memb
 
 let unmount = async () => {};
 afterEach(() => unmount());
-beforeEach(() => removeMember.mockClear());
+beforeEach(() => {
+    removeMember.mockClear();
+    members = ADA_AND_NAMELESS;
+});
 
 async function render(teamId: string) {
     const team: OrgTeam = { id: teamId, name: 'Design', createdAt: new Date('2026-10-01') };
@@ -88,6 +93,19 @@ test('the default team has no remove button on any member, and says it is the de
     expect(section.textContent).toContain('Ada');
     expect(removeButtons(section)).toBe(0);
     expect(section.textContent).toContain(DEFAULT_TEAM_NOTE);
+});
+
+test('the section counts its members, or says there are none, only once the list has arrived', async () => {
+    members = undefined;
+    const loading = await render('team-1');
+    expect(loading.querySelector('h3')?.textContent).toBe('Members');
+    expect(loading.textContent).not.toContain('No members yet.');
+    await unmount();
+
+    members = [];
+    const empty = await render('team-1');
+    expect(empty.querySelector('h3')?.textContent).toBe('Members (0)');
+    expect(empty.textContent).toContain('No members yet.');
 });
 
 test('the remove button asks first, and Remove takes the member out of the team', async () => {

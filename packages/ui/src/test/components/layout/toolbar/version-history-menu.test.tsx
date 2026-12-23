@@ -1,6 +1,7 @@
 // The Version history submenu lists the versions to restore and, for an owner of the drive, ends with Delete history
 // below them, outside the list's scroll area so a long list never hides it. Its pick hands the dialog the size of the
-// listed versions, so the dialog says how much it frees without a fetch of its own.
+// listed versions, so the dialog says how much it frees without a fetch of its own. It says there are no versions only
+// once the list has arrived.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { formatDateTime } from '@workspace/lib/date';
 import { formatFileSize } from '@workspace/lib/format';
@@ -24,7 +25,8 @@ const versions: Snapshot[] = Array.from({ length: 40 }, (_, i) => ({
 }));
 
 let isEffectiveOwner = true;
-let listed = versions;
+// What the versions' fetch has brought, undefined while it runs.
+let listed: Snapshot[] | undefined = versions;
 const deleteVersions = mock(async () => {});
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -32,7 +34,7 @@ const realVersioning = { ...(await import('@workspace/lib/versioning')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 mock.module('@workspace/lib/versioning', () => ({
     ...realVersioning,
-    useVersions: () => ({ data: listed }),
+    useVersions: () => ({ data: listed, isPending: listed === undefined }),
     useSaveVersion: () => ({ mutate: () => {}, isPending: false }),
     useDeleteVersions: () => ({ mutateAsync: deleteVersions }),
 }));
@@ -127,6 +129,19 @@ test('Delete history is grayed out while there are no versions, and live with on
     listed = versions.slice(0, 1);
     const submenu = await openVersionHistory();
     expect(deleteRow(submenu)?.hasAttribute('data-disabled')).toBe(false);
+});
+
+test('the submenu says there are no versions only once the list has arrived', async () => {
+    listed = undefined;
+    const loading = await openVersionHistory();
+    expect(loading?.textContent).not.toContain('No versions yet');
+    expect(loading?.querySelectorAll('.eigen-late')).toHaveLength(1);
+    await unmount();
+
+    listed = [];
+    const empty = await openVersionHistory();
+    expect(empty?.textContent).toContain('No versions yet');
+    expect(empty?.querySelectorAll('.eigen-late')).toHaveLength(0);
 });
 
 test('the restore dialog on the gone screen keeps naming the version while it closes', async () => {

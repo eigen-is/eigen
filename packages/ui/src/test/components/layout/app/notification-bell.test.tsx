@@ -1,5 +1,5 @@
 // The bell's rows, as the viewer reads them once the bell is open: chat text names each token by the name the lookup
-// gives it. It says there are none only once the list has arrived.
+// gives it. It says there are none only once the list has arrived, and shows a loader while it hasn't.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -106,10 +106,13 @@ test('an unread row shows the unread dot in the app color, and a read one shows 
 test('the bell says there are no notifications only once the list has arrived', async () => {
     listLoads = true;
     const loading = await openBell([]);
+    const loaders = document.querySelectorAll('.eigen-late').length;
     await loading.cleanup();
     listLoads = false;
     expect(loading.text).not.toContain('No notifications');
+    expect(loaders).toBe(1);
     const arrived = await openBell([]);
     expect(arrived.text).toContain('No notifications');
+    expect(document.querySelectorAll('.eigen-late')).toHaveLength(0);
     await arrived.cleanup();
 });

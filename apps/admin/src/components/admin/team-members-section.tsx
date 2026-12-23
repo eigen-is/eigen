@@ -21,7 +21,7 @@ import { RemoveFromTeamDialog } from './remove-from-team-dialog';
 export function TeamMembersSection({ team }: { team: OrgTeam }) {
     const [showAddDialog, setShowAddDialog] = useState(false);
 
-    const { data: teamMembers = [] } = useTeamMembers(team.id);
+    const { data: teamMembers = [], isPending } = useTeamMembers(team.id);
     const { data: allMembers = [] } = useMembers();
     const removeDialog = useDialogValue<(typeof teamMembers)[number]>();
     const removing = removeDialog.value;
@@ -33,7 +33,7 @@ export function TeamMembersSection({ team }: { team: OrgTeam }) {
 
     return (
         <SettingsSection
-            title={`Members (${teamMembers.length})`}
+            title={isPending ? 'Members' : `Members (${teamMembers.length})`}
             description={
                 isDefaultTeam && "This is the organization's default team. Every user joins it, so it can't be deleted."
             }
@@ -50,9 +50,8 @@ export function TeamMembersSection({ team }: { team: OrgTeam }) {
                 availableMembers={availableMembers}
             />
 
-            {teamMembers.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No members yet.</p>
-            ) : (
+            {teamMembers.length === 0 && !isPending && <p className="text-sm text-muted-foreground">No members yet.</p>}
+            {teamMembers.length > 0 && (
                 <DetailList>
                     {[...teamMembers]
                         .sort((a, b) => a.name.localeCompare(b.name))

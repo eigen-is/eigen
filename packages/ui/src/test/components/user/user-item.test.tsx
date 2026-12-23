@@ -2,7 +2,7 @@
 // left in a share, never has an account, so its row offers no address to mail: it would reach today's holder of the
 // mailbox. The same address held by the caller itself, such as a contact card's, keeps its link, as does an outside
 // address. Only a viewer with a mailbox here gets a mail link at all. A team's row or picture that opens its members is a
-// button, which a screen reader calls by the team's name.
+// button, which a screen reader calls by the team's name, and it counts them only once they have arrived.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -30,15 +30,19 @@ const LOOKUP: Record<string, Person> = {
 // While held, the lookup never answers.
 let lookupHeld = false;
 let lookupsAnswered = 0;
+// What the team's member list answers.
+let teamMembers: Promise<Response>;
 
 beforeEach(() => {
     lookupHeld = false;
     lookupsAnswered = 0;
+    teamMembers = Promise.resolve(Response.json([]));
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
             async (input: URL | RequestInfo, init?: RequestInit) => {
                 if (String(input).endsWith('/p/config'))
                     return Response.json({ mailEnabled: true, mailDomain: 'acme.com' });
+                if (String(input).endsWith('/members')) return teamMembers;
                 if (!String(input).endsWith('/users/lookup')) return Response.json([]);
                 if (lookupHeld) return new Promise<Response>(() => {});
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
@@ -147,4 +151,18 @@ test("a team's row that opens its members is named by what it shows, the team's 
 test("a team's picture that opens its members is named by the team before the picture has loaded", async () => {
     const { container } = await renderInDocument(createElement(UserAvatar, { reference: TEAM, popover: true }));
     await waitUntil(() => nameOf(container.querySelector('button')) === 'Design', "the button to have the team's name");
+});
+
+test("a team's popover counts its members only once they have arrived", async () => {
+    const answer = Promise.withResolvers<Response>();
+    teamMembers = answer.promise;
+    const { container, unmount } = await renderInDocument(createElement(UserItem, { reference: TEAM, popover: true }));
+    await act(async () => container.querySelector('button')?.click());
+    const popover = () => document.querySelector('[data-slot="popover-content"]')?.textContent;
+    await waitUntil(() => popover()?.includes('Design') === true, "the team's name in its popover");
+    expect(popover()).toBe('Design');
+
+    answer.resolve(Response.json([]));
+    await waitUntil(() => popover() === 'Design0 members', 'the count');
+    await unmount();
 });
