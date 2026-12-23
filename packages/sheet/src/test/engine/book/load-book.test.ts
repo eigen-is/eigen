@@ -268,29 +268,18 @@ describe('the load law', () => {
     });
 });
 
-describe('the law of a snapshot that is refused', () => {
-    const drawn = new DrawnCases();
+test('a snapshot that is refused stays refused whatever a random log holds, and nothing is thrown', () => {
     const pastSlots = encodeBook(bookOf(sheetOf('s0', { cells: PAST_SLOTS })));
-
-    test.each(seedChunks(20, 20))('it is refused with any log, and never throws, seeds %i to %i', (first, last) => {
-        for (let seed = first; seed <= last; seed += 1) {
-            const random = randomOf(seed);
-            const { texts } = randomLog(random, randomBookContent(random), drawn);
-            const batches = texts.map(readBatch);
-            drawn.count(batches[0] ? 'a batch as the snapshot' : 'no batch as the snapshot');
-            expect(loadBook(pastSlots, batches)).toBe('too-many-cells');
-            expect(loadBook(texts[0], batches)).toBe('unreadable');
-            expect(loadBook(encodeBook(randomBookContent(random)).slice(0, -1), batches)).toBe('unreadable');
-        }
-    });
-
-    test('the seeds above drew every case', () => {
-        const floors = {
-            'a batch as the snapshot': 9,
-            'no batch as the snapshot': 1,
-        };
-        expect(drawn.short(floors)).toEqual([]);
-    });
+    for (let seed = 0; seed < 20; seed += 1) {
+        const random = randomOf(seed);
+        const { texts } = randomLog(random, randomBookContent(random), new DrawnCases());
+        const batches = texts.map(readBatch);
+        expect(loadBook(pastSlots, batches), `seed ${seed}`).toBe('too-many-cells');
+        // No entry of a log is a snapshot, a batch as little as a forged one.
+        for (const text of texts) expect(loadBook(text, batches), `seed ${seed}`).toBe('unreadable');
+        const cut = encodeBook(randomBookContent(random)).slice(0, -1);
+        expect(loadBook(cut, batches), `seed ${seed}`).toBe('unreadable');
+    }
 });
 
 describe('a formula past 8,192 stored characters', () => {

@@ -844,16 +844,14 @@ describe('engine/book/still-holding — stillHolding', () => {
                 let model = modelOf(content);
                 const book = new Workbook(structuredClone(content));
                 const before = facets(book);
-                // The edit's own rename and the peers' typing draw from a stream of their own, so the others stay.
-                const extra = randomOf(seed * 7_919);
                 const written = Array.from({ length: 2 + below(random, 4) }, () => mine(random, model));
                 // Now and then the edit renames a sheet to the name a book's formula waits for, which binds it,
                 // deletes a comment, or moves one it made.
                 const [renamed] = model.sheets.keys();
-                if (extra() < 0.2)
+                if (random() < 0.2)
                     written.push({ kind: 'record', sheet: renamed, type: 'sheet', id: renamed, set: { name: LATER } });
                 const [comment] = model.sheets.get(renamed)?.records.comment.keys() ?? [];
-                if (comment !== undefined && extra() < 0.15)
+                if (comment !== undefined && random() < 0.15)
                     written.push({ kind: 'record', sheet: renamed, type: 'comment', id: comment });
                 const made = written.find((op) => op.kind === 'record' && op.type === 'comment' && op.whole);
                 if (made?.kind === 'record')
@@ -873,13 +871,13 @@ describe('engine/book/still-holding — stillHolding', () => {
                     if (lands(book, ops) && typeof next !== 'string') model = next;
                 }
                 // A peer writes over what I wrote: rich text typed into a range my format gave a run-style key, or
-                // text onto a formula my rename bound, a comment I deleted made again, another field of one I made, and
-                // now and then a size, a sheet's fields or its new name.
+                // text onto a formula my rename bound, a comment I deleted made again, another field of one I made, a
+                // field my make of an image left out, and now and then a size, a sheet's fields or its new name.
                 const over: [what: string, op: Op][] = [];
                 const format = written.find(
                     (op) => op.kind === 'format' && 'ranges' in op && RUN_KEYS.some((key) => names(op, key)),
                 );
-                if (format?.kind === 'format' && 'ranges' in format && extra() < 0.7) {
+                if (format?.kind === 'format' && 'ranges' in format && random() < 0.7) {
                     const [top, left] = format.ranges[0];
                     if (top < ROWS && left < COLUMNS)
                         over.push(['rich text typed', input([[top, left, { s: TYPED_RICH }]], format.sheet)]);
@@ -894,13 +892,13 @@ describe('engine/book/still-holding — stillHolding', () => {
                         ]);
                 }
                 const sized = written.find((op) => op.kind === 'format' && 'spans' in op && op.set?.size);
-                if (sized?.kind === 'format' && 'spans' in sized && extra() < 0.3) {
+                if (sized?.kind === 'format' && 'spans' in sized && random() < 0.3) {
                     const { sheet, lines, spans } = sized;
                     const op: FormatOp = { kind: 'format', sheet, lines, spans: [spans[0]], set: { size: 61 } };
                     over.push(['size over mine', op]);
                 }
                 const mySheet = written.find((op) => op.kind === 'record' && op.type === 'sheet');
-                if (mySheet?.kind === 'record' && extra() < 0.2) {
+                if (mySheet?.kind === 'record' && random() < 0.2) {
                     const { sheet } = mySheet;
                     const set = { order: 'a9', color: '#654321', frozenRows: 7 };
                     over.push(['fields over mine', { kind: 'record', sheet, type: 'sheet', id: sheet, set }]);
@@ -922,7 +920,13 @@ describe('engine/book/still-holding — stillHolding', () => {
                     const set = { column: 13 };
                     over.push(['changed what I made', { kind: 'record', sheet, type: 'comment', id, set }]);
                 }
-                if (bound && extra() < 0.3) {
+                const image = written.find((op) => op.kind === 'record' && op.type === 'image' && op.whole);
+                if (image?.kind === 'record' && model.sheets.get(image.sheet)?.records.image.has(image.id)) {
+                    const { sheet, id } = image;
+                    const set = { angle: 45 };
+                    over.push(['turned an image I made', { kind: 'record', sheet, type: 'image', id, set }]);
+                }
+                if (bound && random() < 0.3) {
                     const set = { name: 'Elsewhere' };
                     over.push(['name over mine', { kind: 'record', sheet: renamed, type: 'sheet', id: renamed, set }]);
                 }
@@ -1055,35 +1059,36 @@ describe('engine/book/still-holding — stillHolding', () => {
 
         test('the seeds above drew every case', () => {
             const floors = {
-                'bound formula back': 10,
-                'bound formula kept': 4,
+                'bound formula back': 7,
+                'bound formula kept': 6,
                 'changed what I made': 4,
-                cut: 93,
-                'cut cells': 39,
-                'cut fields': 25,
-                'cut ranges': 29,
-                'cut records': 26,
-                'cut runs': 5,
+                cut: 94,
+                'cut cells': 34,
+                'cut fields': 29,
+                'cut ranges': 35,
+                'cut records': 35,
+                'cut runs': 6,
                 'cut spans': 6,
-                'fields over mine': 9,
-                'made what I deleted': 14,
-                'name over mine': 8,
-                'rich text typed': 54,
+                'fields over mine': 10,
+                'made what I deleted': 12,
+                'name over mine': 7,
+                'rich text typed': 55,
                 'size over mine': 7,
-                'typed on a bound formula': 25,
+                'turned an image I made': 5,
+                'typed on a bound formula': 22,
                 'undo format': 340,
-                'undo input': 321,
+                'undo input': 318,
                 'undo record chart': 9,
-                'undo record comment': 21,
+                'undo record comment': 23,
                 'undo record conditionalFormat': 8,
                 'undo record filter': 5,
                 'undo record filterColumn': 4,
                 'undo record image': 8,
                 'undo record merge': 9,
-                'undo record sheet': 46,
+                'undo record sheet': 39,
                 'undo record validation': 7,
-                untouched: 20,
-                whole: 77,
+                untouched: 27,
+                whole: 75,
             };
             expect(drawn.short(floors)).toEqual([]);
             // An undo that is refused proves nothing.

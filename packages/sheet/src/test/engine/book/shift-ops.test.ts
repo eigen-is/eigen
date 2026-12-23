@@ -544,7 +544,11 @@ describe('engine/book/shift-ops — shiftOps', () => {
             }
             throw new Error('1,000 draws gave no op without the name of a sheet');
         };
-        const count = (ops: readonly Op[], kind: Op['kind']) => ops.filter((op) => op.kind === kind).length;
+        const sameRecord = (a: RecordOp, b: RecordOp) => a.sheet === b.sheet && a.type === b.type && a.id === b.id;
+        // The ids of the records of an op's type on its sheet, none where the book has no such sheet.
+        const idsBeside = ({ sheets, records }: Workbook, { sheet, type }: RecordOp) =>
+            type === 'sheet' || !sheets.has(sheet) ? [] : [...records.records(sheet, type).keys()];
+        const holds = (book: Workbook, op: RecordOp) => idsBeside(book, op).includes(op.id);
         const keys = (ops: readonly Op[]) =>
             ops.flatMap((op) =>
                 op.kind === 'input'
@@ -571,7 +575,6 @@ describe('engine/book/shift-ops — shiftOps', () => {
                 const first = new Workbook(structuredClone(content));
                 const second = new Workbook(structuredClone(content));
                 if (!lands(first, ops) || !lands(first, [edit]) || !lands(second, [edit])) continue;
-                for (const op of ops) drawn.count(op.kind === 'record' ? `record ${op.type}` : op.kind);
                 const shifted = shiftOps(ops, edit) ?? [];
                 // The edit took a record where it stood, which an op before the edit had moved out of the way.
                 const taken = ops.some(
@@ -584,10 +587,24 @@ describe('engine/book/shift-ops — shiftOps', () => {
                         !second.records.records(op.sheet, op.type).has(op.id),
                 );
                 applyOps(second, shifted);
+                // Only a delete on its sheet drops a record op, and only one that places the record on deleted lines:
+                // with no later op on the record, the book of the other order has lost it too.
+                const recordOps = ops.filter((op) => op.kind === 'record');
+                const dropped = recordOps.filter((op) => !shiftOps([op], edit));
+                for (const op of dropped) {
+                    const where = `seed ${seed} dropped ${JSON.stringify(op)}`;
+                    expect(op.set !== undefined && !edit.insert && op.sheet === edit.sheet, where).toBe(true);
+                    const last = recordOps.findLast((other) => sameRecord(other, op));
+                    if (last === op) expect(holds(first, op), where).toBe(false);
+                }
+                // With a dropped op goes what it did to a record that stands in either book, and a make of a filter
+                // took the place of the sheet's filter, whatever its id.
+                const replaced = (op: RecordOp) => op.type === 'filter' && idsBeside(second, op).length > 0;
+                if (taken || dropped.some((op) => holds(first, op) || holds(second, op) || replaced(op))) continue;
+                for (const op of ops) drawn.count(op.kind === 'record' ? `record ${op.type}` : op.kind);
                 drawn.count(edit.insert ? 'insert' : 'delete');
                 if (!edit.rows) drawn.count('columns');
-                // A record op whose record the edit took is dropped, and with it what the op replaced.
-                if (taken || count(shifted, 'record') < count(ops, 'record')) continue;
+                if (dropped.length > 0) drawn.count('record op dropped');
                 const said = keys(ops);
                 const after = keys(shifted);
                 if (after.some((f) => f !== undefined && !said.includes(f))) drawn.count('formula rewritten');
@@ -597,9 +614,9 @@ describe('engine/book/shift-ops — shiftOps', () => {
                         (op): op is Extract<Op, { kind: K }> =>
                             op.kind === kind && 'sheet' in op && (op.sheet === edit.sheet) === here,
                     );
-                // No record op was dropped, and no input of another sheet ever is, so they stand in step.
-                const records = [...of(shifted, 'record', true), ...of(shifted, 'record', false)];
-                for (const [at, op] of [...of(ops, 'record', true), ...of(ops, 'record', false)].entries()) {
+                // Without the dropped ops the records stand in step, and no input of another sheet is ever dropped.
+                const records = shifted.filter((op) => op.kind === 'record');
+                for (const [at, op] of recordOps.filter((op) => !dropped.includes(op)).entries()) {
                     if (JSON.stringify(records[at]) === JSON.stringify(op)) continue;
                     moved.add(op.type);
                     drawn.count(`${op.type} moved`);
@@ -647,7 +664,7 @@ describe('engine/book/shift-ops — shiftOps', () => {
                 'comment moved': 3,
                 'conditionalFormat moved': 6,
                 delete: 151,
-                equal: 225,
+                equal: 227,
                 'equal outside the new lines': 4,
                 'filled block cut': 6,
                 'filter moved': 3,
@@ -655,17 +672,18 @@ describe('engine/book/shift-ops — shiftOps', () => {
                 format: 115,
                 'format cut': 5,
                 'formula rewritten': 43,
-                input: 328,
+                input: 327,
                 'input of another sheet changed': 11,
                 insert: 80,
                 'merge moved': 4,
-                'record chart': 23,
-                'record comment': 22,
+                'record chart': 22,
+                'record comment': 21,
                 'record conditionalFormat': 20,
                 'record filter': 15,
                 'record filterColumn': 69,
                 'record image': 23,
                 'record merge': 15,
+                'record op dropped': 2,
                 'record sheet': 142,
                 'record validation': 22,
                 'sheet moved': 9,

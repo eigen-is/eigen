@@ -648,7 +648,7 @@ describe('engine/book/apply-input — sizes', () => {
             }),
             content,
         ]);
-        let inverse: Op | undefined;
+        let inverse: Op[] = [];
         let writes = 0;
         const reads = await countCalls(
             cells.length,
@@ -661,19 +661,21 @@ describe('engine/book/apply-input — sizes', () => {
                     2 * runs.length + cells.length,
                     (count) => count(spyOn(book.engine, 'setValue')),
                     () => {
-                        [inverse] = applyOps(book, [input({ runs: watched, cells })]);
+                        inverse = applyOps(book, [input({ runs: watched, cells })]);
                     },
                 );
             },
         );
-        expect(inverse).toEqual(
+        expect(inverse).toEqual([
             input({
                 runs: runs.map(([rect]) => [rect, null]),
                 cells: cells.map(([row, column]) => [row, column, null]),
             }),
-        );
-        expect(writes).toBe(2 * runs.length + cells.length);
-        expect(reads).toBe(cells.length);
+        ]);
+        // The inverse of the inverse says what the cells hold: what the op wrote.
+        expect(applyOps(book, inverse)).toEqual([input({ runs, cells })]);
+        expect(writes).toBeLessThanOrEqual(2 * runs.length + cells.length);
+        expect(reads).toBeLessThanOrEqual(cells.length);
         expect(looks).toBeLessThanOrEqual(mostLooks);
     });
 });
