@@ -11,7 +11,6 @@ import type {
     CallPerson,
     CallQuestion,
     KnockAnswer,
-    Meeting,
     MeetingAccess,
     MeetingRef,
     ShownDocument,
@@ -188,21 +187,6 @@ export async function showInCall(meeting: MeetingRef, user: User, path: DrivePat
         call.showing = null;
     }
     await livekit.setRoomMetadata(call.room, roomMetadata(call));
-}
-
-// A new type decides only about who comes next, so everybody in the call stays.
-export function meetingChanged({ ownerId, id, title, access }: Meeting): void {
-    const call = calls.get(meetingKey({ ownerId, meetingId: id }));
-    if (!call) return;
-    call.title = title;
-    call.access = access;
-    askColleaguesNow(call);
-}
-
-export async function meetingDeleted(meeting: MeetingRef): Promise<void> {
-    await recoverCalls();
-    const call = calls.get(meetingKey(meeting));
-    if (call) await endCall(call);
 }
 
 // --- Who may come in ---

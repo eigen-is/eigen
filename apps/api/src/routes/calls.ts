@@ -7,14 +7,7 @@ import type { CallAnswer, Meeting } from '@workspace/lib/types/call';
 import { KNOCK_ANSWERS, MEETING_ACCESS } from '@workspace/lib/types/call';
 import { Elysia, t } from 'elysia';
 import { clientIpKey, requireNonGuest, requireSelfOrMember } from '../lib/auth/access';
-import {
-    answerKnock,
-    askForCall,
-    meetingChanged,
-    meetingDeleted,
-    removeFromCall,
-    showInCall,
-} from '../lib/call/live-calls';
+import { answerKnock, askForCall, removeFromCall, showInCall } from '../lib/call/live-calls';
 import { ApiError } from '../lib/core';
 import { getHome } from '../lib/home';
 import { referenceOfUser } from '../lib/user/references';
@@ -113,7 +106,6 @@ export const callsRouter = new Elysia({ name: 'calls' })
             const { calls } = await getHome(params.ownerId);
             const meeting = await calls.updateMeeting(params.meetingId, { ...body, title: body.title?.trim() });
             if (!meeting) throw new ApiError(404, 'Meeting not found');
-            meetingChanged(meeting);
             return meeting;
         },
         {
@@ -129,7 +121,6 @@ export const callsRouter = new Elysia({ name: 'calls' })
             await requireSelfOrMember(params.ownerId, user.id);
             const { calls } = await getHome(params.ownerId);
             await calls.deleteMeeting(params.meetingId);
-            await meetingDeleted(params);
             return { success: true };
         },
         { auth: true },
