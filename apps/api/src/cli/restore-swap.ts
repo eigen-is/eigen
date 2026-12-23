@@ -1,8 +1,8 @@
 // The swap of ./eigen restore, which runs as root with Eigen stopped and moves a staged archive into data/: the
-// archive replaces data/ whole, and what it replaces is kept aside. The DKIM key and the TLS certificate go in as
-// root's copies, with the owners the ones here have. The renames go into a marker on disk before the first one runs,
-// so a swap cut off anywhere is finished by the next run. It also answers --staged, which the launcher asks before it
-// stops Eigen.
+// archive replaces data/ whole, and what it replaces is kept aside. A staged upload the data/ here finished since goes
+// first. The DKIM key and the TLS certificate go in as root's copies, with the owners the ones here have. The renames
+// go into a marker on disk before the first one runs, so a swap cut off anywhere is finished by the next run. It also
+// answers --staged, which the launcher asks before it stops Eigen.
 
 import type { Database } from 'bun:sqlite';
 import {
@@ -24,7 +24,7 @@ import { dirname, join, relative } from 'node:path';
 import { buildBackupStamp, isStringList, parseJson } from '@workspace/lib/validation';
 import { describeError } from '../lib/backup/errors';
 import { buildSafetyCopyName, nextFreeTime } from '../lib/backup/paths';
-import { RESTORING_DATA_DIR, RESTORING_DIR } from '../lib/backup/restore-server';
+import { dropSettledUploads, RESTORING_DATA_DIR, RESTORING_DIR } from '../lib/backup/restore-server';
 import { DATA_LOCK_FILE, lockDataDir } from '../lib/config/data-lock';
 import { SERVER_DIR } from '../lib/config/paths';
 import { PIN_KEYS } from '../lib/config/release';
@@ -114,6 +114,24 @@ export async function swap(): Promise<void> {
         leftover: join(dataAside, RESTORING_DIR),
         env,
     };
+    // Before the marker: a run that finishes a cut-off swap may find the replaced data/ already moved aside.
+    let settled: number;
+    try {
+        settled = dropSettledUploads(stagedData, DATA);
+    } catch (error) {
+        return ui.fail(
+            `${record.archive} cannot be swapped in, as its pending uploads cannot be checked: ${describeError(error)}.`,
+            'Fix what it says, then run ./eigen restore again.',
+        );
+    }
+    if (settled) {
+        console.log(
+            glyphLine(
+                'warn',
+                `${settled} pending upload(s) in the archive are not replayed: data/ here already uploaded them`,
+            ),
+        );
+    }
     writeMarker(marker);
     runSwap(ui, marker);
 }
