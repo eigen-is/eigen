@@ -6,7 +6,7 @@ category: Editing
 tags: [vector, styling, fill, stroke, colors, text]
 related: [vector/draw-shapes-and-text, vector/connect-with-arrows, vector/arrange-and-align]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Select an object in a drawing and the panel on the right shows its style controls. The sections match what you picked: a shape has a fill, and text has its own rows. This page lists each section, in the order it appears, and what its controls do.
@@ -53,7 +53,9 @@ Shown only for image objects.
 
 | Control | What it does |
 |---|---|
+| **Flip** | Mirrors the picture horizontally or vertically |
 | **Fit** | How the picture fills its box: **Stretch**, **Fit**, or **Fill** |
+| **Reset image** | Takes a crop off and gives the picture its own proportions back |
 
 ## Fill
 

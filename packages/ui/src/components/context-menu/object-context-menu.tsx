@@ -9,10 +9,12 @@ import { CommentMenuItems } from '../comments/comment-menu-items';
 import { DropdownMenuItem } from '../dropdown-menu';
 import { ContextMenuAnchor } from './context-menu-anchor';
 import { MenuSections } from './menu-sections';
+import type { ImageActions } from './object-menu-items';
 import {
     ClipboardMenuItems,
     DownloadImageMenuItem,
     DownloadOriginalImageMenuItem,
+    ImageMenuItems,
     OrderMenuSub,
 } from './object-menu-items';
 import type { useContextMenu } from './use-context-menu';
@@ -25,6 +27,8 @@ type ObjectContextMenuProps<T> = {
     imagePath: DrivePath | undefined;
     // Download image, for a chart or a selection; omitted for a single image, which downloads its original.
     onDownloadImage?: () => void;
+    // Omitted unless the whole selection is pictures.
+    imageActions?: ImageActions;
     onArrange?: (op: ZOp) => void;
     onCut?: () => void;
     onCopy?: () => void;
@@ -42,6 +46,7 @@ export function ObjectContextMenu<T>({
     canEdit,
     imagePath,
     onDownloadImage,
+    imageActions,
     onArrange,
     onCut,
     onCopy,
@@ -74,6 +79,7 @@ export function ObjectContextMenu<T>({
                             </DropdownMenuItem>
                         )
                     }
+                    image={imageActions && <ImageMenuItems {...imageActions} />}
                     arrange={onArrange && <OrderMenuSub onApply={onArrange} />}
                     convert={
                         onConvertToShapes && (

@@ -104,6 +104,10 @@ A picture's box is its frame: position, size, border, corners, snapping and arro
 
 A crop already says what fills the box, so while there is one `objectFit` is not read. The two never both apply: whatever writes a crop writes `objectFit: 'fill'` with it, and picking a fit in the panel writes an empty `crop` with it. The Fit row shows Cropped meanwhile, which is a state and no fit a user can pick.
 
+A flip mirrors what the user sees, and the turn is drawn after the mirror, so `flipImage` (`image-flip.ts`) toggles the flag and also negates the angle: a picture turned 30° flips to 330°. The flag alone would mirror along the picture's own tilted axis. After a turn the flags say little about what is on screen, so Flip is two plain buttons, never a pressed state, and several pictures flip each in its own box.
+
+Reset image takes the crop off and keeps the width, the flips and the turn. The height then has to come from the source's own ratio, which no document stores, so the browser reads it from the picture (`useImageSizes`). Reset is disabled until every cropped picture in the selection has a size, so it never resets half of them, and stays so for a file that is gone. The menu and the panel share one set of actions, `useImageActions`, and show them only when the whole selection is pictures.
+
 `parseCrop` takes only the text `serializeCrop` writes, so any other spelling, a crop that leaves nothing and one past the bounds read as no crop. A crop hides and never deletes: the source file stays whole, and anyone who can open the document, a visitor on a public link too, can fetch it.
 
 ## Capabilities are asked of the element

@@ -101,6 +101,7 @@ import type { CanvasDoc } from './hooks/use-canvas-doc';
 import { useCanvasKeyboard } from './hooks/use-canvas-keyboard';
 import type { CanvasPeerState, PublishCursor } from './hooks/use-canvas-presence';
 import { peerOnFrame } from './hooks/use-canvas-presence';
+import { useImageActions } from './hooks/use-image-actions';
 import { hitTestTopmost, marqueeSelect } from './hooks/use-selection';
 import { useSpaceHeld } from './hooks/use-space-held';
 import type { VectorTool } from './hooks/use-tool';
@@ -973,17 +974,17 @@ export function CanvasEditor({
         objectContextMenu.handleContextMenu(e, hitId);
     };
 
+    const selectedElements = useMemo(() => ordered.filter((el) => selectedIds.includes(el.id)), [ordered, selectedIds]);
+    const imageActions = useImageActions(selectedElements, (patch) =>
+        sealed(undoManager, () => updateElements(selectedElements.map((el) => ({ id: el.id, fields: patch(el) })))),
+    );
     const onMenuArrange = (op: ZOp) => applyZOrder(op, visibleElements, selectedIds, reorderElements, undoManager);
     // A comment is raised on the right-clicked element, not on the selection: a card anchors to one element.
     const menuItemId = objectContextMenu.item;
     const menuElement = menuItemId ? committedById.get(menuItemId) : undefined;
     // Download image draws the selection, or for a viewer, who selects nothing, the element right-clicked. A single
     // image downloads only its original file.
-    const menuSelection = canEdit
-        ? ordered.filter((el) => selectedIds.includes(el.id))
-        : menuElement
-          ? [menuElement]
-          : [];
+    const menuSelection = canEdit ? selectedElements : menuElement ? [menuElement] : [];
     const onMenuDownloadImage =
         menuItemId && !(menuSelection.length === 1 && menuSelection[0].type === 'image')
             ? () => downloadImage(canvasImageName(menuSelection, imageName), menuSelection)
@@ -1300,9 +1301,7 @@ export function CanvasEditor({
         finishGesture(e.altKey);
     };
 
-    // The scan of every element is memoized. The map over the selection reads the live previews, so it runs each
-    // render.
-    const selectedElements = useMemo(() => ordered.filter((el) => selectedIds.includes(el.id)), [ordered, selectedIds]);
+    // The live previews move with every frame, so this runs each render.
     const selectedRender = selectedElements.map(renderEl);
     const single = selectedRender.length === 1 ? selectedRender[0] : null;
     // elementBounds knows arrows, so the ring around the selection encloses a labeled arrow's overhang and an elbow
@@ -1618,6 +1617,7 @@ export function CanvasEditor({
                 canEdit={canEdit}
                 imagePath={menuElement?.type === 'image' ? resolveMediaPath(menuElement.mediaName) : undefined}
                 onDownloadImage={onMenuDownloadImage}
+                imageActions={selectedElements.every((el) => el.type === 'image') ? imageActions : undefined}
                 onArrange={onMenuArrange}
                 onCut={onMenuCut}
                 onCopy={onMenuCopy}

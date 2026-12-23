@@ -6,7 +6,7 @@ category: Editing
 tags: [slides, selection, align, arrange, layers]
 related: [slides/create-and-edit, slides/draw-shapes-and-arrows, slides/style-objects]
 order: 55
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Once a slide has a few objects on it, tidy them up: select several at once, line them up, and stack them in the right order. For placing and resizing a single object, see [Create and edit a presentation](/support/slides/create-and-edit).
@@ -44,6 +44,12 @@ Select two or more objects and the properties panel adds an **Align** section:
 - **Align left**, **Align horizontal center**, **Align right**, **Align top**, **Align vertical center**, and **Align bottom** line the objects up along an edge or their centers.
 - **Distribute horizontally** and **Distribute vertically** put an even gap between three or more objects.
 - **Match width** and **Match height** give every selected object the same width or height.
+
+## Flip or reset an image
+
+Right-click an image and choose **Flip horizontally** or **Flip vertically** to mirror it. With several images selected, each one flips in its own place.
+
+To see the whole picture again after a crop, choose **Reset image**. The image keeps its width, and its height follows the picture. The same buttons are in the **Image** section of the properties panel.
 
 ## The right-click menu
 

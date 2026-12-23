@@ -13,6 +13,7 @@ export * from './frames';
 export * from './geometry';
 export * from './image-crop';
 export * from './image-fit';
+export * from './image-flip';
 export * from './kinds';
 // A chart in a document or on a sheet, which has no canvas element to paint from.
 export { renderChartSpecSvg } from './kinds/chart-render';

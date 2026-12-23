@@ -173,6 +173,7 @@ async function pick(label: string) {
 }
 
 const EDIT_ROWS = ['Cut', 'Copy', 'Paste', '—', 'Duplicate', '—', 'Order', '—'];
+const IMAGE_EDIT_ROWS = EDIT_ROWS.toSpliced(6, 0, 'Flip horizontally', 'Flip vertically', 'Reset image', '—');
 
 test("a writer's menu on a shape downloads it as an image", async () => {
     await render(true);
@@ -183,7 +184,7 @@ test("a writer's menu on a shape downloads it as an image", async () => {
 test('a single image downloads only its original file', async () => {
     await render(true);
     await rightClick('i');
-    expect(menuRows()).toEqual([...EDIT_ROWS, 'Download original image', '—', 'Delete']);
+    expect(menuRows()).toEqual([...IMAGE_EDIT_ROWS, 'Download original image', '—', 'Delete']);
 });
 
 test('a selection with an image in it offers both, the image right-clicked by its original file', async () => {
