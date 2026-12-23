@@ -17,7 +17,8 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(root, { recursive: true }));
 
-// A page that only has the font rules, built with Eigen's own plugins of an app's config, without the router and React ones an app needs.
+// A page that only has the font rules, built with Eigen's own plugins of an app's config, without the router and React
+// ones an app needs.
 async function builtPage(appName: string): Promise<string> {
     const { base, plugins = [] } = createAppConfig(appName);
     const own = plugins.filter((plugin) => plugin && 'name' in plugin && plugin.name.startsWith('eigen-'));

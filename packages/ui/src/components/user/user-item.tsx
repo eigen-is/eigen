@@ -1,7 +1,7 @@
 // One row for a person or a team: the picture, the name and the address or label under it, optionally a mail link
 // and, for a team, a popover of its members. Lists such as a team's members, a share dialog and the contacts list draw
 // it. It shows what usePerson says of the reference, with the name, photo and address the caller holds, such as a
-// contact card's. While the name loads, the row stands with its picture, as tall as it will be.
+// contact card's. While the name loads, the row stands with its picture, as tall as a row with an address.
 
 import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';

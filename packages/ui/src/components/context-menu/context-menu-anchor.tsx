@@ -1,7 +1,7 @@
 // Draws one context menu at a point, for a host that holds its state in useContextMenu, such as a Drive listing, a
 // chat or a canvas. The menu opens below a zero-size trigger at that point, keeps its keys and presses from the host
-// underneath, and gives the focus back through restoreFocus as it closes. It closes in one step, without the fade other
-// menus have, because its rows go with the host's item and the fade would show an empty menu.
+// underneath, and gives the focus back through restoreFocus as it closes. It closes in one step, without the fade a
+// dropdown has, because its rows go with the host's item and the fade would show an empty menu.
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@workspace/ui/components/dropdown-menu';
 import type { ReactNode } from 'react';
@@ -25,7 +25,8 @@ type ContextMenuAnchorProps = {
 export function ContextMenuAnchor({ contextMenu, children, className, onCloseAutoFocus }: ContextMenuAnchorProps) {
     return (
         <DropdownMenu open={contextMenu.isOpen} onOpenChange={(open) => !open && contextMenu.close()}>
-            {/* In document.body, because a transformed ancestor, such as a dialog's translate, would become the containing block of these fixed coordinates. */}
+            {/* In document.body, because a transformed ancestor, such as a dialog's translate, would become the
+                containing block of these fixed coordinates. */}
             {createPortal(
                 <DropdownMenuTrigger asChild>
                     <div

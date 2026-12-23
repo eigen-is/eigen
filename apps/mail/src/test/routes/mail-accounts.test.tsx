@@ -1,13 +1,13 @@
 // The accounts in the Mail app, over the real hooks and a server of our own. The URL names the account: the start page
-// opens the first one's inbox, a link of before goes to the user's own mailbox, both with their search, and an owner
-// id that is no account of the user's shows not found and asks for none of its mail. The sidebar's column stands from
-// the start, empty until the account is known. The switcher shows for two
-// accounts or more, with each inbox's unread count and a dot while another account's inbox has unread mail, and
-// switches to an inbox. A team's account writes, replies and forwards as the team. Nothing of one account goes along
-// to the next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
-// selection, the open message, the undo and a send on its way stay behind. A reload of the composer waits for its saved
-// draft, or says it is gone, and the id an auto-save assigns leaves the composer as it is. The command palette finds
-// and writes mail in the account on screen. The storage warning, which is about the person's own, shows with their mail.
+// opens the first one's inbox, a link of before goes to the user's own mailbox, both with their search, and an owner id
+// that is no account of the user's shows not found and asks for none of its mail. The sidebar's column stands from the
+// start, empty until the account is known. The switcher shows for two accounts or more, with each inbox's unread count
+// and a dot while another account's inbox has unread mail, and switches to an inbox. A team's account writes, replies
+// and forwards as the team. Nothing of one account goes along to the next: a draft saves into its own account's Drafts
+// even when the switch falls during a save, and the search, the selection, the open message, the undo and a send on its
+// way stay behind. A reload of the composer waits for its saved draft, or says it is gone, and the id an auto-save
+// assigns leaves the composer as it is. The command palette finds and writes mail in the account on screen. The storage
+// warning, which is about the person's own, shows with their mail.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import type { HistoryState } from '@tanstack/react-router';

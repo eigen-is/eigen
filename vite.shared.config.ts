@@ -143,9 +143,7 @@ function webAppMetadataPlugin(): Plugin {
     };
 }
 
-// Every app asks for the session and the server's config before it draws, and draws its first text in Inter, so its page
-// starts all three beside its scripts. Only a build: in dev the scripts take seconds, and the browser warns about a
-// preload nothing has used yet.
+// Only a build: in dev the scripts take seconds, and the browser warns about a preload nothing has used yet.
 function preloadPlugin(): Plugin {
     let apiHost = '';
     let base = '';
