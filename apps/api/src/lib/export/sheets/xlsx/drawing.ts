@@ -5,10 +5,12 @@
 import { readChartLook, readChartSpec } from '@workspace/lib/charts';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { floatingOf, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetFloatingBox } from '@workspace/lib/sheets';
+import type { ImageRecord } from '@workspace/lib/sheets/ops';
+import { parseCrop } from '@workspace/lib/vector';
 import type { Book, Sheet } from '@workspace/sheet/engine';
 import { resolveRangeChartData } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
-import { anchoredBox, blipXml, drawingAngle } from '../../../ooxml/drawingml';
+import { anchoredBox, blipXml, cropXml, drawingAngle } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, pxToEmu, R_NS, XDR_NS } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import type { PackagePart } from '../../../ooxml/opc';
@@ -56,7 +58,7 @@ export function drawingOf(
             const svg = image.svgPart && relate('image', `../media/${image.svgPart}`);
             const blip = blipXml(relate('image', `../media/${image.part}`), svg);
             const placed = placedBox(item.object);
-            anchors.push(anchorXml(sheet, placed, pictureXml(placed, id, blip)));
+            anchors.push(anchorXml(sheet, placed, pictureXml(placed, item.object, id, blip)));
             continue;
         }
         const chart = item.object;
@@ -119,13 +121,19 @@ function chartFrameXml(id: number, rId: string): string {
     ].join('');
 }
 
-// Stretched over its box, as the editor draws it, and turned clockwise as Eigen turns it, in 60,000ths of a degree. The
-// transform states the anchor's box, which LibreOffice sizes the picture by.
-function pictureXml({ x, y, width, height, angle }: PlacedBox, id: number, blip: string): string {
+// The part its crop shows, stretched over its box as the editor draws it. Office mirrors and then turns it clockwise, as
+// Eigen does. The transform states the anchor's box, which LibreOffice sizes the picture by.
+function pictureXml(
+    { x, y, width, height, angle }: PlacedBox,
+    { crop, flipH, flipV }: Readonly<ImageRecord>,
+    id: number,
+    blip: string,
+): string {
     const rot = drawingAngle(angle);
+    const turns = `${rot ? ` rot="${rot}"` : ''}${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}`;
     return [
         `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="Picture ${id - 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,
-        `<xdr:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`,
-        `<xdr:spPr><a:xfrm${rot ? ` rot="${rot}"` : ''}><a:off x="${pxToEmu(x)}" y="${pxToEmu(y)}"/><a:ext cx="${pxToEmu(width)}" cy="${pxToEmu(height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
+        `<xdr:blipFill>${blip}${cropXml(parseCrop(crop))}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`,
+        `<xdr:spPr><a:xfrm${turns}><a:off x="${pxToEmu(x)}" y="${pxToEmu(y)}"/><a:ext cx="${pxToEmu(width)}" cy="${pxToEmu(height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
     ].join('');
 }

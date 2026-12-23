@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, import, excel, xlsx, spreadsheet]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 110
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Bring an Excel workbook into Sheets. Import it into a spreadsheet you have open, or convert an `.xlsx` file in Drive into a new spreadsheet.
@@ -32,6 +32,8 @@ Drive creates a new spreadsheet in the same folder and opens it in Sheets. The o
 ## What comes across
 
 Every sheet comes across with its values, formulas, and formatting, including conditional formatting, data validation, frozen rows, hidden sheets, and [charts](/support/sheets/add-a-chart). Formulas show the results Excel saved, and calculate again when you edit a cell they read.
+
+A cropped picture stays cropped, and the cut-off part stays in the spreadsheet: anyone who can open it or its public link, or who has an Excel, PDF, or web page file downloaded from it, can still get the whole photo.
 
 Fonts become Eigen's own: Calibri or Arial shows in Inter, Times New Roman in Source Serif 4, and Courier New in JetBrains Mono.
 

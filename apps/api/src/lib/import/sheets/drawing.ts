@@ -16,13 +16,14 @@ import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlTrimmedText } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
 import type { Box, DrawingTheme } from '../../ooxml/drawingml';
-import { anchoredBox, blipEmbeds, DEGREE } from '../../ooxml/drawingml';
+import { anchoredBox, blipEmbeds, DEGREE, readCrop } from '../../ooxml/drawingml';
 import {
     A_NS,
     alternativeFor,
     C_NS,
     EMU_PER_PX,
     emu,
+    isOn,
     ooxmlChild,
     ooxmlElements,
     R_NS,
@@ -77,7 +78,8 @@ type DrawingContext = {
     theme: DrawingTheme;
     // A sheet's id by the name the workbook writes.
     sheetId(name: string): string | undefined;
-    // A chart's elements, or an anchor's tracks, charged only when the budget left covers them, else it is left out.
+    // A chart's elements, a picture's fill or an anchor's tracks, charged only when the budget left covers them, else it
+    // is left out.
     spend(count: number): boolean;
     // Throws past the output budget, which a chart's parts' text counts toward: enough charts refuse the workbook.
     charge(cells: number, text: number): void;
@@ -172,15 +174,29 @@ function pictureOf(
     const fill = ooxmlChild(picture, XDR_NS, 'blipFill', drawingAlternative);
     const [svg, raster] = blipEmbeds(fill && xmlChild(fill, A_NS, 'blip'));
     const part = pictureMediaPart(context.pkg, rels, svg, 'xl/') ?? pictureMediaPart(context.pkg, rels, raster, 'xl/');
-    if (!part || !context.spend(tracks + 1)) return undefined;
+    // Every sheet that names one drawing scans its fills for a crop again.
+    if (!part || !context.spend(tracks + 1 + (fill?.children.length ?? 0))) return undefined;
     const anchored = place();
     const mediaName = anchored && context.mediaName(part);
     if (!anchored || !mediaName) return undefined;
     const properties = xmlChild(picture, XDR_NS, 'spPr');
     const xfrm = properties && xmlChild(properties, A_NS, 'xfrm');
-    const angle = normalizeAngle(Number(xfrm && xmlAttr(xfrm, '', 'rot')) / DEGREE || 0);
+    const attribute = (name: string) => xfrm && xmlAttr(xfrm, '', name);
+    const angle = normalizeAngle(Number(attribute('rot')) / DEGREE || 0);
     const { x, y, width, height } = floatingBox(anchoredBox(anchored, angle));
-    return { x, y, width, height, ...(angle !== 0 && { angle }), mediaName };
+    const crop = readCrop(fill && xmlChild(fill, A_NS, 'srcRect'));
+    if (crop === null) context.lost('crops-dropped');
+    return {
+        x,
+        y,
+        width,
+        height,
+        ...(angle !== 0 && { angle }),
+        mediaName,
+        ...(crop && { crop }),
+        ...(isOn(attribute('flipH')) && { flipH: 1 }),
+        ...(isOn(attribute('flipV')) && { flipV: 1 }),
+    };
 }
 
 type Marker = { col: number; colOff: number; row: number; rowOff: number };

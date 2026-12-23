@@ -126,6 +126,16 @@ const chartsOf = (sheet: SheetContent) =>
     Object.entries(sheet.records.chart ?? {}).map(([id, chart]) => ({ id, ...chart }));
 const imagesOf = (sheet: SheetContent) =>
     Object.entries(sheet.records.image ?? {}).map(([id, image]) => ({ id, ...image }));
+const emptySheet = (): SheetContent => ({
+    id: 'sheet-0',
+    fields: { name: 'Data', order: 'a0' },
+    cells: [],
+    looks: [],
+    bands: [],
+    rows: [],
+    columns: [],
+    records: {},
+});
 
 describe('a worksheet chart', () => {
     // B is 140 px and C hidden, the rest Excel's 64 px default; row 2 is 40 px, the rest 20 px.
@@ -375,16 +385,7 @@ describe('a worksheet chart', () => {
             readSheetDrawing(pkg, pkg.part('xl/worksheets/sheet1.xml'), pkg.relationships('xl/worksheets/sheet1.xml')),
             'the drawing',
         );
-        const sheet: SheetContent = {
-            id: 'sheet-0',
-            fields: { name: 'Data', order: 'a0' },
-            cells: [],
-            looks: [],
-            bands: [],
-            rows: [],
-            columns: [],
-            records: {},
-        };
+        const sheet = emptySheet();
         const charged: number[] = [];
         placeDrawings([{ sheet, chartSheet: false, ...drawing }], {
             pkg,
@@ -562,6 +563,66 @@ describe('a worksheet picture', () => {
             [64, 100, 128, 50, 30],
             [103, 61, 50, 128, 270],
         ]);
+    });
+
+    // The a:srcRect is the one Excel on the web wrote for a photo cropped on its left.
+    test('its a:srcRect is its crop and its a:xfrm flips it; a crop that leaves nothing is counted, the picture whole', () => {
+        const cropped = (srcRect: string, flips = '') =>
+            pic('rIdP', `<a:xfrm${flips}><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm>`).replace(
+                '<a:stretch>',
+                `${srcRect}<a:stretch>`,
+            );
+        const { images, warnings } = readPictures(
+            pictures(
+                [
+                    cropped('<a:srcRect l="21189"/>'),
+                    cropped('<a:srcRect t="-10%" b="25000"/>', ' rot="1800000" flipH="1" flipV="true"'),
+                    cropped('<a:srcRect/>', ' flipH="0"'),
+                    cropped('<a:srcRect l="60000" r="40000"/>', ' flipV="1"'),
+                ]
+                    .map((picture, i) => twoCell([0, 0, i, 0], [1, 0, i + 1, 0], picture))
+                    .join(''),
+                [['rIdP', '../media/image1.png', PIXEL_PNG]],
+            ),
+        );
+        expect(images.map(({ id, index, x, y, width, height, mediaName, ...rest }) => rest)).toEqual([
+            { crop: '0.21189 0 0 0' },
+            { angle: 30, crop: '0 -0.1 0 0.25', flipH: 1, flipV: 1 },
+            {},
+            { flipV: 1 },
+        ]);
+        expect(warnings).toEqual([{ code: 'crops-dropped', count: 1 }]);
+    });
+
+    // Sheets may share one drawing, and each scans its pictures' fills for a crop.
+    test('a picture is charged what its fill holds, and left out when the budget is short of it', () => {
+        const spent = (junk: number) => {
+            const picture = pic('rIdP').replace('<a:stretch>', `${'<a:x/>'.repeat(junk)}<a:stretch>`);
+            const pkg = openPackage(
+                pictures(twoCell([0, 0, 0, 0], [1, 0, 1, 0], picture), [['rIdP', '../media/image1.png', PIXEL_PNG]]),
+                IMPORT_MESSAGES.xlsx,
+            );
+            const rels = pkg.relationships('xl/worksheets/sheet1.xml');
+            const drawing = present(readSheetDrawing(pkg, pkg.part('xl/worksheets/sheet1.xml'), rels), 'the drawing');
+            const sheet = emptySheet();
+            let total = 0;
+            placeDrawings([{ sheet, chartSheet: false, ...drawing }], {
+                pkg,
+                theme: drawingTheme(undefined),
+                sheetId: () => undefined,
+                spend: (count) => {
+                    total += count;
+                    return total <= 1000;
+                },
+                charge: () => {},
+                mediaName: () => 'a.png',
+                lost: () => {},
+            });
+            return { total, images: imagesOf(sheet).length };
+        };
+        const plain = spent(0);
+        expect(plain.images).toBe(1);
+        expect(spent(1000)).toEqual({ total: plain.total + 1000, images: 0 });
     });
 
     test("an SVG comes in as its svgBlip; EMF, WMF and TIFF, and a part that isn't there, are left out and counted", () => {
