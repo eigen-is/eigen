@@ -88,8 +88,13 @@ export async function uploadFromTemp(mount: Mount, storageKey: string, tempId: s
     const queue = mount.uploadQueue;
     if (queue?.owesUpload(storageKey)) {
         const staging = queue.newStagingPath();
-        await fs.promises.copyFile(mount.getTempPath(tempId), staging);
-        queue.enqueueStaged(storageKey, staging, false);
+        try {
+            await fs.promises.copyFile(mount.getTempPath(tempId), staging);
+            queue.enqueueStaged(storageKey, staging, false);
+        } catch (err) {
+            fs.rmSync(staging, { force: true });
+            throw err;
+        }
         return;
     }
     const start = Bun.nanoseconds();

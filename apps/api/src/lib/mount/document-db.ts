@@ -255,11 +255,9 @@ async function buildDocumentDb<S extends SchemaType>(
                     // hashes them, so a hash stored for older bytes, such as by a copy or a restore, goes.
                     let written = tempPath;
                     if (mount.uploadQueue) {
-                        written = mount.uploadQueue.newStagingPath();
-                        managed.stageCopy(written);
                         // A VACUUM INTO copy of a managed database, so the queue checks its SQLite
                         // header before the PUT.
-                        mount.uploadQueue.enqueueStaged(currentKey, written, true);
+                        written = mount.uploadQueue.stage(currentKey, true, (staging) => managed.stageCopy(staging));
                     } else {
                         await uploadFromTemp(mount, currentKey, pathId);
                     }

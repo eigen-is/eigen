@@ -9,6 +9,7 @@ import {
     storageRequest,
     writeTempWithHash,
 } from '../../lib/storage/deadline';
+import { whileDiskFull } from '../full-disk-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 import { countLoopTurns } from '../wait-test-helpers';
@@ -33,6 +34,32 @@ describe('writeTempWithHash', () => {
             turns.stop();
         }
         expect(turns.read()).toBeGreaterThanOrEqual(3);
+    });
+
+    // Bun's FileSink writes a large chunk at once and a small one in a later turn of the event loop.
+    test.each([
+        ['large', 64 * 1024],
+        ['small', 1000],
+    ])('a disk too full for a %s chunk fails the write and stops the source', async (_what, chunkSize) => {
+        let read = 0;
+        let stopped = false;
+        async function* chunks() {
+            try {
+                while (read < 3) {
+                    read++;
+                    yield new Uint8Array(chunkSize);
+                    await eventLoopTurn();
+                }
+            } finally {
+                stopped = true;
+            }
+        }
+        const failed = await rejectionOf(
+            whileDiskFull(500, () => writeTempWithHash(join(dir, crypto.randomUUID()), chunks())),
+        );
+        expect(failed).toMatchObject({ code: 'EFBIG' });
+        expect(read).toBe(1);
+        expect(stopped).toBe(true);
     });
 });
 

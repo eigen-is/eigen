@@ -59,6 +59,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Settings after a disk error** — a settings file the disk can't read for a moment is no longer replaced by the defaults: Eigen, or that one account, stays closed until it can be read. Waiting uploads and unsaved edits are kept too, and a backup that can't read something says so instead of ending as complete
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
 - **Calendar mail with a huge guest list** — a small invitation, update or cancellation for an event with thousands of guests no longer makes the server hang
+- **Uploads on a full disk** — a file, a mail attachment or a copy that no longer fits on the server's disk fails with an error. Before, it could be saved cut short, also over a good older file
 
 ### Security
 

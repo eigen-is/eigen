@@ -103,18 +103,20 @@ async function snapshotDataDbToVersionStaged(
     order: CopyOrder,
 ): Promise<string> {
     const versionStaging = queue.newStagingPath();
-    const staged = await stageManagedDbCopy(mount, dataDb.id, versionStaging, order).catch((error: unknown) => {
-        // A failed read leaves a half-written copy no pending upload references.
+    try {
+        const staged = await stageManagedDbCopy(mount, dataDb.id, versionStaging, order);
+        if (!staged) throw storageGone();
+        const versionPathId = await mount.touchFile(versionsId, snapshotName, dataDb.mimeType);
+        const versionKey = await mount.getStorageKey(versionPathId);
+        const size = fs.statSync(versionStaging).size;
+        setFileSize(mount, versionPathId, { size });
+        queue.enqueueStaged(versionKey, versionStaging, true);
+        return versionPathId;
+    } catch (error) {
+        // No pending upload names the copy, half-written or whole.
         fs.rmSync(versionStaging, { force: true });
         throw error;
-    });
-    if (!staged) throw storageGone();
-    const versionPathId = await mount.touchFile(versionsId, snapshotName, dataDb.mimeType);
-    const versionKey = await mount.getStorageKey(versionPathId);
-    const size = fs.statSync(versionStaging).size;
-    setFileSize(mount, versionPathId, { size });
-    queue.enqueueStaged(versionKey, versionStaging, true);
-    return versionPathId;
+    }
 }
 
 // The version snapshot of a mount without an upload queue. It stages the same freshest copy in tmp/ and
@@ -221,9 +223,7 @@ export async function replaceContainerDataDb(mount: Mount, containerId: string, 
                 if (mount.uploadQueue) {
                     // Through the queue, where it replaces the close's staged copy. That copy's PUT could land
                     // after a direct write and overwrite it.
-                    const staging = mount.uploadQueue.newStagingPath();
-                    fs.copyFileSync(sourcePath, staging);
-                    mount.uploadQueue.enqueueStaged(storageKey, staging, true);
+                    mount.uploadQueue.stage(storageKey, true, (staging) => fs.copyFileSync(sourcePath, staging));
                 } else {
                     await mount.storage.write(storageKey, Bun.file(sourcePath));
                 }

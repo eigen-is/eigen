@@ -8,6 +8,8 @@ import { buildUploadDestinationKey } from '../../lib/mount/helpers';
 import type { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
 import { getUploadSemaphore, setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
+import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import type { FaultStorage } from '../fault-storage-helpers';
 import {
     countBackingRows,
@@ -20,6 +22,9 @@ import {
     SETTLE_BOUND_MS,
     settlesWithin,
 } from '../fault-storage-helpers';
+import { whileDiskFull } from '../full-disk-test-helpers';
+import { overwriteFile, seedFile, withFailingWrite } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 import { whileUnreadable } from '../unreadable-test-helpers';
 import { eventually, present } from '../wait-test-helpers';
@@ -259,6 +264,75 @@ describe('corrupted staged copy', () => {
         // but the good {1} object survives and the doc reopens cleanly.
         expect(await countBackingRows(m2.mount, dataDbId, TEST_DIR)).toBe(1);
         expect(await readItems(m2.mount, docConfig, dataDbId)).toHaveLength(1);
+    });
+});
+
+// On a full disk every retry would leave one more copy, and none of them ever goes, so the disk stays full.
+describe('a staged copy that never gets its row', () => {
+    // A document with a write its bucket has not seen, and nothing staged.
+    async function dirtyDocument(id: string) {
+        const { mount } = await createS3Mount(id);
+        await mount.init();
+        const { containerId, dataDbId } = await provisionDoc(mount);
+        const managed = await mount.createDatabase(docConfig, dataDbId);
+        await mount.uploadQueue?.drain({ flushNow: true });
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+        return { mount, containerId, managed };
+    }
+
+    test('goes when an overwrite of a file still waiting for its upload fails', async () => {
+        const { mount } = await createS3Mount('unqueued-overwrite');
+        await mount.init();
+        const queue = present(mount.uploadQueue, 'the upload queue');
+        const rootId = (await mount.getRootFolder()).id;
+        const fileId = await seedFile(mount, rootId, 'a.txt', 'text/plain', 6, Buffer.from('stored'));
+        const waiting = queue.newStagingPath();
+        writeFileSync(waiting, 'waiting');
+        await queue.close(0);
+        queue.enqueueStaged(await mount.getStorageKey(fileId), waiting, false);
+
+        await withFailingWrite(mount, 'INSERT ON pending_uploads', async () => {
+            await rejectionOf(overwriteFile(mount, fileId, Buffer.from('newer')));
+        });
+        expect(readdirSync(mount.stagingDir)).toEqual([basename(waiting)]);
+    });
+
+    test('goes when the sync of a document fails', async () => {
+        const { mount, managed } = await dirtyDocument('unqueued-sync');
+        await withFailingWrite(mount, 'INSERT ON pending_uploads', async () => {
+            await rejectionOf(managed.flush());
+        });
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+
+        // SQLite leaves the file it could not fill.
+        await rejectionOf(whileDiskFull(1000, () => managed.flush()));
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+    });
+
+    test('goes when the restore of a chat version fails', async () => {
+        const { mount, containerId, managed } = await dirtyDocument('unqueued-restore');
+        const version = join(TEST_DIR, `${crypto.randomUUID()}.db`);
+        managed.stageCopy(version);
+        await managed.flush();
+        await mount.uploadQueue?.drain({ flushNow: true });
+
+        await withFailingWrite(mount, 'INSERT ON pending_uploads', async () => {
+            await rejectionOf(replaceContainerDataDb(mount, containerId, version));
+        });
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+    });
+
+    test.each(['paths', 'pending_uploads'])('goes when a version gets no row in %s', async (table) => {
+        const { mount, containerId } = await dirtyDocument(`unqueued-version-${table}`);
+        // The first version makes the versions folder.
+        await snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION);
+        await mount.uploadQueue?.drain({ flushNow: true });
+
+        await withFailingWrite(mount, `INSERT ON ${table}`, async () => {
+            await rejectionOf(snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION));
+        });
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
     });
 });
 
