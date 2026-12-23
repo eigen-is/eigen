@@ -14,6 +14,9 @@ import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
 import { anchorLook, HORIZONTAL_ALIGNS, runStyleOf } from '../../state';
 import { formatCells, toggleLook } from '../../state/writers/looks';
 
+// A toggle follows the active cell, and its fade would keep the page painting for 150 ms after every key.
+const TOGGLE = 'transition-none';
+
 // The controls show the anchor cell's colors, font and alignment. While a cell is open, they show the
 // run at its caret instead, as the docs toolbar does.
 export function FormatToolbar() {
@@ -56,6 +59,7 @@ export function FormatToolbar() {
             <TooltipButton
                 icon={Bold}
                 tooltipText="Bold"
+                className={TOGGLE}
                 active={bl === 1}
                 preventFocusLoss
                 onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'bl'))}
@@ -63,6 +67,7 @@ export function FormatToolbar() {
             <TooltipButton
                 icon={Italic}
                 tooltipText="Italic"
+                className={TOGGLE}
                 active={it === 1}
                 preventFocusLoss
                 onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'it'))}
@@ -104,6 +109,7 @@ export function FormatToolbar() {
                 <TooltipButton
                     icon={AlignLeft}
                     tooltipText="Align left"
+                    className={TOGGLE}
                     active={align === 'left'}
                     preventFocusLoss
                     onClick={() =>
@@ -113,6 +119,7 @@ export function FormatToolbar() {
                 <TooltipButton
                     icon={AlignCenter}
                     tooltipText="Align center"
+                    className={TOGGLE}
                     active={align === 'center'}
                     preventFocusLoss
                     onClick={() =>
@@ -122,6 +129,7 @@ export function FormatToolbar() {
                 <TooltipButton
                     icon={AlignRight}
                     tooltipText="Align right"
+                    className={TOGGLE}
                     active={align === 'right'}
                     preventFocusLoss
                     onClick={() =>
