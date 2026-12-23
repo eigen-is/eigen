@@ -16,6 +16,9 @@ const EMPTY_QUERY = new SearchQuery({ search: '' });
 const FLASH_MS = 800;
 
 export function useProseMirrorSearchController(editor: Editor, canWrite: boolean): DocSearchController {
+    // The React Compiler drops the document's version, which only the memo's list names, and so never searches again.
+    'use no memo';
+
     // The query of the last search or replace. Only highlightAll reads it, as a paint always follows one of those.
     const queryRef = useRef<SearchQuery | null>(null);
 

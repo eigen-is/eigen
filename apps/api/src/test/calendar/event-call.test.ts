@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
 import path from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { CalendarEvent, CalendarEventDetail, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarEventDetail } from '@workspace/lib/types/calendar';
 import type { MeetingAccess } from '@workspace/lib/types/call';
 import { SSEventType } from '@workspace/lib/types/sse';
 import * as propagation from '../../lib/calendar/invite-propagation';
@@ -19,7 +19,7 @@ import { getHome } from '../../lib/home';
 import { sizeHome } from '../../lib/home/home-jobs';
 import { parseIcs } from '../../lib/ical';
 import * as mailer from '../../lib/mailer/mailer';
-import { defaultCalendarOf, eventsUrl, receiveMailed, storedEvents } from '../calendar-test-helpers';
+import { defaultCalendarOf, drawnFrom, eventsUrl, receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { readRows } from '../db-test-helpers';
 import { vcal, veventOf } from '../ics-test-helpers';
@@ -158,7 +158,7 @@ describe('A new event with a call', () => {
             /events$/,
             `event-range/${Date.UTC(2027, 0, 1) / 1000}/${Date.UTC(2027, 1, 1) / 1000}`,
         );
-        const shown = await assertJson<CalendarEventOccurrence[]>(await call(anna, 'GET', range));
+        const shown = await drawnFrom(await call(anna, 'GET', range));
         const ours = shown.filter((row) => row.uid === event.uid);
         expect(ours.map((row) => row.callId)).toEqual(Array(4).fill(event.callId));
     });

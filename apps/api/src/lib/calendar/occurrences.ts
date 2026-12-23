@@ -1,10 +1,10 @@
-// The occurrences a calendar shows in a time window: single events as stored, each series expanded in memory,
-// and the overrides in place of the occurrences they replace. Readers such as the range routes go through
+// The events a calendar shows in a time window, each with its dates in it: single events as stored, each series
+// expanded in memory, and the overrides in place of the dates they replace. Readers such as the range routes go through
 // getEventsInRange, for one calendar or for every calendar of the Home. An override answers from its own times
 // (RFC 4791 § 9.9), so moving one carries it out of the window it was expanded in.
 
 import { occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
-import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import type { EventInRange } from '@workspace/lib/types/calendar';
 import type { SQL } from 'drizzle-orm';
 import { and, between, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { DAY_MS } from '../ical/wall-clock';
@@ -22,7 +22,7 @@ export async function getEventsInRange(
     from: Date,
     to: Date,
     calendarId?: string,
-): Promise<CalendarEventOccurrence[]> {
+): Promise<EventInRange[]> {
     // Every index on events leads with the calendar, and SQLite scans the table for an IN list, so a read of the whole
     // Home asks each of its calendars in turn.
     const calendarIds = calendarId
@@ -33,22 +33,16 @@ export async function getEventsInRange(
               .all()
               .map((row) => row.id);
     const overlaps = and(lte(schema.events.startTime, to), gte(schema.events.endTime, from));
-    const results: CalendarEventOccurrence[] = [];
+    const results: EventInRange[] = [];
 
     for (const id of calendarIds) {
         const inCalendar = eq(schema.events.calendarId, id);
         const nonRecurring = calendar
-            .joinedEvents()
-            .where(and(inCalendar, isNull(schema.events.rrule), isNull(schema.events.parentEventId), overlaps))
-            .all()
+            .joinedEvents(and(inCalendar, isNull(schema.events.rrule), isNull(schema.events.parentEventId), overlaps))
             .map((row) => calendar.toEvent(row));
 
         const isMasterInWindow = seriesInWindow(id, to);
-        const recurring = calendar
-            .joinedEvents()
-            .where(isMasterInWindow)
-            .all()
-            .map((row) => calendar.toEvent(row));
+        const recurring = calendar.joinedEvents(isMasterInWindow).map((row) => calendar.toEvent(row));
 
         // An override is read by its key, the start's date in the series' zone, and where it moved to. The parents
         // ride as a subquery, since a bound variable per master would pass SQLite's cap on a large home.
@@ -60,8 +54,7 @@ export async function getEventsInRange(
         const lastKey = occurrenceDateToString(new Date(Math.min(to.getTime() + DAY_MS, LAST_KEY_MS)));
         const masterIds = calendar.db.select({ id: schema.events.id }).from(schema.events).where(isMasterInWindow);
         const exceptions = calendar
-            .joinedEvents()
-            .where(
+            .joinedEvents(
                 and(
                     isNotNull(schema.events.parentEventId),
                     or(
@@ -73,14 +66,14 @@ export async function getEventsInRange(
                     ),
                 ),
             )
-            .all()
             // Its own row holds no rule, and the browser shows the one it repeats by.
             .map((row) => ({ ...calendar.toEvent(row), rrule: row.series?.rrule ?? null }));
 
         const replacedByParent = Map.groupBy(exceptions, (exception) => exception.parentEventId);
 
         for (const event of nonRecurring) {
-            results.push({ ...event, occurrenceDate: occurrenceDateToString(event.startTime) });
+            const { startTime } = event;
+            results.push({ ...event, dates: [{ startTime, occurrenceDate: occurrenceDateToString(startTime) }] });
         }
 
         for (const event of recurring) {
@@ -89,20 +82,19 @@ export async function getEventsInRange(
             const opened = from.getTime() - (event.endTime.getTime() - event.startTime.getTime());
             const start = new Date(Math.max(event.startTime.getTime(), opened));
             const end = new Date(Math.min(to.getTime(), start.getTime() + MAX_EXPANSION_MS));
-            for (const occurrence of expandRecurrence(event, start, end)) {
-                if (!replaced.has(occurrence.occurrenceDate)) results.push(occurrence);
-            }
+            const dates = expandRecurrence(event, start, end).filter((date) => !replaced.has(date.occurrenceDate));
+            if (dates.length) results.push({ ...event, dates });
         }
 
         for (const exception of exceptions) {
+            const { startTime, endTime, recurrenceDate } = exception;
             if (exception.status === 'cancelled') continue;
-            if (exception.startTime > to || exception.endTime < from) continue;
+            if (startTime > to || endTime < from) continue;
             // The stored key, not the moved startTime: the FE round-trips occurrenceDate into scope='this' RSVPs.
-            if (exception.recurrenceDate) results.push({ ...exception, occurrenceDate: exception.recurrenceDate });
+            if (recurrenceDate) results.push({ ...exception, dates: [{ startTime, occurrenceDate: recurrenceDate }] });
         }
     }
 
-    results.sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
     return results;
 }
 

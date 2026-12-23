@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import type { CalendarEvent, CalendarEventOccurrence, ImipMethod } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, ImipMethod } from '@workspace/lib/types/calendar';
 import { SSEventType } from '@workspace/lib/types/sse';
 import {
     composeCancelEmail,
@@ -18,7 +18,7 @@ import * as vtimezone from '../../lib/ical/vtimezone';
 import { verifyImipSender } from '../../lib/mail/imip-auth';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
-import { ctagOf, receiveMailed, storedEvents } from '../calendar-test-helpers';
+import { ctagOf, drawnFrom, receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
@@ -496,7 +496,7 @@ const storedOf = async (who: TestUser, uid: string) => (await getHome(who.id)).c
 async function drawnOf(who: TestUser, uid: string, from: string, to: string) {
     const [start, end] = [Date.parse(from) / 1000, Date.parse(to) / 1000];
     const res = await call(who, 'GET', `/calendar/${who.id}/event-range/${start}/${end}`);
-    return (await assertJson<CalendarEventOccurrence[]>(res)).filter((e) => e.uid === uid);
+    return (await drawnFrom(res)).filter((e) => e.uid === uid);
 }
 
 async function calendarOf(who: TestUser) {

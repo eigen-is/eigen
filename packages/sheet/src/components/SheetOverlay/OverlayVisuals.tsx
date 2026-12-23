@@ -11,7 +11,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import { useContext } from 'react';
 import { useGrid, useWorkbook, WorkbookContext } from '../../context';
-import type { OverlayRegionSpec } from '../../state';
+import type { OverlayRegionSpec, Presence } from '../../state';
 import {
     cellGlyphAtPointer,
     cellSelection,
@@ -43,8 +43,9 @@ const MAX_OUTLINED_RANGES = 100;
 
 export function OverlayVisuals({ containerRef, pane }: Props) {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
-    const grid = useGrid();
-    const { currentSheetId, visibledatarow, visibledatacolumn } = grid;
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    const visibledatarow = useWorkbook((c) => c.visibledatarow);
+    const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
     const selections = useWorkbook((c) => c.selections);
     const ruleOutline = useWorkbook((c) => c.ruleOutline);
     const formulaRangeSelect = useWorkbook((c) => c.formulaRangeSelect);
@@ -73,7 +74,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
         });
     };
     const focus = selections?.at(-1);
-    const freeze = freezeOf(grid);
+    const lines = { visibledatarow, visibledatacolumn };
     const outlined = ruleOutline?.sheetId === currentSheetId ? ruleOutline.ranges : [];
     // A whole column runs past the lines laid out, where no box can be placed.
     const laidOut: Rect = [0, 0, visibledatarow.length - 1, visibledatacolumn.length - 1];
@@ -127,7 +128,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             {formulaRangeSelections.length > 0 && (
                 <div>
                     {formulaRangeSelections.map(({ row, column }) => {
-                        const box = rangeBox(grid, row[0], row[1], column[0], column[1]);
+                        const box = rangeBox(lines, row[0], row[1], column[0], column[1]);
                         if (!box) return null;
                         return (
                             <div
@@ -143,7 +144,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             )}
             {outlined.slice(0, MAX_OUTLINED_RANGES).map((range, at) => {
                 const shown = intersect(range, laidOut);
-                const box = shown && rangeBox(grid, shown[0], shown[2], shown[1], shown[3]);
+                const box = shown && rangeBox(lines, shown[0], shown[2], shown[1], shown[3]);
                 if (!box) return null;
                 return (
                     // biome-ignore lint/suspicious/noArrayIndexKey: a rule may name one range twice
@@ -193,35 +194,43 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                     ))}
                 </div>
             )}
-            {presences?.map(({ clientId, sheetId, selection, color, username }) => {
-                if (sheetId !== currentSheetId) return null;
-                const peer = cellSelection(grid, selection.r, selection.c);
-                const { left_move, top_move, width_move, height_move } = peer;
-                // A peer can publish a cursor before this client's view is laid out, or past its last line.
-                if (![left_move, top_move, width_move, height_move].every(Number.isFinite)) return null;
-                // Every pane draws the ring and clips it, but only the pane holding its first cell draws the name,
-                // which hangs below the box on the pane's first row, as nothing shows above it there.
-                const [top] = peer.row;
-                const named = paneOfCell(freeze, top, peer.column[0]) === pane;
-                return (
-                    <div
-                        key={clientId}
-                        className={cn(
-                            'sheet-presence-selection eigen-selection-ring eigen-selection-ring-peer',
-                            (top === 0 || top === freeze?.rows?.boundary) && 'sheet-presence-first-row',
-                        )}
-                        style={{
-                            left: left_move,
-                            top: top_move,
-                            width: width_move,
-                            height: height_move,
-                            '--peer-color': color,
-                        }}
-                    >
-                        {named && <PresenceLabel color={color} name={username} />}
-                    </div>
-                );
-            })}
+            {!!presences?.length && <PeerRings presences={presences} pane={pane} />}
         </>
     );
+}
+
+// The peers' cursors, in a leaf of their own: a cursor on a merge takes the merge's box, so they read the book.
+function PeerRings({ presences, pane }: { presences: readonly Presence[]; pane: OverlayRegionSpec['pane'] }) {
+    const grid = useGrid();
+    const { currentSheetId } = grid;
+    const freeze = freezeOf(grid);
+    return presences.map(({ clientId, sheetId, selection, color, username }) => {
+        if (sheetId !== currentSheetId) return null;
+        const peer = cellSelection(grid, selection.r, selection.c);
+        const { left_move, top_move, width_move, height_move } = peer;
+        // A peer can publish a cursor before this client's view is laid out, or past its last line.
+        if (![left_move, top_move, width_move, height_move].every(Number.isFinite)) return null;
+        // Every pane draws the ring and clips it, but only the pane holding its first cell draws the name,
+        // which hangs below the box on the pane's first row, as nothing shows above it there.
+        const [top] = peer.row;
+        const named = paneOfCell(freeze, top, peer.column[0]) === pane;
+        return (
+            <div
+                key={clientId}
+                className={cn(
+                    'sheet-presence-selection eigen-selection-ring eigen-selection-ring-peer',
+                    (top === 0 || top === freeze?.rows?.boundary) && 'sheet-presence-first-row',
+                )}
+                style={{
+                    left: left_move,
+                    top: top_move,
+                    width: width_move,
+                    height: height_move,
+                    '--peer-color': color,
+                }}
+            >
+                {named && <PresenceLabel color={color} name={username} />}
+            </div>
+        );
+    });
 }

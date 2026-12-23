@@ -3,7 +3,8 @@
 // real row in the server's users database, since a write looks up the people it adds.
 
 import { join } from 'node:path';
-import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
+import type { CalendarEvent, CalendarEventOccurrence, CalendarItem, EventInRange } from '@workspace/lib/types/calendar';
 import { and, eq, sql } from 'drizzle-orm';
 import { user as userSchema } from '../../auth-schema';
 import { getAuthDrizzleDb } from '../lib/auth/auth';
@@ -40,11 +41,11 @@ export async function resourceTextOf(calendar: Calendar, calendarId: string, uri
 
 // Every row the projection holds for one calendar, overrides and cancelled occurrences included.
 export const storedEvents = (calendar: Calendar, calendarId: string): CalendarEvent[] =>
-    calendar
-        .joinedEvents()
-        .where(eq(schema.events.calendarId, calendarId))
-        .all()
-        .map((row) => calendar.toEvent(row));
+    calendar.joinedEvents(eq(schema.events.calendarId, calendarId)).map((row) => calendar.toEvent(row));
+
+// The occurrences the web app draws from a range route's answer.
+export const drawnFrom = async (res: Response): Promise<CalendarEventOccurrence[]> =>
+    occurrencesOf(await assertJson<EventInRange[]>(res));
 
 // One VEVENT's lines, the body a store test PUTs.
 export const vevent = (uid: string, summary: string, extra: string[] = []): string[] => [

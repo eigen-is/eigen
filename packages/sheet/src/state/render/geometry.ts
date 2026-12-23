@@ -7,10 +7,6 @@ import { sortedIndex } from 'es-toolkit/compat';
 // A 1px canvas stroke lands crisp only when centered on a half pixel, so every grid and border line shifts by this.
 export const HALF_PIXEL = 0.5;
 
-// A cell's fill against its raw edges, as left, top, width and height: it starts a pixel to the left and ends a pixel
-// higher.
-export const BORDER_FIX = [-1, 0, 0, -1] as const;
-
 // The indexes of the cells the view touches; the end clamps to the last index.
 export function mainVisibleRange(
     positions: readonly number[],

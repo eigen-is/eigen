@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { CellAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import type { Dress, DressPost } from '../../../engine/book/dress';
 import { blankSheet, DRESS_PARTS, DressCopy } from '../../../engine/book/dress';
 import { workbookOf } from '../../book';
@@ -110,6 +111,43 @@ describe('Dress', () => {
         expect([...copy.sheets.keys()]).toEqual(['b']);
         expect(() => copy.records.fields('a')).toThrow();
         expect(() => copy.worn('a', DRESS_PARTS)).toThrow('No sheet a');
+    });
+
+    test('a post names what it changed, and nothing when it repeats what the copy holds', () => {
+        const source = book();
+        const copy = new DressCopy([]);
+        expect(copy.wear(whole(source))).toEqual({
+            cells: [
+                ['a', WHOLE_GRID],
+                ['b', WHOLE_GRID],
+            ],
+            lines: true,
+        });
+        expect(copy.wear(structuredClone(whole(source)))).toEqual({ cells: [], lines: false });
+    });
+
+    test('a post of one part names the cells whose look differs, or that a line does', () => {
+        const flat = (...bands: number[]) => Int32Array.from(bands);
+        const copy = new DressCopy([blankSheet()]);
+        const post = (sheet: Omit<DressPost['sheets'][number], 'id'>) =>
+            copy.wear({ order: ['sheet-1'], sheets: [{ id: 'sheet-1', ...sheet }] });
+        // Column B bold from row 5 to 9, then from row 5 to 12, its looks listed in another order.
+        const looks: CellAttrs[] = [BOLD];
+        expect(post({ bands: { looks, flat: flat(0, 0, 1, 3, 0, 0, 5, 1, 10, 0, 2, 0) } })).toEqual({
+            cells: [['sheet-1', [5, 1, 9, 1]]],
+            lines: false,
+        });
+        const italic: CellAttrs[] = [{ it: 1 }, BOLD];
+        expect(post({ bands: { looks: italic, flat: flat(0, 0, 1, 3, 0, 0, 5, 2, 13, 0, 2, 0) } })).toEqual({
+            cells: [['sheet-1', [10, 1, 12, 1]]],
+            lines: false,
+        });
+        const rows: SheetContent['rows'] = [[[3, 3], { size: 40 }]];
+        expect(post({ rows })).toEqual({ cells: [], lines: true });
+        expect(post({ rows: structuredClone(rows) })).toEqual({ cells: [], lines: false });
+        const columns: SheetContent['columns'] = [[[1, 1], { size: 200 }]];
+        expect(post({ columns })).toEqual({ cells: [], lines: true });
+        expect(post({ extras: [[2, 2, { qp: 1 }]] })).toEqual({ cells: [['sheet-1', WHOLE_GRID]], lines: false });
     });
 
     test('the looks no band wears any more are swept once the table holds twice the looks in use', () => {

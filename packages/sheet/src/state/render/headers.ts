@@ -51,12 +51,11 @@ export function drawRowHeader(
             );
             renderCtx.fillStyle = colors.headerText;
 
-            const textMetrics = getMeasureText(r + 1, renderCtx, font);
-
-            const horizonAlignPos = (SHEET_ROW_HEADER_WIDTH - textMetrics.width) / 2;
+            const label = `${r + 1}`;
+            const horizonAlignPos = (SHEET_ROW_HEADER_WIDTH - getMeasureText(label, renderCtx, font).width) / 2;
             const verticalAlignPos = startY + (endY - startY) / 2 + offsetTop;
 
-            renderCtx.fillText(`${r + 1}`, horizonAlignPos, verticalAlignPos);
+            renderCtx.fillText(label, horizonAlignPos, verticalAlignPos);
         }
 
         // Row header right edge

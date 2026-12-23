@@ -13,7 +13,7 @@ import { pushToHomes } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { getEntriesForTarget } from '../../lib/share';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { eventsUrl } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -115,7 +115,7 @@ async function saveEvent(event: CalendarEvent, body: object): Promise<Response> 
 async function eventsOf(user: TestUser): Promise<CalendarEventOccurrence[]> {
     const from = Date.parse('2027-01-01T00:00:00Z') / 1000;
     const to = Date.parse('2028-01-01T00:00:00Z') / 1000;
-    return assertJson(await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`));
+    return drawnFrom(await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`));
 }
 
 // Anna is deleted, and an admin gives her address to a new account.

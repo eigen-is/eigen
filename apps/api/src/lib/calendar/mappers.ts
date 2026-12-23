@@ -44,7 +44,7 @@ function dbEventToCalendarEvent(
 export type JoinedEvent = {
     events: typeof schema.events.$inferSelect;
     resources: { uri: string; etag: string; callId: string | null };
-    series: { id: string; rrule: string | null; data: EventData | null } | null;
+    series: { rrule: string | null; data: EventData | null } | null;
 };
 
 // An event is the owner's own while its organizer's stamp names them, and one with no organizer is everyone's own. On a

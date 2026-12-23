@@ -5,6 +5,7 @@ import type { Calendar } from '../../lib/calendar/calendar';
 import { getHome } from '../../lib/home/get-home';
 import { parseIcs, parseResource, serializeEventForImip } from '../../lib/ical';
 import type { OutboundMail } from '../../lib/mailer/mailer';
+import { drawnFrom } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
 import { mailing } from '../mail-test-helpers';
@@ -103,9 +104,7 @@ describe('CalDAV round-trip fidelity', () => {
     // What the web app draws of one event between two dates, in order.
     async function drawn(uid: string, from: string, to: string): Promise<CalendarEventOccurrence[]> {
         const range = `${Date.parse(from) / 1000}/${Date.parse(to) / 1000}`;
-        const occurrences = await assertJson<CalendarEventOccurrence[]>(
-            await call(alice, 'GET', `/calendar/${alice.id}/event-range/${range}`),
-        );
+        const occurrences = await drawnFrom(await call(alice, 'GET', `/calendar/${alice.id}/event-range/${range}`));
         return occurrences.filter((o) => o.uid === uid).sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
     }
     const startsOf = async (uid: string, from: string, to: string) =>

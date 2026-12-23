@@ -19,9 +19,7 @@ export function eventOfCall(calendar: Calendar, meetingId: string, who: Calendar
     // The + keeps SQLite off the index on parentEventId, which it would pick over the one on callId and read nearly
     // every event through.
     const event = calendar
-        .joinedEvents()
-        .where(and(eq(schema.resources.callId, meetingId), sql`+${schema.events.parentEventId} IS NULL`))
-        .all()
+        .joinedEvents(and(eq(schema.resources.callId, meetingId), sql`+${schema.events.parentEventId} IS NULL`))
         .map((row) => calendar.toEvent(row))
         .find((row) => !row.invitation && row.status !== 'cancelled');
     if (!event) return null;
@@ -38,8 +36,10 @@ function isOnClosestDate(calendar: Calendar, series: CalendarEvent, who: Calenda
     const now = new Date();
     const { events } = schema;
     const seconds = Math.floor(now.getTime() / 1000);
-    const row = calendar
-        .joinedEvents()
+    const closest = calendar.db
+        .select({ id: events.id })
+        .from(events)
+        .innerJoin(schema.resources, eq(events.resourceId, schema.resources.id))
         .where(
             and(
                 eq(events.parentEventId, series.id),
@@ -50,8 +50,9 @@ function isOnClosestDate(calendar: Calendar, series: CalendarEvent, who: Calenda
         .orderBy(sql`max(${events.startTime} - ${seconds}, ${seconds} - ${events.endTime}, 0)`)
         .limit(1)
         .get();
-    const edited = row && calendar.toEvent(row);
-    if (!edited || !lists(edited, who)) return false;
+    if (!closest) return false;
+    const [edited] = calendar.joinedEvents(eq(events.id, closest.id)).map((row) => calendar.toEvent(row));
+    if (!lists(edited, who)) return false;
 
     const replaced = new Set(
         calendar.db
@@ -67,7 +68,9 @@ function isOnClosestDate(calendar: Calendar, series: CalendarEvent, who: Calenda
         const from = new Date(now.getTime() - reach - length);
         const dates = expandRecurrence(series, from, new Date(now.getTime() + reach));
         const others = dates.filter(({ occurrenceDate }) => !replaced.has(occurrenceDate));
-        if (others.some((date) => distance(date, now) < away)) return false;
+        const isCloser = ({ startTime }: { startTime: Date }) =>
+            distance({ startTime, endTime: new Date(startTime.getTime() + length) }, now) < away;
+        if (others.some(isCloser)) return false;
         if (reach === away) break;
     }
     return true;

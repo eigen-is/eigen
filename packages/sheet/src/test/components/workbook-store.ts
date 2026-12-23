@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { createElement, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Context } from '../../state';
-import type { Apply, Derive, Recipe } from '../../state/session';
+import type { Apply, Derive, Listener, Recipe } from '../../state/session';
 
 // A recipe over the test's own kind of Context, such as one that keeps its old sheets beside it.
 type StoreRecipe<C> = (ctx: C, apply: Apply, derive: Derive) => void;
@@ -20,14 +20,14 @@ export function workbookStore<C extends Context>(
     { apply = () => true, derive = () => true }: { apply?: Apply; derive?: Derive } = {},
 ) {
     let context = initial;
-    const listeners = new Set<() => void>();
+    const listeners = new Set<Listener>();
     const replace = (next: C) => {
         context = next;
-        for (const listener of listeners) listener();
+        for (const listener of listeners) listener('all');
     };
     return {
         getContext: () => context,
-        subscribe: (listener: () => void) => {
+        subscribe: (listener: Listener) => {
             listeners.add(listener);
             return () => {
                 listeners.delete(listener);

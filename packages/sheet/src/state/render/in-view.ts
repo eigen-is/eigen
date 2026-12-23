@@ -9,6 +9,7 @@ export function inViewLookup<T>(
     window: Rect,
     items: readonly { readonly ranges: readonly Rect[]; readonly value: T }[],
 ): (r: number, c: number) => T | undefined {
+    if (items.length === 0) return () => undefined;
     const [top, left, bottom, right] = window;
     const width = right - left + 1;
     const inView: (T | undefined)[] = [];

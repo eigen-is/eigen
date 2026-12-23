@@ -15,8 +15,8 @@ type Shown = number | string | boolean | FormulaError | null | undefined;
 // 29 February as it has in Excel. Frozen, as our numfmt patch then merges it with numfmt's defaults once.
 const DAYS = Object.freeze({ leap1900: false });
 
-// General is Excel's default-width General (1.23457E+11). A text under a format with no text section, General and
-// the plain fixed formats answer here: a numfmt call costs about half a microsecond, and the painter calls per cell.
+// General is Excel's default-width General (1.23457E+11). The common formats, such as General, 0.00 and ;;;, answer here
+// without numfmt: a call of it costs about half a microsecond, and the painter calls per cell.
 export function numberDisplay(value: Shown, fa = 'General'): string {
     if (typeof value !== 'number') {
         if (fa.includes(';') || fa.includes('@')) return formatted(value, fa);
@@ -24,6 +24,8 @@ export function numberDisplay(value: Shown, fa = 'General'): string {
         return typeof value === 'object' && value !== null ? value.text : (value ?? '');
     }
     if (!Number.isFinite(value)) return value.toString();
+    // The format that hides every number, which heat maps wear on all their cells.
+    if (fa === ';;;') return '';
     const size = Math.abs(value);
     const general = fa === 'General';
     let decimals = 0;

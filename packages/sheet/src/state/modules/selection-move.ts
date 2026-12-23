@@ -68,7 +68,9 @@ function lineOnScreen(sheet: Sheet, axis: Axis, line: number, index: number): nu
     if (index === 0) return to;
     const lines = sheet.lines(axis === 'row' ? 'rows' : 'columns');
     const hidden = lines.flatMap(([span, attrs]) => (attrs.hidden ? [span] : []));
-    if (axis === 'row') for (const { rows } of sheet.records('filterColumn').values()) hidden.push(...rows);
+    if (axis === 'row') {
+        for (const { rows } of sheet.records('filterColumn').values()) for (const span of rows) hidden.push(span);
+    }
     const walk = (forward: boolean) => {
         let at = to;
         while (at >= 0 && at <= lastLine) {

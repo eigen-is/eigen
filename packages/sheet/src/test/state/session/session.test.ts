@@ -4,6 +4,7 @@ import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { Batch, ConditionalFormatRecord, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import type { ListedCell } from '@workspace/lib/test/sheet-runs';
 import { sheetAdd } from '@workspace/lib/test/sheet-runs';
@@ -34,6 +35,7 @@ import { insertTickBox } from '../../../state/writers/rules';
 import { typeCell, typedCells } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
+import { byCell } from '../../cell-styles';
 import { documentOf } from '../../document';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
 import { randomOf } from '../../engine/book/book-fixtures';
@@ -43,6 +45,8 @@ import { bookOf, refusalOf, sheetOf } from '../../engine/book/room-fixtures';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { workers } from '../../workers';
 import { blankView, installFrames } from './frames';
+
+const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 const frames = installFrames();
 // A grid that keeps the Session it runs: one handed in its place is never run.
@@ -232,7 +236,7 @@ describe('Session.load', () => {
             versions += 1;
         });
         // Two asks, two answers, one frame.
-        conditionalStyles(session.context(), [[0, 0, 5, 5]]);
+        stylesIn(session.context(), [[0, 0, 5, 5]]);
         expect(versions).toBe(0);
         expect(frames.run()).toBe(1);
         stop();
@@ -1135,6 +1139,101 @@ describe('the worker started ahead', () => {
     });
 });
 
+// The canvas repaints the cells a reader is told of and no others, so a cell left out here stays on the screen as it was.
+describe('the cells a reader is told of', () => {
+    const text = encodeBook(workbookOf({ id: 'S', cells: { A1: 1, B1: '=A1+1' } }).content());
+    const input = (row: number, column: number, v: number): Op => inputOp('S', { cells: [[row, column, { v }]] });
+
+    // What each version told since the document loaded, its worker's posts held back until the test delivers them.
+    function telling() {
+        const document = documentOf(text);
+        const session = Session.load(blankView(), document.stored);
+        const stop = session.run(kept);
+        frames.run();
+        allow(session);
+        workers.keep(true);
+        const told: view.Changed[] = [];
+        session.subscribe((changed) => told.push(changed));
+        const deliver = () => {
+            workers.deliver();
+            frames.run();
+        };
+        const end = () => {
+            workers.keep(false);
+            stop();
+        };
+        return { document, session, told, deliver, end };
+    }
+
+    test.each<[string, Op, Rect]>([
+        ['a value', input(3, 2, 7), [3, 2, 3, 2]],
+        ['a format', { kind: 'format', sheet: 'S', ranges: [[4, 0, 5, 1]], set: { bl: 1 } }, [4, 0, 5, 1]],
+    ])('are those of an own edit of %s, and none when its post repeats it', (_name, op, rect) => {
+        const { session, told, deliver, end } = telling();
+        session.step((_, apply) => apply([op]));
+        expect(told).toEqual([[['S', rect]]]);
+        const { book, visibledatarow } = session.context();
+        deliver();
+        expect(told.flat()).toEqual([['S', rect]]);
+        expect(session.context().computing).toBe(false);
+        expect(session.context().book).toBe(book);
+        expect(session.context().visibledatarow).toBe(visibledatarow);
+        end();
+    });
+
+    test('are those a formula computed anew when the post of the value it reads lands', () => {
+        const { session, told, deliver, end } = telling();
+        session.step((_, apply) => apply([input(0, 0, 5)]));
+        deliver();
+        expect(told.flat()).toEqual([
+            ['S', [0, 0, 0, 0]],
+            ['S', [0, 1, 0, 1]],
+        ]);
+        expect(session.context().book.sheet('S')?.value(0, 1)).toBe(6);
+        end();
+    });
+
+    test("are a peer's cells, and the own one a peer's edit of the same cell takes back", () => {
+        const { document, session, told, deliver, end } = telling();
+        document.peers(0, { g: 0, now: 45_000, seed: 1, ops: [input(8, 3, 2)] });
+        deliver();
+        expect(told.flat()).toEqual([['S', [8, 3, 8, 3]]]);
+        told.length = 0;
+        session.step((_, apply) => apply([input(8, 3, 3)]));
+        document.peers(document.log.length, { g: 0, now: 45_000, seed: 1, ops: [input(8, 3, 4)] });
+        deliver();
+        expect(told.at(0)).toEqual([['S', [8, 3, 8, 3]]]);
+        expect(told.slice(1).flat()).toContainEqual(['S', [8, 3, 8, 3]]);
+        expect(session.context().book.sheet('S')?.value(8, 3)).toBe(4);
+        end();
+    });
+
+    test('are none for a step that edits nothing and for an edit the grid refused', () => {
+        const { session, told, end } = telling();
+        session.step((ctx) => {
+            ctx.showGridLines = false;
+        });
+        session.step((_, apply) => apply([input(0, GRID_ROWS, 1)]));
+        expect(told.flat()).toEqual([]);
+        end();
+    });
+
+    test('are the whole sheet for a row height, which moves the rows below, and none when its post repeats it', () => {
+        const { session, told, deliver, end } = telling();
+        const before = session.context().visibledatarow;
+        session.step((_, apply) =>
+            apply([{ kind: 'format', sheet: 'S', lines: 'rows', spans: [[0, 0]], set: { size: 60 } }]),
+        );
+        const { visibledatarow } = session.context();
+        expect(visibledatarow[1]).toBeGreaterThan(before[1]);
+        expect(told).toEqual([[['S', WHOLE_GRID]]]);
+        deliver();
+        expect(told.flat()).toEqual([['S', WHOLE_GRID]]);
+        expect(session.context().visibledatarow).toBe(visibledatarow);
+        end();
+    });
+});
+
 describe('a formula rule', () => {
     const rule: ConditionalFormatRecord = {
         type: 'default',
@@ -1151,7 +1250,7 @@ describe('a formula rule', () => {
             records: { conditionalFormat: { rule } },
         }).content(),
     );
-    const styled = (session: Session) => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]])).sort();
+    const styled = (session: Session) => Object.keys(stylesIn(session.context(), [[0, 0, 9, 3]])).sort();
 
     test('paints without its colors until the worker has answered, then with them', () => {
         const session = Session.load(blankView(), documentOf(text, []).stored);
@@ -1160,7 +1259,7 @@ describe('a formula rule', () => {
         const before = session.context();
         const read = { late: false };
         workers.keep(true);
-        expect(Object.keys(conditionalStyles(before, [[0, 0, 9, 3]], read))).toEqual([]);
+        expect(Object.keys(stylesIn(before, [[0, 0, 9, 3]], read))).toEqual([]);
         expect(read.late).toBe(true);
         expect(workers.started.at(-1)?.taken.at(-1)).toMatchObject({
             t: 'ask',
@@ -1180,13 +1279,29 @@ describe('a formula rule', () => {
         // No cell changed, so whoever holds the book keeps it.
         expect(session.context().book).toBe(before.book);
         const after = { late: false };
-        expect(Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]], after)).sort()).toEqual([
-            '2_0',
-            '3_0',
-            '4_0',
-        ]);
+        expect(Object.keys(stylesIn(session.context(), [[0, 0, 9, 3]], after)).sort()).toEqual(['2_0', '3_0', '4_0']);
         expect(after.late).toBe(false);
         expect(workers.started.at(-1)?.taken.length).toBe(asked);
+        stop();
+    });
+
+    test('a landed answer tells the readers the cells it colors, and nothing when it says what the last one did', () => {
+        const session = Session.load(blankView(), documentOf(text, []).stored);
+        const stop = session.run(kept);
+        frames.run();
+        allow(session);
+        const told: view.Changed[] = [];
+        session.subscribe((changed) => told.push(changed));
+        styled(session);
+        frames.run();
+        expect(told).toEqual([[['S', [0, 0, 4, 0]]]]);
+        told.length = 0;
+        // A value beside the rule asks its answers again, which come back the same.
+        session.step((_, apply) => apply([cell(6, 1, { v: 'mine' })]));
+        styled(session);
+        frames.run();
+        frames.run();
+        expect(told.flat()).toEqual([['S', [6, 1, 6, 1]]]);
         stop();
     });
 
@@ -1284,18 +1399,18 @@ describe('a formula rule', () => {
         workers.keep(true);
         try {
             const draft = { sheetId: 'S', id: 'rule', rule: recolored };
-            const previewed = conditionalStyles(session.context(), [[0, 0, 9, 3]], undefined, draft);
+            const previewed = stylesIn(session.context(), [[0, 0, 9, 3]], undefined, draft);
             expect(Object.keys(previewed).sort()).toEqual(['2_0', '3_0', '4_0']);
             session.step((_, apply) =>
                 apply([
                     { kind: 'record', sheet: 'S', type: 'conditionalFormat', id: 'rule', set: recolored, whole: 1 },
                 ]),
             );
-            expect(conditionalStyles(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
+            expect(stylesIn(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
             // The edit's post, with the answer asked anew still on its way.
             workers.deliver(1);
             frames.run();
-            expect(conditionalStyles(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
+            expect(stylesIn(session.context(), [[0, 0, 9, 3]])).toEqual(previewed);
         } finally {
             workers.keep(false);
             workers.deliver();
@@ -1396,7 +1511,7 @@ describe('what a pass computed reaches the kept counts and drawings', () => {
         try {
             frames.run();
             session.step((ctx) => view.changeSheet(ctx, 'T'));
-            const styled = () => Object.keys(conditionalStyles(session.context(), [[0, 0, 9, 3]]));
+            const styled = () => Object.keys(stylesIn(session.context(), [[0, 0, 9, 3]]));
             // The formulas are pending, so the first paint counts nothing.
             expect(styled()).toEqual([]);
             workers.started.at(-1)?.recalc();

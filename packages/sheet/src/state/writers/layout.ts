@@ -53,14 +53,12 @@ export function fitColumn(ctx: Context, apply: Apply, column: number): void {
     const measure = ctx.getRefs().canvas.current?.getContext('2d');
     if (!sheet || !measure) return;
     let widest = 0;
-    measure.save();
     for (const { r } of sheet.values([0, column, ctx.visibledatarow.length - 1, column])) {
         const merge = sheet.merge(r, column);
         const text = sheet.display(r, column);
         if ((merge && merge[3] > merge[1]) || !text) continue;
         widest = Math.max(widest, getMeasureText(text, measure, getFontSet(sheet.look(r, column))).width + FIT_PADDING);
     }
-    measure.restore();
     const spans: Span[] = [[column, column]];
     apply([
         widest === 0

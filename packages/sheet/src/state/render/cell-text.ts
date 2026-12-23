@@ -1,19 +1,17 @@
-// Paints the text of one cell on the grid canvas, with its strikethrough and underlines, from a layout getCellTextInfo
-// worked out before: nothing here measures or wraps. The cell painter calls it for each cell. cellOverflowRender paints
-// the text of a cell that spills into its empty neighbors, clipped to the cells it spills over. textPartsAt is what
-// every pass reads of a cell from the book.
+// Paints the text of one cell on the grid canvas, with its strikethrough and underlines, from the layout
+// getCellTextInfo works out: nothing here measures or wraps. The cell painter calls drawCellText for each cell with
+// text. cellOverflowRender paints the text of a cell that spills into its empty neighbors, clipped to the cells it
+// spills over. textPartsAt is what every pass reads of a cell from the book.
 
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { shown } from '../../engine/book/handle';
 import { withRuleLook } from '../../engine/conditional-format';
 import { cellTextBox } from '../modules/cell-glyph';
-import { checkCF } from '../modules/condition-format';
-import { getFontSet } from '../modules/fonts';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
-import type { CellTextInfo, CellTextParts } from '../modules/text';
+import type { CellTextInfo, CellTextParts, LineSegment } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
-import { rgbToHex } from '../utils';
+import type { PixelRect } from '../types';
 import { colEndX, colStartX, rowEndY, rowStartY } from './geometry';
 import type { RenderPass } from './types';
 
@@ -35,63 +33,96 @@ export function textPartsAt(
     return parts;
 }
 
-// `origin` is where the sheet's top-left corner falls on the canvas. The strikethrough and underline snap to
-// the sheet's pixel grid, not the canvas's, so they move with the text when a scroll moves by half a pixel.
-export function cellTextRender(
-    textInfo: CellTextInfo | null | undefined,
-    renderCtx: CanvasRenderingContext2D,
-    option: { left: number; top: number; origin: { x: number; y: number } },
+// Text whose ink lies this far inside its clip cannot touch it, antialiasing included.
+const INK_MARGIN = 1;
+
+// Paints a cell's text, laid out in `box` and clipped to `clip`. A clip is slow, and most text lies inside its cell and
+// needs none.
+export function drawCellText(
+    pass: RenderPass,
+    cell: CellTextParts<Readonly<CellAttrs>>,
+    box: PixelRect,
+    clip: PixelRect,
+    color: string,
 ) {
-    if (!textInfo) {
+    const { renderCtx } = pass;
+    const { left, top } = box;
+    const textInfo = getCellTextInfo(cell, renderCtx, { cellWidth: box.width, cellHeight: box.height });
+    if (!textInfo) return;
+    const { ink } = textInfo;
+    if (
+        ink &&
+        left + ink.left >= clip.left + INK_MARGIN &&
+        top + ink.top >= clip.top + INK_MARGIN &&
+        left + ink.right <= clip.left + clip.width - INK_MARGIN &&
+        top + ink.bottom <= clip.top + clip.height - INK_MARGIN
+    ) {
+        renderCtx.fillStyle = color;
+        paintWords(pass, textInfo, left, top);
         return;
     }
+
+    renderCtx.save();
+    renderCtx.beginPath();
+    renderCtx.rect(clip.left, clip.top, clip.width, clip.height);
+    renderCtx.clip();
+    renderCtx.fillStyle = color;
+    paintWords(pass, textInfo, left, top);
+    renderCtx.restore();
+}
+
+function paintWords(pass: RenderPass, textInfo: CellTextInfo, left: number, top: number) {
+    const { renderCtx, origin } = pass;
     const { values, rotate, type, textLeftAll, textTopAll } = textInfo;
-    const { left, top, origin } = option;
-    const snapX = (x: number) => Math.floor(x - origin.x) + origin.x;
-    const snapY = (y: number) => Math.floor(y - origin.y) + origin.y;
-    const rotated =
-        rotate !== undefined &&
-        rotate !== 0 &&
-        type !== 'verticalWrap' &&
-        textLeftAll !== undefined &&
-        textTopAll !== undefined;
-    if (rotated) {
-        renderCtx.save();
+    if (type === 'verticalWrap') {
+        renderCtx.textBaseline = 'top';
+    } else if (rotate && textLeftAll !== undefined && textTopAll !== undefined) {
         renderCtx.translate(left + textLeftAll, top + textTopAll);
         renderCtx.rotate((-rotate * Math.PI) / 180);
         renderCtx.translate(-(textLeftAll + left), -(top + textTopAll));
+        // Wrapped text that turns up lays its lines out from their ends.
+        if (type === 'plainWrap' && rotate > 0) renderCtx.textAlign = 'end';
     }
 
     for (const word of values) {
         const { style } = word;
         if (typeof style === 'string') {
             renderCtx.font = style;
-        } else if (word.inline === true) {
+        } else {
             renderCtx.font = style.fontset;
             renderCtx.fillStyle = style.fc;
         }
 
         renderCtx.fillText(word.content, left + word.left, top + word.top);
 
-        for (const line of [word.cancelLine ?? [], word.underLine ?? []].flat()) {
-            renderCtx.beginPath();
-            renderCtx.moveTo(snapX(left + line.startX) + 0.5, snapY(top + line.startY) + 0.5);
-            renderCtx.lineTo(snapX(left + line.endX) + 0.5, snapY(top + line.endY) + 0.5);
-            renderCtx.lineWidth = Math.floor(line.fs / 9);
-            renderCtx.strokeStyle = renderCtx.fillStyle;
-            renderCtx.stroke();
-            renderCtx.closePath();
-        }
+        if (word.cancelLine) strokeLine(renderCtx, word.cancelLine, left, top, origin);
+        for (const line of word.underLine ?? []) strokeLine(renderCtx, line, left, top, origin);
     }
-    if (rotated) {
-        renderCtx.restore();
-    }
+}
+
+// A line snaps to the sheet's pixel grid, not the canvas's, so it moves with the text when a scroll moves by half a
+// pixel.
+function strokeLine(
+    renderCtx: CanvasRenderingContext2D,
+    line: LineSegment,
+    left: number,
+    top: number,
+    origin: RenderPass['origin'],
+) {
+    const snapX = (x: number) => Math.floor(left + x - origin.x) + origin.x + 0.5;
+    const snapY = (y: number) => Math.floor(top + y - origin.y) + origin.y + 0.5;
+    renderCtx.beginPath();
+    renderCtx.moveTo(snapX(line.startX), snapY(line.startY));
+    renderCtx.lineTo(snapX(line.endX), snapY(line.endY));
+    renderCtx.lineWidth = Math.floor(line.fs / 9);
+    renderCtx.strokeStyle = renderCtx.fillStyle;
+    renderCtx.stroke();
 }
 
 // `startColumn` and `endColumn` are the first and last columns the text spills over. The text lays out in its own
 // cell, as the span was measured for it, and clips to the span's text box, so a centered text keeps its cell's center.
 export function cellOverflowRender(pass: RenderPass, r: number, c: number, startColumn: number, endColumn: number) {
-    const { sheetCtx, sheet, renderCtx, scrollHeight, scrollWidth, offsetLeft, offsetTop, cfCompute } = pass;
+    const { sheetCtx, sheet, scrollHeight, scrollWidth, offsetLeft, offsetTop, ruledAt } = pass;
     const startY = rowStartY(sheetCtx.visibledatarow, r, scrollHeight) + offsetTop;
     const endY = rowEndY(sheetCtx.visibledatarow, r, scrollHeight) + offsetTop;
     const textBox = (from: number, to: number) =>
@@ -101,23 +132,7 @@ export function cellOverflowRender(pass: RenderPass, r: number, c: number, start
             colEndX(sheetCtx.visibledatacolumn, to, scrollWidth) + offsetLeft,
             endY,
         );
-    const span = textBox(startColumn, endColumn);
-    const { left, top, width: cellWidth, height: cellHeight } = textBox(c, c);
-
-    const checksCF = checkCF(r, c, cfCompute);
-    const parts = textPartsAt(sheet, r, c, withRuleLook(sheet.look(r, c), checksCF));
-    renderCtx.font = getFontSet(parts.look);
-
-    renderCtx.save();
-    renderCtx.beginPath();
-    renderCtx.rect(span.left, span.top, span.width, span.height);
-    renderCtx.clip();
-
-    const textInfo = getCellTextInfo(parts, renderCtx, { cellWidth, cellHeight });
-
-    renderCtx.fillStyle = rgbToHex(parts.look.fc || DEFAULT_TEXT_COLOR);
-
-    cellTextRender(textInfo, renderCtx, { left, top, origin: pass.origin });
-
-    renderCtx.restore();
+    const parts = textPartsAt(sheet, r, c, withRuleLook(sheet.look(r, c), ruledAt(r, c)));
+    const color = pass.hexOf(parts.look.fc || DEFAULT_TEXT_COLOR);
+    drawCellText(pass, parts, textBox(c, c), textBox(startColumn, endColumn), color);
 }

@@ -668,16 +668,21 @@ describe('a grab on a header edge or a freeze bar', () => {
 });
 
 describe('a freeze line drag', () => {
-    test('keeps its handle under the pointer on the main pane, even over a frozen pane', () => {
+    const draggedHandle = (axis: 'cols' | 'rows', event: MouseEvent, cellArea: HTMLDivElement) => {
         const ctx = grid(FROZEN);
-        ctx.colsFreezeDragging = true;
+        ctx[`${axis}FreezeDragging`] = true;
         ctx.scrolling = true;
         const container = noElements();
         const handle = container.ownerDocument.createElement('div');
-        handle.className = 'sheet-cols-freeze-handle';
+        handle.className = `sheet-${axis}-freeze-handle`;
         container.append(handle);
-        handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, at(50, -5), noInput(), cellAreaAt(148), container);
-        expect(handle.style.left).toBe('198px');
+        handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, event, noInput(), cellArea, container);
+        return handle.style;
+    };
+
+    test('keeps its handle under the pointer however far the grid is scrolled', () => {
+        expect(draggedHandle('cols', at(50, -5), cellAreaAt(148)).left).toBe('50px');
+        expect(draggedHandle('rows', at(-5, 50), cellAreaAt(0, 148)).top).toBe('50px');
     });
 });
 

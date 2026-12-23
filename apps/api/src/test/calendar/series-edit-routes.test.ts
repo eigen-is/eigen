@@ -6,7 +6,7 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
 import { sizeHome } from '../../lib/home/home-jobs';
-import { defaultCalendarOf } from '../calendar-test-helpers';
+import { defaultCalendarOf, drawnFrom } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, freshUser, getTestContext } from '../setup';
@@ -39,7 +39,7 @@ async function dates(user: TestUser, eventsUrl: string): Promise<CalendarEventOc
     const from = Date.UTC(2027, 0, 1) / 1000;
     const to = Date.UTC(2027, 2, 1) / 1000;
     const url = eventsUrl.replace(/\/events$/, `/event-range/${from}/${to}`);
-    return assertJson<CalendarEventOccurrence[]>(await call(user, 'GET', url));
+    return drawnFrom(await call(user, 'GET', url));
 }
 
 async function shown(user: TestUser, eventsUrl: string): Promise<string[]> {

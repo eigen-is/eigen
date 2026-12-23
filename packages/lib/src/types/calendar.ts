@@ -132,6 +132,11 @@ export type CalendarEventOccurrence = CalendarEvent & {
     occurrenceDate: string;
 };
 
+// An event as a range read answers it: once, with every date the range holds of it. Each date lasts as long as the event.
+export type EventInRange = CalendarEvent & {
+    dates: Pick<CalendarEventOccurrence, 'startTime' | 'occurrenceDate'>[];
+};
+
 // Which occurrences of a series a change or an answer applies to.
 export const RECURRENCE_SCOPES = ['this', 'this-and-following', 'all'] as const;
 export type RecurrenceScope = (typeof RECURRENCE_SCOPES)[number];

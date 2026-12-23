@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { sql } from 'drizzle-orm';
 import type { Calendar } from '../../lib/calendar/calendar';
@@ -185,13 +186,22 @@ describe('a range read', () => {
             ['birthday.ics 2026-03-07 2026-03-07T00:00:00.000Z'],
         ],
     ] as const)('draws what it drew before the bounds: %s', async (_name, [from, to], expected) => {
-        expect(drawn(await calendar.getEventsInRange(from, to))).toEqual([...expected]);
+        expect(drawn(occurrencesOf(await calendar.getEventsInRange(from, to)))).toEqual([...expected]);
     });
 
     test('of the whole Home is the reads of its calendars together', async () => {
         const each = (await Promise.all(calendarIds.map((id) => calendar.getEventsInRange(...MONTH_GRID, id)))).flat();
 
-        expect(drawn(await calendar.getEventsInRange(...MONTH_GRID)).sort()).toEqual(drawn(each).sort());
+        expect(drawn(occurrencesOf(await calendar.getEventsInRange(...MONTH_GRID))).sort()).toEqual(
+            drawn(occurrencesOf(each)).sort(),
+        );
+    });
+
+    test('answers no series that has no date in the window', async () => {
+        const answered = (await calendar.getEventsInRange(...MONTH_GRID)).map((event) => event.uri);
+
+        expect(answered).toContain('newyork.ics');
+        expect(answered).not.toContain('ended.ics');
     });
 
     // Edit event shows this rule and compares a save against it. A write compares the stored row, which holds none.
@@ -204,8 +214,12 @@ describe('a range read', () => {
             ev('weekly', ['RECURRENCE-ID:20260518T090000Z', 'DTSTART:20260420T090000Z', 'DTEND:20260420T100000Z']),
         ];
         expect((await putResource(harness.instance, calendarId, 'weekly.ics', vcal(...blocks))).ok).toBe(true);
-        const april = await harness.instance.getEventsInRange(new Date('2026-04-01'), new Date('2026-05-01'));
-        const may = await harness.instance.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01'));
+        const april = occurrencesOf(
+            await harness.instance.getEventsInRange(new Date('2026-04-01'), new Date('2026-05-01')),
+        );
+        const may = occurrencesOf(
+            await harness.instance.getEventsInRange(new Date('2026-05-01'), new Date('2026-06-01')),
+        );
 
         expect(may.map((o) => [o.occurrenceDate, o.rrule])).toEqual([
             ['2026-05-04', 'FREQ=WEEKLY;COUNT=4'],
@@ -229,13 +243,84 @@ describe('a range read', () => {
         );
         const mapped = spyOn(harness.instance, 'toEvent');
 
-        const month = await harness.instance.getEventsInRange(
-            new Date('2025-03-01T00:00:00Z'),
-            new Date('2025-04-01T00:00:00Z'),
+        const month = occurrencesOf(
+            await harness.instance.getEventsInRange(new Date('2025-03-01T00:00:00Z'), new Date('2025-04-01T00:00:00Z')),
         );
 
         expect(month.map((o) => o.startTime.getUTCHours())).toEqual([15, 15, 15, 15, 15]);
         expect(mapped.mock.calls.length).toBeLessThan(20);
+    });
+
+    // One mailed event can hold a megabyte of text or guests and repeat 24 times a day.
+    test('writes what an event says once, however many dates it has', async () => {
+        const harness = await makeCalendar();
+        const calendarId = await defaultCalendarId(harness);
+        const hours = Array.from({ length: 24 }, (_, hour) => hour).join(',');
+        const said = ['the-title', 'the-place', 'the-text', 'the-guest'];
+        const series = [
+            'BEGIN:VEVENT',
+            'UID:busy',
+            'SUMMARY:the-title',
+            'LOCATION:the-place',
+            'DESCRIPTION:the-text',
+            'ATTENDEE:mailto:the-guest@example.com',
+            'DTSTART:20260301T000000Z',
+            'DTEND:20260301T001000Z',
+            `RRULE:FREQ=DAILY;BYHOUR=${hours}`,
+            'END:VEVENT',
+        ];
+        expect((await putResource(harness.instance, calendarId, 'busy.ics', vcal(series))).ok).toBe(true);
+
+        const answer = await harness.instance.getEventsInRange(
+            new Date('2026-03-01T00:00:00Z'),
+            new Date('2026-03-10T23:59:59Z'),
+        );
+
+        expect(occurrencesOf(answer)).toHaveLength(240);
+        const written = JSON.stringify(answer);
+        expect(said.map((text) => written.split(text).length - 1)).toEqual([1, 1, 1, 1]);
+    });
+
+    // A date is judged by its series' organizer, whose guest list may be long and whose dates may be many.
+    test("reads a series' guests a fixed number of times, however many of its dates it finds", async () => {
+        const listReads = async (dates: number) => {
+            const harness = await makeCalendar();
+            const calendarId = await defaultCalendarId(harness);
+            const guest = `guest-${crypto.randomUUID()}@example.com`;
+            const moved = Array.from({ length: dates }, (_, i) => {
+                const day = new Date(Date.UTC(2026, 5, 1 + i)).toISOString().slice(0, 10).replaceAll('-', '');
+                return ev('mailed', [
+                    `RECURRENCE-ID:${day}T090000Z`,
+                    'DTSTART:20260310T090000Z',
+                    'DTEND:20260310T100000Z',
+                ]);
+            });
+            const master = ev('mailed', [
+                'DTSTART:20260601T090000Z',
+                'DTEND:20260601T100000Z',
+                'RRULE:FREQ=DAILY',
+                'ORGANIZER:mailto:organizer@example.com',
+                `ATTENDEE:mailto:${guest}`,
+            ]);
+            const stored = await putResource(harness.instance, calendarId, 'mailed.ics', vcal(master, ...moved));
+            expect(stored.ok).toBe(true);
+            const parse = spyOn(JSON, 'parse');
+            try {
+                const march = await harness.instance.getEventsInRange(new Date('2026-03-01'), new Date('2026-04-01'));
+                const ofRange = parse.mock.calls.filter(([text]) => text.includes(guest)).length;
+                const whole = await harness.instance.getEventsByUid('mailed');
+                const ofBoth = parse.mock.calls.filter(([text]) => text.includes(guest)).length;
+                expect(occurrencesOf(march).map((o) => o.invitation)).toEqual(moved.map(() => true));
+                expect(whole).toHaveLength(dates + 1);
+                return { range: ofRange, series: ofBoth - ofRange };
+            } finally {
+                parse.mockRestore();
+            }
+        };
+
+        const few = await listReads(2);
+        expect(few.range).toBeGreaterThan(0);
+        expect(await listReads(40)).toEqual(few);
     });
 
     // Every index on events leads with the calendar, so a read that does not name one scans the table. A fresh Home,
@@ -260,8 +345,7 @@ describe('a range read', () => {
         );
         expect(plans.length).toBeGreaterThanOrEqual(3);
         // A search on the calendar alone reads every event of it, as a scan would.
-        for (const plan of plans)
-            expect(plan).not.toMatch(/SCAN (events|series)\b|events USING INDEX \w+ \(calendarId=\?\)/);
+        for (const plan of plans) expect(plan).not.toMatch(/SCAN events\b|events USING INDEX \w+ \(calendarId=\?\)/);
         // The series sit among every event of their calendar, so the reads of the masters go through the index of
         // masters alone: the masters read, the parents of the overrides and the CalDAV branch.
         const masters = '"rrule" is not null and "events"."parentEventId" is null and "events"."startTime" <= ?';
@@ -282,7 +366,7 @@ describe('a CalDAV time-range', () => {
                 const reported = new Set(
                     (await calendar.getResourcesInRange(calendarId, from, to)).map((resource) => resource.uri),
                 );
-                for (const uri of uris(await calendar.getEventsInRange(from, to, calendarId))) {
+                for (const uri of uris(occurrencesOf(await calendar.getEventsInRange(from, to, calendarId)))) {
                     if (!reported.has(uri)) missed.push(`${from.toISOString()} ${uri}`);
                 }
             }

@@ -27,7 +27,7 @@ const renderTabs = (sheets: Sheet[]) =>
     renderSheetDialog(
         () => {},
         { sheets, currentSheetId: sheets[0]?.id, allowEdit: true },
-        (ctx) => ctx.book.sheets().map((s) => createElement(SheetItem, { key: s.id, sheet: s })),
+        (ctx) => ctx.book.sheets().map((s) => createElement(SheetItem, { key: s.id, id: s.id })),
     );
 
 test('Escape in a rename puts the old name back, saves nothing and gives the keys to the grid', async () => {

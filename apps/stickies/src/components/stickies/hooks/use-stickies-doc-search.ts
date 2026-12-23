@@ -58,9 +58,10 @@ export function useStickiesDocSearch({ board, cards, isCardVisible, boardScrollR
         const el = boardScrollRef.current?.querySelector<HTMLElement>(`[data-search-anchor="${revealTarget.id}"]`);
         if (!el) return;
         el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-        // Reading the width between the two makes the browser start the animation again.
+        // Measuring between the two makes the browser start the animation again. The React Compiler drops a bare read of
+        // a width, but keeps a call.
         el.classList.remove('eigen-search-flash');
-        void el.offsetWidth;
+        el.getBoundingClientRect();
         el.classList.add('eigen-search-flash');
         el.addEventListener('animationend', () => el.classList.remove('eigen-search-flash'), { once: true });
     }, [revealTarget, boardScrollRef]);
