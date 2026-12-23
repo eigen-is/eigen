@@ -141,6 +141,7 @@ The drive resilience suites run on doubles at the `src/test/` root, each listing
 - `api-files` and `sheet-files` fail unless a suite's shards together ran every one of its test files.
 - `launcher dash`, `launcher busybox` and `launcher host` run `docker/test-launcher.sh` under one shell each (`LAUNCHER_SHELLS`); the three in one job took about 8 minutes.
 - `cli` runs `docker/test-cli.sh` on a built install, with the checks that Docker Desktop's file share skips on a Mac.
+- `host-proxies` runs `docker/test-host-proxies.sh`: a built install behind nginx, Caddy and Apache. It runs on every push, not only on a change in `docker/`, since an API change can break its probes too.
 
 `.github/workflows/soak.yml` runs the soak ([TESTING-DOCKER.md § The soak runs alone, for hours](TESTING-DOCKER.md#the-soak-runs-alone-for-hours)) on `develop` with 20 users: two hours each night at 02:17 UTC, and by hand from the Actions tab for 1 to 240 minutes. The run folder is the artifact `soak-<run id>`, kept 14 days, on every outcome; the job fails unless the summary opens with `PASS`.
 
