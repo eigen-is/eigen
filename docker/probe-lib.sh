@@ -682,6 +682,20 @@ probe_site() {
     probe_ws "WS /eigen/ws/collab/..." "$1/eigen/ws/collab/x/y/z"
 }
 
+# probe_autoconfig <url> [curl option...]: the mail settings at that address, filled in for this server.
+probe_autoconfig() {
+    local url="$1" xml
+    shift
+    xml=$(curl -sk --max-time 10 "$@" "$url" || true)
+    if printf '%s' "$xml" | grep -qF "<domain>${ADMIN_EMAIL#*@}</domain>" &&
+        printf '%s' "$xml" | grep -qF '<hostname>localhost</hostname>' &&
+        printf '%s' "$xml" | grep -qF '<port>465</port>'; then
+        ok "$url → the mail settings of this server"
+    else
+        fail "$url gave no mail settings: $(printf '%s' "$xml" | head -c 200 | tr '\n' ' ')"
+    fi
+}
+
 # The 220 banner, which also proves postfix reached unbound, the part that breaks when EIGEN_SUBNET and EIGEN_UNBOUND_IP
 # disagree. Retried: postfix has no healthcheck, so up --wait returns before it accepts.
 probe_smtp() {

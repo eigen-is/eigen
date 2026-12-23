@@ -6,7 +6,7 @@ category: Install
 tags: [self-hosting, install, nginx, apache, caddy, traefik, proxy, https, tunnel]
 related: [self-hosting/install, self-hosting/troubleshooting]
 order: 35
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 If your server already runs a web server for other sites, it keeps ports 80 and 443 and forwards Eigen's traffic to Eigen. A tunnel like Cloudflare Tunnel works the same way, with no public ports at all.
@@ -119,6 +119,16 @@ tailscale funnel --bg 443
 ```
 
 Neither tunnel sets `X-Real-IP`, so all visitors share one sign-in limit. If that matters to you, put nginx, Apache, or Caddy between the tunnel and Eigen.
+
+## Mail settings for mail apps
+
+Hosting mail on Eigen? Mail apps such as Thunderbird look for their settings at `autoconfig.` before your mail domain, like `autoconfig.example.com`. To answer there, point that name at your server and forward it to Eigen too:
+
+- **nginx:** add the name to `server_name` in `eigen.nginx.conf`.
+- **Apache:** add the line `ServerAlias autoconfig.example.com` below `ServerName` in `eigen.apache.conf`.
+- **Caddy:** put the name after your web address in `eigen.Caddyfile`, like `eigen.example.com, autoconfig.example.com {`.
+
+For nginx and Apache, the certificate must cover both names. Caddy gets a second one by itself. When you run `./eigen setup` again, it writes these files again, so add the name once more.
 
 ## Mail certificates without Eigen's own web server
 

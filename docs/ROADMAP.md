@@ -76,7 +76,6 @@ The mail basics people expect on day one.
 - **Filters** ([proposal](proposals/PROPOSAL_MAIL_FILTERS.md), [#77](https://github.com/eigen-is/eigen/issues/77)) (L): A filter made from a message moves mail like it to a folder at delivery, with no Sieve. Filters by mailing list come after that and need a route.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
 - **Aliases for a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M, route): A team's aliases are built, and a team mailbox writes from them. Next an admin gives a person aliases too, which needs a route and an invitation to an alias reaching that person's calendar.
-- **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
 
 ### Admin pack
 

@@ -8,6 +8,14 @@ www.{$DOMAIN} {
     redir https://{$DOMAIN}{uri} 308
 }
 
+# Mail apps look here first for the settings of an address on the mail domain.
+autoconfig.{$MAIL_DOMAIN} {
+    import autoconfig
+    handle {
+        respond 404
+    }
+}
+
 {$DOMAIN} {
     header Strict-Transport-Security "max-age=63072000; includeSubDomains"
     import site
