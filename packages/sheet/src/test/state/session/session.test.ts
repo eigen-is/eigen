@@ -4,7 +4,7 @@
 // edit enters the log and reaches the worker with its index, a peer's entries too, and while a press of undo waits the
 // tab's edits are refused. A worker that fails, or falls behind the log, asks the host to load the document again.
 
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -1514,6 +1514,8 @@ describe('the load law', () => {
 // The stop of the door a test opened, run after the test even when it threw, so its kept posts reach no later test.
 let opened: (() => void) | undefined;
 afterEach(() => {
+    mock.restore();
+    setSystemTime();
     workers.hold(false);
     opened?.();
     opened = undefined;
@@ -2760,6 +2762,19 @@ describe('the door: what the worker has not taken is written again after the pos
     });
 });
 
+// What a tab draws for itself, the seed of each batch and the id of a sheet, comes from the law's seed, so a seed that
+// fails fails again. The law sets the clock turn by turn.
+function drawFrom(seed: number): void {
+    spyOn(Math, 'random').mockImplementation(randomOf(seed));
+    let ids = 0;
+    spyOn(crypto, 'randomUUID').mockImplementation(() => {
+        ids += 1;
+        return `0-0-0-0-${ids}`;
+    });
+}
+
+const clockAt = (turn: number) => setSystemTime(Date.UTC(2026, 0, 5, 9, turn));
+
 // The posts kept so far land, all or the oldest `count`, with their frame. A batch the worker made enters the log then,
 // and it is that of the last press or intent, as only one waits at a time.
 function landPosts(drawn: DrawnCases, log: readonly (string | null)[], count?: number): void {
@@ -2789,6 +2804,7 @@ describe('the pending law (L2)', () => {
         'a tab that edits ahead of delayed posts, beside a peer, in a gesture or not, shows the book of its log once all landed, seeds %i to %i',
         (first, last) => {
             for (let seed = first; seed <= last; seed += 1) {
+                drawFrom(seed);
                 const random = randomOf(seed);
                 const content = randomBookContent(random);
                 let model = modelOf(content);
@@ -2808,6 +2824,7 @@ describe('the pending law (L2)', () => {
                 // A gesture held now and then joins the tab's edits into one undo step.
                 let release: (() => void) | undefined;
                 for (let turn = 0; turn < 12; turn += 1) {
+                    clockAt(turn);
                     if (random() < 0.3) {
                         release?.();
                         release = release ? undefined : session.beginGesture();
@@ -2887,6 +2904,7 @@ describe('the pending law with the writers (L2)', () => {
         'typing, fills, lines, sorts, records and copies through the door, a peer typing beside them, undo between: the tab shows the book of its log, seeds %i to %i',
         (first, last) => {
             for (let seed = first; seed <= last; seed += 1) {
+                drawFrom(seed);
                 const random = randomOf(seed);
                 const below = (n: number) => Math.floor(random() * n);
                 const { text, session, document, settle } = door([
@@ -2897,6 +2915,7 @@ describe('the pending law with the writers (L2)', () => {
                     },
                 ]);
                 for (let turn = 0; turn < 30; turn += 1) {
+                    clockAt(turn);
                     const pick = random();
                     if (pick < 0.4) {
                         session.step((ctx, apply) =>
