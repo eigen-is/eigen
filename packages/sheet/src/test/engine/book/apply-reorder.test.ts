@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { MAX_BATCH_JSON } from '@workspace/lib/sheets/limits';
-import type { Op, ReorderOp } from '@workspace/lib/sheets/ops';
+import type { Batch, Op, ReorderOp } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -10,11 +10,13 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import { Workbook as Book } from '../../../engine/book/workbook';
 import { reader, workbookOf } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
+import { lawSteps } from './apply-laws';
 import { batchOf, randomAnyOp, randomBookContent, randomReorderOp } from './batches';
+import type { Random } from './book-fixtures';
 import { randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
-import { expectReads, modelAfter, modelOf } from './model';
 
 const SIDE = { style: 1, color: '#000000' };
 const reorder = (rect: ReorderOp['rect'], order: number[], rows = true): ReorderOp => ({
@@ -196,44 +198,39 @@ describe('engine/book/apply-reorder — the bound', () => {
 });
 
 describe('engine/book/apply-reorder — the laws over random books and batches of reorders among every kind', () => {
-    test('LAW 1 (the model), LAW 2 (undo and redo return the bytes) over 300 seeds', () => {
-        let landed = 0;
-        let refused = 0;
-        for (let seed = 1; seed <= 300; seed += 1) {
+    const drawn = new DrawnCases();
+    const draw = (random: Random, model: Model): Batch =>
+        batchOf(random, model, (r, m) => (r() < 0.6 ? randomReorderOp(r, m) : randomAnyOp(r, m)), 3);
+
+    test.each(seedChunks(150, 50))('LAW 1, LAW 2, law 6 and law 8, seeds %i to %i', (first, last) => {
+        for (let seed = first; seed <= last; seed += 1) {
             const random = randomOf(seed);
-            const content = randomBookContent(random);
-            const book = new Book(content);
-            let model: Model = modelOf(content);
-            for (let round = 0; round < 6; round += 1) {
-                const ops = batchOf(
-                    random,
-                    model,
-                    (r, m) => (r() < 0.6 ? randomReorderOp(r, m) : randomAnyOp(r, m)),
-                    3,
-                );
-                const before = bytes(book);
-                const expected = modelAfter(model, ops);
-                if (typeof expected === 'string') {
-                    expect(() => applyOps(book, ops.ops)).toThrow(Refusal);
-                    expect(bytes(book)).toBe(before);
-                    refused += 1;
-                    continue;
+            for (const step of lawSteps(random, randomBookContent(random), 6, draw)) {
+                drawn.count(step.refused ? `refused ${step.refused}` : 'landed');
+                if (step.refused) continue;
+                for (const op of step.batch.ops) {
+                    drawn.count(op.kind === 'reorder' ? `reorder ${op.rows ? 'rows' : 'columns'}` : op.kind);
                 }
-                const inverse = applyOps(book, ops.ops);
-                book.setClock(ops.now, ops.seed);
-                expectReads(book, expected);
-                const after = bytes(book);
-                const again = applyOps(book, inverse);
-                book.setClock(model.now, model.seed);
-                expect(bytes(book)).toBe(before);
-                applyOps(book, again);
-                book.setClock(ops.now, ops.seed);
-                expect(bytes(book)).toBe(after);
-                model = expected;
-                landed += 1;
             }
         }
-        expect(landed).toBeGreaterThan(900);
-        expect(refused).toBeGreaterThan(30);
-    }, 300_000);
+    });
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            format: 47,
+            input: 71,
+            landed: 369,
+            lines: 31,
+            move: 28,
+            record: 66,
+            'refused grid-end': 5,
+            'refused id-in-use': 2,
+            'refused merge-cut': 63,
+            'refused merge-overlap': 8,
+            'reorder columns': 127,
+            'reorder rows': 311,
+            sheet: 27,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });

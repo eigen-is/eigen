@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
-import { exceedsChartSpecBytes, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
+import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { LinesOp, Op, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
@@ -17,7 +17,7 @@ import type { Book } from './book-fixtures';
 import { canonical, randomOf } from './book-fixtures';
 import type { Model } from './model';
 import { contentOfModel, expectReads, modelAfter, modelOf } from './model';
-import { chartOf, formulaRule, keyOf, ref } from './records-fixtures';
+import { chartAtBound, chartOf, formulaRule, keyOf, ref } from './records-fixtures';
 
 const SEEDS = Array.from({ length: 400 }, (_, at) => at + 1);
 
@@ -395,19 +395,10 @@ describe('engine/book — the model, rule by rule', () => {
     });
 
     test('a line edit is refused when the refs it rewrites take a chart past its size bound', () => {
-        const chart = (length: number) =>
-            chartOf({
-                categories: null,
-                series: [{ id: 's', name: 'n'.repeat(length), values: ref('a', [0, 0], [0, 0]) }],
-            });
-        // The longest name that keeps the chart inside its bound.
-        let [low, high] = [1, 70_000];
-        while (low < high) {
-            const middle = Math.ceil((low + high) / 2);
-            if (exceedsChartSpecBytes(chart(middle))) high = middle - 1;
-            else low = middle;
-        }
-        const sheets = [sheetOf('a', {}, { records: { chart: { g: chart(low) } } }), sheetOf('b', { order: 'a1' })];
+        const big = chartAtBound((name) =>
+            chartOf({ categories: null, series: [{ id: 's', name, values: ref('a', [0, 0], [0, 0]) }] }),
+        );
+        const sheets = [sheetOf('a', {}, { records: { chart: { g: big } } }), sheetOf('b', { order: 'a1' })];
         const insert = (sheet: string): Op => ({
             kind: 'lines',
             sheet,
@@ -416,7 +407,7 @@ describe('engine/book — the model, rule by rule', () => {
             spans: [[0, 999_999]],
         });
         expect(after(sheets, insert('a'))).toBe('key-too-long');
-        expect(sheetsAfter(sheets, insert('b'))[0].records.chart?.g).toEqual(chart(low));
+        expect(sheetsAfter(sheets, insert('b'))[0].records.chart?.g).toEqual(big);
     });
 
     // Spans one by one, the last first, would read the key at row 4 while rows 8 to 10 go, a row the op deletes too.

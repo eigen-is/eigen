@@ -6,7 +6,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import * as formulaText from '@workspace/formula/text';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
-import { exceedsChartSpecBytes } from '@workspace/lib/charts';
 import type { LinesOp, MoveOp, Rect, SheetContent, SheetFields } from '@workspace/lib/sheets/ops';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { LineMap, mergeAfter } from '../../../engine/book/record-lines';
@@ -14,6 +13,7 @@ import type { BookRecords } from '../../../engine/book/records';
 import { listRule, sourceRule } from '../../state/factories/validations';
 import {
     applyRecordOps,
+    chartAtBound,
     chartData,
     chartOf,
     columnsAt,
@@ -608,18 +608,16 @@ describe('charts and images', () => {
     });
 
     test('an edit that would take a chart past its size bound refuses and writes nothing', () => {
-        const padded = (length: number) =>
+        const big = chartAtBound((name) =>
             chartOf({
                 categories: null,
                 series: Array.from({ length: 32 }, (_, i) => ({
                     id: `s-${i}`,
-                    name: 'n'.repeat(length),
+                    name,
                     values: ref('S', [0, 0], [i, i]),
                 })),
-            });
-        let length = 1;
-        while (!exceedsChartSpecBytes(padded(length + 1))) length += 1;
-        const big = padded(length);
+            }),
+        );
         const store = storeOf({ chart: { c: big } });
         expect(store.planLines(new LineMap(rowsAt(true, 0, 1_000_000)))).toBe('key-too-long');
         expect(store.records('S', 'chart').get('c')).toBe(big);
