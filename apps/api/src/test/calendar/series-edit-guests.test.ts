@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import * as propagation from '../../lib/calendar/invite-propagation';
@@ -309,10 +310,12 @@ describe("A guest's scoped write of an invitation", () => {
             occurrence: '2027-01-25',
         });
         await eventually(async () => (await answers())['series'] === 'declined', 'the decline');
-        const shown = await bob.calendar.getEventsInRange(
-            new Date('2027-01-01T00:00:00Z'),
-            new Date('2027-03-31T00:00:00Z'),
-            bob.calendarId,
+        const shown = occurrencesOf(
+            await bob.calendar.getEventsInRange(
+                new Date('2027-01-01T00:00:00Z'),
+                new Date('2027-03-31T00:00:00Z'),
+                bob.calendarId,
+            ),
         );
         expect(shown.filter((e) => e.uid === copy.uid).map((e) => e.occurrenceDate)).toEqual([
             '2027-01-04',

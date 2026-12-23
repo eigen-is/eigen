@@ -4,7 +4,8 @@
 // free-busy or write, and the neighbour reads it and adds events to it. The beliefs keep each event's title, etag and
 // guests, and each share's access log. The final check lists each user's events and copies against the beliefs.
 
-import type { CalendarEventOccurrence, FreeBusyBlock } from '@workspace/lib/types/calendar';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
+import type { EventInRange, FreeBusyBlock } from '@workspace/lib/types/calendar';
 import type { AccessChange, CalendarLevel } from './access';
 import { accessFor, endChange, mustChange, settleChanges, startChange } from './access';
 import type { Belief, ListedEvent } from './calendar-beliefs';
@@ -170,7 +171,7 @@ export function makeCalendar(run: Run): Domain {
             const titles = Object.values(state.events)
                 .filter((b) => b.calendarId === share.calId && b.live && !b.uncertain)
                 .map((b) => b.title);
-            const events: readonly (CalendarEventOccurrence | FreeBusyBlock)[] = range.data;
+            const events: readonly (EventInRange | FreeBusyBlock)[] = range.data;
             const wrong = rangeProblem(level, events, [shareTitle(share), ...titles]);
             if (wrong) record(run, user, op, { status: range.status, ...wrong });
         }
@@ -211,7 +212,7 @@ export function makeCalendar(run: Run): Domain {
             .get();
         if (answer.data === null)
             return { what: 'calendar list', detail: `u${user.i} → ${answer.status} ${await said(answer)}` };
-        return answer.data.map((e) => ({
+        return occurrencesOf(answer.data).map((e) => ({
             id: e.id,
             title: e.title,
             etag: e.etag,

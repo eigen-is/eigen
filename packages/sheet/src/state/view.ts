@@ -6,8 +6,10 @@
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
-import type { LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
+import type { LineAttrs, Span } from '@workspace/lib/sheets/ops';
+import { isEqual } from 'es-toolkit';
 import type { Sheet } from '../engine/book/handle';
+import type { ChangedCells } from '../engine/book/value-view';
 import { DEFAULT_SHEET_COLUMN_COUNT, DEFAULT_SHEET_ROW_COUNT } from '../engine/defaults';
 import type { Context } from './context';
 import { cancelNormalSelected } from './modules/cell';
@@ -17,9 +19,18 @@ import { createFilterOptions } from './modules/filter';
 import { normalizeSelection } from './modules/selection';
 import type { GlobalCache } from './types';
 
-// The cells a version changed, as rectangles by sheet id: their content, their look or their value. A writer whose
-// version moves cells (lines, a sheet-list change, a sort, a cut-paste move) passes 'all'; a filter does not.
-export type Changed = 'all' | readonly (readonly [sheet: string, rect: Rect])[];
+// What a version changed: the cells it names, or 'all' when it moved cells, as lines, a sheet-list change, a sort or a
+// cut-paste move do. A filter moves none.
+export type Changed = 'all' | ChangedCells;
+
+// The most rectangles the changes since a paint are kept as: more are taken for everything.
+const MOST_CHANGED = 256;
+
+// What two versions in turn changed.
+export function bothChanged(first: Changed, then: Changed): Changed {
+    if (first === 'all' || then === 'all' || first.length + then.length > MOST_CHANGED) return 'all';
+    return [...first, ...then];
+}
 
 // A version that moved no cell can still change what the layout reads: a record, a filter's rows or the bands' extent.
 export function settleView(ctx: Context, changed: Changed, laysOut: boolean): void {
@@ -116,8 +127,12 @@ function layOut(ctx: Context, row = 0, column = 0): void {
     const filtered = [...sheet.records('filterColumn').values()].flatMap((filter) => filter.rows);
     const rowReach = ctx.scrollTop + 2 * ctx.cellmainHeight;
     const columnReach = ctx.scrollLeft + 2 * ctx.cellmainWidth;
+    // A layout that comes out the same keeps the arrays, as the canvas draws whole for new ones.
+    const { visibledatarow, visibledatacolumn, filterOptions } = ctx;
     ctx.visibledatarow = reaching(sheet.lines('rows'), filtered, rows, ctx.defaultrowlen, rowReach, GRID_ROWS);
     ctx.visibledatacolumn = reaching(sheet.lines('columns'), [], columns, ctx.defaultcollen, columnReach, GRID_COLUMNS);
+    if (sameEdges(visibledatarow, ctx.visibledatarow)) ctx.visibledatarow = visibledatarow;
+    if (sameEdges(visibledatacolumn, ctx.visibledatacolumn)) ctx.visibledatacolumn = visibledatacolumn;
     // Blank space past the last row and the last column.
     ctx.rh_height = (ctx.visibledatarow.at(-1) ?? 0) + 80;
     ctx.ch_width = (ctx.visibledatacolumn.at(-1) ?? 0) + 120;
@@ -126,6 +141,11 @@ function layOut(ctx: Context, row = 0, column = 0): void {
     // A key needs a cursor, so a sheet nobody selected in opens on A1.
     if (!ctx.selections?.length) ctx.selections = normalizeSelection(ctx, [{ row: [0, 0], column: [0, 0] }]);
     createFilterOptions(ctx);
+    if (isEqual(filterOptions, ctx.filterOptions)) ctx.filterOptions = filterOptions;
+}
+
+function sameEdges(a: readonly number[], b: readonly number[]): boolean {
+    return a.length === b.length && a.every((edge, line) => edge === b[line]);
 }
 
 // The grid a sheet shows reaches everything it draws or anchors, never less than the default. A line that only holds a

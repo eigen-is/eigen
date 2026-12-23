@@ -378,16 +378,55 @@ describe('a release of a line drag', () => {
         expect(released(ctx, at(-20, 100), cellAreaAt(10 * COLUMN))).toEqual(frozen({ frozenColumns: null }));
     });
 
-    test('of a column freeze past the pane on a scrolled sheet freezes up to the column in view there', () => {
+    test('of a column freeze pressed on the edge of the pane and not moved freezes what it did', () => {
         const ctx = grid(twoColumns);
         ctx.colsFreezeDragging = true;
-        expect(released(ctx, at(3 * COLUMN + 5, 100), cellAreaAt(10 * COLUMN))).toEqual(frozen({ frozenColumns: 13 }));
+        expect(released(ctx, at(2 * COLUMN + 1, 100), cellAreaAt(10 * COLUMN))).toEqual([]);
+    });
+
+    test('of a row freeze pressed on the edge of the pane and not moved freezes what it did', () => {
+        const ctx = grid(FROZEN);
+        ctx.rowsFreezeDragging = true;
+        expect(released(ctx, at(-10, 2 * ROW + 1), cellAreaAt(0, 10 * ROW))).toEqual([]);
     });
 
     test('of a row freeze on a scrolled sheet ends the pane where it was dropped, and keeps the columns', () => {
         const ctx = grid(FROZEN);
         ctx.rowsFreezeDragging = true;
         expect(released(ctx, at(-10, ROW + 5), cellAreaAt(0, 10 * ROW))).toEqual(frozen({ frozenRows: 1 }));
+    });
+
+    test.each([
+        ['cols', 'a pane', FROZEN, at(4 * COLUMN + 5, -10), { frozenColumns: 4 }],
+        ['cols', 'nothing', undefined, at(4 * COLUMN + 5, -10), { frozenColumns: 4 }],
+        ['rows', 'a pane', FROZEN, at(-10, 6 * ROW + 5), { frozenRows: 6 }],
+        ['rows', 'nothing', undefined, at(-10, 6 * ROW + 5), { frozenRows: 6 }],
+    ] as const)(
+        'of the %s dragged out on a scrolled sheet with %s frozen freezes the first lines up to it',
+        (axis, _, start, point, set) => {
+            const ctx = grid(start);
+            ctx[`${axis}FreezeDragging`] = true;
+            ctx.scrolling = true;
+            const area = cellAreaAt(10 * COLUMN, 10 * ROW);
+            handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, point, noInput(), area, noElements());
+            expect(released(ctx, point, area)).toEqual(frozen(set));
+        },
+    );
+
+    test('of a freeze dropped past the edge of the view freezes no more than fits in it', () => {
+        const ctx = grid();
+        ctx.colsFreezeDragging = true;
+        expect(released(ctx, at(WIDTH + 5 * COLUMN, -10))).toEqual(frozen({ frozenColumns: 9 }));
+        ctx.rowsFreezeDragging = true;
+        expect(released(ctx, at(-10, HEIGHT + 5 * ROW))).toEqual(frozen({ frozenRows: HEIGHT / ROW }));
+    });
+
+    test('of a row freeze dropped past hidden rows counts them', () => {
+        const ctx = grid();
+        // Rows 2 and 3 are hidden, so row 4 shows right under row 1.
+        ctx.visibledatarow = [1, 1, 1, 2, 3, 4, 5, 6].map((shown) => shown * ROW);
+        ctx.rowsFreezeDragging = true;
+        expect(released(ctx, at(-10, 2 * ROW - 5), cellAreaAt(0, 3 * ROW))).toEqual(frozen({ frozenRows: 4 }));
     });
 
     test('of a freeze on a sheet that is gone still ends the drags', () => {
@@ -668,16 +707,40 @@ describe('a grab on a header edge or a freeze bar', () => {
 });
 
 describe('a freeze line drag', () => {
-    test('keeps its handle under the pointer on the main pane, even over a frozen pane', () => {
+    const drag = (axis: 'cols' | 'rows', event: MouseEvent) => {
         const ctx = grid(FROZEN);
-        ctx.colsFreezeDragging = true;
+        ctx[`${axis}FreezeDragging`] = true;
         ctx.scrolling = true;
         const container = noElements();
-        const handle = container.ownerDocument.createElement('div');
-        handle.className = 'sheet-cols-freeze-handle';
-        container.append(handle);
-        handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, at(50, -5), noInput(), cellAreaAt(148), container);
-        expect(handle.style.left).toBe('198px');
+        const element = (className: string) => {
+            const el = container.ownerDocument.createElement('div');
+            el.className = className;
+            container.append(el);
+            return el.style;
+        };
+        const handle = element(`sheet-${axis}-freeze-handle`);
+        const line = element('sheet-freeze-drag-line');
+        const pointer = element('sheet-change-size-line');
+        const cellArea = cellAreaAt(148, 400);
+        handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, event, noInput(), cellArea, container);
+        return { handle, line, pointer, scroll: [cellArea.scrollLeft, cellArea.scrollTop] };
+    };
+
+    test('of the columns scrolls back to the first column, with its lines and handle at the pointer', () => {
+        const { handle, line, pointer, scroll } = drag('cols', at(3 * COLUMN + 5, -5));
+        expect(scroll).toEqual([0, 400]);
+        expect([handle.left, pointer.left, line.left]).toEqual(['227px', '227px', `${3 * COLUMN - 2}px`]);
+    });
+
+    test('of the rows scrolls back to the first row, with its lines and handle at the pointer', () => {
+        const { handle, line, pointer, scroll } = drag('rows', at(-5, 4 * ROW + 5));
+        expect(scroll).toEqual([148, 0]);
+        expect([handle.top, pointer.top, line.top]).toEqual(['85px', '85px', `${4 * ROW - 2}px`]);
+    });
+
+    test('past an edge of the grid does not scroll the other axis', () => {
+        expect(drag('cols', at(50, HEIGHT + 40)).scroll).toEqual([0, 400]);
+        expect(drag('rows', at(WIDTH + 40, 50)).scroll).toEqual([148, 0]);
     });
 });
 

@@ -268,11 +268,7 @@ async function decideInboundRequest(
     link: InvitationLink,
 ): Promise<InboundRequestOutcome> {
     const master = requested.find((e) => !e.recurrenceDate);
-    const stored = calendar
-        .joinedEvents()
-        .where(eq(schema.events.uid, requested[0].uid))
-        .all()
-        .map((row) => calendar.toEvent(row));
+    const stored = calendar.joinedEvents(eq(schema.events.uid, requested[0].uid)).map((row) => calendar.toEvent(row));
     // An exception inherits the link and would answer for the series, so only own VEVENTs count.
     const series =
         stored.find((e) => !e.parentEventId && e.data?.organizerEventId) ?? stored.find((e) => !e.parentEventId);
@@ -543,15 +539,13 @@ function notifyInvitation(calendar: Calendar, parsed: ParsedEvent, link: Invitat
 // answer for its series.
 function findLinkedEvents(calendar: Calendar, organizerEventId: string, organizerUserId: Reference): CalendarEvent[] {
     return calendar
-        .joinedEvents()
-        .where(
+        .joinedEvents(
             and(
                 eq(schema.events.organizerEventId, organizerEventId),
                 eq(schema.events.organizerUserId, organizerUserId),
                 isNull(schema.events.parentEventId),
             ),
         )
-        .all()
         .map((row) => calendar.toEvent(row));
 }
 
@@ -631,7 +625,7 @@ async function rsvpForOccurrence(
         // the guest restores starts from the series. No answer makes a date the rule doesn't yield one.
         const own = held?.status === 'cancelled' ? null : held;
         if (held && !own && !restoreCancelled) return null;
-        if (!held && !ruleYields(parent.rrule, parent.startTime, parent.timezone, [key]).yields(key)) return null;
+        if (!held && !ruleYields(parent.rrule, parent.startTime, parent.timezone, [key])(key)) return null;
         // Only a recorded guest may answer. The occurrence's own list counts, because someone can be invited to
         // one occurrence only.
         const invitees = (own ?? parent).data?.attendees ?? [];

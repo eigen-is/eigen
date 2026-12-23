@@ -1,17 +1,16 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
-import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { handleDeleteCalendar } from '../../lib/caldav/proppatch';
 import { Calendar } from '../../lib/calendar/calendar';
 import { ApiError } from '../../lib/core';
 import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home/get-home';
-import { ctagOf, putResource, receiveMailed, resourceTextOf, storedEvents } from '../calendar-test-helpers';
+import { ctagOf, drawnFrom, putResource, receiveMailed, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal, veventOf } from '../ics-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { app, assertJson, call, freshUser, getTestContext } from '../setup';
+import { app, call, freshUser, getTestContext } from '../setup';
 import { findOrFail, present } from '../wait-test-helpers';
 
 describe('CalDAV', () => {
@@ -343,7 +342,7 @@ describe('CalDAV', () => {
 
             const [from, to] = [Date.parse('2026-04-01') / 1000, Date.parse('2026-05-01') / 1000];
             const res = await call(alice, 'GET', `/calendar/${userId}/event-range/${from}/${to}`);
-            const event = findOrFail(await assertJson<CalendarEventOccurrence[]>(res), (e) => e.uid === uid);
+            const event = findOrFail(await drawnFrom(res), (e) => e.uid === uid);
             expect(event.allDay).toBe(true);
             // The end is exclusive.
             expect([event.startTime.toISOString(), event.endTime.toISOString()]).toEqual([

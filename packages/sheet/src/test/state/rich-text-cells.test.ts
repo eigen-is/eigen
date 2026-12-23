@@ -3,11 +3,11 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { Cell, CellMatrix } from '@workspace/lib/sheets';
-import { evaluateConditionalFormat } from '../../engine/conditional-format';
 import { dropdownItems } from '../../state/modules/data-validation';
 import { showLinkCard } from '../../state/modules/hyperlink';
 import { calcSelectionInfo } from '../../state/modules/selection';
 import { reader, workbookOf } from '../book';
+import { stylesOf } from '../cell-styles';
 import type { SheetsContext } from './factories/context';
 import { contextFactory, selectionFactory } from './factories/context';
 import { sourceRule } from './factories/validations';
@@ -62,7 +62,7 @@ describe('readers of a rich cell', () => {
         const book = reader(
             workbookOf({ cells: { A1: runs('Hello'), B1: runs('World') }, records: { conditionalFormat } }),
         );
-        const styles = evaluateConditionalFormat(book.sheets()[0]);
+        const styles = stylesOf(book.sheets()[0]);
         expect(styles['0_0']?.bg).toBe('#ff0000');
         expect(styles['0_1']?.bg).toBe('#00ff00');
     });

@@ -2,12 +2,13 @@
 // Calendar of the owner in the URL, checks that the caller may use it, and passes the work to it. A team has a
 // calendar of its own too.
 
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import { CALENDAR_NAME_MAX_LENGTH, EVENT_MAX_BYTES, ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import type {
     CalendarEvent,
-    CalendarEventOccurrence,
     CalendarItem,
     CalendarShare,
+    EventInRange,
     FreeBusyBlock,
     SharedCalendar,
     SharedWithMeCalendar,
@@ -188,7 +189,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
     // Aggregates the owner's own calendars only: cross-user shared events come from the calId-scoped route below.
     .get(
         '/calendar/:ownerId/event-range/:from/:to',
-        async ({ params, user }): Promise<CalendarEventOccurrence[]> => {
+        async ({ params, user }): Promise<EventInRange[]> => {
             requireNonGuest(user);
             const calendar = await resolveCalendar(user, params.ownerId);
             return calendar.getEventsInRange(fromUnixSeconds(params.from), fromUnixSeconds(params.to));
@@ -202,7 +203,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
     .get(
         '/calendar/:ownerId/calendars/:calId/event-range/:from/:to',
         // The explicit union annotation stabilizes the Eden type: a free-busy caller gets the redacted shape.
-        async ({ params, user }): Promise<CalendarEventOccurrence[] | FreeBusyBlock[]> => {
+        async ({ params, user }): Promise<EventInRange[] | FreeBusyBlock[]> => {
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             const events = await calendar.getEventsInRange(
@@ -212,7 +213,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             );
             if (permission === 'free-busy') {
                 // A cancelled event's existence must not leak into a free/busy view.
-                return events.flatMap((e): FreeBusyBlock[] =>
+                return occurrencesOf(events).flatMap((e): FreeBusyBlock[] =>
                     e.status === 'cancelled'
                         ? []
                         : [{ startTime: e.startTime, endTime: e.endTime, allDay: e.allDay, status: e.status }],

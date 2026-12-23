@@ -885,6 +885,15 @@ test('a refetch that no longer holds the open event keeps it in the column', asy
     expect(detailTitle()).toBe('Review');
 });
 
+test('two free/busy blocks at one time leave the grid once they are gone', async () => {
+    const busy = event({ id: '', title: 'Busy', startTime: at(13, 9) });
+    ownEvents.data = [busy, { ...busy }];
+    const { container } = await open('/view/day/2026-10-13');
+    expect(container.querySelectorAll('[title="Busy"]')).toHaveLength(2);
+    await refetchOwnEvents([event({ title: 'Review', startTime: at(13, 14) })]);
+    expect(container.querySelectorAll('[title="Busy"]')).toHaveLength(0);
+});
+
 test('deleting the open event closes the column', async () => {
     ownEvents.data = [event({ title: 'Review', startTime: at(13, 14) })];
     const { container, search } = await open('/view/day/2026-10-13');

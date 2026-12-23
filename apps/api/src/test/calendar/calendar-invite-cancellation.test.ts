@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
-import { eventsUrl } from '../calendar-test-helpers';
+import { drawnFrom, eventsUrl } from '../calendar-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, call, getTestContext } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
@@ -40,7 +40,7 @@ describe('Cancellations reaching the guest', () => {
     async function bobOccurrences(uid: string): Promise<CalendarEventOccurrence[]> {
         const from = Math.floor(Date.parse('2029-03-01T00:00:00Z') / 1000);
         const to = Math.floor(Date.parse('2029-06-01T00:00:00Z') / 1000);
-        const all = await assertJson<CalendarEventOccurrence[]>(
+        const all = await drawnFrom(
             await authedRequest(ctx.bob.user.sessionToken, `/calendar/${ctx.bob.user.id}/event-range/${from}/${to}`),
         );
         return all.filter((e) => e.uid === uid);

@@ -5,12 +5,11 @@
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
 import { localToUtc, nthWeekdayOfMonth, occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
-import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, EventInRange } from '@workspace/lib/types/calendar';
 import type { Options } from 'rrule';
 import { RRule, Weekday } from 'rrule';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
-import type { RuleWalk } from '../ical/wall-clock';
 import {
     computeOccurrenceTimes,
     DAY_MS,
@@ -26,27 +25,18 @@ import type { Series } from './types';
 // How far a monthly or yearly rule may take an edited date from the day its series moved it to.
 const NEAREST_DAYS = 14;
 
-export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEnd: Date): CalendarEventOccurrence[] {
+export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEnd: Date): EventInRange['dates'] {
     if (!event.rrule) return [];
 
-    const durationMs = event.endTime.getTime() - event.startTime.getTime();
     const tz = event.timezone;
     // A zoned rule iterates in wall-clock space, so the window is padded a day each way for the offset and filtered
     // back after.
     const from = tz ? wallClockDate(new Date(rangeStart.getTime() - DAY_MS), tz) : rangeStart;
     const to = tz ? wallClockDate(new Date(rangeEnd.getTime() + DAY_MS), tz) : rangeEnd;
 
-    const results: CalendarEventOccurrence[] = [];
-    for (const { startTime, occurrenceDate } of expandWallClock(event.rrule, event.startTime, tz, from, to)) {
-        if (startTime < rangeStart || startTime > rangeEnd) continue;
-        results.push({
-            ...event,
-            startTime,
-            endTime: new Date(startTime.getTime() + durationMs),
-            occurrenceDate,
-        });
-    }
-    return results;
+    return expandWallClock(event.rrule, event.startTime, tz, from, to).filter(
+        ({ startTime }) => startTime >= rangeStart && startTime <= rangeEnd,
+    );
 }
 
 type Schedule = Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>;
@@ -65,10 +55,10 @@ export function isSeriesMove(before: Schedule, after: Schedule): boolean {
 }
 
 // Where the organizer's move of a series takes each edited and cancelled date by key, null for one that goes, and each
-// edited date's new times. `walked` is the old rule's walk over the dates' keys.
+// edited date's new times. `yielded` says which keys were dates of the old rule.
 export function seriesMoves(
     before: Series,
-    walked: RuleWalk,
+    yielded: (key: string) => boolean,
     after: Schedule,
 ): { moves: Map<string, string | null>; patches: Map<string, EventPatch> } {
     const from = before.master;
@@ -77,9 +67,9 @@ export function seriesMoves(
     const near = /FREQ=(MONTHLY|YEARLY)/i.test(after.rrule ?? '') ? NEAREST_DAYS : 0;
     const held = before.dates.flatMap((date) => (date.recurrenceDate ? [{ date, key: date.recurrenceDate }] : []));
     const keys = held.map(({ key }) => key);
-    const ahead = keys.flatMap((key) => [key, later(key, days + near)]);
-    const { yields } = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
-    const moving = held.filter(({ key }) => walked.yields(key));
+    const ahead = keys.flatMap((key) => [key, later(key, days - near), later(key, days + near)]);
+    const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
+    const moving = held.filter(({ key }) => yielded(key));
     const dates = moving.map(({ date, key }) => {
         const aim = later(key, days);
         const nearby = Array.from({ length: near }, (_, n) => [later(aim, -n - 1), later(aim, n + 1)]).flat();
@@ -88,7 +78,7 @@ export function seriesMoves(
         return { date, key, to, off };
     });
     const moves = new Map<string, string | null>(moving.map(({ key }) => [key, null]));
-    const taken = new Set(keys.filter((key) => !walked.yields(key)));
+    const taken = new Set(keys.filter((key) => !yielded(key)));
     const patches = new Map<string, EventPatch>();
     for (const { date, key, to } of dates.toSorted((a, b) => a.off - b.off)) {
         if (!to || taken.has(to)) continue;

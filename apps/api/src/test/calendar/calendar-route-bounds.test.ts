@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
+import { drawnFrom } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
@@ -63,9 +64,7 @@ describe('the REST event bounds against what a CalDAV PUT stores', () => {
         const from = Math.floor(Date.parse('2028-03-01T00:00:00Z') / 1000);
         const to = Math.floor(Date.parse('2028-03-10T00:00:00Z') / 1000);
         const stored = findOrFail(
-            await assertJson<CalendarEventOccurrence[]>(
-                await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`),
-            ),
+            await drawnFrom(await authedRequest(user.sessionToken, `/calendar/${user.id}/event-range/${from}/${to}`)),
             (e) => e.uid === 'wide-event@device',
         );
         expect(stored.title.length).toBe(700);

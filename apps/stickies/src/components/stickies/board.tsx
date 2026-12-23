@@ -6,7 +6,7 @@ import { DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensor
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useUnreadCommentChatNames } from '@workspace/lib/chat';
-import { boardCardIds, getIdArray, getItemMapRoot, useYjsUndoHotkeys } from '@workspace/lib/collab';
+import { getIdArray, getItemMapRoot, useYjsUndoHotkeys } from '@workspace/lib/collab';
 import { matchesCommentFilter, useCommentFilter } from '@workspace/lib/comments';
 import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
 import { useRecordHistory } from '@workspace/lib/drive';
@@ -52,7 +52,6 @@ import { useStickiesDocSearch } from './hooks/use-stickies-doc-search';
 import { useCardPresence, useStickiesPresence } from './hooks/use-stickies-presence';
 import { Toolbar } from './toolbar';
 
-const NO_CARDS: ReadonlySet<string> = new Set();
 // A finger that moves before this hold scrolls the board or a column instead of dragging.
 const TOUCH_DRAG_DELAY_MS = 250;
 // dnd-kit draws every card again when it gets new sensors, so what they are made of stays the same.
@@ -98,9 +97,11 @@ export function StickiesBoard({
     const { user } = useAuth();
     const me = useMyReference();
 
-    // A card is in use while a column lists it, the rule the server's sweep reads too. The board's columns change
-    // whenever a column or the card map does, so they say when to read the doc again.
-    const activeCardIds = useMemo(() => (yjsDoc ? boardCardIds(yjsDoc) : NO_CARDS), [yjsDoc, board.columns]);
+    // A card is in use while a column lists it, the rule the server's sweep reads too.
+    const activeCardIds = useMemo(
+        () => new Set(Object.values(board.columns).flatMap((column) => column.taskIds)),
+        [board.columns],
+    );
 
     // A card opens in the board's dialog, so closing it goes back to the activity or closes, never to a list.
     const { lifecycle, showList, close } = useCommentHost({

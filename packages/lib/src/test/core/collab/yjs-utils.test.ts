@@ -326,8 +326,8 @@ describe('readBoard', () => {
         expect(board.columns.c1.taskIds).toEqual(['t1', 't3']);
     });
 
-    // The board and the server both count the cards boardCardIds finds as in use. A card the board shows that it missed
-    // would lose its thread, and a card it found that the board hides would keep one nobody sees.
+    // The server counts the cards boardCardIds finds as in use, and the board those it shows. A card the board shows that
+    // the server missed would lose its thread, and one the server found that the board hides would keep one nobody sees.
     test('boardCardIds finds the cards the board shows', () => {
         const doc = new Y.Doc();
         doc.transact(() => {

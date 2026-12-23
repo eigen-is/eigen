@@ -140,15 +140,17 @@ function sideOf(ops: readonly Op[]): Side {
             }
         } else if (op.kind === 'format' && 'lines' in op) {
             const { lines } = on(op.sheet);
-            const spans = op.spans.map(([first, last]): Rect => [first, 0, last, 0]);
             for (const key of LINE_KEYS) {
-                if (names(op, key)) listOf(lines, `${op.lines} ${key}`).push(...spans);
+                if (!names(op, key)) continue;
+                const list = listOf(lines, `${op.lines} ${key}`);
+                for (const [first, last] of op.spans) list.push([first, 0, last, 0]);
             }
         } else if (op.kind === 'format') {
             const { keys, restyles } = on(op.sheet);
             const named = Object.entries(op.set ?? {}).flatMap(([key, value]) => (value === undefined ? [] : [key]));
-            for (const key of new Set([...named, ...(op.clear ?? [])])) listOf(keys, key).push(...op.ranges);
-            if (RUN_KEYS.some((key) => names(op, key))) restyles.push(...op.ranges);
+            const lists = [...new Set([...named, ...(op.clear ?? [])])].map((key) => listOf(keys, key));
+            if (RUN_KEYS.some((key) => names(op, key))) lists.push(restyles);
+            for (const list of lists) for (const range of op.ranges) list.push(range);
         } else if (op.kind === 'record') {
             if (op.type === 'sheet') {
                 side.renames ||= op.set.name !== undefined;

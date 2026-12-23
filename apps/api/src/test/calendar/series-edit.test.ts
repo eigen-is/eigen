@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
@@ -22,10 +23,12 @@ async function organizer(): Promise<Organizer> {
 
 // What the calendar shows from January to March 2027: each date's start and title, in order.
 async function shown(o: Organizer): Promise<string[]> {
-    const rows = await o.calendar.getEventsInRange(
-        new Date('2027-01-01T00:00:00Z'),
-        new Date('2027-03-31T00:00:00Z'),
-        o.calendarId,
+    const rows = occurrencesOf(
+        await o.calendar.getEventsInRange(
+            new Date('2027-01-01T00:00:00Z'),
+            new Date('2027-03-31T00:00:00Z'),
+            o.calendarId,
+        ),
     );
     return rows.map((row) => `${row.startTime.toISOString().slice(5, 16)} ${row.title}`).toSorted();
 }
@@ -46,10 +49,12 @@ async function files(o: Organizer, ...names: string[]): Promise<string[][]> {
 
 // Each distinct weekday and clock time the dates of 2027 start at, in Amsterdam, or as a day in UTC.
 async function clocks(o: Organizer): Promise<string[]> {
-    const rows = await o.calendar.getEventsInRange(
-        new Date('2027-01-01T00:00:00Z'),
-        new Date('2027-12-31T00:00:00Z'),
-        o.calendarId,
+    const rows = occurrencesOf(
+        await o.calendar.getEventsInRange(
+            new Date('2027-01-01T00:00:00Z'),
+            new Date('2027-12-31T00:00:00Z'),
+            o.calendarId,
+        ),
     );
     const clock = (row: CalendarEvent) =>
         row.allDay
@@ -172,10 +177,12 @@ describe('Editing one date of a series', () => {
         const { id } = await series(o, { description: 'Agenda', location: 'Room 1' });
         await remove(o, id, 'this', '2027-01-11');
         await update(o, id, { scope: 'this', occurrence: '2027-01-11', title: 'Back', status: 'confirmed' });
-        const rows = await o.calendar.getEventsInRange(
-            new Date('2027-01-11T00:00:00Z'),
-            new Date('2027-01-12T00:00:00Z'),
-            o.calendarId,
+        const rows = occurrencesOf(
+            await o.calendar.getEventsInRange(
+                new Date('2027-01-11T00:00:00Z'),
+                new Date('2027-01-12T00:00:00Z'),
+                o.calendarId,
+            ),
         );
         expect(rows.map(({ title, description, location }) => [title, description, location])).toEqual([
             ['Back', 'Agenda', 'Room 1'],
@@ -357,7 +364,9 @@ describe('Editing a whole series from one of its dates', () => {
             startTime: new Date('2027-01-11T09:00:00Z'),
             endTime: new Date('2027-01-11T11:00:00Z'),
         });
-        const rows = await o.calendar.getEventsInRange(new Date('2027-01-01'), new Date('2027-12-31'), o.calendarId);
+        const rows = occurrencesOf(
+            await o.calendar.getEventsInRange(new Date('2027-01-01'), new Date('2027-12-31'), o.calendarId),
+        );
         const hours = rows.map((row) => (row.endTime.getTime() - row.startTime.getTime()) / 3600_000);
         expect(new Set(hours)).toEqual(new Set([2]));
         expect(await shown(o)).toEqual(EDITED);
@@ -681,6 +690,18 @@ describe('Splitting a series at a date', () => {
             '02-17T09:00 Weekly',
             '02-24T09:00 Weekly',
         ]);
+    });
+
+    test('a series as old as 1900 keeps what is left of its count', async () => {
+        const o = await organizer();
+        const { id } = await series(o, {
+            startTime: new Date('1900-01-04T09:00:00Z'),
+            endTime: new Date('1900-01-04T10:00:00Z'),
+            rrule: 'FREQ=YEARLY;COUNT=130',
+        });
+        await update(o, id, { scope: 'this-and-following', occurrence: '2027-01-04', title: 'Later' });
+        const rules = storedEvents(o.calendar, o.calendarId).map((row) => row.rrule);
+        expect(rules).toContain('FREQ=YEARLY;COUNT=3');
     });
 
     test('with "Does not repeat" the new series is one date, and the later edited and cancelled dates go', async () => {

@@ -268,7 +268,7 @@ export function TimeGrid({
                     >
                         {bars.map((bar) => (
                             <EventBar
-                                key={`${bar.event.id}-${bar.event.occurrenceDate}-${bar.start}`}
+                                key={`${bar.event.id}-${bar.start}-${bar.lane}`}
                                 bar={bar}
                                 {...surfaceProps}
                                 onDragStart={moveEvent}
@@ -343,7 +343,7 @@ export function TimeGrid({
                                         <div className="absolute inset-y-0 left-0 right-1 md:right-2">
                                             {blocks[dayIdx].map((block) => (
                                                 <TimedEventBlock
-                                                    key={`${block.event.id}-${block.event.occurrenceDate}-${block.top}`}
+                                                    key={`${block.event.id}-${block.top}-${block.column}`}
                                                     block={block}
                                                     {...surfaceProps}
                                                     onDragStart={moveEvent}

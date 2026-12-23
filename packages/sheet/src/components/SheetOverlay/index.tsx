@@ -11,12 +11,12 @@ import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import './index.css';
-import { useGrid, useWorkbook, WorkbookContext } from '../../context';
+import { useWorkbook, WorkbookContext } from '../../context';
+import { useFreeze } from '../../hooks/useFreeze';
 import {
     commentHoverAt,
     computeOverlayRegions,
     followScroll,
-    freezeOf,
     getCellHyperlink,
     getCellRowColumn,
     handleCellAreaDoubleClick,
@@ -48,7 +48,7 @@ import { SelectionAnnouncer } from './selection-announcer';
 export const SheetOverlay: React.FC = () => {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const { cellArea: cellAreaRef, cellInput: cellInputRef, fxInput: fxInputRef, hooks: hooksRef, globalCache } = refs;
-    const grid = useGrid();
+    const freeze = useFreeze();
     const tableContentSize = useWorkbook((c) => c.tableContentSize);
     const cellmainWidth = useWorkbook((c) => c.cellmainWidth);
     const cellmainHeight = useWorkbook((c) => c.cellmainHeight);
@@ -285,7 +285,6 @@ export const SheetOverlay: React.FC = () => {
 
     // One overlay region per frozen pane. Passive visuals render into every region, and its clip shows its portion.
     // A stateful singleton renders into the one region that holds its anchor cell.
-    const freeze = freezeOf(grid);
     const regions = computeOverlayRegions(freeze, cellmainWidth, cellmainHeight);
 
     return (

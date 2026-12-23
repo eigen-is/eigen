@@ -4,23 +4,17 @@
 
 import { describe, expect, test } from 'bun:test';
 import { CELL_INDICATOR_SIZE, INDICATOR_RED } from '@workspace/lib/constants/comment-indicator';
-import type { CellContent } from '@workspace/lib/sheets/ops';
+import type { CellContent, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { Canvas } from '../../../state/canvas';
 import type { Context } from '../../../state/context';
 import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { workbookContextFactory } from '../factories/context';
+import { pixelCanvas } from '../factories/pixel-canvas';
+import { listRule, tickBox } from '../factories/validations';
 
 installHappyDom();
-
-Object.assign(globalThis, {
-    Path2D: class {
-        public moveTo() {}
-        public lineTo() {}
-        public rect() {}
-    },
-});
 
 type Triangle = { colour: unknown; points: [number, number][] };
 
@@ -125,5 +119,56 @@ describe('a corner mark', () => {
         const records = { comment: { card: { row: 0, column: 0 } } };
         expect(paintedTriangles(grid({ rows: [[[0, 0], { hidden: 1 }]], records }))).toEqual([]);
         expect(paintedTriangles(grid({ columns: [[[0, 0], { hidden: 1 }]], records }))).toEqual([]);
+    });
+
+    test('a row the filter leaves out paints none', () => {
+        const ctx = grid({
+            records: {
+                comment: { out: { row: 0, column: 0 }, shown: { row: 1, column: 0 } },
+                filter: { f: { rect: [0, 0, 1, 1] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[0, 0]] } },
+            },
+        });
+        // The filtered row has no height, so the row under it is at the top.
+        ctx.visibledatarow = [0, 20];
+        expect(paintedTriangles(ctx)).toHaveLength(1);
+    });
+});
+
+// A row 4 px high between two of 20, with a red mark or a tick box in it, and the pixels of the rows beside it.
+describe('a mark larger than its cell', () => {
+    const LIST = listRule(['a']);
+    const over = (rule: ValidationRecord['rule']) => ({ v: { ranges: [[1, 0, 1, 0] as const], order: 'a0', rule } });
+    test.each<[string, SheetSpec]>([
+        ['an invalid value', { cells: { A2: 'b' }, records: { validation: over(LIST) } }],
+        ['a number kept as text', { cells: { A2: { v: '12', qp: 1 } } }],
+        ['a comment', { records: { comment: { card: { row: 1, column: 0 } } } }],
+        ['an empty tick box', { records: { validation: over(tickBox()) } }],
+        ['a ticked box', { cells: { A2: true }, records: { validation: over(tickBox()) } }],
+        ['a list of an empty cell', { records: { validation: over(LIST) } }],
+    ])('stays inside a low cell: %s', (_, spec) => {
+        const rowsBeside = (shown: SheetSpec) => {
+            const ctx = workbookContextFactory({
+                visibledatarow: [20, 24, 44],
+                visibledatacolumn: [74],
+                devicePixelRatio: 1,
+                showGridLines: false,
+            });
+            ctx.book = reader(workbookOf({ id: ctx.currentSheetId, ...shown }));
+            const { canvas, ink } = pixelCanvas(80, 60);
+            new Canvas(canvas, ctx).drawMain({
+                scrollWidth: 0,
+                scrollHeight: 0,
+                drawWidth: 73,
+                drawHeight: 43,
+                offsetLeft: 1,
+                offsetTop: 1,
+            });
+            return { beside: [...ink.rows(0, 20), ...ink.rows(24, 44)], own: ink.rows(20, 24) };
+        };
+        const marked = rowsBeside(spec);
+        const plain = rowsBeside({});
+        expect(marked.beside.filter((ink, at) => ink !== plain.beside[at])).toEqual([]);
+        expect(marked.own).not.toEqual(plain.own);
     });
 });

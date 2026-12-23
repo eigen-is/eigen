@@ -271,7 +271,7 @@ function renderSheet(
             // A merge draws its first cell, even when that cell's row or column is hidden.
             const [r, c] = k >= 0 ? [merges[k][0], merges[k][1]] : [rows[i], cols[j]];
             const cell = { look: sheet.look(r, c), value: sheet.value(r, c) };
-            const cfStyle = cfMap ? cfMap[`${r}_${c}`] : undefined;
+            const cfStyle = cfMap?.[r]?.[c];
 
             const attrs: string[] = [];
             if (span && span.cs > 1) attrs.push(`colspan="${span.cs}"`);

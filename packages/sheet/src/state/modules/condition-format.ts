@@ -10,7 +10,7 @@ import { intersect, meets } from '@workspace/lib/sheets/rect';
 import { isEqual } from 'es-toolkit';
 import type { Sheet } from '../../engine/book/handle';
 import type { CellFormatStyle, ComputeMap, NumberedRule, RangeStyler } from '../../engine/conditional-format';
-import { rangeStylers, styleRange, withLimits } from '../../engine/conditional-format';
+import { formulaKey, rangeStylers, styleRange, withLimits } from '../../engine/conditional-format';
 import type { Context, RuleView } from '../context';
 import type { Changed } from '../view';
 
@@ -31,7 +31,7 @@ export function conditionalStyles(
     read?: RuleRead,
     draft?: Context['draftRule'],
 ): ComputeMap {
-    const map: ComputeMap = {};
+    const map: ComputeMap = [];
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return map;
     for (const rect of rects) {
@@ -60,6 +60,20 @@ export function conditionalStyles(
         }
     }
     return map;
+}
+
+// Asks the worker for each answer the stored rules over the rectangle lack for the values of now, as a paint of all of
+// it would: a paint after an edit draws a few rows, and a rule of any other row may read the edited cell.
+export function askRules(ctx: RuleView, rect: Rect): void {
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    for (const { rule, ranges } of sheet?.rulesIn('conditionalFormat', rect) ?? []) {
+        withLimits(rule, (key) => ctx.rules.limit(ctx.currentSheetId, key, undefined));
+        if (rule.type !== 'default' || rule.conditionName !== 'formula') continue;
+        for (const range of ranges) {
+            const part = intersect(range, rect);
+            if (part) ctx.rules.blocks(ctx.currentSheetId, range, part, formulaKey(rule), undefined);
+        }
+    }
 }
 
 // The rules with a range in the rectangle, first to last, with a draft of the sheet's in place of the rule it edits.
@@ -92,6 +106,6 @@ export function forgetRules(ctx: Context, changed: Changed): void {
     }
 }
 
-export function checkCF(r: number, c: number, computeMap: ComputeMap | null): CellFormatStyle | null {
-    return computeMap?.[`${r}_${c}`] ?? null;
+export function checkCF(r: number, c: number, computeMap: ComputeMap): Readonly<CellFormatStyle> | undefined {
+    return computeMap[r]?.[c];
 }

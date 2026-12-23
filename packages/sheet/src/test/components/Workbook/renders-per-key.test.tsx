@@ -2,7 +2,8 @@
 // cell of the same look, the tabs, the overlay's regions, the chart's frame and the filter menu stay as they were in
 // the commit the key makes, and no more parts render than show the focus. In happy-dom nothing is laid out, so every
 // arrow also scrolls and makes a second commit: the commit counted is the one in which the name box shows the new
-// selection.
+// selection. A typed value renders the parts that show the cell, and none of the bar, the tabs or the overlay around
+// them in any version it makes, and a scroll renders nothing.
 
 import { beforeAll, expect, test } from 'bun:test';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
@@ -16,6 +17,7 @@ installHappyDom();
 
 const { act } = await import('react');
 const { mountWorkbook } = await import('../mounted-workbook');
+const { workers } = await import('../../workers');
 
 // The renders of the key's commit: the parts that show the focus, such as the name box, the formula bar's, the input
 // box's and the headers'. A part a regression gives a new subtree to render passes it.
@@ -24,9 +26,22 @@ const MOST_RENDERS = 21;
 // The parts an arrow key gives nothing new to show.
 const UNMOVED = ['WorkbookMenuBar', 'FormatToolbar', 'SheetItem', 'OverlayRegion', 'FloatingObjectFrame', 'FilterMenu'];
 
-// Two tabs, a chart and a validated cell, loaded and settled, then ArrowDown from A1: the renders of each commit the
-// key made, and the grid.
-async function pressArrowDown() {
+// The parts a typed value gives nothing new to show, in the version of the edit and in the worker's answer to it.
+const UNTYPED = [
+    'WorkbookMenuBar',
+    'SheetTab',
+    'SheetItem',
+    'SheetOverlay',
+    'OverlayRegion',
+    'ColumnHeader',
+    'RowHeader',
+    'MatchesInView',
+    'FilterMenu',
+];
+
+// Two tabs, a chart and a validated cell, loaded and settled, then ArrowDown from A1, a value typed twice, and a scroll:
+// the renders of each commit the arrow, the second value and the scroll made, and the row the arrow moved to.
+async function gestures() {
     const grid = await mountWorkbook(
         [
             {
@@ -63,19 +78,48 @@ async function pressArrowDown() {
             await new Promise((resolve) => requestAnimationFrame(resolve));
         }),
     );
-    return { grid, commits, key: commits.find((commit) => commit.has('NameBox')) };
+    const focusRow = grid.context().selections?.[0]?.row_focus;
+
+    const press = (key: string) =>
+        act(async () => {
+            input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        });
+    // The worker's answer lands in a later task than the key, as a real worker's does.
+    const type = async (text: string) => {
+        workers.keep(true);
+        await press(text);
+        input.textContent = text;
+        await press('Enter');
+        await act(async () => {
+            workers.keep(false);
+            workers.deliver();
+        });
+        await waitUntil(() => !grid.context().computing, 'the edit settled');
+    };
+    // The first edit gives the Edit menu an undo to offer, which renders the bar once.
+    await type('p');
+    const typed = await countRenders(() => type('q'));
+    const value = grid.book().sheet('s1')?.value(2, 0);
+
+    const area = grid.find('.sheet-cell-area');
+    const scrolled = await countRenders(() =>
+        act(async () => {
+            area.scrollTop = 60;
+            area.dispatchEvent(new Event('scroll'));
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }),
+    );
+    return { commits, key: commits.find((commit) => commit.has('NameBox')), focusRow, typed, value, scrolled };
 }
 
-// One press for every test: each reads its commits, which outlive the mount.
-let pressed: Awaited<ReturnType<typeof pressArrowDown>>;
-let focusRow: number | undefined;
+// One run for every test: each reads its commits, which outlive the mount.
+let pressed: Awaited<ReturnType<typeof gestures>>;
 beforeAll(async () => {
-    pressed = await pressArrowDown();
-    focusRow = pressed.grid.context().selections?.[0]?.row_focus;
+    pressed = await gestures();
 });
 
 test('an arrow key moves the selection in a commit that renders the name box once', () => {
-    const { commits, key } = pressed;
+    const { commits, key, focusRow } = pressed;
     expect(commits.length).toBeGreaterThan(0);
     expect(focusRow).toBe(1);
     expect(key?.get('NameBox')).toBe(1);
@@ -93,4 +137,16 @@ test('an arrow key renders no more than the parts that show the focus', () => {
     const { key } = pressed;
     if (!key) throw new Error('the name box rendered in no commit');
     expect([...key.values()].reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(MOST_RENDERS);
+});
+
+test('a typed value renders the parts that show it, and none of the parts around them', () => {
+    const { typed, value } = pressed;
+    expect(value).toBe('q');
+    expect(typed.some((commit) => commit.has('SelectionStats'))).toBe(true);
+    const rendered = new Set(typed.flatMap((commit) => [...commit.keys()]));
+    expect(UNTYPED.filter((name) => rendered.has(name))).toEqual([]);
+});
+
+test('a scroll with no search open renders nothing', () => {
+    expect(pressed.scrolled.flatMap((commit) => [...commit.keys()])).toEqual([]);
 });

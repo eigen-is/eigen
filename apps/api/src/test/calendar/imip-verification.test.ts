@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { getMailDomain } from '../../lib/config/server-config';
 import { domainsAligned, verifyImipSender } from '../../lib/mail/imip-auth';
+import { drawnFrom } from '../calendar-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext } from '../setup';
+import { authedRequest, getTestContext } from '../setup';
 
 describe('iMIP sender authentication (unit)', () => {
     const authserv = 'mail.example.com';
@@ -175,15 +175,19 @@ describe('iMIP inbound authentication (integration)', () => {
         expect(res.status).toBe(200);
     }
 
-    async function eventExists(uid: string): Promise<boolean> {
-        const from = Math.floor(new Date('2026-11-04').getTime() / 1000);
-        const to = Math.floor(new Date('2026-11-06').getTime() / 1000);
+    async function titlesOf(uid: string, until = '2026-11-06'): Promise<string[]> {
+        const from = Math.floor(new Date('2026-11-01').getTime() / 1000);
+        const to = Math.floor(new Date(until).getTime() / 1000);
         const res = await authedRequest(
             ctx.charlie.user.sessionToken,
             `/calendar/${ctx.charlie.user.id}/event-range/${from}/${to}`,
         );
-        const events = await assertJson<CalendarEventOccurrence[]>(res);
-        return events.some((e) => e.uid === uid);
+        const events = await drawnFrom(res);
+        return events.filter((e) => e.uid === uid).map((e) => e.title);
+    }
+
+    async function eventExists(uid: string): Promise<boolean> {
+        return (await titlesOf(uid)).length > 0;
     }
 
     // Aligned DKIM pass as our verifying MTA would prepend it.
@@ -195,20 +199,15 @@ describe('iMIP inbound authentication (integration)', () => {
         expect(await eventExists(uid)).toBe(true);
     });
 
-    // A verified sender still does not get to write a Home once per VEVENT of a mailed calendar export.
-    test('(a2) a REQUEST body past the event ceiling files only the ceiling', async () => {
-        const uids = Array.from({ length: 53 }, (_, i) => `verif-bulk-${i}@partner.com`);
-        const body = [
+    const request = (...events: string[][]) =>
+        [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
             'METHOD:REQUEST',
             'PRODID:-//Partner//Calendar//EN',
-            ...uids.flatMap((uid, i) => [
+            ...events.flatMap((lines) => [
                 'BEGIN:VEVENT',
-                `UID:${uid}`,
-                `SUMMARY:Bulk ${i}`,
-                'DTSTART:20261105T140000Z',
-                'DTEND:20261105T150000Z',
+                ...lines,
                 'SEQUENCE:0',
                 'STATUS:CONFIRMED',
                 'ORGANIZER;CN="Alice Partner":mailto:alice@partner.com',
@@ -218,10 +217,34 @@ describe('iMIP inbound authentication (integration)', () => {
             'END:VCALENDAR',
         ].join('\r\n');
 
-        await deliver('REQUEST', body, [pass()]);
+    test('(a2) a REQUEST with several events files the first, the one its card in Mail shows', async () => {
+        const [first, second] = ['verif-first@partner.com', 'verif-second@partner.com'];
+        const times = ['DTSTART:20261105T140000Z', 'DTEND:20261105T150000Z'];
 
-        expect(await eventExists(uids[49])).toBe(true);
-        expect(await eventExists(uids[50])).toBe(false);
+        await deliver('REQUEST', request([`UID:${first}`, ...times], [`UID:${second}`, ...times]), [pass()]);
+
+        expect(await eventExists(first)).toBe(true);
+        expect(await eventExists(second)).toBe(false);
+    });
+
+    test('(a3) a REQUEST files a series with its first 49 changed dates', async () => {
+        const uid = 'verif-changed-dates@partner.com';
+        const day = (i: number) => new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10).replaceAll('-', '');
+        const at = (i: number) => [`DTSTART:${day(i)}T140000Z`, `DTEND:${day(i)}T150000Z`];
+        const changed = Array.from({ length: 52 }, (_, i) => [
+            `UID:${uid}`,
+            `SUMMARY:Changed ${i}`,
+            `RECURRENCE-ID:${day(i)}T140000Z`,
+            ...at(i),
+        ]);
+
+        const master = [`UID:${uid}`, 'SUMMARY:Series', 'RRULE:FREQ=DAILY;UNTIL=20270131T140000Z', ...at(0)];
+        await deliver('REQUEST', request(master, ...changed), [pass()]);
+
+        const titles = await titlesOf(uid, '2027-01-31');
+        expect(titles).toContain('Changed 48');
+        expect(titles).not.toContain('Changed 49');
+        expect(titles).toContain('Series');
     });
 
     test('(b) a REQUEST with no Authentication-Results is not processed', async () => {

@@ -44,7 +44,7 @@ import { Fragment, useContext, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { verticalAlign } from '../../engine/format';
 import { useDialog } from '../../hooks/useDialog';
-import type { RunStyle } from '../../state';
+import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
 import { anchorLook, HORIZONTAL_ALIGNS, NUMBER_MENU_PRESETS, SHEET_HOTKEYS, VERTICAL_ALIGNS } from '../../state';
 import type { MergeType } from '../../state/writers/looks';
 import { clearFormat, drawBorders, formatCells, mergeCells, toggleLook } from '../../state/writers/looks';
@@ -161,9 +161,10 @@ function NumberFormatSubmenu() {
     );
 }
 
-function TextSubmenu({ caretColor }: { caretColor: string | undefined }) {
+function TextSubmenu() {
     const { setContext } = useContext(WorkbookContext);
     const anchorColor = useWorkbook(anchorLook)?.fc;
+    const caretColor = useEditorSelectionStyle()?.fc;
 
     return (
         <DropdownMenuSub>
@@ -414,15 +415,14 @@ function MergeCellsSubmenu() {
     );
 }
 
-// `caret` is the style at the open cell editor's caret, null while no cell is open.
-export function FormatMenu({ caret }: { caret: RunStyle | null }) {
+export function FormatMenu() {
     const { setContext, refs } = useContext(WorkbookContext);
     const { hooks } = refs;
 
     return (
         <>
             <NumberFormatSubmenu />
-            <TextSubmenu caretColor={caret?.fc} />
+            <TextSubmenu />
             <AlignmentSubmenu />
             <WrappingSubmenu />
             <RotationSubmenu />

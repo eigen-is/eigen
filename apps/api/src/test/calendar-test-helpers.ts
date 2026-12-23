@@ -3,7 +3,8 @@
 // real row in the server's users database, since a write looks up the people it adds.
 
 import { join } from 'node:path';
-import type { CalendarEvent } from '@workspace/lib/types/calendar';
+import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
+import type { CalendarEvent, CalendarEventOccurrence, EventInRange } from '@workspace/lib/types/calendar';
 import { and, eq, sql } from 'drizzle-orm';
 import { user as userSchema } from '../../auth-schema';
 import { getAuthDrizzleDb } from '../lib/auth/auth';
@@ -14,7 +15,7 @@ import type { TestHome } from './home-test-helpers';
 import { openTestHome } from './home-test-helpers';
 import { testRef } from './reference-test-helpers';
 import type { TestUser } from './setup';
-import { ensureServer } from './setup';
+import { assertJson, ensureServer } from './setup';
 import { TEST_DATA_DIR } from './test-env';
 import { present } from './wait-test-helpers';
 
@@ -40,11 +41,11 @@ export async function resourceTextOf(calendar: Calendar, calendarId: string, uri
 
 // Every row the projection holds for one calendar, overrides and cancelled occurrences included.
 export const storedEvents = (calendar: Calendar, calendarId: string): CalendarEvent[] =>
-    calendar
-        .joinedEvents()
-        .where(eq(schema.events.calendarId, calendarId))
-        .all()
-        .map((row) => calendar.toEvent(row));
+    calendar.joinedEvents(eq(schema.events.calendarId, calendarId)).map((row) => calendar.toEvent(row));
+
+// The occurrences the web app draws from a range route's answer.
+export const drawnFrom = async (res: Response): Promise<CalendarEventOccurrence[]> =>
+    occurrencesOf(await assertJson<EventInRange[]>(res));
 
 // One VEVENT's lines, the body a store test PUTs.
 export const vevent = (uid: string, summary: string, extra: string[] = []): string[] => [

@@ -15,7 +15,7 @@ import { parseResource } from '../../lib/ical';
 import * as icalParse from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
-import { storedEvents } from '../calendar-test-helpers';
+import { drawnFrom, storedEvents } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
@@ -128,7 +128,7 @@ describe('Calendar transfer routes', () => {
 
     const eventsInRange = async (user: TestUser, from: string, to: string): Promise<CalendarEventOccurrence[]> => {
         const res = await call(user, 'GET', `/calendar/${user.id}/event-range/${epoch(from)}/${epoch(to)}`);
-        return assertJson<CalendarEventOccurrence[]>(res);
+        return drawnFrom(res);
     };
 
     const april = (user: TestUser = alice) => eventsInRange(user, '2026-04-01T00:00:00Z', '2026-04-30T23:59:59Z');
@@ -140,7 +140,7 @@ describe('Calendar transfer routes', () => {
             'GET',
             `/calendar/${alice.id}/calendars/${calId}/event-range/${epoch(from)}/${epoch(to)}`,
         );
-        return assertJson<CalendarEventOccurrence[]>(res);
+        return drawnFrom(res);
     };
 
     const defaultCalendarOf = async (user: TestUser): Promise<CalendarItem> => {

@@ -5,6 +5,7 @@ import { QueryClient } from '@tanstack/react-query';
 import type { CalendarEventOccurrence, SharedCalendar } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { waitUntil } from '../../../wait-until';
 
 // react-dom needs a DOM to render the hook into.
 installHappyDom();
@@ -26,6 +27,7 @@ const shared: SharedCalendar = {
 
 const { act } = await import('react');
 const { useAllSharedCalendarEvents, useEvents } = await import('../../../../core/calendar/hooks/use-calendar');
+const { invalidateEventList } = await import('../../../../core/calendar/hooks/keys');
 
 // A zone behind UTC, where a day made into a Date and read with local getters would come out one early.
 describe('the occurrence date a read hook hands out', () => {
@@ -43,7 +45,15 @@ describe('the occurrence date a read hook hands out', () => {
         use: () => { data?: readonly CalendarEventOccurrence[] },
     ): Promise<CalendarEventOccurrence | undefined> {
         spyOn(globalThis, 'fetch').mockResolvedValue(
-            Response.json([{ id: 's1', etag: 'v1', startTime: '2026-10-09T14:00:00.000Z', occurrenceDate: day }]),
+            Response.json([
+                {
+                    id: 's1',
+                    etag: 'v1',
+                    startTime: '2026-10-09T14:00:00.000Z',
+                    endTime: '2026-10-09T15:00:00.000Z',
+                    dates: [{ startTime: '2026-10-09T14:00:00.000Z', occurrenceDate: day }],
+                },
+            ]),
         );
         let first: CalendarEventOccurrence | undefined;
         const { unmount } = await renderHook(() => {
@@ -69,6 +79,56 @@ describe('the occurrence date a read hook hands out', () => {
     test('the rest of the occurrence stays revived', async () => {
         const event = await firstOccurrence('2026-10-09', () => useEvents(OWNER, 1, 2));
         expect(event?.startTime).toEqual(new Date('2026-10-09T14:00:00.000Z'));
+    });
+});
+
+// A mailed event may hold thousands of guests and repeat every day, so a copy of the list per date fills the tab.
+describe('the guests of a repeating event', () => {
+    afterEach(() => {
+        mock.restore();
+    });
+
+    const reads: [string, () => { data?: readonly CalendarEventOccurrence[] }][] = [
+        ["the owner's own range", () => useEvents(OWNER, 1, 2)],
+        ["a shared calendar's range", () => useAllSharedCalendarEvents([shared], 1, 2)],
+    ];
+
+    test.each(reads)('are one list for all its dates in %s, also after one of them answered', async (_name, use) => {
+        const answer = (status: string) =>
+            Response.json([
+                {
+                    id: 's1',
+                    etag: status,
+                    startTime: '2026-10-09T14:00:00.000Z',
+                    endTime: '2026-10-09T15:00:00.000Z',
+                    data: {
+                        attendees: [
+                            { email: 'a@x.example', status },
+                            { email: 'b@x.example', status: 'pending' },
+                        ],
+                    },
+                    dates: ['2026-10-09', '2026-10-10', '2026-10-11'].map((day) => ({
+                        startTime: `${day}T14:00:00.000Z`,
+                        occurrenceDate: day,
+                    })),
+                },
+            ]);
+        const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(answer('pending'));
+        const queryClient = new QueryClient();
+        let shown: readonly CalendarEventOccurrence[] = [];
+        const { unmount } = await renderHook(() => {
+            shown = use().data ?? [];
+        }, queryClient);
+        const showsStatus = (status: string) =>
+            waitUntil(() => shown[0]?.data?.attendees?.[0].status === status, `the ${status} guest`);
+        await showsStatus('pending');
+        fetchSpy.mockResolvedValue(answer('accepted'));
+        await act(async () => invalidateEventList(queryClient, OWNER));
+        await showsStatus('accepted');
+        await unmount();
+
+        expect(shown.map((o) => o.data?.attendees?.[0].status)).toEqual(['accepted', 'accepted', 'accepted']);
+        expect(new Set(shown.map((o) => o.data?.attendees)).size).toBe(1);
     });
 });
 

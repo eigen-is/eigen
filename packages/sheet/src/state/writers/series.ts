@@ -145,12 +145,11 @@ function counting(run: readonly Counter[], direction: number): ((nth: number) =>
     // A source stepped evenly at the decimals of its own text goes on at those decimals, so 0.95, 0.9 holds 0.6
     // where float arithmetic gives 0.6000000000000005, and 1e-9, 2e-9 holds 3e-9.
     const step = (last - first) / (values.length - 1);
-    const places = Math.max(
-        ...values.map((value) => {
-            const [digits, exponent = '0'] = String(value).split('e');
-            return Math.max(0, (digits.split('.')[1]?.length ?? 0) - Number(exponent));
-        }),
-    );
+    let places = 0;
+    for (const value of values) {
+        const [digits, exponent = '0'] = String(value).split('e');
+        places = Math.max(places, (digits.split('.')[1]?.length ?? 0) - Number(exponent));
+    }
     // Adding zero turns the negative zero that -0.0 reads as, which a stored cell may not hold, into zero.
     const fixed = (at: number) => Number(at.toFixed(places)) + 0;
     if (

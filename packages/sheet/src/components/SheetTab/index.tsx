@@ -1,6 +1,6 @@
 // The sheet tab strip below the grid: the add-sheet button, the list of all sheets, the tabs themselves, the scroll
-// buttons that bring a tab into view and the selection's count and sum. The strip reads the book, so a moved selection
-// renders only the count and sum.
+// buttons that bring a tab into view and the selection's count and sum. The strip reads which sheets there are and each
+// tab its own sheet's fields, so an edit of a cell renders none of them.
 
 import {
     ChoiceMenuItems,
@@ -23,9 +23,10 @@ const iconButtonClass =
 
 export function SheetTab() {
     const { setContext } = useContext(WorkbookContext);
-    const book = useWorkbook((c) => c.book);
-    const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const allowEdit = useWorkbook((c) => c.allowEdit);
+    // One text, as a list would be a new one on every read.
+    const sheetIds = useWorkbook((c) => JSON.stringify(c.book.sheets().map(({ id }) => id)));
+    const ids: string[] = JSON.parse(sheetIds);
     const tabContainerRef = useRef<HTMLDivElement>(null);
     const [overflows, setOverflows] = useState(false);
     const [atStart, setAtStart] = useState(true);
@@ -41,9 +42,9 @@ export function SheetTab() {
         });
     };
 
-    // The buttons show while the tabs overflow the strip: the strip resizes with the window and the stats beside it, and
-    // a tab with its name. A version of the book can add a tab, which is then observed too.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a new book can hold a tab element not yet observed
+    // The scroll buttons show while the tabs overflow the strip, which resizes with the stats beside it, and a tab with
+    // its name. A new observer measures at once, so there is one per list of tabs, not one per edit.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: another list of sheets has tab elements not yet observed
     useEffect(() => {
         const container = tabContainerRef.current;
         if (!container) return;
@@ -51,7 +52,7 @@ export function SheetTab() {
         observer.observe(container);
         for (const tab of container.children) observer.observe(tab);
         return () => observer.disconnect();
-    }, [book]);
+    }, [sheetIds]);
 
     return (
         <div className="app-statusbar select-none items-stretch gap-1" onContextMenu={(e) => e.preventDefault()}>
@@ -73,32 +74,7 @@ export function SheetTab() {
                     </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="start" collisionPadding={8}>
-                    <ChoiceMenuItems
-                        value={currentSheetId}
-                        options={book
-                            .sheets()
-                            .filter(({ fields }) => fields.hide !== 1)
-                            .map(({ id, fields }) => ({
-                                value: id,
-                                label: (
-                                    <>
-                                        {!!fields.color && (
-                                            <span
-                                                className="size-2.5 shrink-0 rounded-full"
-                                                style={{ backgroundColor: fields.color }}
-                                                aria-hidden="true"
-                                            />
-                                        )}
-                                        {fields.name}
-                                    </>
-                                ),
-                            }))}
-                        onChange={(id) =>
-                            setContext((ctx, apply) => {
-                                selectSheet(ctx, apply, id);
-                            })
-                        }
-                    />
+                    <ShownSheetItems />
                 </DropdownMenuContent>
             </DropdownMenu>
 
@@ -108,8 +84,8 @@ export function SheetTab() {
                         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 bg-gradient-to-r from-muted to-transparent" />
                     )}
                     <div ref={tabContainerRef} className="flex min-w-0 flex-1 overflow-hidden">
-                        {book.sheets().map((sheet) => (
-                            <SheetItem key={sheet.id} sheet={sheet} />
+                        {ids.map((id) => (
+                            <SheetItem key={id} id={id} />
                         ))}
                     </div>
                     {atStart && overflows && (
@@ -140,5 +116,40 @@ export function SheetTab() {
 
             <SelectionStats />
         </div>
+    );
+}
+
+// The rows of All sheets, which read the book only while the menu is open.
+function ShownSheetItems() {
+    const { setContext } = useContext(WorkbookContext);
+    const book = useWorkbook((c) => c.book);
+    const currentSheetId = useWorkbook((c) => c.currentSheetId);
+    return (
+        <ChoiceMenuItems
+            value={currentSheetId}
+            options={book
+                .sheets()
+                .filter(({ fields }) => fields.hide !== 1)
+                .map(({ id, fields }) => ({
+                    value: id,
+                    label: (
+                        <>
+                            {!!fields.color && (
+                                <span
+                                    className="size-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: fields.color }}
+                                    aria-hidden="true"
+                                />
+                            )}
+                            {fields.name}
+                        </>
+                    ),
+                }))}
+            onChange={(id) =>
+                setContext((ctx, apply) => {
+                    selectSheet(ctx, apply, id);
+                })
+            }
+        />
     );
 }

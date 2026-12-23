@@ -12,6 +12,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **A file with thousands of deleted dates takes more disk than the quota counts** (S): Each deleted date is a row of its own, so a 595 KB CalDAV PUT with 35,000 of them counts as 4 MB and takes 28 MB. Reproduced; a mail is held to 1,000.
 - **A series in a time zone only its file defines drifts an hour across summer time** (M): Such as Outlook's "Customized Time Zone". It is expanded in UTC, while single events read right through `vtimezoneOffset` (`apps/api/src/lib/ical/vtimezone.ts`).
 - **A team calendar shared by name with someone outside the team never loads for them** (S, a product choice): It shows in their list, but its events answer 403 (`checkCalendarAccess`). Refuse such a share, or let them in.
+- **A series that repeats several times a day treats each day as one date** (M, a design, a *migration*): A date is keyed by its day (`occurrenceDate`), so a delete or an edit of the 20:00 one hides 08:00 too, and the file then names 08:00, which a synced phone drops instead. Only an import, a CalDAV client or a mail makes such a series.
 - **A Custom repeat can't be picked back** (S): `RecurrencePicker` lists **Custom** only while it is picked, so after you try another repeat it is gone until you cancel. Keep the option while the dialog is open.
 
 ## Mail
@@ -21,7 +22,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Storage, versions and collaboration
 
-- **A large document never syncs on a slow connection** (M): The whole state is one WebSocket message, and y-websocket closes a socket that is silent for 30 s, so a 12.3 MB sheet needs about 0.5 Mbit/s. Load the stored state over HTTP before the socket opens, as a reader who is not live does ([COLLAB.md](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)).
+- **A slow download reads as slow storage** (S, copy): After 10 s the loading screen of an editor says "Storage is responding slowly, still connecting…", also while a slow connection is still bringing a large document. The words are the owner's choice, and the help article `working-offline.md` quotes them.
 - **An upload to S3 cannot be aborted** (S–M): Eigen sets no time limit on a direct PUT, and an overwrite holds the path's lock until it ends ([STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline)). It isn't tried again when the bucket refuses. `signedS3Request` already takes a signal and may be the way; unchecked on MinIO and Hetzner. A `test.failing` in `storage/upload-queue-stall.test.ts` pins it.
 
 ## Sharing, teams and accounts

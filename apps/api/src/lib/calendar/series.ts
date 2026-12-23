@@ -15,9 +15,7 @@ import type { Series } from './types';
 export function seriesOf(calendar: Calendar, event: CalendarEvent): Series {
     const masterId = event.parentEventId ?? event.id;
     const rows = calendar
-        .joinedEvents()
-        .where(or(eq(schema.events.id, masterId), eq(schema.events.parentEventId, masterId)))
-        .all()
+        .joinedEvents(or(eq(schema.events.id, masterId), eq(schema.events.parentEventId, masterId)))
         .map((row) => calendar.toEvent(row));
     const master = rows.find((row) => row.id === masterId);
     if (!master) throw new ApiError(404, 'Event not found');
