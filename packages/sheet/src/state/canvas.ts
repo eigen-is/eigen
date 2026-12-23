@@ -6,7 +6,7 @@ import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import { memoize } from 'es-toolkit';
 import { conditionalStyles } from './modules/condition-format';
-import { clearMeasureTextCache, defaultFont } from './modules/fonts';
+import { defaultFont } from './modules/fonts';
 import { drawCellBorders } from './render/borders';
 import { canvasColors } from './render/colors';
 import { drawFilterUI } from './render/filter-ui';
@@ -17,10 +17,6 @@ import { computeCellOverflowMap, OVERFLOW_REACH_COLUMNS } from './render/overflo
 import { collectVisibleCells, renderCells, renderMergedCells } from './render/phases';
 import type { Painted, RenderPass } from './render/types';
 import { rgbToHex } from './utils';
-
-// The measured-text cache survives the multi-pass draw bursts; 100ms without a
-// drawMain call invalidates it.
-let renderCacheClearTimeout: ReturnType<typeof setTimeout> | undefined;
 
 export class Canvas {
     private canvasElement: HTMLCanvasElement;
@@ -61,8 +57,6 @@ export class Canvas {
     }) {
         const sheet = this.sheetCtx.book.sheet(this.sheetCtx.currentSheetId);
         if (!sheet) return;
-
-        clearTimeout(renderCacheClearTimeout);
 
         const renderCtx = this.canvasElement.getContext('2d');
         if (!renderCtx) return;
@@ -181,10 +175,6 @@ export class Canvas {
         drawFilterUI(pass);
 
         renderCtx.restore();
-
-        renderCacheClearTimeout = setTimeout(() => {
-            clearMeasureTextCache();
-        }, 100);
     }
 
     public drawFreezeLine({ horizontalTop, verticalLeft }: { horizontalTop?: number; verticalLeft?: number }) {

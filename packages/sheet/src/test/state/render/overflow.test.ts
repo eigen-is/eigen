@@ -45,6 +45,8 @@ function passOf(cells: Cells, { row = 0, count = 10, width = wide, more = {} as 
     // A canvas the layout only measures on.
     const canvas = {
         font: '',
+        save() {},
+        restore() {},
         measureText(text: string) {
             return { width: width(text, this.font), actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 };
         },

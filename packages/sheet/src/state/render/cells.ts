@@ -12,9 +12,8 @@ import { checkCF } from '../modules/condition-format';
 import { cellPassesRule, cellPills, isCheckboxChecked } from '../modules/data-validation';
 import { DEFAULT_TEXT_COLOR } from '../modules/inline-string';
 import type { CellTextParts } from '../modules/text';
-import { getCellTextInfo } from '../modules/text';
 import type { PixelRect } from '../types';
-import { cellOverflowRender, cellTextRender } from './cell-text';
+import { cellOverflowRender, drawCellText } from './cell-text';
 import { drawDataBar } from './data-bar';
 import { BORDER_FIX, HALF_PIXEL } from './geometry';
 import { overflowAt } from './overflow';
@@ -155,18 +154,10 @@ export function cellRender(
                 );
             }
 
-            renderCtx.save();
-            renderCtx.beginPath();
-            renderCtx.rect(box.left, box.top, cellWidth, cellHeight);
-            renderCtx.clip();
-
-            const textInfo = getCellTextInfo({ ...cell, look: shown }, renderCtx, { cellWidth, cellHeight });
             // A [Red] number format colors a negative number.
-            const red = look.fa?.includes('[Red]') && typeof value === 'number' && value < 0;
-            renderCtx.fillStyle = red ? NUMBER_FORMAT_RED : pass.hexOf(shown.fc || DEFAULT_TEXT_COLOR);
-            cellTextRender(textInfo, renderCtx, { left: box.left, top: box.top, origin: pass.origin });
-
-            renderCtx.restore();
+            const red = typeof value === 'number' && value < 0 && look.fa?.includes('[Red]');
+            const color = red ? NUMBER_FORMAT_RED : pass.hexOf(shown.fc || DEFAULT_TEXT_COLOR);
+            drawCellText(pass, shown === look ? cell : { ...cell, look: shown }, box, box, color);
         }
     }
 

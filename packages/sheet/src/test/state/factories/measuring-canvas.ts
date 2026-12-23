@@ -10,6 +10,8 @@ export function stubMeasuringCanvas(window: Window, ascent = 8, descent = 3) {
         font: '11px Arial',
         textAlign: 'start',
         textBaseline: 'alphabetic',
+        save: () => {},
+        restore: () => {},
         measureText: (text: string) => ({
             width: text.length * 7,
             actualBoundingBoxAscent: ascent,
