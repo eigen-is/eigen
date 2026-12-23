@@ -12,7 +12,7 @@ Four things surprise people:
 
 - Text and color are collaborative Yjs state, but status and assignee are written by the server, which records the activity row and sends the notification ([A comment lives in three stores](#a-comment-lives-in-three-stores)).
 - A delete strips the anchor and keeps the card, so whatever brings the anchor back, such as an undo or a version restore, brings the whole comment back ([A delete strips the anchor and keeps the card](#a-delete-strips-the-anchor-and-keeps-the-card)).
-- A link to a deleted comment still opens it, as "This comment was deleted" with nothing that acts ([A deleted comment shows as deleted wherever it is reached](#a-deleted-comment-shows-as-deleted-wherever-it-is-reached)).
+- A link to a deleted comment still opens it for everyone but a visitor, as "This comment was deleted" with nothing that acts ([A deleted comment shows as deleted wherever it is reached](#a-deleted-comment-shows-as-deleted-wherever-it-is-reached)).
 - On a phone the column hides the editor instead of unmounting it ([On a phone the column hides the editor, never unmounts it](#on-a-phone-the-column-hides-the-editor-never-unmounts-it)).
 
 ## A comment lives in three stores
@@ -132,9 +132,11 @@ Adding a comment opens the form client-side; the server is touched only on Save.
 
 ## A visitor sees the cards as stored and nothing from the server
 
-A visitor, someone with no login on a document a public link opens ([ACL.md § A public link opens a path to anyone without a login](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)), loads the document's stored state and so reads every card as it is stored: its title, description, color, attachments, time and `creator`, the author's reference. The server's side is closed to them: the thread routes, the comment index and the member list all need a login. So `useCommentLifecycle` runs no index or member query when `useAuth()` has no user, `CommentThread` finds no chat for a card's name and shows the card without its replies, and `useCommentsColumn` and the Stickies board offer no Activity.
+A visitor, someone with no login on a document a public link opens ([ACL.md § A public link opens a path to anyone without a login](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)), loads the document's stored state and so reads every card the document shows as it is stored: its title, description, color, attachments, time and `creator`, the author's reference. The server's side is closed to them: the thread routes, the comment index and the member list all need a login. So `useCommentLifecycle` runs no index or member query when `useAuth()` has no user, `CommentThread` finds no chat for a card's name and shows the card without its replies, and `useCommentsColumn` and the Stickies board offer no Activity.
 
 A reader without a socket, a visitor or someone signed in who reads only through a link, sees a card added or changed meanwhile within 30 s while the tab is visible, or when it is shown again ([COLLAB.md § Without a socket](COLLAB.md#without-a-socket-the-editor-shows-the-state-it-fetched)).
+
+A deleted comment stays out of that state, for a visitor and for someone signed in who reads only through a link ([COLLAB.md](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)). So a visitor's `?chat=` link to one closes to the list instead of showing the deleted state. Someone with read or write access of their own still receives deleted cards over the socket. Accepted: someone signed in who reads through a link can still list a deleted comment's index row and read its thread through the comment and chat routes, and an attachment only a deleted comment names stays in `media/`, which a visitor can list, until Delete history. Both need a lookup of the document's state on every such request. Reopen if someone finds a deleted comment that way.
 
 The deleted rule bends for the same reason as the missing replies. A visitor's listing has no `chat/` folder, so `useIsCardDeleted` counts only the host's use for them: otherwise every card would read as deleted, its thread missing.
 

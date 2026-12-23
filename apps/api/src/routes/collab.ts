@@ -80,8 +80,8 @@ export const collabRouter = new Elysia({
         { linkAuth: true },
     )
 
-    // The document's whole state, read without opening the document. Its version is the ETag, read off the row ids
-    // alone, so a 304 and a cached state read no blob.
+    // The document's stored state less its deleted comments, read without opening the document. Its version is the ETag,
+    // read off the row ids alone, so a 304 and a cached state read no blob.
     .get(
         '/collab/:ownerId/:mountId/:pathId/state',
         async ({ params, request, user, set }): Promise<Response | ElysiaCustomStatusResponse<304>> => {
