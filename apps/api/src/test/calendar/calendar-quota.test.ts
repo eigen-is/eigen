@@ -679,10 +679,7 @@ describe('Team calendar storage quota', () => {
         });
         await addMember(ctx, teamId, ctx.alice.user.id);
 
-        const calendars = await assertJson<CalendarItem[]>(
-            await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ownerId}/calendars`),
-        );
-        const calendarId = findOrFail(calendars, (c) => c.isDefault).id;
+        const calendarId = await defaultCalendarOf(ctx.alice.user, ownerId);
         // A team member reads every team calendar; writing one takes an explicit share.
         await authedRequest(ctx.alice.user.sessionToken, `/calendar/${ownerId}/calendars/${calendarId}`, {
             method: 'PUT',
