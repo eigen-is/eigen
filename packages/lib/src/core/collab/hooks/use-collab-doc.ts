@@ -31,6 +31,11 @@ const STORAGE_RETRY_MS = 5_000;
 // offline verdict this long so neither flashes the icon.
 const OFFLINE_GRACE_MS = 1_500;
 
+// y-websocket closes a socket that brings no complete message for 30 s, and a sync brings the whole document as one, so
+// a slow line would start a large one again without end. A sync may take this long before that check counts.
+const SYNC_WAIT_MS = 5 * 60_000;
+const SYNC_WAIT_TICK_MS = 10_000;
+
 type CollabDocContext = {
     doc: Y.Doc;
     // Null for a reader who gets no socket.
@@ -173,9 +178,15 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
             };
             socket.on('sync', handleSync);
 
+            let syncDeadline = 0;
+            const syncWaitTimer = setInterval(() => {
+                if (!socket.synced && Date.now() < syncDeadline) socket.wsLastMessageReceived = Date.now();
+            }, SYNC_WAIT_TICK_MS);
+
             let offlineTimer: ReturnType<typeof setTimeout> | undefined;
             const handleStatus: Parameters<typeof socket.on<'status'>>[1] = ({ status }) => {
                 if (status === 'connected') {
+                    syncDeadline = Date.now() + SYNC_WAIT_MS;
                     clearTimeout(offlineTimer);
                     offlineTimer = undefined;
                     setConnected(true);
@@ -190,11 +201,12 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
             };
             socket.on('status', handleStatus);
 
-            // Every update applied while the socket is down, a sibling tab's included, is one the server may still
-            // lack. Updates y-websocket applied itself, with the provider as origin, are never ours to deliver.
+            // The server may lack every update applied while the socket is down, a sibling tab's included, and this tab's
+            // own until the sync is done. y-websocket applies the server's and a sibling's with itself as origin.
             const handleUpdate = (_update: Uint8Array, origin: unknown) => {
-                if (origin !== socket) pendingUpdateRef.current = true;
-                if (!socket.wsconnected) setUnsyncedEdits(true);
+                const own = origin !== socket;
+                if (own) pendingUpdateRef.current = true;
+                if (!socket.wsconnected || (own && !socket.synced)) setUnsyncedEdits(true);
             };
             socketCtx.doc.on('update', handleUpdate);
 
@@ -234,6 +246,7 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
                 socket.off('status', handleStatus);
                 socket.off('sync', handleSync);
                 socket.off('connection-close', handleConnectionClose);
+                clearInterval(syncWaitTimer);
                 clearTimeout(offlineTimer);
                 clearTimeout(retryTimer);
             };

@@ -58,6 +58,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off
 - **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short, and uploads to S3 go on once there is room. Settings the disk can't read for a moment are no longer replaced by the defaults
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
+- **Large documents on a slow connection** — a large spreadsheet or other document opens on a slow connection, where it could keep loading forever. It gets five minutes to come in
 - **Links to a section on the public site** — a link to a heading of an About page, article or blog post stops at that heading. Pictures and films that loaded late could leave you far above it
 
 ### Security

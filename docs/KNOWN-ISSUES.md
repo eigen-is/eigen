@@ -21,7 +21,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Storage, versions and collaboration
 
-- **A large document never syncs on a slow connection** (M): The whole state is one WebSocket message, and y-websocket closes a socket that is silent for 30 s, so a 12.3 MB sheet needs about 0.5 Mbit/s. Load the stored state over HTTP before the socket opens, as a reader who is not live does ([COLLAB.md](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)).
+- **A slow download reads as slow storage** (S, copy): After 10 s the loading screen of an editor says "Storage is responding slowly, still connecting…", also while a slow connection is still bringing a large document. The words are the owner's choice, and the help article `working-offline.md` quotes them.
 - **An upload to S3 cannot be aborted** (S–M): Eigen sets no time limit on a direct PUT, and an overwrite holds the path's lock until it ends ([STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline)). It isn't tried again when the bucket refuses. `signedS3Request` already takes a signal and may be the way; unchecked on MinIO and Hetzner. A `test.failing` in `storage/upload-queue-stall.test.ts` pins it.
 
 ## Sharing, teams and accounts

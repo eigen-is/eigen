@@ -44,7 +44,7 @@ const MAX_AWARENESS_STATE_BYTES = 16 * 1024;
 export const MAX_SYNC_STEP_1_BYTES = 1024 * 1024;
 
 // Bun negotiates permessage-deflate, but it only deflates a frame when send() asks. Without that, a
-// large sheet's whole-state sync reply can't arrive within y-websocket's 30 s silence window on a slow link.
+// large sheet's whole-state sync reply takes a slow link far longer.
 const COMPRESS_FRAME_MIN_BYTES = 1024;
 
 // Typing fires many updates a second, so Modified is stamped at most once a minute.
