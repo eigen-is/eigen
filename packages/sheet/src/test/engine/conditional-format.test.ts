@@ -282,6 +282,15 @@ describe('engine/conditional-format — stop', () => {
 });
 
 describe('engine/conditional-format — dataBar', () => {
+    test('where every number lies below 0, the lowest fills its cell and the others end at the same edge', () => {
+        const styles = stylesOf(
+            sheetOf([[-100], [-90]], [{ type: 'dataBar', ranges: [[0, 0, 1, 0]], color: '#638ec6' }]),
+        );
+        const bar = { valueType: 'minus' as const, minusLen: 1, color: '#638ec6' };
+        expect(styles['0_0']?.dataBar).toEqual({ ...bar, valueLen: 1 });
+        expect(styles['1_0']?.dataBar).toEqual({ ...bar, valueLen: 0.9 });
+    });
+
     test('all-positive range renders plus bars sized proportionally to max', () => {
         const styles = stylesOf(
             sheetOf([[10], [20], [40]], [{ type: 'dataBar', ranges: [[0, 0, 2, 0]], color: '#638ec6' }]),

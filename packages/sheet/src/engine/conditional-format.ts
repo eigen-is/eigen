@@ -215,7 +215,9 @@ function countedNumber(sheet: Sheet, r: number, c: number, v: Scalar | null): nu
 function dataBarStyler(sheet: Sheet, ranges: readonly Rect[], color: string): RangeStyler | null {
     const bounds = extremes(numbersIn(sheet, ranges));
     if (!bounds) return null;
-    const { min, max } = bounds;
+    const { min } = bounds;
+    // The axis is at 0, also where every number lies below it.
+    const max = Math.max(bounds.max, 0);
     const plusLen = min < 0 ? Math.round((max / (max - min)) * 10) / 10 : 1;
     const minusLen = min < 0 ? Math.round((Math.abs(min) / (max - min)) * 10) / 10 : 0;
     return {
