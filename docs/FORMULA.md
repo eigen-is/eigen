@@ -27,7 +27,7 @@ Accepted: the transcendental functions, such as `LN`, `EXP`, `LOG`, the trigonom
 
 | Entry | What it holds |
 |---|---|
-| `@workspace/formula` | The engine, the function registry `FUNCTIONS` and the error values |
+| `@workspace/formula` | The engine, the function registry `FUNCTIONS`, `staysFixed` and the error values |
 | `@workspace/formula/text` | The parser and printers, A1 labels, sheet names, the edit transforms, the xlsx dialect and the stored-format constants |
 | `@workspace/formula/format` | Number display and `isError` |
 | `@workspace/formula/names` | The function names and their argument counts, for the formula editor's hints |
@@ -104,7 +104,7 @@ A formula whose result is blank and a formula never computed both have no value,
 
 `settled()` says whether nothing waits for a pass. A host writes it beside what it walks out of the engine, as the sheet workbook's `content()` does, and never sets the flag by hand: a `true` that is not so is never healed, since nothing reads those values again until a write reaches them.
 
-A shape's facts are flags worked out once per shape (`Fact` in `src/eval/facts.ts`); two of them matter here. A formula this build cannot compute, with a 3-D reference such as `Sheet1:Sheet3!A1` or a reference into another workbook, keeps the value it came with, and holds `#REF!` with none (`Fact.Kept`). An import or a paste writes it with its value (`setFormula`'s `given`, asked by `isGiven`). A call of a function this build lacks, such as `GETPIVOTDATA`, computes to `#NAME?`, but a load that is not computed keeps the file's cached value until something the formula reads changes (`Fact.Lacking`). So an imported file shows and exports Excel's answer. `staysFixed` says which of the two never change again: every kept formula, and a lacking one that reads no cell, no clock and nothing it works out as it runs, such as `WEBSERVICE("…")`. The xlsx import counts those cells ([EXPORT.md](EXPORT.md#an-imported-sheet-is-stored-as-computed)), so a function Eigen gains leaves the count by itself.
+A shape's facts are flags worked out once per shape (`Fact` in `src/eval/facts.ts`); two of them matter here. A formula this build cannot compute, with a 3-D reference such as `Sheet1:Sheet3!A1` or a reference into another workbook, keeps the value it came with, and holds `#REF!` with none (`Fact.Kept`). An import or a paste writes it with its value (`setFormula`'s `given`, asked by `isGiven`). A call of a function this build lacks, such as `GETPIVOTDATA`, computes to `#NAME?`, but a load that is not computed keeps the file's cached value until something the formula reads changes (`Fact.Lacking`). So an imported file shows and exports Excel's answer. `staysFixed` says which of the two no edit of a value changes again: every kept formula, and a lacking one that reads no cell and no clock, asks nothing about the workbook itself, as `SHEETS` does, and works out no reference as it runs, such as `WEBSERVICE("…")`. The xlsx import counts those cells ([EXPORT.md](EXPORT.md#an-imported-sheet-is-stored-as-computed)), so a function Eigen gains leaves the count by itself.
 
 ## A loop is found by computing it, and every cell on it holds `#REF!`
 

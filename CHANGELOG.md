@@ -16,6 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. **Show** takes you to the next one
 - **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right. Excel, Word and PowerPoint charts of this kind come in and go out
 - **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
+- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, as it does after an import. In Excel files it also counts the formula results that no longer update
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
 - **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash. **Move to folder → New folder** makes one and moves the mail into it
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access
@@ -24,9 +25,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list. That box takes `from:` and `to:` now too
 - **Mail apps that set themselves up** — Thunderbird finds your mail server by your email address, also when your mail domain differs from your web address, and offers your calendars and contacts when the two share a domain. For that, `autoconfig.` before the mail domain must point at your server
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
-
-- **Saved results in Excel files** — after you import an Excel file, a message counts the formula results that no longer update, such as those of a formula over several sheets or one that fills several cells
-- **What a conversion left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across before the new document opens
 
 ### Changed
 

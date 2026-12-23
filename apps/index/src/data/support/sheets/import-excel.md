@@ -27,16 +27,16 @@ When you insert, a sheet whose name is already taken gets a number, so **Budget*
 1. Open [Drive](/drive) and find the `.xlsx` file.
 2. Right-click the file (or open its **⋮** menu) and choose **Convert to sheet**.
 
-Drive creates a new spreadsheet in the same folder and opens it in Sheets. If something didn't come across, a message counts it first; click **Open** to go to the spreadsheet. The original `.xlsx` file stays in place.
+Drive creates a new spreadsheet in the same folder and opens it in Sheets. If something didn't come across or won't update, a message counts it first; click **Open** to go to the spreadsheet. The original `.xlsx` file stays in place.
 
 ## What comes across
 
-Every sheet comes across with its values, formulas, and formatting, including conditional formatting, data validation, frozen rows, hidden sheets, and [charts](/support/sheets/add-a-chart). Formulas calculate again when you edit a cell they read.
+Every sheet comes across with its values, formulas, and formatting, including conditional formatting, data validation, frozen rows, hidden sheets, and [charts](/support/sheets/add-a-chart). Most formulas calculate again when you edit a cell they read.
 
-Some results stay as the file saved them and no longer update, such as those of a formula that fills several cells, reads another workbook, or adds up a cell over several sheets. Check those before you rely on them.
+Some results stay as the file saved them and no longer update, such as the cells a formula fills beyond its first, a formula that reads another workbook, or a total of one cell over several sheets. Check those before you rely on them.
 
 Fonts become Eigen's own: Calibri or Arial shows in Inter, Times New Roman in Source Serif 4, and Courier New in JetBrains Mono.
 
-After an import into an open spreadsheet, a message counts the results that won't update and what didn't come across, such as a chart Eigen can't draw. Keep the original `.xlsx` file in Drive if you need those.
+After an import into an open spreadsheet, a message counts the results that won't update and what didn't come across, such as a chart Eigen can't draw. Comments don't come across either, and the message doesn't count them. Keep the original `.xlsx` file in Drive if you need any of those.
 
 To import a password-protected file, open it in Excel, remove the password, and save it first.

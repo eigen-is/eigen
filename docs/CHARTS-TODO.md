@@ -27,7 +27,7 @@ A new field nests inside a part the spec already stores, a per-series field in i
 
 These ride on charts Eigen does read, and the import drops them silently. Each needs drawing or a counted import warning.
 
-- **Tell the user what an imported chart lost** (S): Trend lines, error bars, data tables and text drawn in a chart go without a word, and an xlsx whose chart Eigen can't draw at all says nothing either. Count each as simplified or not imported in the message after an import. This one goes first, because leaving those parts undrawn rests on it.
+- **Tell the user what an imported chart lost** (S): Trend lines, error bars, data tables and text drawn in a chart go without a word. Count each as simplified or not imported in the message after an import or a convert. This one goes first, because leaving those parts undrawn rests on it.
 - **Names on two levels under a chart** (S–M): A chart with quarters under years reads only the quarters (`multiLvlStrRef` in `apps/api/src/lib/ooxml/ooxml-chart.ts`), so it shows Q1 to Q4 twice and no year. 14 UK government files in the corpus have one.
 - **Error bars**: 2 files.
 - **Data labels, per point**: a point's own `c:dLbl` is not read, so a nudged label (291 points in the corpus carry a `c:layout`), a custom text (about 40) and a deleted one (10, in 7 parts) read as their series' label. One gov.uk part shows labels only through per-point `c:dLbl showVal=1` under a series `showVal=0`, and reads as unlabelled.
