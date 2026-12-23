@@ -992,6 +992,26 @@ describe('What one verified mail writes', () => {
             expect(broadcasts).toEqual([SSEventType.CALENDAR_INVITE_CANCELLED, SSEventType.CALENDAR_EVENT_UPDATED]);
         });
 
+        test('delivered twice is one write and one notice, and a newer one still counts', async () => {
+            const uid = crypto.randomUUID();
+            await process(message('REQUEST', whole(uid)), ORG);
+            const cancel = (sequence: number) =>
+                told(() => process(message('CANCEL', dated(uid, 2, sequence)), ORG)).then((did) => [
+                    did.writes,
+                    did.notices.length,
+                ]);
+
+            expect([await cancel(2), await cancel(2), await cancel(3)]).toEqual([
+                [1, 1],
+                [0, 0],
+                [1, 1],
+            ]);
+            expect(await statusesOf(uid)).toEqual([
+                [null, 'confirmed'],
+                ['2026-05-02', 'cancelled'],
+            ]);
+        });
+
         test('for dates of a copy that holds no series is one write, and the last date takes the copy', async () => {
             const uid = crypto.randomUUID();
             await process(message('REQUEST', dated(uid, 2)), ORG);

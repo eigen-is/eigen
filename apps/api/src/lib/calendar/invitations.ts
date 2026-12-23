@@ -104,11 +104,15 @@ export async function cancelInvitationOccurrences(
                 if (!linked || !resource) return null;
                 const component = events.storedComponent(calendar, resource);
                 const revisions = storedRevisions(component);
+                const live = storedRecurrenceIds(component);
                 const edits = new Map<string, VEventEdit>();
                 const dates = new Map<string, CalendarEvent>();
                 for (const occurrence of occurrences) {
                     const key = occurrenceKey(occurrence, linked);
-                    if (!isNewerRevision(occurrence, revisions.get(key) ?? null)) continue;
+                    const held = revisions.get(key) ?? null;
+                    if (!isNewerRevision(occurrence, held)) continue;
+                    // A date the copy already holds as cancelled goes again only for a newer revision, never a redelivery.
+                    if (held && !live.has(key) && isNewerRevision(held, occurrence)) continue;
                     // A copy of single dates has no series to remove a date from, only the dates it holds.
                     const date = linked.recurrenceDate
                         ? copies.find((e) => e.recurrenceDate === key)
