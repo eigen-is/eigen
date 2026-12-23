@@ -101,7 +101,7 @@ function FolderPage() {
 
     // One capability set for menus, detail column and quick look.
     const capabilities = browseCapabilities(
-        useCanWriteFolder(ownerId, mountId, pathId),
+        useCanWriteFolder(ownerId, mountId, pathId) === true,
         useWritesByName(ownerId, mountId, pathId),
     );
 

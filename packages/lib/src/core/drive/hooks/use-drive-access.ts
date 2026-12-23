@@ -100,13 +100,13 @@ export function useIsEffectiveOwner(ownerId: string): boolean {
     return useIsEffectiveOwnerOf()(ownerId);
 }
 
-// An owner writes without asking the server; anyone else as the folder's share allows. The root alias names no
-// folder to ask about until it resolves.
-export function useCanWriteFolder(ownerId: string, mountId: string, pathId: string): boolean {
+// An owner writes without asking the server; anyone else as the folder's share allows, undefined until that is known.
+// The root alias names no folder to ask about until it resolves.
+export function useCanWriteFolder(ownerId: string, mountId: string, pathId: string): boolean | undefined {
     const isOwner = useIsEffectiveOwner(ownerId);
     const askServer = !isOwner && pathId !== DRIVE_ROOT_ALIAS;
     const { data: permissions } = useCheckPermissions(ownerId, mountId, askServer ? pathId : undefined);
-    return isOwner || permissions?.canWrite === true;
+    return isOwner || permissions?.canWrite;
 }
 
 // Whether the user holds write by name on an item in or at a folder, as the server decides it. Write from "Anyone signed
