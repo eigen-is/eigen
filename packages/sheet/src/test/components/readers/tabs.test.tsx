@@ -1,7 +1,7 @@
 // The tab strip reads the book: a tab per sheet in tab order, named and colored as the book holds it, a hidden sheet's
 // tab hidden, and All sheets listing the shown sheets with their colors. Its scroll buttons show once the tabs overflow
-// the strip, measured again whenever the strip or a tab changes size, a scroll off the start fades the left edge in,
-// and its count and sum read the selection.
+// the strip, measured again whenever the strip or a tab changes size, an added one included but not on an edit of a
+// cell, a scroll off the start fades the left edge in, and its count and sum read the selection.
 
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -78,13 +78,19 @@ test('All sheets lists the shown sheets, each with its color', async () => {
     expect(rows[0].querySelector<HTMLElement>('[style]')?.style.backgroundColor).toBe('#ff0000');
 });
 
-// The strip, measured 500 wide inside 200, after its last tab grew.
-async function overflowing() {
-    await openTabs();
+// The strip, its tabs 500 wide inside 200 from the next measure on.
+function narrowStrip() {
     const strip = tabs()[0].parentElement;
     if (!strip) throw new Error('no strip');
     Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 500 });
     Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 200 });
+    return strip;
+}
+
+// The strip, measured too narrow after its last tab grew.
+async function overflowing() {
+    await openTabs();
+    const strip = narrowStrip();
     await act(async () => resize(tabs()[2]));
     return strip;
 }
@@ -93,6 +99,31 @@ test('the scroll buttons show once a tab grows the tabs wider than the strip', a
     await openTabs();
     expect(document.querySelector('button[aria-label="Scroll tabs right"]')).toBeNull();
     await overflowing();
+    expect(document.querySelector('button[aria-label="Scroll tabs right"]')).not.toBeNull();
+});
+
+// The strip's observers before and after the book became one of these sheets.
+async function rebooked(...specs: Parameters<typeof workbookOf>) {
+    const dialog = await openTabs(bookParams(workbookOf({ cells: { A1: false } }, {})));
+    const observers = () => [...(watchers.get(narrowStrip()) ?? [])];
+    const before = observers();
+    await dialog.setContext((ctx) => {
+        ctx.book = bookParams(workbookOf(...specs)).book;
+    });
+    return { before, after: observers() };
+}
+
+test('an edit of a cell keeps the observer, as a new one measures at once on every edit', async () => {
+    const { before, after } = await rebooked({ cells: { A1: true } }, {});
+    expect(before.length).toBe(1);
+    expect(after.length).toBe(1);
+    expect(after[0] === before[0]).toBe(true);
+});
+
+test('the scroll buttons show once an added tab makes the tabs wider than the strip', async () => {
+    await rebooked({}, {}, {});
+    expect(tabs().length).toBe(3);
+    await act(async () => resize(tabs()[2]));
     expect(document.querySelector('button[aria-label="Scroll tabs right"]')).not.toBeNull();
 });
 

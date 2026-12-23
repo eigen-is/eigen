@@ -26,6 +26,8 @@ export function SheetTab() {
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const allowEdit = useWorkbook((c) => c.allowEdit);
+    const sheets = book.sheets();
+    const sheetIds = sheets.map(({ id }) => id).join();
     const tabContainerRef = useRef<HTMLDivElement>(null);
     const [overflows, setOverflows] = useState(false);
     const [atStart, setAtStart] = useState(true);
@@ -42,8 +44,8 @@ export function SheetTab() {
     };
 
     // The buttons show while the tabs overflow the strip: the strip resizes with the window and the stats beside it, and
-    // a tab with its name. A version of the book can add a tab, which is then observed too.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a new book can hold a tab element not yet observed
+    // a tab with its name. A new observer measures at once, so there is one per list of tabs, not one per edit.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: another list of sheets has tab elements not yet observed
     useEffect(() => {
         const container = tabContainerRef.current;
         if (!container) return;
@@ -51,7 +53,7 @@ export function SheetTab() {
         observer.observe(container);
         for (const tab of container.children) observer.observe(tab);
         return () => observer.disconnect();
-    }, [book]);
+    }, [sheetIds]);
 
     return (
         <div className="app-statusbar select-none items-stretch gap-1" onContextMenu={(e) => e.preventDefault()}>
@@ -75,8 +77,7 @@ export function SheetTab() {
                 <DropdownMenuContent side="top" align="start" collisionPadding={8}>
                     <ChoiceMenuItems
                         value={currentSheetId}
-                        options={book
-                            .sheets()
+                        options={sheets
                             .filter(({ fields }) => fields.hide !== 1)
                             .map(({ id, fields }) => ({
                                 value: id,
@@ -108,7 +109,7 @@ export function SheetTab() {
                         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 bg-gradient-to-r from-muted to-transparent" />
                     )}
                     <div ref={tabContainerRef} className="flex min-w-0 flex-1 overflow-hidden">
-                        {book.sheets().map((sheet) => (
+                        {sheets.map((sheet) => (
                             <SheetItem key={sheet.id} sheet={sheet} />
                         ))}
                     </div>
