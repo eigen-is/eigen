@@ -27,7 +27,7 @@ When you insert, a sheet whose name is already taken gets a number, so **Budget*
 1. Open [Drive](/drive) and find the `.xlsx` file.
 2. Right-click the file (or open its **⋮** menu) and choose **Convert to sheet**.
 
-Drive creates a new spreadsheet in the same folder and opens it in Sheets. The original `.xlsx` file stays in place.
+Drive creates a new spreadsheet in the same folder and opens it in Sheets. If something didn't come across, a message counts it first; click **Open** to go to the spreadsheet. The original `.xlsx` file stays in place.
 
 ## What comes across
 

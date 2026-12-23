@@ -1,6 +1,7 @@
 // The file-action runner performs a row of the shared file action registry for one subject, such as Download, Save to
-// Drive or a convert, and owns the pickers and progress dialogs those rows open. A host such as the file preview or a
-// chip's context menu builds one runner and renders its dialogs once, so a picker outlives the menu that opened it.
+// Drive or a convert, and owns the dialogs those rows open, such as a picker, a progress box or what a convert left
+// out. A host such as the file preview or a chip's context menu builds one runner and renders its dialogs once, so a
+// picker outlives the menu that opened it.
 
 import { openDocument } from '@workspace/lib/api';
 import { useImportContactsFile } from '@workspace/lib/contacts';
@@ -9,11 +10,13 @@ import { useConvertDocument } from '@workspace/lib/drive';
 import { importSourceOf, subjectInfo } from '@workspace/lib/file-subject';
 import { useImportMail } from '@workspace/lib/mail';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { ConvertTarget } from '@workspace/lib/types/drive-convert';
+import type { ConvertResult, ConvertTarget } from '@workspace/lib/types/drive-convert';
 import type { FileAction, FileActionId, FileImportSource, FileSubject } from '@workspace/lib/types/file-subject';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { useDialogValue } from '../../hooks/use-dialog-value';
 import { ImportToCalendarPicker } from '../calendar/import-to-calendar-picker';
+import { ConfirmDialog } from '../confirm-dialog';
 import { IMPORTING_CONTACTS_TITLE } from '../contacts/transfer-titles';
 import { ProgressDialog } from '../drive/progress-dialog';
 import { SaveToDrivePicker } from '../drive/save-to-drive-picker';
@@ -37,10 +40,10 @@ export type FileActionRunner = {
 // the time the picker is confirmed. A convert saves first, and its label names the row that asked.
 type PickerState = { subjects: FileSubject[]; convert?: { targetType: ConvertTarget; label: string } };
 
-const CONVERTING_TITLES: Record<ConvertTarget, string> = {
-    eigensheets: 'Converting to sheet',
-    eigendoc: 'Converting to document',
-    eigenslides: 'Converting to slides',
+const CONVERT_TITLES: Record<ConvertTarget, { running: string; done: string }> = {
+    eigensheets: { running: 'Converting to sheet', done: 'Converted to sheet' },
+    eigendoc: { running: 'Converting to document', done: 'Converted to document' },
+    eigenslides: { running: 'Converting to slides', done: 'Converted to slides' },
 };
 
 // A host whose subject is state (the right-clicked chip or row) passes null while there is none;
@@ -59,6 +62,8 @@ export function useFileActionRunner(
     const [picker, setPicker] = useState<PickerState>({ subjects: [] });
     const [pickerOpen, setPickerOpen] = useState(false);
     const [calendarPickerOpen, setCalendarPickerOpen] = useState(false);
+    // A convert whose file held something that did not come over, which the user reads before the document opens.
+    const converted = useDialogValue<ConvertResult & { targetType: ConvertTarget }>();
 
     const openPicker = (subjects: FileSubject[], convert?: PickerState['convert']) => {
         if (subjects.length === 0) return;
@@ -70,7 +75,12 @@ export function useFileActionRunner(
         if (!path.parentId) return;
         convertDocument.mutate(
             { ownerId: path.ownerId, mountId: path.mountId, pathId: path.id, parentId: path.parentId, targetType },
-            { onSuccess: (newPath) => openDocument(newPath) },
+            {
+                onSuccess: (result) => {
+                    if (result.summary) converted.openDialog({ ...result, targetType });
+                    else openDocument(result.path);
+                },
+            },
         );
     };
 
@@ -142,8 +152,9 @@ export function useFileActionRunner(
                     title={picker.convert?.label}
                     confirmLabel={picker.convert && 'Save and convert'}
                     onClose={() => setPickerOpen(false)}
-                    onSaved={(paths) => {
-                        if (picker.convert) for (const path of paths) convertPath(path, picker.convert.targetType);
+                    // A convert row acts on one file, so its save made one.
+                    onSaved={([path]) => {
+                        if (picker.convert && path) convertPath(path, picker.convert.targetType);
                     }}
                     onPartialFailure={(failed) => openPicker(failed, picker.convert)}
                 />
@@ -154,8 +165,22 @@ export function useFileActionRunner(
                 />
                 <ProgressDialog
                     open={convertDocument.isPending}
-                    title={convertDocument.variables ? CONVERTING_TITLES[convertDocument.variables.targetType] : ''}
+                    title={
+                        convertDocument.variables ? CONVERT_TITLES[convertDocument.variables.targetType].running : ''
+                    }
                 />
+                {converted.value && (
+                    <ConfirmDialog
+                        open={converted.open}
+                        onOpenChange={converted.setOpen}
+                        title={CONVERT_TITLES[converted.value.targetType].done}
+                        description={converted.value.summary}
+                        size="lg"
+                        cancelText="Close"
+                        confirmText="Open"
+                        onConfirm={() => converted.value && openDocument(converted.value.path)}
+                    />
+                )}
                 <ProgressDialog open={importContacts.isPending} title={IMPORTING_CONTACTS_TITLE} />
                 <ProgressDialog open={importMail.isPending} title="Importing mail" />
             </>

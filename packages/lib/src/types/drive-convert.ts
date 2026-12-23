@@ -1,8 +1,9 @@
 // How content moves between Drive files and documents: which office file converts to which document type, what an
-// import of a file into a document takes and answers, the body of a copy, and the labels and summary header of an
-// export. Routes such as convert and copy read them, and so do the file menus and file actions that call those routes.
+// import of a file into a document takes and answers, what a convert answers, the body of a copy, and the labels and
+// summary header of an export. Routes such as convert and copy read them, and so do the file menus and file actions
+// that call those routes.
 
-import type { EigenDocType, ExportFormat } from './drive';
+import type { DrivePath, EigenDocType, ExportFormat } from './drive';
 
 // What the convert route turns an office file into: the one format each target reads, by its extension alone, and the
 // type of the document it makes. The file action offers a convert by the same extension the route refuses on.
@@ -21,9 +22,11 @@ export function isConvertSource(name: string, target: ConvertTarget): boolean {
     return name.toLowerCase().endsWith(`.${CONVERT_SOURCES[target].format}`);
 }
 
-// What an import answers: `summary` says what the file held that did not come over, for a toast. A convert answers its
-// new document's path alone, and shows no summary: the document opens at once.
+// What an import answers: `summary` says what the file held that did not come over, or null when all of it did.
 export type ImportResult = { success: true; summary: string | null };
+
+// What a convert answers: the document it made, and the summary an import of the same file would give.
+export type ConvertResult = { path: DrivePath; summary: string | null };
 
 // An export answers with the file alone, so what the file left out rides in this header beside it, percent-encoded,
 // for the toast after a download or a print. A file that lost nothing has no such header.

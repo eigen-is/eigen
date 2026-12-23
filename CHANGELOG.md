@@ -26,6 +26,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 
 - **Saved results in Excel files** — after you import an Excel file, a message counts the formula results that no longer update, such as those of a formula over several sheets or one that fills several cells
+- **What a conversion left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across before the new document opens
 
 ### Changed
 

@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, import, powerpoint, pptx]
 related: [slides/export-slides, slides/add-slides]
 order: 100
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Bring a PowerPoint file (`.pptx`) into Slides in one of two ways: convert it in Drive into a new presentation, or import its slides into a presentation you already have open. The slides come across with their text, shapes, pictures, charts, and backgrounds.
@@ -15,7 +15,7 @@ Bring a PowerPoint file (`.pptx`) into Slides in one of two ways: convert it in 
 1. Open [Drive](/drive) and find the `.pptx` file.
 2. Right-click the file (or open its **⋮** menu) and choose **Convert to Slides**.
 
-Eigen creates a new presentation with the same name in the same folder, and opens it. The original `.pptx` file stays where it was.
+Eigen creates a new presentation with the same name in the same folder, and opens it. If something didn't come across, a message counts it first; click **Open** to go to the presentation. The original `.pptx` file stays where it was.
 
 ## Import into an open presentation
 
