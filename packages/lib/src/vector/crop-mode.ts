@@ -1,7 +1,7 @@
 // The math of cropping a picture by hand: a frame that shows part of a picture, and the whole picture around it. A
 // handle moves the frame while the picture holds still on screen, and a drag or an arrow key moves the picture under a
 // still frame. Every host of a crop mode asks it, such as the canvas. It works along the frame's own turned axes and on
-// the picture as seen, so after its flips, and every crop it answers can be stored.
+// the picture as seen, so after its flips, and every crop it answers can be stored. It also says which fields a drop stores.
 
 import type { Box } from './geometry';
 import { boxCenter, ORIGIN, rotatePoint } from './geometry';
@@ -57,6 +57,20 @@ export function applyCropChange(start: CropDraft, change: CropChange, flips: Cro
         frame: held ? boxOf(start.frame, across.span, down.span) : change.next,
         crop: cropOf(across, down, flips),
     };
+}
+
+// The fields a drop stores, or null where nothing changed. A crop only fits the frame it was made for, so a handle
+// writes both sides with it, even one that held still: beside a peer's side it would squash the picture.
+export function cropWrites(
+    change: CropChange,
+    start: CropDraft,
+    next: CropDraft,
+): ({ crop: string } & Partial<Box>) | null {
+    const crop = serializeCrop(next.crop) ?? '';
+    if (crop === serializeCrop(start.crop)) return null;
+    if (change.kind === 'photo') return { crop };
+    const { x, y, width, height } = next.frame;
+    return { crop, width, height, ...(x !== start.frame.x && { x }), ...(y !== start.frame.y && { y }) };
 }
 
 // The frame, with each edge that moved held to an edge of the picture within `threshold` scene units.

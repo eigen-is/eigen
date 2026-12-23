@@ -2,11 +2,12 @@
 // doc: one picture, several, a selection with something else in it, and each command one undo step. Crop mode's ways in
 // and out, its drags and its arrow keys are here too. Reset, and a crop of a fitted picture, wait for the picture's size.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { cropHandle, cropOverlay, drag, loadPictures, pointer } from '../../../crop-gestures';
 import { installHappyDom } from '../../../happy-dom';
 import { clickRow, menuRows } from '../../../menu-rows';
 import { renderInDocument } from '../../../render-in-document';
 
-const window = installHappyDom();
+installHappyDom();
 
 const Y = await import('yjs');
 const { WebsocketProvider } = await import('y-websocket');
@@ -55,36 +56,18 @@ spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(async () => Response.json(FILES), { preconnect: fetch.preconnect }),
 );
 
-// The browser's own loader, which happy-dom has none of: `slow` arrives when the test says so, and `broken` fails.
+// `slow` arrives when the test says so, and `broken` fails.
 const SIZES: Record<string, [number, number]> = { wide: [400, 100], tall: [100, 200], slow: [300, 100] };
-let arriveSlow = () => {};
-class LoadedImage {
-    public onload = () => {};
-    public onerror = () => {};
-    public naturalWidth = 0;
-    public naturalHeight = 0;
-    public set src(url: string) {
-        const id = Object.keys(SIZES).find((name) => url.includes(name));
-        if (!id) {
-            queueMicrotask(() => this.onerror());
-            return;
-        }
-        [this.naturalWidth, this.naturalHeight] = SIZES[id];
-        // The canvas and the panel each load it.
-        const others = arriveSlow;
-        if (id === 'slow') {
-            arriveSlow = () => {
-                others();
-                this.onload();
-            };
-        } else queueMicrotask(() => this.onload());
-    }
-}
-const realImage = Object.getOwnPropertyDescriptor(window, 'Image');
-Object.defineProperty(window, 'Image', { configurable: true, writable: true, value: LoadedImage });
+let slow = Promise.withResolvers<void>();
+loadPictures(async (url) => {
+    const id = Object.keys(SIZES).find((name) => url.includes(name));
+    if (!id) return null;
+    if (id === 'slow') await slow.promise;
+    const [width, height] = SIZES[id];
+    return { width, height };
+});
 afterAll(() => {
     mock.module('@workspace/lib/collab', () => realCollab);
-    if (realImage) Object.defineProperty(window, 'Image', realImage);
     provider.destroy();
 });
 
@@ -101,7 +84,7 @@ const ELEMENTS: (NewVectorElement & { id: string })[] = [
 ];
 
 beforeEach(() => {
-    arriveSlow = () => {};
+    slow = Promise.withResolvers();
     provider.destroy();
     doc = new Y.Doc();
     provider = new WebsocketProvider('ws://localhost:1', 'test', doc, { connect: false });
@@ -302,7 +285,7 @@ describe.each(DOORS)('from $door', ({ run, resetDisabled }) => {
 
 test('Reset image comes on once the picture has loaded', async () => {
     await select(['slow']);
-    await act(async () => arriveSlow());
+    await act(async () => slow.resolve());
     expect(panelButton('Reset image')?.disabled).toBe(false);
 });
 
@@ -334,23 +317,6 @@ test("a viewer's menu has no picture rows", async () => {
     expect(menuRows()).toEqual(['Download original image']);
 });
 
-// happy-dom has no pointer capture.
-Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
-
-const overlay = () => container.querySelector('[data-crop-overlay]');
-const HANDLES = ['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'];
-const handle = (name: string) => container.querySelectorAll('.eigen-crop-handle')[HANDLES.indexOf(name)];
-const pointer = (type: string, target: EventTarget | null, clientX: number, clientY: number) =>
-    act(async () => {
-        target?.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY }),
-        );
-    });
-async function drag(target: Element | null, dx: number, dy: number, drop = true) {
-    await pointer('pointerdown', target, 0, 0);
-    await pointer('pointermove', document, dx, dy);
-    if (drop) await pointer('pointerup', document, dx, dy);
-}
 const press = (key: string, init: KeyboardEventInit = {}) =>
     act(async () => {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
@@ -399,13 +365,11 @@ const WAYS_IN: [string, () => Promise<unknown>][] = [
     ['the panel', async () => act(async () => panelButton('Crop image')?.click())],
 ];
 const WAYS_OUT: [string, () => Promise<unknown>][] = [
-    ['Escape', () => press('Escape')],
     ['Enter', () => press('Enter')],
     ['a press outside the picture', () => click(5, 900)],
     ['another selection', () => act(async () => setSelection(['wide']))],
     ['another tool', () => act(async () => pickTool('rectangle'))],
     ['the panel', async () => act(async () => panelButton('Crop image')?.click())],
-    ["a peer's delete", () => act(async () => doc.transact(() => doc.getMap('elements').delete('whole'), 'peer'))],
 ];
 
 describe('crop mode', () => {
@@ -413,10 +377,10 @@ describe('crop mode', () => {
         const before = stored('whole');
         await select(['whole']);
         await open();
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
         expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('true');
         await press('Escape');
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
         expect(stored('whole')).toEqual(before);
         expect(undoManager.undoStack).toHaveLength(0);
     });
@@ -424,9 +388,9 @@ describe('crop mode', () => {
     test.each(WAYS_OUT)('closes with %s', async (_, close) => {
         await select(['whole']);
         await doubleClick('whole');
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
         await close();
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
         expect(undoManager.undoStack).toHaveLength(0);
     });
 
@@ -450,23 +414,25 @@ describe('crop mode', () => {
         expect(panelButton('Crop image')?.disabled).toBe(disabled);
     });
 
-    test('a double-click on a fitted picture opens it once its size is known', async () => {
+    test('a double-click on a fitted picture opens it, and presses its button, once its size is known', async () => {
         await change('slow', { crop: '', objectFit: 'contain' });
         await select(['slow']);
         await doubleClick('slow');
-        expect(overlay()).toBeNull();
-        await act(async () => arriveSlow());
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).toBeNull();
+        expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('false');
+        await act(async () => slow.resolve());
+        expect(cropOverlay()).not.toBeNull();
+        expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('true');
     });
 
     test('a picture whose file is gone does not open, nor does one a viewer double-clicks', async () => {
         await select(['gone']);
         await doubleClick('gone');
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
         await unmount();
         await select([], false);
         await doubleClick('wide');
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
     });
 
     // The whole picture is 400 × 160 around its 200 × 160 frame. It is flipped vertically.
@@ -474,30 +440,30 @@ describe('crop mode', () => {
         const before = stored('tall');
         await select(['tall']);
         await doubleClick('tall');
-        await drag(handle('e'), 60, 0);
+        await drag(cropHandle('e'), 60, 0);
         expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
-        await drag(overlay(), 40, 0);
+        await drag(cropOverlay(), 40, 0);
         expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.15 0 0.2 0' });
         expect(undoManager.undoStack).toHaveLength(2);
         await act(async () => undoManager.undo());
         expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
         await act(async () => undoManager.undo());
         expect(stored('tall')).toEqual(before);
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
     });
 
     test('a handle dragged to the edge of the picture snaps, and a whole picture stores no crop', async () => {
         await select(['tall']);
         await doubleClick('tall');
-        await drag(handle('w'), -96, 0);
-        await drag(handle('e'), 104, 0);
+        await drag(cropHandle('w'), -96, 0);
+        await drag(cropHandle('e'), 104, 0);
         expect(stored('tall')).toEqual({ x: 200, y: 0, width: 400, height: 160, crop: '', objectFit: 'fill' });
     });
 
     test('Shift on a corner keeps the shape of the frame', async () => {
         await select(['tall']);
         await doubleClick('tall');
-        await pointer('pointerdown', handle('se'), 0, 0);
+        await pointer('pointerdown', cropHandle('se'), 0, 0);
         await act(async () => {
             const at = { pointerId: 1, clientX: -50, clientY: 0, shiftKey: true };
             document.dispatchEvent(new PointerEvent('pointermove', at));
@@ -510,7 +476,7 @@ describe('crop mode', () => {
     test('the first change of a fitted picture starts from how it is drawn', async () => {
         await select(['whole']);
         await doubleClick('whole');
-        await drag(handle('s'), 0, -55);
+        await drag(cropHandle('s'), 0, -55);
         expect(stored('whole')).toEqual({
             x: 600,
             y: 0,
@@ -526,7 +492,7 @@ describe('crop mode', () => {
     test('a drag of a fitted picture that snaps back writes nothing', async () => {
         await select(['whole']);
         await doubleClick('whole');
-        await drag(overlay(), 6, 0);
+        await drag(cropOverlay(), 6, 0);
         expect(undoManager.undoStack).toHaveLength(0);
         expect(stored('whole').objectFit).toBe('contain');
     });
@@ -536,14 +502,14 @@ describe('crop mode', () => {
         await doubleClick('tall');
         const layer = () => container.querySelector('[data-element-id="tall"]')?.innerHTML;
         const [drawn, before] = [layer(), stored('tall')];
-        await drag(overlay(), 40, 0, false);
+        await drag(cropOverlay(), 40, 0, false);
         expect(layer()).not.toBe(drawn);
         expect(stored('tall')).toEqual(before);
         await press('Escape');
         expect(layer()).toBe(drawn);
         await pointer('pointerup', document, 40, 0);
         expect(stored('tall')).toEqual(before);
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
     });
 
     test('arrow keys move the picture under its frame, a run of them one undo step', async () => {
@@ -564,14 +530,34 @@ describe('crop mode', () => {
         await select(['tall']);
         await doubleClick('tall');
         await change('tall', { x: 340 });
-        await drag(handle('e'), 60, 0);
+        await drag(cropHandle('e'), 60, 0);
         expect(stored('tall')).toMatchObject({ x: 340, width: 260 });
-        await drag(handle('e'), 20, 0, false);
+        await drag(cropHandle('e'), 20, 0, false);
         await act(async () => doc.transact(() => doc.getMap('elements').delete('tall'), 'peer'));
         await pointer('pointerup', document, 20, 0);
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
         expect(doc.getMap('elements').has('tall')).toBe(false);
         expect(undoManager.undoStack).toHaveLength(1);
+    });
+
+    test('a handle drop lands whole over a crop a peer made during the drag', async () => {
+        const before = stored('tall');
+        await select(['tall']);
+        await doubleClick('tall');
+        await drag(cropHandle('e'), 60, 0, false);
+        await change('tall', { height: 80, crop: '0.25 0.5 0.25 0' });
+        await pointer('pointerup', document, 60, 0);
+        expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
+    });
+
+    test('a drag of the picture moves it as a peer left it during the drag', async () => {
+        const before = stored('tall');
+        await select(['tall']);
+        await doubleClick('tall');
+        await drag(cropOverlay(), 40, 0, false);
+        await change('tall', { width: 260, crop: '0.25 0 0.1 0' });
+        await pointer('pointerup', document, 40, 0);
+        expect(stored('tall')).toEqual({ ...before, width: 260, crop: '0.15 0 0.2 0' });
     });
 
     test('Delete deletes the picture', async () => {
@@ -579,7 +565,7 @@ describe('crop mode', () => {
         await doubleClick('tall');
         await press('Delete');
         expect(doc.getMap('elements').has('tall')).toBe(false);
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
     });
 
     test('a double-click outside only closes it, and the next one places a text box again', async () => {
@@ -594,7 +580,7 @@ describe('crop mode', () => {
         await select(['whole']);
         await doubleClick('whole');
         await twice();
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
         expect(count()).toBe(ELEMENTS.length);
         await twice();
         expect(count()).toBe(ELEMENTS.length + 1);
@@ -604,7 +590,7 @@ describe('crop mode', () => {
         await select(['whole']);
         await doubleClick('whole');
         await doubleClick('whole');
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
     });
 
     test('the wheel moves the page, except during a drag', async () => {
@@ -621,7 +607,7 @@ describe('crop mode', () => {
         await doubleClick('tall');
         const moved = await wheel();
         expect(await wheel()).not.toBe(moved);
-        for (const target of [overlay(), handle('e')]) {
+        for (const target of [cropOverlay(), cropHandle('e')]) {
             const before = scene()?.getAttribute('style');
             await drag(target, 30, 0, false);
             await wheel();
@@ -637,7 +623,7 @@ describe('crop mode', () => {
         await select(['tall']);
         await doubleClick('tall');
         const before = stored('tall');
-        for (const target of [overlay(), handle('e')]) {
+        for (const target of [cropOverlay(), cropHandle('e')]) {
             const input = container.querySelector('input');
             await act(async () => input?.focus());
             expect(document.activeElement).toBe(input);
@@ -649,20 +635,11 @@ describe('crop mode', () => {
         expect(stored('tall').crop).not.toBe(before.crop);
     });
 
-    test('the button is not pressed while the size of a fitted picture is on its way', async () => {
-        await change('slow', { crop: '', objectFit: 'contain' });
-        await select(['slow']);
-        await doubleClick('slow');
-        expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('false');
-        await act(async () => arriveSlow());
-        expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('true');
-    });
-
     test('a fitted picture without a size of its own is cropped from its box', async () => {
         await change('broken', { crop: '', objectFit: 'contain' });
         await select(['broken']);
         await doubleClick('broken');
-        await drag(handle('e'), -50, 0);
+        await drag(cropHandle('e'), -50, 0);
         expect(stored('broken')).toMatchObject({ width: 150, crop: '0 0 0.25 0' });
     });
 
@@ -670,7 +647,7 @@ describe('crop mode', () => {
         await select(['tall']);
         await act(async () => pickTool('rectangle'));
         await act(async () => panelButton('Crop image')?.click());
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
         expect(pickedTool).toBe('select');
     });
 
@@ -679,16 +656,16 @@ describe('crop mode', () => {
         await doubleClick('tall');
         await act(async () => setSelection(['wide']));
         await act(async () => setSelection(['tall']));
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
     });
 
     test('it ends when the right to edit goes, and stays ended when it returns', async () => {
         await select(['tall']);
         await doubleClick('tall');
         await act(async () => allowEdit(false));
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
         await act(async () => allowEdit(true));
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
     });
 
     // The shape's edge is 140 from the frame, far from the picture's own at 100.
@@ -697,7 +674,7 @@ describe('crop mode', () => {
         await change('whole', { x: 2400 });
         await select(['tall']);
         await doubleClick('tall');
-        await drag(handle('e'), 137, 0);
+        await drag(cropHandle('e'), 137, 0);
         expect(stored('tall').width).toBe(340);
     });
 });

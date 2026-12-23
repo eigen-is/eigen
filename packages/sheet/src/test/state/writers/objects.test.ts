@@ -300,10 +300,10 @@ describe('cropping an image', () => {
     const box = { x: 20, y: 30, width: 200, height: 100, angle: 0 };
     test.each<[string, ImageRecord, CropChange, FieldsOf<ImageRecord>]>([
         [
-            'a handle writes the side it moved and the crop',
+            'a handle writes both sides and the crop',
             cut,
             { kind: 'frame', next: { ...box, width: 260 } },
-            { crop: '0.25 0 0.1 0', width: 260 },
+            { crop: '0.25 0 0.1 0', width: 260, height: 100 },
         ],
         [
             'a drag of the picture writes the crop alone',
@@ -321,20 +321,20 @@ describe('cropping an image', () => {
             'a crop back to the whole picture is cleared',
             { ...cut, x: 200 },
             { kind: 'frame', next: { ...box, x: 100, width: 400 } },
-            { crop: null, x: 100, width: 400 },
+            { crop: null, x: 100, width: 400, height: 100 },
         ],
         [
             'a frame dragged off the sheet moves back onto it with its picture',
             cut,
             { kind: 'frame', next: { ...box, x: -30, width: 250 } },
-            { crop: '0.125 0 0.25 0', x: 0, width: 250 },
+            { crop: '0.125 0 0.25 0', x: 0, width: 250, height: 100 },
         ],
         // A turned frame's box leaves the sheet as its top comes in, though no one sees it do so.
         [
             'the top of a frame on its side takes nothing off its other sides',
             { ...cut, x: 0, angle: 90 },
             { kind: 'frame', next: { x: -15, y: 45, width: 200, height: 70, angle: 90 } },
-            { crop: '0.25 0.3 0.25 0', y: 45, height: 70 },
+            { crop: '0.25 0.3 0.25 0', y: 45, width: 200, height: 70 },
         ],
         [
             'nor does the top of a frame at a slant',
@@ -343,13 +343,13 @@ describe('cropping an image', () => {
                 kind: 'frame',
                 next: { x: -7.5, y: 30 + 15 * Math.cos(Math.PI / 6) + 15, width: 200, height: 70, angle: 30 },
             },
-            { crop: '0.25 0.3 0.25 0', y: 30 + 15 * Math.cos(Math.PI / 6) + 15, height: 70 },
+            { crop: '0.25 0.3 0.25 0', y: 30 + 15 * Math.cos(Math.PI / 6) + 15, width: 200, height: 70 },
         ],
         [
             'a frame stops at the largest side an object may have, its picture as wide as before',
             { ...cut, width: 2000 },
             { kind: 'frame', next: { ...box, width: 2900 } },
-            { crop: '0.25 0 0.222 0', width: CHART_MAX_SIDE },
+            { crop: '0.25 0 0.222 0', width: CHART_MAX_SIDE, height: 100 },
         ],
     ])('%s, in one batch', (_, record, moved, set) => {
         const { ctx, apply, batches, sheet, undo } = grid({}, withImage(record));
@@ -359,14 +359,26 @@ describe('cropping an image', () => {
         expect(sheet().records('image').get('i1')).toEqual(record);
     });
 
-    test('a drop leaves what a peer changed during the drag, and one that moved nothing writes nothing', () => {
-        const { ctx, apply, batches, sheet } = grid({}, withImage(cut));
-        const start = { frame: box, crop: { l: 0.25, t: 0, r: 0.25, b: 0 } };
-        updateFloatingBox(ctx, apply, { kind: 'image', id: 'i1' }, { y: 80 });
+    const start = { frame: box, crop: { l: 0.25, t: 0, r: 0.25, b: 0 } };
+
+    test("a handle drop lands whole over a peer's crop during the drag, and leaves the peer's move", () => {
+        const { ctx, apply, sheet } = grid({}, withImage(cut));
+        updateFloatingBox(ctx, apply, { kind: 'image', id: 'i1' }, { y: 80, height: 50 });
         cropFloatingImage(ctx, apply, 'i1', { kind: 'frame', next: { ...box, width: 260 } }, start);
-        expect(sheet().records('image').get('i1')).toMatchObject({ y: 80, width: 260 });
-        cropFloatingImage(ctx, apply, 'i1', { kind: 'photo', dx: 0, dy: 0 });
-        expect(batches).toHaveLength(2);
+        expect(sheet().records('image').get('i1')).toEqual({ ...cut, y: 80, width: 260, crop: '0.25 0 0.1 0' });
+    });
+
+    test('a drag of the picture moves it as a peer left it during the drag', () => {
+        const { ctx, apply, sheet } = grid({}, withImage({ ...cut, width: 260, crop: '0.25 0 0.1 0' }));
+        cropFloatingImage(ctx, apply, 'i1', { kind: 'photo', dx: 40, dy: 0 }, start);
+        expect(sheet().records('image').get('i1')).toEqual({ ...cut, width: 260, crop: '0.15 0 0.2 0' });
+    });
+
+    test('a drop that moved nothing writes nothing', () => {
+        const { ctx, apply, batches } = grid({}, withImage(cut));
+        cropFloatingImage(ctx, apply, 'i1', { kind: 'photo', dx: 0, dy: 0 }, start);
+        cropFloatingImage(ctx, apply, 'i1', { kind: 'frame', next: box }, start);
+        expect(batches).toEqual([]);
     });
 });
 

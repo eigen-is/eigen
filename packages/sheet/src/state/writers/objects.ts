@@ -18,11 +18,11 @@ import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/ty
 import type { EigenClipboardChartItem, EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { Box, CropChange, CropDraft, FlipAxis, ImageSize, ZOp } from '@workspace/lib/vector';
 import {
+    cropWrites,
     DUPLICATE_OFFSET,
     flipImage,
     generateNKeysBetween,
     randomSeed,
-    serializeCrop,
     uncroppedFrame,
     zOrderKeys,
 } from '@workspace/lib/vector';
@@ -106,19 +106,13 @@ export function resetFloatingImage(ctx: Context, apply: Apply, id: string, pictu
     });
 }
 
-// A drop or a nudge of crop mode. It writes what the change moved since `start`, so a peer's edit of the rest stays.
+// A drop or a nudge of crop mode. A handle counts from `start`, the image as the drag began, and a move of the picture
+// from the image as it is now, so a peer's resize during the drag stays.
 export function cropFloatingImage(ctx: Context, apply: Apply, id: string, change: CropChange, start?: CropDraft): void {
     writeImage(ctx, apply, id, (image) => {
-        const from = start ?? imageCropDraft(image);
-        const next = changedCrop(image, from, change);
-        const crop = serializeCrop(next.crop);
-        return {
-            ...(crop !== serializeCrop(from.crop) && { crop: crop || null }),
-            ...boxWrites(
-                image,
-                pickBy(next.frame, (value, field) => value !== from.frame[field]),
-            ),
-        };
+        const from = (change.kind === 'frame' && start) || imageCropDraft(image);
+        const writes = cropWrites(change, from, changedCrop(image, from, change));
+        return writes ? { ...writes, crop: writes.crop || null } : {};
     });
 }
 

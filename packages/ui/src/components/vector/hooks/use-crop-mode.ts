@@ -8,14 +8,13 @@ import type {
     Box,
     CropChange,
     CropDraft,
-    ImageCrop,
     VectorElement,
     VectorElementPatch,
     VectorImageElement,
 } from '@workspace/lib/vector';
-import { applyCropChange, drawnCrop, serializeCrop } from '@workspace/lib/vector';
+import { applyCropChange, cropWrites, drawnCrop, serializeCrop } from '@workspace/lib/vector';
 import { sealed } from '@workspace/ui/components/properties-panel';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type * as Y from 'yjs';
 import { useImageSizes } from '../../../hooks/use-image-sizes';
 import { elementBox } from '../tools/boxes';
@@ -68,6 +67,9 @@ export function useCropMode({
     const src = picture && resolveMediaUrl(picture.mediaName);
     const size = useImageSizes(src ? [src] : []).get(src ?? '');
     const crop = picture && src ? drawnCrop(picture, size) : null;
+    // A drop runs in the render its drag began in, and a peer may have changed the picture since.
+    const live = useRef({ picture, crop });
+    live.current = { picture, crop };
 
     const ended = croppingId !== null && !src;
     useEffect(() => {
@@ -97,30 +99,24 @@ export function useCropMode({
         },
         nudgeCrop: (dx, dy) => {
             if (!picture || !crop) return {};
-            const start = { frame: elementBox(picture), crop };
-            return cropFields(applyCropChange(start, { kind: 'photo', dx, dy }, picture).crop);
+            return cropPatch(picture, { frame: elementBox(picture), crop }, { kind: 'photo', dx, dy });
         },
         onCropTransform: (change, start) => {
             if (!picture) return;
             const next = applyCropChange(start, change, picture);
-            setPreviews({ [picture.id]: { ...next.frame, ...cropFields(next.crop) } });
+            setPreviews({ [picture.id]: { ...next.frame, crop: serializeCrop(next.crop) ?? '', objectFit: 'fill' } });
         },
         onCropCommit: (change, start) => {
-            if (!picture) return;
-            const { frame, crop: cut } = applyCropChange(start, change, picture);
-            // Only what the drag changed, so a photo drag never writes a stale box over a peer's move.
-            const fields: VectorElementPatch = {};
-            if (serializeCrop(cut) !== serializeCrop(start.crop)) Object.assign(fields, cropFields(cut));
-            if (frame.x !== start.frame.x) fields.x = frame.x;
-            if (frame.y !== start.frame.y) fields.y = frame.y;
-            if (frame.width !== start.frame.width) fields.width = frame.width;
-            if (frame.height !== start.frame.height) fields.height = frame.height;
+            const { picture, crop } = live.current;
+            if (!picture || !crop) return;
+            const from = change.kind === 'photo' ? { frame: elementBox(picture), crop } : start;
+            const fields = cropPatch(picture, from, change);
             if (Object.keys(fields).length) sealed(undoManager, () => updateElement(picture.id, fields));
         },
     };
 }
 
-// applyCropChange stays in the stored bounds, so a crop that is refused can't come from it.
-function cropFields(crop: ImageCrop): { crop: string; objectFit: 'fill' } {
-    return { crop: serializeCrop(crop) ?? '', objectFit: 'fill' };
+function cropPatch(picture: VectorImageElement, start: CropDraft, change: CropChange): VectorElementPatch {
+    const writes = cropWrites(change, start, applyCropChange(start, change, picture));
+    return writes ? { ...writes, objectFit: 'fill' } : {};
 }

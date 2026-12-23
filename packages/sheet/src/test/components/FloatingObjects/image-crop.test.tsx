@@ -1,12 +1,13 @@
 // Crop, Flip and Reset image on a sheet's image, from its menu and the panel's Image section, and crop mode's ways in
 // and out, its drags and its arrow keys, on a mounted Workbook. Each edit is one batch and one undo step.
-import { afterAll, afterEach, describe, expect, jest, test } from 'bun:test';
+import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { driveKeys, MediaResolverProvider } from '@workspace/lib/drive';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch, ChartRecord, ImageRecord } from '@workspace/lib/sheets/ops';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { cropHandle, cropOverlay, drag, loadPictures, pointer } from '@workspace/ui/test/crop-gestures';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
@@ -14,7 +15,7 @@ import type { ReactNode } from 'react';
 import { workbookOf } from '../../book';
 import { documentOf } from '../../document';
 
-const window = installHappyDom();
+installHappyDom();
 
 const { act, createRef, useContext } = await import('react');
 const { createRoot } = await import('react-dom/client');
@@ -22,24 +23,10 @@ const { LayoutContext } = await import('@workspace/ui/components/layout/app');
 const { ImagePanelSection, Workbook } = await import('../../../components');
 type WorkbookInstance = import('../../../components').WorkbookInstance;
 
-// happy-dom has no pointer capture, and loads no picture: the source of cat.png is 400 × 100.
-Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
-class LoadedImage {
-    public onload = () => {};
-    // An SVG with no size of its own reports 0.
-    public static width = 400;
-    public static loads = true;
-    public naturalWidth = LoadedImage.width;
-    public naturalHeight = 100;
-    public set src(_: string) {
-        if (LoadedImage.loads) queueMicrotask(() => this.onload());
-    }
-}
-const realImage = Object.getOwnPropertyDescriptor(window, 'Image');
-Object.defineProperty(window, 'Image', { configurable: true, writable: true, value: LoadedImage });
-afterAll(() => {
-    if (realImage) Object.defineProperty(window, 'Image', realImage);
-});
+// The source of cat.png. An SVG with no size of its own reports 0.
+const LOADED = { width: 400, height: 100 };
+let picture = async () => LOADED;
+loadPictures(() => picture());
 
 const PATH = drivePath({ name: 'cat.png', mimeType: 'image/png' });
 // The whole picture is 400 × 100 around the frame, from 100 left of it to 100 right of it.
@@ -69,8 +56,7 @@ function Screen({ isMobile, children }: { isMobile: boolean; children: ReactNode
 let unmount = async () => {};
 afterEach(async () => {
     await unmount();
-    LoadedImage.width = 400;
-    LoadedImage.loads = true;
+    picture = async () => LOADED;
 });
 
 async function mount(record: Partial<ImageRecord> = {}, { allowEdit = true, isMobile = false } = {}) {
@@ -129,8 +115,6 @@ async function mount(record: Partial<ImageRecord> = {}, { allowEdit = true, isMo
         content,
         batches,
         container,
-        overlay: () => container.querySelector('[data-crop-overlay]'),
-        handle: (name: string) => container.querySelectorAll('.eigen-crop-handle')[HANDLES.indexOf(name)],
         record: () => workbook.current?.book().sheet('s1')?.records('image').get('i1'),
         undo: () => act(async () => workbook.current?.undo()),
         peer: (ops: Batch['ops']) =>
@@ -148,13 +132,6 @@ async function mount(record: Partial<ImageRecord> = {}, { allowEdit = true, isMo
     };
 }
 
-const HANDLES = ['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'];
-const pointer = (type: string, target: EventTarget | null, clientX = 0, clientY = 0, init: PointerEventInit = {}) =>
-    act(async () => {
-        target?.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, clientX, clientY, ...init }),
-        );
-    });
 const mouse = (type: string, target: EventTarget | null, init: MouseEventInit = {}) =>
     act(async () => {
         target?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
@@ -165,11 +142,6 @@ async function press(target: EventTarget) {
     await mouse('click', target);
 }
 const doubleClick = (target: EventTarget | null) => mouse('dblclick', target);
-async function drag(target: Element | null, dx: number, dy: number, drop = true) {
-    await pointer('pointerdown', target);
-    await pointer('pointermove', document, dx, dy);
-    if (drop) await pointer('pointerup', document, dx, dy);
-}
 // At what has the focus, as the browser sends a key.
 const key = (name: string, init: KeyboardEventInit = {}) =>
     act(async () => {
@@ -222,12 +194,12 @@ describe.each(DOORS)('from $door', ({ run }) => {
     test('Crop image opens crop mode with the keys on the image, and the same row closes it', async () => {
         const grid = await mount();
         await run(grid, 'Crop image');
-        expect(grid.overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
         expect(panelButton('Crop image')?.getAttribute('aria-pressed')).toBe('true');
         const focused = () => document.activeElement?.getAttribute('data-floating-id') === 'i1';
         await waitUntil(focused, 'the focus on the image');
         await run({ ...grid, select: async () => {} }, 'Crop image');
-        expect(grid.overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
         expect(grid.batches()).toEqual([]);
     });
 });
@@ -239,56 +211,46 @@ test('Reset image is off for an image with no crop', async () => {
 });
 
 test.each([
-    [
-        'is still loading',
-        () => {
-            LoadedImage.loads = false;
-        },
-    ],
-    [
-        'has no size of its own',
-        () => {
-            LoadedImage.width = 0;
-        },
-    ],
+    ['is still loading', () => new Promise<typeof LOADED>(() => {})],
+    ['has no size of its own', async () => ({ width: 0, height: 100 })],
 ])('Reset image is off while the picture %s', async (_, load) => {
-    load();
+    picture = load;
     const { select } = await mount();
     await select();
     expect(panelButton('Reset image')?.disabled).toBe(true);
 });
 
 test('Crop image is off for an image whose file is gone, and Enter starts none', async () => {
-    const { select, overlay } = await mount({ mediaName: 'gone.png' });
+    const { select } = await mount({ mediaName: 'gone.png' });
     await select();
     expect(panelButton('Crop image')?.disabled).toBe(true);
     await key('Enter');
-    expect(overlay()).toBeNull();
+    expect(cropOverlay()).toBeNull();
 });
 
 test('a chart has no Image section and does not crop', async () => {
-    const { content, overlay } = await mount();
+    const { content } = await mount();
     await press(content('c1'));
     expect(panelButton('Crop image')).toBeUndefined();
     await doubleClick(content('c1'));
-    expect(overlay()).toBeNull();
+    expect(cropOverlay()).toBeNull();
 });
 
 test('a viewer gets no Image section, no rows and no crop mode', async () => {
-    const { content, open, overlay } = await mount({}, { allowEdit: false });
+    const { content, open } = await mount({}, { allowEdit: false });
     await open();
     await key('Enter');
-    expect(overlay()).toBeNull();
+    expect(cropOverlay()).toBeNull();
     expect(panelButton('Flip horizontally')).toBeUndefined();
     await mouse('contextmenu', content());
     expect(menuRows()).toEqual(['Download original image']);
 });
 
 test('on a phone the menu flips and resets, and nothing crops', async () => {
-    const { content, open, overlay } = await mount({}, { isMobile: true });
+    const { content, open } = await mount({}, { isMobile: true });
     await open();
     await key('Enter');
-    expect(overlay()).toBeNull();
+    expect(cropOverlay()).toBeNull();
     await mouse('contextmenu', content());
     const rows = menuRows();
     expect(rows).not.toContain('Crop image');
@@ -297,27 +259,27 @@ test('on a phone the menu flips and resets, and nothing crops', async () => {
 });
 
 test('a window made as narrow as a phone ends the crop', async () => {
-    const { open, overlay, toPhone } = await mount();
+    const { open, toPhone } = await mount();
     await open();
     await toPhone();
-    expect(overlay()).toBeNull();
+    expect(cropOverlay()).toBeNull();
 });
 
 describe('crop mode', () => {
     test('opens with a double-click or with Enter, and edits no cell', async () => {
-        const { container, open, select, overlay, batches, cellEditor } = await mount();
+        const { container, open, select, batches, cellEditor } = await mount();
         await open();
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
         await key('Enter');
-        expect(overlay()).toBeNull();
+        expect(cropOverlay()).toBeNull();
         await select();
         await key('Enter');
-        expect(overlay()).not.toBeNull();
-        await mouse('mousedown', overlay());
-        await doubleClick(overlay());
+        expect(cropOverlay()).not.toBeNull();
+        await mouse('mousedown', cropOverlay());
+        await doubleClick(cropOverlay());
         await doubleClick(document.querySelector('.eigen-crop-handle'));
         await key('a');
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
         expect(cellEditor()).toBe('0');
         expect(batches()).toEqual([]);
         await doubleClick(container.querySelector('.sheet-cell-area'));
@@ -325,7 +287,6 @@ describe('crop mode', () => {
     });
 
     const WAYS_OUT: [string, (grid: Grid) => Promise<unknown>][] = [
-        ['Escape', () => key('Escape')],
         [
             'a press on a cell',
             async ({ container }) => {
@@ -346,45 +307,47 @@ describe('crop mode', () => {
                 await mouse('click', tab);
             },
         ],
-        ["a peer's delete", ({ peer }) => peer([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1' }])],
     ];
     test.each(WAYS_OUT)('ends with %s and keeps the crop so far', async (_, close) => {
         const grid = await mount();
         await grid.open();
-        await drag(grid.overlay(), 40, 0);
+        await drag(cropOverlay(), 40, 0);
         await close(grid);
-        expect(grid.overlay()).toBeNull();
-        if (grid.record()) expect(grid.record()?.crop).toBe('0.15 0 0.35 0');
+        expect(cropOverlay()).toBeNull();
+        expect(grid.record()?.crop).toBe('0.15 0 0.35 0');
     });
 
     test('Escape ends it before it lets go of the image', async () => {
-        const { open, content } = await mount();
+        const { open, content, record } = await mount();
         await open();
+        await drag(cropOverlay(), 40, 0);
         await key('Escape');
+        expect(cropOverlay()).toBeNull();
+        expect(record()?.crop).toBe('0.15 0 0.35 0');
         expect(content().parentElement?.getAttribute('data-active')).toBe('true');
         await key('Escape');
         expect(content().parentElement?.getAttribute('data-active')).toBeNull();
     });
 
     test('each drop is one batch and one undo step, and undo stays in crop mode', async () => {
-        const { before, open, overlay, handle, record, batches, undo } = await mount();
+        const { before, open, record, batches, undo } = await mount();
         await open();
-        await drag(handle('e'), 60, 0);
+        await drag(cropHandle('e'), 60, 0);
         expect(record()).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
-        await drag(overlay(), 40, 0);
+        await drag(cropOverlay(), 40, 0);
         expect(record()).toEqual({ ...before, width: 260, crop: '0.15 0 0.2 0' });
         expect(batches()).toHaveLength(2);
         await undo();
         expect(record()).toEqual({ ...before, width: 260, crop: '0.25 0 0.1 0' });
         await undo();
         expect(record()).toEqual(before);
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
     });
 
     test('a drag shows on the image before it is stored, and Escape takes back that drag only', async () => {
-        const { before, open, overlay, handle, content, record } = await mount();
+        const { before, open, content, record } = await mount();
         await open();
-        for (const target of [overlay, () => handle('e')]) {
+        for (const target of [cropOverlay, () => cropHandle('e')]) {
             const drawn = content().innerHTML;
             await drag(target(), 40, 0, false);
             expect(content().innerHTML).not.toBe(drawn);
@@ -392,7 +355,7 @@ describe('crop mode', () => {
             expect(content().innerHTML).toBe(drawn);
             await pointer('pointerup', document, 40, 0);
             expect(record()).toEqual(before);
-            expect(overlay()).not.toBeNull();
+            expect(cropOverlay()).not.toBeNull();
         }
     });
 
@@ -408,12 +371,12 @@ describe('crop mode', () => {
     });
 
     test('a run of arrow keys ends at any other key or a press, and the next edit is its own step', async () => {
-        const { before, open, overlay, record, undo } = await mount();
+        const { before, open, record, undo } = await mount();
         await open();
         await key('ArrowRight');
         await key('x');
         await key('ArrowRight');
-        await drag(overlay(), 40, 0);
+        await drag(cropOverlay(), 40, 0);
         expect(record()?.crop).toBe('0.145 0 0.355 0');
         await undo();
         expect(record()?.crop).toBe('0.245 0 0.255 0');
@@ -424,10 +387,10 @@ describe('crop mode', () => {
     });
 
     test('a press on the picture or a handle takes the keys back from the panel', async () => {
-        const { open, overlay, handle, record } = await mount();
+        const { open, record } = await mount();
         await open();
-        for (const target of [overlay(), handle('e')]) {
-            await clickPanel('Flip horizontally');
+        for (const target of [cropOverlay(), cropHandle('e')]) {
+            panelButton('Flip horizontally')?.focus();
             const crop = record()?.crop;
             await pointer('pointerdown', target);
             await pointer('pointerup', document);
@@ -437,37 +400,38 @@ describe('crop mode', () => {
     });
 
     test('a handle keeps the smallest side an image may have', async () => {
-        const { open, handle, record } = await mount();
+        const { open, record } = await mount();
         await open();
-        await drag(handle('e'), -300, 0);
+        await drag(cropHandle('e'), -300, 0);
         expect(record()?.width).toBe(20);
     });
 
     test("a peer's delete ends a drag without a write", async () => {
-        const { open, handle, peer, record, batches } = await mount();
+        const { open, peer, record, batches } = await mount();
         await open();
-        await drag(handle('e'), 20, 0, false);
+        await drag(cropHandle('e'), 20, 0, false);
         await peer([{ kind: 'record', sheet: 's1', type: 'image', id: 'i1' }]);
         await pointer('pointerup', document, 20, 0);
+        expect(cropOverlay()).toBeNull();
         expect(record()).toBeUndefined();
         expect(batches()).toHaveLength(1);
     });
 
     test("a right-click keeps it and opens the image's menu, and a long press there opens no cell menu", async () => {
-        const { open, overlay } = await mount();
+        const { open } = await mount();
         await open();
         jest.useFakeTimers();
         try {
-            await pointer('pointerdown', overlay(), 0, 0, { pointerType: 'touch' });
+            await pointer('pointerdown', cropOverlay(), 0, 0, { pointerType: 'touch' });
             await act(async () => void jest.advanceTimersByTime(600));
             await pointer('pointerup', document);
             expect(document.querySelector('[role="menu"]')).toBeNull();
         } finally {
             jest.useRealTimers();
         }
-        await mouse('contextmenu', overlay());
+        await mouse('contextmenu', cropOverlay());
         expect(menuRows()).toContain('Crop image');
-        expect(overlay()).not.toBeNull();
+        expect(cropOverlay()).not.toBeNull();
     });
 
     test('Delete deletes the image', async () => {

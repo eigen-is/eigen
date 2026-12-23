@@ -2,16 +2,14 @@
 // and ends each gesture once however it ends. It draws the whole picture around the frame, mirrored if it is flipped.
 import { afterEach, expect, test } from 'bun:test';
 import type { CropChange, CropDraft } from '@workspace/lib/vector';
+import { cropOverlay, pointer } from '../../crop-gestures';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
-const window = installHappyDom();
+installHappyDom();
 
 const { act, createElement } = await import('react');
 const { CropOverlay } = await import('../../../components/transform/crop-overlay');
-// happy-dom has no pointer capture.
-Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
-
 let unmount = async () => {};
 afterEach(() => unmount());
 
@@ -43,27 +41,21 @@ async function render(flips = { flipH: false, flipV: false }) {
     return { heard, starts };
 }
 
-const photo = () => document.querySelector('[data-crop-overlay]');
-const fire = (type: string, target: EventTarget | null, clientX = 0, button = 0) =>
-    act(async () => {
-        target?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX, button }));
-    });
-
 test('a drag of the picture reports its move in scene units, then commits and ends once', async () => {
     const { heard, starts } = await render();
-    await fire('pointerdown', photo());
-    await fire('pointermove', document, 80);
-    await fire('pointerup', document, 80);
-    await fire('pointerup', document, 80);
+    await pointer('pointerdown', cropOverlay());
+    await pointer('pointermove', document, 80);
+    await pointer('pointerup', document, 80);
+    await pointer('pointerup', document, 80);
     expect(heard).toEqual([{ kind: 'photo', dx: 40, dy: 0 }, 'commit', 'end']);
     expect(starts).toEqual([START]);
 });
 
 test('a dragged picture snaps flush to the frame within the same distance on screen at any zoom', async () => {
     const { heard } = await render();
-    await fire('pointerdown', photo());
-    await fire('pointermove', document, 193);
-    await fire('pointermove', document, 190);
+    await pointer('pointerdown', cropOverlay());
+    await pointer('pointermove', document, 193);
+    await pointer('pointermove', document, 190);
     expect(heard).toEqual([
         { kind: 'photo', dx: 100, dy: 0 },
         { kind: 'photo', dx: 95, dy: 0 },
@@ -71,19 +63,19 @@ test('a dragged picture snaps flush to the frame within the same distance on scr
 });
 
 test.each([
-    ['a press that never moved', () => fire('pointerup', document)],
+    ['a press that never moved', () => pointer('pointerup', document)],
     ['an unmount', () => unmount()],
 ])('%s ends the drag of the picture with no commit', async (_, end) => {
     const { heard } = await render();
-    await fire('pointerdown', photo());
+    await pointer('pointerdown', cropOverlay());
     await end();
     expect(heard).toEqual(['end']);
 });
 
 test('Escape ends the drag of the picture and goes no further', async () => {
     const { heard } = await render();
-    await fire('pointerdown', photo());
-    await fire('pointermove', document, 80);
+    await pointer('pointerdown', cropOverlay());
+    await pointer('pointermove', document, 80);
     let reached = false;
     const listen = () => {
         reached = true;
@@ -102,18 +94,10 @@ test('a right-click is left to the host', async () => {
         reached = true;
     };
     document.addEventListener('pointerdown', listen);
-    await fire('pointerdown', photo(), 0, 2);
+    await pointer('pointerdown', cropOverlay(), 0, 0, { button: 2 });
     document.removeEventListener('pointerdown', listen);
     expect(reached).toBe(true);
     expect(heard).toEqual([]);
-});
-
-test('a handle snaps to the edge of the picture', async () => {
-    const { heard } = await render();
-    const west = document.querySelectorAll('.eigen-crop-handle')[6];
-    await fire('pointerdown', west);
-    await fire('pointermove', document, -194);
-    expect(heard.at(-1)).toEqual({ kind: 'frame', next: { x: -100, y: 0, width: 300, height: 100, angle: 0 } });
 });
 
 test('the picture lies around the frame, mirrored about its middle', async () => {
