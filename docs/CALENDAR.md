@@ -396,13 +396,13 @@ Accepted: a redelivered private message, or the organizer's next one, hides a co
 
 Accepted: a copy filed without the `CLASS` its organizer sent, as Eigen filed them before it read that line, stays open until the organizer's next private message, since nothing in the copy says it was private. Reopen if a colleague reads such an event.
 
-Accepted: Free follows no later message, so a copy that started as Free stays Free when the organizer gives the all-day event a time, and a date the organizer cancels and later restores comes back with the series' Free. Reopen if guests are booked over such a meeting.
+Accepted: Free follows no later message, so a copy that started as Free stays Free when the organizer gives the all-day event a time, and a date the organizer cancels and later restores comes back with the series' Free. After a split a date the guest freed alone can read as Busy, when the new series lists no exception for it. Reopen if guests are booked over such a meeting.
 
 Accepted: a guest's mark on one date goes with that date's override, when the organizer's new time, length or rule drops it or when they cancel the date. Reopen if such a date shows what a guest had hidden.
 
 Accepted: Private and Free picked together on an invited series apply to every date without a question, because Private is for the whole series. Reopen if guests free a series they meant to free for one date.
 
-Accepted: a copy filed anew has none of the guest's marks, such as after the organizer moved the event to another owner's calendar, after the guest deleted the copy or was removed and added again, and after a split that reaches the guest by mail, whose file names no older series. Reopen if a colleague reads an event a guest had hidden.
+Accepted: a copy filed anew has none of the guest's marks, such as after the organizer moved the event to another owner's calendar, after the guest deleted the copy or was removed and added again, and after a split that reaches the guest by mail, whose file names no older series, or that a second save of the new series overtakes. Reopen if a colleague reads an event a guest had hidden.
 
 Accepted: a guest's device that marks one date the copy holds no VEVENT for changes nothing, as with that date's alarms ([CALDAV.md](CALDAV.md#a-put-is-judged-inside-the-write-lock)). Reopen if guests mark single dates from a phone.
 
