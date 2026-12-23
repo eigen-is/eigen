@@ -64,7 +64,7 @@ function MeetingRow({ event, href }: UpcomingMeeting) {
     const title = event.title || '(No title)';
     const elsewhere = !parseCallLink(href) && { target: '_blank', rel: 'noopener noreferrer' };
     return (
-        <li className="flex items-center gap-3 px-2 py-1.5 text-sm">
+        <li className="flex items-center gap-3 px-2 py-1.5 text-sm sm:py-0 sm:not-first:pt-2">
             <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:gap-3">
                 <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{formatEventHours(event)}</span>
                 <span className="truncate font-medium" title={title}>
