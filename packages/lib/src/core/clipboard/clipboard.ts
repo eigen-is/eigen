@@ -18,6 +18,7 @@ import type {
     EigenClipboardTypography,
 } from '../../types/clipboard';
 import type { DrivePath } from '../../types/drive';
+import { parseCrop } from '../../vector/image-crop';
 import {
     listEigenMediaRefs,
     replaceEigenMediaHrefs,
@@ -46,6 +47,9 @@ export function buildImageClipboardItem(args: {
     source: DrivePath;
     box: ClipboardBox;
     caption?: string;
+    crop?: string;
+    flipH?: boolean;
+    flipV?: boolean;
 }): EigenClipboardImageItem {
     return {
         type: 'image',
@@ -58,6 +62,9 @@ export function buildImageClipboardItem(args: {
         width: args.box.width,
         height: args.box.height,
         angle: args.box.angle,
+        crop: args.crop,
+        flipH: args.flipH,
+        flipV: args.flipV,
     };
 }
 
@@ -131,7 +138,9 @@ function isValidItem(item: unknown): item is EigenClipboardItem {
                 typeof item.sourcePathId === 'string' &&
                 (item.sourceParentId === null || typeof item.sourceParentId === 'string') &&
                 typeof item.sourceOwnerId === 'string' &&
-                typeof item.sourceMountId === 'string'
+                typeof item.sourceMountId === 'string' &&
+                (item.crop === undefined || parseCrop(item.crop) !== null) &&
+                [item.flipH, item.flipV].every((flip) => flip === undefined || typeof flip === 'boolean')
             );
         case 'elements':
             // The canvas reads each record through its own element reader, which holds hostile values to their ranges.

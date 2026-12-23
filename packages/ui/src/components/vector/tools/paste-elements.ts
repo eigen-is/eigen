@@ -102,6 +102,10 @@ export function planForeignPaste(
                 angle,
                 // Added at once under a pending name. The hook swaps the real name in once the upload lands.
                 mediaName: crossMount ? `${PENDING_PREFIX}${crypto.randomUUID()}` : item.mediaName,
+                // A crop draws the picture filling its box, whatever fit the picture has.
+                ...(item.crop && { crop: item.crop, objectFit: 'fill' }),
+                ...(item.flipH && { flipH: true }),
+                ...(item.flipV && { flipV: true }),
             });
             if (crossMount) plan.crossMount.push({ index, item });
             continue;

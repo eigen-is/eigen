@@ -157,6 +157,42 @@ test("a copied figure's box is its stored width and height", () => {
     ]);
 });
 
+const cropped = (mediaName: string) => ({
+    type: 'figure',
+    attrs: { mediaName, width: 200, height: 50, crop: '0.5 0 0 0', flipH: true },
+});
+const firstFigure = (editor: Editor) => editor.state.doc.firstChild?.firstChild?.attrs;
+
+test('a cropped, mirrored figure copies its frame, crop and flip, and pastes back whole within Docs', async () => {
+    const clipboard = copy([paragraph(cropped('chart.png'))]);
+    expect(clipboard.eigen?.items).toMatchObject([{ width: 200, height: 50, crop: '0.5 0 0 0', flipH: true }]);
+    expect(firstFigure(await paste(clipboard))).toMatchObject(cropped('chart.png').attrs);
+});
+
+// The picture is laid out larger than its frame, so the drawn width is the frame's, here in a narrower column.
+test("a cropped figure's copied box is the frame as drawn, not the whole picture", () => {
+    const editor = source([paragraph(cropped('chart.png'))]);
+    const drawn = (selector: string, width: number, height: number) => {
+        const element = editor.view.dom.querySelector(selector);
+        if (!element) throw new Error(`no ${selector}`);
+        Object.defineProperties(element, { clientWidth: { value: width }, clientHeight: { value: height } });
+    };
+    drawn('.figure-crop', 160, 40);
+    drawn('img', 320, 40);
+    expect(copyOrCut(editor, 'copy').eigen?.items).toMatchObject([{ width: 160, height: 40 }]);
+});
+
+// Slides and Vector write no docs HTML. A crop needs the frame's height, which a picture without one leaves to its ratio.
+test('an image item with a crop keeps its height, and one without keeps its own ratio', async () => {
+    const { eigen } = copy([paragraph(cropped('chart.png')), paragraph(figure('map.png'))]);
+    const target = await paste({ eigen, html: '', text: '', files: [], imageFiles: [] });
+    const figures: unknown[] = [];
+    target.state.doc.descendants((node) => {
+        if (node.type.name === 'figure') figures.push(node.attrs);
+    });
+    expect(figures).toMatchObject([cropped('chart.png').attrs, { width: 200, height: null, crop: null, flipH: null }]);
+});
+
 // A figure whose file does not resolve, as one still uploading, has no item; its paragraph stays in the text.
 test('a figure that does not resolve is left out', async () => {
     const clipboard = copy([

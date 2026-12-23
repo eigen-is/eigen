@@ -84,7 +84,17 @@ function foreignItems(
         const box = { width: el.width, height: el.height, angle: el.angle };
         if (el.type === 'image') {
             const source = resolveMediaPath(el.mediaName);
-            if (source) items.push(buildImageClipboardItem({ mediaName: el.mediaName, source, box }));
+            if (source)
+                items.push(
+                    buildImageClipboardItem({
+                        mediaName: el.mediaName,
+                        source,
+                        box,
+                        crop: el.crop || undefined,
+                        flipH: el.flipH || undefined,
+                        flipV: el.flipV || undefined,
+                    }),
+                );
         } else if (el.type === 'chart') {
             const item = buildChartClipboardItem({ chart: el, box, look: el });
             if (item) items.push(item);

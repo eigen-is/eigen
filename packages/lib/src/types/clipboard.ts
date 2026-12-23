@@ -58,6 +58,10 @@ export type EigenClipboardImageItem = {
     width: number;
     height: number;
     angle?: number; // degrees, clockwise
+    // The part of the picture the box shows, as parseCrop reads it, and its flips.
+    crop?: string;
+    flipH?: boolean;
+    flipV?: boolean;
 };
 
 // A canvas selection as native elements: whole stored records (the ELEMENT_FIELDS scalars), so a canvas-to-canvas
