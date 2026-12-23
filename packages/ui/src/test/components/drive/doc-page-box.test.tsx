@@ -30,6 +30,7 @@ let textPreview: TextPreviewResult | undefined = { mode: 'eigendoc', body: '<p>Q
 const realDrive = await import('@workspace/lib/drive');
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
+    usePathInfo: () => ({ isSuccess: true }),
     useTextPreview: () => ({ data: textPreview, isLoading }),
 }));
 

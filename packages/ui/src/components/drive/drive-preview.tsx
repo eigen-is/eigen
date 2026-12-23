@@ -18,7 +18,7 @@ import {
     pageBoxStyle,
     pagePx,
 } from '@workspace/lib/docs/eigendoc';
-import { useEmlPreview, useIcsPreview, useTextPreview, useVCardPreview } from '@workspace/lib/drive';
+import { useEmlPreview, useIcsPreview, usePathInfo, useTextPreview, useVCardPreview } from '@workspace/lib/drive';
 import { NO_SUBJECT } from '@workspace/lib/mail';
 import { usePerson, usePublicConfig } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
@@ -58,6 +58,11 @@ export function DrivePreview({ path, onActivate, className }: DrivePreviewProps)
     const hasVCardPreview = isVCardFile(path.mimeType, path.name) && path.size <= VCARD_MAX_BYTES;
     const hasEmlPreview = isEmlFile(path.mimeType, path.name) && path.size <= EML_MAX_BYTES;
     const hasIcsPreview = isIcsFile(path.mimeType, path.name) && path.size <= ICS_MAX_BYTES;
+    // The server builds each of these one at a time. A row shows before its item's own answer, so a preview waits for that
+    // answer: an arrow key held down the list then asks for none of the rows it only passes.
+    const awaitsAnswer =
+        !usePathInfo(path.ownerId, path.mountId, path.id).isSuccess &&
+        (hasTextPreview || hasVCardPreview || hasEmlPreview || hasIcsPreview);
     const { showThumbnail, thumbnailUrl } = getDriveItemThumbnail(path);
     const heroUrl = ANIMATABLE_MIME_TYPES.has(path.mimeType)
         ? getDrivePreviewUrl(path.ownerId, path.mountId, path.id, path.updatedAt)
@@ -99,7 +104,7 @@ export function DrivePreview({ path, onActivate, className }: DrivePreviewProps)
                     />
                     <img src={heroUrl} alt={path.name} className="absolute inset-0 w-full h-full object-contain" />
                 </>
-            ) : hasVCardPreview ? (
+            ) : awaitsAnswer ? null : hasVCardPreview ? (
                 <VCardHero path={path} icon={presentation.icon} color={presentation.colorVar} />
             ) : hasEmlPreview ? (
                 <EmlHero path={path} icon={presentation.icon} color={presentation.colorVar} />

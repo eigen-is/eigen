@@ -17,6 +17,7 @@ const textPreview: TextPreviewResult = { mode: 'eigenstickies', body: '<p>To Do<
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
+    usePathInfo: () => ({ isSuccess: true }),
     useTextPreview: () => ({ data: textPreview, isLoading: false }),
 }));
 
