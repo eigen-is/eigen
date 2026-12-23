@@ -95,8 +95,8 @@ export async function retypeCall(calendar: Calendar, { live, retypes }: CallPlan
     return !!(await calendar.home.calls.updateMeeting(live.id, { access: retypes }));
 }
 
-// Makes the edits and leaves the link in every VEVENT that had it, whatever text the save typed over it, so a form that
-// doesn't show the link can't lose it. `series` holds the rows of the file as it was.
+// Makes the edits and sees to the link in every VEVENT, whatever text the save typed over it, so a form that doesn't
+// show the link can't lose it. `series` holds the rows of the file as it was.
 export function applyWithCall(
     calendar: Calendar,
     file: ICAL.Component,
@@ -111,8 +111,10 @@ export function applyWithCall(
     }
     const rewrite = (text: EventText) => textWithCall(calendar, text, call);
     const rows = new Map([series.master, ...series.dates].map((row) => [row.recurrenceDate, row]));
-    applyEdits(file, new Map([...edits].map(([key, edit]) => [key, withTexts(edit, rows.get(key), rewrite)])));
-    // Last, since a date follows its series only while both hold the same text, and can lose the link that way.
+    // A date with its own Location has the link in its description, and still follows that of its series.
+    const said = (text: string) => replaceLinks(text, '').trim();
+    applyEdits(file, new Map([...edits].map(([key, edit]) => [key, withTexts(edit, rows.get(key), rewrite)])), said);
+    // Last, since a date that follows its series takes a text without the link.
     rewriteTexts(file, rewrite, ctx);
     setCallId(file, call.does === 'remove' ? null : call.callId);
 }

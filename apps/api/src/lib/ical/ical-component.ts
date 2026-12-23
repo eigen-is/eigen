@@ -196,11 +196,17 @@ type Batch = {
     raised: number;
     clean: AddressCleaner;
     grow: SizeCap;
+    // What counts of a text when a date is compared with its series, such as all but the link of its call.
+    said: (text: string) => string;
 };
 
 // One pass for a batch keyed by occurrence, the master under null. It runs in the map's order, so a master listed first
 // is patched before the overrides and EXDATEs that name their instant through it.
-export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string | null, VEventEdit>): boolean {
+export function applyEdits(
+    resource: ICAL.Component,
+    edits: ReadonlyMap<string | null, VEventEdit>,
+    said: Batch['said'] = (text) => text,
+): boolean {
     const vevents = keyVEvents(resource);
     const master = vevents.get(null);
     // Read before any edit, so each item one batch reschedules takes the same number, and a stamp an edit drops from
@@ -209,7 +215,7 @@ export function applyEdits(resource: ICAL.Component, edits: ReadonlyMap<string |
     const clean = addressCleaner();
     const stamps = isStamped(resource) ? userStampsOf(resource, clean) : new Map<string, Reference | undefined>();
     const raised = raisedSequence(held);
-    const batch: Batch = { resource, vevents, edits, raised, clean, grow: sizeCap() };
+    const batch: Batch = { resource, vevents, edits, raised, clean, grow: sizeCap(), said };
     // A new item starts from what the file holds for its date, the series' revision when it holds none.
     const heldFor = (key: string) => held.get(key) ?? held.get(null) ?? { sequence: 0, dtstamp: null };
     const replaced = new Set<ICAL.Component>();
@@ -767,10 +773,11 @@ function shapeForImip(vevent: ICAL.Component, method: ImipMethod): void {
 // A series-wide edit reaches an override whose value equals the master's BEFORE the edit, and a guest it adds or drops
 // joins or leaves every override's list, unless the batch settles that itself. It runs before the master is patched.
 function followMaster(batch: Batch, master: ICAL.Component, { patch, ctx, moves }: PatchEdit): boolean {
-    const { resource, vevents, edits, raised, clean, grow } = batch;
-    const fields = FOLLOWED.filter(([, field]) => patch[field] !== undefined).map(([name, field]) => {
-        return { name, field, before: String(master.getFirstPropertyValue(name) ?? '') };
-    });
+    const { resource, vevents, edits, raised, clean, grow, said } = batch;
+    const textOf = (vevent: ICAL.Component, name: string) => said(String(vevent.getFirstPropertyValue(name) ?? ''));
+    const fields = FOLLOWED.map(([name, field]) => ({ name, field, before: textOf(master, name) })).filter(
+        ({ field, before }) => patch[field] !== undefined && said(patch[field] ?? '') !== before,
+    );
     // The guests the edit adds, and the addresses of those it drops.
     const added = new Map<string, Attendee>();
     const dropped = new Set<string>();
@@ -794,8 +801,7 @@ function followMaster(batch: Batch, master: ICAL.Component, { patch, ctx, moves 
         const scheduled = scheduleOf(vevent);
         let followed = false;
         for (const { name, field, before } of fields) {
-            if (edit?.patch[field] !== undefined || String(vevent.getFirstPropertyValue(name) ?? '') !== before)
-                continue;
+            if (edit?.patch[field] !== undefined || textOf(vevent, name) !== before) continue;
             if (!setOptional(vevent, name, patch[field])) continue;
             grow(vevent.getFirstProperty(name)?.toICALString() ?? '');
             followed = true;

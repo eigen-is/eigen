@@ -248,6 +248,39 @@ describe('A save of an event with a call', () => {
             series: [link, 'Agenda'],
             '2027-01-18': ['Room 9', `${link}\nAgenda`],
         });
+    test.each([
+        ['keeps the call', {}],
+        ['gives it another type', { call: { access: 'open' } }],
+        ['removes the call', { call: null }],
+        ['splits the series before both dates', { scope: 'this-and-following', occurrence: '2027-01-11' }],
+    ])('a new description reaches a date with only its own Location, in a save that %s', async (_, how) => {
+        const event = await create({ ...weekly, description: 'Notes', call: { access: 'trusted' } });
+        await save(event.id, { scope: 'this', occurrence: '2027-01-18', location: 'Room 9' });
+        await save(event.id, { scope: 'this', occurrence: '2027-01-25', location: 'Room 9', description: 'Mine' });
+        const saved = await save(event.id, {
+            scope: 'all',
+            occurrence: '2027-01-04',
+            location: '',
+            description: 'Agenda',
+            ...how,
+        });
+        const link = saved.callId && linkOf(anna.id, saved.callId);
+        const before = link ? `${link}\n` : '';
+        expect(await textsOf(anna.id, saved.uid)).toEqual({
+            series: [link, 'Agenda'],
+            '2027-01-18': ['Room 9', `${before}Agenda`],
+            '2027-01-25': ['Room 9', `${before}Mine`],
+        });
+    });
+
+    test('a description sent back as it was moves no link that a date has inside a sentence', async () => {
+        const event = await create({ ...weekly, description: 'Notes', call: { access: 'trusted' } });
+        const description = `Notes\n${linkOf(anna.id, event.callId)}`;
+        await save(event.id, { scope: 'this', occurrence: '2027-01-18', location: 'Room 9', description });
+        await save(event.id, { title: 'Renamed', description: 'Notes' });
+        expect((await textsOf(anna.id, event.uid))['2027-01-18']).toEqual(['Room 9', description]);
+    });
+
     });
 
     test('adding one to an event that has none tells its guests of the new Location', async () => {
