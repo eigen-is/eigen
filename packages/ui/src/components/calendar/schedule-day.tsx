@@ -39,13 +39,13 @@ type ScheduleEventProps = {
     children?: ReactNode;
 };
 
-// It fills a flex row. Where that is narrow, as on a phone, the title gets a line of its own.
+// It fills a flex row. Where that is narrow, as on a phone, each part gets a line of its own.
 export function ScheduleEvent({ event, color, pending, place, children }: ScheduleEventProps) {
     const title = event.title || '(No title)';
     return (
         <>
             <EventDot color={color} pending={pending} className="h-2.5 w-2.5" />
-            <div className="flex min-w-0 flex-1 items-center gap-x-3 text-sm @max-xs:flex-col @max-xs:items-start">
+            <div className="flex min-w-0 flex-1 items-center gap-x-3 text-sm @max-lg:flex-col @max-lg:items-start">
                 <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{formatEventHours(event)}</span>
                 <span className="max-w-full truncate font-medium" title={title}>
                     {title}

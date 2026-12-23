@@ -1,6 +1,6 @@
 // Finds the call an event's texts lead to, for a Join such as the one on its card: a call on this server, Google Meet,
-// Microsoft Teams or Zoom. The texts may be a stranger's, such as an invitation's, so an address counts only by its parsed origin.
-// It also gives an event's place without that call, for a view with room for one short line.
+// Microsoft Teams or Zoom. The texts may be a stranger's, such as an invitation's, so an address counts only by its
+// parsed origin. It also gives an event's place without that call, for a view with room for one short line.
 
 import { findWebLinks } from '@workspace/lib/validation';
 import { withoutLinkLine } from './call-link';

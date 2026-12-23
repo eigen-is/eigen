@@ -1,7 +1,13 @@
 // Small helpers the Calendar app's views and event dialogs share, such as how an event looks in every view, which
 // occurrence a refetched list holds for one on screen, and the day cell under a dragging pointer.
 
-import { getCalendarColor, getInviteStatus, isFreeBusyEvent, isSeriesOccurrence } from '@workspace/lib/calendar';
+import {
+    getCalendarColor,
+    getInviteStatus,
+    hasEnded,
+    isFreeBusyEvent,
+    isSeriesOccurrence,
+} from '@workspace/lib/calendar';
 import type {
     CalendarEventOccurrence,
     CalendarItem,
@@ -30,7 +36,7 @@ export function eventState(
     const freeBusy = isFreeBusyEvent(event);
     return {
         color: getCalendarColor(event, calendars, sharedCalendars),
-        past: event.endTime <= new Date(),
+        past: hasEnded(event, new Date()),
         freeBusy,
         inviteStatus: freeBusy ? null : getInviteStatus(event, viewer),
     };

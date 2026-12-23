@@ -1,6 +1,6 @@
 // Meet's start page, which lists the meetings of the coming week, or of other days, under the same toolbar as Calendar's
-// views, and New in its sidebar, which makes a meeting for now or for later, or joins one by its link. A meeting for now opens at once, one for later shows its link to send, and one
-// for a set time is made in Calendar.
+// views, and New in its sidebar, which makes a meeting for now or for later, or joins one by its link. A meeting for now
+// opens at once, one for later shows its link to send, and one for a set time is made in Calendar.
 
 import { addDays, daysTitle, newCallEventLink } from '@workspace/lib/calendar';
 import { callUrl, openCall, parseCallLink, useCreateMeeting } from '@workspace/lib/call';

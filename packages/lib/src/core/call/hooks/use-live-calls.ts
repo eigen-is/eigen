@@ -24,8 +24,9 @@ export function useLiveCalls(meetings: readonly MeetingRef[]): ReadonlyMap<strin
         })),
     });
     const live = new Map<string, LiveCall>();
-    for (const [i, { data }] of answers.entries()) {
-        const call = data && liveCallOf(data);
+    for (const [i, { data, isError }] of answers.entries()) {
+        // The last answer stays when a later question fails, and nobody knows then who is still there.
+        const call = data && !isError && liveCallOf(data);
         if (call) live.set(asked[i][0], call);
     }
     return live;

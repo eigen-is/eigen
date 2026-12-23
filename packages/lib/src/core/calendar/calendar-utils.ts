@@ -42,6 +42,11 @@ export function formatEventHours(event: Pick<CalendarEventOccurrence, 'startTime
     return event.allDay ? 'All day' : `${formatTime(event.startTime)} – ${formatTime(event.endTime)}`;
 }
 
+// An all-day event's end is a UTC midnight, and it lasts as long as the viewer's own day.
+export function hasEnded(event: Pick<CalendarEventOccurrence, 'endTime' | 'allDay'>, now: Date): boolean {
+    return event.allDay ? event.endTime.toISOString().slice(0, 10) <= toLocalDateString(now) : event.endTime <= now;
+}
+
 // The grid lays events out with local Date getters, so every surface labelling a zone-less event must resolve it here
 // too.
 export function viewerTimeZone(): string {

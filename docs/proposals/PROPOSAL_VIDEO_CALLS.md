@@ -518,7 +518,7 @@ Each of these is its own question right before it is built (AGENTS.md Critical R
 - **A LiveKit binary for dev and CI tests,** so joining and removing can be tested against the real thing.
 - **A new app,** `apps/meet`, inside the frontend image that exists.
 - **Outward-facing changes:** Eigen's first published UDP ports (7882 and 3478) and 7881/tcp, the `/livekit/rtc*` forward in Caddy, and camera and microphone allowed under `/meet/*`.
-- **The ROADMAP change:** the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md#calendar-pack) drops the outside video server an admin sets, and keeps Join buttons for incoming Google Meet and Teams invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md) changes with it.
+- **The ROADMAP change:** the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md#calendar-pack) drops the outside video server an admin sets, and keeps Join buttons for incoming Google Meet, Teams and Zoom invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md) changes with it.
 
 ## Weak points and open questions
 

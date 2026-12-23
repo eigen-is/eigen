@@ -6,6 +6,7 @@
 import {
     addDays,
     getCalendarColor,
+    hasEnded,
     shownEvents,
     toLocalDateString,
     useAllSharedCalendarEvents,
@@ -79,7 +80,7 @@ type MeetingRowProps = { meeting: ListedMeeting; color: string; live: LiveCall |
 
 function MeetingRow({ meeting: { event, link, pending }, color, live }: MeetingRowProps) {
     const now = useNow();
-    const past = event.endTime <= now;
+    const past = hasEnded(event, now);
     const isNow = !event.allDay && event.startTime <= now && !past;
     const elsewhere = link.service !== undefined && { target: '_blank', rel: 'noopener noreferrer' };
     return (

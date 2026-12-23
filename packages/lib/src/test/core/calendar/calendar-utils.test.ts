@@ -3,6 +3,7 @@ import {
     formatEventWhen,
     getInviteStatus,
     guestKey,
+    hasEnded,
     isAttendee,
     isSeriesOccurrence,
     normalizeTimezone,
@@ -329,4 +330,13 @@ describe('normalizeTimezone', () => {
 
         expect(performance.now() - startedAt).toBeLessThan(300);
     });
+});
+
+test("an all-day event ends with the viewer's own day, and another one at its time", () => {
+    const now = new Date(2026, 9, 13, 23, 30);
+    const until = (day: number) => ({ allDay: true, endTime: new Date(Date.UTC(2026, 9, day)) });
+    expect(hasEnded(until(14), now)).toBe(false);
+    expect(hasEnded(until(13), now)).toBe(true);
+    expect(hasEnded({ allDay: false, endTime: now }, now)).toBe(true);
+    expect(hasEnded({ allDay: false, endTime: new Date(now.getTime() + 1) }, now)).toBe(false);
 });
