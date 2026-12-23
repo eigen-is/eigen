@@ -15,6 +15,7 @@ import { getFromHomes } from '../home/home-relay';
 import type { User } from '../user';
 import { getMemberships, getOwnerExists } from '../user';
 import type { Calendar } from './calendar';
+import type { TransferPermission } from './types';
 
 export async function resolveCalendar(user: User, ownerId: string): Promise<Calendar> {
     requireSelf(ownerId, user.id);
@@ -54,7 +55,7 @@ export async function resolveTransferCalendar(
     ownerId: string,
     calendarId: string,
     need: 'read' | 'write',
-): Promise<{ calendar: Calendar; permission: CalendarShare['permission'] }> {
+): Promise<{ calendar: Calendar; permission: TransferPermission }> {
     if (parseOwnerId(ownerId).type !== 'team') requireSelf(ownerId, user.id);
     const { calendar, permission } = await checkCalendarAccess(user, ownerId, calendarId);
     if (permission === 'free-busy' || (need === 'write' && permission !== 'write')) {

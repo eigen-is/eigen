@@ -3,7 +3,6 @@
 // device sync would, so the same rules and limits apply. Routes for "import" and "export" call it.
 
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
-import type { CalendarShare } from '@workspace/lib/types/calendar';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { cleanAddress } from '@workspace/lib/validation';
@@ -25,8 +24,8 @@ import { bareName, calAddress, uidOf } from '../ical/ical-parse';
 import { referenceOfUser, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
-import { seesWhole } from './event-visibility';
 import * as schema from './schema';
+import type { TransferPermission } from './types';
 
 // A VTIMEZONE is copied into every series that names it, so an upload well inside its own ceiling can ask for many
 // times its size in stored bytes.
@@ -189,7 +188,7 @@ function referencedZones(
 export async function exportEvents(
     calendar: Calendar,
     calendarId: string,
-    permission: CalendarShare['permission'],
+    permission: TransferPermission,
     ids?: string[],
 ): Promise<string> {
     if (!calendar.calendarRow(calendarId)) throw new ApiError(404, 'Calendar not found');
@@ -205,12 +204,14 @@ export async function exportEvents(
             .where(and(eq(schema.resources.calendarId, calendarId), eq(schema.resources.uri, uri)))
             .get();
         if (!row) continue;
-        const hidden = calendar.db
-            .select({ visibility: schema.events.visibility })
-            .from(schema.events)
-            .where(and(eq(schema.events.resourceId, row.id), eq(schema.events.visibility, 'private')))
-            .get();
-        if (!hidden || seesWhole(permission, hidden)) spliceBlocks(new TextDecoder().decode(row.ics), zones, events);
+        const hidden =
+            permission === 'read' &&
+            calendar.db
+                .select({ id: schema.events.id })
+                .from(schema.events)
+                .where(and(eq(schema.events.resourceId, row.id), eq(schema.events.visibility, 'private')))
+                .get();
+        if (!hidden) spliceBlocks(new TextDecoder().decode(row.ics), zones, events);
         else if (ids) throw new ApiError(404, 'Event not found');
     }
 
