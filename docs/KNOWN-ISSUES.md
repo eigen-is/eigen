@@ -20,7 +20,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Comments, chat and notifications
 
-- **A chat toast shows while you are in that room** (S): `handleNotificationSSEvent` (`packages/lib/src/core/notification/sse-handlers.ts`) raises one for every new message, in an open comment thread too. `useAutoMarkChatRead` knows which thread is open. Skip the toast, not the bell row, for it, and still show one when the tab is hidden.
 
 ## Storage, versions and collaboration
 

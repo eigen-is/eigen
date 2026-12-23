@@ -18,7 +18,7 @@ Three things surprise people: the tag is both the row's identity and the source 
 
 ## Notifications and domain events are separate broadcasts
 
-A cross-user event does two things. `persist()` writes the row and broadcasts `notification:created`, which `handleNotificationSSEvent()` turns into the toast and a refreshed bell. The producer's own `home.broadcast(domainEvent)` invalidates the domain's query caches. Toasts come only from the notification handler, and domain SSE handlers never toast, so one event never shows twice. Read, read-all, dismiss and a coalesced repeat broadcast `notification:changed`, which refetches the bell without a toast. The bell refetches once per burst of either event (`invalidateNotificationsSoon`), because opening a chat reads each of its unread rows with its own request and each read sends an event, so 30 rows would otherwise refetch the list and the badge 30 times. The toast still comes per `notification:created`. This tab's own read, read-all or dismiss shows in the list and the badge before it is sent (`patchNotifications`), and the bell refetches once it is answered, so a refused change comes back from the server.
+A cross-user event does two things. `persist()` writes the row and broadcasts `notification:created`, which `handleNotificationSSEvent()` turns into the toast and a refreshed bell. The producer's own `home.broadcast(domainEvent)` invalidates the domain's query caches. Toasts come only from the notification handler, and domain SSE handlers never toast, so one event never shows twice. Read, read-all, dismiss and a coalesced repeat broadcast `notification:changed`, which refetches the bell without a toast. The bell refetches once per burst of either event (`invalidateNotificationsSoon`), because opening a chat reads each of its unread rows with its own request and each read sends an event, so 30 rows would otherwise refetch the list and the badge 30 times. The toasts don't fold: each `notification:created` raises its own, except for the open thread ([The open chat or comment thread raises no toast](#the-open-chat-or-comment-thread-raises-no-toast)). This tab's own read, read-all or dismiss shows in the list and the badge before it is sent (`patchNotifications`), and the bell refetches once it is answered, so a refused change comes back from the server.
 
 ## A notification's tag is its identity
 
@@ -46,7 +46,13 @@ A producer can also read its own row: `Mail` calls `markReadByTag(NEW_MAIL_TAG)`
 
 ## A coalesced persist skips the toast, not the row or the bell
 
-With `coalesce: true`, `persist()` reads the row with the same tag first. If that row was refreshed less than 30 s ago, the upsert still runs and `notification:changed` goes out instead of `notification:created`, so a burst of events on one tag doesn't flood the screen with toasts. The bell still refetches, because the upsert marks the row unread again even when the user had read it. The window slides: a steady stream faster than 30 s raises no toast for its whole length. File events, incoming mail and admin alerts set it; everything else toasts every time.
+With `coalesce: true`, `persist()` reads the row with the same tag first. If that row was refreshed less than 30 s ago, the upsert still runs and `notification:changed` goes out instead of `notification:created`, so a burst of events on one tag doesn't flood the screen with toasts. The bell still refetches, because the upsert marks the row unread again even when the user had read it. The window slides: a steady stream faster than 30 s raises no toast for its whole length. File events, incoming mail and admin alerts set it; everything else sends `notification:created` every time.
+
+## The open chat or comment thread raises no toast
+
+A message, reply or mention in the thread the user is looking at is already on screen, so `handleNotificationSSEvent` skips its toast and only refreshes the bell. The page's URL tells which thread is open, since a room is its own route and a comment thread is its document's `?chat=` ([COMMENTS.md](COMMENTS.md#the-open-thread-is-the-urls-chat)), so the handler compares it with the tag and no open state is kept beside it. A hidden tab still toasts, because nobody is looking at the thread. An assignment toasts too, because the thread shows no message for it. So does a watcher's `file-event`, whose tag names the file and not the thread.
+
+Accepted: on a phone, `‹` in Chat shows the room list over a room that stays open in the URL, so a message in that room raises no toast, and auto-mark reads its row, so the list shows no dot either. Reopen together with auto-mark, which takes the same room for open.
 
 ## `details` is typed per notification type
 
