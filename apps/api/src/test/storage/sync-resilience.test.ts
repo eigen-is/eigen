@@ -43,7 +43,7 @@ import {
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
-import { whileUnreadable } from '../unreadable-test-helpers';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { present } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'sync-resilience');
@@ -607,7 +607,7 @@ describe("the freshest bytes survive a copy, a data-dir move and a restart's tem
     });
 
     // The older stored object in its place would be edited and staged over the newer bytes.
-    test.skipIf(process.getuid?.() === 0)(
+    testUnlessRoot(
         'a read or an open of an unreadable staged copy fails instead of serving the older stored object',
         async () => {
             const { mount, fault } = await createS3Mount('staged-unreadable');
@@ -743,7 +743,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
         expect(await countBackingRows(mount, dataDbId, TEST_DIR)).toBe(3); // good object intact, not overwritten
     });
 
-    test.skipIf(process.getuid?.() === 0).each(['folder', 'file'] as const)(
+    testUnlessRoot.each(['folder', 'file'] as const)(
         'a crash temp behind a locked %s fails the open, and the next one still recovers its unsynced edit',
         async (locked) => {
             const { mount } = await createS3Mount(`crash-temp-locked-${locked}`);

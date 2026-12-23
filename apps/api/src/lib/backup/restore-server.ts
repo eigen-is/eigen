@@ -211,16 +211,14 @@ function stagePendingUploads(mountDir: string, fromFiles: boolean): number {
 function dropSettledIn(stagedMountDir: string, liveMountDir: string): number {
     const names = stagedNames(stagedMountDir);
     // Eigen is down meanwhile, so a mount with nothing pending copies no database.
-    if (names.length === 0) return 0;
+    if (names.size === 0) return 0;
     const pending = readCopy(path.join(stagedMountDir, PATHS.DRIVE.METADATA_DB), readPendingUploads);
-    const keys = new Map(pending.map((row) => [row.stagingPath, row.storageKey]));
     const uploaded = liveUploadedKeys(liveMountDir);
     // Root deletes only names it listed itself: a path joined from a row could lead outside staging/.
-    const settled = names.filter((name) => {
-        const key = keys.get(name);
-        return key !== undefined && uploaded.has(key);
-    });
-    for (const name of settled) fs.unlinkSync(path.join(stagedMountDir, PATHS.DRIVE.STAGING_DIR, name));
+    const settled = pending.filter((row) => names.has(row.stagingPath) && uploaded.has(row.storageKey));
+    for (const { stagingPath } of settled) {
+        fs.rmSync(path.join(stagedMountDir, PATHS.DRIVE.STAGING_DIR, stagingPath), { force: true });
+    }
     return settled.length;
 }
 
@@ -229,7 +227,7 @@ function dropSettledIn(stagedMountDir: string, liveMountDir: string): number {
 function liveUploadedKeys(liveMountDir: string): ReadonlySet<string> {
     const metadata = path.join(liveMountDir, PATHS.DRIVE.METADATA_DB);
     if (!fs.lstatSync(metadata, { throwIfNoEntry: false })) return new Set();
-    const staged = new Set(stagedNames(liveMountDir));
+    const staged = stagedNames(liveMountDir);
     try {
         return readCopy(metadata, (db) => {
             const files = db.query<{ file: string }, []>("SELECT file FROM paths WHERE type = 'file'").all();
@@ -250,9 +248,9 @@ function liveUploadedKeys(liveMountDir: string): ReadonlySet<string> {
     }
 }
 
-function stagedNames(mountDir: string): string[] {
+function stagedNames(mountDir: string): ReadonlySet<string> {
     const stagingDir = path.join(mountDir, PATHS.DRIVE.STAGING_DIR);
-    return fs.lstatSync(stagingDir, { throwIfNoEntry: false }) ? fs.readdirSync(stagingDir) : [];
+    return new Set(fs.lstatSync(stagingDir, { throwIfNoEntry: false }) ? fs.readdirSync(stagingDir) : []);
 }
 
 // Root never opens a database of the API's user in place: SQLite changes and deletes the files beside it, and one of

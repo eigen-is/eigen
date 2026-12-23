@@ -60,9 +60,8 @@ export function rethrowPathWriteError(e: unknown, name: string): never {
     throw e;
 }
 
-// The 16-byte header is the cheapest proof that a working copy is a database, which an empty or partial download
-// fails. An open and an upload refuse such a file, so it never goes up over good stored bytes. A file that is there
-// but can't be read throws, as its bytes may be good.
+// The 16-byte header is the cheapest proof that a copy is a database, so an empty or partial one never goes up over
+// good stored bytes. A file that is there but can't be read throws, as its bytes may be good.
 export function isSqliteFile(filePath: string): boolean {
     let fd: number | null = null;
     try {

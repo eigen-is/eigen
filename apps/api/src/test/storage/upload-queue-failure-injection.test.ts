@@ -10,11 +10,13 @@ import { buildStorageKey } from '../../lib/mount/names';
 import { getUploadSemaphore, setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
+import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import type { FaultStorage } from '../fault-storage-helpers';
 import {
     countBackingRows,
     createFaultMount,
     docSchema,
+    holdUploadRetries,
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
@@ -26,7 +28,7 @@ import { whileDiskFull } from '../full-disk-test-helpers';
 import { overwriteFile, seedFile, withFailingWrite } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
-import { whileUnreadable } from '../unreadable-test-helpers';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { eventually, present } from '../wait-test-helpers';
 
 // Failure-injection pass over the write-behind upload queue (docs/SYNC.md, upload-queue.ts):
@@ -328,17 +330,55 @@ describe('a staged copy that never gets its row', () => {
         // The first version makes the versions folder.
         await snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION);
         await mount.uploadQueue?.drain({ flushNow: true });
+        const versionsId = present(await mount.getChildByName(containerId, VERSIONS_FOLDER_NAME), 'the folder').id;
+        const versions = await mount.listFolder(versionsId);
 
         await withFailingWrite(mount, `INSERT ON ${table}`, async () => {
             await rejectionOf(snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION));
         });
         expect(readdirSync(mount.stagingDir)).toEqual([]);
+        expect(pendingUploadCount(mount)).toBe(0);
+        // A version with no bytes would count as the newest of its hour, and the next prune would delete the good one.
+        expect(await mount.listFolder(versionsId)).toEqual(versions);
+    });
+});
+
+describe('a drain that ends without an upload', () => {
+    const stage = (mount: Mount, key: string) =>
+        present(mount.uploadQueue, 'the upload queue').stage(key, false, (staging) => writeFileSync(staging, key));
+
+    // A full disk fails these writes, and nothing else may ever call the queue again.
+    test.each([
+        ['ack', 'DELETE', 0],
+        ['backoff', 'UPDATE', 1],
+    ])('a failed write of the %s is tried again by the queue itself', async (what, write, failedPuts) => {
+        const { mount, fault } = await createS3Mount(`unwritten-${what}`);
+        await mount.init();
+        holdUploadRetries(5);
+        fault.failNextWrites = failedPuts;
+        await withFailingWrite(mount, `${write} ON pending_uploads`, async () => {
+            stage(mount, 'a.txt');
+            await rejectionOf(present(mount.uploadQueue, 'the upload queue').drain());
+        });
+
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload to be tried again');
+        expect(await fault.read('a.txt').text()).toBe('a.txt');
+    });
+
+    test('an upload queued as a drain with nothing to do ends still goes', async () => {
+        const { mount, fault } = await createS3Mount('queued-at-drain-end');
+        await mount.init();
+        void mount.uploadQueue?.drain();
+        stage(mount, 'a.txt');
+
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload');
+        expect(await fault.read('a.txt').text()).toBe('a.txt');
     });
 });
 
 describe('unreadable staged copy', () => {
     // The copy may be the only one of its bytes, so it waits for the disk while the other uploads go on.
-    test.skipIf(process.getuid?.() === 0).each(['folder', 'file'] as const)(
+    testUnlessRoot.each(['folder', 'file'] as const)(
         'a pending upload behind a locked %s keeps its row and copy, and lands once it can be read',
         async (locked) => {
             const id = `staging-locked-${locked}`;

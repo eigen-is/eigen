@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { JsonStore, LocalFilesystem } from '../../lib/core';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
-import { whileUnreadable } from '../unreadable-test-helpers';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'json-store');
 
@@ -118,23 +118,20 @@ describe('JsonStore', () => {
         expect(readFileSync(join(dir, 'config.json'), 'utf-8')).toBe('{invalid json!!!');
     });
 
-    test.skipIf(process.getuid?.() === 0)(
-        'load rejects a file it cannot read, and the file stays as it was',
-        async () => {
-            const { dir, store } = createStore('unreadable');
-            const file = join(dir, 'config.json');
-            const saved = JSON.stringify({ name: 'saved' });
-            writeFileSync(file, saved);
+    testUnlessRoot('load rejects a file it cannot read, and the file stays as it was', async () => {
+        const { dir, store } = createStore('unreadable');
+        const file = join(dir, 'config.json');
+        const saved = JSON.stringify({ name: 'saved' });
+        writeFileSync(file, saved);
 
-            await whileUnreadable(file, 'folder', async () => {
-                expect((await rejectionOf(store.load())).message).toContain('EACCES');
-            });
+        await whileUnreadable(file, 'folder', async () => {
+            expect((await rejectionOf(store.load())).message).toContain('EACCES');
+        });
 
-            expect(readFileSync(file, 'utf-8')).toBe(saved);
-            await store.load();
-            expect(store.get().name).toBe('saved');
-        },
-    );
+        expect(readFileSync(file, 'utf-8')).toBe(saved);
+        await store.load();
+        expect(store.get().name).toBe('saved');
+    });
 
     test('atomic write: no temp file left after save', async () => {
         const { dir, store } = createStore('atomic');

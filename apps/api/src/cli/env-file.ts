@@ -2,7 +2,8 @@
 // changed and appends new keys, so a rerun of setup keeps the operator's own lines and comments, and a write with
 // nothing new leaves the file alone.
 
-import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { isGone } from '../lib/core/local-filesystem';
 
 export function readEnvFile(path: string): Map<string, string> {
     const entries = new Map<string, string>();
@@ -14,9 +15,8 @@ export function readEnvFile(path: string): Map<string, string> {
     return entries;
 }
 
-// `entries` is the whole new content: lines of keys it lacks are dropped, a line whose value is unchanged
-// stays byte-for-byte, and keys the file did not have are appended in insertion order. Unchanged text leaves the
-// file alone: the running eigen-api mounts it by inode, and Compose recreates it only when a value changes.
+// `entries` is the whole new content, so a key it lacks is dropped. Unchanged text leaves the file alone: the running
+// eigen-api mounts it by inode, and Compose recreates it only when a value changes.
 export function writeEnvFile(path: string, entries: Map<string, string>): void {
     const before = readIfPresent(path);
     const text = before?.replace(/\n$/, '') ?? '';
@@ -45,7 +45,7 @@ export function writeEnvFile(path: string, entries: Map<string, string>): void {
 
 // Throws on a file that is there but can't be read: taken as missing, it would be replaced and its secrets lost.
 function readIfPresent(path: string): string | null {
-    return statSync(path, { throwIfNoEntry: false }) ? readFileSync(path, 'utf8') : null;
+    return isGone(path) ? null : readFileSync(path, 'utf8');
 }
 
 type EnvLine = { raw: string; key: string | null; value: string };
@@ -53,11 +53,8 @@ type EnvLine = { raw: string; key: string | null; value: string };
 const KEY_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*)$/;
 const BARE_SAFE = /^[\w.,:/@+=%-]*$/;
 
-// Compose's dotenv rules, with one exception: configure never writes `$NAME` and reads it literally.
-// - Single quotes are literal.
-// - Double quotes and bare values read `$$` as `$`.
-// - A bare value ends at ` #`.
-// - The last duplicate key wins.
+// Compose's dotenv rules, such as `$$` for a `$` outside single quotes and a bare value that ends at ` #`. The one
+// exception: configure never writes `$NAME`, so it is read literally.
 function parseEnvLines(text: string): EnvLine[] {
     return text.split('\n').map((raw) => {
         const match = raw.replace(/\r$/, '').match(KEY_LINE);

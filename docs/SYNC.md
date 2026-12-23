@@ -78,7 +78,7 @@ A restore stages every file of an `s3` mount as a pending upload, and the queue 
 
 ## Version snapshots are queued too
 
-On an `s3` mount a version snapshot takes its bytes from the freshest copy and enqueues its own upload on the mount's upload queue (`apps/api/src/lib/versioning/snapshot.ts`). So a close-time snapshot's upload never blocks on the bucket. Two other steps can wait for it. With no upload pending, the copy is a GET of the stored object, because the slot no longer shows the closing database, and that GET gives up after 30 s of silence. The prune waits for each DELETE, capped at 30 s. The snapshot copies a pending staged copy with no await between the existence check and the copy, so a concurrent enqueue cannot unlink it mid-read. How versions are kept is in [STORAGE.md](STORAGE.md#version-snapshots-live-inside-the-container).
+On an `s3` mount a version snapshot takes its bytes from the freshest copy and enqueues its own upload on the mount's upload queue (`apps/api/src/lib/versioning/snapshot.ts`). So a close-time snapshot's upload never blocks on the bucket. The upload is queued before the version's row is made (`Mount.insertFile`): a version listed without bytes would count as the newest of its hour, and the next prune would delete the good one for it. A crash between the two leaves at most an object no row names. Two other steps can wait for it. With no upload pending, the copy is a GET of the stored object, because the slot no longer shows the closing database, and that GET gives up after 30 s of silence. The prune waits for each DELETE, capped at 30 s. The snapshot copies a pending staged copy with no await between the existence check and the copy, so a concurrent enqueue cannot unlink it mid-read. How versions are kept is in [STORAGE.md](STORAGE.md#version-snapshots-live-inside-the-container).
 
 ## A cancel beats a PUT in flight
 
@@ -110,7 +110,7 @@ Before a PUT, a staged copy whose row says `isDatabase` must pass the SQLite hea
 
 ## Backoff belongs to each queue
 
-A failed upload backs off with full jitter, capped (`uploadBackoffMs`), and the queue schedules its own retry for when the earliest row is due. There is no global registry of mounts and no sweep. The only process-global state is the destination-to-semaphore map (infra strings, no user data), the backoff function and the shutdown deadline.
+A failed upload backs off with full jitter, capped (`uploadBackoffMs`), and the queue schedules its own retry for when the earliest row is due. A drain that stops because `metadata.db` takes no write, such as on a full disk, tries again after the longest backoff, and an upload whose ack was not written goes up once more. There is no global registry of mounts and no sweep. The only process-global state is the destination-to-semaphore map (infra strings, no user data), the backoff function and the shutdown deadline.
 
 ## An upload on its way holds its Home
 

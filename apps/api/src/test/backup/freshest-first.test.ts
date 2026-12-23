@@ -30,6 +30,7 @@ import { seedFile } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { freshUser, getTestContext, TEST_PNG_BYTES } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot } from '../unreadable-test-helpers';
 import { findOrFail, present } from '../wait-test-helpers';
 import { MARKER_DB_CONFIG, readMarkers, snapshotInto } from './backup-test-helpers';
 
@@ -349,34 +350,31 @@ describe('Backup freshest-first on an s3 mount', () => {
 
     // A failure on THIS machine keeps its own errno: calling it "storage unreachable" would send the
     // admin after the wrong box.
-    test.skipIf(process.getuid?.() === 0)(
-        'an unreadable local copy fails the snapshot with its own errno',
-        async () => {
-            const rootId = (await staleMount.getRootFolder()).id;
-            const fileId = await seedFile(
-                staleMount,
-                rootId,
-                'locked.bin',
-                'application/octet-stream',
-                4,
-                new Uint8Array(4),
-            );
-            const storageKey = await staleMount.getStorageKey(fileId);
-            const queue = present(staleMount.uploadQueue, 'the upload queue');
-            staleFault.parkWrites = true;
-            const stagingPath = queue.newStagingPath();
-            await Bun.write(stagingPath, new Uint8Array(4).fill(1));
-            queue.enqueueStaged(storageKey, stagingPath, false);
-            await staleFault.waitForParked((p) => p.key === storageKey);
-            chmodSync(stagingPath, 0);
-            try {
-                const error = await rejectionOf(snapshotInto(home));
-                expect(error.message).toContain('EACCES: permission denied');
-            } finally {
-                chmodSync(stagingPath, 0o644);
-            }
-        },
-    );
+    testUnlessRoot('an unreadable local copy fails the snapshot with its own errno', async () => {
+        const rootId = (await staleMount.getRootFolder()).id;
+        const fileId = await seedFile(
+            staleMount,
+            rootId,
+            'locked.bin',
+            'application/octet-stream',
+            4,
+            new Uint8Array(4),
+        );
+        const storageKey = await staleMount.getStorageKey(fileId);
+        const queue = present(staleMount.uploadQueue, 'the upload queue');
+        staleFault.parkWrites = true;
+        const stagingPath = queue.newStagingPath();
+        await Bun.write(stagingPath, new Uint8Array(4).fill(1));
+        queue.enqueueStaged(storageKey, stagingPath, false);
+        await staleFault.waitForParked((p) => p.key === storageKey);
+        chmodSync(stagingPath, 0);
+        try {
+            const error = await rejectionOf(snapshotInto(home));
+            expect(error.message).toContain('EACCES: permission denied');
+        } finally {
+            chmodSync(stagingPath, 0o644);
+        }
+    });
 
     test('a plain file whose object is gone from the bucket is archived without it, and named', async () => {
         const rootId = (await staleMount.getRootFolder()).id;

@@ -48,7 +48,7 @@ import type { OutboundMail } from '../mailer/mailer';
 import { trySendMail } from '../mailer/mailer';
 import { MaxFileSizeExceededError, parseMultipartRequest, readPartBody } from '../multipart';
 import type { StorageFile } from '../storage';
-import { writeTempWithHash } from '../storage';
+import { openStorageFile, writeTempWithHash } from '../storage';
 import type { User } from '../user';
 import { addressOwner, mailboxOf } from '../user/address-owner';
 import { calendarPersonOf } from '../user/references';
@@ -571,7 +571,7 @@ export class Mail {
     ): Promise<DraftAttachmentUpload> {
         // The route already checked the drive size, so the cap is only for a source that grows mid-read.
         return this.store.persistDraftTemp(
-            (tempPath) => writeTempWithHash(tempPath, source, { maxBytes: maxSize }),
+            async (tempPath) => writeTempWithHash(tempPath, await openStorageFile(source, { maxBytes: maxSize })),
             filename,
             contentType,
         );

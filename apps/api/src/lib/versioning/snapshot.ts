@@ -92,8 +92,8 @@ async function takeSnapshot(
     return copy;
 }
 
-// The s3 version snapshot. It copies the freshest copy of data.db, creates the version's row and queues its
-// upload. The caller holds the container lock.
+// The s3 version snapshot. It copies the freshest copy of data.db, queues its upload and creates the version's row. The
+// caller holds the container lock.
 async function snapshotDataDbToVersionStaged(
     mount: Mount,
     queue: UploadQueue,
@@ -106,14 +106,12 @@ async function snapshotDataDbToVersionStaged(
     try {
         const staged = await stageManagedDbCopy(mount, dataDb.id, versionStaging, order);
         if (!staged) throw storageGone();
-        const versionPathId = await mount.touchFile(versionsId, snapshotName, dataDb.mimeType);
-        const versionKey = await mount.getStorageKey(versionPathId);
-        const size = fs.statSync(versionStaging).size;
-        setFileSize(mount, versionPathId, { size });
-        queue.enqueueStaged(versionKey, versionStaging, true);
-        return versionPathId;
+        const { size } = fs.statSync(versionStaging);
+        return await mount.insertFile(versionsId, snapshotName, dataDb.mimeType, size, null, async (storageKey) =>
+            queue.enqueueStaged(storageKey, versionStaging, true),
+        );
     } catch (error) {
-        // No pending upload names the copy, half-written or whole.
+        // No version names the copy, half-written or whole.
         fs.rmSync(versionStaging, { force: true });
         throw error;
     }

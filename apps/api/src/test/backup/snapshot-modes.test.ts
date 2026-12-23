@@ -12,6 +12,7 @@ import * as captureModule from '../../lib/backup/capture';
 import { archiveHomePath, archiveMountPath } from '../../lib/backup/paths';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { verifyFolder } from '../../lib/backup/verify';
+import { getAvatarsDir } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import type { Home } from '../../lib/home';
 import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
@@ -20,6 +21,7 @@ import { createMountConfig } from '../../lib/mount';
 import type { Mount } from '../../lib/mount/mount';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { avatarFileName, writeAvatar } from '../../lib/user/profile';
 import type { FaultStorage } from '../fault-storage-helpers';
 import {
     createHomeFaultMount,
@@ -43,6 +45,7 @@ import {
     TEST_PNG_BYTES,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { findOrFail, present } from '../wait-test-helpers';
 import { MARKER_DB_CONFIG, readMarkers, snapshotInto } from './backup-test-helpers';
 
@@ -243,6 +246,17 @@ describe('Backup capture modes', () => {
         // The upload that is still waiting is copied all the same.
         expect(mountEntries(manifest, S3_MOUNT_ID).some((p) => p.includes('/staging/'))).toBe(true);
         expect((await verifyFolder(folder)).status).toBe('verified');
+    });
+
+    // An archive that says nothing of what it lacks would pass as a complete one.
+    testUnlessRoot.each([
+        ['staging/ of an s3 mount', () => s3Mount.stagingDir, 'EACCES'],
+        ['avatar', () => join(getAvatarsDir(), avatarFileName(user.id)), 'Storage unavailable'],
+    ])('the %s that is there and cannot be read fails the capture', async (_what, unreadable, message) => {
+        await writeAvatar(user.id, Buffer.from(TEST_PNG_BYTES));
+        await whileUnreadable(unreadable(), 'folder', async () => {
+            expect((await rejectionOf(snapshotInto(home, 'full'))).message).toContain(message);
+        });
     });
 
     // A mail client's first look moves a message from new/ to cur/, and a flag change renames it inside cur/. In a

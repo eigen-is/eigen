@@ -8,6 +8,7 @@ import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { GUEST_HOMES_DIR, getDataRoot, homeDirUnder, TEAM_HOMES_DIR, USER_HOMES_DIR } from '../config/paths';
+import { isGone } from '../core';
 import { markHomeRestoring } from '../home/get-home';
 import { describeError } from './errors';
 import { buildRestoreStagingDir, isRestoreStagingName, wipeBackupStaging } from './paths';
@@ -122,10 +123,10 @@ function keepHomeShut(ownerId: string): void {
 export function putHomeBack(marker: RestoringMarker, homeDir: string): void {
     const aside = marker.preRestoreName && path.join(path.dirname(homeDir), marker.preRestoreName);
     // The folder in place is the home: it never went aside, or a run before this put it back.
-    if (aside && !fs.existsSync(aside)) return;
+    if (aside && isGone(aside)) return;
     // A folder in place is one the install had not finished with, so it is not trusted as a home. It is parked, not
     // deleted.
-    if (fs.existsSync(homeDir)) {
+    if (!isGone(homeDir)) {
         fs.renameSync(homeDir, path.join(path.dirname(homeDir), marker.parkName));
         console.error(
             `[backup] a restore of ${marker.ownerId} did not finish its install: the folder it was installing is ${marker.parkName}`,

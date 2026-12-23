@@ -564,8 +564,8 @@ export class Mount {
         return this.insertFile(parentId, validateName(name), mimeType, 0, null, async () => {});
     }
 
-    // The name is validated already. writeBytes puts the bytes at the new storage key.
-    private async insertFile(
+    // The name is validated already. writeBytes puts the bytes at the new storage key, or queues their upload.
+    public async insertFile(
         parentId: string,
         name: string,
         mimeType: string,

@@ -1,8 +1,8 @@
 // What a login system such as authentik may do over SCIM: make an account for a person it lets into Eigen, and
 // deactivate one it disables or removes. It reaches only a plain member SSO takes, never the owner, an admin or a
-// guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. The answer to a POST
-// or PUT is the body as it came plus Eigen's id, even an `active` Eigen didn't follow: authentik compares its next
-// change with that answer, so another one could hide a disable. A GET or PATCH answers with the account as it is.
+// guest, and never reactivates, renames or deletes anyone; that stays an admin's click. A POST or PUT it takes answers
+// the body as it came plus Eigen's id, even an `active` Eigen didn't follow: authentik compares its next change with
+// that answer, so another one could hide a disable. A GET or PATCH answers the account as it is.
 
 import { isRecord } from '@workspace/lib/guards';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
