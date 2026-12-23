@@ -151,7 +151,7 @@ The engine computes 231 of Excel's 524 functions (`packages/formula/FUNCTIONS.md
 
 ### Number display (numfmt)
 
-- [ ] **Negative serials**: `TEXT(-1.25,"[h]:mm:ss")` is `-18:00:00` where 30 hours are meant (Excel `#VALUE!`, and `#######` in a cell), and under a day the minutes are wrong too: -0.1 shows `-2:36:00` for 2 hours 24 minutes (-0.5 only looks right, since half a day wraps onto itself). numfmt's elapsed parts reuse the wrapped clock time, and Google Sheets shows `-30:00:00` and `-2:24:00`: fix it upstream rather than patch numfmt a second time. **S**
+- [ ] **Negative serials**: a negative elapsed time shows the wrong hours and minutes. `TEXT(-1.25,"[h]:mm:ss")` is `-18:00:00` where 30 hours are meant, and -0.1 shows `-2:36:00` for 2 hours 24 minutes (Google Sheets `-30:00:00` and `-2:24:00`; Excel `#VALUE!`, and `#######` in a cell). numfmt adds its elapsed parts to a clock it already wrapped into the day before. The fix is written, with its tests, and waits for the owner to send it to numfmt. What remains here is to take the numfmt release that holds it, and to rebase our own numfmt patch on that release. **S**
 - [ ] **`a/p` in lower or mixed case**: `TEXT(0.02,"hh:mm a/p")` is `00:28 a/p`, Excel `12:28 a`; `TEXT(0.52,"h:mm AM/pm")` is `12:28 A12/p12`, Excel `12:28 PM`; `a/P` shows as written, Excel `P`. In cells too. numfmt reads the marker only as `AM/PM`, `am/pm` or `A/P`: fix it upstream. **S**
 
 ### Engine performance
