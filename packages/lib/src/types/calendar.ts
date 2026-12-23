@@ -91,8 +91,10 @@ export type CalendarOption = {
 
 // Who may read an event's details, from its CLASS or its series', and whether it takes up time, from its TRANSP. Only
 // the values Eigen acts on: the stored iCalendar text keeps any other, such as CONFIDENTIAL, which reads as private.
-export type EventVisibility = 'public' | 'private';
-export type EventAvailability = 'busy' | 'free';
+export const EVENT_VISIBILITIES = ['public', 'private'] as const;
+export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
+export const EVENT_AVAILABILITIES = ['busy', 'free'] as const;
+export type EventAvailability = (typeof EVENT_AVAILABILITIES)[number];
 
 export type CalendarEvent = {
     id: string;
@@ -110,7 +112,7 @@ export type CalendarEvent = {
     parentEventId: string | null;
     recurrenceDate: string | null;
     status: 'confirmed' | 'tentative' | 'cancelled';
-    // Who may only read the calendar gets a private event as a FreeBusyBlock.
+    // Who may only read the calendar gets a private event as a FreeBusyBlock, and nothing of one that is also free.
     visibility: EventVisibility;
     availability: EventAvailability;
     sequence: number;
@@ -160,6 +162,8 @@ export type CreateEventInput = {
     location?: string | null;
     rrule?: string | null;
     timezone?: string | null;
+    visibility?: EventVisibility;
+    availability?: EventAvailability;
     data?: EventData | null;
 };
 
@@ -177,6 +181,7 @@ export type UpdateEventInput = {
     timezone?: string | null;
     status?: 'confirmed' | 'tentative' | 'cancelled';
     visibility?: EventVisibility;
+    availability?: EventAvailability;
     data?: EventData | null;
 };
 

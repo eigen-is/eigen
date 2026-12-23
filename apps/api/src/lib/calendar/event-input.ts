@@ -63,7 +63,7 @@ export function eventForResource(args: {
         recurrenceId: input.recurrenceId,
         status: input.status ?? 'confirmed',
         visibility: input.visibility ?? 'public',
-        availability: 'busy',
+        availability: input.availability ?? 'busy',
         sequence: input.sequence ?? 0,
         etag: '',
         data: input.data ?? null,

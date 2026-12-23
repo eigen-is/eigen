@@ -388,7 +388,7 @@ function requestedEdit(
             ...moved({ title, description, location, startTime, endTime, allDay, timezone, status }, existing),
             // A series message with no rule ends a repeat the copy could expand: its organizer stopped the series.
             rrule: key === null ? (constrainRRule(parsed, cut) ?? (existing.rrule ? null : undefined)) : undefined,
-            // The mark on a copy is the guest's own, so a message only ever turns it on.
+            // Both marks of a copy are the guest's own, so a message only ever turns private on and leaves free alone.
             visibility: parsed.visibility === 'private' ? parsed.visibility : undefined,
             data: attendees ? { ...existing.data, attendees } : undefined,
         };
@@ -399,6 +399,8 @@ function requestedEdit(
     const exception = {
         ...parsed,
         timezone,
+        // A cancelled date's row holds none of its own.
+        availability: series.availability,
         recurrenceDate: key,
         data: { ...series.data, attendees: attendees ?? (existing ?? series).data?.attendees ?? [] },
         createByUserId: series.createByUserId,
@@ -407,7 +409,7 @@ function requestedEdit(
 }
 
 // The caller holds the write lock. A new copy is built from the message in the default calendar. A copy of single dates
-// the series replaces keeps its file, reminders and color, and each date's row and answer go to that occurrence.
+// the series replaces keeps its file, reminders, color and free, and each date's row and answer go to that occurrence.
 async function fileNewInvitation(
     calendar: Calendar,
     requested: readonly ParsedEvent[],
@@ -442,7 +444,7 @@ async function fileNewInvitation(
         return !isNewerRevision(parsed, heldRevision(copy));
     });
     if (stale) return { kind: 'dropped', reason: 'nothing newer to apply' };
-    const kept = replaces?.dates.values().next().value?.data;
+    const kept = replaces?.dates.values().next().value;
     // A date the series states no exception for shows through its master, so one private date hides the whole copy.
     const heldPrivate = [...(replaces?.dates.values() ?? [])].some((copy) => copy.visibility === 'private');
     const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
@@ -458,6 +460,7 @@ async function fileNewInvitation(
             input: {
                 ...parsed,
                 visibility: heldPrivate ? 'private' : parsed.visibility,
+                availability: (held ?? kept)?.availability ?? parsed.availability,
                 data: {
                     ...parsed.data,
                     organizer: { ...organizer, userId: link.organizerUserId },
@@ -466,8 +469,8 @@ async function fileNewInvitation(
                         ? keepOwnAnswer(isMe, parsed, answerOf(held, isMe), heldRevision(held), null)
                         : parsed.data?.attendees,
                     // A linked copy lets the guest keep their own reminders and color.
-                    reminders: kept?.reminders ?? parsed.data?.reminders,
-                    color: kept?.color,
+                    reminders: kept?.data?.reminders ?? parsed.data?.reminders,
+                    color: kept?.data?.color,
                 },
                 createByUserId: link.createByUserId,
             },
