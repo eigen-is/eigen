@@ -26,6 +26,7 @@ import {
     guestCutOf,
     isNewerRevision,
     patchEvent,
+    sizeCap,
     stampInvitationLink,
     storedOrganizer,
     storedRecurrenceIds,
@@ -309,8 +310,9 @@ async function decideInboundRequest(
     }
     const revisions = storedRevisions(component);
     const cut = guestCutOf(component);
-    const me = calendarPersonOf(calendar.home.user);
-    const seriesAnswer = answerOf(series, me);
+    const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
+    const seriesAnswer = answerOf(series, isMe);
+    const masterAnswer = master && answerOf(master, isMe);
     const moving = !!master && isSeriesMove(series, { ...master, rrule: constrainRRule(master, cut) });
     // An older message, judged by its master, brings back no date the copy doesn't hold (RFC 5546 § 2.1.5).
     const stale = !!master && !isNewerRevision(master, revisions.get(null) ?? null);
@@ -322,9 +324,9 @@ async function decideInboundRequest(
         const existing = held.get(key);
         // A removed date holds no list, and a date the copy doesn't hold has the series' answer, unless a move
         // reschedules it and the message gives it one of its own.
-        const apart = moving && answerOf(parsed, me) !== answerOf(master, me);
-        const own = existing ? answerOf(existing, me) : apart ? undefined : seriesAnswer;
-        const attendees = keepOwnAnswer(me, parsed, own, revisions.get(key) ?? revisions.get(null) ?? null, cut);
+        const apart = moving && answerOf(parsed, isMe) !== masterAnswer;
+        const own = existing ? answerOf(existing, isMe) : apart ? undefined : seriesAnswer;
+        const attendees = keepOwnAnswer(isMe, parsed, own, revisions.get(key) ?? revisions.get(null) ?? null, cut);
         const edit = requestedEdit(series, existing, parsed, attendees, key, revisions, cut);
         if (edit) edits.set(key, edit);
     }
@@ -423,7 +425,7 @@ async function fileNewInvitation(
     });
     if (stale) return { kind: 'dropped', reason: 'nothing newer to apply' };
     const kept = replaces?.dates.values().next().value?.data;
-    const me = calendarPersonOf(calendar.home.user);
+    const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
 
     const now = new Date();
     const rows = requested.map((parsed) => {
@@ -440,7 +442,7 @@ async function fileNewInvitation(
                     organizer: { ...organizer, userId: link.organizerUserId },
                     organizerEventId: link.organizerEventId,
                     attendees: held
-                        ? keepOwnAnswer(me, parsed, answerOf(held, me), heldRevision(held), null)
+                        ? keepOwnAnswer(isMe, parsed, answerOf(held, isMe), heldRevision(held), null)
                         : parsed.data?.attendees,
                     // A linked copy lets the guest keep their own reminders and color.
                     reminders: kept?.reminders ?? parsed.data?.reminders,
@@ -453,31 +455,44 @@ async function fileNewInvitation(
     await calendar.writeResource({
         calendarId,
         uri: replaces?.resource.uri ?? `${crypto.randomUUID()}.ics`,
-        prepared: prepareResource(calendarId, buildResource(rows), replaces?.resource.id ?? null),
+        prepared: prepareResource(calendarId, buildResource(rows, sizeCap()), replaces?.resource.id ?? null),
         creditBytes: replaces?.resource.size ?? 0,
     });
     return { kind: 'created', calendarId };
 }
 
-function answerOf(event: Pick<CalendarEvent, 'data'>, who: CalendarPerson): Attendee['status'] | undefined {
-    return event.data?.attendees?.find((a) => isAttendee(a, who))?.status;
+type GuestMatcher = (guest: Attendee) => boolean;
+
+// Whether a guest line is this person's. A spelling is judged once, as every date repeats its series' guests.
+function guestMatcher(who: CalendarPerson): GuestMatcher {
+    const judged = new Map<string, boolean>();
+    return (guest) => {
+        if (guest.ref) return isAttendee(guest, who);
+        const matches = judged.get(guest.email) ?? isAttendee(guest, who);
+        judged.set(guest.email, matches);
+        return matches;
+    };
+}
+
+function answerOf(event: Pick<CalendarEvent, 'data'>, isWho: GuestMatcher): Attendee['status'] | undefined {
+    return event.data?.attendees?.find(isWho)?.status;
 }
 
 // The guest's own answer stands until the organizer reschedules, which asks again as NEEDS-ACTION. Without one the
 // message's stands, except the decline a cut copy's organizer echoes, which answers none of the dates kept.
 function keepOwnAnswer(
-    me: CalendarPerson,
+    isMe: GuestMatcher,
     parsed: ParsedEvent,
     own: Attendee['status'] | undefined,
     stored: Revision | null,
     cut: string | null,
 ): Attendee[] | undefined {
     const incoming = parsed.data?.attendees;
-    const theirs = incoming?.find((a) => isAttendee(a, me))?.status;
+    const theirs = incoming?.find(isMe)?.status;
     const asked = theirs === 'pending' && stored && parsed.sequence > stored.sequence;
     const echoedCut = cut && theirs === 'declined';
     if (!incoming || !own || asked || (own === 'pending' && !echoedCut)) return incoming;
-    return withAttendeeStatus(incoming, me, own);
+    return withAttendeeStatus(incoming, isMe, own);
 }
 
 // The Home that sent the invitation names who acted, when it is a member's. A team and a sender by mail are no actor.
@@ -552,11 +567,12 @@ async function updateAttendeeStatus(
         const resource = events.resourceOf(calendar, eventId);
         if (!resource) return null;
 
+        const isWho = guestMatcher(who);
         const dates = event.recurrenceDate ? [] : seriesOf(calendar, event).dates;
         const edits = new Map<string | null, VEventEdit>();
         for (const held of [event, ...dates]) {
             if (!held.data?.attendees?.length) continue;
-            const data = { ...held.data, attendees: withAttendeeStatus(held.data.attendees, who, status) };
+            const data = { ...held.data, attendees: withAttendeeStatus(held.data.attendees, isWho, status) };
             edits.set(held.recurrenceDate, { kind: 'patch', patch: { data }, ctx: events.writeContext(false) });
         }
         const changed = await events.editResource(calendar, resource, (component) => applyEdits(component, edits));
@@ -567,10 +583,10 @@ async function updateAttendeeStatus(
 
 function withAttendeeStatus(
     attendees: readonly Attendee[],
-    who: CalendarPerson,
+    isWho: GuestMatcher,
     status: Attendee['status'],
 ): Attendee[] {
-    return attendees.map((a) => (isAttendee(a, who) ? { ...a, status } : a));
+    return attendees.map((a) => (isWho(a) ? { ...a, status } : a));
 }
 
 // A guest may restore an occurrence they removed themselves. On the organizer's Home an answer only moves the
@@ -599,8 +615,9 @@ async function rsvpForOccurrence(
         // Only a recorded guest may answer. The occurrence's own list counts, because someone can be invited to
         // one occurrence only.
         const invitees = (own ?? parent).data?.attendees ?? [];
-        if (!invitees.some((a) => isAttendee(a, who))) return null;
-        const data = { ...(own ?? parent).data, attendees: withAttendeeStatus(invitees, who, status) };
+        const isWho = guestMatcher(who);
+        if (!invitees.some(isWho)) return null;
+        const data = { ...(own ?? parent).data, attendees: withAttendeeStatus(invitees, isWho, status) };
 
         // The answer is the guest's, so it raises no SEQUENCE on either side.
         const ctx = events.writeContext(false);

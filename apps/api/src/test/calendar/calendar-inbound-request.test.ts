@@ -1,12 +1,23 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import type { Attendee } from '@workspace/lib/types/calendar';
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
+import * as contentLine from '@workspace/lib/content-line';
+import { countCalls } from '@workspace/lib/test/count-calls';
+import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
+import * as validation from '@workspace/lib/validation';
 import ICAL from 'ical.js';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { parseIcs } from '../../lib/ical';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { icalTimeToInstant, parseResource, propTzid } from '../../lib/ical/ical-parse';
 import { makeSyntheticUser } from '../../lib/user';
-import { ctagOf, makeCalendar, receiveMailed, resourceTextOf, storedEvents } from '../calendar-test-helpers';
+import {
+    ctagOf,
+    makeCalendar,
+    receiveMailed,
+    resourceTextOf,
+    storedBytes,
+    storedEvents,
+} from '../calendar-test-helpers';
 import { cpuClock } from '../cpu-time';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
@@ -1158,6 +1169,211 @@ describe('a copy of one date named in UTC', () => {
         const { events, text } = await stored(calendar);
         expect(events.map((e) => [e.title, e.recurrenceDate])).toEqual([['Renamed', '2026-05-09']]);
         expect(text).toContain('RECURRENCE-ID:20260509T113000Z\r\n');
+    });
+});
+
+// A mail of 1 MiB lists thousands of guests, and a series puts them on each of its dates.
+describe('a series whose every date takes what the series holds', () => {
+    const LINK = {
+        organizerEmail: ORG,
+        organizerEventId: UID,
+        organizerUserId: testRef(ORG),
+        createByUserId: testRef(ORG),
+    };
+    const START = Date.parse('2026-05-01T09:00:00Z');
+    const DAY = 86_400_000;
+    const guest = (email: string): Attendee => ({ email, status: 'pending', role: 'required' });
+    // A guest line of these takes some 300 bytes.
+    const guests = (n: number) => Array.from({ length: n }, (_, i) => guest(`${`guest${i}`.padEnd(200, 'x')}@a.com`));
+
+    const master = (attendees: Attendee[], changes: Partial<ParsedEvent> = {}): ParsedEvent => ({
+        uid: UID,
+        title: 'Standup',
+        description: null,
+        location: null,
+        startTime: new Date(START),
+        endTime: new Date(START + 3_600_000),
+        allDay: false,
+        rrule: 'FREQ=DAILY',
+        timezone: 'Europe/Amsterdam',
+        status: 'confirmed',
+        sequence: 0,
+        dtstamp: new Date('2026-04-01T10:00:00Z'),
+        recurrenceDate: null,
+        recurrenceId: null,
+        data: { organizer: { email: ORG }, attendees },
+        ...changes,
+    });
+    const dates = (n: number, attendees?: Attendee[], changes: Partial<ParsedEvent> = {}): ParsedEvent[] =>
+        Array.from({ length: n }, (_, i) => {
+            const day = START + (i + 1) * DAY;
+            return {
+                ...master([], { startTime: new Date(day + 7_200_000), endTime: new Date(day + 10_800_000) }),
+                rrule: null,
+                recurrenceDate: new Date(day).toISOString().slice(0, 10),
+                data: { organizer: { email: ORG }, attendees },
+                ...changes,
+            };
+        });
+
+    const mailReminders = (me: Attendee, n: number): ParsedEvent['data'] => ({
+        organizer: { email: ORG },
+        attendees: [me],
+        reminders: Array(n).fill({ type: 'email', minutes: 5 }),
+    });
+
+    // The text the write builds, in characters.
+    const built = (max: number, run: () => unknown) =>
+        countCalls(max, (count) => count(spyOn(contentLine, 'stripControlChars'), ([text]) => text.length), run);
+    const listsOf = (events: readonly CalendarEvent[]) =>
+        events.filter((e) => e.parentEventId && e.status !== 'cancelled').map((e) => e.data?.attendees?.length);
+
+    test.each([
+        {
+            what: 'new dates that copy the guests of the series',
+            held: (me: Attendee) => [master([me, ...guests(3_000)])],
+            sent: () => dates(49, undefined, { sequence: 1 }),
+        },
+        {
+            what: 'new dates that copy the reminders of the series',
+            held: (me: Attendee) => [
+                master([me], {
+                    data: {
+                        organizer: { email: ORG },
+                        attendees: [me],
+                        reminders: Array(12_000).fill({ type: 'notification', minutes: 5 }),
+                    },
+                }),
+            ],
+            sent: (me: Attendee) => dates(49, [me], { sequence: 1 }),
+        },
+        {
+            what: 'a new invitation with a mail reminder that repeats its title',
+            held: () => [],
+            sent: (me: Attendee) => [master([me], { title: 'x'.repeat(100_000), data: mailReminders(me, 100) })],
+        },
+        {
+            what: 'a new date with the mail reminders of the series, which repeat its title',
+            held: (me: Attendee) => [master([me], { data: mailReminders(me, 100) })],
+            sent: (me: Attendee) => dates(1, [me], { sequence: 1, title: 'x'.repeat(100_000) }),
+        },
+        {
+            what: 'new guests who join every date',
+            held: (me: Attendee) => [master([me]), ...dates(49, [me])],
+            sent: (me: Attendee) => [master([me, ...guests(3_000)], { sequence: 1 })],
+        },
+        {
+            what: 'a new description that reaches every date',
+            held: (me: Attendee) => [master([me]), ...dates(49, [me])],
+            sent: (me: Attendee) => [master([me], { sequence: 1, description: 'x'.repeat(900_000) })],
+        },
+        {
+            what: 'a new invitation whose dates copy the organizer',
+            held: () => [],
+            sent: (me: Attendee) => [
+                master([me], { data: { organizer: { email: ORG, name: 'x'.repeat(900_000) }, attendees: [me] } }),
+                ...dates(49, [me]),
+            ],
+        },
+    ])('past the size limit is refused before the rest is built: $what', async ({ held, sent }) => {
+        const { calendar, id } = await harnessWith();
+        const me = guest(calendar.home.user.email);
+        if (held(me).length) await calendar.receiveRequest(held(me), LINK);
+        const before = { ctag: ctagOf(calendar, id), events: storedEvents(calendar, id) };
+
+        const characters = await built(1.5 * EVENT_MAX_BYTES, () => calendar.receiveRequest(sent(me), LINK));
+
+        expect({ ctag: ctagOf(calendar, id), events: storedEvents(calendar, id) }).toEqual(before);
+        expect(characters).toBeGreaterThan(0);
+        expect(characters).toBeLessThan(1.5 * EVENT_MAX_BYTES);
+    });
+
+    test.each([
+        { what: 'listed again with their own guests', sent: (me: Attendee) => dates(49, [me]), lists: 49 },
+        { what: 'cancelled', sent: () => dates(49, undefined, { status: 'cancelled' }), lists: 0 },
+        { what: 'left out of a series that moves', sent: () => [], lists: 0, startTime: new Date(START - 3_600_000) },
+    ])(
+        'new guests and a new description are never written on dates the same message has $what',
+        async ({ sent, lists, startTime }) => {
+            const { calendar, id } = await harnessWith();
+            const me = guest(calendar.home.user.email);
+            await calendar.receiveRequest([master([me]), ...dates(49, [me])], LINK);
+            const changes = { sequence: 1, description: 'x'.repeat(200_000), ...(startTime && { startTime }) };
+            const series = master([me, ...guests(3_000)], changes);
+            const message = [series, ...sent(me).map((date) => ({ ...date, sequence: 1 }))];
+
+            const characters = await built(EVENT_MAX_BYTES, () => calendar.receiveRequest(message, LINK));
+
+            const events = storedEvents(calendar, id);
+            expect(findOrFail(events, (e) => !e.parentEventId).data?.attendees).toHaveLength(3_001);
+            expect(listsOf(events)).toEqual(Array(lists).fill(1));
+            expect(events.filter((e) => e.description)).toHaveLength(1);
+            expect(characters).toBeLessThan(EVENT_MAX_BYTES);
+        },
+    );
+
+    test('new and stored dates take the guests of the series, up to the size of one event', async () => {
+        const { calendar, id } = await harnessWith();
+        const me = guest(calendar.home.user.email);
+        const invited = [me, ...guests(400)];
+
+        // Outlook leaves the guests out of a date that only moved.
+        await calendar.receiveRequest([master(invited)], LINK);
+        await calendar.receiveRequest(dates(35, undefined, { sequence: 1 }), LINK);
+        expect(listsOf(storedEvents(calendar, id))).toEqual(Array(35).fill(401));
+
+        await calendar.receiveRequest([master([me], { sequence: 2 })], LINK);
+        expect(listsOf(storedEvents(calendar, id))).toEqual(Array(35).fill(1));
+        const again = [master(invited, { sequence: 3 }), ...dates(35, undefined, { sequence: 3 })];
+        await calendar.receiveRequest(again, LINK);
+        expect(listsOf(storedEvents(calendar, id))).toEqual(Array(35).fill(401));
+        expect(storedBytes(calendar)).toBeGreaterThan(0.8 * EVENT_MAX_BYTES);
+    });
+
+    test('an invitation whose reminders repeat its title is stored, up to the size of one event', async () => {
+        const { calendar } = await harnessWith();
+        const me = guest(calendar.home.user.email);
+
+        await calendar.receiveRequest(
+            [master([me], { title: 'x'.repeat(100_000), data: mailReminders(me, 23) })],
+            LINK,
+        );
+
+        expect(storedBytes(calendar)).toBeGreaterThan(0.9 * EVENT_MAX_BYTES);
+    });
+
+    test('a date of a series whose guests carry no stamp cleans none of their addresses', async () => {
+        const { calendar, id } = await harnessWith();
+        const me = guest(calendar.home.user.email);
+        await calendar.receiveRequest([master([me, ...guests(1_000)])], LINK);
+
+        const cleaned = await countCalls(
+            100,
+            (count) => count(spyOn(validation, 'cleanAddress')),
+            () => calendar.receiveRequest(dates(1, [me], { sequence: 1 }), LINK),
+        );
+
+        expect(listsOf(storedEvents(calendar, id))).toEqual([1]);
+        expect(cleaned).toBeLessThan(100);
+    });
+
+    test('a moved series cleans the address of a guest a few times, not once for each date', async () => {
+        const { calendar, id } = await harnessWith();
+        const me = guest(calendar.home.user.email);
+        const invited = [...guests(1_000), me];
+        await calendar.receiveRequest([master(invited), ...dates(49, [me])], LINK);
+        const startTime = new Date(START - 3_600_000);
+        const message = [master(invited, { sequence: 1, startTime }), ...dates(49, [me], { sequence: 1 })];
+
+        const cleaned = await countCalls(
+            4_000,
+            (count) => count(spyOn(validation, 'cleanAddress')),
+            () => calendar.receiveRequest(message, LINK),
+        );
+
+        expect(findOrFail(storedEvents(calendar, id), (e) => !e.parentEventId).startTime).toEqual(startTime);
+        expect(cleaned).toBeGreaterThan(0);
+        expect(cleaned).toBeLessThan(4_000);
     });
 });
 
