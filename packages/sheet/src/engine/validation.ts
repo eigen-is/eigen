@@ -17,9 +17,6 @@ export function isPlainNumber(val: unknown): boolean {
     return isRealNum(val) && Number.isFinite(parsed) && parsed === Number(val);
 }
 
-// A Chinese resident ID number stays text, however numeric it reads.
-export const ID_CARD_NUMBER = /^\d{6}(18|19|20)?\d{2}(0[1-9]|1[12])(0[1-9]|[12]\d|3[01])\d{3}(\d|X)$/i;
-
 const DATE_TIME_24 = [
     /^(\d{4})-(\d{1,2})-(\d{1,2})(\s(\d{1,2}):(\d{1,2})(:(\d{1,2}))?)?$/,
     /^(\d{4})\/(\d{1,2})\/(\d{1,2})(\s(\d{1,2}):(\d{1,2})(:(\d{1,2}))?)?$/,
