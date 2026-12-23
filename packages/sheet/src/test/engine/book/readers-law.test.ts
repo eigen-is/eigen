@@ -9,6 +9,7 @@ import { addedSheets, bookFrom, listedBook, sheetAdd } from '@workspace/lib/test
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
+import { DrawnCases, seedChunks } from '../../seeds';
 import {
     batchOf,
     LATER,
@@ -43,8 +44,6 @@ const TRAP: readonly Placed<ListedCell>[] = [
 const TRAP_BLOCK: Rect = [20, 2, 28, 4];
 const SWITCH = /^=IF\(R(\d+)C(\d+),5,#REF!\)$/;
 const LOOP = /^=R\[1\]C\+R\d+C\d+$/;
-const SEEDS = Number(process.env['READERS_LAW_SEEDS'] ?? 200);
-const LAW_7_SEEDS = Number(process.env['READERS_LAW_SEEDS'] ?? 100);
 // Four cells on the grid's last row hold more slots than the limit, as each column then holds every row.
 const PAST_SLOTS: Op = inputOp('s0', {
     cells: [1, 2, 3, 4].map((column) => [GRID_ROWS - 1, column, { v: 1 }] as const),
@@ -175,19 +174,16 @@ function pastNowAndThen(random: Random, batch: Batch): Batch {
     return random() < 0.03 ? { ...batch, ops: [...batch.ops, PAST_SLOTS] } : batch;
 }
 
-function count(counts: Map<string, number>, key: string): void {
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-}
-
 describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
-    test(
-        'from one snapshot and one log, a reader that loads a fold and replays the rest reads as one that replays all',
-        () => {
-            const counts = new Map<string, number>();
-            for (let seed = 1; seed <= SEEDS; seed += 1) {
+    const drawn = new DrawnCases();
+
+    test.each(seedChunks(100, 25))(
+        'from one snapshot and one log, a reader that loads a fold and replays the rest reads as one that replays all, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
                 const random = randomOf(seed);
                 const start = startOf(random);
-                count(counts, start.computed ? 'start computed' : 'start not computed');
+                drawn.count(start.computed ? 'start computed' : 'start not computed');
                 const length = 6;
                 // The batches a fold takes in: the first at `folds[0]`, and now and then a second fold later.
                 const folds = [below(random, length)];
@@ -203,6 +199,7 @@ describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
                     const model = modelOf(replay.content());
                     const tags = new Map<Op, string>();
                     if (folds.includes(at)) {
+                        drawn.count(loaded ? 'second fold' : 'first fold');
                         snapshot = fold(snapshot, log.slice(since));
                         since = at;
                         const content = decoded(snapshot);
@@ -211,9 +208,9 @@ describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
                             sheet.cells.map(([, , cell]) => cell),
                         );
                         if (cells.some(({ f, v, e }) => f !== undefined && e === 1 && v === '#REF!'))
-                            count(counts, 'fold holds #REF!');
+                            drawn.count('fold holds #REF!');
                         if (cells.some(({ f }) => f === '=NOW()+R21C5' || f === '=RAND()'))
-                            count(counts, 'fold holds clock');
+                            drawn.count('fold holds clock');
                         loaded = new Workbook(content);
                         lazy ??= new Workbook(content);
                     }
@@ -236,55 +233,62 @@ describe('engine/book — LAW 5: a fold then a join equals a replay', () => {
                     expect(got.refused).toBe(expected.refused);
                     expect(got.inverse).toEqual(expected.inverse);
                     expect(bytes(loaded)).toBe(replayed);
-                    if (expected.refused) count(counts, `refused ${expected.refused}`);
-                    if (expected.inverse) for (const op of batch.ops) count(counts, `checked ${op.kind}`);
+                    if (expected.refused) drawn.count(`refused ${expected.refused}`);
+                    if (expected.inverse) for (const op of batch.ops) drawn.count(`checked ${op.kind}`);
                     if (!folds.includes(at)) continue;
                     // The batch that met the load before its first pass.
-                    count(counts, expected.refused ? 'after load refused' : 'after load landed');
+                    drawn.count(expected.refused ? 'after load refused' : 'after load landed');
                     if (expected.refused) continue;
-                    for (const op of batch.ops) count(counts, `after load ${op.kind}`);
+                    for (const op of batch.ops) drawn.count(`after load ${op.kind}`);
                     for (const tag of new Set(batch.ops.map((op) => tags.get(op))))
-                        if (tag) count(counts, `after load ${tag}`);
+                        if (tag) drawn.count(`after load ${tag}`);
                 }
                 if (lazy) expect(bytes(lazy)).toBe(bytes(replay));
             }
-            const floors: [string, number][] = [
-                ['start computed', SEEDS / 3],
-                ['start not computed', SEEDS / 3],
-                ['fold holds #REF!', SEEDS * 0.8],
-                ['fold holds clock', SEEDS * 0.8],
-                ['after load landed', SEEDS / 2],
-                ['after load refused', 5],
-                ['after load switch', SEEDS / 2],
-                ['after load loop', SEEDS / 10],
-                ['after load rename', SEEDS / 10],
-                ['after load lines', SEEDS / 10],
-                ['after load move', SEEDS / 10],
-                ['after load input', SEEDS / 2],
-                ['after load record', SEEDS / 10],
-                ...['input', 'format', 'record', 'lines', 'move', 'sheet'].map((kind): [string, number] => [
-                    `checked ${kind}`,
-                    SEEDS / 2,
-                ]),
-                ...['grid-end', 'merge-overlap', 'merge-cut', 'last-sheet'].map((key): [string, number] => [
-                    `refused ${key}`,
-                    1,
-                ]),
-            ];
-            const short = floors.filter(([key, floor]) => (counts.get(key) ?? 0) < floor);
-            expect(short.map(([key, floor]) => `${key}: ${counts.get(key) ?? 0} < ${floor}`)).toEqual([]);
-            if (process.env['READERS_LAW_SEEDS']) console.log(Object.fromEntries([...counts].sort()));
         },
-        SEEDS * 400,
     );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            'after load input': 118,
+            'after load landed': 57,
+            'after load lines': 50,
+            'after load loop': 13,
+            'after load move': 71,
+            'after load record': 25,
+            'after load refused': 10,
+            'after load rename': 19,
+            'after load switch': 47,
+            'checked format': 40,
+            'checked input': 174,
+            'checked lines': 54,
+            'checked move': 72,
+            'checked record': 80,
+            'checked reorder': 7,
+            'checked sheet': 30,
+            'first fold': 50,
+            'fold holds #REF!': 66,
+            'fold holds clock': 65,
+            'refused grid-end': 12,
+            'refused id-in-use': 3,
+            'refused last-sheet': 4,
+            'refused merge-cut': 7,
+            'refused merge-overlap': 10,
+            'second fold': 17,
+            'start computed': 26,
+            'start not computed': 23,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
 
 describe('engine/book — LAW 7: every reader refuses alike', () => {
-    test(
-        'a replaying reader, one that loads a fold, and one that lands and takes back batches of its own refuse alike',
-        () => {
-            const counts = new Map<string, number>();
-            for (let seed = 1; seed <= LAW_7_SEEDS; seed += 1) {
+    const drawn = new DrawnCases();
+
+    test.each(seedChunks(50, 25))(
+        'a replaying reader, one that loads a fold, and one that lands and takes back batches of its own refuse alike, seeds %i to %i',
+        (first, last) => {
+            for (let seed = first; seed <= last; seed += 1) {
                 const random = randomOf(100_000 + seed);
                 const start = startOf(random);
                 const length = 6;
@@ -301,19 +305,19 @@ describe('engine/book — LAW 7: every reader refuses alike', () => {
                 for (let at = 0; at < length; at += 1) {
                     if (at === folded) loaded = new Workbook(decoded(fold(encodeBook(start), log)));
                     // Batches of its own, landed and taken back newest first with the clock they found.
-                    const { now, seed: drawn } = taking.content();
+                    const { now, seed: found } = taking.content();
                     const own: Op[][] = [];
                     for (let extra = below(random, 3); extra > 0; extra -= 1) {
                         const landed = land(
                             taking,
                             pastNowAndThen(random, batchOf(random, modelOf(taking.content()), randomAnyOp, 4)),
                         );
-                        count(counts, landed.refused ? 'own refused' : 'own landed');
+                        drawn.count(landed.refused ? 'own refused' : 'own landed');
                         if (landed.inverse) own.push(landed.inverse);
                     }
                     for (const inverse of own.reverse()) {
-                        expect(land(taking, { g: start.g, now, seed: drawn, ops: inverse }).refused).toBeUndefined();
-                        count(counts, 'own taken back');
+                        expect(land(taking, { g: start.g, now, seed: found, ops: inverse }).refused).toBeUndefined();
+                        drawn.count('own taken back');
                     }
                     const batch = pastNowAndThen(random, batchOf(random, modelOf(replay.content()), randomAnyOp, 6));
                     log.push(batch);
@@ -327,24 +331,26 @@ describe('engine/book — LAW 7: every reader refuses alike', () => {
                 const replayed = bytes(replay);
                 expect(bytes(taking)).toBe(replayed);
                 expect(loaded && bytes(loaded)).toBe(replayed);
-                for (const key of refusals.replay) count(counts, key ? `refused ${key}` : 'landed');
+                for (const key of refusals.replay) drawn.count(key ? `refused ${key}` : 'landed');
             }
-            const floors: [string, number][] = [
-                ['own landed', LAW_7_SEEDS * 2],
-                ['own refused', LAW_7_SEEDS / 10],
-                ['own taken back', LAW_7_SEEDS * 2],
-                ['landed', LAW_7_SEEDS * 4],
-                ...['grid-end', 'merge-cut', 'last-sheet', 'too-many-cells'].map((key): [string, number] => [
-                    `refused ${key}`,
-                    1,
-                ]),
-            ];
-            const short = floors.filter(([key, floor]) => (counts.get(key) ?? 0) < floor);
-            expect(short.map(([key, floor]) => `${key}: ${counts.get(key) ?? 0} < ${floor}`)).toEqual([]);
-            if (process.env['READERS_LAW_SEEDS']) console.log(Object.fromEntries([...counts].sort()));
         },
-        LAW_7_SEEDS * 600,
     );
+
+    test('the seeds above drew every case', () => {
+        const floors = {
+            landed: 112,
+            'own landed': 106,
+            'own refused': 41,
+            'own taken back': 106,
+            'refused grid-end': 6,
+            'refused id-in-use': 3,
+            'refused last-sheet': 3,
+            'refused merge-cut': 8,
+            'refused merge-overlap': 13,
+            'refused too-many-cells': 3,
+        };
+        expect(drawn.short(floors)).toEqual([]);
+    });
 });
 
 describe('engine/book — a kept formula typed with no value', () => {
