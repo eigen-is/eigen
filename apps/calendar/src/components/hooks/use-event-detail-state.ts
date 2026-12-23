@@ -18,7 +18,7 @@ import { isSameOccurrence } from '../calendar-utils';
 export type EventKey = { eventId: string; occurrence?: string };
 
 // A save as Edit event or a drop hands it back: the occurrence it started from, the event the server stored, and
-// where that occurrence starts now.
+// where the user put that occurrence.
 export type EventSave = { occurrence: CalendarEventOccurrence; saved: CalendarEvent; startTime: Date };
 
 type UseEventDetailStateOptions = {

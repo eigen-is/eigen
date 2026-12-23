@@ -197,7 +197,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 84 | Working hours and work location | No | | [Calendar pack](ROADMAP.md#calendar-pack) |
 | 85 | See colleagues' availability when planning | Partly | Only when a colleague has shared their calendar with you, at least as free/busy. The guest picker shows no availability | [Calendar pack](ROADMAP.md#calendar-pack) |
 | 86 | Visibility per event | No | No private events and no free/busy flag per event | [Calendar pack](ROADMAP.md#calendar-pack) |
-| 87 | Repeating events: daily, weekly, monthly, every other week | Yes | Every so many days, weeks, months or years, on the days you pick, with an end date or a number of times | |
+| 87 | Repeating events: daily, weekly, monthly, every other week | Yes | Every so many days, weeks, months or years, on the weekdays or the day of the month you pick, with an end date or a number of times | |
 | 88 | Accept or decline invitations in the calendar | Yes | Accept, Maybe or Decline, for one date or the series | |
 | 89 | Reminders | Partly | The API and CalDAV keep reminders, so a phone's calendar shows them, but the web form has no reminder field | [Calendar pack](ROADMAP.md#calendar-pack) |
 | 90 | A video meeting link on an event | No | A link typed into Location or Description opens with a click, but Eigen adds none itself | [Calendar pack](ROADMAP.md#calendar-pack) |
