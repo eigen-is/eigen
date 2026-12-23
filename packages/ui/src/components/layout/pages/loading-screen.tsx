@@ -1,14 +1,12 @@
-import { cn } from '../../../lib/utils';
+// The empty window an app opens with until it knows who is signed in, which EigenApp hands the auth provider. A loader
+// joins it only when that takes long enough to notice, so a quick open goes straight to the app.
+
 import { EigenLoader } from '../../braket/eigen-loader';
 
-type LoadingScreenProps = {
-    className?: string;
-};
-
-export function LoadingScreen({ className }: LoadingScreenProps) {
+export function LoadingScreen() {
     return (
         <div className="fixed inset-0 flex items-center justify-center bg-background">
-            <EigenLoader className={cn('text-muted-foreground', className)} />
+            <EigenLoader className="eigen-late" />
         </div>
     );
 }

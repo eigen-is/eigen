@@ -1,7 +1,7 @@
 // shadcn's Button, in the variants and sizes every app shares. It is a plain button unless the caller says otherwise,
 // so inside a form only a Button with type="submit" submits it. A pending one, such as a form's Save while it saves,
-// shows a spinner before its label and ignores a click. asChild renders the button's look on its child instead, such
-// as a link, and puts no button type or spinner on it.
+// ignores a click, and shows a spinner before its label once the wait takes long enough to notice. asChild renders the
+// button's look on its child instead, such as a link, and puts no button type or spinner on it.
 
 import { EigenLoader } from '@workspace/ui/components/braket/eigen-loader';
 import { cn } from '@workspace/ui/lib/utils';
@@ -74,7 +74,11 @@ function Button({
         >
             {busy ? (
                 <>
-                    <EigenLoader className="text-current" />
+                    {/* Not the button's own child, whose padding is less with an icon, so it doesn't shrink before the
+                        spinner shows. */}
+                    <span className="contents">
+                        <EigenLoader className="eigen-late text-current" />
+                    </span>
                     {children}
                 </>
             ) : (

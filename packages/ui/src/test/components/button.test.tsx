@@ -68,7 +68,7 @@ test('a pending Button shows a spinner before its label, says it is busy and ign
     const onClick = mock(() => {});
     const container = await render(createElement(Button, { pending: true, onClick }, 'Save'));
     const button = container.querySelector('button');
-    expect(button?.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+    expect(button?.firstElementChild?.querySelector('svg')).not.toBeNull();
     expect(button?.lastChild?.textContent).toBe('Save');
     expect(button?.getAttribute('aria-busy')).toBe('true');
     expect(button?.getAttribute('aria-disabled')).toBe('true');
