@@ -1,7 +1,7 @@
 // The fonts the grid draws in: the CSS font a cell's style gives, and the measure of a text in it. The painter and the
-// text layout measure through getMeasureText, which caches until a font slice loads; the font watcher then clears the
-// cache and tells the grids to redraw. The cell editors ask for the slices of the text being typed, so the grid draws
-// the real face.
+// text layout measure through getMeasureText, which caches until it holds too many texts or a font slice loads; the
+// font watcher then clears the cache and tells the grids to redraw. The cell editors ask for the slices of the text
+// being typed, so the grid draws the real face.
 
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';

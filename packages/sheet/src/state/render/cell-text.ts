@@ -1,7 +1,7 @@
-// Paints the text of one cell on the grid canvas, with its strikethrough and underlines, from the layout getCellTextInfo
-// works out: nothing here measures or wraps. The cell painter calls drawCellText for each cell with text.
-// cellOverflowRender paints the text of a cell that spills into its empty neighbors, clipped to the cells it spills
-// over. textPartsAt is what every pass reads of a cell from the book.
+// Paints the text of one cell on the grid canvas, with its strikethrough and underlines, from the layout
+// getCellTextInfo works out: nothing here measures or wraps. The cell painter calls drawCellText for each cell with
+// text. cellOverflowRender paints the text of a cell that spills into its empty neighbors, clipped to the cells it
+// spills over. textPartsAt is what every pass reads of a cell from the book.
 
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';

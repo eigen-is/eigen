@@ -1,7 +1,7 @@
 // The types the canvas painter's passes share: the Context fields it paints from, the pass itself, which drawMain
-// builds once per pane, the cells it collects, and the map of text that spills into empty neighbors. The painter takes
-// no other field, so one it reads is on a list here: a new value of a field of the first draws the grid whole, while
-// what changed in the cells and in the rule answers comes with each version, as rectangles.
+// builds for each pane or part of one, and the map of text that spills into empty neighbors. A new value of a field in
+// WHOLE_KEYS draws the grid whole. The painter reads the book and the rule answers beside them, whose changes come with
+// each version, as rectangles.
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import type { LookSpan } from '../../engine/book/bands';

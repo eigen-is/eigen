@@ -1,5 +1,5 @@
-// The drawMain cell phases: renderCells draws the cells in view over their fills, row by row, then each merge among them
-// whole, over the cells it covers.
+// The drawMain cell phases: renderCells draws the cells in view over their fills, row by row, then each merge among
+// them whole, over the cells it covers.
 
 import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import { textPartsAt } from './cell-text';

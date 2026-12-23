@@ -1,8 +1,9 @@
 // One frame of the sheet canvas: the panes of cells, the row and column headers and the freeze lines, painted in one
 // order. drawFrame paints a frame whole, as after a resize or a new column width. patchFrame keeps the pixels of the
 // frame before, moved where a pane scrolled, and repaints the rest: what came into view, with a thin band at the pane's
-// ends, and the rows an edit changed. Both give the same picture: every painter places the sheet by a plain offset,
-// each pane of cells is clipped to its own rect, and a part is painted on a spare canvas, where no clip cuts it.
+// ends, and the rows an edit changed. Both give the same picture, but for a few antialiased edges, such as a data
+// bar's: every painter places the sheet by a plain offset, each pane of cells is clipped to its own rect, and a part is
+// painted on a spare canvas, where no clip cuts it.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import type { Rect } from '@workspace/lib/sheets/ops';
@@ -20,8 +21,8 @@ import type { Painted } from './types';
 
 export type ScrollPos = { scrollLeft: number; scrollTop: number };
 
-// One painter call over `box`, showing the sheet from `left` and `top`. `paint` is where its pixels land, since the
-// painters draw one pixel above and left of `box` and a header stops one pixel short of the cells.
+// One painter call over `box`, showing the sheet from `left` and `top`. Its pixels land in `paint`: the painters draw a
+// pixel above and left of `box`, and a header stops a pixel short of the cells.
 type Layer = {
     kind: 'cells' | 'columnHeader' | 'rowHeader';
     box: Box;
@@ -81,7 +82,7 @@ export function patchFrame(
         spare.width = canvas.width;
         spare.height = canvas.height;
     }
-    // The painters read the theme off the canvas they draw on, once per draw, and the spare one has no styles.
+    // The painters read the theme off the canvas they draw on, and the spare one, in no page, has none: this keeps it.
     canvasColors(canvas);
     const painter = new Canvas(spare, ctx);
     const layers = frameLayers(ctx, to, freeze);
@@ -105,8 +106,7 @@ export function patchFrame(
 }
 
 // The copies and repaints that patch a canvas of `width` by `height` device pixels, or undefined when the frame must be
-// drawn whole: the scroll moved by part of a device pixel or by more than half the canvas, or the change takes most of
-// the rows in view.
+// drawn whole.
 export function planPatch(
     ctx: Painted,
     freeze: Freeze | undefined,
@@ -299,9 +299,8 @@ function copyBox(
     renderCtx.restore();
 }
 
-// Paints `box`, in device pixels, as drawFrame would. Each layer is drawn a margin past the box, so what it draws
-// differently at the ends of a partial paint falls outside it. Nothing is clipped to the box: the browser shades a line
-// or a letter that a clip cuts in another way, and a line along the clip's edge even lands a little outside it.
+// Paints `box`, in device pixels, as drawFrame would: each layer a margin past it, as a painter's ends look different,
+// and unclipped, as the browser shades a letter or a line that a clip cuts in another way.
 function repaint(
     painter: Canvas,
     renderCtx: CanvasRenderingContext2D,
