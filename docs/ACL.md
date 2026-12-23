@@ -255,6 +255,12 @@ A read never deletes a row. The row of a path deleted for good, or of a deleted 
 
 A part of a document cannot be shared on its own, and one with a grant from before that rule does not list ([§ A part of a document has no sharing of its own](#a-part-of-a-document-has-no-sharing-of-its-own)).
 
+### Shared by me lists what each item shares itself
+
+**Shared by me** answers "what did I open to others", so it lists every path of the owner's own drive with an entry in its own ACL or a General access other than Restricted (`Drive.getSharedPathsByMe`). An item that is open only through a folder is not listed, since the folder is. Only an access in force counts. One past its end date reads as private through `toDrivePath`, and a link counts only while public links are on, by the same `grantsPublicRead` as every read check. The stored link stays, so turning public links on lists the item again. A path in the trash is left out, and so is a part of a document, also one with a grant from before parts lost their sharing.
+
+The query reads the whole `paths` table without an index, which takes 30 to 45 ms at 170,000 rows. The trashed rows are dropped in code: with `trashedAt IS NULL` in the SQL, SQLite picks a partial index and looks up every row one by one, which takes 290 ms.
+
 ### An ACL entry naming a deleted person stays
 
 A deletion leaves the entries naming that person on other owners' paths on purpose, so a user restored from a backup, who keeps their id, gets their shares back. An entry names a member by id, so a new account with the same address gets a new id and inherits nothing. The Share dialog shows the old entry as the former member's name with "(deleted)", and Email collaborators and share mail skip it, since `resolveReference` finds no account. A deleted guest's entries name the address, so whoever signs in with that address as a guest gets them, which is what a guest is.
@@ -383,7 +389,6 @@ Integration tests: `apps/api/src/test/acl/acl-bubbling.test.ts`, `apps/api/src/t
 
 ## What we could add next
 
-- **Shared by me** could list an item whose only sharing is its General access ([DRIVE-TODO.md](DRIVE-TODO.md)).
 - A visitor on a public link could stop receiving each comment card's text and author ([COMMENTS.md § What we could add next](COMMENTS.md#what-we-could-add-next)).
 
 See: [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md) for team ACL details, [CHAT.md](CHAT.md) for the chat system, [SERVER-SETTINGS.md](SERVER-SETTINGS.md) for the email-notification settings, [SCALABILITY.md](SCALABILITY.md) for the home relay, [GUEST-ACCESS.md](GUEST-ACCESS.md) for guests and the share registry, [COLLAB.md](COLLAB.md) for live collab sockets

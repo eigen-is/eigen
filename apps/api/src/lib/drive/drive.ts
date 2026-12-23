@@ -74,6 +74,7 @@ import {
     canReadFromAncestors,
     canWriteFromAncestors,
     findContainerFromAncestors,
+    grantsPublicRead,
     isInsideDocument,
     isTrashedChain,
     mergeACLDelta,
@@ -1097,21 +1098,16 @@ export class Drive {
     // included, because a restore pushes nothing: a pointer to one stays out of Shared with me until then.
     public async getAllSharedWith(user: User): Promise<DrivePath[]> {
         const caller = callerOf(user, await getMemberships(user.id));
-        return (await this.pathsWithACL()).filter((path) => aclGrants(path.acl, caller, 'read'));
+        const shared = await Promise.all(this.getMounts().map((mount) => mount.getPathsWithACL()));
+        return shared.flat().filter((path) => aclGrants(path.acl, caller, 'read'));
     }
 
-    // Every live path of this owner that has an ACL. Only the owner may see this list, so SharedDrive has
-    // no wrapper for it.
+    // What a person or a General access in force shares now. Only the owner may see this list, so SharedDrive has no
+    // wrapper for it.
     public async getSharedPathsByMe(): Promise<DrivePath[]> {
-        return (await this.pathsWithACL()).filter((path) => !path.trashedAt);
-    }
-
-    private async pathsWithACL(): Promise<DrivePath[]> {
-        const shared: DrivePath[] = [];
-        for (const mount of this.mounts.values()) {
-            shared.push(...(await mount.getPathsWithACL()));
-        }
-        return shared;
+        const shared = await Promise.all(this.getMounts().map((mount) => mount.getSharedPaths()));
+        const { publicLinks } = this;
+        return shared.flat().filter((path) => path.acl?.length || grantsPublicRead(path.visibility, publicLinks));
     }
 
     // What other owners shared with this one, each path read from its owner. The list is this owner's own state, so

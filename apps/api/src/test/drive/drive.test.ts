@@ -16,8 +16,10 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { arePublicLinksEnabled, updateServerSettings } from '../../lib/config/server-settings';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
+import type { Mount } from '../../lib/mount';
 import { getUserById } from '../../lib/user';
 import { mailing } from '../mail-test-helpers';
+import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -365,6 +367,90 @@ describe('Drive', () => {
                 uploadedFileId,
             ]);
             expect(res.status).toBe(200);
+        });
+    });
+
+    describe('Shared by me', () => {
+        const PAST = new Date('2020-01-21T00:00:00Z');
+
+        async function aliceMount(): Promise<Mount> {
+            const { drive } = await getHome(ctx.alice.user.id);
+            return findOrFail(drive.getMounts(), (mount) => mount.id === aliceMountId);
+        }
+
+        // Which of the ids the list holds, each as often as it is there.
+        async function listed(...ids: string[]): Promise<string[]> {
+            const url = `/drive/${ctx.alice.user.id}/shared/by-me`;
+            const paths = await assertJson<DrivePath[]>(await authedRequest(ctx.alice.user.sessionToken, url));
+            return paths.map((path) => path.id).filter((id) => ids.includes(id));
+        }
+
+        test.each(['link', 'public-read', 'public-write'])(
+            'lists an item only its %s access opens',
+            async (visibility) => {
+                const folderId = await ownFolder();
+                await aliceSetsAcl(folderId, { visibility });
+                expect(await listed(folderId)).toEqual([folderId]);
+            },
+        );
+
+        test('leaves out an item whose link has ended', async () => {
+            const folderId = await ownFolder();
+            await aliceSetsAcl(folderId, { visibility: 'link' });
+            expect(await listed(folderId)).toEqual([folderId]);
+            await (await aliceMount()).updatePath(folderId, { visibilityExpiresAt: PAST });
+            expect(await listed(folderId)).toEqual([]);
+        });
+
+        test('lists what only a link shares while public links are on, and what a person has always', async () => {
+            const linkId = await ownFolder();
+            const signedInId = await ownFolder();
+            const personId = await ownFolder();
+            await aliceSetsAcl(linkId, { visibility: 'link' });
+            await aliceSetsAcl(signedInId, { visibility: 'public-read' });
+            await aliceSetsAcl(personId, {
+                add: [{ id: BOB_EMAIL, read: true, write: false }],
+                visibility: 'link',
+            });
+            const all = [linkId, signedInId, personId];
+            try {
+                await updateServerSettings({ sharing: { publicLinks: false } });
+                expect((await listed(...all)).sort()).toEqual([signedInId, personId].sort());
+            } finally {
+                await updateServerSettings({ sharing: { publicLinks: true } });
+            }
+            expect((await listed(...all)).sort()).toEqual(all.sort());
+        });
+
+        test('leaves out a public item in the trash, on its own or with the folder around it', async () => {
+            const aloneId = await ownFolder();
+            const aroundId = await ownFolder();
+            const insideId = await ownFolder(aroundId);
+            for (const id of [aloneId, insideId]) await aliceSetsAcl(id, { visibility: 'link' });
+            expect((await listed(aloneId, insideId)).sort()).toEqual([aloneId, insideId].sort());
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [aloneId, aroundId]);
+            expect(await listed(aloneId, insideId)).toEqual([]);
+        });
+
+        test('leaves out the parts of a document, also one with an old grant in its row', async () => {
+            const home = await getHome(ctx.alice.user.id);
+            const doc = await home.drive.create(aliceMountId, runFolderId, crypto.randomUUID(), 'doc', home.user);
+            const mount = await aliceMount();
+            const publicPart = await mount.createFolder(doc.id, 'old public part');
+            const grantedPart = await mount.createFolder(doc.id, 'old granted part');
+            await mount.updatePath(publicPart, { visibility: 'link' });
+            await mount.updatePath(grantedPart, { acl: [{ id: testRef(ctx.bob.user.id), read: true, write: false }] });
+            await aliceSetsAcl(doc.id, { visibility: 'link' });
+            expect(await listed(doc.id, publicPart, grantedPart)).toEqual([doc.id]);
+        });
+
+        test('lists an item shared with a person once, public too or not', async () => {
+            const personId = await ownFolder();
+            const bothId = await ownFolder();
+            const add = [{ id: BOB_EMAIL, read: true, write: false }];
+            await aliceSetsAcl(personId, { add });
+            await aliceSetsAcl(bothId, { add, visibility: 'link' });
+            expect((await listed(personId, bothId)).sort()).toEqual([personId, bothId].sort());
         });
     });
 

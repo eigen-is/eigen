@@ -6,7 +6,7 @@ category: Sharing
 tags: [drive, sharing, permissions, collaboration]
 related: [drive/share-a-file, drive/get-started]
 order: 90
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 Drive brings shared files together in two lists: **Shared with me** shows everything other people have given you access to, and **Shared by me** shows everything you have shared with others.
@@ -19,7 +19,7 @@ Click a file to see its details on the right, and click it again to open it. Ope
 
 ## Find files you have shared
 
-In the sidebar, under **Sharing**, click **Shared by me**. It lists every file and folder you own that at least one other person or team can open.
+In the sidebar, under **Sharing**, click **Shared by me**. It lists every file and folder of your own that you shared with a person, with a team, or with a link. A link that no longer works, such as one past its end date, doesn't count.
 
 In either list, right-click a file and choose **Share** to change who has access. See [Share a file or folder](/support/drive/share-a-file).
 
