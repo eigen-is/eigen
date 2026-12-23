@@ -7,6 +7,7 @@ import type { DrivePathType } from '@workspace/lib/types/drive';
 import { isCollabType, isDocumentType } from '@workspace/lib/types/drive';
 import { isSafeFileName } from '@workspace/lib/validation';
 import { CALENDAR_DB_CONFIG } from '../calendar/db-config';
+import { CALLS_DB_CONFIG } from '../call/db-config';
 import { COMMENT_INDEX_DB_CONFIG } from '../chat/comment-db-config';
 import { CHAT_ROOM_DB_CONFIG } from '../chat/db-config';
 import { COLLAB_DB_CONFIG } from '../collab/db-config';
@@ -29,6 +30,7 @@ export const HOME_DATABASES: [DatabaseConfig<SchemaType>, string][] = [
     [CONTACTS_DB_CONFIG, PATHS.CONTACTS.DB],
     [CALENDAR_DB_CONFIG, PATHS.CALENDAR.DB],
     [NOTIFICATION_CENTER_DB_CONFIG, PATHS.NOTIFICATIONS.DB],
+    [CALLS_DB_CONFIG, PATHS.CALLS.DB],
 ];
 
 // The home's mail, by its path from the home root.

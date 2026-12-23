@@ -1,8 +1,10 @@
 // Fills the empty server of the calls proof of concept through its own API: finishes the setup, makes three colleagues,
-// and shares a document and a chat between two of them. start.sh runs it once, when the server asks to be set up.
+// and shares a document between two of them. start.sh runs it once, when the server asks to be set up.
 
 const BASE = 'http://localhost:3010';
 const PASSWORD = 'calls-poc-123';
+
+type Row = { id: string };
 
 async function call(path: string, method: string, body?: object, cookie = '') {
     const response = await fetch(`${BASE}/eigen${path}`, {
@@ -34,34 +36,25 @@ const setup = await call('/setup/complete', 'POST', {
     adminPassword: PASSWORD,
     adminName: 'Anna de Vries',
 });
-const { user: anna } = await setup.json();
+const { user: anna }: { user: Row & { email: string } } = JSON.parse(await setup.text());
 const cookie = await signIn(anna.email);
+
+async function rowOf(path: string, method: string, body?: object): Promise<Row> {
+    return JSON.parse(await (await call(path, method, body, cookie)).text());
+}
 
 const people = [
     { name: 'Tom Bakker', email: 'tom@eigen.localhost' },
     { name: 'Kim Jansen', email: 'kim@eigen.localhost' },
 ];
 const [tom] = await Promise.all(
-    people.map(async (person) =>
-        (await call('/settings/users', 'POST', { ...person, password: PASSWORD, role: 'member' }, cookie)).json(),
-    ),
+    people.map((person) => rowOf('/settings/users', 'POST', { ...person, password: PASSWORD, role: 'member' })),
 );
 
 const drive = `/drive/${anna.id}/default`;
-const root = await (await call(`${drive}/root`, 'GET', undefined, cookie)).json();
-const share = { add: [{ id: tom.id, read: true, write: true }] };
-
-const document = await (
-    await call(`${drive}/folder/${root.id}/create/doc`, 'POST', { fileName: 'Budget 2027' }, cookie)
-).json();
+const root = await rowOf(`${drive}/root`, 'GET');
+const document = await rowOf(`${drive}/folder/${root.id}/create/doc`, 'POST', { fileName: 'Budget 2027' });
+const share = { add: [{ id: tom?.id, read: true, write: true }] };
 await call(`${drive}/path/${document.id}/acl`, 'PUT', share, cookie);
 
-const chat = await (
-    await call(`/chat/${anna.id}/default/rooms`, 'POST', { fileName: 'Anna and Tom', members: [tom.id] }, cookie)
-).json();
-
-await Bun.write(
-    '.calls-poc/seed.json',
-    JSON.stringify({ base: BASE, password: PASSWORD, anna: anna.id, tom: tom.id, document, chat }, null, 4),
-);
 console.log(`Made anna@, tom@ and kim@eigen.localhost, password ${PASSWORD}`);

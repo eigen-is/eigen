@@ -42,6 +42,7 @@ data/home/{userId}/
 ├── eigen.mail/             mail.db, Maildir/, draft-attachments/, deleted-folders/
 ├── eigen.contacts/         contacts.db, avatars/
 ├── eigen.calendar/         calendar.db
+├── eigen.calls/            calls.db, once somebody made a Meeting
 └── eigen.notifications/    notifications.db
 ```
 

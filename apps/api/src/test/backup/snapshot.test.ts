@@ -22,6 +22,7 @@ import { avatarNameOf } from '../../lib/contacts/card-store';
 import { getHome } from '../../lib/home/get-home';
 import { createMountConfig } from '../../lib/mount';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
+import { referenceOfUser } from '../../lib/user/references';
 import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -264,6 +265,7 @@ describe('Backup snapshotHome', () => {
             }),
         });
         expect(event.status).toBe(200);
+        await home.calls.createMeeting('Backup meeting', 'trusted', referenceOfUser(home.user));
 
         // A user's own database in drive. Journal mode and all, it must come out of the archive
         // byte-identical — the normalization only ever touches container-owned databases.
@@ -343,6 +345,7 @@ describe('Backup snapshotHome', () => {
         expect(files).toContain('home/eigen.mail/mail.db');
         expect(files).toContain('home/eigen.contacts/contacts.db');
         expect(files).toContain('home/eigen.calendar/calendar.db');
+        expect(files).toContain('home/eigen.calls/calls.db');
         expect(files).toContain('home/eigen.notifications/notifications.db');
         expect(files.filter((f) => f.startsWith('home/eigen.mail/Maildir/')).length).toBeGreaterThanOrEqual(2);
     });
