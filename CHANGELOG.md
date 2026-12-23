@@ -22,6 +22,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Server metrics for Prometheus** — put `EIGEN_METRICS_TOKEN` in `.env.production`, and a monitor reads the version, backups, disk, accounts and failed sign-ins from `/eigen/metrics`
 - **People from your login system** — put `EIGEN_SCIM_TOKEN` in `.env.production`, and your login system, such as authentik, creates accounts for new people on your SSO domain and deactivates the ones you disable or remove there. Reactivating stays in Admin
 - **Mail search by date and attachment** — type `after:2026-12-01`, `before:2027-01-01` or `has:attachment` in ⌘K or in the box above Mail's list. That box takes `from:` and `to:` now too
+- **Mail apps that set themselves up** — Thunderbird finds the right servers and ports by your email address, also when your mail domain differs from your web address. For that, `autoconfig.` before the mail domain must point at your server
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 
 ### Changed
@@ -61,6 +62,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short, and uploads to S3 go on once there is room. Settings the disk can't read for a moment are no longer replaced by the defaults
 - **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. A click on it opens the team or person in Admin, and one about a backup opens the page for that backup
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
+- **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
 - **Large documents on a slow connection** — a large spreadsheet or other document opens on a slow connection, where it could keep loading forever. It gets five minutes to come in
 - **Links to a section on the public site** — a link to a heading of an About page, article or blog post stops at that heading. Pictures and films that loaded late could leave you far above it
 

@@ -6,7 +6,7 @@ category: Mail
 tags: [self-hosting, mail, dns, dkim, spf, imap, smtp]
 related: [self-hosting/mail-relay, self-hosting/keep-your-mail, connect/mail-client, connect/calendar-client]
 order: 40
-updated: 2026-12-17
+updated: 2026-12-23
 ---
 
 When you answer yes to **Host email on this server?**, Eigen runs the mail server and holds everyone's mailbox. People read their mail in the Mail app and in any mail app on their phone or computer. After the install, add the DNS records below so mail arrives and other servers trust what you send.
@@ -65,7 +65,7 @@ _caldavs._tcp.example.com.       TXT  "path=/dav/"
 _carddavs._tcp.example.com.      TXT  "path=/dav/"
 ```
 
-Some mail apps look for their settings at `autoconfig.example.com`. Point that name at the same IP address: setup lists it as an optional A record.
+Mail apps such as Thunderbird look for their settings at `autoconfig.example.com`. Point that name at the same IP address: setup lists it as an optional A record. Eigen gets the certificate and answers there with the right servers and ports. If you add the record after the install, that can take up to six hours. If Eigen has been running for more than a month by then, run `./eigen stop` and then `./eigen restart`. Behind your own web server, [add the name there too](/support/self-hosting/behind-your-web-server#mail-settings-for-mail-apps).
 
 ## Outgoing port 25
 
@@ -81,7 +81,7 @@ The filter asks rspamd.com whether parts of a message are known spam, by encrypt
 
 ## Connect mail and calendar apps
 
-People connect their own apps with the settings on their **Integrations** page in Space. See [Set up Eigen Mail in a mail client](/support/connect/mail-client) and [Set up Eigen Calendar in a calendar client](/support/connect/calendar-client). The server is your web address, IMAP is on port 993 and sending on port 587.
+People connect their own apps with the settings on their **Integrations** page in Space. See [Set up Eigen Mail in a mail client](/support/connect/mail-client) and [Set up Eigen Calendar in a calendar client](/support/connect/calendar-client). The server is your web address, IMAP is on port 993 and sending on port 465, both with SSL/TLS.
 
 ## Block password guessing
 

@@ -25,6 +25,8 @@ services:
       <<: *domains
       # Picks the landing page Caddy serves at /.
       EIGEN_DEMO: ${EIGEN_DEMO:-0}
+      # Off (0) when no mail is hosted here, so Caddy gives mail apps no settings that name this server.
+      MAIL_ENABLED: ${MAIL_ENABLED:-1}
       CADDY_ACME_EMAIL: "email ${ACME_EMAIL:-admin@${MAIL_DOMAIN:-${DOMAIN}}}"
     command: sh -c "/usr/local/bin/export-certs.sh & caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"
     restart: unless-stopped
@@ -115,6 +117,8 @@ services:
       <<: *domains
       # Picks the landing page Caddy serves at /.
       EIGEN_DEMO: ${EIGEN_DEMO:-0}
+      # Off (0) when no mail is hosted here, so Caddy gives mail apps no settings that name this server.
+      MAIL_ENABLED: ${MAIL_ENABLED:-1}
     depends_on:
       eigen-api:
         condition: service_healthy

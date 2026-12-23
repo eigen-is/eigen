@@ -7,7 +7,7 @@ tags: [mail, imap, smtp, thunderbird, apple mail, app passwords, integrations]
 related: [connect/app-passwords, connect/overview, mail/team-mailbox]
 crossSections: [mail]
 order: 30
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 Read and send your Eigen email in Thunderbird, Apple Mail, or any other IMAP and SMTP mail app, next to the browser or instead of it.
@@ -32,13 +32,21 @@ The same page shows your username under **Sign-in** and the servers under **Mail
 
 ## Set up in Thunderbird
 
-1. In Thunderbird, open **Edit → Account Settings** (or **Thunderbird → Account Settings** on macOS).
-2. At the bottom of the account list, click **Account Actions → Add Mail Account**.
-3. Enter your name, your Eigen email address, and the app password, then click **Configure manually**.
-4. For incoming mail, set the protocol to **IMAP**, enter the server from the Integrations page, set the port to `993`, and set security to **SSL/TLS**.
-5. For outgoing mail, enter the same server, set the port to `465`, and set security to **SSL/TLS**.
-6. Set the authentication method to **Normal password** for both.
-7. Click **Done**. Thunderbird checks the settings and downloads your folders. A folder you make in Eigen shows up in your mail app too, as [Make, rename, and delete folders](/support/mail/make-rename-and-delete-folders) explains.
+1. In Thunderbird, open the menu (☰) and choose **Add Account → Email**.
+2. Enter your name and your Eigen email address, and click **Continue**. Thunderbird looks up the servers.
+3. Check that the servers it shows are the ones on the Integrations page, and click **Continue**.
+4. Enter the app password and click **Continue**.
+5. If Thunderbird offers your calendars and address books, pick the ones you want and click **Continue**, or click **Skip**.
+6. Click **Finish**. Thunderbird downloads your folders. A folder you make in Eigen shows up in your mail app too, as [Make, rename, and delete folders](/support/mail/make-rename-and-delete-folders) explains.
+
+### If Thunderbird doesn't find the servers
+
+Then you enter them yourself. If Thunderbird shows other servers, click **Edit configuration**. If it finds none, it asks for them. When it first lets you choose an account type, pick **IMAP** and click **Set up account**.
+
+1. For the incoming server, enter the server from the Integrations page as **Hostname** and your Eigen email address as **Username**. Set **Port** to `993`, **Connection security** to **SSL/TLS**, and **Authentication method** to **Normal password**.
+2. For the outgoing server, enter the same, but with port `465`.
+3. Click **Connect**, check the settings, and click **Connect** again. If your version shows only the incoming server first, click **Continue** there. After the outgoing server, click **Test** and then **Continue**.
+4. Enter the app password and click **Continue**.
 
 ## Set up in Apple Mail
 

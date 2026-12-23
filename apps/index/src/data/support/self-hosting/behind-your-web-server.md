@@ -6,7 +6,7 @@ category: Install
 tags: [self-hosting, install, nginx, apache, caddy, traefik, proxy, https, tunnel]
 related: [self-hosting/install, self-hosting/troubleshooting]
 order: 35
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 If your server already runs a web server for other sites, it keeps ports 80 and 443 and forwards Eigen's traffic to Eigen. A tunnel like Cloudflare Tunnel works the same way, with no public ports at all.
@@ -119,6 +119,29 @@ tailscale funnel --bg 443
 ```
 
 Neither tunnel sets `X-Real-IP`, so all visitors share one sign-in limit. If that matters to you, put nginx, Apache, or Caddy between the tunnel and Eigen.
+
+## Mail settings for mail apps
+
+Hosting mail on a domain other than your web address, like `you@example.com` with Eigen at `eigen.example.com`? Mail apps such as Thunderbird then look for their settings at `autoconfig.example.com`. When the two are the same, your web server already forwards the settings and you can skip this.
+
+Point `autoconfig.example.com` at your server with an A record. Then let your web server forward that name to Eigen too:
+
+- **nginx:** add the name to `server_name` in `eigen.nginx.conf`.
+- **Apache:** add the line `ServerAlias autoconfig.example.com` below `ServerName` in `eigen.apache.conf`, and copy the file to `/etc/apache2/sites-available/eigen.conf` again.
+- **Caddy:** put the name after your web address in `eigen.Caddyfile`, like `eigen.example.com, autoconfig.example.com {`.
+- **Traefik:** make the rule ``Host(`eigen.example.com`) || Host(`autoconfig.example.com`)``.
+- **Nginx Proxy Manager:** add the name to **Domain Names** of the proxy host, and give the host a certificate that covers both names.
+- **Cloudflare Tunnel:** add a second `hostname` with the same `service`, above the `http_status:404` line. Instead of the A record, run `cloudflared tunnel route dns <tunnel> autoconfig.example.com`.
+
+Tailscale Funnel serves only its own name, so there people type the servers into their mail app.
+
+For nginx and Apache, add the name to your certbot certificate once the DNS record works. This keeps the certificate in the folder the files expect:
+
+```bash
+sudo certbot certonly --cert-name eigen.example.com -d eigen.example.com -d autoconfig.example.com
+```
+
+Then reload nginx, Apache, or Caddy. When you change an answer in `./eigen setup`, it writes the three files again, so add the name once more.
 
 ## Mail certificates without Eigen's own web server
 
