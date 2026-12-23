@@ -29,7 +29,7 @@ import { emailReference } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useElementSize } from '../../hooks/use-element-size';
 import { cn, IMAGE_CHECKERBOARD_STYLE } from '../../lib/utils';
 import { UserAvatar } from '../user/user-avatar';
@@ -272,9 +272,11 @@ const WRAPPER_CLASS: Record<TextPreviewMode, string> = {
 // The server's HTML preview of a document, scaled down to fit the box.
 function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }) {
     const { data } = useTextPreview(path.ownerId, path.mountId, path.id, path.updatedAt, true);
+    const containerRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
-    const [setContainer, { width: containerW }] = useElementSize<HTMLDivElement>();
-    // The body's own box is a trigger, not a measurement: a reflow means scrollWidth may have moved.
+    // Both boxes are triggers, not measurements: the observer reports after the first paint, and a reflow of the
+    // body means its scrollWidth may have moved.
+    const [setContainer, containerBox] = useElementSize(containerRef);
     const [setContent, contentBox] = useElementSize(contentRef);
     const [scale, setScale] = useState(1);
 
@@ -282,7 +284,9 @@ function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }
     const page = docSetup ? docPage(docSetup) : data && INTRINSIC_PAGE[data.mode];
     const pageWidthPx = page?.widthPx;
 
-    useEffect(() => {
+    // Before the paint, or the page would show at its full size for a frame.
+    useLayoutEffect(() => {
+        const containerW = containerRef.current?.clientWidth ?? 0;
         if (containerW === 0) return;
         if (pageWidthPx) {
             setScale(containerW / pageWidthPx);
@@ -290,7 +294,7 @@ function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }
         }
         const contentW = contentRef.current?.scrollWidth ?? 0;
         if (contentW > 0) setScale(containerW / contentW);
-    }, [containerW, contentBox, data?.body, pageWidthPx]);
+    }, [containerBox, contentBox, data?.body, pageWidthPx]);
 
     if (!data?.body) return null;
 
