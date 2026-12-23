@@ -5,12 +5,14 @@
 // each pane of cells is clipped to its own rect, and a part is painted on a spare canvas, where no clip cuts it.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import { Canvas } from '../canvas';
 import { askRules } from '../modules/condition-format';
 import type { Freeze } from '../types';
 import type { ChangedCells } from '../view';
 import { canvasColors } from './colors';
 import { mainVisibleRange } from './geometry';
+import { paintedFrom } from './overflow';
 import { changedRows, staleRows } from './stale-rows';
 import type { Painted } from './types';
 
@@ -86,13 +88,15 @@ export function patchFrame(
         repaint(painter, spareCtx, ctx, freeze, layers, box);
         copyBox(renderCtx, spare, box, 0, 0);
     }
-    // A formula rule reads any cell, so its answers in view are asked again though most of its cells are not painted.
-    if (changed.length > 0) {
+    // A formula rule reads any cell, so the answers the view shows are asked again though most of it is not painted.
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (sheet && changed.length > 0) {
         for (const { kind, box, left, top } of layers) {
             if (kind !== 'cells') continue;
             const rows = mainVisibleRange(ctx.visibledatarow, top, box.y1 - box.y0);
             const columns = mainVisibleRange(ctx.visibledatacolumn, left, box.x1 - box.x0);
-            askRules(ctx, [rows.start, columns.start, rows.end, columns.end]);
+            const window: Rect = [rows.start, columns.start, rows.end, columns.end];
+            for (const rect of paintedFrom(sheet, window)) askRules(ctx, rect);
         }
     }
     return true;

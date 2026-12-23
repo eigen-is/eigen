@@ -16,6 +16,14 @@ import type { CellOverflowItem, CellOverflowMap, RenderPass } from './types';
 // drawn in the view.
 export const OVERFLOW_REACH_COLUMNS = 256;
 
+// Where the cells a paint of the window reads may lie, those outside it included: along its rows as far as a text spills
+// in from, and the first cell of each merge that shows in it.
+export function paintedFrom(sheet: Sheet, window: Rect): Rect[] {
+    const [top, left, bottom, right] = window;
+    const anchors = sheet.mergesIn(window).map(([r, c]): Rect => [r, c, r, c]);
+    return [[top, Math.max(0, left - OVERFLOW_REACH_COLUMNS), bottom, right + OVERFLOW_REACH_COLUMNS], ...anchors];
+}
+
 // The painter lays text out 2px in from its side of a box that gives up 2px to the grid line (cellTextBox), so text
 // needs 4px more than its own width to show whole.
 const TEXT_INSET = 4;

@@ -7,8 +7,9 @@ import type { RuleAsk } from '../../../engine/book/book-worker';
 import type { Context } from '../../../state/context';
 import { handleCopy } from '../../../state/events/copy';
 import { consumePendingCopy } from '../../../state/modules/clipboard';
-import { conditionalStyles } from '../../../state/modules/condition-format';
+import { askRules, conditionalStyles } from '../../../state/modules/condition-format';
 import { getFilterColumnColors } from '../../../state/modules/filter-menu';
+import { paintedFrom } from '../../../state/render/overflow';
 import { RuleAnswers } from '../../../state/rule-answers';
 import { settleView } from '../../../state/view';
 import { workbookOf } from '../../book';
@@ -304,6 +305,26 @@ describe('state/condition-format — the rule an editor still holds', () => {
         fills(ctx);
         fills(ctx);
         expect(asks).toEqual([{ id: 1, sheet: 's1', formula: '=RC>1', rect: A1_TO_A3 }]);
+    });
+
+    // A text in B2 spills into the view, and the merge B80:F120 shows in it, while column B and row 80 lie outside.
+    it.each([
+        ['a text that spills into view', [1, 3, 20, 12], 1],
+        ['a merge that starts above the view', [100, 3, 120, 12], 79],
+    ] as const)('asks again for the color of %s', (_name, [top, left, bottom, right], row) => {
+        const asks: RuleAsk[] = [];
+        const whole: DefaultRuleRecord = {
+            ...over('', BLUE, 'a2', [0, 1, 199, 1]),
+            conditionName: 'formula',
+            conditionValue: ['=R1C1>1'],
+        };
+        const cells = { A1: 1, B2: 'a text that spills far to the right of its own cell' };
+        const workbook = workbookOf({ cells, merges: ['B80:F120'], records: { conditionalFormat: { whole } } });
+        const ctx = bookContext(workbook, { rules: new RuleAnswers((ask) => asks.push(ask)) });
+        const sheet = ctx.book.sheet('s1');
+        if (!sheet) throw new Error('no sheet');
+        for (const rect of paintedFrom(sheet, [top, left, bottom, right])) askRules(ctx, rect);
+        expect(asks.some(({ rect }) => rect && rect[0] <= row && row <= rect[2])).toBe(true);
     });
 });
 
