@@ -9,7 +9,7 @@ const { documentOf } = await import('../../../../../../packages/sheet/src/test/d
 const { act, createElement, createRef } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { Workbook } = await import('@workspace/sheet');
-const { anchoredComments } = await import('../../../components/sheets/comment-anchors');
+const { anchoredComments, sameAnchors } = await import('../../../components/sheets/comment-anchors');
 type WorkbookInstance = import('@workspace/sheet').WorkbookInstance;
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -29,10 +29,10 @@ const sheet = (
 
 // The sheets of the book a mounted workbook loaded: cards c1 and c2 sit on the first tab's B2, c3 on the second tab's
 // A1 and c4 on a hidden third tab.
-async function sheets() {
+async function sheets(secondTab = 'Two') {
     const snapshot = `{"f":"eigensheets/4","g":0,"now":0,"seed":0,"computed":true,"formulas":[],"sheets":[${[
         sheet('s1', 'One', 'a0', { c1: { row: 1, column: 1 }, c2: { row: 1, column: 1 } }),
-        sheet('s2', 'Two', 'a1', { c3: { row: 0, column: 0 } }),
+        sheet('s2', secondTab, 'a1', { c3: { row: 0, column: 0 } }),
         sheet('s3', 'Three', 'a2', { c4: { row: 4, column: 2 } }, 1),
     ].join(',')}]}`;
     const container = document.createElement('div');
@@ -72,6 +72,14 @@ describe('anchoredComments', () => {
         expect(firstCells.get('c1')).toEqual({ sheetId: 's1', r: 1, c: 1 });
         expect(firstCells.get('c3')).toEqual({ sheetId: 's2', r: 0, c: 0 });
         expect(firstCells.get('c4')).toEqual({ sheetId: 's3', r: 4, c: 2 });
+    });
+
+    test('a renamed tab is a change, as the comments pane shows its name', async () => {
+        const before = anchoredComments(await sheets(), 's1');
+        await cleanup?.();
+        expect(sameAnchors(before, anchoredComments(await sheets(), 's1'))).toBe(true);
+        await cleanup?.();
+        expect(sameAnchors(before, anchoredComments(await sheets('Renamed'), 's1'))).toBe(false);
     });
 
     test('no sheet anchors no card', () => {
