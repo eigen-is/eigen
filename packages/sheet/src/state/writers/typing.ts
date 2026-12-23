@@ -62,9 +62,10 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     if (!sheet || !ctx.allowEdit) return false;
     const held = sheet.content(row, column);
     const look = sheet.look(row, column);
-    // The editor can open with less than the cell holds, such as 12% for 12.345%, so that text typed back is no edit.
-    const less = held?.qp || (typeof held?.v === 'number' && look.fa !== '@');
-    if (less && held.f === undefined && typed === cellEditText(sheet, row, column)) return true;
+    // The editor can open with another text than the cell holds, such as 12% for 12.345% or a quote before 007, so that
+    // text typed back is no edit.
+    const other = held?.qp || typed === `'${held?.v}` || (typeof held?.v === 'number' && look.fa !== '@');
+    if (other && held?.f === undefined && typed === cellEditText(sheet, row, column)) return true;
     const read = typedContent(ctx.book, sheetFinder(sheetNames(ctx.book)), sheet, row, column, typed);
     if (typeof read === 'string') {
         ctx.warning = read;
@@ -100,7 +101,7 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
 }
 
 // What a cell holds once a text is typed into it, the text a rule on the cell reads, and its new number format where that
-// changes. A list's 5 is the 5 typed, also in a cell that shows it as 5.00.
+// changes. A list's 5 is read as typed, also in a cell that shows it as 5.00.
 type Typed = { content: CellContent | null; display: string; fa?: string };
 
 // What a typed text makes of a cell, or why it is refused. A cell in the text format holds a formula as text, as Excel
@@ -116,9 +117,11 @@ function typedContent(
     const text = typeof typed === 'string' ? typed : textOf(typed);
     if (text.length > MAX_TEXT_LENGTH) return TOO_LONG.text;
     let read: Typed = { content: null, display: text };
+    const held = sheet.content(row, column);
     const plainText = sheet.look(row, column).fa === '@';
     if (typeof typed !== 'string') {
-        const runs = plainText ? typed : unquoted(typed);
+        // A rich cell opens as its runs, with no quote before a text that starts with an apostrophe.
+        const runs = plainText || held?.s ? typed : unquoted(typed);
         read = { content: runs.length > 0 ? { s: runs } : null, display: textOf(runs) };
     } else if (plainText && typed !== '') read.content = { v: typed };
     else if (typed.startsWith('=') && typed.length > 1) {
@@ -126,8 +129,7 @@ function typedContent(
         if (typeof stored !== 'string') return TOO_LONG.formula;
         read = { content: { f: stored }, display: text, fa: typedFormulaFormat(book, sheet, row, column, stored) };
     } else if (typed !== '') read = typedValue(book, sheet, row, column, typed);
-    const link = read.content && sheet.content(row, column)?.link;
-    if (read.content && link) read.content.link = link;
+    if (read.content && held?.link) read.content.link = held.link;
     return read;
 }
 
@@ -152,24 +154,21 @@ function typedFormulaFormat(book: Book, sheet: Sheet, row: number, column: numbe
     return fa === held ? undefined : fa;
 }
 
-// A typed value in the cell's format or the one it brings. A rule that names the text itself, such as a list with the
-// option €5, keeps it as that text; a rule on its length does not name it.
+// A typed value in the cell's format or the one it brings. A text the cell's rule takes, such as the option €5, stays
+// that text, unless it is a plain number or the cell would show the number as that same text.
 function typedValue(book: Book, sheet: Sheet, row: number, column: number, typed: string): Typed {
-    const { content, fa: brought } = valueContent(typed);
+    if (typed.startsWith("'")) return { content: { v: typed.slice(1), qp: 1 }, display: typed.slice(1) };
+    const { content, fa: brought } = valueContent(typed, new Date().getFullYear());
     const { v: value } = content;
+    if (typeof value === 'string') return { content, display: value };
     const held = sheet.look(row, column).fa ?? 'General';
     const fa = typeof value === 'number' ? formatAfter(held, brought) : held;
-    const display = numberDisplay(value, brought);
-    const rule = typeof value === 'string' ? undefined : sheet.validation(row, column)?.rule;
-    if (
-        rule &&
-        rule.type !== 'length' &&
-        !cellPassesRule({ book }, rule, value, display) &&
-        cellPassesRule({ book }, rule, typed, typed)
-    ) {
-        return { content: { v: typed }, display: typed };
-    }
-    return { content, display, fa: fa === held ? undefined : fa };
+    const display = numberDisplay(value, fa);
+    const rule = sheet.validation(row, column)?.rule;
+    const takes = rule && rule.type !== 'length' && cellPassesRule({ book }, rule, typed, typed);
+    const same = rule?.type === 'list' ? display === typed : rule && cellPassesRule({ book }, rule, value, display);
+    if (takes && !same && typed !== numberDisplay(value)) return { content: { v: typed }, display: typed };
+    return { content, display: takes ? typed : display, fa: fa === held ? undefined : fa };
 }
 
 function formatOp(sheet: Sheet, ranges: Rect[], fa: string): FormatOp {
@@ -177,9 +176,8 @@ function formatOp(sheet: Sheet, ranges: Rect[], fa: string): FormatOp {
     return fa === 'General' ? { ...op, clear: ['fa'] } : { ...op, set: { fa } };
 }
 
-// The cells a writer types, each text read as a person typing it into its cell would have it read: one input, and
-// an op for each number format the typed numbers give their cells. A text past its bound refuses them all, with the
-// reason.
+// The cells a writer types, each text read as typed into its cell: one input, and an op for each number format it gives.
+// A text past its bound refuses them all, with the reason.
 export function typedCells(book: Book, sheet: Sheet, typed: readonly Placed<string>[]): Op[] | string {
     const find = sheetFinder(sheetNames(book));
     const texts = new Map<string, number>();
@@ -206,12 +204,14 @@ export function indexed(texts: Map<string, number>, { f, ...rest }: CellContent)
     return f === undefined ? rest : { ...rest, f: textIndex(texts, f) };
 }
 
-// A typed text that is no formula read as a number, a date, a boolean, an error or a text, with the format a typed
-// number brings.
-export function valueContent(typed: string): { content: Pick<CellContent, 'v' | 'e' | 'qp'>; fa?: string } {
-    if (ERROR_LITERALS.includes(typed)) return { content: { v: typed, e: 1 } };
-    if (typed.startsWith("'")) return { content: { v: typed.slice(1), qp: 1 } };
-    const { value, fa } = parseCellInput(typed, new Date().getFullYear());
+// A text that is no formula read as a number, a date, a boolean, an error or a text, with the format a number brings. A
+// date without a year is of `year`, or text when none is given.
+export function valueContent(
+    text: string,
+    year?: number,
+): { content: { v: string | number | boolean; e?: 1 }; fa?: string } {
+    if (ERROR_LITERALS.includes(text)) return { content: { v: text, e: 1 } };
+    const { value, fa } = parseCellInput(text, year);
     return { content: { v: value }, fa };
 }
 

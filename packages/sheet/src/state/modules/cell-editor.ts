@@ -12,9 +12,13 @@ import { functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
 import { placeEditorCaret, runStyleOf, runsHtml } from './inline-string';
 
-// `html` replaces the cell's text and must be markup we built or escaped. The bar gets it too; without it the bar already
-// shows the cell and may hold the caret. Without `caret` the caret stays put, because moving it would break a composition
-// the typed key starts.
+const MINUTE = 1 / (24 * 60);
+
+// Past this a time is a time stamp. The hours of a typed duration are at most four digits, which is 416 days.
+const MOST_ELAPSED_DAYS = 400;
+
+// `html` replaces the cell's text, in the bar too, and must be markup we built or escaped. Without `caret` the caret stays
+// put, because moving it would break a composition the typed key starts.
 export function openCellEditor(
     ctx: Context,
     r: number,
@@ -50,19 +54,21 @@ export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
     return formula === null ? escapeHtml(cellEditText(sheet, r, c)) : functionHTMLGenerate(formula);
 }
 
-// The text a value is edited as: a boolean or a percent as the grid shows it, a date or a time as the grid shows it
-// where that reads back as the same day, else in full from its year on, and any other value as it is held. A text typed
-// behind a quote opens with it, or '007 would be read as 7, but the text format reads no quote.
+// The text a value is edited as, which typed back is that value: a date or a time in full where the grid shows less, and
+// a quote before a text typed behind one or that starts with one. The text format reads no quote.
 export function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     const fa = sheet.look(r, c).fa ?? 'General';
-    if (typeof value === 'string') return sheet.content(r, c)?.qp && fa !== '@' ? `'${value}` : value;
+    if (typeof value === 'string') {
+        return fa !== '@' && (sheet.content(r, c)?.qp || value.startsWith("'")) ? `'${value}` : value;
+    }
     if (value === null) return '';
     const shown = sheet.display(r, c);
     if (typeof value !== 'number' || shown.includes('%')) return shown;
     const kind = formatKind(fa);
     if (kind !== 'date' && kind !== 'time') return String(value);
     const { value: read } = parseCellInput(shown, new Date().getFullYear());
-    if (typeof read === 'number' && (kind === 'time' || Math.floor(read) === Math.floor(value))) return shown;
+    if (typeof read === 'number' && Math.abs(read - value) < MINUTE) return shown;
+    if (kind === 'time' && value >= 0 && value < MOST_ELAPSED_DAYS) return numberDisplay(value, '[h]:mm:ss');
     return numberDisplay(value, Number.isInteger(value) ? 'yyyy-MM-dd' : 'yyyy-MM-dd h:mm:ss');
 }

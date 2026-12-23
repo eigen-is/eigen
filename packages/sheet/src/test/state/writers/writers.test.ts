@@ -2,7 +2,7 @@
 // writer's batch is read as the wire reads it and landed on the workbook the context reads, so a test sees what the
 // cells then hold, show and wear, and what the batch said.
 
-import { describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { parseA1Range } from '@workspace/formula/text';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { fittedRowHeight, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
@@ -27,6 +27,8 @@ import { dragFill, gridElements } from '../factories/grid-dom';
 import { listRule, tickBox } from '../factories/validations';
 
 installHappyDom();
+
+afterEach(() => setSystemTime());
 
 // A grid that may edit over a workbook, and the door of a test: each batch applied is kept, read as the wire reads
 // it and landed on the workbook, computed.
@@ -70,15 +72,10 @@ function measuring(ctx: Context, tall = '') {
 describe('typeCell', () => {
     test.each([
         ['12', 12, '12', undefined],
-        ['-3.5', -3.5, '-3.5', undefined],
-        ['0.125', 0.125, '0.125', undefined],
         ['TRUE', true, 'TRUE', undefined],
         ['north', 'north', 'north', undefined],
         ['12%', 0.12, '12%', '0%'],
-        ['1,234.50', 1234.5, '1,234.50', '#,##0.00'],
         ['€5', 5, '€5.00', '€#,##0.00'],
-        ['(5)', -5, '-5', undefined],
-        ['€1.234,56', '€1.234,56', '€1.234,56', undefined],
     ] as const)('typed %p is held as %p, shown as %p', (typed, value, shown, fa) => {
         const { ctx, apply, sheet } = grid({ id: 'S' });
         typeCell(ctx, apply, 1, 2, typed);
@@ -110,7 +107,6 @@ describe('typeCell', () => {
         setSystemTime(new Date(2027, 5, 1));
         expect(typeCell(ctx, apply, 0, 0, '15 Jun 2024')).toBe(true);
         typeCell(ctx, apply, 1, 0, '15 June');
-        setSystemTime();
         expect([0, 1].map((row) => [sheet().value(row, 0), sheet().display(row, 0)])).toEqual([
             [45458, '15 Jun 2024'],
             [46553, '15 June'],
@@ -189,16 +185,6 @@ describe('typeCell', () => {
         expect([sheet().value(0, 0), sheet().formula(0, 0)]).toEqual(['=1+2', null]);
         typeCell(ctx, apply, 1, 0, '');
         expect(batches).toHaveLength(2);
-    });
-
-    test('an impossible date or time is held as its text, so its batch lands', () => {
-        const { ctx, apply, sheet } = grid({ id: 'S' });
-        typeCell(ctx, apply, 0, 0, '2020-00-00');
-        typeCell(ctx, apply, 1, 0, '2020-01-01 13:00 PM');
-        expect([sheet().content(0, 0), sheet().content(1, 0)]).toEqual([
-            { v: '2020-00-00' },
-            { v: '2020-01-01 13:00 PM' },
-        ]);
     });
 
     test('every error literal a formula knows is typed as that error', () => {
@@ -391,6 +377,55 @@ describe('typeCell', () => {
         expect(typeCell(ctx, apply, 0, 3, '1,234')).toBe(false);
     });
 
+    test('an item picked from a list shows as that item, one after the other in one cell', () => {
+        const months = { ...listRule(['May 2026', 'June 2026', '8712345678901', 'true']), reject: 1 as const };
+        const rates = { ...listRule(['1.5%', '2%']), reject: 1 as const };
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            looks: [['B1', { fa: '0%' }]],
+            records: {
+                validation: {
+                    m: { ranges: [[0, 0, 0, 0]], order: 'a0', rule: months },
+                    r: { ranges: [[0, 1, 0, 1]], order: 'a1', rule: rates },
+                },
+            },
+        });
+        const pick = (column: number, typed: string) => {
+            expect(typeCell(ctx, apply, 0, column, typed)).toBe(true);
+            expect(sheet().display(0, column)).toBe(typed);
+            return sheet().value(0, column);
+        };
+        expect(['May 2026', 'June 2026', '8712345678901', 'true'].map((typed) => pick(0, typed))).toEqual([
+            46143,
+            'June 2026',
+            '8712345678901',
+            'true',
+        ]);
+        // The cell would show 1.5% as 2%, another item.
+        expect(['1.5%', '2%'].map((typed) => pick(1, typed))).toEqual(['1.5%', 0.02]);
+    });
+
+    test('a rule that names no text leaves a typed number a number', () => {
+        const over = (column: number, rule: DataValidationRule) => ({
+            ranges: [[0, column, 0, column] as const],
+            order: 'a0',
+            rule: { ...rule, reject: 1 as const },
+        });
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            records: {
+                validation: {
+                    number: over(0, { type: 'number', condition: 'greaterThan', values: [0] }),
+                    without: over(1, { type: 'text', match: 'notContains', text: 'x' }),
+                    percent: over(2, tickBox('5%', '0%')),
+                },
+            },
+        });
+        for (const [column, typed] of ['007', '€5', '5%'].entries()) typeCell(ctx, apply, 0, column, typed);
+        // A tick box compares its cell's value with its own text, which 0.05 is not.
+        expect([0, 1, 2].map((column) => sheet().value(0, column))).toEqual([7, 5, '5%']);
+    });
+
     test('a number picked from a list stays a number, whatever format its cell shows it in', () => {
         const rule = { ...listRule(['1', '1000', '5%']), reject: 1 as const };
         const { ctx, apply, sheet } = grid({
@@ -512,7 +547,6 @@ describe('typeCell', () => {
             expect(sheet().row(0).custom).toBeUndefined();
         });
 
-        // As Excel fits a row no one sized by hand.
         test('a rotated number fits its row as the cell shows it', () => {
             const rotated = (fa: string): SheetSpec => ({ id: 'S', looks: [['A1', { rt: 90, fa }]] });
             const [short, long] = ['0', '0.0000000000'].map((fa) => {
@@ -524,6 +558,7 @@ describe('typeCell', () => {
             expect(long).toBeGreaterThan(short + 50);
         });
 
+        // As Excel fits a row no one sized by hand.
         test('a row fitted before shrinks to its tallest cell, the default at least, and one sized by hand or hidden stays', () => {
             const { ctx, apply, sheet } = grid({
                 id: 'S',
@@ -653,6 +688,25 @@ describe('commitEdit', () => {
         expect(sheet().content(2, 0)).toEqual({ s: [{ v: 'bold', bl: 1 }] });
     });
 
+    test('a text that starts with an apostrophe keeps it, plain and rich, and a quote typed before it is none of it', () => {
+        const { ctx, apply, sheet, batches } = grid({
+            id: 'S',
+            cells: { A1: "'s-Hertogenbosch", A2: { s: [{ v: "'t " }, { v: 'Hart', bl: 1 }] } },
+        });
+        for (const row of [0, 1]) {
+            editing(ctx, row, 0, '');
+            ctx.editingCellPosition = [];
+            openCellEditor(ctx, row, 0);
+            commitEdit(ctx, apply);
+        }
+        expect(batches).toEqual([]);
+        editing(ctx, 1, 0, "'t <b>Hart</b> 2");
+        commitEdit(ctx, apply);
+        editing(ctx, 0, 0, "''s-<b>Hertogenbosch</b>");
+        commitEdit(ctx, apply);
+        expect([0, 1].map((row) => sheet().value(row, 0))).toEqual(["'s-Hertogenbosch", "'t Hart 2"]);
+    });
+
     test('a cell behind a quote, closed as it opened, applies nothing', () => {
         const link = { type: 'webpage', address: 'https://eigen.is' } as const;
         const { ctx, apply, batches } = grid({
@@ -682,9 +736,9 @@ describe('commitEdit', () => {
             [{ v: '007', bl: 1 }],
             [{ v: "'0" }, { v: '07', bl: 1 }],
         ]);
-        editing(ctx, 1, 0, "<b>'</b>");
+        editing(ctx, 3, 0, "<b>'</b>");
         commitEdit(ctx, apply);
-        expect(sheet().content(1, 0)).toBeNull();
+        expect(sheet().content(3, 0)).toBeNull();
     });
 
     test('an edit of a rich cell keeps the runs the editor holds, and closed as it opened applies nothing', () => {

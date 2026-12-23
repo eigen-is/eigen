@@ -12,7 +12,7 @@ import {
 } from '@workspace/ui/components/dropdown-menu';
 import { useContext, useMemo } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
-import { dropdownItems, getCellDataValidation, scalarText } from '../../state';
+import { dropdownItems, getCellDataValidation } from '../../state';
 import { typeCell } from '../../state/writers/typing';
 
 export function DropdownList() {
@@ -34,7 +34,7 @@ export function DropdownList() {
         const list = [...dropdownItems({ book }, rule).options.keys()];
         const allowsSeveral = rule.type === 'list' && rule.several === 1;
         const sheet = book.sheet(currentSheetId);
-        const text = sheet ? scalarText(sheet, row, column) : '';
+        const text = sheet?.display(row, column) ?? '';
         const selected = text !== '' ? text.split(',') : [];
         return { row, column, list, allowsSeveral, selected };
     }, [book, currentSheetId, selections]);

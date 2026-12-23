@@ -229,6 +229,7 @@ function pasteTable(ctx: Context, apply: Apply, sheet: Sheet, html: string, at: 
         const [first, start, last, end] = [top + row, left + column, top + row + rows - 1, left + column + columns - 1];
         const parts = runsOutside(first, last, filtered).map(([from, to]): Rect => [from, start, to, end]);
         if (parts.length === 0) continue;
+        // The text is what the other program shows, so a date without its year may be of any year and stays text.
         const read = text === '' ? undefined : valueContent(text);
         const worn = read?.fa && look.fa === undefined ? { ...look, fa: read.fa } : look;
         const key = JSON.stringify(worn);
