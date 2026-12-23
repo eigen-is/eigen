@@ -31,8 +31,11 @@ let doc = new Y.Doc();
 let undoManager: Y.UndoManager | null = null;
 // The board's column mounts, so a remount shows.
 let mounts = 0;
+// How often a memoized card, such as SortableCard, was drawn.
+let cardRenders = 0;
 
-const { act, createElement, useEffect, useSyncExternalStore } = await import('react');
+const { act, createElement, memo, useEffect, useSyncExternalStore } = await import('react');
+const { useDraggable } = await import('@dnd-kit/core');
 // The socket's state, which drops on a disconnect and comes back on the next sync. The first sync happened.
 let isSynced = true;
 const syncListeners = new Set<() => void>();
@@ -107,6 +110,11 @@ mock.module('../../../components/stickies/toolbar', () => ({
         return createElement('div', { 'data-testid': 'toolbar' });
     },
 }));
+const DraggableCard = memo(function DraggableCard() {
+    useDraggable({ id: 'card-1' });
+    cardRenders++;
+    return null;
+});
 mock.module('../../../components/stickies/column', () => ({
     Column: (props: { onCardOpen?: (id: string) => void; cards: { title: string }[] }) => {
         seen.onCardOpen = props.onCardOpen;
@@ -114,7 +122,7 @@ mock.module('../../../components/stickies/column', () => ({
         useEffect(() => {
             mounts++;
         }, []);
-        return createElement('div', { 'data-testid': 'board-column' });
+        return createElement('div', { 'data-testid': 'board-column' }, createElement(DraggableCard));
     },
 }));
 // Every request hangs, so the comment rows are what the test sets.
@@ -188,7 +196,7 @@ const cardAdded: FileEvent = {
 
 // The board under a route that reads the editor search, as the board route does.
 // A browser history runs the router's blockers on back, which a memory history skips.
-async function openBoard(entries: string[], { browser = false, isMobile = false } = {}) {
+async function openBoard(entries: string[], { browser = false, isMobile = false, canWrite = true } = {}) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     queryClient.setQueryData(commentKeys.list('owner-1', 'm1', 'b1'), []);
     queryClient.setQueryData(driveKeys.effectiveMembers('owner-1', 'm1', 'b1'), []);
@@ -196,7 +204,7 @@ async function openBoard(entries: string[], { browser = false, isMobile = false 
     function Page() {
         return createElement(StickiesBoard, {
             path,
-            canWrite: true,
+            canWrite,
             chatFolderId: 'chat-1',
             mediaFolderId: null,
             onAccessDialogOpen: () => {},
@@ -242,6 +250,16 @@ async function openBoard(entries: string[], { browser = false, isMobile = false 
     ));
     await settle();
 }
+
+test.each([
+    ['a writer', true],
+    ['a reader', false],
+])('a render of the board leaves the cards of %s alone', async (_who, canWrite) => {
+    await openBoard(['/'], { canWrite });
+    const before = cardRenders;
+    await setSynced(false);
+    expect(cardRenders).toBe(before);
+});
 
 // A card with no thread is no card, such as one an older board stored, so the board leaves it out.
 test('a card without a chatName is left out, and the board shows its other cards', async () => {

@@ -55,6 +55,10 @@ import { Toolbar } from './toolbar';
 const NO_CARDS: ReadonlySet<string> = new Set();
 // A finger that moves before this hold scrolls the board or a column instead of dragging.
 const TOUCH_DRAG_DELAY_MS = 250;
+// dnd-kit draws every card again when it gets new sensors, so what they are made of stays the same.
+const MOUSE_DRAG = { activationConstraint: { distance: DRAG_THRESHOLD_PX } };
+const TOUCH_DRAG = { activationConstraint: { delay: TOUCH_DRAG_DELAY_MS, tolerance: DRAG_THRESHOLD_PX } };
+const NO_SENSORS: never[] = [];
 
 type StickiesBoardProps = {
     path: DrivePath;
@@ -239,10 +243,7 @@ export function StickiesBoard({
         return next;
     }, [board, cards, isCardVisible]);
 
-    const sensors = useSensors(
-        useSensor(MouseSensor, { activationConstraint: { distance: DRAG_THRESHOLD_PX } }),
-        useSensor(TouchSensor, { activationConstraint: { delay: TOUCH_DRAG_DELAY_MS, tolerance: DRAG_THRESHOLD_PX } }),
-    );
+    const sensors = useSensors(useSensor(MouseSensor, MOUSE_DRAG), useSensor(TouchSensor, TOUCH_DRAG));
 
     const getActiveComponent = () => {
         if (dragState.activeType === 'task') {
@@ -337,7 +338,7 @@ export function StickiesBoard({
                                         }
                                     >
                                         <DndContext
-                                            sensors={canWrite ? sensors : []}
+                                            sensors={canWrite ? sensors : NO_SENSORS}
                                             onDragStart={handleDragStart}
                                             onDragEnd={handleDragEnd}
                                             onDragCancel={handleDragCancel}

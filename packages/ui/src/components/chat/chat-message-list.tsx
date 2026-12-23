@@ -48,7 +48,7 @@ type ChatMessageListProps = {
     hasOlderMessages?: boolean;
     isFetchingOlderMessages?: boolean;
     onLoadMore?: () => void;
-    onEditMessage?: (message: ChatMessage) => void;
+    onEditMessage?: (messageId: string) => void;
     onDeleteMessage?: (message: ChatMessage) => void;
     editingMessageId?: string | null;
     onSaveEdit?: (messageId: string, content: string) => void;
@@ -58,6 +58,8 @@ type ChatMessageListProps = {
 
 // The menu opens on a message, and on the attachment chip under the pointer when there is one.
 type ChatMenuTarget = { message: ChatMessage; attachment?: FileSubject };
+
+type MessageActions = { canSaveAttachments: boolean; canEdit: boolean; canDelete: boolean };
 
 function isSameAuthorAndClose(prev: ChatMessage, curr: ChatMessage): boolean {
     if (prev.author !== curr.author) return false;
@@ -105,7 +107,7 @@ export function ChatMessageList({
 
     // The hover bar and the menu both ask this for a message's actions, so they always offer the same ones.
     const getMessageActions = useCallback(
-        (message: ChatMessage) => {
+        (message: ChatMessage): MessageActions => {
             const isOwn = message.author === viewer;
             const hasFileAttachments = !!message.attachments?.some((a) => typeof a === 'string');
             return {
@@ -115,6 +117,12 @@ export function ChatMessageList({
             };
         },
         [viewer, ownerId, mountId, onEditMessage, onDeleteMessage],
+    );
+
+    const { openPicker } = runner;
+    const saveAttachments = useCallback(
+        (message: ChatMessage) => openPicker(subjectsOf(message.attachments)),
+        [openPicker, subjectsOf],
     );
 
     const scrollToBottom = useCallback(() => {
@@ -188,36 +196,6 @@ export function ChatMessageList({
         return () => container.removeEventListener('scroll', handleScroll);
     }, [handleScroll]);
 
-    const renderAttachments = (message: ChatMessage) => {
-        if (!message.attachments) return null;
-
-        const fileNames = message.attachments.filter((a): a is string => typeof a === 'string');
-        const references = message.attachments.filter(isAttachmentReference);
-
-        if (fileNames.length === 0 && references.length === 0) return null;
-
-        return (
-            <AttachmentStrip className="mt-1">
-                {ownerId &&
-                    mountId &&
-                    mediaFolderId &&
-                    fileNames.map((name) => (
-                        <AttachmentChip
-                            key={name}
-                            fileName={name}
-                            ownerId={ownerId}
-                            mountId={mountId}
-                            mediaFolderId={mediaFolderId}
-                            siblingFileNames={fileNames}
-                        />
-                    ))}
-                {references.map((ref) => (
-                    <ReferenceAttachmentChip key={ref.id} reference={ref} />
-                ))}
-            </AttachmentStrip>
-        );
-    };
-
     // The scroller is drawn while loading too, so the scroll listener finds it on mount.
     if (isLoading || messages.length === 0) {
         return (
@@ -250,178 +228,24 @@ export function ChatMessageList({
                 </div>
             )}
             {shownMessages.map((message, i) => {
-                const isWhisper = message.type === 'whisper';
-                const isEmote = message.type === 'emote';
-                const isSystem = message.type === 'system';
                 const prev = i > 0 ? shownMessages[i - 1] : null;
-                const grouped = prev && !isSystem && prev.type !== 'system' && isSameAuthorAndClose(prev, message);
-
-                if (isSystem) {
-                    if (message.content.startsWith('inspect:')) {
-                        const target = parseReference(message.content.slice('inspect:'.length))?.ref;
-                        return (
-                            <div key={message.id} className="flex gap-3 app-gutter-x py-2">
-                                <div className="w-9 shrink-0" />
-                                <InspectCard target={target} />
-                            </div>
-                        );
-                    }
-                    return (
-                        <div key={message.id} className="flex gap-3 app-gutter-x py-2">
-                            <div className="w-9 shrink-0" />
-                            <p className="text-sm text-muted-foreground italic whitespace-pre-wrap">
-                                {message.content}
-                            </p>
-                        </div>
-                    );
-                }
-
-                const actions = getMessageActions(message);
-                const hasActions = actions.canSaveAttachments || actions.canEdit || actions.canDelete;
-                const actionProps = hasActions ? bind(message) : {};
-                // The bar takes no click until the pointer is over the message or Tab reaches it, so a click lands on
-                // the message, even where the bar hangs over the next one. Touch has the long-press menu instead.
-                const hoverActions = hasActions ? (
-                    <div className="absolute right-(--app-gutter-x) top-1 z-10 flex items-center rounded-md border bg-background shadow-sm pointer-events-none opacity-0 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100">
-                        {actions.canSaveAttachments && (
-                            <TooltipButton
-                                icon={Download}
-                                tooltipText="Save attachments"
-                                className="h-7 w-7"
-                                preventFocusLoss
-                                onClick={() => runner.openPicker(subjectsOf(message.attachments))}
-                            />
-                        )}
-                        {actions.canEdit && onEditMessage && (
-                            <TooltipButton
-                                icon={Pencil}
-                                tooltipText="Edit"
-                                className="h-7 w-7"
-                                preventFocusLoss
-                                onClick={() => onEditMessage(message)}
-                            />
-                        )}
-                        {actions.canDelete && onDeleteMessage && (
-                            <TooltipButton
-                                icon={Trash2}
-                                tooltipText="Delete"
-                                className="h-7 w-7"
-                                preventFocusLoss
-                                onClick={() => onDeleteMessage(message)}
-                            />
-                        )}
-                    </div>
-                ) : null;
-
-                if (isEmote) {
-                    return (
-                        <div
-                            key={message.id}
-                            className={cn(
-                                'group relative flex gap-3 app-gutter-x hover:bg-muted/50',
-                                grouped ? 'py-1' : 'pt-3',
-                            )}
-                            {...actionProps}
-                        >
-                            <div className="w-9 shrink-0 pt-0.5">
-                                {!grouped ? (
-                                    <UserAvatar reference={message.author} size="sm" />
-                                ) : (
-                                    <div className="flex items-start justify-center">
-                                        <span className="text-muted-foreground text-xs">✦</span>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="flex-1 min-w-0 pb-1">
-                                {!grouped && (
-                                    <div className="flex items-baseline gap-2">
-                                        <UserNameCard
-                                            reference={message.author}
-                                            className="text-sm font-medium text-foreground"
-                                        />
-                                        <span className="text-xs text-muted-foreground">
-                                            {formatDateTime(message.createdAt)}
-                                        </span>
-                                    </div>
-                                )}
-                                <RichContent
-                                    text={message.content}
-                                    plainNames
-                                    className="text-sm text-muted-foreground italic whitespace-pre-wrap"
-                                />
-                                {renderAttachments(message)}
-                            </div>
-                            {hoverActions}
-                        </div>
-                    );
-                }
-
-                if (isWhisper) {
-                    return (
-                        <div
-                            key={message.id}
-                            className={cn(
-                                'group relative flex gap-3 app-gutter-x hover:bg-primary/10 bg-primary/5',
-                                grouped ? 'pt-0.5' : 'pt-3',
-                            )}
-                            {...actionProps}
-                        >
-                            <div className="w-9 shrink-0 pt-0.5">
-                                {!grouped && <UserAvatar reference={message.author} size="sm" />}
-                            </div>
-                            <div className="flex-1 min-w-0 pb-1">
-                                {!grouped && (
-                                    <div className="flex items-baseline gap-2">
-                                        <UserNameCard
-                                            reference={message.author}
-                                            className="text-sm font-medium text-foreground"
-                                        />
-                                        <span className="text-xs text-muted-foreground">
-                                            {formatDateTime(message.createdAt)}
-                                        </span>
-                                        <span className="text-xs text-primary font-medium italic">whisper</span>
-                                    </div>
-                                )}
-                                <RichContent
-                                    text={message.content}
-                                    className="text-sm text-muted-foreground italic whitespace-pre-wrap break-words"
-                                />
-                                {renderAttachments(message)}
-                            </div>
-                            {hoverActions}
-                        </div>
-                    );
-                }
-
-                const isEditing = editingMessageId === message.id && onSaveEdit && onCancelEdit;
                 return (
-                    <div
+                    <MessageRow
                         key={message.id}
-                        className={cn(
-                            'group relative flex gap-3 app-gutter-x hover:bg-muted/50',
-                            grouped ? 'pt-0.5' : 'pt-3',
-                        )}
-                        {...actionProps}
-                    >
-                        <div className="w-9 shrink-0 pt-0.5">
-                            {!grouped && <UserAvatar reference={message.author} size="sm" />}
-                        </div>
-                        <div className="flex-1 min-w-0 pb-1">
-                            {!grouped && (
-                                <div className="flex items-baseline gap-2">
-                                    <UserNameCard
-                                        reference={message.author}
-                                        className="text-sm font-medium text-foreground"
-                                    />
-                                    <span className="text-xs text-muted-foreground">
-                                        {formatDateTime(message.createdAt)}
-                                    </span>
-                                    {message.editedAt && (
-                                        <span className="text-xs text-muted-foreground">(edited)</span>
-                                    )}
-                                </div>
-                            )}
-                            {isEditing ? (
+                        message={message}
+                        grouped={!!prev && prev.type !== 'system' && isSameAuthorAndClose(prev, message)}
+                        ownerId={ownerId}
+                        mountId={mountId}
+                        mediaFolderId={mediaFolderId}
+                        bindMenu={bind}
+                        getMessageActions={getMessageActions}
+                        onSaveAttachments={saveAttachments}
+                        onEditMessage={onEditMessage}
+                        onDeleteMessage={onDeleteMessage}
+                        editBox={
+                            editingMessageId === message.id &&
+                            onSaveEdit &&
+                            onCancelEdit && (
                                 <MessageEdit
                                     message={message}
                                     roomMembers={roomMembers}
@@ -429,18 +253,9 @@ export function ChatMessageList({
                                     onSave={(content) => onSaveEdit(message.id, content)}
                                     onCancel={onCancelEdit}
                                 />
-                            ) : (
-                                <>
-                                    <RichContent
-                                        text={message.content}
-                                        className="text-sm text-foreground whitespace-pre-wrap break-words"
-                                    />
-                                    {renderAttachments(message)}
-                                </>
-                            )}
-                        </div>
-                        {!isEditing && hoverActions}
-                    </div>
+                            )
+                        }
+                    />
                 );
             })}
             <div className="h-3" />
@@ -453,7 +268,7 @@ export function ChatMessageList({
                             onEditMessage && (
                                 <DropdownMenuItem
                                     onClick={() => {
-                                        onEditMessage(menuMessage);
+                                        onEditMessage(menuMessage.id);
                                         contextMenu.close();
                                     }}
                                 >
@@ -468,7 +283,7 @@ export function ChatMessageList({
                                 {menuActions?.canSaveAttachments && (
                                     <DropdownMenuItem
                                         onClick={() => {
-                                            runner.openPicker(menuSubjects);
+                                            saveAttachments(menuMessage);
                                             contextMenu.close();
                                         }}
                                     >
@@ -495,6 +310,214 @@ export function ChatMessageList({
                 )}
             </ContextMenuAnchor>
             {runner.dialogs}
+        </div>
+    );
+}
+
+type MessageRowProps = Pick<
+    ChatMessageListProps,
+    'ownerId' | 'mountId' | 'mediaFolderId' | 'onEditMessage' | 'onDeleteMessage'
+> & {
+    message: ChatMessage;
+    // Follows a message by the same author closely, so it shows no name or avatar of its own.
+    grouped: boolean;
+    bindMenu: ReturnType<typeof useAttachmentChipMenu<ChatMenuTarget, ChatMessage>>['bind'];
+    getMessageActions: (message: ChatMessage) => MessageActions;
+    onSaveAttachments: (message: ChatMessage) => void;
+    // Takes the place of the message's text while it is edited.
+    editBox: ReactNode;
+};
+
+// The React Compiler skips the list, which reads refs in render. As a component of its own a row is compiled, so it
+// draws again only when its own props change.
+function MessageRow({
+    message,
+    grouped,
+    ownerId,
+    mountId,
+    mediaFolderId,
+    bindMenu,
+    getMessageActions,
+    onSaveAttachments,
+    onEditMessage,
+    onDeleteMessage,
+    editBox,
+}: MessageRowProps) {
+    const renderAttachments = () => {
+        if (!message.attachments) return null;
+
+        const fileNames = message.attachments.filter((a): a is string => typeof a === 'string');
+        const references = message.attachments.filter(isAttachmentReference);
+
+        if (fileNames.length === 0 && references.length === 0) return null;
+
+        return (
+            <AttachmentStrip className="mt-1">
+                {ownerId &&
+                    mountId &&
+                    mediaFolderId &&
+                    fileNames.map((name) => (
+                        <AttachmentChip
+                            key={name}
+                            fileName={name}
+                            ownerId={ownerId}
+                            mountId={mountId}
+                            mediaFolderId={mediaFolderId}
+                            siblingFileNames={fileNames}
+                        />
+                    ))}
+                {references.map((ref) => (
+                    <ReferenceAttachmentChip key={ref.id} reference={ref} />
+                ))}
+            </AttachmentStrip>
+        );
+    };
+
+    if (message.type === 'system') {
+        if (message.content.startsWith('inspect:')) {
+            const target = parseReference(message.content.slice('inspect:'.length))?.ref;
+            return (
+                <div className="flex gap-3 app-gutter-x py-2">
+                    <div className="w-9 shrink-0" />
+                    <InspectCard target={target} />
+                </div>
+            );
+        }
+        return (
+            <div className="flex gap-3 app-gutter-x py-2">
+                <div className="w-9 shrink-0" />
+                <p className="text-sm text-muted-foreground italic whitespace-pre-wrap">{message.content}</p>
+            </div>
+        );
+    }
+
+    const actions = getMessageActions(message);
+    const hasActions = actions.canSaveAttachments || actions.canEdit || actions.canDelete;
+    const actionProps = hasActions ? bindMenu(message) : {};
+    // The bar takes no click until the pointer is over the message or Tab reaches it, so a click lands on the message,
+    // even where the bar hangs over the next one. Touch has the long-press menu instead.
+    const hoverActions = hasActions ? (
+        <div className="absolute right-(--app-gutter-x) top-1 z-10 flex items-center rounded-md border bg-background shadow-sm pointer-events-none opacity-0 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100">
+            {actions.canSaveAttachments && (
+                <TooltipButton
+                    icon={Download}
+                    tooltipText="Save attachments"
+                    className="h-7 w-7"
+                    preventFocusLoss
+                    onClick={() => onSaveAttachments(message)}
+                />
+            )}
+            {actions.canEdit && onEditMessage && (
+                <TooltipButton
+                    icon={Pencil}
+                    tooltipText="Edit"
+                    className="h-7 w-7"
+                    preventFocusLoss
+                    onClick={() => onEditMessage(message.id)}
+                />
+            )}
+            {actions.canDelete && onDeleteMessage && (
+                <TooltipButton
+                    icon={Trash2}
+                    tooltipText="Delete"
+                    className="h-7 w-7"
+                    preventFocusLoss
+                    onClick={() => onDeleteMessage(message)}
+                />
+            )}
+        </div>
+    ) : null;
+
+    if (message.type === 'emote') {
+        return (
+            <div
+                className={cn('group relative flex gap-3 app-gutter-x hover:bg-muted/50', grouped ? 'py-1' : 'pt-3')}
+                {...actionProps}
+            >
+                <div className="w-9 shrink-0 pt-0.5">
+                    {!grouped ? (
+                        <UserAvatar reference={message.author} size="sm" />
+                    ) : (
+                        <div className="flex items-start justify-center">
+                            <span className="text-muted-foreground text-xs">✦</span>
+                        </div>
+                    )}
+                </div>
+                <div className="flex-1 min-w-0 pb-1">
+                    {!grouped && (
+                        <div className="flex items-baseline gap-2">
+                            <UserNameCard reference={message.author} className="text-sm font-medium text-foreground" />
+                            <span className="text-xs text-muted-foreground">{formatDateTime(message.createdAt)}</span>
+                        </div>
+                    )}
+                    <RichContent
+                        text={message.content}
+                        plainNames
+                        className="text-sm text-muted-foreground italic whitespace-pre-wrap"
+                    />
+                    {renderAttachments()}
+                </div>
+                {hoverActions}
+            </div>
+        );
+    }
+
+    if (message.type === 'whisper') {
+        return (
+            <div
+                className={cn(
+                    'group relative flex gap-3 app-gutter-x hover:bg-primary/10 bg-primary/5',
+                    grouped ? 'pt-0.5' : 'pt-3',
+                )}
+                {...actionProps}
+            >
+                <div className="w-9 shrink-0 pt-0.5">
+                    {!grouped && <UserAvatar reference={message.author} size="sm" />}
+                </div>
+                <div className="flex-1 min-w-0 pb-1">
+                    {!grouped && (
+                        <div className="flex items-baseline gap-2">
+                            <UserNameCard reference={message.author} className="text-sm font-medium text-foreground" />
+                            <span className="text-xs text-muted-foreground">{formatDateTime(message.createdAt)}</span>
+                            <span className="text-xs text-primary font-medium italic">whisper</span>
+                        </div>
+                    )}
+                    <RichContent
+                        text={message.content}
+                        className="text-sm text-muted-foreground italic whitespace-pre-wrap break-words"
+                    />
+                    {renderAttachments()}
+                </div>
+                {hoverActions}
+            </div>
+        );
+    }
+
+    return (
+        <div
+            className={cn('group relative flex gap-3 app-gutter-x hover:bg-muted/50', grouped ? 'pt-0.5' : 'pt-3')}
+            {...actionProps}
+        >
+            <div className="w-9 shrink-0 pt-0.5">{!grouped && <UserAvatar reference={message.author} size="sm" />}</div>
+            <div className="flex-1 min-w-0 pb-1">
+                {!grouped && (
+                    <div className="flex items-baseline gap-2">
+                        <UserNameCard reference={message.author} className="text-sm font-medium text-foreground" />
+                        <span className="text-xs text-muted-foreground">{formatDateTime(message.createdAt)}</span>
+                        {message.editedAt && <span className="text-xs text-muted-foreground">(edited)</span>}
+                    </div>
+                )}
+                {editBox || (
+                    <>
+                        <RichContent
+                            text={message.content}
+                            className="text-sm text-foreground whitespace-pre-wrap break-words"
+                        />
+                        {renderAttachments()}
+                    </>
+                )}
+            </div>
+            {!editBox && hoverActions}
         </div>
     );
 }
