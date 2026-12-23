@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2850 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2851 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (353)
+## Components (354)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -350,6 +350,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Tooltip` | `@workspace/ui/components/tooltip` | packages/ui/src/components/tooltip.tsx |
 | `TooltipContent` | `@workspace/ui/components/tooltip` | packages/ui/src/components/tooltip.tsx |
 | `TooltipTrigger` | `@workspace/ui/components/tooltip` | packages/ui/src/components/tooltip.tsx |
+| `CropOverlay` | `@workspace/ui/components/transform/crop-overlay` | packages/ui/src/components/transform/crop-overlay.tsx |
 | `ObjectTransform` | `@workspace/ui/components/transform/object-transform` | packages/ui/src/components/transform/object-transform.tsx |
 | `UnreadDot` | `@workspace/ui/components/unread-dot` | packages/ui/src/components/unread-dot.tsx |
 | `UploadContainer` | `@workspace/ui/components/upload-provider` | packages/ui/src/components/upload-provider/upload-container.tsx |

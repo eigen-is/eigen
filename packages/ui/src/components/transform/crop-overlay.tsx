@@ -4,11 +4,11 @@
 // stores the result and owns the keys. The canvas mounts it while a picture is being cropped.
 
 import type { Box, CropChange, CropDraft } from '@workspace/lib/vector';
-import { cropPlacement, SNAP_SCREEN_THRESHOLD, snapFrameToPhoto, snapPhotoToFrame } from '@workspace/lib/vector';
+import { cropCss, flipCss, SNAP_SCREEN_THRESHOLD, snapFrameToPhoto, snapPhotoToFrame } from '@workspace/lib/vector';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { usePointerDrag } from '../../hooks/use-pointer-drag';
-import type { ObjectTransformProps } from '../transform/object-transform';
-import { ObjectTransform } from '../transform/object-transform';
+import type { ObjectTransformProps } from './object-transform';
+import { ObjectTransform } from './object-transform';
 
 type CropOverlayProps = CropDraft &
     Pick<ObjectTransformProps, 'boxToStyle' | 'screenDeltaToScene' | 'minSize' | 'snapBox' | 'formatSize'> & {
@@ -68,7 +68,6 @@ export function CropOverlay({
         });
     };
 
-    const photo = cropPlacement(crop);
     const snap = (box: Box) => snapFrameToPhoto(start, snapBox?.(box) ?? box, flips, threshold);
 
     return (
@@ -79,16 +78,8 @@ export function CropOverlay({
                 style={{ ...boxToStyle(frame), transform: `rotate(${frame.angle}deg)` }}
                 onPointerDown={onPhotoPointerDown}
             >
-                <div className="absolute inset-0" style={{ transform: `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})` }}>
-                    <div
-                        className="absolute outline outline-selection-handle"
-                        style={{
-                            left: `${photo.x * 100}%`,
-                            top: `${photo.y * 100}%`,
-                            width: `${photo.width * 100}%`,
-                            height: `${photo.height * 100}%`,
-                        }}
-                    >
+                <div className="absolute inset-0" style={{ transform: flipCss(flips) }}>
+                    <div className="outline outline-selection-handle" style={cropCss(crop)}>
                         <img src={src} alt="" draggable={false} className="size-full max-w-none opacity-40" />
                     </div>
                 </div>

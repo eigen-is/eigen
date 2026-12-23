@@ -42,6 +42,7 @@
     "./components/*": "./src/components/*.tsx",
     "./components/contacts/use-contact-input": "./src/components/contacts/use-contact-input.ts",
     "./components/search-bar/search-bar": "./src/components/search-bar/search-bar.tsx",
+    "./components/transform/crop-overlay": "./src/components/transform/crop-overlay.tsx",
     "./components/transform/object-transform": "./src/components/transform/object-transform.tsx",
     "./components/drive/create-menu": "./src/components/drive/create-menu.ts",
     "./components/drive/drive-capabilities": "./src/components/drive/drive-capabilities.ts",

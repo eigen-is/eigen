@@ -8,7 +8,7 @@ import { renderInDocument } from '../../render-in-document';
 const window = installHappyDom();
 
 const { act, createElement } = await import('react');
-const { CropOverlay } = await import('../../../components/vector/crop-overlay');
+const { CropOverlay } = await import('../../../components/transform/crop-overlay');
 // happy-dom has no pointer capture.
 Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
 
