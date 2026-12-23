@@ -5,7 +5,7 @@
 // held gesture undo as one step. A worker that fails or falls behind hands the grid a Session that reloads.
 
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
-import type { Batch, Op, Rect } from '@workspace/lib/sheets/ops';
+import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import { isStructural } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
@@ -401,7 +401,7 @@ export class Session {
     private readonly show = (): void => {
         cancelAnimationFrame(this.frame);
         this.frame = 0;
-        const cells: (readonly [string, Rect])[] = [];
+        const parts: ChangedCells[] = [];
         let all = false;
         let laysOut = false;
         let landed = false;
@@ -431,8 +431,8 @@ export class Session {
             // What the tab wrote ahead comes back as it is, and changes nothing. A line that did change moves the cells
             // after it, as a post of every column may.
             all ||= fresh || valued === 'all' || worn?.lines === true;
-            if (valued !== 'all') cells.push(...valued);
-            cells.push(...(worn?.cells ?? []));
+            if (valued !== 'all') parts.push(valued);
+            if (worn) parts.push(worn.cells);
             // A sheet's other parts lay the view out anew.
             laysOut ||= worn !== undefined && worn.cells.length > 0;
         }
@@ -442,11 +442,11 @@ export class Session {
             this.pending = this.pending.filter(({ n }) => n > this.taken);
             for (const { ops } of this.pending) {
                 const ahead = writeAhead(this.dress, this.view, ops);
-                cells.push(...ahead.cells);
+                parts.push(ahead.cells);
                 laysOut ||= ahead.laysOut;
             }
         }
-        this.version(all ? 'all' : cells, all || laysOut, answered);
+        this.version(all ? 'all' : parts.flat(), all || laysOut, answered);
     };
 
     // A new version of the Context: of the book too, with a new handle, when a cell changed, and the view settled on
