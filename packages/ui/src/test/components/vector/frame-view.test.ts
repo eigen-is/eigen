@@ -91,6 +91,13 @@ describe('sameThumbnail', () => {
         expect(sameThumbnail(base, { ...base, frame: frame({ background: solidFill('#123456') }) })).toBe(false);
     });
 
+    test('a new slide size re-renders, so an empty slide takes the new shape too', () => {
+        const { width, height } = SLIDE_SIZES['4:3'];
+        const empty = { ...base, elements: [] };
+        expect(sameThumbnail(empty, { ...empty, frame: frame({ width, height }) })).toBe(false);
+        expect(sameThumbnail(empty, { ...empty, frame: frame({ width: 1280 }) })).toBe(false);
+    });
+
     test('a fresh select handler re-renders, so the row cannot activate a stale slide', () => {
         expect(sameThumbnail(base, { ...base, onSelect: () => undefined })).toBe(false);
     });

@@ -83,6 +83,7 @@ export function sameThumbnail(prev: FrameThumbnailProps, next: FrameThumbnailPro
     if (prev.index !== next.index || prev.active !== next.active || prev.matched !== next.matched) return false;
     if (prev.onSelect !== next.onSelect) return false;
     if (prev.frame.id !== next.frame.id || prev.frame.background !== next.frame.background) return false;
+    if (prev.frame.width !== next.frame.width || prev.frame.height !== next.frame.height) return false;
     if (prev.elements.length !== next.elements.length) return false;
     return prev.elements.every((el, i) => el === next.elements[i]);
 }
