@@ -402,6 +402,17 @@ describe('parseResource refuses what no calendar file is', () => {
     });
 });
 
+// ical.js reads each of these as a property and would write it back as the edge of a component.
+describe('parseResource drops a line that would end or begin a component once written', () => {
+    test.each(['END;VALUE=UNKNOWN:VEVENT', 'BEGIN;VALUE=UNKNOWN:VEVENT', 'BEGıN:VEVENT'])('%s', (line) => {
+        const event = veventOf('edge@eigen', ['DTSTART:20260601T080000Z', line, 'CLASS:PRIVATE', 'SUMMARY:Kept']);
+        const written = parseResource(vcal(event)).toString();
+
+        expect(written).not.toMatch(/^(BEGIN|END);/im);
+        expect(parseIcs(written).events).toMatchObject([{ title: 'Kept', visibility: 'private' }]);
+    });
+});
+
 describe('parseIcs over zone spellings', () => {
     const named = (uid: string, tzid: string) => [
         'BEGIN:VEVENT',
@@ -468,6 +479,8 @@ describe('which events of a file are private', () => {
             [true, false],
         ],
         ['a value of a wrong type', [series('CLASS;VALUE=DATE:PUBLIC')], [true]],
+        ['a value that is a rule', [series('CLASS;VALUE=RECUR:FREQ=DAILY')], [true]],
+        ['a name with a long s', [series('CLAſS:PRIVATE')], [true]],
         ['a folded parameter', [series(`CLASS;X-A=${LONG}:PUBLIC`), date('03', 'a')], [false, false]],
         ['a group and a quoted parameter', [series(`A.CLASS;X-A="${LONG}:PUBLIC":Private`)], [true]],
         ['a group so long the name is folded', [series(`${LONG}.CLASS:PRIVATE`)], [true]],

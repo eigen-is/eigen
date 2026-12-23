@@ -382,7 +382,8 @@ describe('calendar.db v5, who may see an event and whether it takes up time', ()
         ],
     ])('a file that %s is private where it has a CLASS, and the calendar opens', async (_, damage) => {
         const dbPath = nextDbPath();
-        seedV4(dbPath, [[named('series', ...DAILY), named('date', ...THIRD, 'CLASS:PRIVATE')]], damage);
+        // The private date comes first, so an id both events carry would end on the public one.
+        seedV4(dbPath, [[named('date', ...THIRD, 'CLASS:PRIVATE'), named('series', ...DAILY)]], damage);
         expect(await migrate(dbPath)).toEqual({ series: 'private busy', date: 'private busy' });
 
         const withoutClass = nextDbPath();

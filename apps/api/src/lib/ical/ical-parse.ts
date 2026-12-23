@@ -60,9 +60,7 @@ export function parseCalendarStream(ics: string): ICAL.Component[] {
     for (let depth = 0; level.length; depth++) {
         if (depth === MAX_NESTING) throw new ICAL.parse.ParserError('Calendar nested too deep');
         // ical.js reads `END;VALUE=UNKNOWN:VEVENT` as a property and writes it back as the end of the component.
-        if (level.some(([, props]) => props.some(([name]) => name === 'begin' || name === 'end'))) {
-            throw new ICAL.parse.ParserError('A BEGIN or END with a parameter');
-        }
+        for (const component of level) component[1] = component[1].filter(([name]) => !isNamed(name, 'BEGIN', 'END'));
         level = level.flatMap((component) => component[2]);
     }
     return roots.map((root) => hydrated(new ICAL.Component(root)));
@@ -108,15 +106,31 @@ export function isEigenName(name: string): boolean {
     return bareName(name).startsWith(EIGEN_PREFIX);
 }
 
-export function isClass(prop: ICAL.Property): boolean {
-    return bareName(prop.name) === 'class';
+// ical.js writes a name in upper case, which turns a letter such as the dotless i into a plain one.
+function isNamed(name: string, ...names: string[]): boolean {
+    return names.includes(bareName(name).toUpperCase());
 }
 
-// Every CLASS but PUBLIC is private, one no standard knows included (RFC 5545 § 3.8.1.3). The value is read undecoded,
-// because decoding one under a wrong VALUE type throws.
+export function isClass(prop: ICAL.Property): boolean {
+    return isNamed(prop.name, 'CLASS');
+}
+
+// Whether a property holds this one word. The value is read undecoded, because decoding one under a wrong VALUE type
+// throws, and one that is no text, such as a rule, is not even a string.
+function holds(prop: ICAL.Property, word: string): boolean {
+    const value: unknown = prop.toJSON()[3];
+    return typeof value === 'string' && value.toUpperCase() === word;
+}
+
+// Every CLASS but PUBLIC is private, one no standard knows included (RFC 5545 § 3.8.1.3).
 export function ownVisibility(vevent: ICAL.Component): EventVisibility {
-    const isPrivate = (prop: ICAL.Property) => isClass(prop) && String(prop.toJSON()[3]).toUpperCase() !== 'PUBLIC';
+    const isPrivate = (prop: ICAL.Property) => isClass(prop) && !holds(prop, 'PUBLIC');
     return vevent.getAllProperties().some(isPrivate) ? 'private' : 'public';
+}
+
+export function ownAvailability(vevent: ICAL.Component): EventAvailability {
+    const transp = vevent.getFirstProperty('transp');
+    return transp && holds(transp, 'TRANSPARENT') ? 'free' : 'busy';
 }
 
 export type EventMarks = { visibility: EventVisibility; availability: EventAvailability };
@@ -129,8 +143,7 @@ export function marksReader(vevents: readonly ICAL.Component[]): (vevent: ICAL.C
     );
     return (vevent) => ({
         visibility: privateSeries.has(uidOf(vevent)) ? 'private' : ownVisibility(vevent),
-        availability:
-            String(vevent.getFirstProperty('transp')?.toJSON()[3]).toUpperCase() === 'TRANSPARENT' ? 'free' : 'busy',
+        availability: ownAvailability(vevent),
     });
 }
 

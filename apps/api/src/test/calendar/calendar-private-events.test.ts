@@ -212,16 +212,29 @@ describe('a private event on a shared calendar', () => {
         expect(await readerSees(cal)).toEqual({ open: [], blocks: [3] });
     });
 
-    test('is never open through a line that ends the event before its CLASS', async () => {
+    test.each(['END', 'BEGIN'])('survives a %s line that is a property', async (name) => {
         const cal = await sharedCalendar();
         const uid = newUid();
-        // ical.js takes the first line for a property and stores it as END:VEVENT.
-        const lines = [...SECRET_LINES, ...at('03'), 'END;VALUE=UNKNOWN:VEVENT', 'CLASS:PRIVATE'];
         const { calendar } = await getHome(cal.owner);
-        const put = await putResource(calendar, cal.id, `${uid}.ics`, vcal(veventOf(uid, lines)));
+        const lines = [...SECRET_LINES, ...at('03'), `${name};VALUE=UNKNOWN:VEVENT`, 'CLASS:PRIVATE'];
+        const file = new TextEncoder().encode(vcal(veventOf(uid, lines)));
 
-        expect(await readerSees(cal)).toEqual({ open: [], blocks: [] });
-        expect(put).toMatchObject({ ok: false, error: 'invalid' });
+        expect(await calendar.importEvents(cal.id, file)).toEqual({ imported: 1, skipped: 0, failed: 0 });
+        const [event] = storedEvents(calendar, cal.id);
+        await save(owner, cal, event.id, { location: `${SECRET} elsewhere` });
+        expect(await readerSees(cal)).toEqual({ open: [], blocks: [3] });
+    });
+
+    test('costs an import nothing when its CLASS holds a rule', async () => {
+        const cal = await sharedCalendar();
+        const uid = newUid();
+        const { calendar } = await getHome(cal.owner);
+        const odd = veventOf(uid, [...SECRET_LINES, ...at('03'), 'CLASS;VALUE=RECUR:FREQ=DAILY']);
+        const other = veventOf(crypto.randomUUID(), ['SUMMARY:Open', ...at('04'), 'TRANSP;VALUE=RECUR:FREQ=DAILY']);
+        const file = new TextEncoder().encode(vcal(odd, other));
+
+        expect(await calendar.importEvents(cal.id, file)).toEqual({ imported: 2, skipped: 0, failed: 0 });
+        expect(await readerSees(cal)).toEqual({ open: [4], blocks: [3] });
     });
 
     test('that was cancelled is no block', async () => {
@@ -437,6 +450,16 @@ describe('a private event of a team', () => {
 
         expect((await exported(reader, [open.id])).status).toBe(200);
         expect((await exported(writer, [secret.id])).status).toBe(200);
+    });
+
+    test('takes its whole public series out of the file a member exports', async () => {
+        const { series } = await seriesWithPrivateDate(team);
+
+        const text = await (await exported(reader)).text();
+        expect(text).toContain(open.uid);
+        expect(text).not.toContain(series.uid);
+        expect((await exported(reader, [series.id])).status).toBe(404);
+        expect(await (await exported(writer, [series.id])).text()).toContain(series.uid);
     });
 
     test('is not in a range over the whole team, which answers nobody', async () => {
