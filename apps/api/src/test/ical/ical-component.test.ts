@@ -1617,14 +1617,18 @@ describe('one mailbox in two spellings of its domain', () => {
         expect(sent.data?.attendees?.map((attendee) => attendee.email)).toEqual(['Zoe@München.de']);
     });
 
-    describe('is cleaned far less often than once per guest and date', () => {
+    describe('is cleaned once in a write, not once per guest and date', () => {
         const guests = Array.from({ length: 200 }, (_, i) => guest(`guest${i}@münchen.de`));
         const days = Array.from({ length: 100 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)));
         const keyOf = (day: Date) => day.toISOString().slice(0, 10);
-        const master = series(...guests.map(({ email }) => `ATTENDEE:mailto:${email}`));
-        // Once per guest and date is 20,000, and a pass over the lines of these files costs 300 at most.
+        // One guest is a member, so each line may need the stamp of its address.
+        const master = series(
+            `ATTENDEE;X-EIGEN-USER=${ALICE}:mailto:alice@münchen.de`,
+            ...guests.map(({ email }) => `ATTENDEE:mailto:${email}`),
+        );
+        // These files hold 203 spellings, and once per guest and date is 20,000.
         const cleaned = (run: () => unknown) =>
-            countCalls(2_000, (count) => count(spyOn(validation, 'cleanAddress')), run);
+            countCalls(300, (count) => count(spyOn(validation, 'cleanAddress')), run);
 
         test('where a guest joins the series', async () => {
             const dates = days.map((day) => date(keyOf(day).replaceAll('-', ''), 'ATTENDEE:mailto:jan@münchen.de'));
@@ -1633,7 +1637,7 @@ describe('one mailbox in two spellings of its domain', () => {
             const calls = await cleaned(() => patchEvent(resource, null, { data: { attendees } }, CTX));
 
             expect(calls).toBeGreaterThan(0);
-            expect(calls).toBeLessThan(2_000);
+            expect(calls).toBeLessThan(300);
             expect(overridesOf(resource).every((vevent) => addressesOf(vevent).length === 2)).toBe(true);
         });
 
@@ -1652,7 +1656,7 @@ describe('one mailbox in two spellings of its domain', () => {
             const calls = await cleaned(() => applyEdits(resource, new Map(edits)));
 
             expect(calls).toBeGreaterThan(0);
-            expect(calls).toBeLessThan(2_000);
+            expect(calls).toBeLessThan(300);
             expect(overridesOf(resource)).toHaveLength(100);
         });
     });

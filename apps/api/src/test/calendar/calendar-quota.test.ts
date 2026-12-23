@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
-import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
-import { eventsUrl, makeCalendar } from '../calendar-test-helpers';
+import { eventsUrl, makeCalendar, storedBytes } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -62,7 +62,7 @@ const aliceLink = (organizerEventId: string) => ({
 });
 
 // A series somebody else organizes, landed the way the relay lands one: the RSVP routes take no other kind.
-async function inviteFromAlice(user: TestUser, uid: string): Promise<CalendarEvent> {
+async function inviteFromAlice(user: TestUser, uid: string, rrule = 'FREQ=WEEKLY;COUNT=4'): Promise<CalendarEvent> {
     await pushToHomes([user.id], {
         type: 'calendar:request',
         events: [
@@ -74,7 +74,7 @@ async function inviteFromAlice(user: TestUser, uid: string): Promise<CalendarEve
                 startTime: new Date('2026-05-04T16:00:00Z'),
                 endTime: new Date('2026-05-04T17:00:00Z'),
                 allDay: false,
-                rrule: 'FREQ=WEEKLY;COUNT=4',
+                rrule,
                 timezone: null,
                 status: 'confirmed',
                 sequence: 0,
@@ -529,6 +529,28 @@ describe('Calendar storage quota', () => {
             const [replied] = await home.calendar.getEventsByUid(single.uid);
             expect(replied.data?.attendees?.[0].status).toBe('accepted');
         });
+    });
+
+    // Twelve lines of an EXDATE and its stamp grow the file past what an edit at a full budget may add.
+    test('a full budget takes every date one message cancels, and still counts their bytes', async () => {
+        const user = await makeUser();
+        const uid = 'cancelled-dates@test';
+        await inviteFromAlice(user, uid, 'FREQ=DAILY;COUNT=20');
+        const { calendar } = await getHome(user.id);
+        const days = Array.from({ length: 12 }, (_, i) => `2026-05-${String(i + 5).padStart(2, '0')}`);
+
+        await restoringBudget(async () => {
+            await fillBudget(user);
+            await calendar.cancelInvitationOccurrences(
+                `${uid}-org-event`,
+                testRef(ctx.alice.user.id),
+                days.map((recurrenceDate) => ({ recurrenceDate, recurrenceId: null, sequence: 1 })),
+            );
+        });
+
+        const cancelled = (await calendar.getEventsByUid(uid)).filter((e) => e.status === 'cancelled');
+        expect(cancelled.map((e) => e.recurrenceDate).sort()).toEqual(days);
+        expect(await calendar.size()).toBe(storedBytes(calendar));
     });
 
     test('a relayed invitation over the budget stores nothing and the sender is not thrown at', async () => {

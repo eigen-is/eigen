@@ -46,9 +46,9 @@ import { broadcastToHomes } from '../home/home-relay';
 import { renderAttachmentLinksText } from '../mailer/mail-template';
 import type { OutboundMail } from '../mailer/mailer';
 import { trySendMail } from '../mailer/mailer';
-import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
+import { MaxFileSizeExceededError, parseMultipartRequest, readPartBody } from '../multipart';
 import type { StorageFile } from '../storage';
-import { streamStorageFile } from '../storage';
+import { openStorageFile, writeTempWithHash } from '../storage';
 import type { User } from '../user';
 import { addressOwner, mailboxOf } from '../user/address-owner';
 import { calendarPersonOf } from '../user/references';
@@ -550,18 +550,7 @@ export class Mail {
             for await (const event of events) {
                 if (event.type !== 'part' || !event.filename) continue;
                 return await this.store.persistDraftTemp(
-                    async (writer) => {
-                        // Advances the same generator: drains this part's body, then stops at its end.
-                        let size = 0;
-                        for await (const next of events) {
-                            if (next.type === 'end') break;
-                            if (next.type === 'chunk') {
-                                writer.write(next.data);
-                                size += next.data.byteLength;
-                            }
-                        }
-                        return size;
-                    },
+                    (tempPath) => writeTempWithHash(tempPath, readPartBody(events)),
                     event.filename,
                     event.mediaType || 'application/octet-stream',
                 );
@@ -582,14 +571,7 @@ export class Mail {
     ): Promise<DraftAttachmentUpload> {
         // The route already checked the drive size, so the cap is only for a source that grows mid-read.
         return this.store.persistDraftTemp(
-            (writer) => {
-                let size = 0;
-                return streamStorageFile(source, (chunk) => {
-                    size += chunk.byteLength;
-                    if (size > maxSize) throw payloadTooLarge();
-                    writer.write(chunk);
-                });
-            },
+            async (tempPath) => writeTempWithHash(tempPath, await openStorageFile(source, { maxBytes: maxSize })),
             filename,
             contentType,
         );

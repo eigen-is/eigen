@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { handleDeleteCalendar } from '../../lib/caldav/proppatch';
 import { Calendar } from '../../lib/calendar/calendar';
-import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import { ApiError } from '../../lib/core';
 import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home/get-home';

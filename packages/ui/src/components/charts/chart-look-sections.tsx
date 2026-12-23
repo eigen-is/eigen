@@ -31,6 +31,7 @@ export function ChartLookSections({ charts, hasAxes, onChange }: ChartLookProps 
             {hasAxes && (
                 <PropertySection title="Axes and gridlines">
                     <StrokeRows
+                        name="Axes and gridlines"
                         color={getMergedValue(charts, (chart) => chart.axisColor)}
                         width={getMergedValue(charts, (chart) => chart.axisWidth)}
                         style={getMergedValue(charts, (chart) => chart.axisStyle)}
@@ -48,6 +49,7 @@ export function ChartLookSections({ charts, hasAxes, onChange }: ChartLookProps 
             <PropertySection title="Labels">
                 <ColorRow
                     label="Color"
+                    aria-label="Label color"
                     value={getMergedValue(charts, (chart) => chart.color)}
                     onChange={(color) => onChange({ color })}
                 />

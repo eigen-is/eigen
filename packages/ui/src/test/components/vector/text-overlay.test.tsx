@@ -50,8 +50,8 @@ async function commitTyped(typed: string, initialText = ''): Promise<string> {
         );
     });
 
-    const textarea = container.querySelector('textarea');
-    if (!textarea) throw new Error('the overlay did not render its textarea');
+    const textarea = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Arrow label"]');
+    if (!textarea) throw new Error('the overlay did not render a named textarea');
     await act(async () => {
         textarea.value = typed;
         textarea.dispatchEvent(new Event('input', { bubbles: true }));

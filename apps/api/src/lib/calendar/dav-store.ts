@@ -3,8 +3,8 @@
 // calendar import use it. A PUT is judged whole inside the calendar's write lock, its parse included,
 // against the state it overwrites.
 
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { CONTROL_CHARS } from '@workspace/lib/validation';
 import { and, eq, gt, gte, inArray, isNull, lte, or } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import type { DeleteResourceResult, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
@@ -16,7 +16,7 @@ import { acceptStamp, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import { seriesInWindow } from './occurrences';
 import {
-    EVENT_MAX_BYTES,
+    isStorableUid,
     PURGED_RESOURCE,
     prepareResource,
     resourceBytes,
@@ -313,12 +313,6 @@ export async function deleteResource(
         await calendar.purgeResource(row);
         return { ok: true, id: row.id };
     });
-}
-
-// A UID travels into etags and sync deltas, so an unprintable or endless one is refused rather than stored.
-const UID_MAX_LENGTH = 255;
-function isStorableUid(uid: string): boolean {
-    return uid.length <= UID_MAX_LENGTH && !CONTROL_CHARS.test(uid);
 }
 
 // A copy of somebody else's event: the server's own organizer stamp says so, where the ORGANIZER address is the

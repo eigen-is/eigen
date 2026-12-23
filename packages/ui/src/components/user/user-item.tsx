@@ -1,6 +1,7 @@
 // One row for a person or a team: the picture, the name and the address or label under it, optionally a mail link
-// and a popover of who they are. Lists such as a team's members, a share dialog and the contacts list draw it. It shows
-// what usePerson says of the reference, with the name, photo and address the caller holds, such as a contact card's.
+// and, for a team, a popover of its members. Lists such as a team's members, a share dialog and the contacts list draw
+// it. It shows what usePerson says of the reference, with the name, photo and address the caller holds, such as a
+// contact card's.
 
 import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -22,6 +23,7 @@ export type UserItemProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & {
     label?: ReactNode;
     className?: string;
     mailLink?: boolean;
+    // Opens a team's members, so only for a team.
     popover?: boolean;
 };
 
@@ -43,7 +45,8 @@ export function UserItem({
     const row = (
         <div className={cn('flex min-w-0 items-center', className)} {...props}>
             <Avatar className={cn(USER_ITEM_AVATAR_SIZE, 'print-exact select-none')}>
-                <AvatarImage src={avatarSrc} alt={displayName} />
+                {/* No alt: the name stands beside the picture, and a screen reader would say it twice. */}
+                <AvatarImage src={avatarSrc} alt="" />
             </Avatar>
 
             <div className="ml-3 flex-1 min-w-0">
@@ -62,13 +65,7 @@ export function UserItem({
 
     if (popover) {
         return (
-            <OwnerInfoPopover
-                reference={reference}
-                name={name}
-                avatar={avatar}
-                email={email}
-                triggerClassName="w-full min-w-0 text-left rounded"
-            >
+            <OwnerInfoPopover reference={reference} triggerClassName="w-full min-w-0 text-left rounded">
                 {row}
             </OwnerInfoPopover>
         );

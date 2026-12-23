@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { eq, sql } from 'drizzle-orm';
 import type { Calendar } from '../../lib/calendar/calendar';
-import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import * as schema from '../../lib/calendar/schema';
 import { ctagOf, makeCalendar, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import type { TestHome } from '../home-test-helpers';

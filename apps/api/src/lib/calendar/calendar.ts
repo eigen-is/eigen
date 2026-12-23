@@ -2,7 +2,7 @@
 // iCalendar file it came from, and every other column is read from that file. The class is the one door to that data
 // for callers such as the REST routes, the CalDAV server and the invitation code. It also checks names and colors.
 
-import { CALENDAR_NAME_MAX_LENGTH, DEFAULT_CALENDAR_COLOR } from '@workspace/lib/constants/calendar';
+import { CALENDAR_NAME_MAX_LENGTH, DEFAULT_CALENDAR_COLOR, EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { EIGEN_ACCENT_COLORS_SHUFFLED, isHexColor } from '@workspace/lib/constants/colors';
 import type {
     Attendee,
@@ -18,6 +18,7 @@ import type {
 } from '@workspace/lib/types/calendar';
 import type { Caller } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
 import { truncateText } from '@workspace/lib/validation';
@@ -35,8 +36,10 @@ import type {
     ResourcePreconditions,
 } from '../core';
 import { ApiError, newSyncGen, payloadTooLarge } from '../core';
+import { loadedReaders } from '../drive/sse-events';
 import type { Home } from '../home';
 import { atHome } from '../home';
+import { broadcastToHomes } from '../home/home-relay';
 import type { Revision } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
 import type { User } from '../user';
@@ -50,9 +53,9 @@ import type { JoinedEvent } from './mappers';
 import { dbCalendarToCalendarItem, toEvent } from './mappers';
 import * as occurrences from './occurrences';
 import type { CalendarCollection, PurgedResource, ResourceWrite, Tx } from './resource-store';
-import { EVENT_MAX_BYTES, resourceBytes, sanitizeCalendarId } from './resource-store';
+import { resourceBytes, sanitizeCalendarId } from './resource-store';
 import * as schema from './schema';
-import { notifySharedCalendarUsers, propagateCalendarShare } from './share-propagation';
+import { propagateCalendarShare } from './share-propagation';
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
@@ -262,7 +265,7 @@ export class Calendar {
             return dbCalendarToCalendarItem(row);
         });
 
-        this.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_CREATED, this.home.user.id));
+        this.announce(SSEventType.CALENDAR_CREATED);
         return created;
     }
 
@@ -295,9 +298,12 @@ export class Calendar {
                 .get(),
         );
 
-        if (input.shares !== undefined) await propagateCalendarShare(this.home, updated, existing.shares);
+        // Each sharee's Home keeps the name in its own list.
+        if (input.shares !== undefined || updated.name !== existing.name) {
+            await propagateCalendarShare(this.home, updated, existing.shares);
+        }
 
-        this.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_UPDATED, this.home.user.id));
+        this.announce(SSEventType.CALENDAR_UPDATED);
         return updated;
     }
 
@@ -328,7 +334,7 @@ export class Calendar {
             await propagateCalendarShare(this.home, { ...existing, shares: [] }, existing.shares);
         }
 
-        this.home.broadcast(buildCalendarEvent(SSEventType.CALENDAR_DELETED, this.home.user.id));
+        this.announce(SSEventType.CALENDAR_DELETED);
     }
 
     // --- Resources ---
@@ -389,14 +395,14 @@ export class Calendar {
 
     // --- Events (reads) ---
 
-    // An override's series rides along, because the series decides whose event the override is.
+    // An override's series rides along, because the series decides whose event the override is and how it repeats.
     public joinedEvents() {
         const series = alias(schema.events, 'series');
         return this.db
             .select({
                 events: getTableColumns(schema.events),
                 resources: { uri: schema.resources.uri, etag: schema.resources.etag },
-                series: { id: series.id, data: series.data },
+                series: { id: series.id, rrule: series.rrule, data: series.data },
             })
             .from(schema.events)
             .innerJoin(schema.resources, eq(schema.events.resourceId, schema.resources.id))
@@ -427,12 +433,17 @@ export class Calendar {
 
     // --- Announcements ---
 
-    // An announcement reaches the owner's own tabs and every Home the calendar is shared with.
-    public announce(type: Parameters<typeof buildCalendarEvent>[0], calendarId: string): void {
-        const sseEvent = buildCalendarEvent(type, this.home.user.id);
-        this.home.broadcast(sseEvent);
-        const calendar = this.calendarById(calendarId);
-        if (calendar) notifySharedCalendarUsers(this.home, calendar, sseEvent);
+    // A team's members hear it whatever the shares say, as only they may open its calendars. Without a calendarId it is
+    // about the list of calendars, which a person's sharees get through propagateCalendarShare.
+    public announce(type: Parameters<typeof buildCalendarEvent>[0], calendarId?: string): void {
+        const ownerId = this.home.user.id;
+        const event = buildCalendarEvent(type, ownerId);
+        this.home.broadcast(event);
+        const owner = parseReference(ownerId);
+        const sharedWith = calendarId ? this.calendarById(calendarId)?.shares : null;
+        loadedReaders(ownerId, owner?.kind === 'team' ? [owner.ref] : (sharedWith ?? []).map((share) => share.targetId))
+            .then((readers) => broadcastToHomes(readers, event))
+            .catch((error: unknown) => console.error(`calendar: telling the readers of ${ownerId} failed`, error));
     }
 
     // --- Events (writes) ---
@@ -562,12 +573,12 @@ export class Calendar {
         return invitations.receiveRequest(this, requested, link);
     }
 
-    public async cancelInvitationOccurrence(
+    public async cancelInvitationOccurrences(
         orgEventId: string,
         orgUserId: Reference,
-        occurrence: OccurrenceRef & Revision,
+        occurrences: readonly (OccurrenceRef & Revision)[],
     ): Promise<void> {
-        return invitations.cancelInvitationOccurrence(this, orgEventId, orgUserId, occurrence);
+        return invitations.cancelInvitationOccurrences(this, orgEventId, orgUserId, occurrences);
     }
 
     public async removeInvitation(orgEventId: string, orgUserId: Reference, revision?: Revision): Promise<void> {

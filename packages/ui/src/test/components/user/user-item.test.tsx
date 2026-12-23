@@ -1,9 +1,11 @@
 // A person's row with its mail link, by the real lookup over a fake fetch. A stored own-domain address, such as one
 // left in a share, never has an account, so its row offers no address to mail: it would reach today's holder of the
 // mailbox. The same address held by the caller itself, such as a contact card's, keeps its link, as does an outside
-// address. Only a viewer with a mailbox here gets a mail link at all.
+// address. Only a viewer with a mailbox here gets a mail link at all. A team's row or picture that opens its members is a
+// button, which a screen reader calls by the team's name.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import type { UserItemProps } from '@workspace/ui/components/user/user-item';
 import { installHappyDom } from '../../happy-dom';
@@ -18,9 +20,11 @@ mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session 
 
 const OWN_DOMAIN = testRef('old-anna@acme.com');
 const OUTSIDER = testRef('jan@other.org');
+const TEAM = testRef(teamOwnerId('design'.padEnd(32, '0')));
 const LOOKUP: Record<string, Person> = {
     [OWN_DOMAIN]: { kind: 'email', email: OWN_DOMAIN, memberDomain: true },
     [OUTSIDER]: { kind: 'email', email: OUTSIDER, memberDomain: false },
+    [TEAM]: { kind: 'team', name: 'Design', avatar: `p/avatar/${TEAM}` },
 };
 
 // While held, the lookup never answers.
@@ -45,9 +49,14 @@ beforeEach(() => {
         ),
     );
 });
-afterEach(() => mock.restore());
+const { Image } = window;
+afterEach(() => {
+    mock.restore();
+    window.Image = Image;
+});
 
 const { act, createElement } = await import('react');
+const { UserAvatar } = await import('../../../components/user/user-avatar');
 const { UserItem } = await import('../../../components/user/user-item');
 
 // The row once the lookup has answered: its text, and the address its mail link opens, if it has one.
@@ -108,4 +117,30 @@ test("a member's id waits for the lookup to show a name", async () => {
     );
     expect(container.querySelector('p')).toBeNull();
     await unmount();
+});
+
+// A button's name as a browser works it out: its label, else what it holds, a picture by its alt.
+function nameOf(button: HTMLButtonElement | null): string {
+    const alts = [...(button?.querySelectorAll('img') ?? [])].map((img) => img.alt);
+    return button?.getAttribute('aria-label') || [...alts, button?.textContent].join('');
+}
+
+test("a team's row that opens its members is named by what it shows, the team's name once", async () => {
+    // Radix draws a picture only once it has loaded, and happy-dom loads none.
+    window.Image = class extends Image {
+        public constructor() {
+            super();
+            Object.defineProperty(this, 'naturalWidth', { value: 8 });
+        }
+    };
+    const { container } = await renderInDocument(
+        createElement(UserItem, { reference: TEAM, label: 'Viewer', popover: true }),
+    );
+    await waitUntil(() => container.querySelector('button img') !== null, "the team's picture");
+    expect(nameOf(container.querySelector('button'))).toBe('DesignTeamViewer');
+});
+
+test("a team's picture that opens its members is named by the team before the picture has loaded", async () => {
+    const { container } = await renderInDocument(createElement(UserAvatar, { reference: TEAM, popover: true }));
+    await waitUntil(() => nameOf(container.querySelector('button')) === 'Design', "the button to have the team's name");
 });

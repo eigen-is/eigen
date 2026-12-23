@@ -1,6 +1,11 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { getHome } from '../../lib/home';
+import type { FakeS3Mount } from '../fault-storage-helpers';
+import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
+import { whileDiskFull } from '../full-disk-test-helpers';
 import type { TestContext } from '../setup';
 import {
     authedRequest,
@@ -12,6 +17,9 @@ import {
     firstMountId,
     getTestContext,
 } from '../setup';
+import { TEST_DATA_DIR } from '../test-env';
+import { eventually } from '../wait-test-helpers';
+import { webdavRequest } from '../webdav/setup';
 
 describe('Streaming Upload', () => {
     let ctx: TestContext;
@@ -234,5 +242,52 @@ describe('Streaming Upload', () => {
         } finally {
             await restore();
         }
+    });
+});
+
+// On an s3 mount nothing else would notice: the bucket takes whatever the temp file holds.
+describe('An upload on a full disk', () => {
+    const FREE = 4 * 1024 * 1024;
+    const tooBig = () => new File([new Uint8Array(6 * 1024 * 1024)], 'too-big.bin');
+    let ctx: TestContext;
+    let s3: FakeS3Mount;
+    // The thumbnail job removes the temp file of an upload that landed, and `previews` is a folder of its own.
+    const tempFilesGone = () =>
+        eventually(() => readdirSync(s3.mount.tmpDir).every((name) => name === 'previews'), 'an empty tmp folder');
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
+        const id = `full-disk-${crypto.randomUUID()}`;
+        s3 = await createFakeS3Mount(await getHome(ctx.alice.user.id), join(TEST_DATA_DIR, id), id);
+    });
+    afterAll(() => removeFakeS3Mount(s3));
+
+    test('leaves none of its files and no temp file', async () => {
+        const { sessionToken, id: ownerId } = ctx.alice.user;
+        const root = await s3.mount.getRootFolder();
+        const folder = await drivePost(sessionToken, ownerId, s3.mount.id, `folder/${root.id}`, { folderName: 'full' });
+        const body = new FormData();
+        body.append('file', new File(['fits'], 'fits.txt'));
+        body.append('file', tooBig());
+        const res = await whileDiskFull(FREE, () =>
+            authedRequest(sessionToken, `/drive/${ownerId}/${s3.mount.id}/file/${folder.id}`, { method: 'POST', body }),
+        );
+        expect(res.status).toBe(500);
+        expect(await driveGet<DrivePath[]>(sessionToken, ownerId, s3.mount.id, `folder/${folder.id}`)).toEqual([]);
+        await tempFilesGone();
+    });
+
+    test('that overwrites a file leaves the old one whole', async () => {
+        const { email, id: ownerId } = ctx.alice.user;
+        const href = `/webdav/${ownerId}/${s3.mount.id}/${crypto.randomUUID()}.txt`;
+        expect((await webdavRequest(email, 'PUT', href, { body: 'old bytes' })).status).toBe(201);
+        const before = await webdavRequest(email, 'GET', href);
+
+        const res = await whileDiskFull(FREE, () => webdavRequest(email, 'PUT', href, { body: tooBig() }));
+        expect(res.status).toBe(500);
+        const after = await webdavRequest(email, 'GET', href);
+        expect(await after.text()).toBe('old bytes');
+        expect(after.headers.get('ETag')).toBe(before.headers.get('ETag'));
+        await tempFilesGone();
     });
 });

@@ -115,6 +115,16 @@ export function isSsoLogin(login: Login): boolean {
     return login.providerId !== CREDENTIAL_PROVIDER_ID;
 }
 
+// It takes both: an account older than lastLoginAt has only its login, and one whose provider was removed only the date.
+export function neverSignedIn(userId: string): boolean {
+    const row = getAuthDrizzleDb()
+        .select({ lastLoginAt: userTable.lastLoginAt })
+        .from(userTable)
+        .where(eq(userTable.id, userId))
+        .get();
+    return !row?.lastLoginAt && getLogins(userId).length === 0;
+}
+
 // The account rows without their secrets, such as the password hash and a provider's tokens: one user's, or everyone's.
 export function getLogins(userId?: string): Login[] {
     return getAuthDrizzleDb()

@@ -66,61 +66,56 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const selectedCal = calendarOptions.find((c) => calendarKey(c) === selectedCalKey);
     const calendarChanged = selectedCalKey !== currentCalKey;
 
-    const title = typed.title ?? event.title;
-    const description = typed.description ?? event.description ?? '';
-    const location = typed.location ?? event.location ?? '';
-    const { allDay, rrule } = times;
-    // Each guest goes out as the server's stored line for them, with its reply and stamp: a pick found by its stamp, a
-    // typed address by the address.
+    // A save trims its text, so spaces another client stored around it would count as an edit.
+    const stored = {
+        title: event.title.trim(),
+        description: event.description?.trim() ?? '',
+        location: event.location?.trim() ?? '',
+    };
+    const { title, description, location } = { ...stored, ...typed };
+    // Each guest goes out as the server's stored line for them, with its reply and stamp.
     const serverAttendees = event.data?.attendees ?? [];
-    const withReplies = (typedGuests: readonly Attendee[]) =>
-        typedGuests.map((guest) => serverAttendees.find((line) => isAttendee(guest, line)) ?? guest);
-    const attendees = typed.attendees ? withReplies(typed.attendees) : serverAttendees;
+    const withReplies = (guests: readonly Attendee[] | undefined) =>
+        guests?.map((guest) => serverAttendees.find((line) => isAttendee(guest, line)) ?? guest) ?? serverAttendees;
+    const attendees = withReplies(typed.attendees);
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
     // An invitation from someone else is read-only except for which calendar holds the copy.
     const canSave = !event.invitation || calendarChanged;
 
-    const changed =
-        title !== event.title ||
-        description !== (event.description ?? '') ||
-        location !== (event.location ?? '') ||
-        timesDiffer(times, opened) ||
-        attendees.length !== serverAttendees.length ||
-        attendees.some((guest, index) => guest !== serverAttendees[index]) ||
-        calendarChanged ||
-        guestInput.hasText;
-
-    // Sends only what the user changed. A guest the Save just added is in `typedGuests` before a render puts them in
-    // `typed`, and nothing changed writes nothing.
-    const save = async () => {
-        const typedGuests = guestInput.commitGuests() ?? typed.attendees;
-        // An invitation's title is the organizer's, so its copy moves whatever the title holds.
-        if ((!event.invitation && !title.trim()) || typedGuests === false) return false;
+    // What a save with these guests would send: the fields that differ from the event, and nothing else.
+    const changesWith = (guests: Attendee[]): EventChanges => {
+        const { allDay, rrule } = times;
         const { start, end } = buildEventTimes(times);
-        const fields = {
-            title: title.trim(),
-            description: description.trim() || null,
-            location: location.trim() || null,
+        const guestsDiffer =
+            guests.length !== serverAttendees.length || guests.some((guest, index) => guest !== serverAttendees[index]);
+        return {
+            ...(title.trim() !== stored.title && { title: title.trim() }),
+            ...(description.trim() !== stored.description && { description: description.trim() || null }),
+            ...(location.trim() !== stored.location && { location: location.trim() || null }),
+            ...(timesDiffer(times, opened) && {
+                allDay,
+                startTime: start,
+                endTime: end,
+                // Only a rule that differs: the scope question leaves out "This event" for one, and the server moves a
+                // kept rule along with the start.
+                ...(rrule !== opened.rrule && { rrule }),
+                timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
+            }),
+            ...(guestsDiffer && { data: { attendees: guests } }),
         };
-        const when = {
-            allDay,
-            startTime: start,
-            endTime: end,
-            // An edited date is read with no rule, so only a rule the user picked is one.
-            ...(rrule !== opened.rrule && { rrule }),
-            timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
-        };
-        const changes: EventChanges = {
-            ...(fields.title !== event.title && { title: fields.title }),
-            ...(fields.description !== event.description && { description: fields.description }),
-            ...(fields.location !== event.location && { location: fields.location }),
-            ...(timesDiffer(times, opened) && when),
-            ...(typedGuests && { data: { attendees: withReplies(typedGuests) } }),
-        };
+    };
+    const changed = calendarChanged || guestInput.hasText || Object.keys(changesWith(attendees)).length > 0;
+
+    const save = async () => {
+        // A guest the Save just added is in `guests` before a render puts them in `typed`.
+        const guests = guestInput.commitGuests() ?? typed.attendees;
+        // An invitation's title is the organizer's, so its copy moves whatever the title holds.
+        if ((!event.invitation && !title.trim()) || guests === false) return false;
+        const changes = changesWith(withReplies(guests));
         if (!calendarChanged && Object.keys(changes).length === 0) return;
         const saved = await saveSteps.save(changes, calendarChanged ? selectedCal : undefined);
         if (saved === false) return false;
-        onSaved({ occurrence: event, saved, startTime: start });
+        onSaved({ occurrence: event, saved, startTime: changes.startTime ?? event.startTime });
     };
 
     return (

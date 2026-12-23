@@ -141,27 +141,16 @@ export async function stage(archive: string | undefined, flags: RestoreFlags): P
         if (!go) decline();
     }
 
-    const staged = await stageServerArchive(archived, restoring, {
+    const missing = await stageServerArchive(archived, restoring, {
         s3FromArchive: flags['s3-from-archive'] === true,
         onStep: (step) => console.log(glyphLine('bar', step)),
     }).catch((error) => refuse(`${name} cannot be restored: ${describeError(error)}.`, 'Restore another archive.'));
     const record: StagedRestore = { archive: name, appVersion: manifest.appVersion };
     writeFileSync(join(restoring, STAGE_RECORD), JSON.stringify(record));
     console.log(glyphLine('ok', `Staged ${name} in data/${RESTORING_DIR}`));
-    if (staged.settled) {
+    if (missing) {
         console.log(
-            glyphLine(
-                'warn',
-                `${staged.settled} pending upload(s) in the archive are not replayed: data/ here already uploaded them`,
-            ),
-        );
-    }
-    if (staged.missing) {
-        console.log(
-            glyphLine(
-                'warn',
-                `${staged.missing} pending upload(s) are not replayed: the archive does not hold their bytes`,
-            ),
+            glyphLine('warn', `${missing} pending upload(s) are not replayed: the archive does not hold their bytes`),
         );
     }
 }

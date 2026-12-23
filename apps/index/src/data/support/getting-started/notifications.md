@@ -6,7 +6,7 @@ category: Basics
 tags: [notifications, bell, getting-started, alerts]
 related: [getting-started/your-first-steps, chat/notifications, drive/share-a-file]
 order: 5
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 When someone shares a file with you, invites you to a meeting, or mentions you in a comment, Eigen tells you in one place: the bell at the top of the screen. It works the same way in every app.
@@ -42,4 +42,4 @@ To hear about changes to a particular file or folder, open its menu in Drive and
 
 ## Pop-ups and the browser tab
 
-While you have Eigen open, a new notification also appears as a short pop-up in the corner of the screen. Click **View** to open the item. The browser tab title shows the count too, such as `(3)`, so you can spot new activity while Eigen is in the background.
+While you have Eigen open, a new notification also appears as a short pop-up in the corner of the screen, unless it's a message in the chat or comment thread you're looking at. Click **View** to open the item. The browser tab title shows the count too, such as `(3)`, so you can spot new activity while Eigen is in the background.

@@ -28,7 +28,7 @@ describe('isSeriesOccurrence', () => {
         expect(isSeriesOccurrence(row('FREQ=WEEKLY', null))).toBe(true);
     });
 
-    test('an override belongs to its series even though it carries no rule of its own', () => {
+    test('an override with no rule belongs to its series by its link to the master', () => {
         expect(isSeriesOccurrence(row(null, 'evt-master'))).toBe(true);
     });
 

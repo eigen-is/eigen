@@ -102,6 +102,7 @@ export const teamRouter = new Elysia({ name: 'team' })
                 const target = teamOwnerId(id);
                 logAdmin(user, { action: 'team.settings-changed', target, changed });
             }
+            if ('calendar.enabled' in changed) home.announceCalendarSwitch();
             return membersView(saved);
         },
         {

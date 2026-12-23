@@ -1,8 +1,8 @@
 // What a login system such as authentik may do over SCIM: make an account for a person it lets into Eigen, and
 // deactivate one it disables or removes. It reaches only a plain member SSO takes, never the owner, an admin or a
-// guest, and it never reactivates, renames or deletes anyone; that stays an admin's click. The answer to a POST
-// or PUT is the body as it came plus Eigen's id, even an `active` Eigen didn't follow: authentik compares its next
-// change with that answer, so another one could hide a disable. A GET or PATCH answers with the account as it is.
+// guest, and never reactivates, renames or deletes anyone; that stays an admin's click. A POST or PUT it takes answers
+// the body as it came plus Eigen's id, even an `active` Eigen didn't follow: authentik compares its next change with
+// that answer, so another one could hide a disable. A GET or PATCH answers the account as it is.
 
 import { isRecord } from '@workspace/lib/guards';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
@@ -12,7 +12,7 @@ import { readBoundedBodyBytes } from '../core/http';
 import { logAdmin } from '../security-log/security-log';
 import { accountAddressRefusal } from './address-owner';
 import { deactivateUser } from './deactivate-user';
-import { canUseSso, createMember } from './member';
+import { canUseSso, createMember, neverSignedIn } from './member';
 import { referenceOfUser } from './references';
 import type { User } from './user';
 import { getOrgRole, getUserByEmail, getUserById } from './user';
@@ -51,24 +51,33 @@ export async function readScimBody(request: Request): Promise<ScimBody> {
 // inactive is deactivated, so a person disabled before the login system linked them doesn't wait for its next sync.
 export async function createScimUser(body: ScimBody): Promise<{ created: boolean; user: ScimUser }> {
     const email = primaryEmail(body);
+    if (!email) throw new ApiError(400, 'A person needs a primary email address');
     const active = activeOf(body);
-    if (!canUseSso('member', email, new Set(provenSsoDomains()))) {
-        throw new ApiError(403, `${email} is not an address SSO takes for a member`);
-    }
     const existing = await getUserByEmail(email);
+    const refusal = await addressRefusal(email, existing);
+    if (refusal) throw new ApiError(403, refusal);
     if (existing) {
-        if ((await getOrgRole(existing.id)) !== 'member') {
-            throw new ApiError(403, 'The address belongs to the owner, an admin or a guest');
-        }
         if (!active) await deactivateUser(existing, 'scim');
         return { created: false, user: { ...body, id: existing.id } };
     }
     if (!active) throw new ApiError(400, 'An inactive person gets no account');
-    const refusal = await accountAddressRefusal(email);
-    if (refusal) throw new ApiError(403, refusal === 'team' ? 'A team uses this address' : 'This address is reserved');
     const created = await createMember({ name: nameOf(body), email });
     logAdmin('scim', { action: 'user.created', target: referenceOfUser(created), role: 'member', ssoOnly: true });
     return { created: true, user: { ...body, id: created.id } };
+}
+
+// Why a POST may not link or make an account at this address, null when it may.
+async function addressRefusal(email: string, existing: User | null): Promise<string | null> {
+    if (!canUseSso('member', email, new Set(provenSsoDomains()))) {
+        return `${email} is not an address SSO takes for a member`;
+    }
+    if (existing) {
+        const isMember = (await getOrgRole(existing.id)) === 'member';
+        return isMember ? null : 'The address belongs to the owner, an admin or a guest';
+    }
+    const refusal = await accountAddressRefusal(email);
+    if (!refusal) return null;
+    return refusal === 'team' ? 'A team uses this address' : 'This address is reserved';
 }
 
 export async function getScimUser(id: string): Promise<ScimUser> {
@@ -83,12 +92,24 @@ export async function getScimUser(id: string): Promise<ScimUser> {
     };
 }
 
-// Only `active: false` is ever written. It wins over whatever else the body holds, such as an address the login
-// system already took away, so a person who leaves is never kept in by a refused change.
+// Only `active: false` is ever written, and it comes first, whatever else the body holds. The 404 makes the login
+// system POST the person at their new address, where their first SSO sign-in goes, so it links that account instead.
 export async function replaceScimUser(id: string, body: ScimBody): Promise<ScimUser> {
     const user = await scimMember(id);
-    if (!activeOf(body)) await deactivateUser(user, 'scim');
+    const active = activeOf(body);
+    if (!active) await deactivateUser(user, 'scim');
+    if (neverSignedIn(user.id) && (await belongsElsewhere(user, primaryEmail(body), active))) {
+        throw new ApiError(404, 'Nobody signed in to this account yet, so POST the person at the new address');
+    }
     return { ...body, id: user.id };
+}
+
+// Whether a POST at this address would answer with another account. An inactive one makes none, so it needs one there.
+async function belongsElsewhere(user: User, email: string | null, active: boolean): Promise<boolean> {
+    if (!email) return false;
+    const existing = await getUserByEmail(email);
+    if (existing ? existing.id === user.id : !active) return false;
+    return (await addressRefusal(email, existing)) === null;
 }
 
 // A PATCH holds only what changed, as Microsoft Entra ID sends it. As in a PUT, only `active: false` is ever written.
@@ -116,13 +137,10 @@ async function scimMember(id: string): Promise<User> {
 }
 
 // The email marked primary, else the first: RFC 7643 lets a client mark none.
-function primaryEmail(body: ScimBody): string {
+function primaryEmail(body: ScimBody): string | null {
     const emails = Array.isArray(body['emails']) ? body['emails'].filter(isRecord) : [];
     const value = (emails.find((email) => email['primary'] === true) ?? emails[0])?.['value'];
-    if (typeof value !== 'string' || value === '' || value.length > EMAIL_MAX_LENGTH) {
-        throw new ApiError(400, 'A person needs a primary email address');
-    }
-    return value;
+    return typeof value === 'string' && value.length <= EMAIL_MAX_LENGTH ? value : null;
 }
 
 function activeOf(body: ScimBody): boolean {

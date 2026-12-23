@@ -58,6 +58,7 @@ import {
     TEST_PNG_BYTES,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { eventually, present } from '../wait-test-helpers';
 
 const MOUNT_ID = 'safety-s3';
@@ -294,6 +295,30 @@ describe('Backup safety copies of an s3 home', () => {
             }
         } finally {
             spy.mockRestore();
+        }
+    });
+
+    testUnlessRoot('a delete that cannot read what another copy references deletes no object', async () => {
+        const [copy] = safetyCopies(home.userId);
+        const copyDir = join(TEST_DATA_DIR, 'home', copy);
+        writeS3MountSettings(copyDir, home.mount.config.s3Config);
+        const sibling = join(TEST_DATA_DIR, 'home', `${home.userId}${PRE_RESTORE_SUFFIX}20200303-000000`);
+        cpSync(copyDir, sibling, { recursive: true });
+        const spy = spyOn(mountHelpers, 'createMountStorage').mockReturnValue(
+            new LocalStorage(join(home.backing, MOUNT_ID)),
+        );
+        try {
+            await whileUnreadable(join(sibling, 'mounts', MOUNT_ID, 'metadata.db'), 'folder', async () => {
+                const error = await rejectionOf(deleteSafetyCopy(copyDir, home.homeDir));
+                expect(error.message).toContain('unable to open database file');
+            });
+            expect(existsSync(copyDir)).toBe(true);
+            for (const key of home.keysBefore.filter((key) => key !== home.ghostKey)) {
+                expect(await home.mount.storage.exists(key)).toBe(true);
+            }
+        } finally {
+            spy.mockRestore();
+            rmSync(sibling, { recursive: true, force: true });
         }
     });
 

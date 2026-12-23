@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readEnvFile, writeEnvFile } from '../../cli/env-file';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 
 const DIR = mkdtempSync(join(tmpdir(), 'eigen-env-file-'));
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
@@ -68,6 +69,16 @@ describe('env file', () => {
 
     test('a missing file reads as empty', () => {
         expect(readEnvFile(join(DIR, 'missing.env')).size).toBe(0);
+    });
+
+    testUnlessRoot('a file it cannot read is neither empty nor replaced', async () => {
+        const path = join(DIR, 'unreadable.env');
+        writeFileSync(path, 'SECRET=1\n');
+        await whileUnreadable(path, 'folder', async () => {
+            expect(() => readEnvFile(path)).toThrow('EACCES');
+            expect(() => writeEnvFile(path, new Map([['NEW', '2']]))).toThrow('EACCES');
+        });
+        expect(readFileSync(path, 'utf8')).toBe('SECRET=1\n');
     });
 
     test('keeps comments, order, unknown keys and unchanged lines byte-for-byte', () => {

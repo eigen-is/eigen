@@ -37,12 +37,12 @@ function dbEventToCalendarEvent(
     };
 }
 
-// An event row, the resource it was projected from and, for an override, its series' data: what every read of a
-// stored event answers with.
+// An event row, the resource it was projected from and, for an override, its series' rule and data: what every read of
+// a stored event starts from.
 export type JoinedEvent = {
     events: typeof schema.events.$inferSelect;
     resources: { uri: string; etag: string };
-    series: { id: string; data: EventData | null } | null;
+    series: { id: string; rrule: string | null; data: EventData | null } | null;
 };
 
 // An event is the owner's own while its organizer's stamp names them, and one with no organizer is everyone's own. On a

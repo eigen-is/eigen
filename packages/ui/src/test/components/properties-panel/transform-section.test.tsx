@@ -14,8 +14,14 @@ const { PropertyGestureContext } = await import('../../../components/properties-
 const { TransformSection } = await import('../../../components/properties-panel/transform-section');
 const { useAspectLock } = await import('../../../components/properties-panel/use-aspect-lock');
 
+function field(container: HTMLElement, name: string): HTMLInputElement {
+    const input = container.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
+    if (!input) throw new Error(`no field named ${name}`);
+    return input;
+}
+
 // Types `typed` into one of the section's inputs and returns every field write it produced.
-async function typeInto(label: 'W' | 'Angle', typed: string) {
+async function typeInto(name: 'Width' | 'Angle', typed: string) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -33,9 +39,7 @@ async function typeInto(label: 'W' | 'Angle', typed: string) {
         );
     });
 
-    const inputs = [...container.querySelectorAll('input')];
-    const input = label === 'Angle' ? inputs[inputs.length - 1] : inputs[2];
-    if (!input) throw new Error('the transform section did not render its inputs');
+    const input = field(container, name);
     await act(async () => input.focus());
     await type(input, typed);
     await act(async () => root.unmount());
@@ -56,7 +60,7 @@ test('an angle past a full turn wraps too', async () => {
 // The bounded rows still clamp on the way in: the input's own min only drives the spinner, so a typed
 // 0 would otherwise reach the document as a zero-size box.
 test('a width below its minimum is still clamped before it is written', async () => {
-    expect(await typeInto('W', '0')).toEqual([{ width: 1 }]);
+    expect(await typeInto('Width', '0')).toEqual([{ width: 1 }]);
 });
 
 // A coupled edit divides by the ratio the gesture STARTED from. Re-deriving it per keystroke reads
@@ -87,8 +91,7 @@ test('an aspect-locked width keeps the ratio it started the edit with', async ()
     };
     await render();
 
-    const input = [...container.querySelectorAll('input')][2];
-    if (!input) throw new Error('the transform section did not render its inputs');
+    const input = field(container, 'Width');
     for (const typed of ['2', '25', '250']) {
         await act(async () => input.focus());
         await type(input, typed);
@@ -131,8 +134,7 @@ test('typing three digits into a transform field is one undo step', async () => 
         );
     });
 
-    const input = [...container.querySelectorAll('input')][2];
-    if (!input) throw new Error('the transform section did not render its inputs');
+    const input = field(container, 'Width');
     for (const typed of ['2', '25', '250']) {
         await act(async () => input.focus());
         await type(input, typed);

@@ -89,7 +89,22 @@ const typeInField = async (input: HTMLInputElement, value: string) => {
     await type(input, value);
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
 };
-const cmFields = () => [...document.querySelectorAll<HTMLInputElement>('input[type="number"][step="0.01"]')];
+const field = (name: string) => {
+    const found = document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
+    if (!found) throw new Error(`no field named ${name}`);
+    return found;
+};
+
+test('a screen reader hears what each field sets', async () => {
+    await mount();
+    expect([...document.querySelectorAll('input')].map((input) => input.getAttribute('aria-label'))).toEqual([
+        'Width',
+        'Height',
+        'Outline weight',
+        'Horizontal padding',
+        'Vertical padding',
+    ]);
+});
 
 test('the layout toggles write the layout and keep the box selected', async () => {
     const editor = await mount();
@@ -100,11 +115,9 @@ test('the layout toggles write the layout and keep the box selected', async () =
 
 test('Width and Height write the box’s size in cm; Grow with text writes no height', async () => {
     const editor = await mount();
-    const [width, height] = cmFields();
-    if (!width || !height) throw new Error('no size fields');
-    await typeInField(width, '5');
+    await typeInField(field('Width'), '5');
     expect(box(editor)?.['width']).toBeCloseTo(mmToPx(50), 5);
-    await typeInField(height, '3');
+    await typeInField(field('Height'), '3');
     expect(box(editor)?.['height']).toBeCloseTo(mmToPx(30), 5);
     stillSelected(editor);
     await act(async () => checkbox('Grow with text').click());
@@ -125,24 +138,18 @@ test('the outline style and weight write one outline value; vertical alignment a
     stillSelected(editor);
 });
 
-const weightField = () => {
-    const found = document.querySelector<HTMLInputElement>('input[type="number"][step="0.5"]');
-    if (!found) throw new Error('no weight field');
-    return found;
-};
-
 // The weight field keeps a typed weight to what a line draws, as a table cell's border keeps it.
 test('a weight past the thickest writes the thickest line, and the field shows it', async () => {
     const editor = await mount();
-    await typeInField(weightField(), '20');
+    await typeInField(field('Outline weight'), '20');
     expect(box(editor)?.['outline']).toBe('8px solid #000000');
-    expect(weightField().value).toBe('8.0');
+    expect(field('Outline weight').value).toBe('8.0');
     stillSelected(editor);
 });
 
 test('the weight applies on Enter: Escape or a cleared field writes nothing and shows the weight again', async () => {
     const editor = await mount();
-    const weight = weightField();
+    const weight = field('Outline weight');
     await type(weight, '3');
     expect(box(editor)?.['outline']).toBe('1px solid #000000');
     await act(async () => {
@@ -156,10 +163,8 @@ test('the weight applies on Enter: Escape or a cleared field writes nothing and 
 
 test('the padding fields write the insets in cm', async () => {
     const editor = await mount();
-    const [, , sides, ends] = cmFields();
-    if (!sides || !ends) throw new Error('no padding fields');
-    await typeInField(sides, '0.5');
-    await typeInField(ends, '0.2');
+    await typeInField(field('Horizontal padding'), '0.5');
+    await typeInField(field('Vertical padding'), '0.2');
     expect(box(editor)?.['paddingX']).toBeCloseTo(mmToPx(5), 5);
     expect(box(editor)?.['paddingY']).toBeCloseTo(mmToPx(2), 5);
     stillSelected(editor);

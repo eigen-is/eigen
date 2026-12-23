@@ -1,6 +1,6 @@
 // The canvas properties panel shows the rows each selection can edit: the text rows of an element that holds text, a
 // path's and a chart's sections in their order, a text box's size and spacing in pt on a deck and px in a drawing,
-// and the stroke width.
+// and the stroke width. A screen reader hears a name for each field.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { MAX_SKETCH_POINTS, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import type {
@@ -13,6 +13,7 @@ import {
     DEFAULT_ELEMENT_PROPS,
     ELEMENT_KINDS,
     SLIDES_STYLE_DEFAULTS,
+    serializeFill,
     solidFill,
     textBoxDefaults,
     VECTOR_STYLE_DEFAULTS,
@@ -179,6 +180,82 @@ describe('the text rows for an element that holds text', () => {
     });
 });
 
+// What a screen reader hears for each number or text field, slider and font menu, top to bottom.
+const fieldNames = (container: HTMLElement) =>
+    [...container.querySelectorAll('input, [role="slider"], button[aria-haspopup="menu"]')].map((field) =>
+        field.getAttribute('aria-label'),
+    );
+
+describe('the names a screen reader hears', () => {
+    test.each([
+        ['a drawing', undefined],
+        ['a deck', 960],
+    ])("a text box's fields on %s say what they set", async (_, slideWidth) => {
+        const { container } = await renderPanel(textBox('t', { fontFamily: 'Inter' }), slideWidth);
+        expect(fieldNames(container)).toEqual([
+            'X',
+            'Y',
+            'Width',
+            'Height',
+            'Angle',
+            'Font: Inter',
+            'Font size',
+            'Letter spacing',
+            'Line height',
+            'Padding',
+            'Stroke: Width',
+            // The slider and the number beside it.
+            'Opacity',
+            'Opacity',
+        ]);
+    });
+
+    test.each([
+        ['one color', solidFill('#ff0000'), ['Fill: Color']],
+        [
+            'a gradient',
+            serializeFill({ type: 'gradient', from: '#ff0000', to: '#0000ff', angle: 180, style: 'solid' }),
+            ['Fill: From', 'Fill: To'],
+        ],
+    ])('the colors of a text box filled with %s say what they paint', async (_, fill, fillNames) => {
+        const { container } = await renderPanel(textBox('t', { fill }));
+        const names = [...container.querySelectorAll('button[aria-description]')].map((button) =>
+            button.getAttribute('aria-label'),
+        );
+        expect(names).toEqual(['Text color', ...fillNames, 'Stroke: Color']);
+    });
+
+    // Its border and its axes both have a line, and each of its parts a color.
+    test("no two of a chart's fields, colors and selects share a name", async () => {
+        const { container } = await renderPanel(
+            chart({ ...newChartSpecParts(sampleChartSpec('column', 'Inter')), fill: solidFill('#ff0000') }),
+        );
+        const names = [
+            ...container.querySelectorAll('input, button[aria-description], [data-slot="select-trigger"]'),
+        ].map((field) => field.getAttribute('aria-label'));
+        expect(names.filter((name, i) => !name || names.indexOf(name) !== i)).toEqual([]);
+        expect(names).toEqual(
+            expect.arrayContaining([
+                'Width',
+                'Chart title',
+                'Horizontal axis: Title',
+                'Vertical axis: Min',
+                'Series width',
+                'Axes and gridlines: Color',
+                'Axes and gridlines: Width',
+                'Axes and gridlines: Style',
+                'Label color',
+                'Background: Color',
+                'Background: Style',
+                'Border: Color',
+                'Border: Width',
+                'Border: Style',
+                'Sketch style',
+            ]),
+        );
+    });
+});
+
 describe('the panel for a path', () => {
     test('a closed path edits its transform, fill and hatch, stroke, sketch and opacity, with no corners', async () => {
         const { container, sections } = await renderPanel(path());
@@ -199,7 +276,8 @@ describe('the panel for a path', () => {
 
     test('a typed width resizes the box and leaves the stored path alone', async () => {
         const { container, writes } = await renderPanel(path());
-        const width = container.querySelectorAll('input')[2];
+        const width = container.querySelector<HTMLInputElement>('input[aria-label="Width"]');
+        if (!width) throw new Error('no Width field');
         await focusAndType(width, '300');
         expect(writes).toEqual([[{ id: 'p', fields: { width: 300 } }]]);
     });

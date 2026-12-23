@@ -11,6 +11,7 @@ import { vcal } from '../ics-test-helpers';
 const START = new Date('2026-03-02T09:00:00Z');
 const hours = Array.from({ length: 24 }, (_, i) => i).join(',');
 const minutes = Array.from({ length: 60 }, (_, i) => i).join(',');
+const positions = (n: number) => Array.from({ length: n }, (_, i) => i + 1).join(',');
 
 const rowWith = (rrule: string, startTime = START): CalendarEvent => ({
     id: 'series',
@@ -53,6 +54,11 @@ const REAL_RULES: [string, string, string][] = [
     ['every other week', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE', '2026-03-04'],
     ['the last Friday of each month', 'FREQ=MONTHLY;BYDAY=-1FR', '2026-03-27'],
     ['the last working day of each month', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', '2026-03-31'],
+    [
+        'the first ten working days of each month',
+        `FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=${positions(10)}`,
+        '2026-03-13',
+    ],
     ['the 31st of each month', 'FREQ=MONTHLY;BYMONTHDAY=31', '2026-03-31'],
     ['each 29 February', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', '2028-02-29'],
     ['each 29 February on a Monday', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO', '2044-02-29'],
@@ -80,6 +86,7 @@ const COSTLY_RULES: [string, string][] = [
     ]),
     ['a step that misses every leap day', 'FREQ=YEARLY;INTERVAL=4;BYMONTH=2;BYMONTHDAY=29'],
     ['a position rrule refuses', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0'],
+    ['more positions than a month has days', `FREQ=DAILY;BYSETPOS=${positions(32)}`],
     ['every second of a day in daily words', `FREQ=DAILY;BYHOUR=${hours};BYMINUTE=${minutes};BYSECOND=${minutes}`],
 ];
 
@@ -115,6 +122,8 @@ describe('isSubDailyRrule', () => {
         [`FREQ=DAILY;BYHOUR=${hours}`, false],
         ['FREQ=DAILY;BYHOUR=9,17;BYMINUTE=0,30', false],
         ['FREQ=WEEKLY', false],
+        [`FREQ=DAILY;BYSETPOS=${positions(31)}`, false],
+        [`FREQ=DAILY;BYSETPOS=${positions(32)}`, true],
     ])('%s: %p', (rrule, expected) => {
         expect(isSubDailyRrule(rrule)).toBe(expected);
     });

@@ -11,6 +11,7 @@ import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { authedRequest, freshUser, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { eventually } from '../wait-test-helpers';
 
 // A deletion moves the home folder and its safety copies out of every reader's way at once, then removes them while
@@ -136,5 +137,13 @@ describe('Deleting a home', () => {
 
         expect(existsSync(homeDir)).toBe(false);
         expect(existsSync(copyDir)).toBe(false);
+    });
+
+    testUnlessRoot('a home folder it cannot read goes too, and never stays behind without its owner', async () => {
+        const { user, homeDir } = await homeOnDisk('delete-home-unreadable');
+
+        await whileUnreadable(homeDir, 'folder', () => deleteUserCompletely(user.id));
+
+        expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(user.id))).toEqual([]);
     });
 });

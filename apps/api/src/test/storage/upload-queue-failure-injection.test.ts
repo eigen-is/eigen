@@ -1,16 +1,22 @@
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { Database } from 'bun:sqlite';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import type { DatabaseConfig } from '../../lib/core';
 import { eventLoopTurn } from '../../lib/core';
+import { buildUploadDestinationKey } from '../../lib/mount/helpers';
 import type { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
-import { setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
+import { getUploadSemaphore, setShutdownDrainDeadline } from '../../lib/mount/upload-limits';
+import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
+import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import type { FaultStorage } from '../fault-storage-helpers';
 import {
     countBackingRows,
     createFaultMount,
     docSchema,
+    holdUploadRetries,
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
@@ -18,8 +24,12 @@ import {
     SETTLE_BOUND_MS,
     settlesWithin,
 } from '../fault-storage-helpers';
+import { whileDiskFull } from '../full-disk-test-helpers';
+import { overwriteFile, seedFile, withFailingWrite } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
-import { eventually } from '../wait-test-helpers';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
+import { eventually, present } from '../wait-test-helpers';
 
 // Failure-injection pass over the write-behind upload queue (docs/SYNC.md, upload-queue.ts):
 // process death mid-drain, corrupted staged bytes, and the orphaned-PUT class — a PUT that
@@ -259,6 +269,154 @@ describe('corrupted staged copy', () => {
     });
 });
 
+// On a full disk every retry would leave one more copy, and none of them ever goes, so the disk stays full.
+describe('a staged copy that never gets its row', () => {
+    // A document with a write its bucket has not seen, and nothing staged.
+    async function dirtyDocument(id: string) {
+        const { mount } = await createS3Mount(id);
+        await mount.init();
+        const { containerId, dataDbId } = await provisionDoc(mount);
+        const managed = await mount.createDatabase(docConfig, dataDbId);
+        await mount.uploadQueue?.drain({ flushNow: true });
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+        return { mount, containerId, managed };
+    }
+
+    test('goes when an overwrite of a file still waiting for its upload fails', async () => {
+        const { mount } = await createS3Mount('unqueued-overwrite');
+        await mount.init();
+        const queue = present(mount.uploadQueue, 'the upload queue');
+        const rootId = (await mount.getRootFolder()).id;
+        const fileId = await seedFile(mount, rootId, 'a.txt', 'text/plain', 6, Buffer.from('stored'));
+        const waiting = queue.newStagingPath();
+        writeFileSync(waiting, 'waiting');
+        await queue.close(0);
+        queue.enqueueStaged(await mount.getStorageKey(fileId), waiting, false);
+
+        await withFailingWrite(mount, 'INSERT ON pending_uploads', async () => {
+            await rejectionOf(overwriteFile(mount, fileId, Buffer.from('newer')));
+        });
+        expect(readdirSync(mount.stagingDir)).toEqual([basename(waiting)]);
+    });
+
+    test('goes when the sync of a document fails', async () => {
+        const { mount, managed } = await dirtyDocument('unqueued-sync');
+        await withFailingWrite(mount, 'INSERT ON pending_uploads', async () => {
+            await rejectionOf(managed.flush());
+        });
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+
+        // SQLite leaves the file it could not fill.
+        await rejectionOf(whileDiskFull(1000, () => managed.flush()));
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+    });
+
+    test('goes when the restore of a chat version fails', async () => {
+        const { mount, containerId, managed } = await dirtyDocument('unqueued-restore');
+        const version = join(TEST_DIR, `${crypto.randomUUID()}.db`);
+        managed.stageCopy(version);
+        await managed.flush();
+        await mount.uploadQueue?.drain({ flushNow: true });
+
+        await withFailingWrite(mount, 'INSERT ON pending_uploads', async () => {
+            await rejectionOf(replaceContainerDataDb(mount, containerId, version));
+        });
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+    });
+
+    test.each(['paths', 'pending_uploads'])('goes when a version gets no row in %s', async (table) => {
+        const { mount, containerId } = await dirtyDocument(`unqueued-version-${table}`);
+        // The first version makes the versions folder.
+        await snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION);
+        await mount.uploadQueue?.drain({ flushNow: true });
+        const versionsId = present(await mount.getChildByName(containerId, VERSIONS_FOLDER_NAME), 'the folder').id;
+        const versions = await mount.listFolder(versionsId);
+
+        await withFailingWrite(mount, `INSERT ON ${table}`, async () => {
+            await rejectionOf(snapshotContainerDataDb(mount, containerId, DEFAULT_RETENTION));
+        });
+        expect(readdirSync(mount.stagingDir)).toEqual([]);
+        expect(pendingUploadCount(mount)).toBe(0);
+        // A version with no bytes would count as the newest of its hour, and the next prune would delete the good one.
+        expect(await mount.listFolder(versionsId)).toEqual(versions);
+    });
+});
+
+describe('a drain that ends without an upload', () => {
+    const stage = (mount: Mount, key: string) =>
+        present(mount.uploadQueue, 'the upload queue').stage(key, false, (staging) => writeFileSync(staging, key));
+
+    // A full disk fails these writes, and nothing else may ever call the queue again.
+    test.each([
+        ['ack', 'DELETE', 0],
+        ['backoff', 'UPDATE', 1],
+    ])('a failed write of the %s is tried again by the queue itself', async (what, write, failedPuts) => {
+        const { mount, fault } = await createS3Mount(`unwritten-${what}`);
+        await mount.init();
+        holdUploadRetries(5);
+        fault.failNextWrites = failedPuts;
+        await withFailingWrite(mount, `${write} ON pending_uploads`, async () => {
+            stage(mount, 'a.txt');
+            await rejectionOf(present(mount.uploadQueue, 'the upload queue').drain());
+        });
+
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload to be tried again');
+        expect(await fault.read('a.txt').text()).toBe('a.txt');
+    });
+
+    test('an upload queued as a drain with nothing to do ends still goes', async () => {
+        const { mount, fault } = await createS3Mount('queued-at-drain-end');
+        await mount.init();
+        void mount.uploadQueue?.drain();
+        stage(mount, 'a.txt');
+
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload');
+        expect(await fault.read('a.txt').text()).toBe('a.txt');
+    });
+});
+
+describe('unreadable staged copy', () => {
+    // The copy may be the only one of its bytes, so it waits for the disk while the other uploads go on.
+    testUnlessRoot.each(['folder', 'file'] as const)(
+        'a pending upload behind a locked %s keeps its row and copy, and lands once it can be read',
+        async (locked) => {
+            const id = `staging-locked-${locked}`;
+            const m1 = await createS3Mount(id);
+            await m1.mount.init();
+            const queue = present(m1.mount.uploadQueue, 'the upload queue');
+            m1.fault.failNextWrites = 9999;
+            const staged = queue.newStagingPath();
+            const db = new Database(staged, { create: true });
+            db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)');
+            db.close();
+            const bytes = readFileSync(staged);
+            queue.enqueueStaged('locked.db', staged, true);
+            const healthy = queue.newStagingPath();
+            writeFileSync(healthy, 'healthy');
+            queue.enqueueStaged('healthy.txt', healthy, false);
+            await queue.drain();
+            expect(pendingUploadCount(m1.mount)).toBe(2);
+            void queue.close();
+
+            const { mount, fault } = await createS3Mount(id);
+            await whileUnreadable(staged, locked, async () => {
+                await mount.init();
+                await mount.uploadQueue?.drain({ flushNow: true });
+
+                expect(await fault.read('healthy.txt').text()).toBe('healthy');
+                expect(await fault.exists('locked.db')).toBe(false);
+                expect(mount.uploadQueue?.getPendingStagingPath('locked.db')).toBe(staged);
+                expect(readdirSync(mount.stagingDir)).toEqual([basename(staged)]);
+            });
+
+            await mount.uploadQueue?.drain({ flushNow: true });
+            expect(Buffer.from(await fault.read('locked.db').arrayBuffer())).toEqual(bytes);
+            expect(pendingUploadCount(mount)).toBe(0);
+        },
+    );
+});
+
 describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan)', () => {
     // A PUT stalls past its timeout and counts as failed, and the newer bytes land and ack through a later one. When
     // the orphan then completes it rolls the object back, so the acked bytes are kept until it settles and re-uploaded.
@@ -452,42 +610,46 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
     });
 });
 
-describe('a cancel before the PUT starts', () => {
-    // The queue checks that the staged copy exists before it uploads, and a permanent delete can land during that
-    // check. A PUT sent after it would bring the deleted object back.
-    test('a cancel during the check of the staged copy sends no PUT and leaves no object', async () => {
-        const { mount, fault } = await createS3Mount('cancel-before-put');
-        await mount.init();
-        const queue = mount.uploadQueue;
-        if (!queue) throw new Error('an s3 mount has an upload queue');
-        const key = 'canceled-before-put.png';
-        const staged = queue.newStagingPath();
-        writeFileSync(staged, 'deleted');
-        const writes = spyOn(fault, 'write');
-        const file = Bun.file;
-        const files = spyOn(Bun, 'file').mockImplementation((path, options) => {
-            // Every file the drain opens, its staged copy included, it opens by path.
-            if (typeof path !== 'string') throw new Error(`the drain opened ${String(path)}, not a path`);
-            const opened = file(path, options);
-            if (path !== staged) return opened;
-            const exists = opened.exists.bind(opened);
-            return Object.assign(opened, {
-                exists: async () => {
-                    const found = await exists();
-                    await queue.cancel([key]);
-                    return found;
-                },
-            });
-        });
-        try {
-            queue.enqueueStaged(key, staged, false);
-            await queue.drain();
-        } finally {
-            files.mockRestore();
-        }
+describe('a staged copy that changes while its upload waits for a turn', () => {
+    // Takes every place in the bucket's upload limit, so an upload queued now has its row read and then waits.
+    function holdUploadTurns(mount: Mount): () => void {
+        const limit = getUploadSemaphore(present(buildUploadDestinationKey(mount.config), 'the destination key'));
+        const turn = Promise.withResolvers<void>();
+        while (limit.waiting === 0) void limit.run(() => turn.promise);
+        return turn.resolve;
+    }
 
-        expect(writes.mock.calls.filter(([written]) => written === key)).toEqual([]);
-        expect(await fault.exists(key)).toBe(false);
+    test('a newer copy of the same key is the only one uploaded', async () => {
+        const { mount, fault } = await createS3Mount('superseded-before-put');
+        await mount.init();
+        const queue = present(mount.uploadQueue, 'the upload queue');
+        const release = holdUploadTurns(mount);
+        for (const bytes of ['older', 'newer']) {
+            const staged = queue.newStagingPath();
+            writeFileSync(staged, bytes);
+            queue.enqueueStaged('superseded.txt', staged, false);
+        }
+        release();
+        await queue.drain();
+
+        expect(fault.writeCount).toBe(1);
+        expect(await fault.read('superseded.txt').text()).toBe('newer');
+        expect(pendingUploadCount(mount)).toBe(0);
+    });
+
+    test('a copy that is gone drops its row and sends no PUT', async () => {
+        const { mount, fault } = await createS3Mount('gone-before-put');
+        await mount.init();
+        const queue = present(mount.uploadQueue, 'the upload queue');
+        const release = holdUploadTurns(mount);
+        const staged = queue.newStagingPath();
+        writeFileSync(staged, 'gone');
+        queue.enqueueStaged('gone.txt', staged, false);
+        rmSync(staged);
+        release();
+        await queue.drain();
+
+        expect(fault.writeCount).toBe(0);
         expect(pendingUploadCount(mount)).toBe(0);
     });
 });

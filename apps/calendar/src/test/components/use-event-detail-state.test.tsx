@@ -79,7 +79,7 @@ async function openIn(events: CalendarEventOccurrence[], opened: EventKey | Cale
 const refetchTo = (events: CalendarEventOccurrence[]) => act(async () => setEvents(events));
 
 test('a click names a series occurrence by its series and date, and a lone event by its id alone', () => {
-    const override = { ...nextWeek, id: 'o1', rrule: null, parentEventId: 's1', recurrenceDate: '2026-10-16' };
+    const override = { ...nextWeek, id: 'o1', parentEventId: 's1', recurrenceDate: '2026-10-16' };
     expect([eventKey(dentist), eventKey(nextWeek), eventKey(override)]).toEqual([
         { eventId: 'e1', occurrence: undefined },
         { eventId: 's1', occurrence: '2026-10-16' },
@@ -110,7 +110,7 @@ test('a series occurrence is told from the others of its series by its date', as
 
 test('an override that replaces the occurrence is the open event from then on', async () => {
     await openIn([weekly, nextWeek], nextWeek);
-    const override = { ...nextWeek, id: 'o1', rrule: null, parentEventId: 's1', recurrenceDate: '2026-10-16' };
+    const override = { ...nextWeek, id: 'o1', parentEventId: 's1', recurrenceDate: '2026-10-16' };
     await refetchTo([
         { ...weekly, etag: 'v2' },
         { ...override, etag: 'v2' },

@@ -1272,8 +1272,7 @@ describe('Occurrence moved to another window', () => {
 });
 
 // What the calendar app's edit dialog sends when the user says "all events in series" from an occurrence it
-// already overrode: a PUT to the master carrying the override's own fields. The date reads with no rule, so the dialog
-// sends none unless the user picked one.
+// already overrode: a PUT to the master carrying the override's own fields. It names a rule only when the user picked one.
 test('a series-wide edit from an overridden date leaves the series recurring, and reaches every occurrence', async () => {
     const calId = (await newCalendar(alice, 'Null rule')).id;
     const series = await newEvent(alice, calId, { title: 'Weekly Sync', rrule: 'FREQ=WEEKLY;COUNT=4' });

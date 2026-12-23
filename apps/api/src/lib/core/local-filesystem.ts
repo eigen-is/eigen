@@ -25,6 +25,16 @@ export function isEnoent(e: unknown): boolean {
     return e instanceof Error && 'code' in e && e.code === 'ENOENT';
 }
 
+// Not the opposite of `exists()`, which also answers false for a file it can't check, such as on EACCES.
+export function isGone(fullPath: string): boolean {
+    try {
+        fs.statSync(fullPath);
+        return false;
+    } catch (error) {
+        return isEnoent(error);
+    }
+}
+
 export class LocalFilesystem {
     private readonly baseDir: string;
 

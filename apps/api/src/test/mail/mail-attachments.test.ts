@@ -2,14 +2,24 @@ import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:tes
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DraftUpdateOptions, Email, EmailDraft } from '@workspace/lib/types/mail';
-import type { FileSink } from 'bun';
 import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import * as mailer from '../../lib/mailer/mailer';
+import { whileDiskFull } from '../full-disk-test-helpers';
 import { cleanMailInProcess, mailboxRows, mailRootOf } from '../mail-test-helpers';
-import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, call, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    call,
+    driveGet,
+    driveUpload,
+    firstMountId,
+    getTestContext,
+    putDraft,
+    sendJson,
+    uploadDraftAttachment,
+} from '../setup';
 import { findOrFail } from '../wait-test-helpers';
 
 cleanMailInProcess();
@@ -751,37 +761,28 @@ describe('Mail — Draft Attachments', () => {
         expect(existsSync(`${staged}.json`)).toBe(false);
     });
 
-    test('a failed staging write keeps its error and its cleanup when closing the writer throws too', async () => {
-        const store = new MaildirStore(await getHome(ctx.alice.user.id));
-        const dir = join(mailRootOf(ctx.alice.user.id), 'draft-attachments');
-        const before = readdirSync(dir).sort();
-        const file = store.storage.file.bind(store.storage);
-        // FileSink.end is non-writable, so the failing end lives on an object that inherits the real sink.
-        const failingEnd = () => {
-            throw new Error('end failed');
-        };
-        let sink: FileSink | undefined;
-        const spy = spyOn(store.storage, 'file').mockImplementationOnce((p) => {
-            const real = file(p);
-            const writer = () => {
-                sink = real.writer();
-                return Object.create(sink, { end: { value: failingEnd } });
-            };
-            return Object.create(real, { writer: { value: writer } });
-        });
-        try {
-            const staged = store.persistDraftTemp(
-                async () => {
-                    throw new Error('write failed');
-                },
-                'partial.txt',
-                'text/plain',
-            );
-            expect((await rejectionOf(staged)).message).toBe('write failed');
-        } finally {
-            spy.mockRestore();
-            await sink?.end();
+    test.each(['an upload', 'a Drive file'])('%s staged on a full disk fails and leaves no file', async (from) => {
+        const { sessionToken, id: ownerId } = ctx.alice.user;
+        const route = `/mail/${ownerId}/message/draft`;
+        const file = new File([new Uint8Array(6 * 1024 * 1024)], 'too-big.bin');
+        let stage: () => Promise<Response>;
+        if (from === 'an upload') {
+            const body = new FormData();
+            body.append('file', file);
+            stage = () => authedRequest(sessionToken, `${route}/attachment`, { method: 'POST', body });
+        } else {
+            const mountId = await firstMountId(sessionToken, ownerId);
+            const root = await driveGet(sessionToken, ownerId, mountId, 'root');
+            const { id } = await driveUpload(sessionToken, ownerId, mountId, root.id, file);
+            const source = { sourceOwnerId: ownerId, sourceMountId: mountId, sourcePathId: id };
+            stage = () => sendJson(sessionToken, 'POST', `${route}/attachment-from-drive`, source);
         }
+        // The first staged file makes the folder.
+        await uploadDraftAttachment(sessionToken, ownerId, new File(['fits'], 'fits.txt'));
+        const dir = join(mailRootOf(ownerId), 'draft-attachments');
+        const before = readdirSync(dir).sort();
+
+        expect((await whileDiskFull(4 * 1024 * 1024, stage)).status).toBe(500);
         expect(readdirSync(dir).sort()).toEqual(before);
     });
 

@@ -10,32 +10,22 @@ import { Ban } from 'lucide-react';
 import { useState } from 'react';
 import type { MergedValue } from './merged-value';
 import { isMixed } from './merged-value';
-import { PropertyRow } from './properties-panel';
+import { PropertyRow, usePropertyRowName } from './properties-panel';
 
 type ColorButtonProps = {
     value: MergedValue<string>;
     onChange: (color: string) => void;
-    // Offer a None swatch, which writes the transparent token. Opt-in: a row whose paint is the only
-    // thing keeping its element visible (an arrow's stroke) must not offer it.
+    // Offer a None swatch, which writes the transparent token. An arrow, which is all stroke, must not.
     allowNone?: boolean;
     noneLabel?: string;
-    // A color whose default follows a palette (a chart series'): value is the color it draws in, the trigger
-    // says Automatic while it is the default, and an Automatic row puts a picked one back.
+    // For a color whose default follows a palette, such as a chart series': value is then the color it draws in.
     automatic?: { active: boolean; onReset: () => void };
-    'aria-label': string;
 };
 
-function ColorButton({
-    value,
-    onChange,
-    allowNone,
-    noneLabel = 'None',
-    automatic,
-    'aria-label': ariaLabel,
-}: ColorButtonProps) {
+function ColorButton({ value, onChange, allowNone, noneLabel = 'None', automatic }: ColorButtonProps) {
+    const name = usePropertyRowName();
     const [open, setOpen] = useState(false);
     const mixed = isMixed(value);
-    // Unset and transparent are the same answer to "what paint?" — both read as the None swatch.
     const none = !mixed && (!value || isTransparentColor(value));
     const displayColor = mixed || none ? undefined : value;
     const shown = mixed ? '—' : none ? noneLabel : automatic?.active ? 'Automatic' : value;
@@ -51,7 +41,7 @@ function ColorButton({
             <PopoverTrigger asChild>
                 <button
                     type="button"
-                    aria-label={ariaLabel}
+                    aria-label={name}
                     aria-description={shown}
                     className="flex h-7 w-full items-center gap-2 rounded-md border border-input bg-transparent px-2 text-xs shadow-xs hover:bg-accent"
                 >
@@ -78,9 +68,8 @@ function ColorButton({
                             <span>{noneLabel}</span>
                         </button>
                     )}
-                    {/* Reset only to an automatic color: elsewhere a picked color is replaced by picking
-                        another, and where paint is optional the None swatch is the way back. An automatic
-                        color marks no swatch, so a click on the palette color it draws in is a visible pick. */}
+                    {/* An automatic color marks no swatch, so a click on the palette color it draws in is a visible
+                        pick. */}
                     <ColorPicker
                         value={automatic?.active ? '' : (displayColor ?? '')}
                         onChange={pick}
@@ -93,16 +82,16 @@ function ColorButton({
     );
 }
 
-type ColorRowProps = Omit<ColorButtonProps, 'aria-label'> & {
+type ColorRowProps = ColorButtonProps & {
     label: string;
     // For a label that reads only beside its neighbors, e.g. "Margin: Color".
     'aria-label'?: string;
 };
 
-export function ColorRow({ label, 'aria-label': ariaLabel = label, ...button }: ColorRowProps) {
+export function ColorRow({ label, 'aria-label': ariaLabel, ...button }: ColorRowProps) {
     return (
-        <PropertyRow label={label}>
-            <ColorButton {...button} aria-label={ariaLabel} />
+        <PropertyRow label={label} aria-label={ariaLabel}>
+            <ColorButton {...button} />
         </PropertyRow>
     );
 }
