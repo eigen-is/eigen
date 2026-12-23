@@ -329,8 +329,9 @@ function recordHolding(book: Workbook, op: RecordOp, written: readonly Op[]): Re
     const fields = new Map(Object.entries(live ?? {}));
     const holds = (field: string) =>
         !(state === 'whole' || field in known) || sameJson(fields.get(field), known[field]);
-    if (op.set && !op.whole) return live ? heldFields(op, op.set, holds) : undefined;
+    // The inverse makes the record again before it changes it back, so the two go together.
     if (state === 'gone') return live ? undefined : op;
+    if (op.set && !op.whole) return live ? heldFields(op, op.set, holds) : undefined;
     const kept = live && Object.keys(known).every(holds) && (state !== 'whole' || [...fields.keys()].every(holds));
     return kept ? op : undefined;
 }
