@@ -1,8 +1,3 @@
-// The boxes around the open cell read the book: the name box names a selected merge by its top-left cell alone and a
-// wider range by its range, the cell editor takes a formula rule's color once its answer lands, the toolbar's caret
-// style starts from the cell's look, and the screen reader hears the focus cell as the book shows it. Both editors load
-// the font of that look for the text as it is typed, so the slices are there when the commit measures a wrapped row.
-
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

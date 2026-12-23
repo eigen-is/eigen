@@ -9,7 +9,8 @@ import { listRule } from '../../state/factories/validations';
 import type { Book } from './book-fixtures';
 import { linesOp, moveOp } from './book-fixtures';
 import { contentOfModel, modelAfter, modelOf } from './model';
-import { chartData, chartOf, formulaRule, keyOfRule, LAST_COLUMN, LAST_ROW, ref } from './records-fixtures';
+import { chartData, chartOf, formulaRule, keyOfRule, ref } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 // The parts of the model that mirror the store's own rules, held to cases worked out by hand from the words of
 // SPEC-W § 1b and § 1d alone, with its amendments over them, and run against the model and the workbook both, so an

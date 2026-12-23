@@ -4,10 +4,8 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { Bands } from '../../../engine/book/bands';
 import { rawBands, writeBack } from './bands-fuzz';
 import { lineMap, moveOp } from './book-fixtures';
+import { LAST_COLUMN, LAST_ROW, WHOLE } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
-const WHOLE: Rect = [0, 0, LAST_ROW, LAST_COLUMN];
 const column = (c: number): Rect => [0, c, LAST_ROW, c];
 const row = (r: number): Rect => [r, 0, r, LAST_COLUMN];
 

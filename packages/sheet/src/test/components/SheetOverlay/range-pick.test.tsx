@@ -1,6 +1,3 @@
-// While a field picks a range, a press on the grid only selects: the field keeps the focus, so typing goes on in it,
-// and the press ticks no box, opens no list, menu, card or editor, and moves, fills, resizes and edits nothing.
-
 import { expect, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

@@ -1,7 +1,3 @@
-// The writers of the layout and of the sheet list in the editor's terms: a line sized, fitted, hidden or shown, a pane
-// frozen, and a tab added, deleted, renamed, colored, hidden, shown or moved. Each batch is read as the wire reads it
-// and landed on the workbook the context reads, which then lays the view out as a version does.
-
 import { describe, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';

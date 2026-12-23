@@ -11,7 +11,6 @@ import {
 import type { Batch, CellContent, FormatOp, InputOp, Op, Placed, RecordOp, Rect, Run } from '@workspace/lib/sheets/ops';
 import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { names } from '../../../engine/book/apply-format';
@@ -22,6 +21,7 @@ import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
 import { DrawnCases, seedChunks } from '../../seeds';
+import { land } from './apply-laws';
 import {
     batchOf,
     randomBookContent,
@@ -37,7 +37,7 @@ import { below, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { modelAfter, modelOf } from './model';
-import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
+import { LAST_COLUMN, LAST_ROW, outcomeOf } from './room-fixtures';
 
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 const RICH: Run[] = [{ v: 'bold ', bl: 1 }, { v: 'plain' }];
@@ -66,14 +66,7 @@ function twoSheets(part: Partial<ListedSheet> = {}): Book {
     return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] });
 }
 
-function landed(book: Workbook, ops: readonly Op[]): Op[] | string {
-    try {
-        return applyOps(book, ops);
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-}
+const landed = (book: Workbook, ops: readonly Op[]) => outcomeOf(() => applyOps(book, ops));
 
 // Whether two answers of one batch apply alike: the same refusal, or inverses that give the same bytes, each applied
 // to a copy of `book`. Their rectangles may differ, as they follow the band layout; equal ones apply alike.
@@ -574,11 +567,6 @@ describe('engine/book/commutes — commutes', () => {
             }
             return [randomInputOp, randomFormatOp, randomRecordOp, randomLineReaderOp][below(random, 4)](random, model);
         };
-        const land = (book: Workbook, batch: Batch) => {
-            const inverse = landed(book, batch.ops);
-            if (typeof inverse !== 'string') book.setClock(batch.now, batch.seed);
-            return inverse;
-        };
 
         test.each(seedChunks(1250, 250))('a yes means that both orders agree, seeds %i to %i', (first, last) => {
             for (let seed = first; seed <= last; seed += 1) {
@@ -592,7 +580,7 @@ describe('engine/book/commutes — commutes', () => {
                 const inverses: Op[][] = [];
                 for (let n = 1 + below(random, 2); n > 0; n -= 1) {
                     const batch = batchOf(random, model, draw, 2);
-                    const inverse = land(tab, batch);
+                    const inverse = outcomeOf(() => land(tab, batch));
                     const after = modelAfter(model, batch);
                     // The door only asks about batches that landed.
                     if (typeof inverse === 'string' || typeof after === 'string') continue;
@@ -608,11 +596,11 @@ describe('engine/book/commutes — commutes', () => {
                     continue;
                 }
                 drawn.count('orders yes');
-                const onTop = land(tab, late);
+                const onTop = outcomeOf(() => land(tab, late));
                 const log = new Workbook(structuredClone(content));
-                const lateBack = land(log, late);
+                const lateBack = outcomeOf(() => land(log, late));
                 if (typeof onTop === 'string') drawn.count(`both orders refused ${onTop}`);
-                const backs = applied.map((batch) => land(log, batch));
+                const backs = applied.map((batch) => outcomeOf(() => land(log, batch)));
                 const newest = applied[applied.length - 1];
                 tab.setClock(newest.now, newest.seed);
                 expect(bytes(tab), `seed ${seed}`).toBe(bytes(log));
@@ -687,7 +675,7 @@ describe('engine/book/commutes — commutes', () => {
                 const inverses: Op[][] = [];
                 for (let n = 1 + below(random, 3); n > 0; n -= 1) {
                     const batch = batchOf(random, model, drawAny, 3);
-                    const inverse = land(tab, batch);
+                    const inverse = outcomeOf(() => land(tab, batch));
                     const after = modelAfter(model, batch);
                     if (typeof inverse === 'string' || typeof after === 'string') continue;
                     model = after;

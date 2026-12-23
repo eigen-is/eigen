@@ -1,6 +1,3 @@
-// The conditional-format editor in the rule panel, on a real grid: it keeps the form contract, Done is one edit, what
-// nobody typed follows the stored rule, and a draft goes only once the person says so.
-
 import { expect, mock, test } from 'bun:test';
 import type { ScaleStop } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';

@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import { GRID_COLUMNS } from '@workspace/formula/text';
 import type { CellAttrs, LinesOp, Op, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -13,8 +12,8 @@ import { tickBox } from '../../state/factories/validations';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
+import { LAST_ROW, refusalOf } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
 const BOLD: CellAttrs = { bl: 1 };
 const RED: CellAttrs = { fc: '#ff0000' };
 
@@ -72,16 +71,6 @@ function landed(content: Book, op: LinesOp): Op[] {
     book.setClock(content.now, content.seed);
     expect(bytes(book)).toBe(after);
     return inverse;
-}
-
-function refusalOf(run: () => unknown): string | undefined {
-    try {
-        run();
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
 }
 
 // Twelve rows of values in column A, formulas over them in column C, looks, keys and records among them.

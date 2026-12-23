@@ -1,8 +1,3 @@
-// Each record type under a row and a column insert and delete: the record before, the edit and the record after, and
-// for every case the law the applier leans on: the edit, its inverse edit and then the returned record ops give back
-// the records as they were. Cases that pin a rule of today's `rowcol.test.ts` (merges, frozen panes, filters, rules,
-// charts) are ported from it.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import * as formulaText from '@workspace/formula/text';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
@@ -23,8 +18,6 @@ import {
     inverseOf,
     keyOf,
     keyOfRule,
-    LAST_COLUMN,
-    LAST_ROW,
     moveBlock,
     ref,
     rowsAt,
@@ -32,6 +25,7 @@ import {
     storeOfSheets,
     typedAt,
 } from './records-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 type Records = SheetContent['records'];
 

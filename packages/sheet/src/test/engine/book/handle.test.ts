@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
 import type { CellContent, FilterColumnRecord, Placed, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
@@ -19,17 +18,10 @@ import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
 import type { Model, ModelSheet } from './model';
 import { contentOfModel, modelAfter, modelOf } from './model';
-import { refusalOf } from './room-fixtures';
+import { LAST_COLUMN, LAST_ROW, refusalOf, sheetOf } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 // A formula into another workbook, which this build cannot evaluate: its value is given with it.
 const KEPT = "='[b.xlsx]S'!R1C1";
-
-function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order: 'a0' };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
 
 function bookOf(...sheets: ListedSheet[]): Book {
     return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });

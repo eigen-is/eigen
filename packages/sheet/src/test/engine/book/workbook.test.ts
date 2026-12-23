@@ -17,13 +17,7 @@ import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
 import { canonical, engineTabs, FORMULAS, randomBook, randomOf, reversed, TAB_PLACE } from './book-fixtures';
-
-const LAST_ROW = GRID_ROWS - 1;
-
-function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order: 'a0' };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
+import { LAST_ROW, sheetOf } from './room-fixtures';
 
 function bookOf(...sheets: ListedSheet[]): Book {
     return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });

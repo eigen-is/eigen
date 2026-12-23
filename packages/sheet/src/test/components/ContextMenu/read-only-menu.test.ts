@@ -1,7 +1,3 @@
-// A read-only grid opens the same right-click menu as a grid that edits, on a cell, a row header, a column header and
-// the corner, by right click or long press, with only the rows that write nothing: Copy, and a comment card's View.
-// The click selects what it lands on first, as it does when the grid edits.
-
 import { describe, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 

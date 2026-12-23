@@ -1,9 +1,3 @@
-// The Session in the editor's terms: the host's document in, and a Context whose book reads what the book of that
-// document holds once the worker has loaded and computed it, a version a frame, with the view laid out on its first
-// shown sheet. A document the book refuses, or a text that is no book, gives the blank book with the reason. An own
-// edit enters the log and reaches the worker with its index, a peer's entries too, and while a press of undo waits the
-// tab's edits are refused. A worker that fails, or falls behind the log, asks the host to load the document again.
-
 import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';

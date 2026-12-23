@@ -1,9 +1,3 @@
-// The dialogs read the book they open over: Custom sort names columns by the header row's text, Column width opens empty
-// on columns of different widths, the link dialog lists the book's sheets in tab order, Split text asks before it
-// overwrites a value, the custom formats open on the anchor cell's format and value, a list ticks the values the cell
-// holds, and the filter menu opens on the column's saved condition and offers no color to filter by until a rule's
-// colors are worked out, then offers them while it is open.
-
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { listRule } from '../../state/factories/validations';

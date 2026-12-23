@@ -10,6 +10,7 @@ import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
+import { refusalOf } from './room-fixtures';
 
 function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
     return {
@@ -57,16 +58,6 @@ function landed(content: Book, op: Op): Op[] {
     applyOps(book, again);
     expect(bytes(book)).toBe(after);
     return inverse;
-}
-
-function refusalOf(run: () => unknown): string | undefined {
-    try {
-        run();
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-    return undefined;
 }
 
 // A book whose first sheet reads two sheets that are not there yet by their names, one formula naming both.

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type {
     Batch,
     CellAttrKey,
@@ -22,13 +21,11 @@ import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
+import { LAST_COLUMN, LAST_ROW, sheetOf, WHOLE } from './room-fixtures';
 
 type CellSet = CellAttrs & { link?: CellLink };
 type CellClear = (CellAttrKey | 'link')[];
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
-const WHOLE: Rect = [0, 0, LAST_ROW, LAST_COLUMN];
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
 const OTHER: CellLink = { type: 'range', ref: { sheet: 'a', rect: [0, 0, 1, 1] } };
 const SIDE = { style: 1, color: '#000000' };
@@ -38,11 +35,6 @@ const BOLD_RUNS: Run[] = [
     { v: 'one ', bl: 1 },
     { v: 'two', bl: 1 },
 ];
-
-function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order: 'a0' };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
 
 function bookOf(...sheets: ListedSheet[]): Book {
     return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });

@@ -1,8 +1,3 @@
-// The log as a tab's worker follows it, in directed rows: entries that land at the end, late ones on top or by a
-// replay, the reload before the ring, the clock, the bounds of the ring and of the stacks, and the undo law. A step
-// and its redo return the bytes; a peer's write between them stays; a press on a stack a peer cut says so; and a
-// step too large to send is dropped unapplied.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import { GRID_ROWS } from '@workspace/formula/text';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -20,7 +15,7 @@ import type { SheetSpec } from '../../book';
 import { reader, workbookOf } from '../../book';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { listRule } from '../../state/factories/validations';
-import { linesOp, randomOf } from './book-fixtures';
+import { below, linesOp, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { scaleRule } from './records-fixtures';
 
@@ -632,7 +627,6 @@ describe('the undo law', () => {
         (first, last) => {
             for (let run = first; run <= last; run += 1) {
                 const random = randomOf(run);
-                const pick = (count: number) => Math.floor(random() * count);
                 const tab = tabOf({ id: 'S', cells: { A1: 'old', A3: 'old', B5: 'old' } });
                 // The values peers wrote, each once, that no edit or press of the tab has written over or removed since.
                 let live = new Set<string>();
@@ -642,8 +636,8 @@ describe('the undo law', () => {
                 let own: { v: string; row: number } | undefined;
                 for (let move = 0; move < 40; move += 1) {
                     const roll = random();
-                    const cell: [number, number] = [pick(8), pick(COLUMNS)];
-                    const lines = () => linesOp(true, random() < 0.5, pick(8), 1 + pick(2));
+                    const cell: [number, number] = [below(random, 8), below(random, COLUMNS)];
+                    const lines = () => linesOp(true, random() < 0.5, below(random, 8), 1 + below(random, 2));
                     if (random() < 0.2) gesture += 1;
                     if (roll < 0.7) {
                         if (roll < 0.3) own = { v: `o${run}.${move}`, row: cell[0] };
@@ -1023,9 +1017,8 @@ describe('the law of a held gesture', () => {
             const failed: number[] = [];
             for (let run = first; run <= last; run += 1) {
                 const random = randomOf(run);
-                const pick = (count: number) => Math.floor(random() * count);
-                const writes = Array.from({ length: 2 + pick(5) }, (_, write) =>
-                    Array.from({ length: 1 + pick(2) }, (): Op => {
+                const writes = Array.from({ length: 2 + below(random, 5) }, (_, write) =>
+                    Array.from({ length: 1 + below(random, 2) }, (): Op => {
                         const id = random() < 0.5 ? 'i1' : 'i2';
                         const roll = random();
                         if (kinds.includes('d') && roll < 0.08) {
@@ -1034,16 +1027,17 @@ describe('the law of a held gesture', () => {
                         }
                         if (kinds.includes('m') && roll < 0.16) {
                             drawn.count('make');
-                            const set = { ...box, x: pick(50) };
+                            const set = { ...box, x: below(random, 50) };
                             return { kind: 'record', sheet: 'S', type: 'image', id, set, whole: 1 };
                         }
                         if (kinds.includes('c') && roll < 0.22) {
                             drawn.count('cell');
-                            return typed([pick(2), pick(2)], `w${write}`);
+                            return typed([below(random, 2), below(random, 2)], `w${write}`);
                         }
-                        const set: Record<string, number | null> = { x: pick(90) };
-                        if (random() < 0.5) set.y = pick(90);
-                        if (random() < 0.5) set.angle = kinds.includes('n') && random() < 0.4 ? null : pick(90);
+                        const set: Record<string, number | null> = { x: below(random, 90) };
+                        if (random() < 0.5) set.y = below(random, 90);
+                        if (random() < 0.5)
+                            set.angle = kinds.includes('n') && random() < 0.4 ? null : below(random, 90);
                         drawn.count(set.angle === null ? 'field cleared' : 'fields');
                         return { kind: 'record', sheet: 'S', type: 'image', id, set };
                     }),

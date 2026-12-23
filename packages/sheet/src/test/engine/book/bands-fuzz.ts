@@ -4,9 +4,8 @@ import type { LookSpan } from '../../../engine/book/bands';
 import { Bands } from '../../../engine/book/bands';
 import { lineMap, moveOp } from './book-fixtures';
 import { LooksGrid } from './looks-grid';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
-const LAST_ROW = GRID_ROWS - 1;
-const LAST_COLUMN = GRID_COLUMNS - 1;
 // The look ids the random ops write, as the looks a flat form lists: index i names id i.
 const IDS = [1, 2, 3, 4];
 const KINDS = [

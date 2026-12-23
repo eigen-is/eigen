@@ -1,15 +1,10 @@
-// The index of rectangles against a model that looks at every rectangle: over random records of one to several
-// rectangles of every shape, such as stripes of the sheet's whole height or width, the whole sheet, and small ones
-// packed in one band of rows or of columns or lying on the edges of the tiles, a read of a cell and of a rectangle
-// lists what the model lists, each rectangle once, through writes, replaces and deletes. And its cost, counted in map
-// reads and writes, does not grow with the size of a rectangle or of a read.
-
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { Rect } from '@workspace/lib/sheets/ops';
+import { meets } from '@workspace/lib/sheets/rect';
 import { RectIndex } from '../../../engine/book/rect-index';
 import type { Random } from './book-fixtures';
-import { below, randomOf } from './book-fixtures';
-import { LAST_COLUMN, LAST_ROW } from './records-fixtures';
+import { below, pick, randomOf } from './book-fixtures';
+import { LAST_COLUMN, LAST_ROW } from './room-fixtures';
 
 const CASES = 150;
 const STEPS = 12;
@@ -36,9 +31,7 @@ const COLUMN_EDGES = [0, 3, 4, 7, 8, 15, 16, 31, 32, 8191, 8192, LAST_COLUMN - 8
 const SIZES = [1, 1, 2, 3, 4, 5, 8, 9, 16, 17, 32, 33, 64, 65, 1000, 8192, 8193];
 
 type Model = Map<string, Rect[]>;
-const pick = <T>(random: Random, list: readonly T[]): T => list[below(random, list.length)];
 const clamp = (value: number, last: number) => Math.max(0, Math.min(last, value));
-const meets = (a: Rect, b: Rect) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
 const rowOn = (random: Random) => clamp(pick(random, ROW_EDGES) + below(random, 5) - 2, LAST_ROW);
 const columnOn = (random: Random) => clamp(pick(random, COLUMN_EDGES) + below(random, 5) - 2, LAST_COLUMN);

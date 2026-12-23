@@ -24,7 +24,7 @@ import {
     randomSheetOp,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { below, randomOf } from './book-fixtures';
+import { below, pick, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -74,10 +74,6 @@ const OTHERS: readonly ((random: Random, model: Model) => Op)[] = [
 
 // What the books of this run drew and checked, for the floors of the last test.
 const drawn = new DrawnCases();
-
-function pick<T>(random: Random, list: readonly T[]): T {
-    return list[below(random, list.length)];
-}
 
 function randomRect(random: Random, shape: (typeof SHAPES)[number], linkRow: number): Rect {
     const top = below(random, 40);

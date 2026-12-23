@@ -1,7 +1,3 @@
-// The menu bar's state reads the book: the toolbar shows the anchor cell's look, Format checks its format and
-// alignment, Insert and the cell menu offer View comment on a cell the book anchors a card on, Data offers Clear filter
-// on a sheet the book holds a filter for, and View lists the book's hidden sheets by name.
-
 import { expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { checkRows, openSubmenu } from '@workspace/ui/test/menu-rows';

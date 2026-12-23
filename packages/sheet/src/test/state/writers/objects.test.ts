@@ -1,7 +1,3 @@
-// The writers of images, charts and comment anchors in the editor's terms. Each writer's batch is read as the wire reads
-// it and landed on the workbook the context reads, so a test sees the records the sheet then holds, what the batch
-// said, and that the ops the workbook hands back put the sheet back as it was.
-
 import { describe, expect, test } from 'bun:test';
 import { toA1 } from '@workspace/formula/text';
 import {

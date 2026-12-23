@@ -1,28 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
-import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
-import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
+import { land } from './apply-laws';
 import { batchOf, randomBookContent, randomLandingReaderOp, randomLineReaderOp, randomOp } from './batches';
 import type { Book } from './book-fixtures';
 import { randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { modelAfter, modelOf } from './model';
 import { formulaRule } from './records-fixtures';
+import { outcomeOf } from './room-fixtures';
 
 // The inverse of a batch, or the key of its refusal.
-function landed(book: Workbook, batch: Batch): Op[] | string {
-    try {
-        const inverse = applyOps(book, batch.ops);
-        book.setClock(batch.now, batch.seed);
-        return inverse;
-    } catch (error) {
-        if (error instanceof Refusal) return error.key;
-        throw error;
-    }
-}
+const landed = (book: Workbook, batch: Batch) => outcomeOf(() => land(book, batch));
 
 // A reader that joins from a snapshot: the book as its content loads it.
 function folded(book: Workbook): Workbook {
