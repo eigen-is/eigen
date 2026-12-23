@@ -1,5 +1,6 @@
-// Quick look shows a picture's thumbnail until the picture has loaded, then the picture alone, and only then loads the
-// pictures next to it. A mail part shows its original file, so it loads none ahead. A film shows its thumbnail too.
+// Quick look shows a picture's thumbnail until the picture has loaded, then the picture alone. The thumbnails of the
+// pictures next to it load at once, those pictures only after it. A mail part shows its original file, so it loads none
+// ahead. A film shows its thumbnail too.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { subjectFromMailAttachment, subjectFromPath } from '@workspace/lib/file-subject';
 import { DRIVE_MIME_DOC, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
@@ -60,37 +61,49 @@ async function open(subject: FileSubject, siblings: FileSubject[]) {
     await renderInDocument(createElement(PreviewContext.Provider, { value: context }, preview));
 }
 
-// Every picture in the overlay, by the file it shows, with a mark on one the user can't see.
+// Every picture in the overlay, by the file it shows, a thumbnail as `a.webp`, with a mark on one the user can't see.
 const pictures = () =>
     [...document.querySelectorAll<HTMLImageElement>('[data-slot="preview-lightbox"] img')].map((image) => {
-        const file = image.src.match(/thumb|(?:file|attachment)\/([^/]+)/)?.[1] ?? 'thumbnail';
+        const file = image.src.match(/(?:thumb|file|attachment)\/([^/?]+)/)?.[1];
         return image.hidden || image.classList.contains('opacity-0') ? `(${file})` : file;
     });
 
 async function fire(event: 'load' | 'error') {
-    const image = [...document.querySelectorAll<HTMLImageElement>('[data-slot="preview-lightbox"] img')].at(-1);
+    const image = [...document.querySelectorAll('[data-slot="preview-lightbox"] img:not([hidden])')].at(-1);
     await act(async () => image?.dispatchEvent(new Event(event)));
 }
 
-test('a picture replaces its thumbnail once it has loaded, and only then the pictures next to it load', async () => {
+test('the thumbnails next to a picture load at once, and the pictures themselves once it has loaded', async () => {
     await open(photo('b'), [photo('a'), photo('b'), photo('c'), photo('d')]);
-    expect(pictures()).toEqual(['thumbnail', '(b)']);
+    expect(pictures()).toEqual(['b.webp', '(b)', '(a.webp)', '(c.webp)']);
     await fire('load');
-    expect(pictures()).toEqual(['b', '(a)', '(c)']);
+    expect(pictures()).toEqual(['b', '(a.webp)', '(a)', '(c.webp)', '(c)']);
+});
+
+test('a picture next to it without a thumbnail loads nothing until then', async () => {
+    const bare = subjectFromPath(drivePath({ id: 'bare', name: 'bare.jpg', mimeType: 'image/jpeg' }));
+    await open(photo('a'), [photo('a'), bare]);
+    expect(pictures()).toEqual(['a.webp', '(a)']);
+    await fire('load');
+    expect(pictures()).toEqual(['a', '(bare)']);
 });
 
 test('a picture the browser already holds shows without its thumbnail', async () => {
     held = true;
     await open(photo('a'), [photo('a')]);
     expect(pictures()).toEqual(['a']);
-    // Firefox draws the empty box while it decodes one that may decode later.
-    expect(document.querySelector('[data-slot="preview-lightbox"] img')?.getAttribute('decoding')).toBe('sync');
+});
+
+test('a picture and its thumbnail are decoded before they are drawn, as Firefox draws the empty box until then', async () => {
+    await open(photo('a'), [photo('a')]);
+    const images = [...document.querySelectorAll('[data-slot="preview-lightbox"] img')];
+    expect(images.map((image) => image.getAttribute('decoding'))).toEqual(['sync', 'sync']);
 });
 
 test('a picture that fails to load leaves its thumbnail', async () => {
     await open(photo('a'), [photo('a'), photo('b')]);
     await fire('error');
-    expect(pictures()).toEqual(['thumbnail', '(a)']);
+    expect(pictures()).toEqual(['a.webp', '(a)', '(b.webp)']);
 });
 
 test('a document next to a picture never loads ahead', async () => {

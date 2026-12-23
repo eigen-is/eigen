@@ -46,8 +46,10 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
     const hasPrev = index > 0;
     const hasNext = index >= 0 && index < siblings.length - 1;
     // Only Drive's pictures load ahead: they are resized, and a mail part is its original file, often megabytes.
-    const neighborUrls = [siblings[index - 1], siblings[index + 1]].flatMap((sibling) =>
-        sibling?.drive && getPreviewMode(sibling) === 'image' ? [drivePreviewUrl(sibling.drive)] : [],
+    const neighbors = [siblings[index - 1], siblings[index + 1]].flatMap((sibling) =>
+        sibling?.drive && getPreviewMode(sibling) === 'image'
+            ? [{ thumbnailUrl: subjectInfo(sibling).thumbnailUrl, previewUrl: drivePreviewUrl(sibling.drive) }]
+            : [],
     );
 
     const openUrl = drive ? getDriveItemUrl(drive) : undefined;
@@ -98,7 +100,7 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
                     <ProgressiveImage
                         thumbnailUrl={info.thumbnailUrl}
                         previewUrl={previewUrl}
-                        neighborUrls={neighborUrls}
+                        neighbors={neighbors}
                         alt={info.name}
                         aspectRatio={aspectRatio}
                     />
@@ -228,18 +230,18 @@ function PreviewVideo({ src, poster, aspectRatio }: { src: string; poster?: stri
     );
 }
 
-// The thumbnail stands in until the picture has loaded. Then the pictures an arrow key would show next load too, after
-// this one, so they never slow it down.
+// The thumbnail stands in until the picture has loaded. The thumbnails an arrow key would show next load at once, and
+// their pictures after this one, so they never slow it down.
 function ProgressiveImage({
     thumbnailUrl,
     previewUrl,
-    neighborUrls,
+    neighbors,
     alt,
     aspectRatio,
 }: {
     thumbnailUrl?: string;
     previewUrl: string;
-    neighborUrls: readonly string[];
+    neighbors: readonly { thumbnailUrl?: string; previewUrl: string }[];
     alt: string;
     aspectRatio?: number;
 }) {
@@ -265,12 +267,17 @@ function ProgressiveImage({
     return (
         <div className="relative rounded" style={style}>
             {/* The thumbnail leaves as the picture shows, as its upscaled edges would show through the transparent
-                parts of an SVG or PNG. */}
+                parts of an SVG or PNG. Loaded is not decoded, and Firefox would draw the empty box meanwhile, so both
+                decode before they are drawn. */}
             {thumbnailUrl && !loaded && (
-                <img src={thumbnailUrl} alt={alt} className="absolute inset-0 w-full h-full rounded object-contain" />
+                <img
+                    src={thumbnailUrl}
+                    alt={alt}
+                    decoding="sync"
+                    className="absolute inset-0 w-full h-full rounded object-contain"
+                />
             )}
-            {/* Invisible until it has loaded, so one that fails leaves the thumbnail and no broken-image icon. Loaded is not
-                decoded, and Firefox would draw the empty box meanwhile, so it decodes before it is drawn. */}
+            {/* Invisible until it has loaded, so one that fails leaves the thumbnail and no broken-image icon. */}
             <img
                 ref={previewRef}
                 src={previewUrl}
@@ -279,7 +286,12 @@ function ProgressiveImage({
                 className={cn('absolute inset-0 w-full h-full rounded object-contain', !loaded && 'opacity-0')}
                 onLoad={(e) => showLoaded(e.currentTarget)}
             />
-            {loaded && neighborUrls.map((url) => <img key={url} src={url} alt="" hidden />)}
+            {neighbors.map((neighbor) => (
+                <Fragment key={neighbor.previewUrl}>
+                    {neighbor.thumbnailUrl && <img src={neighbor.thumbnailUrl} alt="" hidden />}
+                    {loaded && <img src={neighbor.previewUrl} alt="" hidden />}
+                </Fragment>
+            ))}
         </div>
     );
 }
