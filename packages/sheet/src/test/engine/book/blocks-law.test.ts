@@ -1,16 +1,28 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
-import { MAX_VALUE_SLOTS } from '@workspace/lib/sheets/limits';
+import { EXTRA_WEIGHT, MAX_STYLE_RUNS, MAX_VALUE_SLOTS } from '@workspace/lib/sheets/limits';
 import type { CellContent, InputOp, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
+import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
 import { inputOfBlocks } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
+import { unitsOf } from '../../../engine/book/extras';
 import { reachesEngine, Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
 import { seedChunks } from '../../seeds';
-import { randomAnyOp, randomBookContent, randomLinesOp, randomMoveOp } from './batches';
+import {
+    randomAnyOp,
+    randomBookContent,
+    randomCopyOp,
+    randomFormatOp,
+    randomLinesOp,
+    randomMoveOp,
+    randomRecordOp,
+    randomReorderOp,
+    randomSheetOp,
+} from './batches';
 import type { Book, Random } from './book-fixtures';
 import { below, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
@@ -18,7 +30,7 @@ import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
 import { refusalOf } from './room-fixtures';
 
-const STEPS = 5;
+const STEPS = 6;
 const LINK: CellLink = { type: 'webpage', address: 'https://eigen.is' };
 const CONTENTS: readonly (CellContent | null)[] = [
     null,
@@ -44,6 +56,21 @@ const SHAPES = [
     'block',
     'block',
 ] as const;
+// The ops drawn among the blocks inputs: moves and line edits, which read blocks too, come up most.
+const OTHERS: readonly ((random: Random, model: Model) => Op)[] = [
+    randomMoveOp,
+    randomMoveOp,
+    randomMoveOp,
+    randomLinesOp,
+    randomLinesOp,
+    randomLinesOp,
+    randomReorderOp,
+    randomFormatOp,
+    randomRecordOp,
+    randomSheetOp,
+    randomCopyOp,
+    randomAnyOp,
+];
 
 // What the books of this run drew and checked, for the floors of the last test.
 const drawn = new Map<string, number>();
@@ -113,15 +140,19 @@ function randomRects(random: Random, linkRow: number): Rect[] {
     return rects;
 }
 
-function randomContent(random: Random, [top, left, bottom, right]: Rect): CellContent | null {
+// `filled` is how often a wide rectangle holds something.
+function randomContent(random: Random, [top, left, bottom, right]: Rect, filled: number): CellContent | null {
     const cells = (bottom - top + 1) * (right - left + 1);
     if (cells > 200_000) return null;
-    if (cells > 5_000) return random() < 0.5 ? null : random() < 0.5 ? { link: LINK } : { v: 3 };
+    if (cells > 5_000) return random() >= filled ? null : random() < 0.5 ? { link: LINK } : { v: 3 };
     return pick(random, CONTENTS);
 }
 
 function randomBlocksOp(random: Random, sheet: string, linkRow: number): InputOp {
-    const runs = randomRects(random, linkRow).map((rect) => [rect, randomContent(random, rect)] as const);
+    const rects = randomRects(random, linkRow);
+    // A few filled rows of a wide stack pass the limit on cells, and the model writes each cell of a filled one.
+    const filled = rects.length > 100 ? 0.05 : 0.5;
+    const runs = rects.map((rect) => [rect, randomContent(random, rect, filled)] as const);
     if (random() >= 0.3) return inputOp(sheet, { runs });
     count('cell listed in a run');
     const [[top, left]] = runs[0];
@@ -159,23 +190,27 @@ function expectCounts(book: Workbook): void {
     expect({ slots, runs, bands, extras }).toEqual(walked);
 }
 
-// The slots of the model's cells: each column is as long as its last cell with a value or a formula.
-function slotsOf(model: Model): number {
+// Whether the model's cells are over the limit a refusal names: a column's slots reach down to its last value or
+// formula, and the formats leave out the looks, so a book over by its looks alone reads as not over.
+function isOver(model: Model, refused: RefusalKey): boolean {
     let slots = 0;
+    let units = 0;
     for (const { cells } of model.sheets.values()) {
         const lengths = new Map<number, number>();
         for (const [place, content] of cells) {
+            units += unitsOf(content);
             if (!reachesEngine(content)) continue;
             const [row, column] = place.split(',').map(Number);
             lengths.set(column, Math.max(lengths.get(column) ?? 0, row + 1));
         }
         for (const length of lengths.values()) slots += length;
     }
-    return slots;
+    if (refused === 'too-many-cells') return slots > MAX_VALUE_SLOTS;
+    return refused === 'too-many-formats' && units * EXTRA_WEIGHT > MAX_STYLE_RUNS;
 }
 
-// The model after the op and the op's inverse, or nothing when it is refused: with the model's key, or for more slots
-// than a book may hold, which the model does not weigh.
+// The model after the op and the op's inverse, or nothing when it is refused: with the model's key, or over a limit,
+// which the model does not weigh.
 function land(book: Workbook, model: Model, op: Op): { next: Model; inverse: Op[] } | undefined {
     const next = modelAfter(model, { ...model, ops: [op] });
     let inverse: Op[] = [];
@@ -187,9 +222,7 @@ function land(book: Workbook, model: Model, op: Op): { next: Model; inverse: Op[
         throw new Error(`${op.kind}: the book ${refused ?? 'lands it'}, the model ${next}`);
     }
     if (!refused) return { next, inverse };
-    const slots = slotsOf(next);
-    if (refused !== 'too-many-cells' || slots <= MAX_VALUE_SLOTS)
-        throw new Error(`${op.kind}: the book ${refused}, the model lands it in ${slots} slots`);
+    if (!isOver(next, refused)) throw new Error(`${op.kind}: the book ${refused}, the model lands it`);
     count('refused over the limit');
     return undefined;
 }
@@ -231,15 +264,7 @@ describe('engine/book — the law of blocks', () => {
         let before = bytes(book);
         expectReads(book, model);
         for (let step = 0; step < STEPS; step += 1) {
-            const draw = random();
-            const op =
-                draw < 0.6
-                    ? randomBlocksOp(random, sheet, linkRow)
-                    : draw < 0.72
-                      ? randomMoveOp(random, model)
-                      : draw < 0.82
-                        ? randomLinesOp(random, model)
-                        : randomAnyOp(random, model);
+            const op = random() < 0.5 ? randomBlocksOp(random, sheet, linkRow) : pick(random, OTHERS)(random, model);
             // The appliers and the frame weigh the book between writes: each time its counts must hold. An added sheet
             // is weighed before the book lists it.
             book.over = (more) => {
@@ -266,27 +291,29 @@ describe('engine/book — the law of blocks', () => {
         }
     });
 
-    test('these seeds drew every case', () => {
+    test('the seeds above drew every case', () => {
         const floors: [string, number][] = [
-            ['cell', 50],
+            ['cell', 47],
             ['far cell', 23],
-            ['full row', 12],
-            ['full column', 10],
-            ['one row', 35],
+            ['full row', 20],
+            ['full column', 15],
+            ['one row', 38],
             ['under links', 13],
-            ['far columns', 23],
-            ['block', 48],
-            ['beside the last', 55],
-            ['stack of 300', 4],
+            ['far columns', 22],
+            ['block', 47],
+            ['beside the last', 54],
+            ['stack of 300', 7],
             ['link row', 5],
             ['cell listed in a run', 7],
-            ['refused over the limit', 2],
-            ['input undone', 25],
-            ['move undone', 5],
-            ['lines undone', 2],
+            ['refused over the limit', 4],
+            ['input undone', 21],
+            ['move undone', 3],
+            ['lines undone', 4],
+            ['reorder undone', 2],
+            ['sheet undone', 5],
             ['record undone', 2],
-            ['format undone', 1],
-            ['blocks read', 16],
+            ['format undone', 2],
+            ['blocks read', 18],
         ];
         const short = floors.filter(([what, floor]) => (drawn.get(what) ?? 0) < floor);
         expect(short.map(([what, floor]) => `${what}: ${drawn.get(what) ?? 0} < ${floor}`)).toEqual([]);

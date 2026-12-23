@@ -1,6 +1,6 @@
 // The seeds of the random laws, cut into chunks that run as a test each, so a failure names the seeds to replay and no
-// test grows long. LAW_TIMES multiplies the seeds of every law for a hunt by hand: the seeds of a normal run stay the
-// first ones, and more tests follow them.
+// test grows long: `-t 'seed 1$'` replays one seed, where without the `$` it also runs 10 to 19. LAW_TIMES multiplies
+// the seeds of every law for a hunt by hand: the seeds of a normal run stay the first ones, and more tests follow them.
 
 const TIMES = Number(process.env['LAW_TIMES'] ?? 1);
 
