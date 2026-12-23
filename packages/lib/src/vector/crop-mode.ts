@@ -30,14 +30,15 @@ const MIN_KEPT = 1 / MAX_CROP_RATIO + 0.00001;
 // In scene units. Turning a point back and forth leaves less than this.
 const MOVED = 0.001;
 
-// The crop a picture is drawn with now, stored or from its fit. Null while a fitted picture's own size isn't known.
+// The crop a picture is drawn with now, stored or from its fit. Null while a fitted picture's own size isn't known yet.
+// A size of null is a picture that has none, such as some SVGs, which counts as its box.
 export function drawnCrop(
     { crop, objectFit, width, height }: Pick<VectorImageElement, 'crop' | 'objectFit' | 'width' | 'height'>,
-    size: ImageSize | undefined,
+    size: ImageSize | null | undefined,
 ): ImageCrop | null {
     const stored = parseCrop(crop);
     if (stored) return stored;
-    if (objectFit === 'fill') return NO_CROP;
+    if (objectFit === 'fill' || size === null) return NO_CROP;
     const fitted = size && fitCrop(objectFit, size, { width, height });
     return fitted ? (parseCrop(serializeCrop(fitted)) ?? NO_CROP) : null;
 }

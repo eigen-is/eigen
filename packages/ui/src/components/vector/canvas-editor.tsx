@@ -386,8 +386,8 @@ export function CanvasEditor({
         updateElement,
         undoManager,
     });
-    const croppingRef = useRef(false);
-    croppingRef.current = cropping;
+    // A double-click whose first press ended crop mode does nothing more.
+    const pressEndedCropRef = useRef(false);
 
     // The corner is a zero-size box, so boxToStyle maps it to the screen point at render time.
     const commentedElements = useMemo(
@@ -527,28 +527,25 @@ export function CanvasEditor({
         nudgeCrop: cropping ? nudgeCrop : undefined,
     });
 
-    // The host hears of a text session, so its menus grey what the keys skip. The viewport freezes for as long as one or
-    // crop mode is open, through the gestures' latch, because a pan or zoom would move the page away from under it.
+    // The viewport freezes while a text editor is open, through the gestures' latch, because a pan or zoom would move
+    // the page away from the editor over it. The host hears of the session too, so its menus grey what the keys skip.
     useEffect(() => {
         if (!textEditing) return;
-        onTextEditingChange(true);
-        return () => onTextEditingChange(false);
-    }, [textEditing, onTextEditingChange]);
-    useEffect(() => {
-        if (!textEditing && !cropping) return;
         frozenRef.current = true;
+        onTextEditingChange(true);
         return () => {
             frozenRef.current = false;
+            onTextEditingChange(false);
         };
-    }, [textEditing, cropping, frozenRef]);
+    }, [textEditing, frozenRef, onTextEditingChange]);
 
     // Safety net: any pointerup ends the freeze and drops leftover previews, because ObjectTransform's Escape and a
     // press that never moved fire no onCommit. A blur can swallow the pointerup, so it finishes a live gesture first.
     useEffect(() => {
         const clear = () => {
-            // An open text session or crop mode owns the freeze until it ends: the opening click's pointerup and every
-            // click inside it must not lift it.
-            if (editingRef.current || richTextEditRef.current || croppingRef.current) return;
+            // An open text session owns the freeze until it ends: the opening click's pointerup and every caret click
+            // must not lift it.
+            if (editingRef.current || richTextEditRef.current) return;
             frozenRef.current = false;
             transformStartedRef.current = false;
             setPreviews((p) => (Object.keys(p).length ? {} : p));
@@ -557,8 +554,8 @@ export function CanvasEditor({
         };
         const onBlur = () => {
             // The textarea's own onBlur commits a label session, and a rich-text session ends on its own click-away or
-            // Escape. Neither may lose the freeze here, nor may crop mode.
-            if (editingRef.current || richTextEditRef.current || croppingRef.current) return;
+            // Escape. Neither may lose the freeze here.
+            if (editingRef.current || richTextEditRef.current) return;
             finishRef.current();
             touchResetRef.current();
             clear();
@@ -581,8 +578,8 @@ export function CanvasEditor({
 
     // ObjectTransform claims Escape during a resize or rotate in the capture phase, so this never fires during a grip
     // drag.
-    const escRef = useRef({ hasSelection: false, tool, toolLocked });
-    escRef.current = { hasSelection: selectedIds.length > 0, tool, toolLocked };
+    const escRef = useRef({ cropping, hasSelection: false, tool, toolLocked });
+    escRef.current = { cropping, hasSelection: selectedIds.length > 0, tool, toolLocked };
     useEffect(() => {
         if (dialogOpen || focusInDetail) return;
         const onKeyDown = (e: KeyboardEvent) => {
@@ -609,7 +606,7 @@ export function CanvasEditor({
                 } else {
                     setPanning(false);
                 }
-            } else if (croppingRef.current) setCroppingId(null);
+            } else if (s.cropping) setCroppingId(null);
             else if (s.hasSelection) setSelectedIds([]);
             else if (s.tool !== 'select') setTool('select');
             else return;
@@ -968,7 +965,7 @@ export function CanvasEditor({
     // Empty canvas places a new text box there, as the Text tool's click does: the starting box with its corner on the
     // point.
     const openTextAtClient = (clientX: number, clientY: number) => {
-        if (!mayEdit()) return;
+        if (!mayEdit() || cropping || pressEndedCropRef.current) return;
         const p = clientToScene(clientX, clientY);
         if (offPage(p)) return;
         const hit = hitTestTopmost(ordered, p, viewportRef.current.zoom, committedById, coarse);
@@ -1052,6 +1049,13 @@ export function CanvasEditor({
     });
     touchResetRef.current = touch.reset;
 
+    // On the mouse event, which counts the clicks: the second press of a double-click must know what the first one did.
+    // The overlay and a pan keep their presses from it.
+    const onMouseDown = (e: React.MouseEvent) => {
+        if (e.detail < 2) pressEndedCropRef.current = cropping;
+        if (cropping) endCrop();
+    };
+
     const onPointerDown = (e: React.PointerEvent) => {
         // Read first: Radix closes the menu on this same press, and a touch handler may take its turn before the check.
         const closesMenu = pressClosesMenu();
@@ -1062,10 +1066,9 @@ export function CanvasEditor({
         if (touch.onPointerDown(e)) return;
         // A press that closes an open menu, such as File, only closes it.
         if (closesMenu) return;
-        // The open text editor and the crop overlay stop their own presses, so a press that reaches the container lands
-        // outside and ends the session. The next click selects or draws.
+        // The open text editor stops its own presses, so a press that reaches the container lands outside it and ends
+        // the session. The next click selects or draws.
         if (richTextEditRef.current) closeRichText();
-        if (cropping) endCrop();
         // The surface is select-none, so a run selected elsewhere would survive this click and keep ⌘C and ⌘X from the
         // element it selects.
         dropOutsideTextSelection(containerRef.current);
@@ -1080,6 +1083,8 @@ export function CanvasEditor({
         }
         if (e.button !== 0) return;
         if (!canEdit) return;
+        // A press outside the picture only ends crop mode, in onMouseDown.
+        if (cropping) return;
 
         const p = clientToScene(e.clientX, e.clientY);
         // A creation gesture starting on the backdrop is ignored. Select and eraser still work out there, so a marquee
@@ -1443,6 +1448,7 @@ export function CanvasEditor({
             )}
             style={{ cursor, backgroundColor: background }}
             onPointerDown={onPointerDown}
+            onMouseDown={onMouseDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
@@ -1575,19 +1581,27 @@ export function CanvasEditor({
                     />
                 )}
                 {cropDraft && (
-                    <CropOverlay
-                        {...cropDraft}
-                        boxToStyle={boxToStyle}
-                        screenDeltaToScene={screenDeltaToScene}
-                        minSize={MIN_ELEMENT_SIZE}
-                        snapBox={resizeSnapBox}
-                        onTransform={onCropTransform}
-                        onCommit={onCropCommit}
-                        onGestureEnd={() => {
-                            setPreviews({});
-                            setSnapLines([]);
-                        }}
-                    />
+                    // The overlay stops its presses, so the canvas takes the focus here: a panel field that kept it
+                    // would swallow the arrow keys and Escape.
+                    <div className="contents" onPointerDownCapture={() => containerRef.current?.focus()}>
+                        <CropOverlay
+                            {...cropDraft}
+                            boxToStyle={boxToStyle}
+                            screenDeltaToScene={screenDeltaToScene}
+                            minSize={MIN_ELEMENT_SIZE}
+                            snapBox={resizeSnapBox}
+                            onTransform={(change, start) => {
+                                frozenRef.current = true;
+                                onCropTransform(change, start);
+                            }}
+                            onCommit={onCropCommit}
+                            onGestureEnd={() => {
+                                frozenRef.current = false;
+                                setPreviews({});
+                                setSnapLines([]);
+                            }}
+                        />
+                    </div>
                 )}
                 {/* Last in the chrome layer, so the transform box's top-right grip, which sits on the corner a mark
                     claims, never covers one. Screen space keeps them one size at any zoom. */}

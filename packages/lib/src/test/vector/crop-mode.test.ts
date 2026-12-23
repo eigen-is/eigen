@@ -111,6 +111,15 @@ describe('the bounds of a stored crop', () => {
         const result = applyCropChange(small, { kind: 'frame', next: { ...next, width: 0.1 } }, NONE);
         expect(serializeCrop(result.crop)).not.toBeNull();
         expect(result.frame.width).toBeCloseTo(5.1, 1);
+        const { x, width } = result.frame;
+        expect(handle === 'e' ? x : x + width).toBeCloseTo(handle === 'e' ? 0 : next.x + 0.1, 8);
+    });
+
+    test('a handle leaves the other axis alone, also at the smallest part', () => {
+        const least: CropDraft = { frame: start.frame, crop: { l: 0.3, t: 0, r: 0.6995, b: 0 } };
+        const next = resized(least, 's', 0, -20);
+        const result = applyCropChange(least, { kind: 'frame', next }, NONE);
+        expect(result).toEqual({ frame: next, crop: { ...least.crop, b: 0.2 } });
     });
 
     test.each([
@@ -122,20 +131,30 @@ describe('the bounds of a stored crop', () => {
     });
 
     test('a picture keeps its size however often it moves, also at the smallest part', () => {
-        let now: CropDraft = { frame: start.frame, crop: { l: 0.49975, t: 0, r: 0.49975, b: 0 } };
+        let now: CropDraft = { frame: start.frame, crop: { l: 0.3, t: 0, r: 0.6995, b: 0 } };
         for (let i = 0; i < 50; i++) now = applyCropChange(now, { kind: 'photo', dx: 1.3, dy: 0 }, NONE);
         expect(1 - now.crop.l - now.crop.r).toBeCloseTo(0.0005, 10);
         expect(serializeCrop(now.crop)).not.toBeNull();
     });
 });
 
+test('a move of exactly half a step of the rounding keeps the size of the picture', () => {
+    const start: CropDraft = {
+        frame: { x: 0, y: 0, width: 100, height: 100, angle: 0 },
+        crop: { l: 0.25, t: 0, r: 0.25, b: 0 },
+    };
+    const { crop } = applyCropChange(start, { kind: 'photo', dx: -0.001, dy: 0 }, NONE);
+    expect(serializeCrop(crop)).toBe('0.25001 0 0.24999 0');
+});
+
 describe('snapping', () => {
     const start = draft();
 
     test('a frame edge that moved snaps to the edge of the picture, and one that did not stays', () => {
-        const flush: CropDraft = { frame: start.frame, crop: { ...start.crop, t: 0.01 } };
-        const next = resized(flush, 'w', -97, 0);
-        expect(snapFrameToPhoto(flush, next, NONE, 5)).toEqual({ ...flush.frame, x: 0, width: 300 });
+        const flush: CropDraft = { frame: start.frame, crop: { l: 0.49, t: 0.01, r: 0.01, b: 0.3 } };
+        const next = resized(flush, 'w', -193, 0);
+        const snapped = snapFrameToPhoto(flush, next, NONE, 5);
+        expect(snapped).toEqual({ ...flush.frame, x: -96, width: 396 });
         expect(snapFrameToPhoto(flush, next, NONE, 2)).toEqual(next);
     });
 
@@ -165,6 +184,10 @@ describe('the crop a picture is drawn with', () => {
     ] as const)('is %s', (_, picture, size, crop) => {
         const drawn = drawnCrop(picture, size);
         expect(drawn && serializeCrop(drawn)).toBe(crop);
+    });
+
+    test('is the whole of a fitted one that has no size of its own', () => {
+        expect(drawnCrop({ ...box, crop: '', objectFit: 'contain' }, null)).toEqual({ l: 0, t: 0, r: 0, b: 0 });
     });
 
     test.each(['contain', 'cover'] as const)('is not known for %s before its size is', (objectFit) => {

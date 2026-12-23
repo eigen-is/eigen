@@ -127,3 +127,10 @@ test('the picture lies around the frame, mirrored about its middle', async () =>
     ]);
     expect(box?.parentElement?.style.transform).toBe('scale(-1, 1)');
 });
+
+test('the faded picture leaves the frame open, for the host to draw', async () => {
+    await render();
+    expect(document.querySelector('img')?.style.clipPath).toBe(
+        'polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 25% 0%, 75% 0%, 75% 100%, 25% 100%, 25% 0%)',
+    );
+});
