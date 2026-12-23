@@ -227,7 +227,7 @@ export function EventFormFields({
                     <UsersRound
                         className={cn('h-4 w-4 text-muted-foreground shrink-0', detailsDisabled ? 'mt-0.5' : 'mt-2.5')}
                     />
-                    <div className="flex-1">{guests}</div>
+                    <div className="min-w-0 flex-1">{guests}</div>
                 </div>
             )}
 
