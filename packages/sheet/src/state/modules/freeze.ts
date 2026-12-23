@@ -190,17 +190,12 @@ function farEnd([first, last]: readonly number[], focus: number | undefined) {
     return focus === last ? first : undefined;
 }
 
-// Where the handle that sets the frozen rows sits: under the last frozen row, or at the top with none frozen.
-export function getFrozenHandleTop(ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatarow' | 'scrollTop'>) {
-    const { frozenRows } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
-    if (!frozenRows) return ctx.scrollTop;
-    return ctx.visibledatarow[frozenRows - 1] + ctx.scrollTop;
+// Where the handle that sets the frozen rows sits in the row header, which no scroll moves: under the last frozen row,
+// or at the top with none frozen.
+export function getFrozenHandleTop(freeze: Freeze | undefined) {
+    return freeze?.rows?.pos ?? 0;
 }
 
-export function getFrozenHandleLeft(
-    ctx: Pick<Context, 'book' | 'currentSheetId' | 'visibledatacolumn' | 'scrollLeft'>,
-) {
-    const { frozenColumns } = ctx.book.sheet(ctx.currentSheetId)?.fields ?? {};
-    if (!frozenColumns) return ctx.scrollLeft;
-    return ctx.visibledatacolumn[frozenColumns - 1] - 2 + ctx.scrollLeft;
+export function getFrozenHandleLeft(freeze: Freeze | undefined) {
+    return freeze?.columns ? freeze.columns.pos - 2 : 0;
 }

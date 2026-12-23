@@ -6,12 +6,12 @@
 import { SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { useGrid, useWorkbook, WorkbookContext } from '../../context';
+import { useCallback, useContext, useState } from 'react';
+import { useWorkbook, WorkbookContext } from '../../context';
+import { useFreeze } from '../../hooks/useFreeze';
 import type { Freeze } from '../../state';
 import {
     computeRowHeaderRegions,
-    freezeOf,
     getFrozenHandleTop,
     handleFreezeHandleMouseDown,
     handleHeaderMouseDown,
@@ -26,9 +26,8 @@ import { OverlayRegion } from './OverlayRegion';
 
 export const RowHeader: React.FC = () => {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
-    const grid = useGrid();
+    const freeze = useFreeze();
     const cellmainHeight = useWorkbook((c) => c.cellmainHeight);
-    const scrollTop = useWorkbook((c) => c.scrollTop);
     const rowsResizing = useWorkbook((c) => c.rowsResizing);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const pickingRange = useWorkbook((c) => c.pickingRange);
@@ -36,13 +35,11 @@ export const RowHeader: React.FC = () => {
     // A long press opens the row menu on touch, as it does on the cell area. A touch browser sends no contextmenu,
     // so without it a header has no menu there.
     const longPress = useLongPress<null>((_item, x, y) => openAtPoint(x, y));
-    const contentRef = useRef<HTMLDivElement>(null);
     const [hoverLocation, setHoverLocation] = useState({
         row: -1,
         row_pre: -1,
         row_index: -1,
     });
-    const freezeHandleTop = getFrozenHandleTop({ ...grid, scrollTop });
 
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
@@ -114,25 +111,9 @@ export const RowHeader: React.FC = () => {
         [refs.cellArea, refs.workbookContainer, setContext],
     );
 
-    // The header follows the one scroll offset on the bus by translating its content. The scroll handler calls it
-    // synchronously, so the header moves in step with the canvas labels, and the first call sets the offset on mount.
-    useEffect(() => {
-        const applyOffset = () => {
-            if (contentRef.current) {
-                contentRef.current.style.transform = `translateY(${-refs.globalCache.scrollTop}px)`;
-            }
-        };
-        applyOffset();
-        refs.globalCache.scrollListeners.add(applyOffset);
-        return () => {
-            refs.globalCache.scrollListeners.delete(applyOffset);
-        };
-    }, [refs.globalCache]);
-
     // The header splits into the body's panes on its own axis: a frozen band that stays put and a main band that
     // scrolls. Each band's clip cuts the highlights at the freeze boundary.
     const headerWidth = SHEET_ROW_HEADER_WIDTH - 1.5;
-    const freeze = freezeOf(grid);
     const rowFreeze: Freeze | undefined = freeze?.rows ? { rows: freeze.rows } : undefined;
     const regions = computeRowHeaderRegions(rowFreeze, headerWidth, cellmainHeight);
     const hoverRegion = overlayRegionForCell(regions, rowFreeze, hoverLocation.row_index, 0);
@@ -192,19 +173,16 @@ export const RowHeader: React.FC = () => {
                         ) : null}
                     </OverlayRegion>
                 </div>
-                {/* The freeze handle's position adds the scroll offset, so it stays put in the viewport while the content
-                    scrolls. It sits outside the panes, so no clip cuts it, as none cuts the body's drag lines. A freeze
-                    drag moves it directly. On a read-only grid it only shows the split and takes no press. */}
-                <div ref={contentRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-                    <div
-                        className="sheet-rows-freeze-handle"
-                        onMouseDown={onRowFreezeHandleMouseDown}
-                        style={{
-                            top: freezeHandleTop || 0,
-                            pointerEvents: changesLines ? undefined : 'none',
-                        }}
-                    />
-                </div>
+                {/* The handle sits outside the panes, so no clip cuts it, as none cuts the body's drag lines. A freeze drag
+                    moves it directly. On a read-only grid it only shows the split and takes no press. */}
+                <div
+                    className="sheet-rows-freeze-handle"
+                    onMouseDown={onRowFreezeHandleMouseDown}
+                    style={{
+                        top: getFrozenHandleTop(freeze),
+                        pointerEvents: changesLines ? undefined : 'none',
+                    }}
+                />
             </div>
             {/* Beside the header, not in it: a portal's events still bubble up the React tree, so the pointer over the
                 menu would hover the row or column behind it. */}
