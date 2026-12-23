@@ -43,7 +43,7 @@ type DriveDetailProps = {
 export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailProps) {
     const { user } = useAuth();
     const runner = useDriveFileActionRunner(path, siblings, actions.capabilities.canWrite);
-    // An arrow key held down a list draws rows it only passes, so whatever else asks the server waits for this answer.
+    // An arrow key held down a list draws rows it only passes, so whatever else it asks of an item waits for this answer.
     const { data: answer } = usePathInfo(path.ownerId, path.mountId, path.id);
     const isAnswered = !!answer;
 
@@ -103,9 +103,11 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
             {user && (
                 <>
                     <h3 className="eigen-section-label mt-6 mb-2">Shared with</h3>
-                    {isAnswered && (
-                        <DriveAccessList path={path} onShareClick={share && (() => actions.run(share.id, [path]))} />
-                    )}
+                    <DriveAccessList
+                        path={path}
+                        ancestorBreadcrumb={isAnswered ? undefined : []}
+                        onShareClick={share && (() => actions.run(share.id, [path]))}
+                    />
                 </>
             )}
             {isAnswered && <RecentActivity path={path} />}
@@ -138,7 +140,7 @@ function DetailsSection({
     } = useBreadcrumb(path.ownerId, path.mountId, isAnswered ? path.id : undefined);
     const chain = itemChain.slice(0, -1);
     const mountLabel = useMountLabel(path.ownerId, path.mountId);
-    const { displayName: ownerName } = usePerson(isAnswered ? parseReference(path.ownerId)?.ref : undefined);
+    const { displayName: ownerName } = usePerson(parseReference(path.ownerId)?.ref);
     const fromRoot = chain.length > 0 && !sharedChainHead(chain);
     const location = [
         fromRoot ? mountLabel : ownerName,

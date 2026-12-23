@@ -1,6 +1,6 @@
 // Drive's details draw a row before its item's own answer is there, and ask the server for nothing else until it is, so
-// an arrow key held down a list costs one request for each row it passes. The name, size, dates and type icon are there
-// at once, and so is a thumbnail the grid has already loaded.
+// an arrow key held down a list costs one request for each row it passes. The name, size, dates, type icon and who has
+// access are there at once, and so is a thumbnail the grid has already loaded.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -36,13 +36,13 @@ const message = row('message', 'mail.eml', 'message/rfc822');
 const feed = row('feed', 'feed.ics', 'text/calendar');
 const ROWS = [photo, animation, doc, paper, card, message, feed];
 
-// What the open row's details asked for, each once: the requests about the item or a person, without the owner's and
-// mount's prefix, and the pictures drawn.
+// What the open row's details asked for, each once: the requests about the item, without the owner's and mount's prefix,
+// and the pictures drawn. A person is looked up once for a whole list, so those don't count.
 const requested: string[] = [];
 function asked(): string[] {
     const pictures = [...document.querySelectorAll('img')].map((img) => new URL(img.src).pathname);
     const urls = [...requested, ...pictures].map((path) => path.replace(`/drive/${OWNER}/default/`, ''));
-    return [...new Set(urls)].filter((path) => /^(path|file|thumb)\/|lookup|avatar/.test(path)).sort();
+    return [...new Set(urls)].filter((path) => /^(path|file|thumb)\//.test(path)).sort();
 }
 
 // Each item's own answer waits here until the test gives it.
@@ -98,6 +98,7 @@ test('an arrow key held down a list asks for each row it passes and nothing else
         const text = document.body.textContent;
         expect(text).toContain(path.name.replace('.eigendoc', ''));
         expect(text).toContain('2.00 KB');
+        expect(text).toContain('1 person with access');
     }
 });
 

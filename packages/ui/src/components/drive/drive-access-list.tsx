@@ -30,13 +30,21 @@ export const GENERAL_ACCESS: Record<DriveVisibility, { label: string; descriptio
 
 export type DriveAccessListProps = {
     path: DrivePath;
+    // The folders above the item, for a host that has them. An empty list shows only what the item itself gives.
+    ancestorBreadcrumb?: readonly DrivePath[];
     className?: string;
     onShareClick?: (path: DrivePath) => void;
     scrollable?: boolean;
 };
 
-export function DriveAccessList({ path, className, onShareClick, scrollable }: DriveAccessListProps) {
-    const { allEntries } = useDriveAccess(path);
+export function DriveAccessList({
+    path,
+    ancestorBreadcrumb,
+    className,
+    onShareClick,
+    scrollable,
+}: DriveAccessListProps) {
+    const { allEntries } = useDriveAccess(path, undefined, ancestorBreadcrumb);
 
     const { visibility } = path;
     const count = allEntries.length;
