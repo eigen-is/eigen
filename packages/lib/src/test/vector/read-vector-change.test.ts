@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { ELEMENT_KINDS, VECTOR_STYLE_DEFAULTS } from '../../vector/kinds';
+import { newChartSpecParts, sampleChartSpec } from '../../charts';
+import { solidFill } from '../../vector/fill';
+import { ELEMENT_FIELDS, ELEMENT_KINDS, VECTOR_STYLE_DEFAULTS } from '../../vector/kinds';
 import { readVectorChange, readVectorFromDoc } from '../../vector/read-vector';
 import type { NewVectorElement, VectorElement, VectorScene } from '../../vector/types';
 import { serializeBinding } from '../../vector/types';
@@ -170,21 +172,91 @@ const SHAPE_VALUES: Record<string, readonly unknown[]> = {
 };
 const PLAIN_VALUES: Record<string, readonly unknown[]> = {
     x: [0, 12.5, -80, Number.NaN, 1e12, '5'],
-    width: [10, 200, -4],
+    y: [0, 7, -30, null],
+    width: [0, 10, 200, -4],
+    height: [0, 10, 200, -4],
     angle: [0, 45, 725],
+    commentCardIds: ['["c1"]', '', '['],
     opacity: [0, 50, 900, null],
-    strokeColor: ['#ff0000', 'url(#x)'],
-    html: ['<p>one</p>', '<p>two</p>', '<script>x</script>', '<p>open', 12],
-    text: ['label', 'two\nlines', ''],
-    labelWidth: [0, 40, 1e9],
+    strokeColor: ['#ff0000', 'transparent', 'url(#x)'],
+    strokeWidth: [0, 4, -1],
+    strokeStyle: ['solid', 'dashed', 'dotted', 'wavy'],
+    roughness: [0, 2, 99],
+    seed: [1, 7, 0],
+    fill: [solidFill('#00ff00'), solidFill('transparent'), '{'],
+    corners: ['straight', 'curved', 'round', 1],
+    html: ['<p>one</p>', '<p>two</p>', '', '<script>x</script>', '<p>open', 12],
+    fontFamily: ['Inter', 'Excalifont', 'a;b'],
+    fontSize: [12, 40, 1e9],
+    fontWeight: ['normal', 'bold', 700],
+    fontStyle: ['normal', 'italic', ''],
+    textDecoration: ['none', 'underline', 'blink'],
+    textAlign: ['left', 'right', 'middle'],
+    verticalAlign: ['top', 'bottom', 'middle'],
+    color: ['#0000ff', 'red'],
+    letterSpacing: [0, 3, 1e6],
+    lineHeight: [1, 2, 0],
+    padding: [0, 20, -5],
+    autoFit: [true, false],
+    startAngle: [0, 90, 400],
+    sweepAngle: [90, 360, 0],
+    ...Object.fromEntries(
+        Object.entries(newChartSpecParts(sampleChartSpec('column'))).map(([key, part]) => [key, [part, '{']]),
+    ),
+    axisColor: ['#888888', 'red'],
+    axisWidth: [0, 3, -1],
+    axisStyle: ['solid', 'dashed', 'wavy'],
+    seriesFillStyle: ['none', 'hachure', 'dots'],
+    seriesStrokeWidth: [0, 3, -1],
+    mediaName: ['a.png', '', 3],
+    objectFit: ['fill', 'cover', 'crop'],
+    roundness: ['sharp', 'round', 'bent'],
+    pressures: ['[0.5,0.7]', '', '['],
+    simulatePressure: [true, false, 'yes'],
+    startArrowhead: ['none', 'arrow', 'star'],
+    endArrowhead: ['none', 'triangle', 'star'],
     elbow: [true, false],
     fixedSegments: ['{"segments":[{"index":2,"start":[40,0],"end":[40,30]}]}', '', '['],
-    commentCardIds: ['["c1"]', '', '['],
-    autoFit: [true, false],
-    mediaName: ['a.png', 3],
+    text: ['label', 'two\nlines', ''],
+    labelWidth: [0, 40, 1e9],
     aNewerField: [1, 2],
 };
 const KINDS = Object.values(ELEMENT_KINDS).map((kind) => kind.type);
+
+// One element of every kind, and an arrow bound to each.
+function everyKind(): Y.Doc {
+    const doc = new Y.Doc();
+    doc.transact(() => {
+        writeFrameInDoc(doc, { id: 'f1', index: 'a0' });
+        for (const [i, type] of KINDS.entries()) {
+            const line = '[[0,0],[50,20]]';
+            add(doc, type, `a${i}`, { type, seed: 1, path: UNIT_SQUARE, closed: true, points: line });
+            add(doc, `to-${type}`, `b0${i + 1}`, { type: 'arrow', points: line, endBinding: boundTo(type) });
+        }
+    });
+    return doc;
+}
+
+describe('a change to one field of any kind of element', () => {
+    test.each(Object.entries({ ...SHAPE_VALUES, ...PLAIN_VALUES }))(
+        '%s: the scene equals a whole read',
+        (field, values) => {
+            const doc = everyKind();
+            const live = watch(doc);
+            for (const type of KINDS) {
+                for (const value of values) {
+                    set(doc, type, { [field]: value });
+                    expect(live.scene).toEqual(readVectorFromDoc(doc));
+                }
+            }
+        },
+    );
+
+    test('the values cover every stored field', () => {
+        const written = Object.keys({ ...SCENE_VALUES, ...SHAPE_VALUES, ...PLAIN_VALUES });
+        expect(ELEMENT_FIELDS.filter((field) => !written.includes(field))).toEqual([]);
+    });
+});
 
 // A random session: two people with undo, whose changes reach each other late and in batches. After every transaction
 // in the watched document, its scene must equal a whole read, and a plain edit must keep every other object.
