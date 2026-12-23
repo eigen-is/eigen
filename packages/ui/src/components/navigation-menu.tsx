@@ -55,7 +55,7 @@ function NavigationMenuContent({ className, ...props }: React.ComponentProps<typ
         <NavigationMenuPrimitive.Content
             data-slot="navigation-menu-content"
             className={cn(
-                'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 absolute top-full left-0 z-[51] mt-1 w-max origin-top-left rounded-md border shadow-md',
+                'bg-popover text-popover-foreground data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 absolute top-full left-0 z-[51] mt-1 w-max origin-top-left rounded-md border shadow-md',
                 className,
             )}
             {...props}
