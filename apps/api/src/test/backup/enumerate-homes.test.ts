@@ -21,7 +21,7 @@ import { getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { createTeam, createTestUser, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
-import { whileUnreadable } from '../unreadable-test-helpers';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 
 describe('Backup enumerateHomes', () => {
     const stamp = Date.now();
@@ -92,7 +92,7 @@ describe('Backup enumerateHomes', () => {
     });
 
     // Its capture then fails and is reported, where a skipped home would be missing from the archive with no word.
-    test.skipIf(process.getuid?.() === 0)('lists a home whose folder it cannot read', async () => {
+    testUnlessRoot('lists a home whose folder it cannot read', async () => {
         const { id } = await createTestUser(`enumerate-locked-${stamp}@test.eigen.is`, 'testpassword123', 'Locked');
         await evictHome(id);
         mkdirSync(getUserHomePath(id), { recursive: true });
@@ -103,7 +103,7 @@ describe('Backup enumerateHomes', () => {
         });
     });
 
-    test.skipIf(process.getuid?.() === 0)('tells mount settings it cannot read from a home without any', async () => {
+    testUnlessRoot('tells mount settings it cannot read from a home without any', async () => {
         const folder = mkdtempSync(join(TEST_DATA_DIR, 'enumerate-mounts-'));
         expect(readHomeMounts(folder)).toEqual({});
         writeFileSync(join(folder, PATHS.SETTINGS), '{}');

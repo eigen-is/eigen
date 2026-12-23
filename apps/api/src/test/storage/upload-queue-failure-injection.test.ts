@@ -28,7 +28,7 @@ import { whileDiskFull } from '../full-disk-test-helpers';
 import { overwriteFile, seedFile, withFailingWrite } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
-import { whileUnreadable } from '../unreadable-test-helpers';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { eventually, present } from '../wait-test-helpers';
 
 // Failure-injection pass over the write-behind upload queue (docs/SYNC.md, upload-queue.ts):
@@ -378,7 +378,7 @@ describe('a drain that ends without an upload', () => {
 
 describe('unreadable staged copy', () => {
     // The copy may be the only one of its bytes, so it waits for the disk while the other uploads go on.
-    test.skipIf(process.getuid?.() === 0).each(['folder', 'file'] as const)(
+    testUnlessRoot.each(['folder', 'file'] as const)(
         'a pending upload behind a locked %s keeps its row and copy, and lands once it can be read',
         async (locked) => {
             const id = `staging-locked-${locked}`;

@@ -1493,6 +1493,7 @@ describe('Backup restore of the avatar', () => {
     // The avatar is the one file a restore writes outside the home folder, into the server-wide
     // avatars directory, and its name comes out of the archive.
     test("plants nothing for another user, and puts this user's own picture back", async () => {
+        await getTestContext();
         const user = await createTestUser(emailOf('restore-avatar'), PASSWORD, 'Restore Avatar');
         await authedRequest(user.sessionToken, `/drive/${user.id}/mounts`);
         const own = join(getAvatarsDir(), `${user.id}.webp`);

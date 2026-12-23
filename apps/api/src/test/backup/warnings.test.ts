@@ -30,7 +30,7 @@ import {
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
-import { whileUnreadable } from '../unreadable-test-helpers';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { findOrFail, present } from '../wait-test-helpers';
 import { MARKER_DB_CONFIG, snapshotInto, waitForJob } from './backup-test-helpers';
 
@@ -358,7 +358,7 @@ describe('Backup of a drive that holds no object at all', () => {
     });
 
     // An unreadable folder answers every exists() with false, as a missing one does.
-    test.skipIf(process.getuid?.() === 0)('a drive whose data folder cannot be read fails the home', async () => {
+    testUnlessRoot('a drive whose data folder cannot be read fails the home', async () => {
         const { user, home, mountId } = await newUser('unreadable');
         const root = await rootOf(user, mountId);
         for (const name of ['a.png', 'b.png']) await upload(user, mountId, root.id, name, TEST_PNG_BYTES);
@@ -374,7 +374,7 @@ describe('Backup of a drive that holds no object at all', () => {
     });
 
     // The drive could not open it either, so only the settings name it.
-    test.skipIf(process.getuid?.() === 0)('a drive whose metadata.db cannot be read fails the home', async () => {
+    testUnlessRoot('a drive whose metadata.db cannot be read fails the home', async () => {
         const { home } = await newUser('unreadable-metadata');
         const id = 'unreadable-metadata';
         await home.settings.set({ mounts: { [id]: { storageType: 'local-key', maxSizeMB: 100, enabled: true } } });

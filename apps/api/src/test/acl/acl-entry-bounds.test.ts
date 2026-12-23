@@ -15,7 +15,7 @@ const MOUNT = 'default';
 const viewer = (id: string) => ({ id, read: true, write: false });
 const withoutRights = (id: string) => ({ id, read: false, write: false });
 
-// An ACL id is an email or a team id; the chat invite route bounds the same field by EMAIL_MAX_LENGTH,
+// An ACL id is a member's id, an email or a team id. The chat invite route bounds the same field by EMAIL_MAX_LENGTH,
 // and an unbounded one would flow into the share registry, notifications and invite mail as-is.
 describe('ACL entry bounds', () => {
     let ctx: TestContext;
