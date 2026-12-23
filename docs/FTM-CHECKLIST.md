@@ -63,7 +63,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 | [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
 | [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, aliases for a person, forwarding and rules, conversation view, Autoconfig and Autodiscover | 9, 20, 59, 62 to 64, 67, 74, 75, 217, 218 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
-| [Calendar pack](ROADMAP.md#calendar-pack) | Reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
+| [Calendar pack](ROADMAP.md#calendar-pack) | Reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 86, 89, 90, 92, 93, 174 |
 
 These gaps still have no proposal and no roadmap row:
 
