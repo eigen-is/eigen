@@ -143,22 +143,33 @@ function webAppMetadataPlugin(): Plugin {
     };
 }
 
-// Every app asks for the session and the server's config before it draws, so its page starts both beside its scripts.
-// Only a build: in dev the scripts take seconds, and the browser warns about a preload nothing has used yet.
+// Every app asks for the session and the server's config before it draws, and draws its first text in Inter, so its page
+// starts all three beside its scripts. Only a build: in dev the scripts take seconds, and the browser warns about a
+// preload nothing has used yet.
 function preloadPlugin(): Plugin {
     let apiHost = '';
+    let base = '';
     return {
         name: 'eigen-preload',
         apply: 'build',
         configResolved(config) {
             apiHost = config.env.VITE_API_HOST ?? '';
+            base = config.base;
         },
-        transformIndexHtml: () =>
-            ['auth/get-session', 'p/config'].map((read) => ({
-                tag: 'link',
-                attrs: { rel: 'preload', as: 'fetch', href: `${apiHost}/${read}`, crossorigin: 'use-credentials' },
-                injectTo: 'head',
-            })),
+        transformIndexHtml(_, { bundle = {} }) {
+            const fonts = Object.values(bundle).filter(
+                (file) => file.type === 'asset' && file.names.includes('Inter-Variable.latin.woff2'),
+            );
+            return [
+                ...['auth/get-session', 'p/config'].map((read) => ({
+                    as: 'fetch',
+                    href: `${apiHost}/${read}`,
+                    crossorigin: 'use-credentials',
+                })),
+                // Fonts load in anonymous CORS mode, and a preload in any other is fetched a second time.
+                ...fonts.map(({ fileName }) => ({ as: 'font', href: `${base}${fileName}`, crossorigin: 'anonymous' })),
+            ].map((attrs) => ({ tag: 'link', attrs: { rel: 'preload', ...attrs }, injectTo: 'head' }));
+        },
     };
 }
 
