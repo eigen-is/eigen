@@ -9,8 +9,9 @@ import type { VectorElement, VectorElementPatch, ZOp } from '@workspace/lib/vect
 import { NUDGE_STEP, NUDGE_STEP_LARGE } from '@workspace/lib/vector';
 import { holdCapture } from '@workspace/ui/components/properties-panel';
 import type { RefObject } from 'react';
-import { useEffect, useMemo } from 'react';
+import { useCallback } from 'react';
 import type * as Y from 'yjs';
+import { useNudgeBurst } from '../../../hooks/use-nudge-burst';
 import { useZOrderHotkeys } from '../../properties-panel/z-order';
 import { applyZOrder, deleteSelection, duplicateSelection, selectAllElements } from './selection-ops';
 import type { VectorTool } from './use-tool';
@@ -51,23 +52,8 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
 
     useYjsUndoHotkeys(undoManager, params.enabled);
 
-    // The listeners sit in the capture phase, ahead of the hotkey handlers, so the op that ends a run is sealed off
-    // from it by the time it writes.
-    const burst = useMemo(() => createNudgeBurst(undoManager), [undoManager]);
-    useEffect(() => {
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (endsNudgeBurst(e.key)) burst.end();
-        };
-        document.addEventListener('keydown', onKeyDown, true);
-        document.addEventListener('pointerdown', burst.end, true);
-        window.addEventListener('blur', burst.end);
-        return () => {
-            document.removeEventListener('keydown', onKeyDown, true);
-            document.removeEventListener('pointerdown', burst.end, true);
-            window.removeEventListener('blur', burst.end);
-            burst.end();
-        };
-    }, [burst]);
+    const holdNudges = useCallback(() => holdCapture(undoManager), [undoManager]);
+    const beginNudge = useNudgeBurst(holdNudges);
 
     const deleteSelected = () => deleteSelection(selectedIds, params.deleteElements, setSelection, undoManager);
 
@@ -84,7 +70,7 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
             return el ? [{ id, fields: params.nudgeCrop?.(dx, dy) ?? { x: el.x + dx, y: el.y + dy } }] : [];
         });
         if (!patches.length) return;
-        burst.begin();
+        beginNudge();
         params.updateElements(patches);
     };
 
@@ -148,22 +134,3 @@ const NUDGES = [
     ['Shift+ArrowUp', 0, -NUDGE_STEP_LARGE],
     ['Shift+ArrowDown', 0, NUDGE_STEP_LARGE],
 ] as const;
-
-const BURST_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Shift', 'Meta', 'Control', 'Alt']);
-
-export const endsNudgeBurst = (key: string): boolean => !BURST_KEYS.has(key);
-
-// A run of nudges is one undo step. Two taps often land further apart than the undo manager's 500 ms window, so the
-// run holds the window open as a gesture does.
-export function createNudgeBurst(undoManager: Y.UndoManager | null): { begin: () => void; end: () => void } {
-    let release: (() => void) | null = null;
-    return {
-        begin: () => {
-            release ??= holdCapture(undoManager);
-        },
-        end: () => {
-            release?.();
-            release = null;
-        },
-    };
-}
