@@ -39,15 +39,19 @@ const StateDone = 4;
 const findDoubleNewline = createSearch('\r\n\r\n');
 const decoder = new TextDecoder();
 
-// Extract a parameter from a Content-Disposition value, honoring quoted strings
-// with backslash escapes (`filename="we \"love\" quotes.txt"`).
-const NAME_PARAM = /(?:^|;)\s*name\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]*))/i;
-const FILENAME_PARAM = /(?:^|;)\s*filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]*))/i;
+// A browser writes a quote or line break in a name as %22, %0D or %0A and leaves a backslash as it is. An older curl
+// writes a quote as \", so that counts as one only where a closing quote still follows.
+const NAME_PARAM = /(?:^|;)\s*name\s*=\s*(?:"((?:\\"|[^"])*)"|([^;\s]*))/i;
+const FILENAME_PARAM = /(?:^|;)\s*filename\s*=\s*(?:"((?:\\"|[^"])*)"|([^;\s]*))/i;
 
 function dispositionParam(value: string, param: RegExp): string | undefined {
     const match = param.exec(value);
-    if (!match) return undefined;
-    return match[1] !== undefined ? match[1].replace(/\\(.)/g, '$1') : match[2];
+    const quoted = match?.[1];
+    if (quoted === undefined) return match?.[2];
+    return quoted
+        .replace(/\\"|%22/g, '"')
+        .replaceAll('%0D', '\r')
+        .replaceAll('%0A', '\n');
 }
 
 function parsePartHeader(header: Uint8Array): Extract<MultipartEvent, { type: 'part' }> {

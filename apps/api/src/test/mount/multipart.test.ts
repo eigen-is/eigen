@@ -167,23 +167,24 @@ describe('multipart parser', () => {
         expect(await rejectionOf(collect(request, 1024))).toBeInstanceOf(MaxFileSizeExceededError);
     });
 
-    test('parses quoted filenames with escaped quotes and special characters', async () => {
+    // A browser writes a quote as %22 and leaves a backslash alone. An older curl writes a quote as \".
+    test.each([
+        ['say %22hi%22.txt', 'say "hi".txt'],
+        ['we \\"love\\" ünïcode;.txt', 'we "love" ünïcode;.txt'],
+        ['back\\slash.txt', 'back\\slash.txt'],
+        ['two\\\\slashes.txt', 'two\\\\slashes.txt'],
+        ['ends in a slash\\', 'ends in a slash\\'],
+        ['slash\\%22quote.txt', 'slash\\"quote.txt'],
+        ['Icon%0D', 'Icon\r'],
+        ['two%0D%0Alines.txt', 'two\r\nlines.txt'],
+        ['50%25 off%2F.txt', '50%25 off%2F.txt'],
+    ])('reads the filename %j', async (sent, filename) => {
         const message = concat(
-            enc.encode(
-                `--${BOUNDARY}\r\n` +
-                    `Content-Disposition: form-data; name="file"; filename="we \\"love\\" ünïcode;.txt"\r\n` +
-                    `Content-Type: text/plain\r\n\r\nx\r\n`,
-            ),
+            enc.encode(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="${sent}"\r\n\r\nx\r\n`),
             closer(),
         );
-        const events = await collect(requestOf([message]));
 
-        expect(events[0]).toEqual({
-            type: 'part',
-            name: 'file',
-            filename: 'we "love" ünïcode;.txt',
-            mediaType: 'text/plain',
-        });
+        expect((await collect(requestOf([message])))[0]).toMatchObject({ type: 'part', name: 'file', filename });
     });
 
     test('handles an empty file part', async () => {

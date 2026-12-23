@@ -85,6 +85,14 @@ describe('Streaming Upload', () => {
         expect(data2.name).toBe('duplicate (2).txt');
     });
 
+    test('a quote in a filename stays, and a backslash or a line break becomes an underscore', async () => {
+        const files = ['say "hi".txt', 'back\\slash.txt', 'Icon\r'].map((name) => new File(['x'], name));
+        const { sessionToken, id: ownerId } = ctx.alice.user;
+        const uploaded = await driveUploadMultiple(sessionToken, ownerId, aliceMountId, folderId, files);
+
+        expect(uploaded.map(({ name }) => name)).toEqual(['say "hi".txt', 'back_slash.txt', 'Icon_']);
+    });
+
     test('upload to non-existent folder returns 404', async () => {
         const file = new File(['test'], 'test.txt', { type: 'text/plain' });
         const formData = new FormData();
