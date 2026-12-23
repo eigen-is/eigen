@@ -83,6 +83,7 @@ import {
     updateCommentDecorations,
 } from './extensions/comment-mark';
 import type { EquationOptions } from './extensions/equation';
+import { endCropping } from './extensions/figure-crop';
 import type { FigureFrameOptions } from './extensions/figure-frame';
 import { insertNote } from './extensions/footnote';
 import { TextBoxContext } from './extensions/text-box';
@@ -94,6 +95,7 @@ import { useOutlineShown } from './hooks/use-outline-shown';
 import { useSelectionPanel } from './hooks/use-selection-panel';
 import { cellBackground, selectCellCommands } from './hooks/use-toolbar-state';
 import { useYMapRead } from './hooks/use-y-map-read';
+import { FigureImageMenuItems } from './image-actions';
 import type { DocLink } from './link-at';
 import type { LinkDialogTarget } from './link-dialog';
 import { LinkDialog, linkDialogTarget } from './link-dialog';
@@ -226,6 +228,7 @@ const TiptapEditor = ({
     const needsScaleRef = useRef(false);
     const documentRef = useRef<HTMLDivElement | null>(null);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+    const pressedRef = useRef<EventTarget | null>(null);
     const handleAddCommentRef = useRef<(() => void) | null>(null);
     const openCommentRef = useRef((_cardId: string) => {});
     const toggleCommentsRef = useRef(() => {});
@@ -315,7 +318,7 @@ const TiptapEditor = ({
             provider,
             editable: canWrite,
             target: { undoManager, cardIds: () => new Set(Object.keys(cardsRef.current)) },
-            figure: figureFrame,
+            figure: { ...figureFrame, crop: !isMobile },
             chart: { ...figureFrame, onEditData: () => setChartDataOpen(true) },
             equation: { ...equation, onOpenComment: openComment },
             table: { onContextMenu: (...args) => tableContextMenuRef.current(...args) },
@@ -384,6 +387,7 @@ const TiptapEditor = ({
     const story = useOpenStory(editor, storyEditors, bandsAllowed);
     leaveStoryRef.current = story.leave;
     const openStory = (pos: number, at: { left: number; top: number } | null) => {
+        endCropping(activeEditor);
         setEditingBand(null);
         story.open(pos, { focus: true, at, selection: null });
     };
@@ -434,6 +438,7 @@ const TiptapEditor = ({
     jumpToHeadingRef.current = jumpToHeading;
     // A double-click puts the caret where it was, a menu at the band's end.
     const enterBand = (root: BandRoot, at?: { left: number; top: number }) => {
+        endCropping(activeEditor);
         story.close();
         setEditingBand(root);
         const band = bands[root];
@@ -531,6 +536,7 @@ const TiptapEditor = ({
     const menuLink = selectionItem?.link;
     const [linkDialog, setLinkDialog] = useState<(LinkDialogTarget & { open: boolean }) | null>(null);
     const figureContextMenu = useContextMenu<{
+        picture: boolean;
         imagePath: DrivePath | undefined;
         chart: EigenClipboardChartItem | null;
         comment: CommentContextMenuItem | null;
@@ -543,7 +549,8 @@ const TiptapEditor = ({
         if (!canWrite && !imagePath && !chart && !comment) return;
         // Selected first, so Add comment anchors to it.
         editor.commands.setNodeSelection(pos);
-        figureContextMenu.handleContextMenu(event, { imagePath, chart, comment });
+        const picture = node.type.name === 'figure';
+        figureContextMenu.handleContextMenu(event, { picture, imagePath, chart, comment });
     };
     const menuChart = figureContextMenu.item?.chart;
     // Only the body's images, charts and text boxes open this menu, and a comment anchors on each.
@@ -844,8 +851,18 @@ const TiptapEditor = ({
                                         pageless ? 'eigen-paper bg-white' : 'bg-muted',
                                         needsScale && 'overflow-x-hidden',
                                     )}
+                                    onPointerDownCapture={(e) => {
+                                        pressedRef.current = e.target;
+                                    }}
                                     onClick={(e) => {
-                                        if (e.target === scrollContainerRef.current && !editingBand) {
+                                        // Safari gives a drag from the page to the grey a click here, which began there.
+                                        const pressed = pressedRef.current ?? e.target;
+                                        pressedRef.current = null;
+                                        // A press in the text changes the selection, which ends a crop too.
+                                        if (pressed instanceof Element && !activeEditor.view.dom.contains(pressed)) {
+                                            endCropping(activeEditor);
+                                        }
+                                        if (pressed === scrollContainerRef.current && !editingBand) {
                                             editor.commands.blur();
                                         }
                                     }}
@@ -1082,6 +1099,7 @@ const TiptapEditor = ({
                             onCopy={() => runClipboardCommand(editor, 'copy')}
                         />
                     }
+                    image={canWrite && figureContextMenu.item?.picture && <FigureImageMenuItems editor={editor} />}
                     output={
                         (figureContextMenu.item?.imagePath || menuChart) && (
                             <>

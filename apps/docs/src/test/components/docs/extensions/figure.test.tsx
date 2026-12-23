@@ -183,6 +183,24 @@ test('a grip held on a selected figure shows its size in cm', async () => {
     });
 });
 
+// Some browsers give an SVG without a width and a height none, so its own ratio is the one it draws at, which a stored
+// height stretches.
+test('Reset image on a stretched SVG with no size of its own gives it its own ratio', async () => {
+    const stretched = { type: 'figure', attrs: { ...figure.attrs, height: 200 } };
+    const { editor, box } = await mount([paragraph(text('a'), stretched)]);
+    const img = box.querySelector('img');
+    if (!img) throw new Error('no img');
+    let height = 200;
+    Object.defineProperties(img, { clientWidth: { value: 200 }, clientHeight: { get: () => height } });
+    await act(async () => {
+        editor.commands.setNodeSelection(2);
+        img.dispatchEvent(new Event('load'));
+    });
+    height = 50;
+    await act(async () => void editor.commands.updateFigure({ height: null }));
+    expect(img.style.aspectRatio).toBe('4 / 1');
+});
+
 // The page draws scaled below its width (DOCS.md), and a figure stores its width in the page's own pixels.
 test.each([
     [1, 250],

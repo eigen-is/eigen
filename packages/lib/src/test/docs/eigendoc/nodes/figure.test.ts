@@ -131,6 +131,7 @@ describe('figure parse', () => {
         expect([left, top, width, height]).toEqual(['-100%', '0%', '200%', '125%']);
         expect(frame?.style.transform).toBe('scale(-1, 1)');
         expect(frame?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 200 100');
+        expect(frame?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
         // The mirror leaves the caption readable.
         expect(frame?.querySelector('.figcaption')).toBeNull();
         expect(figure?.querySelector('.figcaption')?.textContent).toBe('Half');
@@ -158,6 +159,11 @@ describe('figure parse', () => {
             '<figure><img src="b.png" width="320" height="90" data-crop="0.5 0 0 0" data-flip-h=""></figure>',
         );
         expect(figures).toMatchObject([{ crop: null, flipH: null }]);
+    });
+
+    test.each(['0.5', '1 0 0 0', '0'.repeat(5000)])('a forged crop is not stored', (crop) => {
+        const html = `<p><span class="figure"><img src="a.png" width="20" height="10" data-crop="${crop}"></span></p>`;
+        expect(figuresIn(html)).toMatchObject([{ width: 20, height: 10, crop: null }]);
     });
 
     test('a figure element still parses', () => {

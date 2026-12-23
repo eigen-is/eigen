@@ -6,7 +6,15 @@
 import type { Box } from './geometry';
 import { boxCenter, ORIGIN, rotatePoint } from './geometry';
 import type { ImageCrop } from './image-crop';
-import { fitCrop, MAX_CROP_RATIO, MIN_CROP_SIDE, parseCrop, roundCropShare, serializeCrop } from './image-crop';
+import {
+    fitCrop,
+    MAX_CROP_RATIO,
+    MIN_CROP_SIDE,
+    NO_CROP,
+    parseCrop,
+    roundCropShare,
+    serializeCrop,
+} from './image-crop';
 import type { ImageSize } from './image-fit';
 import { clamp } from './outline';
 import type { VectorImageElement } from './types';
@@ -16,7 +24,6 @@ export type CropDraft = { frame: Box; crop: ImageCrop };
 // `next` is where a handle puts the frame. `dx` and `dy` are the picture's move since the drag began, in scene units.
 export type CropChange = { kind: 'frame'; next: Box } | { kind: 'photo'; dx: number; dy: number };
 
-export const NO_CROP: ImageCrop = { l: 0, t: 0, r: 0, b: 0 };
 // The stored bounds, a step of the rounding inside them.
 const MAX_SIDE = 0.99999;
 const MIN_KEPT = 1 / MAX_CROP_RATIO + 0.00001;

@@ -9,6 +9,7 @@ import type { ObjectFit } from './types';
 
 // The share of the source cut off each side, before any flip. A negative side is empty space past that edge.
 export type ImageCrop = { l: number; t: number; r: number; b: number };
+export const NO_CROP: ImageCrop = { l: 0, t: 0, r: 0, b: 0 };
 
 // How many times larger than its frame a picture may be, or smaller when a crop leaves empty space on both sides.
 export const MAX_CROP_RATIO = 2001;

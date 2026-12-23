@@ -76,6 +76,7 @@ import { inBand, selectionDrawsInLine } from './extensions/positioned-figure';
 import { setTextBoxLayout } from './extensions/text-box';
 import { figureLayoutLooks } from './figure-properties-panel';
 import type { ToolbarState } from './hooks/use-toolbar-state';
+import { FigureImageMenuItems } from './image-actions';
 import { setNumberedListType } from './list-numbering';
 import type { PageNumberPreset } from './page-numbers';
 import { PageNumberItems } from './page-numbers';
@@ -438,6 +439,8 @@ export const FormatMenu = ({
                 <DropdownMenuItem onClick={onReplaceImage}>
                     <ImagePlus className="h-4 w-4" /> Replace image
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <FigureImageMenuItems editor={editor} />
                 {/* The Image panel's layouts, for a phone, which has no panel. A band's panel offers none, so
                     neither does the menu. Where the image draws in line, in a note or a cell, only the layouts in the
                     flow are offered. */}

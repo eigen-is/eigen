@@ -76,7 +76,7 @@ describe('renderEigendocPreviewBody', () => {
         const attrs = { mediaName: GOLDEN_MEDIA_NAME, width: 200, height: 100, crop: '0.5 0 0 0', flipH: true };
         const body = previewOf(docWithFigure(attrs));
         expect(body).toMatch(
-            /<span class="figure-crop" style="transform: ?scale\(-1, 1\);?"><svg[^>]*viewBox="0 0 200 100"/,
+            /<span class="figure-crop" style="transform: ?scale\(-1, 1\);?"><svg[^>]*viewBox="0 0 200 100" aria-hidden="true"/,
         );
         expect(body).toMatch(/<img [^>]*style="left: ?-100%; ?top: ?0%; ?width: ?200%; ?height: ?100%;?"/);
     });

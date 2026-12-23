@@ -448,9 +448,8 @@ type Media = ReturnType<typeof useDocMedia>;
 const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
 
 const finishUpload = answerUploads(path);
-spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(async () => Response.json(null), { preconnect: fetch.preconnect }),
-);
+const answerEmpty = Object.assign(async () => Response.json(null), { preconnect: fetch.preconnect });
+spyOn(globalThis, 'fetch').mockImplementation(answerEmpty);
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -512,7 +511,34 @@ test('a body upload that settles after its editor was built anew swaps the name 
 });
 
 // Google Slides keeps a flip on Replace image too. The new picture has its own size, so the old crop means nothing on it.
-test('Replace image drops the size and the crop and keeps the flips', async () => {
+test.each([
+    [
+        'a file',
+        async (media: Media, editor: InstanceType<typeof Editor>) => {
+            let replaced: Promise<void> | undefined;
+            await act(async () => {
+                replaced = media.replaceImage(() => editor, logo);
+            });
+            await act(async () => {
+                finishUpload('logo-3.png');
+                await replaced;
+            });
+        },
+    ],
+    [
+        'one from Drive',
+        async (media: Media, editor: InstanceType<typeof Editor>) => {
+            const copied = spyOn(globalThis, 'fetch').mockImplementation(
+                Object.assign(async () => Response.json({ copies: [{ ...path, name: 'logo-3.png' }], failed: [] }), {
+                    preconnect: fetch.preconnect,
+                }),
+            );
+            const logoPath = drivePath({ name: 'logo.png', mimeType: 'image/png' });
+            await act(async () => media.replaceFromDrive(() => editor, [logoPath]));
+            copied.mockImplementation(answerEmpty);
+        },
+    ],
+])('Replace image with %s drops the size and the crop and keeps the flips', async (_from, replace) => {
     const doc = new Y.Doc();
     const undoManager = createDocUndoManager(doc);
     const rendered: { editor: InstanceType<typeof Editor> | null; media: Media | null } = { editor: null, media: null };
@@ -534,14 +560,7 @@ test('Replace image drops the size and the crop and keeps the flips', async () =
         });
         editor.commands.setNodeSelection(1);
     });
-    let replaced: Promise<void> | undefined;
-    await act(async () => {
-        replaced = media.replaceImage(() => editor, logo);
-    });
-    await act(async () => {
-        finishUpload('logo-3.png');
-        await replaced;
-    });
+    await replace(media, editor);
     expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({
         mediaName: 'logo-3.png',
         width: null,

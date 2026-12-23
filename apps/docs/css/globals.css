@@ -33,6 +33,11 @@
     table-layout: auto;
 }
 
+/* The cut-off part of a picture being cropped in a cell lies over the rest of the page, as in Google. */
+.tiptap .tableWrapper:has([data-crop-overlay]) {
+    overflow: visible;
+}
+
 .tiptap.resize-cursor,
 .tiptap.resize-cursor * {
     cursor: col-resize;

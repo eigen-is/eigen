@@ -118,7 +118,7 @@ const styleToggles = () => [...document.querySelectorAll<HTMLButtonElement>('but
 // A band holds no float, as a docx import reads an anchored picture in a header as one on its own line.
 test('in a band the panel offers alignment alone, which puts a wrapped figure on its own line', async () => {
     const editor = await mount({ layout: 'wrap-left' }, { band: true });
-    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed][aria-label]')];
     expect(toggles.map((t) => t.getAttribute('aria-label'))).toEqual(['Align left', 'Align center', 'Align right']);
 
     await act(async () => toggles[0]?.click());
@@ -525,7 +525,9 @@ test.each([
     ['a table cell', { inCell: true }],
 ])("%s's panel offers no place in front of or behind the text", async (_where, options) => {
     await mount({}, options);
-    const labels = [...document.querySelectorAll('button[aria-pressed]')].map((t) => t.getAttribute('aria-label'));
+    const labels = [...document.querySelectorAll('button[aria-pressed][aria-label]')].map((t) =>
+        t.getAttribute('aria-label'),
+    );
     expect(labels).toEqual(['In line', 'Wrap left', 'Wrap right', 'Align left', 'Align center', 'Align right']);
 });
 
@@ -541,6 +543,42 @@ test('a locked Width edit of a cropped image keeps its frame in ratio and its cr
         height: mmToPx(20),
         crop: '0.5 0 0 0',
     });
+});
+
+const button = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label);
+
+test.each([
+    ['the body', {}],
+    ['a band', { band: true }],
+    ['a note', { note: true }],
+])(
+    'in %s the panel flips an image and back, and Reset image takes its crop and height off',
+    async (_where, options) => {
+        const editor = await mount({ height: 50, crop: '0.5 0 0 0' }, options);
+        const attrs = () => editor.state.doc.nodeAt(2)?.attrs;
+        await click(toggle('Flip horizontally'));
+        await click(toggle('Flip vertically'));
+        expect(attrs()).toMatchObject({ flipH: true, flipV: true, crop: '0.5 0 0 0' });
+        await click(toggle('Flip vertically'));
+
+        const reset = button('Reset image');
+        if (!reset) throw new Error('no Reset image');
+        await click(reset);
+        expect(attrs()).toMatchObject({ width: 200, height: null, crop: null, flipH: true, flipV: null });
+        expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 2 });
+        expect(reset.disabled).toBe(true);
+    },
+);
+
+test('Crop image starts and ends the crop', async () => {
+    await mount();
+    const crop = button('Crop image');
+    for (const on of [true, false]) {
+        await act(async () => crop?.click());
+        expect(document.querySelector('[data-crop-overlay]') !== null).toBe(on);
+        expect(crop?.getAttribute('aria-pressed')).toBe(String(on));
+    }
 });
 
 // A picture still uploading resolves in this tab, so the panel has a thumbnail of it.

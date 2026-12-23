@@ -34,6 +34,7 @@ export {
     FIGURE_FRAME_NODES,
     figureLayoutStyle,
     figurePlacement,
+    fitFrame,
     heightAtWidth,
     isFigureFrameNode,
     isPositioned,

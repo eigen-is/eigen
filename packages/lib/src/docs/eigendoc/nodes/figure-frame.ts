@@ -56,6 +56,12 @@ export const readFrameSide = (value: unknown): number | null =>
 export const heightAtWidth = (box: { width: number; height: number }, width: number) =>
     (box.height * width) / box.width;
 
+// A box scaled down to `maxWidth` and the largest paper, both sides alike: reading it cuts each side off alone.
+export function fitFrame(box: { width: number; height: number }, maxWidth: number): { width: number; height: number } {
+    const scale = Math.min(1, Math.min(maxWidth, MAX_PAPER_PX) / box.width, MAX_PAPER_PX / box.height);
+    return { width: box.width * scale, height: box.height * scale };
+}
+
 const readOffset = (value: unknown) => readNumberIn(value, -MAX_PAPER_PX, MAX_PAPER_PX);
 
 // Only Eigen's own span places a figure: another app's <figure> or absolute <img> has no paragraph to count from.

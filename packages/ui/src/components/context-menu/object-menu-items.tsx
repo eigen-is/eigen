@@ -142,10 +142,10 @@ export function ClipboardMenuItems({
 }
 
 export type ImageActions = {
-    // Starts crop mode, or ends it. Omitted where there is none, such as on a phone.
+    // Starts crop mode, or ends it. Omitted where there is none, such as on a phone, and the row hides.
     onCrop?: () => void;
     // Only one picture at a time, once it is drawn and, if it is fitted into its box, its own size is known.
-    canCrop: boolean;
+    canCrop?: boolean;
     onFlip: (axis: FlipAxis) => void;
     onReset: () => void;
     // False without a crop to take off, and while the picture's own size isn't known.

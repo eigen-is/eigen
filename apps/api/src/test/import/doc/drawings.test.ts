@@ -641,6 +641,13 @@ describe('size', () => {
         ]);
     });
 
+    test('a picture taller than the largest paper fits it in its own shape', async () => {
+        const { json } = await importDocxBody(paragraph(sized(400, 4000)));
+        expect(nodesOfType(json, 'figure').map((node) => [node.attrs?.['width'], node.attrs?.['height']])).toEqual([
+            [Math.round(LARGEST_PAPER / 10), Math.round(LARGEST_PAPER)],
+        ]);
+    });
+
     test('an extent that is not positive gives no size on that side', async () => {
         const { json } = await importDocxBody([sized(-40, 40), sized(40, -40), sized(0, 40)].map(paragraph).join(''));
         expect(nodesOfType(json, 'figure').map((node) => [node.attrs?.['width'], node.attrs?.['height']])).toEqual([
@@ -762,7 +769,7 @@ describe('VML', () => {
             paragraph(vml(`style="width:10px;height:${'9'.repeat(60)}px"`, '<v:imagedata r:id="rId4"/>')),
         );
         expect(nodesOfType(json, 'figure').map((node) => [node.attrs?.['width'], node.attrs?.['height']])).toEqual([
-            [10, LARGEST_PAPER],
+            [1, LARGEST_PAPER],
         ]);
     });
 

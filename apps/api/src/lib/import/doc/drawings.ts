@@ -6,6 +6,7 @@ import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import {
+    fitFrame,
     heightAtWidth,
     isFigureFrameNode,
     MAX_PAPER_PX,
@@ -262,13 +263,13 @@ function partPath(id: string | undefined, scope: Scope): string | undefined {
     return rel && !rel.external ? rel.target : undefined;
 }
 
-// A picture's size in px off the extent Word drew it at, stretched or not, its width capped at `columnPx` and its
-// height scaled with it.
+// A picture's size in px off the extent Word drew it at, stretched or not, fitted to `columnPx` and the largest paper in
+// its own shape.
 function pictureSize(width: number, height: number | null, columnPx: number): Pick<FigureAttrs, 'width' | 'height'> {
-    const scale = Math.min(1, columnPx / width);
+    const fitted = fitFrame({ width, height: height ?? 1 }, columnPx);
     return {
-        width: readFrameSide(Math.min(columnPx, Math.max(1, Math.round(width)))),
-        height: height ? readFrameSide(Math.max(1, Math.round(height * scale))) : null,
+        width: readFrameSide(Math.min(columnPx, Math.max(1, Math.round(fitted.width)))),
+        height: height ? readFrameSide(Math.max(1, Math.round(fitted.height))) : null,
     };
 }
 

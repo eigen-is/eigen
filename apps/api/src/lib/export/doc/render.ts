@@ -236,7 +236,7 @@ function renderFigureNode(
     }
     if (attrs.crop) {
         const turn = flip.transform ? ` style="${inlineStyle(flip)}"` : '';
-        const sizer = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"></svg>`;
+        const sizer = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true"></svg>`;
         // The width and the height are the frame's, which a paste of the download reads back.
         const img = `<img ${source} width="${width}" height="${height}" style="${inlineStyle(place)}" />`;
         return renderFigureFrame(attrs, `<span class="figure-crop"${turn}>${sizer}${img}</span>`);
