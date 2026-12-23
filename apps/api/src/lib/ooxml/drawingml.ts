@@ -370,10 +370,9 @@ export function blipEmbeds(blip: XmlElement | undefined): [svg: string | undefin
     return [svg && xmlAttr(svg, R_NS, 'embed'), xmlAttr(blip, R_NS, 'embed')];
 }
 
-// A picture's crop in its a:srcRect, as the text a picture stores: '' for none, null for one that leaves nothing to
+// A picture's a:srcRect as the text a picture stores: '' for none, null for one that leaves nothing to
 // show or lies past the stored crop's bounds. A side that doesn't read is uncropped.
-export function readCrop(blipFill: XmlElement | undefined): string | null {
-    const rect = blipFill && xmlChild(blipFill, A_NS, 'srcRect');
+export function readCrop(rect: XmlElement | undefined): string | null {
     if (!rect) return '';
     const [l, t, r, b] = ['l', 't', 'r', 'b'].map((side) => percent(xmlAttr(rect, '', side)) ?? 0);
     return serializeCrop({ l, t, r, b });
