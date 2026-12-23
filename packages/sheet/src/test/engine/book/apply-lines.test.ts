@@ -1018,7 +1018,6 @@ describe('engine/book/apply-lines — LAW 2, law 6 and law 8 over random books a
             const random = randomOf(seed);
             const draw = (r: Random, m: Model) => batchOf(r, m, randomLinesOrOtherOp);
             for (const step of lawSteps(random, randomBookContent(random), 3, draw)) {
-                drawn.count('drawn');
                 drawn.count(step.refused ? `refused ${step.refused}` : 'landed');
                 if (step.refused) continue;
                 // Each op alone, on a book of its own, so the inverse of each lines op is seen as it is.
