@@ -25,6 +25,7 @@ import {
     isVectorElementType,
     parseBinding,
     readElementFromFields,
+    readVectorChange,
     readVectorFromDoc,
     topmostIndex,
     writeElementInDoc,
@@ -80,17 +81,23 @@ export const useCanvasDoc = (ownerId: string, mountId: string, pathId: string, d
             const elementsMap = doc.getMap('elements');
             const framesMap = doc.getMap('frames');
             const metaMap = doc.getMap('meta');
-            // readVectorFromDoc is the whole read path. It reads each element's map through the ELEMENT_FIELDS
-            // whitelist, orders the elements by fractional index and heals a broken run of keys.
-            const updateReactState = () => setScene(readVectorFromDoc(doc));
-            elementsMap.observeDeep(updateReactState);
-            framesMap.observeDeep(updateReactState);
-            metaMap.observeDeep(updateReactState);
-            updateReactState();
+            // The scene last handed to React, which can still be a render behind when the next change comes.
+            let latest = readVectorFromDoc(doc);
+            setScene(latest);
+            const updateReactState = (next: VectorScene) => {
+                latest = next;
+                setScene(next);
+            };
+            const readScene = () => updateReactState(readVectorFromDoc(doc));
+            const readElements = (events: Y.YEvent<Y.AbstractType<unknown>>[]) =>
+                updateReactState(readVectorChange(doc, latest, events));
+            elementsMap.observeDeep(readElements);
+            framesMap.observeDeep(readScene);
+            metaMap.observeDeep(readScene);
             return () => {
-                elementsMap.unobserveDeep(updateReactState);
-                framesMap.unobserveDeep(updateReactState);
-                metaMap.unobserveDeep(updateReactState);
+                elementsMap.unobserveDeep(readElements);
+                framesMap.unobserveDeep(readScene);
+                metaMap.unobserveDeep(readScene);
             };
         },
     });

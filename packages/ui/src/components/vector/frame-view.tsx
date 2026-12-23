@@ -77,12 +77,13 @@ type FrameThumbnailProps = {
     onSelect: (frameId: string) => void;
 };
 
-// The memo of a tile in the rail, over the frame's fields and its own slice of the elements. A pan, a hover or a
-// selection renders no tile again, but every Yjs update reads each element anew, so it renders every tile with one.
+// The memo of a tile in the rail, over the frame's fields and its own slice of the elements. An edit gives a new object
+// to the elements it touched alone, so typing on one slide renders only that slide's tile again.
 export function sameThumbnail(prev: FrameThumbnailProps, next: FrameThumbnailProps): boolean {
     if (prev.index !== next.index || prev.active !== next.active || prev.matched !== next.matched) return false;
     if (prev.onSelect !== next.onSelect) return false;
     if (prev.frame.id !== next.frame.id || prev.frame.background !== next.frame.background) return false;
+    if (prev.frame.width !== next.frame.width || prev.frame.height !== next.frame.height) return false;
     if (prev.elements.length !== next.elements.length) return false;
     return prev.elements.every((el, i) => el === next.elements[i]);
 }
