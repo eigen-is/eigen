@@ -27,6 +27,7 @@ import {
     PropertySection,
     PropertyToggle,
     useCoupledSize,
+    useHeldGesture,
     usePropertyRowName,
 } from '@workspace/ui/components/properties-panel';
 import type { LucideIcon } from 'lucide-react';
@@ -59,6 +60,7 @@ export function FigureField({
 }) {
     const name = usePropertyRowName();
     const [draft, setDraft] = useState<{ text: string; base: string } | null>(null);
+    const { undoKey } = useHeldGesture();
     const shown = step === undefined || value === '' ? value : numberAtStep(Number(value), step);
     const commit = (next: string) => {
         if (draft !== null && next !== draft.base) onCommit(next);
@@ -76,6 +78,8 @@ export function FigureField({
             onBlur={(e) => commit(e.target.value)}
             onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
+                // With a draft ⌘Z is the browser's, else the document's.
+                if (draft === null && undoKey(e)) return;
                 if (e.key === 'Enter') commit(e.currentTarget.value);
                 if (e.key === 'Escape') setDraft(null);
             }}

@@ -32,6 +32,7 @@ import {
     PropertyRow,
     PropertySection,
     PropertyToggle,
+    useHeldGesture,
 } from '@workspace/ui/components/properties-panel';
 import { Textarea } from '@workspace/ui/components/textarea';
 import type { RefObject } from 'react';
@@ -146,6 +147,7 @@ export function EquationPropertiesPanel({ editor, fieldRef }: EquationProperties
         setDraftState(next);
     };
     const edit = (text: string) => setDraft({ text, base: draftRef.current?.base ?? latex });
+    const { undoKey } = useHeldGesture();
     const caretRef = useRef<number | null>(null);
     // Open symbol menus hold the focus, and the draft stays until it comes back to the field.
     const menuOpenRef = useRef(false);
@@ -331,6 +333,12 @@ export function EquationPropertiesPanel({ editor, fieldRef }: EquationProperties
                         }}
                         onKeyDown={(e) => {
                             if (e.nativeEvent.isComposing) return;
+                            // With a draft ⌘Z is the browser's, else the document's. Right after Insert › Equation it takes
+                            // the equation back and this field with it, so the caret goes back to the text.
+                            if (draft === null && undoKey(e)) {
+                                if (!shownEquation(editor.state)) editor.commands.focus();
+                                return;
+                            }
                             if (e.key === 'Escape') setDraft(null);
                             // Enter starts a new line, the LaTeX reader taking it as a space; Cmd or Ctrl and Enter commits.
                             if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;

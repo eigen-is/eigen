@@ -13,7 +13,6 @@ import {
     holdCapture,
     PropertiesPanel,
     PropertyGestureContext,
-    PropertyHistoryContext,
     sealed,
 } from '@workspace/ui/components/properties-panel';
 import { useCallback, useMemo } from 'react';
@@ -67,50 +66,43 @@ export function ChartPropertiesPanel({ editor, undoManager, onEditData }: ChartP
     const { stored, spec, layout, alignment, caption, width, height, look, locked, turn, inFlowOnly } =
         useSelectedChart(editor);
     const beginGesture = useCallback(() => holdCapture(undoManager), [undoManager]);
-    // A field that writes as the user types keeps the caret out of the editor's keymap, so it hands ⌘Z to the doc.
-    const history = useMemo(
-        () => ({ undo: () => editor.commands.undo(), redo: () => editor.commands.redo() }),
-        [editor],
-    );
     const write = (attributes: ChartAttrs) => writeChart(editor, undoManager, attributes);
 
     return (
         <PropertyGestureContext.Provider value={beginGesture}>
-            <PropertyHistoryContext.Provider value={history}>
-                <PropertiesPanel title="Chart">
-                    <FigureSizeSection
-                        width={width}
-                        height={height}
-                        aspect={{ locked, onLockChange: (next) => setAspectLocked(editor, 'chart', next) }}
-                        onChange={(size) => write(fitFigureSize(size, figureMaxWidth(editor, layout), CHART_FLOOR))}
+            <PropertiesPanel title="Chart">
+                <FigureSizeSection
+                    width={width}
+                    height={height}
+                    aspect={{ locked, onLockChange: (next) => setAspectLocked(editor, 'chart', next) }}
+                    onChange={(size) => write(fitFigureSize(size, figureMaxWidth(editor, layout), CHART_FLOOR))}
+                />
+                <FigureLayoutSection
+                    layout={layout}
+                    alignment={alignment}
+                    caption={caption}
+                    inFlowOnly={inFlowOnly}
+                    onChange={(attributes) =>
+                        sealed(undoManager, () =>
+                            setFigureLayout(editor, attributes, { width, height }, (written) =>
+                                editor.commands.updateChart(written),
+                            ),
+                        )
+                    }
+                />
+                {spec && (
+                    <ChartSections
+                        key={turn}
+                        spec={spec}
+                        stored={stored}
+                        onChange={(change) => write(chartSpecWrites(stored, change))}
+                        look={look}
+                        onLookChange={write}
+                        sketchCapped={isInlineSketchCapped(spec)}
+                        onEditData={onEditData}
                     />
-                    <FigureLayoutSection
-                        layout={layout}
-                        alignment={alignment}
-                        caption={caption}
-                        inFlowOnly={inFlowOnly}
-                        onChange={(attributes) =>
-                            sealed(undoManager, () =>
-                                setFigureLayout(editor, attributes, { width, height }, (written) =>
-                                    editor.commands.updateChart(written),
-                                ),
-                            )
-                        }
-                    />
-                    {spec && (
-                        <ChartSections
-                            key={turn}
-                            spec={spec}
-                            stored={stored}
-                            onChange={(change) => write(chartSpecWrites(stored, change))}
-                            look={look}
-                            onLookChange={write}
-                            sketchCapped={isInlineSketchCapped(spec)}
-                            onEditData={onEditData}
-                        />
-                    )}
-                </PropertiesPanel>
-            </PropertyHistoryContext.Provider>
+                )}
+            </PropertiesPanel>
         </PropertyGestureContext.Provider>
     );
 }
