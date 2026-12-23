@@ -814,7 +814,7 @@ describe('the log', () => {
 
     test('an own edit enters the log at its end, stamped with the generation and the clock, and reaches the worker', () => {
         const { document, session, stop, worker, value } = open([batch(5, 'first')]);
-        const before = Date.now();
+        setSystemTime(new Date(2026, 0, 5, 9));
         edit(session, [typed(0, 'mine')]);
         frames.run();
         stop();
@@ -823,10 +823,8 @@ describe('the log', () => {
         expect(entry.g).toBe(0);
         expect(entry.ops).toEqual([typed(0, 'mine')]);
         expect(Number.isInteger(entry.seed)).toBe(true);
-        // The serial of the local time: day 25,569 is the first of 1970.
-        const local = (ms: number) => 25_569 + (ms - new Date(ms).getTimezoneOffset() * 60_000) / 86_400_000;
-        expect(entry.now).toBeGreaterThanOrEqual(local(before));
-        expect(entry.now).toBeLessThanOrEqual(local(Date.now()));
+        // The serial of the local time, 9:00 on 5 January 2026.
+        expect(entry.now).toBe(46_027.375);
         expect(worker.taken.at(-1)).toEqual({ t: 'log', at: 1, entries: [document.log[1]], own: true });
         expect([value(0), value(0, 1)]).toEqual(['mine', 'mine!']);
     });
