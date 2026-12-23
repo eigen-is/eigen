@@ -3,6 +3,7 @@ export * from './binding';
 export * from './canvas-image';
 export * from './clipboard';
 export * from './comments';
+export * from './crop-mode';
 export { elbowBindPoint, redockBindingsForElbow } from './elbow-heading';
 export * from './elbow-pins';
 export { arrowRoute, elbowRoutingContext, sceneBounds } from './elbow-route';
