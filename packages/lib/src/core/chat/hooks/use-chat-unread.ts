@@ -56,7 +56,13 @@ export function useAutoMarkChatRead(userId: string, pathId: string, chatName?: s
     const hasUnread = useMemo(() => notifications.some((n) => isUnreadForThread(n, key)), [notifications, key]);
 
     useEffect(() => {
-        if (hasUnread) markChatRead(pathId, chatName);
+        if (!hasUnread) return;
+        const markReadWhenVisible = () => {
+            if (document.visibilityState !== 'hidden') markChatRead(pathId, chatName);
+        };
+        markReadWhenVisible();
+        document.addEventListener('visibilitychange', markReadWhenVisible);
+        return () => document.removeEventListener('visibilitychange', markReadWhenVisible);
     }, [pathId, chatName, hasUnread, markChatRead]);
 }
 
