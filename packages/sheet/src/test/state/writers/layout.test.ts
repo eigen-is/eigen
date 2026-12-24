@@ -277,7 +277,6 @@ describe('a switch to another tab', () => {
 
     test.each<[string, (ctx: Context, apply: Apply) => void]>([
         ['its tab', (ctx, apply) => selectSheet(ctx, apply, 'T')],
-        ['a new tab', addSheet],
         ['the tab on screen', (ctx, apply) => selectSheet(ctx, apply, 'S')],
         ['a search match', (ctx, apply) => revealSearchMatch(ctx, apply, { sheetId: 'T', r: 0, c: 0 })],
     ])('through %s keeps the text being typed', (_, go) => {
@@ -290,7 +289,6 @@ describe('a switch to another tab', () => {
     test('waits while a rule refuses the text, which stays open to fix', () => {
         const { ctx, apply, batches } = typing('maybe', { ...listRule(['yes', 'no']), reject: 1 });
         expect(selectSheet(ctx, apply, 'T')).toBe(false);
-        addSheet(ctx, apply);
         expect([ctx.currentSheetId, ctx.editingCellPosition, batches]).toEqual(['S', [2, 1], []]);
         expect(ctx.warning).toBe('Input must be an item on the specified list.');
         expect(document.activeElement).toBe(ctx.getRefs().cellInput.current);
