@@ -40,6 +40,7 @@ run_proxy() {
         sleep 1
     done
     probe_site "https://localhost:$PROXY_PORT"
+    probe "/robots.txt" "https://localhost:$PROXY_PORT/robots.txt" 200 "Sitemap: https://localhost/sitemap.xml"
     probe_large_body "https://localhost:$PROXY_PORT"
     docker rm -f "eigentest-proxy-$name-$RUN" >/dev/null 2>&1
 }
