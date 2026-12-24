@@ -95,11 +95,15 @@ const ssoStartBody = z.object({
     newUserCallbackURL: ssoReturn.optional(),
 });
 
-// All a session that must set up 2FA may call.
+// All a session that must set up 2FA may call: the setup, signing out, and a sign-in, which uses nothing of the session
+// it replaces.
 const TWO_FACTOR_SETUP_PATHS: ReadonlySet<string> = new Set([
     '/two-factor/enable',
     '/two-factor/verify-totp',
     '/sign-out',
+    '/sign-in/email',
+    '/sign-in/sso',
+    SSO_CALLBACK,
 ]);
 
 // better-auth runs validateUserInfo and its user hooks, and signs a cookie, only inside one of its endpoints.

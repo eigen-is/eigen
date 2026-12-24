@@ -1,5 +1,5 @@
 // With "Require two-factor authentication" on, a session whose account has a password and no 2FA opens nothing but the
-// 2FA setup and signing out, on Eigen's routes and better-auth's own, over HTTP as a browser asks.
+// 2FA setup and signing in or out, on Eigen's routes and better-auth's own, over HTTP as a browser asks.
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
@@ -24,6 +24,7 @@ import {
     sendJson,
     sessionIdOf,
 } from '../setup';
+import { LOGIN_PAGE } from '../sso-test-helpers';
 import { PASSWORD, turnOffTwoFactor, turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
 
 const REFUSAL = 'Set up two-factor authentication first';
@@ -81,7 +82,7 @@ describe('a server that requires 2FA', () => {
         expect(await mustSetUp(ada.sessionToken)).toBe(false);
     });
 
-    test("refuses better-auth's own routes, but for the setup and signing out", async () => {
+    test("refuses better-auth's own routes, but for the setup and signing in or out", async () => {
         const ben = await freshUser('Ben');
         await requireTwoFactor(true);
         const refused: [string, string, object?][] = [
@@ -93,7 +94,7 @@ describe('a server that requires 2FA', () => {
             ['POST', '/auth/api-key/create', { name: 'phone' }],
             ['POST', '/auth/change-password', { currentPassword: PASSWORD, newPassword: 'another-password-1' }],
             ['POST', '/auth/two-factor/disable', { password: PASSWORD }],
-            ['POST', '/auth/sign-in/email', { email: ben.email, password: PASSWORD }],
+            ['POST', '/auth/two-factor/verify-backup-code', { code: 'aaaaa-bbbbb' }],
         ];
         for (const [method, path, body] of refused) {
             const res = body
@@ -145,6 +146,24 @@ describe('a server that requires 2FA', () => {
         } finally {
             verify.mockRestore();
         }
+    });
+
+    // Such as a sign-in page or an invite that was open when another tab's session began to wait.
+    test('another sign-in may replace a waiting session, by password or SSO', async () => {
+        const cat = await freshUser('Cat');
+        const pia = await freshUser('Pia');
+        turnOnTwoFactor(cat.id);
+        await requireTwoFactor(true);
+        const start = { domain: 'nowhere.example', callbackURL: LOGIN_PAGE, errorCallbackURL: LOGIN_PAGE };
+        expect((await sendJson(pia.sessionToken, 'POST', '/auth/sign-in/sso', start)).status).toBe(404);
+        const back = await authedRequest(pia.sessionToken, '/auth/sso/callback/nobody?code=x&state=y');
+        expect(back.status).toBe(302);
+
+        const res = await sendJson(pia.sessionToken, 'POST', '/auth/sign-in/email', {
+            email: cat.email,
+            password: PASSWORD,
+        });
+        expect(await res.json()).toMatchObject({ twoFactorRedirect: true });
     });
 
     test('a wrong code keeps the other sessions and the account shut', async () => {
