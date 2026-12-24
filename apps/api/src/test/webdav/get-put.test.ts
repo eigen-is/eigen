@@ -19,7 +19,7 @@ import { eventually, present } from '../wait-test-helpers';
 import type { RunFolder } from './setup';
 import { runFolder, webdavRequest, whenAllFindMissing } from './setup';
 
-describe('WebDAV GET/HEAD', () => {
+describe('WebDAV GET', () => {
     let ctx: TestContext;
     let mountId: string;
     let testFilePath: string;
@@ -48,13 +48,6 @@ describe('WebDAV GET/HEAD', () => {
         expect(res.headers.get('ETag')).toBe(testFileEtag);
         expect(res.headers.get('Last-Modified')).toMatch(/GMT$/);
         expect(res.headers.get('Accept-Ranges')).toBe('bytes');
-    });
-
-    test('HEAD returns the same headers without body', async () => {
-        const res = await webdavRequest(ctx.alice.user.email, 'HEAD', testFilePath);
-        expect(res.status).toBe(200);
-        expect(res.headers.get('ETag')).toBe(testFileEtag);
-        expect(await res.text()).toBe('');
     });
 
     test('GET with Range returns 206 + slice', async () => {

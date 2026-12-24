@@ -24,7 +24,9 @@ import {
     freshAddress,
     freshUser,
     getTestContext,
+    listenOnPort,
     removeMember,
+    stopListening,
 } from '../setup';
 import { eventually, present } from '../wait-test-helpers';
 
@@ -539,11 +541,20 @@ describe('a download and the Home it holds', () => {
 
     test('a HEAD reads no message and holds nothing', async () => {
         const seen = onFirstMessage(['big.0', 'big.5'], async () => {});
-        const res = await authedRequest(user.sessionToken, `/mail/${user.id}/export`, { method: 'HEAD' });
-        expect(res.status).toBe(405);
-        expect(res.headers.get('allow')).toBe('GET');
-        expect(seen.read).toEqual([]);
-        expect(downloads.taken).toBe(0);
+        try {
+            // Only Bun's server, so a real socket, leaves out the body.
+            const res = await fetch(`http://localhost:${listenOnPort()}/mail/${user.id}/export`, {
+                method: 'HEAD',
+                headers: { cookie: `better-auth.session_token=${user.sessionToken}` },
+            });
+            expect(res.status).toBe(200);
+            expect(res.headers.get('content-type')).toBe('application/zip');
+            expect(downloads.taken).toBe(1);
+            await eventually(() => downloads.open === 0, 'the download to let go');
+            expect(seen.read).toEqual([]);
+        } finally {
+            await stopListening();
+        }
     });
 
     test('a close of the Home ends the paused download at once', async () => {
