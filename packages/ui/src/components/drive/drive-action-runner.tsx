@@ -16,6 +16,7 @@ import {
     useDuplicatePaths,
     useIsEffectiveOwnerOf,
     useMovePaths,
+    usePathInfo,
 } from '@workspace/lib/drive';
 import { useMailAccount } from '@workspace/lib/mail';
 import { useIsCoarsePointer } from '@workspace/lib/media';
@@ -77,6 +78,14 @@ export function useDriveActionRunner({
     const deleteDialog = useDialogValue<readonly DrivePath[]>();
     const renameDialog = useDialogValue<DrivePath>();
     const shareDialog = useDialogValue<DrivePath>();
+    const shareItem = shareDialog.value;
+    // The item as it is now, not the row Share was opened for, so the dialog shows what another sharer changes.
+    const { data: shownItem } = usePathInfo(
+        shareItem?.ownerId ?? '',
+        shareItem?.mountId ?? '',
+        shareItem?.id,
+        shareDialog.open,
+    );
     const emailDialog = useDialogValue<DrivePath>();
     const copyMoveDialog = useDialogValue<CopyMove>();
     const movePathsMutation = useMovePaths();
@@ -241,9 +250,10 @@ export function useDriveActionRunner({
                     />
                 )}
 
-                {shareDialog.value && (
+                {shareItem && (
                     <DriveAccessDialog
-                        path={shareDialog.value}
+                        // An item deleted for good answers with an empty string.
+                        path={shownItem || shareItem}
                         open={shareDialog.open}
                         onOpenChange={shareDialog.setOpen}
                     />
