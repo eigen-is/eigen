@@ -12,10 +12,11 @@ import type { MapResult } from '@tiptap/pm/transform';
 import type { DecorationSource } from '@tiptap/pm/view';
 import { DecorationSet } from '@tiptap/pm/view';
 import type { ProsemirrorBinding } from '@tiptap/y-tiptap';
-import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { StoryNode } from '@workspace/lib/docs/eigendoc';
 import { isStoryNode, readStoryId } from '@workspace/lib/docs/eigendoc';
-import * as Y from 'yjs';
+import type * as Y from 'yjs';
+import { bindingOf, positionOf } from './block-position';
 
 // A body transaction that edits a story on purpose, which StoryFormatting lets through: the open story's own edit,
 // forwarded, or an upload's name landing in a story's image. And a story transaction the body made, which the story's
@@ -40,8 +41,6 @@ const storyViews = new WeakMap<globalThis.Node, StoryView>();
 
 export const registerStoryView = (dom: globalThis.Node, view: StoryView) => storyViews.set(dom, view);
 
-const bindingOf = (editor: Editor): ProsemirrorBinding | undefined => ySyncPluginKey.getState(editor.state)?.binding;
-
 // The binding's mapping runs from element to node, so its reverse is built once per doc and mapping: y-tiptap clears
 // and refills the mapping on every peer update, and the notes list looks up each note's element on every render.
 type Reverse = { doc: PMNode; size: number; elements: Map<PMNode, Y.AbstractType<unknown>> };
@@ -56,21 +55,6 @@ function elementOf(binding: ProsemirrorBinding, doc: PMNode, node: PMNode): Y.Ab
     }
     const element = reverse.elements.get(node);
     return element && binding.mapping.get(element) === node ? element : null;
-}
-
-// Where an element stands in the doc: before the child it is of its parent.
-function positionOf(binding: ProsemirrorBinding, element: Y.AbstractType<unknown>): number | null {
-    const parent = element.parent;
-    if (
-        !(element instanceof Y.XmlElement) ||
-        element._item?.deleted ||
-        !(parent instanceof Y.XmlElement || parent instanceof Y.XmlFragment)
-    )
-        return null;
-    const index = parent.toArray().indexOf(element);
-    if (index < 0) return null;
-    const relative = Y.createRelativePositionFromTypeIndex(parent, index, 0);
-    return relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping);
 }
 
 // The anchor of the story whose node is at `pos`; none in an editor without the binding.
