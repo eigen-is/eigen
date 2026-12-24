@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2888 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2889 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (355)
+## Components (356)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -292,6 +292,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/color-row.tsx |
 | `CornersRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/paint-sections.tsx |
 | `CropImageButton` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/image-rows.tsx |
+| `CropImageIconButton` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/image-rows.tsx |
 | `FlipRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/image-rows.tsx |
 | `FontRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/font-row.tsx |
 | `FontSizeRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/font-size-row.tsx |
