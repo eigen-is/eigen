@@ -22,7 +22,7 @@ import type { ChartPanelState, RulesKind, WorkbookInstance } from '@workspace/sh
 import { ChartPanelSections, ImagePanelSection, RulesPanel, Workbook } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { CardFormDialog } from '@workspace/ui/components/cards';
-import { useDocumentPeople } from '@workspace/ui/components/collab';
+import { useFollow } from '@workspace/ui/components/collab';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
     CommentHoverCard,
@@ -102,7 +102,7 @@ export function SheetEditor({
 
     const auth = useAuth();
     const publishSelection = usePresence(provider, workbookRef, auth.user, synced);
-    useDocumentPeople(provider);
+    useFollow(provider, null);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
     const uploadFile = useUploadFile(ownerId, path.mountId);
     const { resolveMediaUrlByPath } = useMediaResolver();

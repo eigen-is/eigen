@@ -3,6 +3,7 @@
 // the element right-clicked. The selection's file draws its text as SVG text and embeds the faces it uses. The toolbar's
 // Edit menu reaches the same writes through the canvas handle.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { NO_FOLLOW } from '../../awareness-peers';
 import { stubCanvasImageFonts } from '../../canvas-image';
 import { installHappyDom } from '../../happy-dom';
 import { menuRows } from '../../menu-rows';
@@ -138,6 +139,7 @@ async function render(canEdit: boolean, selected: string[] = []) {
             croppingId: null,
             setCroppingId: () => {},
             publishCursor: () => {},
+            follow: NO_FOLLOW,
             canvasRef,
             onTextEditingChange: () => {},
         });

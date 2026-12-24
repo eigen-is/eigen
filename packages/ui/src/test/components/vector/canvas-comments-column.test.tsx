@@ -238,7 +238,7 @@ async function openCanvas(
         setAppName: () => {},
         documentTitle: '',
         setDocumentTitle: () => {},
-        documentPeople: [],
+        documentPeople: null,
         setDocumentPeople: () => {},
         sidebarOpen: false,
         setSidebarOpen: () => {},

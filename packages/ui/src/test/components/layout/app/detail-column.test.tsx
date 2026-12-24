@@ -27,7 +27,7 @@ async function render({ isMobile = false, title, withBack = false, extra }: Opti
         setAppName: () => {},
         documentTitle: '',
         setDocumentTitle: () => {},
-        documentPeople: [],
+        documentPeople: null,
         setDocumentPeople: () => {},
         sidebarOpen: false,
         setSidebarOpen: () => {},

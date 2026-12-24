@@ -1,13 +1,12 @@
-// The other people in an open document, one row per person however many tabs they have, for the pictures in the top bar.
-// A collab editor, such as a sheet or a board, calls useDocumentPeople once with its provider, and the hook hands the
-// people to the top bar through the layout, as the route hands it the document's title. They come from the live presence
-// states, so a reader without a socket sees nobody and is seen by nobody.
+// The other people in an open document, one row per person however many tabs they have, for the pictures in the top bar
+// and for following one of them. useFollow reads them for its editor. They come from the live presence states, so a
+// reader without a socket sees nobody and is seen by nobody.
 
 import { useAuth } from '@workspace/lib/auth';
 import { readHexColor, userColor } from '@workspace/lib/constants/colors';
+import { isRecord } from '@workspace/lib/guards';
 import { useCallback, useEffect, useState } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
-import { useLayout } from '../layout/app/layout-context';
 import { useAwarenessValue } from './use-awareness-value';
 
 // The server checks the user id on a state and nothing else, so the name counts only for a guest, whom no lookup names.
@@ -18,7 +17,6 @@ const LEAVE_GRACE_MS = 2_000;
 
 export function useDocumentPeople(provider: WebsocketProvider | null): readonly DocumentPerson[] {
     const { user } = useAuth();
-    const { setDocumentPeople } = useLayout();
     const myId = user?.id;
     const read = useCallback((states: ReadonlyMap<number, unknown>) => readPeople([...states.values()], myId), [myId]);
     const present = useAwarenessValue(provider, read);
@@ -33,27 +31,24 @@ export function useDocumentPeople(provider: WebsocketProvider | null): readonly 
         return () => clearTimeout(timer);
     }, [present]);
 
-    useEffect(() => {
-        setDocumentPeople(people);
-        return () => setDocumentPeople([]);
-    }, [people, setDocumentPeople]);
-
     return people;
 }
 
 function readPeople(states: readonly unknown[], myId: string | undefined): DocumentPerson[] {
     const people = new Map<string, DocumentPerson>();
     for (const state of states) {
-        if (typeof state !== 'object' || state === null || !('user' in state)) continue;
-        const { user } = state;
-        if (typeof user !== 'object' || user === null || !('userId' in user)) continue;
-        const { userId } = user;
-        if (typeof userId !== 'string' || userId === myId) continue;
-        const name = 'name' in user && typeof user.name === 'string' ? user.name : '';
-        const color = ('color' in user && readHexColor(user.color)) || userColor(userId);
-        people.set(userId, { userId, name, color });
+        const person = readPerson(state);
+        if (person && person.userId !== myId) people.set(person.userId, person);
     }
     return [...people.values()];
+}
+
+// Who a tab's awareness state says it belongs to. A state without a user is nobody.
+export function readPerson(state: unknown): DocumentPerson | null {
+    if (!isRecord(state) || !isRecord(state.user)) return null;
+    const { userId, name, color } = state.user;
+    if (typeof userId !== 'string') return null;
+    return { userId, name: typeof name === 'string' ? name : '', color: readHexColor(color) ?? userColor(userId) };
 }
 
 // Who was shown keeps their place and a newcomer joins at the end, so no picture moves under a click.

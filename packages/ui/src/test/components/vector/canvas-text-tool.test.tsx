@@ -1,6 +1,7 @@
 // The Text tool places a text box: a rectangle that fits its text. An empty one is gone once its editor closes, where an
 // empty rectangle the user drew stays, painted or not. The host hears when an editor opens and closes.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { NO_FOLLOW } from '../../awareness-peers';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -81,6 +82,7 @@ async function render(tool: VectorTool, onTextEditingChange: (textEditing: boole
             croppingId: null,
             setCroppingId: () => {},
             publishCursor: () => {},
+            follow: NO_FOLLOW,
             canvasRef: { current: null },
             onTextEditingChange,
         });

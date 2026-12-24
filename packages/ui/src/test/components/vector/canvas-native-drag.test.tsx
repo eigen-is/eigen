@@ -2,6 +2,7 @@
 // its own drag of that run on any press, and Chrome does so over selectable text: the page then gets no pointerup,
 // shows the run as a ghost image and the shape never moves. So the canvas cancels every dragstart but a text editor's.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { NO_FOLLOW } from '../../awareness-peers';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -102,6 +103,7 @@ async function render() {
             croppingId: null,
             setCroppingId: () => {},
             publishCursor: () => {},
+            follow: NO_FOLLOW,
             canvasRef: { current: null },
             onTextEditingChange: () => {},
         });

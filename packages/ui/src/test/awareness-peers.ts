@@ -4,6 +4,7 @@
 
 import { WebsocketProvider } from 'y-websocket';
 import * as Y from 'yjs';
+import type { Follow } from '../components/collab';
 
 export type PeerState = Record<string, unknown>;
 
@@ -28,3 +29,6 @@ export function receivePeers({ awareness }: WebsocketProvider, states: Record<nu
     }
     awareness.emit('change', [{ added, updated, removed }, 'peer']);
 }
+
+// What useFollow answers while nobody follows anybody, for a component that takes it.
+export const NO_FOLLOW: Follow = { watchedId: null, publishes: false, onFrame: () => () => {} };

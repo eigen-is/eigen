@@ -3,6 +3,7 @@
 // place a box. The keys belong to the menu. Once a menu or a select of the properties panel the mouse opened has closed,
 // the keys are the canvas's again.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { NO_FOLLOW } from '../../awareness-peers';
 import { installHappyDom } from '../../happy-dom';
 import { clickRow } from '../../menu-rows';
 import { nextTask, pickOption, pressKeyAtFocus } from '../../pointer-press';
@@ -101,6 +102,7 @@ async function render(tool: VectorTool, selected: string[] = []) {
             croppingId: null,
             setCroppingId: () => {},
             publishCursor: () => {},
+            follow: NO_FOLLOW,
             canvasRef: { current: null },
             onTextEditingChange: () => {},
         });

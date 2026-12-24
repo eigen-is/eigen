@@ -1,6 +1,7 @@
 // An image a closed tab left with its upload's pending name is swept from the canvas a minute after it opens, by a
 // tab that may edit. A reader's sweep would be dropped by the server and leave their copy unlike everyone else's.
 import { afterAll, afterEach, expect, jest, mock, test } from 'bun:test';
+import { NO_FOLLOW } from '../../awareness-peers';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -91,6 +92,7 @@ async function openAMinute(canEdit: boolean): Promise<number> {
             croppingId: null,
             setCroppingId: () => {},
             publishCursor: () => {},
+            follow: NO_FOLLOW,
             canvasRef: { current: null },
             onTextEditingChange: () => {},
         });

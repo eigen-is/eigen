@@ -1,8 +1,8 @@
 // AppShell is the page frame of every Eigen app: the top bar, the sidebar and the main column.
 // It owns the layout state that useLayout() hands to the app, such as the app name, the document
-// title, who else is in the document and whether the sidebar is open. For a signed-in user it also
-// mounts the command palette and the create dialogs the palette opens. At its foot sit the strips
-// that speak to every app, such as the warning of a restart the server announced.
+// title, who else is in the document, whom you follow there and whether the sidebar is open. For a
+// signed-in user it also mounts the command palette and the create dialogs the palette opens. At its
+// foot sit the strips that speak to every app, such as the warning of a restart the server announced.
 
 import { Outlet } from '@tanstack/react-router';
 import { openMailComposeWith } from '@workspace/lib/api';
@@ -17,7 +17,8 @@ import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { cn } from '@workspace/ui/lib/utils';
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
-import type { DocumentPerson } from '../../collab/use-document-people';
+import { FollowBar } from '../../collab/follow-bar';
+import type { DocumentPeople } from '../../collab/use-follow';
 import { DriveCreateEigenDoc } from '../../drive/drive-create-eigendoc';
 import { DriveCreateFolder } from '../../drive/drive-create-folder';
 import { useOptionalPreview, usePreview } from '../../preview-provider/preview-provider';
@@ -52,7 +53,7 @@ export function AppShell({
 }: AppShellProps) {
     const [appName, setAppName] = useState(initialAppName);
     const [documentTitle, setDocumentTitle] = useState('');
-    const [documentPeople, setDocumentPeople] = useState<readonly DocumentPerson[]>([]);
+    const [documentPeople, setDocumentPeople] = useState<DocumentPeople | null>(null);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [sidebarHidden, setSidebarHidden] = useState(false);
 
@@ -108,6 +109,7 @@ export function AppShell({
                         {children ?? <Outlet />}
                     </main>
                 </div>
+                <FollowBar />
                 <RestartBanner />
                 <DemoBanner />
             </div>

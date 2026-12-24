@@ -3,9 +3,12 @@ import {
     chromeTransform,
     clampFrameViewport,
     FRAME_CARD_RADIUS,
+    fitBoxViewport,
     fitFrameViewport,
     frameClipRadius,
     groupTransform,
+    MAX_ZOOM,
+    MIN_ZOOM,
     sceneTransform,
 } from '../../vector/viewport';
 
@@ -35,6 +38,35 @@ describe('fitFrameViewport', () => {
 
     test('a degenerate container never produces a zero or negative zoom', () => {
         expect(fitFrameViewport({ width: 0, height: 0 }, FRAME).zoom).toBeGreaterThan(0);
+    });
+});
+
+describe('fitBoxViewport, the view a follower gets', () => {
+    // What someone sees on a screen of 1000 by 500 at zoom 2.
+    const VIEW = { x: 100, y: -50, width: 500, height: 250 };
+
+    test('a screen of the same size shows exactly the same', () => {
+        expect(fitBoxViewport({ width: 1000, height: 500 }, VIEW, 2)).toEqual({ zoom: 2, scrollX: -100, scrollY: 50 });
+    });
+
+    test('a smaller screen shows the whole box, centered', () => {
+        const v = fitBoxViewport({ width: 400, height: 800 }, VIEW, 2);
+        expect(v.zoom).toBe(0.8);
+        expect((VIEW.x + v.scrollX) * v.zoom).toBeCloseTo(0, 9);
+        expect((VIEW.y + VIEW.height / 2 + v.scrollY) * v.zoom).toBeCloseTo(400, 9);
+    });
+
+    test('a bigger screen is never zoomed in more than they are', () => {
+        const v = fitBoxViewport({ width: 4000, height: 3000 }, VIEW, 2);
+        expect(v.zoom).toBe(2);
+        expect((VIEW.x + VIEW.width / 2 + v.scrollX) * v.zoom).toBeCloseTo(2000, 9);
+    });
+
+    test('a box no screen can show whole stays within the zooms the canvas has', () => {
+        expect(fitBoxViewport({ width: 400, height: 400 }, { ...VIEW, width: 1e7 }, 1).zoom).toBe(MIN_ZOOM);
+        expect(fitBoxViewport({ width: 400, height: 400 }, { ...VIEW, width: 1e-7, height: 1e-7 }, 1e9).zoom).toBe(
+            MAX_ZOOM,
+        );
     });
 });
 

@@ -26,7 +26,7 @@ async function render(selected: boolean, isMobile = false, fillDetail = false) {
         setAppName: () => {},
         documentTitle: '',
         setDocumentTitle: () => {},
-        documentPeople: [],
+        documentPeople: null,
         setDocumentPeople: () => {},
         sidebarOpen: false,
         setSidebarOpen: () => {},

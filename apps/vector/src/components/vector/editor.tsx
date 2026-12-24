@@ -6,7 +6,7 @@ import { useAuth } from '@workspace/lib/auth';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { VectorElement } from '@workspace/lib/vector';
 import { VECTOR_STYLE_DEFAULTS } from '@workspace/lib/vector';
-import { useDocumentPeople } from '@workspace/ui/components/collab';
+import { useFollow } from '@workspace/ui/components/collab';
 import { useLayout } from '@workspace/ui/components/layout/app';
 import { ColorRow, PropertySection, useAspectLock } from '@workspace/ui/components/properties-panel';
 import type { CanvasHandle } from '@workspace/ui/components/vector';
@@ -24,6 +24,7 @@ import {
 } from '@workspace/ui/components/vector';
 import { Diamond } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { drawingView } from './drawing-view';
 
 type VectorEditorProps = {
     ownerId: string;
@@ -60,7 +61,6 @@ export function VectorEditor({
     const { user } = useAuth();
     // '' is the infinite canvas' frame: every peer publishes it, so every peer is visible.
     const publishCursor = useCanvasPresence(doc.provider, user, selectedIds, '');
-    useDocumentPeople(doc.provider);
 
     const selectedElements = useMemo(
         () => doc.elements.filter((el) => selectedIds.includes(el.id)),
@@ -72,6 +72,7 @@ export function VectorEditor({
     const [aspectLocked, setAspectLocked] = useAspectLock(selectedIds, allImageSelected);
 
     const canvasRef = useRef<CanvasHandle | null>(null);
+    const follow = useFollow(doc.provider, drawingView(canvasRef));
 
     // A ⌘F match's or a comment's reveal selects the element and centers it at the current zoom. A comment centers it
     // left of the room the comments column grows into as its thread opens.
@@ -200,6 +201,7 @@ export function VectorEditor({
                     croppingId={croppingId}
                     setCroppingId={setCroppingId}
                     publishCursor={publishCursor}
+                    follow={follow}
                     canvasRef={canvasRef}
                     onTextEditingChange={setTextEditing}
                     onOpenCard={comments.lifecycle.setOpenCardId}

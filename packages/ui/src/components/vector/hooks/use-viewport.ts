@@ -10,13 +10,13 @@ import {
     clampFrameViewport,
     fitFrameViewport,
     groupTransform,
+    MAX_ZOOM,
+    MIN_ZOOM,
     sceneTransform,
 } from '@workspace/lib/vector';
-import type { CSSProperties, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 30;
 const WHEEL_DELTA_CLAMP = 10;
 // Long enough to span a trackpad's wheel stream and a pointerup, short enough that the zoom pill settles at once.
 const COMMIT_DELAY_MS = 120;
@@ -50,11 +50,14 @@ type Viewport = {
     viewportRef: RefObject<CanvasViewport>;
     clientToScene: (clientX: number, clientY: number) => { x: number; y: number };
     screenDeltaToScene: (dxPx: number, dyPx: number) => { dx: number; dy: number };
-    boxToStyle: (box: Box) => CSSProperties;
+    boxToStyle: (box: Box) => { left: number; top: number; width: number; height: number };
     panBy: (dxPx: number, dyPx: number) => void;
     pinch: (scale: number, px: number, py: number, panDxPx: number, panDyPx: number) => void;
     resetZoom: () => void;
     centerOn: (x: number, y: number, rightInsetPx?: number) => void;
+    // A step of a movement that shows another's view, which is a gesture of theirs.
+    show: (viewport: CanvasViewport) => void;
+    extent: () => Extent;
     frozenRef: RefObject<boolean>;
     zoom: number;
 };
@@ -203,7 +206,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
     // A scene box's unrotated place in container px, at the committed viewport the chrome layer is laid out at. The
     // chrome adds its own rotate().
     const boxToStyle = useCallback(
-        (box: Box): CSSProperties => ({
+        (box: Box) => ({
             left: (box.x + scrollX) * zoom,
             top: (box.y + scrollY) * zoom,
             width: box.width * zoom,
@@ -256,6 +259,8 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         [containerExtent, settle, set],
     );
 
+    const show = useCallback((viewport: CanvasViewport) => write(() => viewport), [write]);
+
     // Non-passive, so it can stop the page scroll: a wheel pans, and with ctrl or meta, which a trackpad pinch sends,
     // it zooms at the cursor.
     useEffect(() => {
@@ -297,6 +302,8 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         pinch,
         resetZoom,
         centerOn,
+        show,
+        extent: containerExtent,
         frozenRef,
         zoom,
     };

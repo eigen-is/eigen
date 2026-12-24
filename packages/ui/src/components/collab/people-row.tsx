@@ -1,28 +1,34 @@
 // The pictures in the top bar of the people who are in the open document with you, each with a ring in the color of
-// their cursor. More than a few go behind "+2", which opens a list of everyone; a phone shows one picture with a count,
-// which opens the same list. The top bar draws it, and the open editor hands the people over through the layout.
+// their cursor. A click on one follows that person, and a second click stops it. More than a few go behind "+2", which
+// opens a list of everyone; a phone shows one picture with a count, which opens the same list. The top bar draws it, and
+// the open editor hands over the people and the click through the layout.
 
 import { usePerson } from '@workspace/lib/public';
 import { parseReference } from '@workspace/lib/types/owner';
 import { colorSquareSvg } from '@workspace/lib/types/public';
+import { cn } from '@workspace/ui/lib/utils';
 import type { ReactNode } from 'react';
+import { useRef } from 'react';
+import { focusOrigin, returnFocusTo } from '../../hooks/use-focus-return';
 import { Button } from '../button';
 import {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
-    DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from '../dropdown-menu';
 import { useLayout } from '../layout/app/layout-context';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip';
 import { UserAvatar } from '../user/user-avatar';
+import { FOLLOW_UI } from './own-input';
 import type { DocumentPerson } from './use-document-people';
 
 const MAX_PICTURES = 3;
 
 export function PeopleRow() {
-    const { documentPeople: people, isMobile } = useLayout();
+    const { documentPeople, isMobile } = useLayout();
+    const people = documentPeople?.people ?? [];
     if (people.length === 0) return null;
 
     const shown = isMobile ? [] : people.slice(0, MAX_PICTURES);
@@ -41,11 +47,20 @@ export function PeopleRow() {
 }
 
 function PersonPicture({ person }: { person: DocumentPerson }) {
-    const { name, picture } = useShownPerson(person);
+    const { followed, toggleFollow } = useFollowed(person);
+    const { name, picture } = useShownPerson(person, followed);
     return (
         <Tooltip>
-            <TooltipTrigger asChild>
-                <span className="rounded-full">{picture}</span>
+            <TooltipTrigger
+                {...FOLLOW_UI}
+                aria-label={`Follow ${name}`}
+                aria-pressed={followed}
+                className="cursor-pointer rounded-full"
+                // The focus stays in the document, or Space would press the picture again.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={toggleFollow}
+            >
+                {picture}
             </TooltipTrigger>
             <TooltipContent>{name} is in this document</TooltipContent>
         </Tooltip>
@@ -55,20 +70,35 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
 function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hidden: number }) {
     const { isMobile } = useLayout();
     const { picture } = useShownPerson(people[0]);
+    const origin = useRef<ReturnType<typeof focusOrigin> | null>(null);
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Button
+                    {...FOLLOW_UI}
                     variant="ghost"
                     size="sm"
                     aria-label={`${people.length} in this document`}
                     className="h-8 min-w-8 rounded-full px-1 text-xs text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
+                    onPointerDown={() => {
+                        origin.current = focusOrigin();
+                    }}
                 >
                     {isMobile ? picture : `+${hidden}`}
                     {isMobile && people.length > 1 && people.length}
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+                {...FOLLOW_UI}
+                align="end"
+                // Opened with the mouse, it gives the focus back to the document, as a click on a picture does.
+                onCloseAutoFocus={(event) => {
+                    if (!origin.current) return;
+                    event.preventDefault();
+                    returnFocusTo(origin.current.target, origin.current.ring);
+                    origin.current = null;
+                }}
+            >
                 <DropdownMenuLabel>In this document</DropdownMenuLabel>
                 {people.map((person) => (
                     <PersonRow key={person.userId} person={person} />
@@ -79,18 +109,28 @@ function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hid
 }
 
 function PersonRow({ person }: { person: DocumentPerson }) {
-    const { name, picture } = useShownPerson(person);
+    const { followed, toggleFollow } = useFollowed(person);
+    const { name, picture } = useShownPerson(person, followed);
     return (
-        <DropdownMenuItem>
+        <DropdownMenuCheckboxItem checked={followed} onSelect={toggleFollow}>
             {picture}
             {name}
-        </DropdownMenuItem>
+        </DropdownMenuCheckboxItem>
     );
+}
+
+function useFollowed(person: DocumentPerson): { followed: boolean; toggleFollow: () => void } {
+    const { documentPeople } = useLayout();
+    const followed = documentPeople?.followed?.userId === person.userId;
+    return { followed, toggleFollow: () => documentPeople?.follow(followed ? null : person) };
 }
 
 // The lookup names a member. It answers nobody for a guest, whose own name and color stand in, since a guest has no
 // photo either.
-function useShownPerson({ userId, name, color }: DocumentPerson): { name: string; picture: ReactNode } {
+export function useShownPerson(
+    { userId, name, color }: DocumentPerson,
+    followed = false,
+): { name: string; picture: ReactNode } {
     const reference = parseReference(userId)?.ref;
     const { kind, displayName } = usePerson(reference);
     const isGuest = kind === 'nobody';
@@ -101,7 +141,7 @@ function useShownPerson({ userId, name, color }: DocumentPerson): { name: string
                 reference={isGuest ? undefined : reference}
                 avatar={`data:image/svg+xml,${encodeURIComponent(colorSquareSvg(color))}`}
                 size="sm"
-                className="ring-2 ring-(--peer-color)"
+                className={cn('ring-(--peer-color)', followed ? 'ring-4' : 'ring-2')}
                 style={{ '--peer-color': color }}
             />
         ),

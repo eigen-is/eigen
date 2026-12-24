@@ -368,7 +368,7 @@ async function renderEditor(
         setAppName: () => {},
         documentTitle: '',
         setDocumentTitle: () => {},
-        documentPeople: [],
+        documentPeople: null,
         setDocumentPeople: () => {},
         sidebarOpen: false,
         setSidebarOpen: () => {},

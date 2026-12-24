@@ -35,7 +35,7 @@ import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import { downloadChartImage } from '@workspace/ui/components/charts';
-import { useDocumentPeople } from '@workspace/ui/components/collab';
+import { useFollow } from '@workspace/ui/components/collab';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
     CommentHoverCard,
@@ -220,7 +220,7 @@ const TiptapEditor = ({
     const [addOpen, setAddOpen] = useState(false);
     const [pendingMarkRange, setPendingMarkRange] = useState<{ from: number; to: number; text: string } | null>(null);
     const { isMobile } = useLayout();
-    useDocumentPeople(provider);
+    useFollow(provider, null);
     const outline = useOutlineShown(isMobile);
     const outlinePaneOpen = isMobile && outline.shown;
     const outlineOverlayShown = !isMobile && outline.shown;

@@ -3,6 +3,7 @@
 // and Esc closes the column at once. Otherwise Esc goes to the canvas first: one it uses to deselect leaves the column
 // open for the next, and with nothing to cancel the column closes at once.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { NO_FOLLOW } from '../../awareness-peers';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -104,6 +105,7 @@ async function render(selected: string[]) {
                 croppingId: null,
                 setCroppingId: () => {},
                 publishCursor: () => {},
+                follow: NO_FOLLOW,
                 canvasRef: { current: null },
                 onTextEditingChange: () => {},
             }),

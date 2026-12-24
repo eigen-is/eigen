@@ -2,16 +2,16 @@
 // open or the screen is a phone. Components read it with useLayout.
 
 import { createContext, useContext } from 'react';
-import type { DocumentPerson } from '../../collab/use-document-people';
+import type { DocumentPeople } from '../../collab/use-follow';
 
 type LayoutContextType = {
     appName: string;
     setAppName: (name: string) => void;
     documentTitle: string;
     setDocumentTitle: (title: string) => void;
-    // The others in the open document, for the top bar's pictures.
-    documentPeople: readonly DocumentPerson[];
-    setDocumentPeople: (people: readonly DocumentPerson[]) => void;
+    // The others in the open document and whom you follow, for the top bar's pictures. Null without an open document.
+    documentPeople: DocumentPeople | null;
+    setDocumentPeople: (people: DocumentPeople | null) => void;
     sidebarOpen: boolean;
     setSidebarOpen: (open: boolean) => void;
     // True while the mobile sidebar column has taken over the viewport — the one
@@ -29,7 +29,7 @@ export const LayoutContext = createContext<LayoutContextType>({
     setAppName: () => {},
     documentTitle: '',
     setDocumentTitle: () => {},
-    documentPeople: [],
+    documentPeople: null,
     setDocumentPeople: () => {},
     sidebarOpen: false,
     setSidebarOpen: () => {},

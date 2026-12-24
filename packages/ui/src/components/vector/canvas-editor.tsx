@@ -17,6 +17,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type {
     Box,
+    CanvasViewport,
+    Extent,
     ImageSize,
     MarqueeMode,
     NewVectorElement,
@@ -71,6 +73,7 @@ import { useDialogOpen, useMenuOpen } from '../../hooks/use-dialog-open';
 import { useFileDropTarget } from '../../hooks/use-file-drop-target';
 import { useFilePasteTarget } from '../../hooks/use-file-paste-target';
 import { useFocusInDetail } from '../../hooks/use-focus-in-detail';
+import type { Follow } from '../collab';
 import { CursorLayer } from '../collab';
 import type { MenuSectionsProps } from '../context-menu';
 import {
@@ -163,6 +166,9 @@ export type CanvasHandle = {
     // Centers the element at the current zoom, short of `rightInsetPx` at the right, such as the room a comments column
     // grows into as its thread opens.
     centerOn: (el: VectorElement, rightInsetPx?: number) => void;
+    // The live viewport and the size it fills, also in the middle of a gesture, and a move to another, for Follow.
+    liveViewport: () => { viewport: CanvasViewport; extent: Extent };
+    showViewport: (viewport: CanvasViewport) => void;
     // Every element the canvas shows, on its background, as the SVG the browser draws, such as for File › Download.
     downloadDrawing: () => void;
     cut: () => void;
@@ -207,6 +213,8 @@ type CanvasEditorProps = {
     // Awareness: doc.provider drives the CursorLayer's own subscription, and publishCursor sends the local pointer's
     // scene position, throttled downstream.
     publishCursor: PublishCursor;
+    // Whose arrow the layer eases.
+    follow: Follow;
     canvasRef: { current: CanvasHandle | null };
     // Whether a text editor is open on the canvas, for the host's toolbar, whose Edit rows stand down as the keys do.
     onTextEditingChange: (textEditing: boolean) => void;
@@ -249,6 +257,7 @@ export function CanvasEditor({
     croppingId,
     setCroppingId,
     publishCursor,
+    follow,
     canvasRef,
     onTextEditingChange,
     onOpenCard,
@@ -306,6 +315,8 @@ export function CanvasEditor({
         pinch,
         resetZoom,
         centerOn,
+        show,
+        extent,
         frozenRef,
         zoom,
     } = useViewport({
@@ -902,6 +913,8 @@ export function CanvasEditor({
             const box = elementBox(el);
             centerOn(box.x + box.width / 2, box.y + box.height / 2, rightInsetPx);
         },
+        liveViewport: () => ({ viewport: viewportRef.current, extent: extent() }),
+        showViewport: show,
         downloadDrawing: () => downloadImage(imageName, ordered, meta.background),
         cut: onMenuCut,
         copy: onMenuCopy,
@@ -1672,6 +1685,7 @@ export function CanvasEditor({
                     boxes={cursorBoxes}
                     boxToStyle={boxToStyle}
                     isPeerVisible={isPeerVisible}
+                    follow={follow}
                 />
             </div>
             {/* Paper-pinned like the chrome layer: its border and label are `primary`, which in dark mode is near white,

@@ -408,6 +408,7 @@ A suggestion input inside a dialog is a `role="combobox"` with `aria-expanded`, 
 | Docs figure layers | -1 to 2 | a figure behind or in front of the text, and its grips, in the page's stacking context |
 | In-content floating UI | 10 | inline autocompletes, suggestion lists |
 | Sheet canvas overlays | 8 to 30 | selection, freeze handles, scrollbars, under `cellArea` |
+| The bar of Follow | 40 | "Following Anna", over anything an editor floats in its content |
 | Portaled UI | 50 | shadcn and Radix menus, popovers, dialogs, tooltips; `FilePreview` |
 | In-place menu panel | 51 | the app switcher's `NavigationMenuContent`, which is not portaled |
 | Inline full-screen overlay | 100 | slides `PresentMode` |
