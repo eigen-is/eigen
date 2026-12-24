@@ -12,7 +12,7 @@ import { DRIVE_MIME_SLIDES } from '@workspace/lib/types/drive';
 import { EML_MIME, ICS_MIME } from '@workspace/lib/types/file-kinds';
 import sharp from 'sharp';
 import * as Y from 'yjs';
-import type { DocumentTransformResponse } from '../../lib/document/transform/protocol';
+import type { CollabPreviewJob, DocumentTransformResponse } from '../../lib/document/transform/protocol';
 import type { TransformPriority } from '../../lib/document/transform/runner';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { SharedDrive } from '../../lib/drive/shared-drive';
@@ -255,8 +255,7 @@ describe('Preview', () => {
                 const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${doc.id}/text-preview`);
                 expect(res.status).toBe(404);
             }
-            // The new doc's search extract, or another test's background job, shares the runner, so only previews count.
-            expect(run.mock.calls.filter(([request]) => request.kind === 'preview')).toHaveLength(1);
+            expect(previewRuns(run, 'eigendoc')).toBe(1);
         } finally {
             run.mockRestore();
         }
@@ -858,9 +857,14 @@ async function emptyDrawing() {
     return (await getHome(id)).drive.resolveFile('default', drawing.id);
 }
 
-// A new drawing's search extract shares the runner, so only previews count.
-function previewRuns(run: ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>): number {
-    return run.mock.calls.filter(([request]) => request.kind === 'preview').length;
+// Search extracts share the runner, and the extract of another test's .vcf is itself a preview job, so only the previews
+// of the document's own type count.
+function previewRuns(
+    run: ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>,
+    documentType: CollabPreviewJob['documentType'],
+): number {
+    return run.mock.calls.filter(([request]) => request.kind === 'preview' && request.documentType === documentType)
+        .length;
 }
 
 // A folder grid asks for one file's preview many times at once: whatever its kind, it is built once and then read back.
@@ -921,7 +925,7 @@ describe('one generation per preview', () => {
             expect(first?.value.body).toContain('canvas-page');
             releaseSecond();
             for (const served of await Promise.all(requests)) expect(served).toEqual(first);
-            expect(previewRuns(run)).toBe(1);
+            expect(previewRuns(run, 'eigenvector')).toBe(1);
         } finally {
             releaseSecond();
             readdir.mockRestore();
@@ -1019,7 +1023,7 @@ describe('a failed preview', () => {
             // A rerun would start after the answer, so the run of a version asked for later is the fence.
             expect(await getTextPreview(mount, version(3), foreground)).toEqual(older);
             await failed(3);
-            expect(previewRuns(run)).toBe(2);
+            expect(previewRuns(run, 'eigenvector')).toBe(2);
         } finally {
             errorSpy.mockRestore();
             run.mockRestore();
