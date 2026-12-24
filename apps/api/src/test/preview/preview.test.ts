@@ -771,75 +771,25 @@ async function previewMount(name: string, fileName: string, mimeType: string, by
     return { mount, path: await mount.getActivePath(fileId) };
 }
 
-// A background regeneration lands a moment after the stale answer, so the current version is polled for.
-function regeneratedTextPreview(mount: Mount, drivePath: DrivePath) {
-    return eventually(async () => {
-        const served = await getTextPreview(mount, drivePath, foreground);
-        return served?.stale === false ? served : undefined;
-    }, 'the regenerated text preview');
+function vcard(name: string): string {
+    return `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${name}\r\nEND:VCARD\r\n`;
 }
 
-describe('getTextPreview (stale-while-revalidate)', () => {
-    test('serves the prior version while the current one regenerates, then converges on it', async () => {
-        const { mkdirSync } = await import('node:fs');
-        const tmpDir = mkdtempSync('/tmp/eigen-stale-preview-test-');
-        mkdirSync(tmpDir, { recursive: true });
+describe('the preview of a plain file', () => {
+    test.each([
+        { fileName: 'notes.txt', mimeType: 'text/plain', preview: getTextPreview, content: (name: string) => name },
+        { fileName: 'team.vcf', mimeType: 'text/vcard', preview: getVCardPreview, content: vcard },
+    ])('an overwritten $fileName answers its own version, not the one before', async (file) => {
+        const { fileName, mimeType, preview, content } = file;
+        const bytes = Buffer.from(content('Before'));
+        const { mount, path } = await previewMount('overwritten-file', fileName, mimeType, bytes);
+        const first = await preview(mount, { ...path, updatedAt: new Date(1000) }, foreground);
+        expect(JSON.stringify(first?.value)).toContain('Before');
 
-        const config = createTestMountConfig('test-stale-preview', 'local-key');
-        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
-        await mount.init();
-        const rootId = (await mount.getRootFolder()).id;
-
-        const v1 = Buffer.from('version one');
-        const fileId = await seedFile(mount, rootId, 'notes.txt', 'text/plain', v1.length, v1);
-        const path = await mount.getActivePath(fileId);
-
-        // Nothing cached yet — the first request generates the current version synchronously.
-        const first = await getTextPreview(mount, { ...path, updatedAt: new Date(1000) }, foreground);
-        expect(first?.stale).toBe(false);
-        expect(first?.value.body).toContain('version one');
-
-        // Edit: new content under a newer updatedAt. Cache names are content-addressed by updatedAt,
-        // so the current version is now a miss while the prior one becomes a stale candidate.
-        await overwriteFile(mount, fileId, Buffer.from('version two'));
-        const edited = { ...path, updatedAt: new Date(2000) };
-
-        // The request serves the prior version immediately (the route marks it no-store) and kicks
-        // off a single background regeneration of the current one.
-        const stale = await getTextPreview(mount, edited, foreground);
-        expect(stale?.stale).toBe(true);
-        expect(stale?.value.body).toContain('version one');
-
-        // Background regeneration lands the fresh version; subsequent requests return it as current.
-        expect((await regeneratedTextPreview(mount, edited)).value.body).toContain('version two');
-    });
-
-    test('a body a previous renderer version cached is never served stale', async () => {
-        // TEXT_FORMAT names the shape the CURRENT consumers scale and lay out. Serving a prior
-        // format's body would hand every post-deploy reader of an untouched document a body its
-        // own CSS mis-sizes, until an edit finally regenerated it.
-        const { mkdirSync, writeFileSync } = await import('node:fs');
-        const tmpDir = mkdtempSync('/tmp/eigen-stale-format-test-');
-        mkdirSync(tmpDir, { recursive: true });
-
-        const config = createTestMountConfig('test-stale-format', 'local-key');
-        const mount = await Mount.open('test-owner-id', tmpDir, config, createGetLocalDatabase(tmpDir));
-        await mount.init();
-        const rootId = (await mount.getRootFolder()).id;
-
-        const bytes = Buffer.from('current content');
-        const fileId = await seedFile(mount, rootId, 'notes.txt', 'text/plain', bytes.length, bytes);
-        const path = await mount.getActivePath(fileId);
-
-        mkdirSync(mount.previewsDir, { recursive: true });
-        writeFileSync(
-            `${mount.previewsDir}/${fileId}-1000.f4.json`,
-            JSON.stringify({ mode: 'text', body: 'a body of the previous shape' }),
-        );
-
-        const served = await getTextPreview(mount, { ...path, updatedAt: new Date(2000) }, foreground);
-        expect(served?.stale).toBe(false);
-        expect(served?.value.body).toContain('current content');
+        await overwriteFile(mount, path.id, Buffer.from(content('After')));
+        const second = await preview(mount, { ...path, updatedAt: new Date(2000) }, foreground);
+        expect(second?.stale).toBe(false);
+        expect(JSON.stringify(second?.value)).toContain('After');
     });
 
     test('a file past the preview ceiling has no preview, and its bytes are never read', async () => {
@@ -887,6 +837,21 @@ describe('getTextPreview (stale-while-revalidate)', () => {
     });
 });
 
+// A document of its own, since only a document answers with an older body. An empty drawing previews as an empty page.
+async function emptyDrawing() {
+    const { sessionToken, id } = (await getTestContext()).alice.user;
+    const root = await driveGet(sessionToken, id, 'default', 'root');
+    const drawing = await drivePost(sessionToken, id, 'default', `folder/${root.id}/create/vector`, {
+        fileName: `Drawing ${crypto.randomUUID()}`,
+    });
+    return (await getHome(id)).drive.resolveFile('default', drawing.id);
+}
+
+// A new drawing's search extract shares the runner, so only previews count.
+function previewRuns(run: ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>): number {
+    return run.mock.calls.filter(([request]) => request.kind === 'preview').length;
+}
+
 // A folder grid asks for one file's preview many times at once: whatever its kind, it is built once and then read back.
 describe('one generation per preview', () => {
     test('two requests for an uncached image start one generation, and a cached one starts none', async () => {
@@ -927,9 +892,8 @@ describe('one generation per preview', () => {
     });
 
     test('a request still looking for an older body when another finishes reads the written file', async () => {
-        const bytes = Buffer.from('late body');
-        const { mount, path } = await previewMount('late-text-generation', 'notes.txt', 'text/plain', bytes);
-        const readBytes = spyOn(mount, 'readBytes');
+        const { mount, path } = await emptyDrawing();
+        const run = spyOn(documentTransformRunner, 'run');
         const { promise: firstDone, resolve: releaseSecond } = Promise.withResolvers<void>();
         const realReaddir = fsPromises.readdir;
         let listings = 0;
@@ -942,46 +906,15 @@ describe('one generation per preview', () => {
         }) as typeof fsPromises.readdir);
         try {
             const requests = [getTextPreview(mount, path, foreground), getTextPreview(mount, path, foreground)];
-            expect((await Promise.race(requests))?.value.body).toContain('late body');
+            const first = await Promise.race(requests);
+            expect(first?.value.body).toContain('canvas-page');
             releaseSecond();
-            for (const served of await Promise.all(requests)) expect(served?.value.body).toContain('late body');
-            expect(readBytes).toHaveBeenCalledTimes(1);
+            for (const served of await Promise.all(requests)) expect(served).toEqual(first);
+            expect(previewRuns(run)).toBe(1);
         } finally {
+            releaseSecond();
             readdir.mockRestore();
-            readBytes.mockRestore();
-        }
-    });
-
-    test('a stale body is served at once while it regenerates', async () => {
-        const bytes = Buffer.from('version one');
-        const { mount, path } = await previewMount('one-stale-regeneration', 'notes.txt', 'text/plain', bytes);
-        await getTextPreview(mount, { ...path, updatedAt: new Date(1000) }, foreground);
-        await overwriteFile(mount, path.id, Buffer.from('version two'));
-        const edited = { ...path, updatedAt: new Date(2000) };
-
-        // The regeneration is held until both requests have answered: a text body regenerates in a few milliseconds, so
-        // either request could otherwise find the other's already written when it checks the cache again.
-        const realReadBytes = mount.readBytes.bind(mount);
-        const regeneration = Promise.withResolvers<void>();
-        const readBytes = spyOn(mount, 'readBytes').mockImplementation(async (pathId, limit) => {
-            await regeneration.promise;
-            return realReadBytes(pathId, limit);
-        });
-        try {
-            const served = await Promise.all([
-                getTextPreview(mount, edited, foreground),
-                getTextPreview(mount, edited, foreground),
-            ]);
-            for (const stale of served) {
-                expect(stale?.stale).toBe(true);
-                expect(stale?.value.body).toContain('version one');
-            }
-            regeneration.resolve();
-            expect((await regeneratedTextPreview(mount, edited)).value.body).toContain('version two');
-            expect(readBytes).toHaveBeenCalledTimes(1);
-        } finally {
-            regeneration.resolve();
-            readBytes.mockRestore();
+            run.mockRestore();
         }
     });
 });
@@ -989,23 +922,8 @@ describe('one generation per preview', () => {
 // A job that ran out of time or memory will again for the same version, and each rerun holds the only transform slot
 // for its deadline: the version is remembered as failed and answers the 404 it answered the first time, until it changes.
 describe('a failed preview', () => {
-    const VCARD = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Doe\r\nEND:VCARD\r\n';
-
-    async function vcardMount(name: string) {
-        const { mkdirSync } = await import('node:fs');
-        const tmpDir = mkdtempSync(`/tmp/eigen-${name}-`);
-        mkdirSync(tmpDir, { recursive: true });
-        const mount = await Mount.open(
-            'test-owner-id',
-            tmpDir,
-            createTestMountConfig(name, 'local-key'),
-            createGetLocalDatabase(tmpDir),
-        );
-        await mount.init();
-        const rootId = (await mount.getRootFolder()).id;
-        const bytes = Buffer.from(VCARD);
-        const fileId = await seedFile(mount, rootId, 'team.vcf', 'text/vcard', bytes.length, bytes);
-        return { mount, path: await mount.getActivePath(fileId) };
+    function vcardMount(name: string) {
+        return previewMount(name, 'team.vcf', 'text/vcard', Buffer.from(vcard('Jane Doe')));
     }
 
     function failRuns(code: 'timeout' | 'out-of-memory' | 'crashed') {
@@ -1071,29 +989,28 @@ describe('a failed preview', () => {
     });
 
     test('a regeneration that timed out keeps serving the older body without running again', async () => {
-        const { mount, path } = await vcardMount('failed-preview-stale');
-        const v1 = await getVCardPreview(mount, { ...path, updatedAt: new Date(1000) }, foreground);
-        expect(v1?.value.cards[0].contact.firstName).toBe('Jane');
+        const { mount, path } = await emptyDrawing();
+        const version = (seconds: number) => ({ ...path, updatedAt: new Date(seconds * 1000) });
+        const first = present(await getTextPreview(mount, version(1), foreground), 'the first preview');
+        expect(first.value.body).toContain('canvas-page');
 
         const run = failRuns('timeout');
-        // A regeneration asks the runner for admission before the stale answer returns, so the count is read at once.
-        const admissions = spyOn(documentTransformRunner, 'assertAdmissible');
         const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+        const failed = (seconds: number) => {
+            const marker = `${path.id}-${seconds}000.${TEXT_FORMAT}.json.failed`;
+            return eventually(async () => readdirSync(mount.previewsDir).includes(marker), `the marker ${marker}`);
+        };
+        const older = { ...first, stale: true };
         try {
-            const v2 = { ...path, updatedAt: new Date(2000) };
-            expect((await getVCardPreview(mount, v2, foreground))?.stale).toBe(true);
-            await eventually(
-                async () => readdirSync(mount.previewsDir).some((name) => name.endsWith('.failed')),
-                'the failure marker',
-            );
-            const again = await getVCardPreview(mount, v2, foreground);
-            expect(again?.stale).toBe(true);
-            expect(again?.value.cards[0].contact.firstName).toBe('Jane');
-            expect(admissions).toHaveBeenCalledTimes(1);
-            expect(run).toHaveBeenCalledTimes(1);
+            expect(await getTextPreview(mount, version(2), foreground)).toEqual(older);
+            await failed(2);
+            expect(await getTextPreview(mount, version(2), foreground)).toEqual(older);
+            // A rerun would start after the answer, so the run of a version asked for later is the fence.
+            expect(await getTextPreview(mount, version(3), foreground)).toEqual(older);
+            await failed(3);
+            expect(previewRuns(run)).toBe(2);
         } finally {
             errorSpy.mockRestore();
-            admissions.mockRestore();
             run.mockRestore();
         }
     });

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { EditorSaveResult, FileEditorContent } from '@workspace/lib/types/file-kinds';
+import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import { MAX_INLINE_EDIT_SIZE } from '../../lib/drive/inline-edit';
 import { getHome } from '../../lib/home';
 import { overwriteFile } from '../mount-test-helpers';
@@ -116,6 +117,25 @@ describe('Editor', () => {
             const reloaded = await editorGet(uploaded.id);
             expect(reloaded.content).toBe('modified');
             expect(data.etag).toBe(reloaded.etag);
+        });
+
+        // View mode reads the preview right after the save, and keeps what it answers.
+        test('the text preview after a save shows the saved text', async () => {
+            const uploaded = await uploadTextFile('previewed.txt', 'original');
+            // updatedAt has whole seconds and names the cached preview, so the upload is dated before the save's second.
+            const { mount } = await (await getHome(ctx.alice.user.id)).drive.resolveFile(mountId, uploaded.id);
+            await mount.updatePath(uploaded.id, { updatedAt: new Date(1000) });
+            const url = `/drive/${ctx.alice.user.id}/${mountId}/file/${uploaded.id}/text-preview`;
+            const before = await authedRequest(ctx.alice.user.sessionToken, url);
+            expect((await assertJson<TextPreviewResult>(before)).body).toContain('original');
+
+            const { etag } = await editorGet(uploaded.id);
+            const { data } = await editorPut(uploaded.id, { content: 'modified', expectedEtag: etag });
+            expect(data?.conflict).toBe(false);
+
+            const after = await authedRequest(ctx.alice.user.sessionToken, url);
+            expect((await assertJson<TextPreviewResult>(after)).body).toContain('modified');
+            expect(after.headers.get('cache-control')).not.toBe('no-store');
         });
 
         test('of two saves from one etag within one second, the second is a conflict', async () => {
