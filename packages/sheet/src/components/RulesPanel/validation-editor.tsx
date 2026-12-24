@@ -1,8 +1,8 @@
 // The editor of one data-validation rule, a new one or one the sheet holds, in the rule panel's form. It shows the
 // fields of the rule's type, such as a drop-down's options or a number's condition, and what happens to a value that
 // doesn't fit. A new rule starts as a drop-down of what its cells hold, which follows its range until an option is
-// typed. A field nobody touched follows the stored rule. A notice counts the cells that don't fit and walks through
-// them. Done writes the rule as one edit, which also takes its cells out of the sheet's other validation rules.
+// typed. A field nobody touched follows the stored rule. A notice counts the cells that don't fit and, on a computer,
+// walks through them. Done writes the rule as one edit and takes its cells out of the sheet's other validation rules.
 
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { isValueCondition, VALUE_COUNT } from '@workspace/lib/sheets';
@@ -13,6 +13,7 @@ import { Button } from '@workspace/ui/components/button';
 import { Field, FieldError, FieldLabel, FieldTitle } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
+import { useLayout } from '@workspace/ui/components/layout/app';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
 import { NO_AUTOFILL, TextField } from '@workspace/ui/components/text-field';
@@ -316,8 +317,9 @@ type MisfitsNoticeProps = {
     made?: { ranges: readonly Rect[]; rule: DataValidationRule };
 };
 
-// How many cells hold a value the draft's rule refuses, with a button to the next one.
+// How many cells hold a value the draft's rule refuses, with a button to the next one on a computer.
 function MisfitsNotice({ sheetId, made }: MisfitsNoticeProps) {
+    const { isMobile } = useLayout();
     const { setContext } = useContext(WorkbookContext);
     const current = useWorkbook((c) => c.book);
     // One object while the rule reads the same, as the draft makes a new one on every render.
@@ -351,9 +353,11 @@ function MisfitsNotice({ sheetId, made }: MisfitsNoticeProps) {
                     ? "1 cell doesn't fit this rule"
                     : `${cells.length.toLocaleString('en')}${more ? '+' : ''} cells don't fit this rule`}
             </span>
-            <Button variant="outline" size="sm" onClick={showNext}>
-                Show
-            </Button>
+            {!isMobile && (
+                <Button variant="outline" size="sm" onClick={showNext}>
+                    Show
+                </Button>
+            )}
         </div>
     );
 }
