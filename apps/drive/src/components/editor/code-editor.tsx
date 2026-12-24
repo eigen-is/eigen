@@ -158,10 +158,13 @@ export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: Co
 
 const BOM = '\uFEFF';
 
-// A file keeps the line ending it has. One with mixed endings settles on CRLF when it has one, then on a lone CR.
+// A progress bar leaves lone CRs in a log whose lines end in LF, so a lone CR counts only in a text without any LF.
+// Mixed LF and CRLF settle on the more common one.
 function lineEnding(text: string): string {
-    if (text.includes('\r\n')) return '\r\n';
-    return text.includes('\r') ? '\r' : '\n';
+    const breaks = text.match(/\r?\n/g);
+    if (!breaks) return text.includes('\r') ? '\r' : '\n';
+    const crlfs = breaks.filter((lineBreak) => lineBreak === '\r\n').length;
+    return crlfs > breaks.length / 2 ? '\r\n' : '\n';
 }
 
 // The size view mode and the quick preview draw a file's code at: eigen-prose.css's 11pt text, and 0.85em in a <pre>.
