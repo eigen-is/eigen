@@ -91,9 +91,8 @@ export function readerRefs(members: readonly EffectiveMember[]): Reference[] {
 // What the caller may do with one path.
 export type DrivePathPermissions = { canRead: boolean; canWrite: boolean };
 
-// The rows of the share dialog's access list: an entry of the path's own ACL or its owner, one inherited from a folder
-// above, which it names, and either of them where a list shows each person once. An address typed before a save is a
-// reference the server swaps for its member's.
+// The rows of an access list: the owner or an entry of the path's own ACL, one a folder above gives, and either of them
+// where a list shows each person once.
 export type DirectAccessItem = DriveACL & { owner: boolean };
 export type InheritedAccessItem = DriveACL & { sourceFolderName: string };
 export type DriveAccessItem = DriveACL & { owner?: boolean };

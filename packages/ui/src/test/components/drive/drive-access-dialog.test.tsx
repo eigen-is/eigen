@@ -82,7 +82,7 @@ const team = (id: string): MyTeam => ({
 const NO_ACCOUNT = `new@test.eigen.is ${PERSON_REFUSALS.noAccountYet}`;
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.
-let baseDirectList: DirectAccessItem[] = [];
+let directList: DirectAccessItem[] = [];
 let inheritedList: InheritedAccessItem[] = [];
 let isGuest = false;
 let isEffectiveOwner = true;
@@ -108,16 +108,15 @@ mock.module('@workspace/lib/drive', () => ({
     useUpdateACL: () => ({ mutateAsync: updateACL }),
     useIsEffectiveOwner: () => isEffectiveOwner,
     useEffectiveMembers: () => ({ data: effectiveMembers }),
-    useDriveAccess: (path: DrivePath, override?: DirectAccessItem[]) => {
+    useDriveAccess: (path: DrivePath) => {
         // A second item, which Erin can see and nobody else.
-        const base = path.id === plans.id ? [OWNER, ERIN] : baseDirectList;
+        const direct = path.id === plans.id ? [OWNER, ERIN] : directList;
         return {
             // The General access of the item and its folders, as the hook reads it from the breadcrumb.
-            ...realDrive.useDriveAccess(path, override),
-            baseDirectList: base,
-            directList: override ?? base,
+            ...realDrive.useDriveAccess(path),
+            directList: direct,
             inheritedList,
-            allEntries: [...base, ...inheritedList],
+            allEntries: [...direct, ...inheritedList],
         };
     },
 }));
@@ -190,7 +189,7 @@ beforeEach(() => {
     updateACL.mockReset();
     updateACL.mockImplementation(async () => {});
     onOpenChange.mockClear();
-    baseDirectList = [OWNER, ADA, BOB];
+    directList = [OWNER, ADA, BOB];
     inheritedList = [CAROL];
     isGuest = false;
     isEffectiveOwner = true;
@@ -401,7 +400,7 @@ test('your own address is refused under the field, listed or not', async () => {
     await open();
     await addByEnter(MY_EMAIL);
     expect(fieldError()).toBe('You already have access');
-    baseDirectList = [ADA];
+    directList = [ADA];
     await unmount();
     await open();
     await addByEnter(MY_EMAIL);
@@ -431,7 +430,7 @@ test('a person set to Remove is added back with the access they had', async () =
 
 // An editor who set their own entry to Remove can take it back as anyone else's, not be told they have access.
 test('your own entry set to Remove is added back by your own address', async () => {
-    baseDirectList = [{ ...ADA, id: ME }, BOB];
+    directList = [{ ...ADA, id: ME }, BOB];
     isEffectiveOwner = false;
     sharedPath = sharedNotes(MY_EDITOR_ENTRY);
     await open();
@@ -456,7 +455,7 @@ test('Enter in the contact field adds the person and saves nothing', async () =>
 });
 
 test('a former member reads as deleted, and Remove sends her stored id', async () => {
-    baseDirectList = [OWNER, ANNA_VIEWER];
+    directList = [OWNER, ANNA_VIEWER];
     await open();
     expect(people()).toContain('Anna Jansen (deleted): Viewer');
     await chooseAccess('Anna Jansen (deleted)', 'Remove');
@@ -466,7 +465,7 @@ test('a former member reads as deleted, and Remove sends her stored id', async (
 });
 
 test("a member's or a former member's new role is sent by the id stored", async () => {
-    baseDirectList = [OWNER, MARK_EDITOR, ANNA_VIEWER];
+    directList = [OWNER, MARK_EDITOR, ANNA_VIEWER];
     await open();
     await chooseAccess('Mark de Vries', 'Viewer');
     await chooseAccess('Anna Jansen (deleted)', 'Editor');
@@ -486,7 +485,7 @@ test("a member's or a former member's new role is sent by the id stored", async 
 });
 
 test('a team member picked from the suggestions is sent by their reference, never their address', async () => {
-    baseDirectList = [OWNER];
+    directList = [OWNER];
     const email = 'mark@test.eigen.is';
     suggestions = [{ kind: 'team', id: email, displayName: 'Mark de Vries', email, teamId: 'design', ref: MARK }];
     await open();
@@ -511,7 +510,7 @@ test.each([
     ['tom@xn--mnchen-3ya.de', 'tom@münchen.de'],
 ])('a teammate at %s, typed as %s, is sent by the reference their team gives', async (email, typed) => {
     const tom = testRef('Tom00123456789abcdefABCDEFghijkl');
-    baseDirectList = [OWNER];
+    directList = [OWNER];
     myTeams = [{ ...team('design'.padEnd(32, '0')), members: [{ ref: tom, email, name: 'Tom Visser' }] }];
     await open();
     await type('Add people', typed);
@@ -541,7 +540,7 @@ test('a typed address the server has no account for stays in the list, refused u
 
 test('an access request opens with the requester waiting by name, and a deleted one is refused under the field', async () => {
     requester = ANNA;
-    baseDirectList = [OWNER];
+    directList = [OWNER];
     updateACL.mockImplementationOnce(async () => {
         throw new AppError({ status: 400, error: { status: 400, value: PERSON_REFUSALS.noAccount } });
     });
@@ -561,7 +560,7 @@ test('an access request opens with the requester waiting by name, and a deleted 
 // suggestions leave his card out.
 test("a listed member's address, typed or picked from a personal contact, is refused and sends nothing", async () => {
     const email = 'mark@test.eigen.is';
-    baseDirectList = [OWNER, MARK_EDITOR];
+    directList = [OWNER, MARK_EDITOR];
     effectiveMembers = [{ ref: MARK, read: true, write: true }];
     await open();
     expect(excludedFromSuggestions).toContain(email);
@@ -614,7 +613,7 @@ test('someone with access through the folder alone is suggested, and added to th
 });
 
 test('a member set to Remove and typed again by address comes back as their own entry', async () => {
-    baseDirectList = [OWNER, MARK_EDITOR];
+    directList = [OWNER, MARK_EDITOR];
     effectiveMembers = [{ ref: MARK, read: true, write: true }];
     await open();
     await chooseAccess('Mark de Vries', 'Remove');
@@ -627,7 +626,7 @@ test('a member set to Remove and typed again by address comes back as their own 
 
 test("the owner's address typed by an editor is refused as already in the list", async () => {
     const email = 'mark@test.eigen.is';
-    baseDirectList = [
+    directList = [
         { ...MARK_EDITOR, owner: true },
         { ...ADA, id: ME },
     ];
@@ -643,7 +642,7 @@ test("the owner's address typed by an editor is refused as already in the list",
 });
 
 test('Copy emails copies the address each person has today, never an id', async () => {
-    baseDirectList = [OWNER, MARK_EDITOR, ANNA_VIEWER];
+    directList = [OWNER, MARK_EDITOR, ANNA_VIEWER];
     effectiveMembers = [
         { ref: ME, read: true, write: true },
         { ref: MARK, read: true, write: true },
@@ -658,7 +657,7 @@ test('Copy emails copies the address each person has today, never an id', async 
 });
 
 test('Copy emails waits until every person is looked up, so it leaves no one out', async () => {
-    baseDirectList = [OWNER, MARK_EDITOR];
+    directList = [OWNER, MARK_EDITOR];
     effectiveMembers = [
         { ref: ME, read: true, write: true },
         { ref: MARK, read: true, write: true },
@@ -689,7 +688,7 @@ test('a 400 that names no person is no field error: the hook toasted it and the 
 test('Remove on a team sends its team_ reference', async () => {
     const teamId = 'abcdef0123456789abcdef0123456789';
     const teamRef = testRef(teamOwnerId(teamId));
-    baseDirectList = [OWNER, { id: teamRef, read: true, write: false, owner: false }];
+    directList = [OWNER, { id: teamRef, read: true, write: false, owner: false }];
     await open();
     // A team's name opens a popover, so its row is found by its picker, the first one beside the owner's.
     await click(triggers()[0]);

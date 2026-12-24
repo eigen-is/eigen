@@ -82,12 +82,9 @@ export type DriveAccessListEditProps = {
 };
 
 export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAccessListEditProps) {
+    const { directList: storedList, inheritedList, folderAccess, foldersFailed } = useDriveAccess(path);
     const [directListOverride, setDirectListOverride] = useState<DirectAccessItem[] | undefined>();
-
-    const { baseDirectList, directList, inheritedList, folderAccess, foldersFailed } = useDriveAccess(
-        path,
-        directListOverride,
-    );
+    const directList = directListOverride ?? storedList;
 
     // Undefined until picked here, so a save that only changes people never sends back a general access or a sharing
     // rule another sharer has changed since.
@@ -155,7 +152,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     // A person set to Remove comes back with the access they had, your own entry included.
     const withPerson = (id: Reference): DirectAccessItem[] => {
         const removed = directList.find((item) => item.id === id);
-        const restored = baseDirectList.find((item) => item.id === id && item.read);
+        const restored = storedList.find((item) => item.id === id && item.read);
         return removed
             ? directList.map((item) => (item === removed ? (restored ?? { ...item, read: true, write: true }) : item))
             : [...directList, { id, read: true, write: true, owner: false }];
@@ -210,12 +207,12 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const handleAddTeam = (teamId: string) => {
         const id = teamOwnerId(teamId);
         if (directList.some((item) => item.id === id)) return;
-        setDirectListOverride((prev) => [...(prev ?? baseDirectList), { id, read: true, write: true, owner: false }]);
+        setDirectListOverride(withPerson(id));
     };
 
     const handlePermissionChange = (id: string, permission: string) => {
-        setDirectListOverride((prev) =>
-            (prev ?? baseDirectList).map((item) =>
+        setDirectListOverride(
+            directList.map((item) =>
                 item.id === id ? { ...item, read: permission !== 'remove', write: permission === 'editor' } : item,
             ),
         );
@@ -245,13 +242,13 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         const added = typed.added && rowId(typed.added);
         if (!hasChanges && !added) return;
         const list = added ? withPerson(added) : directList;
-        const base = new Map(baseDirectList.filter((item) => !item.owner).map((item) => [item.id, item]));
+        const stored = new Map(storedList.filter((item) => !item.owner).map((item) => [item.id, item]));
         const add: NonNullable<DriveACLDelta['add']> = [];
         const remove: string[] = [];
 
         for (const item of list) {
             if (item.owner) continue;
-            const prev = base.get(item.id);
+            const prev = stored.get(item.id);
             if (item.read || item.write) {
                 if (!prev || prev.read !== item.read || prev.write !== item.write) {
                     add.push({ id: item.id, read: item.read, write: item.write });

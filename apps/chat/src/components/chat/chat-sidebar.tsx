@@ -97,13 +97,13 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
 type ChatItemProps = {
     chat: DrivePath;
     condensed: boolean;
-    hasUnread?: boolean;
+    hasUnread: boolean;
 };
 
 function ChatItem({ chat, condensed, hasUnread }: ChatItemProps) {
     // The sidebar needs only the owner and the direct access entries, so an empty breadcrumb skips the fetch of
     // the access a chat inherits from its folders.
-    const { allEntries } = useDriveAccess(chat, undefined, []);
+    const { allEntries } = useDriveAccess(chat, []);
     const label = stripEigenExtension(chat.name || 'Unnamed chat');
     const to = `/${chat.ownerId}/${chat.mountId}/${chat.id}`;
 
