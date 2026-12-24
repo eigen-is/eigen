@@ -48,7 +48,8 @@ function SetupFa2Route() {
                         Your organization requires two-factor authentication. Set it up to continue.
                     </CardDescription>
                 </CardHeader>
-                <CardContent>
+                {/* The steps are a settings page's sections, whose thick lines have no place in a card. */}
+                <CardContent className="[&_section]:border-t-0 [&_section]:pt-0">
                     <TwoFactorSetup
                         start={(onEnabled) => <TwoFactorPasswordStep onEnabled={onEnabled} onSignOut={signOut} />}
                         onSaved={() => setSaved(true)}
