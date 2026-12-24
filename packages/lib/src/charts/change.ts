@@ -1,7 +1,7 @@
 // A change of a chart is a list of set and remove ops on paths into the spec as stored. Every editor hands one
 // back instead of a new spec, and the writers apply it onto what is stored, so the keys and values this build doesn't
 // know survive the edit. This file applies a change, and makes the ones that are computed rather than picked, such as
-// Edit data's Save.
+// Edit data's Apply.
 
 import { isEqual } from 'es-toolkit';
 import { isRecord } from '../core/guards';

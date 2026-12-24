@@ -113,9 +113,8 @@ type ChartDataEditorProps = {
     onClose: () => void;
 };
 
-// Edit data for the selected chart, which the panel's button and a double-click on the chart open; mounted only while
-// open, as it reads the selection on every transaction, so Save applies onto the node as it is then. Save is one
-// write.
+// Edit data for the selected chart, mounted only while open, since it reads the selection on every transaction. So
+// Apply writes onto the node as it is then.
 export function ChartDataEditor({ editor, undoManager, onClose }: ChartDataEditorProps) {
     const { stored, spec } = useSelectedChart(editor);
     return (
