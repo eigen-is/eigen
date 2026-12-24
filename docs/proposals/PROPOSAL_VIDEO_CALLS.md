@@ -16,7 +16,7 @@ How Eigen gets audio and video calls: start a meeting with one click, send its l
 3. **The call lives in Meet's own tab.** Start an instant meeting starts it right there. During a call, every link to another app opens a new tab, so the call goes on.
 4. **You share a document, not a picture of it.** The real editor opens inside the call for everyone, with the faces floating over it. Sharing it in a call gives nobody access to it.
 5. **A huddle is a Meeting that belongs to a chat.** The chat's tab becomes the call, with the chat beside the faces, and whoever is in the chat walks in.
-6. **A huddle's messages are its chat, and stay.** In any other call they are gone when it ends. How those are built is [still open](#messages-in-a-call-that-is-not-a-huddle).
+6. **A huddle's messages are its chat, and stay.** In any other call they are gone when it ends, and look and work as in Chat, emotes included ([how](#messages-in-a-call-that-is-not-a-huddle)).
 7. **Little is stored.** Meetings are rows in a small `calls.db`. Who is in a call now lives in the media server, never in a database.
 8. **The media layer is not ours to write.** LiveKit, an open-source media server (Apache-2.0), moves the audio and video, under a `calls` Compose profile that setup asks about. Without it Meet is hidden.
 
@@ -300,28 +300,18 @@ Accepted, because both are rare in the middle of a call:
 
 ### Messages in a call that is not a huddle
 
-A huddle shows its own chat, with the panel Chat uses. For every other call there are two ways, and the owner has not picked one.
+A huddle shows its own chat, with the panel Chat uses. In every other call the messages are plain ones that go over LiveKit (owner, 24 December 2026). They travel over its data channel, where the server fills in who sent them, and the API keeps them in memory for people who come late. Nothing is stored and nothing has to be cleaned up. An API restart loses what was written.
 
-**Option A: plain messages over LiveKit.** They travel over its data channel, where the server fills in who sent them, and the API keeps them in memory for people who come late. Nothing is stored and nothing has to be cleaned up. It shares only the look with Chat: no files, mentions or editing, and an API restart loses what was written.
+**The panel is Chat's own, not a copy that looks like it:**
 
-**Option B: a real chat in a hidden, temporary place.** A chat's address already names the mount it is in ([STORAGE.md](../STORAGE.md)). So the call's chat can be an ordinary one in a second mount, `temp`, in the Home that owns the Meeting. It has its own folder and its own `metadata.db`, so no existing database changes. The chat's routes, storage, files, live events and components then work on it as they are.
+- **The box and the list** are `ChatMessageInput` and `ChatMessageList`. The files around the box become optional, since a call takes none. The list already works without them.
+- **Emotes work exactly as in Chat.** `validateCommand` reads `/wave` or `/hug @Anna`, the message holds `$wave` or `$hug:<person>`, and `emoteSentence` writes the line for each reader. In Chat the server calls that function, in a call each browser does.
+- **The / list** offers the emotes, `/me` and `/help`. It leaves out `/whisper` and `/reply`, since a call has no private messages, and `/invite` and `/inspect`.
+- **The @ list** holds everyone in the call. A mention rings no bell.
+- **A person is named by their place in the call, not by their Eigen reference.** A guest's reference is their address, which nobody else in the call may read ([who can read what](#livekit-moves-the-media-and-holds-who-is-in-a-call)). So a message, a mention and an emote hold a short id made from the person's LiveKit identity, and the names come from the call. This also lets you wave at a visitor, and lets a visitor read every name without looking anyone up. The API keeps the names with the messages, for people who come late and people who left.
+- **A visitor reads everything,** and writes once they are signed in.
 
-- It is made when the first message is written, and deleted when the call ends.
-- **A Home empties `temp` when it opens,** which clears what a crash left behind. A call that has a chat holds its Home open, as an open document does, so this never happens in the middle of a call.
-- Accepted: when the API restarts during a call, the messages so far are gone, and the call page starts a new chat. After a crash the messages stay on the disk, out of sight, until that Home opens again.
-- Everyone signed in who comes in is added to its access list, without a mail, a notice or a row in "Shared with me". Whoever is removed from the call is taken off it.
-- The call page needs Eigen's event stream for it, which today reloads a page after a restore or an update. The page has to hold that reload until the person leaves.
-
-**What speaks against B.** A file per call was considered before and dropped, because a file brings copy, move, trash, search and WebDAV along, and none of them belongs to a call. Drive, the chat list, search, WebDAV, backups and the storage count all have to leave this mount alone. If each of them needs a check of its own, B is not the simple way. The other reason it was dropped, that cleaning up breaks the link of a meeting planned for later, is gone: the link lives in `calls.db`.
-
-**What a trial in the API showed.** A member, a colleague and a guest wrote, read and edited in such a chat, live, through the chat's own routes. In an ordinary mount that chat turned up in the chat list, search, Recent, Shared with me, the bell, the list of mounts and the backup. In the hidden one it turned up in none of them. That took four small changes:
-
-- `Drive` keeps this mount (`calls` in the trial) apart from its list of mounts, so everything that walks the list never meets it. This one change covers search, the chat list, the mounts and backups.
-- A share in it is not passed on, a visit is not recorded in Recent, and a message rings no bell: one line each.
-
-The trial's code is no longer on the branch. Commit `8b49e2cfa` holds it, if option B is picked.
-
-Two things are left. The owner can still open the mount over WebDAV by typing its address. And the trial has no screen yet: the panel in the call, the event stream there, and deleting the chat when the call really ends are not tried.
+There are no files, no editing and no whispers. Whoever wants those, or wants to keep the conversation, starts the call from a chat.
 
 ### Who is in a call
 
@@ -408,6 +398,7 @@ An operator who says no runs nothing extra. They still download the LiveKit imag
 - **Letting someone into a call shares the chat or document with them.** It makes a yes at the door a permission that stays, and shows a stranger everything ever written in a chat.
 - **A copy of the chat's members when a huddle starts.** Someone who left the chat could still walk in.
 - **A huddle in a window of its own,** as in Slack. People lose the window.
+- **The messages of a call as a real chat in a hidden, temporary mount.** A trial in the API worked, with four small changes, and gave files, editing and whispers for free. But a file per call has to stay out of Drive, search, the chat list, WebDAV, backups and the storage count, has to be deleted when the call really ends, and can stay on the disk after a crash. Commit `8b49e2cfa` holds the trial.
 - **A lasting chat for every Meeting.** Someone invited to one week of a series could read all the others, someone who dropped in for five minutes would keep a chat, and with a new chat per call the list fills up. Whoever wants to keep the conversation starts the call from a chat.
 - **The call in a small window of its own, with a bar on every page.** It survives every move between apps. But a popup gets lost behind other windows, a page can bring it forward only from the tab that opened it, and the call and the document are never on one screen. The proof of concept had it first.
 - **A shared document opens in everyone's own tab.** No frame is needed, but then everybody has to find both tabs, and the faces are gone while you look at the document.
@@ -499,8 +490,8 @@ Product choices in this proposal that are still open:
 - A new Meeting is Trusted, also on a calendar event, where Restricted is one click away.
 - Any colleague in a call lets people in, and removes who was let in.
 - A call holds at most 25 people, and runs only while a colleague is in it.
-- Messages are gone when the call ends, except in a huddle, and they are built as option A or B.
-- A visitor talks and listens, and signs in with a code to write.
+- Messages are gone when the call ends, except in a huddle.
+- A visitor talks and listens, and signs in with a code to write. **Under review** ([Visitors as guests](#visitors-as-guests)).
 - Someone let into a huddle can't read or write in its chat.
 - A huddle in a chat of two rings at once. In a group you ring chosen people, and there is no Ring all.
 - The sound of a ring is on by default.
@@ -521,6 +512,26 @@ Each of these is its own question right before it is built (AGENTS.md Critical R
 - **The ROADMAP change:** the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md#calendar-pack) drops the outside video server an admin sets, and keeps Join buttons for incoming Google Meet, Teams and Zoom invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md) changes with it.
 
 ## Weak points and open questions
+
+### Visitors as guests
+
+The owner is thinking about making visitors real guest accounts (24 December 2026), or maybe not. A guest signs in with a code sent to their address ([GUEST-ACCESS.md](../GUEST-ACCESS.md)). Not decided.
+
+**What it gives.** Whoever answers a knock sees an address that was checked, not only a name somebody typed. An invited client walks in instead of knocking. Someone who was removed can't come back under another name. A guest can write, and can open a shared document that is shared with them.
+
+**What it costs.** One more step in the minute before a call: type an address, find the mail, type the code. It needs working mail on the server. With open signup off, a stranger can't get a code at all, and an event's guest can't either, because an invitation is not a share. Each one-time client leaves a guest account until the daily cleanup.
+
+| Way | Who types only a name |
+|---|---|
+| 1. Everybody signs in | Nobody |
+| 2. The Meeting's type decides (recommended) | Only in an Open Meeting. In a Trusted or Restricted one a stranger signs in, and then walks in or knocks |
+| 3. As it is built | Everybody. Signing in is a choice, for who wants to write |
+
+With 2 there is no new setting, and the type means one thing more: Open is for anyone, the other two are for people whose address is known. Visitors then never knock, so the waiting list of people without a login goes. After a removal in an Open Meeting, someone without a login is asked to sign in.
+
+Whichever way: an invitation's link carries the address (`?email=`, as a share mail's does), the sign-in happens in "Ready to join?" and not on another page, a guest types the name others see, since a new account is named after its address, and an event's guest may get a code when open signup is off.
+
+### The rest
 
 - **The tab is the call.** Whoever closes it is out, and a browser that runs out of memory can reload it with a heavy document inside. On a phone that is the first thing to try.
 - **While you are in another tab, the call has no buttons there.** Mute means going back, or floating the faces above other programs, which Safari can't.
