@@ -5,7 +5,7 @@ import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import { RRule } from 'rrule';
 import { expandRecurrence } from '../../lib/calendar/recurrence';
 import { parseIcs, parseResource, projectResource } from '../../lib/ical';
-import { isExpandableRrule, isSubDailyRrule } from '../../lib/ical/recurrence-limits';
+import { isExpandableRrule, isSubDailyRrule, MAX_DATES_IN_RANGE } from '../../lib/ical/recurrence-limits';
 import { computeOccurrenceTimes, DAY_MS } from '../../lib/ical/wall-clock';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { cpuClock } from '../cpu-time';
@@ -332,7 +332,7 @@ describe('a series that began long ago', () => {
                 const from = new Date(`${day}T00:00:00Z`);
                 const to = new Date(from.getTime() + length * DAY_MS);
                 const dates = expandRecurrence(rowWith(rrule, start), from, to).map((o) => o.startTime);
-                expect(dates).toEqual(walk.between(from, to, true));
+                expect(dates).toEqual(walk.between(from, to, true).slice(0, MAX_DATES_IN_RANGE));
             }
         }
     });
