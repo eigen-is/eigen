@@ -1,10 +1,11 @@
 // Pasted HTML is fitted to the doc it lands in before the schema parses it. Every docs editor's paste and its docs
-// copies run through cleanPastedHTML, with the page map of the doc they land in. The body's parsed paste then runs
-// through withFreshStoryIds, so a copy of a note or a text box never shares its source's id.
+// copies run through cleanPastedHTML, with the page map of the doc they land in. The parsed paste of the body and of a
+// story then runs through unwrapPasted, so another app's paragraphs land as paragraphs, and the body's through
+// withFreshStoryIds, so a copy of a note or a text box never shares its source's id.
 
 import type { JSONContent } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { Slice } from '@tiptap/pm/model';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { bundledFontOfStack, DOCUMENT_FONT_SIZE, getFontFamily } from '@workspace/lib/constants/fonts';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
@@ -118,6 +119,29 @@ export function cleanPastedHTML(
     }
 
     return doc.body.innerHTML;
+}
+
+// ProseMirror fits another app's paragraphs into the caret's line by wrapping them in a new note or text box. Each node
+// `unwraps` picks gives its blocks instead, and the loose text beside them becomes a paragraph too.
+export function unwrapPasted(slice: Slice, unwraps: (node: PMNode) => boolean): Slice {
+    if (!slice.content.content.some(unwraps)) return slice;
+    const unwrap = (node: PMNode): readonly PMNode[] => (unwraps(node) ? node.children.flatMap(unwrap) : [node]);
+    const blocks: PMNode[] = [];
+    let line: PMNode[] = [];
+    const endLine = () => {
+        if (line.length > 0) blocks.push(line[0].type.schema.nodes.paragraph.create(null, line));
+        line = [];
+    };
+    for (const node of slice.content.content.flatMap(unwrap)) {
+        if (node.isInline) line.push(node);
+        else {
+            endLine();
+            blocks.push(node);
+        }
+    }
+    endLine();
+    // False keeps a real note at either end closed, or the text beside the paste would join the note's.
+    return Slice.maxOpen(Fragment.from(blocks), false);
 }
 
 // A pasted note or text box whose id the doc already holds is a copy, and takes a fresh id, as does a second one with

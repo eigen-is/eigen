@@ -1,7 +1,7 @@
 // One factory builds the body's editor and each band's. A band's editor binds its own root with its own undo, its schema
 // deletes the nodes a band leaves out and keeps every mark, a paste into it drops comment anchors, and an image pasted
 // into it lands in that editor. A table is fitted to the text column of the page the doc holds, not the one on screen.
-import { afterEach, expect, jest, mock, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -299,6 +299,117 @@ test('a note pasted into a band drops, note and all', () => {
     const header = mount(new Y.Doc(), HEADER);
     header.view.pasteHTML(html);
     expect(header.getText()).toBe('Claim end.');
+});
+
+const text = (value: string): JSONContent => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
+
+const storyEditor = (story: 'footnote' | 'textBox') =>
+    mount(new Y.Doc(), { body: () => null, onLeave: () => {}, story });
+
+const inCell = (paragraph: JSONContent): JSONContent => ({
+    type: 'table',
+    content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [paragraph] }] }],
+});
+
+// ProseMirror wraps pasted paragraphs in the first node that fits at the caret, which is a new text box or footnote.
+describe.each([
+    ['the body', () => body(new Y.Doc()), text('LR'), (blocks: string) => `doc(${blocks})`],
+    [
+        'a table cell',
+        () => body(new Y.Doc()),
+        inCell(text('LR')),
+        (blocks: string) => `doc(table(tableRow(tableCell(${blocks}))), paragraph)`,
+    ],
+    [
+        'a heading',
+        () => body(new Y.Doc()),
+        { ...text('LR'), type: 'heading' },
+        (blocks: string) => `doc(${blocks.replace('paragraph', 'heading')}, paragraph)`,
+    ],
+    ['a note', () => storyEditor('footnote'), text('LR'), (blocks: string) => `doc(${blocks})`],
+    ['a text box', () => storyEditor('textBox'), text('LR'), (blocks: string) => `doc(${blocks})`],
+])('paragraphs from another app pasted in the middle of a line in %s', (_place, open, line, around) => {
+    test.each([
+        ['plain text', 'pasteText', 'a\nb', 'paragraph("La"), paragraph("bR")'],
+        ['HTML', 'pasteHTML', '<p>a</p><p>b</p>', 'paragraph("La"), paragraph("bR")'],
+        [
+            "Gmail's loose first line",
+            'pasteHTML',
+            'one<div>two</div><div>three</div>',
+            'paragraph("Lone"), paragraph("two"), paragraph("threeR")',
+        ],
+        [
+            'loose text between blocks',
+            'pasteHTML',
+            '<p>a</p>x<b>y</b><p>b</p>',
+            'paragraph("La"), paragraph("x", bold("y")), paragraph("bR")',
+        ],
+    ] as const)('land as paragraphs: %s', (_source, paste, pasted, blocks) => {
+        const editor = open();
+        editor.commands.setContent({ type: 'doc', content: [line] });
+        editor.state.doc.descendants((node, pos) => {
+            if (node.isText) editor.commands.setTextSelection(pos + 1);
+        });
+        editor.view[paste](pasted);
+        expect(editor.state.doc.toString()).toBe(around(blocks));
+    });
+});
+
+// Its cells' paragraphs would fit in the line only wrapped in a new note, with the line's own end inside it.
+test.each([
+    ['a row', '<table><tr><td>1</td><td>2</td></tr></table>', 'paragraph("L1"), paragraph("2R")'],
+    [
+        'a table before text',
+        '<table><tr><td>1</td></tr><tr><td>2</td></tr></table><p>b</p>',
+        'paragraph("L1"), paragraph("2"), paragraph("bR")',
+    ],
+    ['a nested list', '<ul><li>1<ul><li>2</li></ul></li></ul>', 'paragraph("L1"), paragraph("2R")'],
+])('%s pasted into a note lands as its paragraphs', (_name, html, blocks) => {
+    const note = storyEditor('footnote');
+    note.commands.setContent({ type: 'doc', content: [text('LR')] });
+    note.commands.setTextSelection(2);
+    note.view.pasteHTML(html);
+    expect(note.state.doc.toString()).toBe(`doc(${blocks})`);
+});
+
+test("text after the caret never joins a note at the paste's end", () => {
+    const page = body(new Y.Doc());
+    page.commands.setContent({ type: 'doc', content: [text('LR')] });
+    page.commands.setTextSelection(2);
+    const note = '<span data-type="footnote"><span data-type="footnote-paragraph">n</span></span>';
+    page.view.pasteHTML(`<p>a</p><p>b${note}</p>`);
+    expect(page.state.doc.toString()).toBe('doc(paragraph("La"), paragraph("b", footnote(paragraph("n")), "R"))');
+});
+
+describe('a story selected alone and copied', () => {
+    const copied = (story: JSONContent) => {
+        const page = body(new Y.Doc());
+        page.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [story] }] });
+        page.commands.setNodeSelection(1);
+        return { json: page.getJSON().content, html: cutOrCopy(page, 'copy') };
+    };
+    const box = { type: 'textBox', attrs: { id: 'box-1', fill: '#ffffff' }, content: [text('one'), text('two')] };
+    // All its attributes are defaults, as those of a wrapper ProseMirror makes are.
+    const olderNote = { type: 'footnote', content: [text('one'), text('two')] };
+
+    test.each([
+        ['a text box', box],
+        ['a note without an id', olderNote],
+    ])('pastes into the body as it was: %s', (_, story) => {
+        const { json, html } = copied(story);
+        const target = body(new Y.Doc());
+        target.view.pasteHTML(html);
+        expect(target.getJSON().content).toEqual(json);
+    });
+
+    test.each([
+        ['a text box', box, 'footnote'],
+        ['a note', olderNote, 'textBox'],
+    ] as const)('pastes into another story as its paragraphs: %s', (_, story, into) => {
+        const target = storyEditor(into);
+        target.view.pasteHTML(copied(story).html);
+        expect(target.state.doc.toString()).toBe('doc(paragraph("one"), paragraph("two"))');
+    });
 });
 
 // A note's text draws at 10 pt, which its size box shows, so a step goes from 10, as the body's goes from its Normal.
