@@ -16,6 +16,8 @@ export const BAR_GROUP_WIDTH = 0.618;
 // d3 ticks a step under one by its inverse, which overflows near the smallest double. So a span under this lays out
 // as a zero span.
 const MIN_SPAN = 1e-300;
+// A spread under this share of the largest magnitude, some 50 float steps, is rounding noise.
+const FLAT_SHARE = 1e-14;
 // Keeps sums and spans finite whatever a cell or a pinned bound holds; nothing plots past it anyway.
 const MAX_VALUE = 1e100;
 // A line's axis takes in zero when its smallest magnitude is under this share of its largest, so when the spread is
@@ -47,7 +49,7 @@ export function valueExtent(reaches: readonly [number, number][], zeroBased: boo
     let hi = Math.max(...from, ...reaches.map(([, high]) => high));
     if (lo > 0 && lo / hi < WIDE_SPREAD) lo = 0;
     if (hi < 0 && hi / lo < WIDE_SPREAD) hi = 0;
-    if (!(hi - lo >= MIN_SPAN)) {
+    if (!(hi - lo >= Math.max(MIN_SPAN, FLAT_SHARE * Math.max(-lo, hi)))) {
         lo = Math.min(lo, 0);
         hi = Math.max(hi, 0);
     }

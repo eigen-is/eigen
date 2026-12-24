@@ -664,6 +664,19 @@ describe('edge cases', () => {
         expect(valueTicks(layout('line', {}, { data: one([-5, -5]) })).at(-1)).toBe('0');
     });
 
+    test('a line that differs only by float noise is flat, while a small real spread at a large size still fits', () => {
+        const noisy = [0.3, 0.1 + 0.2, 0.3];
+        const above = layout('line', {}, { data: one(noisy) });
+        const below = layout('line', {}, { data: one(noisy.map((v) => -v)) });
+        expect(Number(valueTicks(above)[0])).toBe(0);
+        expect(Number(valueTicks(below).at(-1))).toBe(0);
+        for (const out of [above, below]) expect(lines(out, 'line')[0].height).toBeLessThan(1);
+        // Timestamps a millisecond apart.
+        const close = layout('line', {}, { data: one([1.7e12, 1.7e12 + 1]) });
+        expect(Number(valueTicks(close)[0].replaceAll(',', ''))).toBeGreaterThan(0);
+        expect(lines(close, 'line')[0].height).toBeGreaterThan(100);
+    });
+
     test("a line axis takes in zero once the data spreads over a sixth of its largest magnitude, as Excel's does", () => {
         // The line's lowest point sits as far above the baseline at zero as it sits below its highest point.
         const wide = layout('line', {}, { data: one([50, 70, 100]) });
