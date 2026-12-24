@@ -250,7 +250,6 @@ export function TwoFactorDisable() {
             if (isWrongPassword(error)) return false;
             throw error;
         }
-        close();
     };
 
     if (!open) {
