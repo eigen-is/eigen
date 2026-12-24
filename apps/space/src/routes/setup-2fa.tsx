@@ -3,22 +3,18 @@
 // goes there at once, and a visitor signs in first.
 
 import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router';
-import { getSpaceAppUrl, safeRedirect } from '@workspace/lib/api';
+import { getSpaceAppUrl, readRedirect } from '@workspace/lib/api';
 import { loadIntoSession, useAuth } from '@workspace/lib/auth';
 import { Button } from '@workspace/ui/components/button';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { useEffect, useState } from 'react';
-import { z } from 'zod';
 import { TwoFactorSetup } from '../components/space/two-factor-setup';
 
 export const Route = createFileRoute('/setup-2fa')({
     component: SetupFa2Route,
-    validateSearch: z.object({
-        redirect: z
-            .string()
-            .optional()
-            .catch('')
-            .transform((target) => target && safeRedirect(target)),
+    // The param gets a value even when it is none, as the router keeps the raw one of a param this leaves out.
+    validateSearch: ({ redirect: target }: Record<string, unknown>): { redirect?: string } => ({
+        redirect: readRedirect(target),
     }),
     beforeLoad: ({ context, search }) => {
         if (context.auth.mustSetUpTwoFactor) return;
