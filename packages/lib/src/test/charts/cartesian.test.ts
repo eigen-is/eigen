@@ -664,6 +664,19 @@ describe('edge cases', () => {
         expect(valueTicks(layout('line', {}, { data: one([-5, -5]) })).at(-1)).toBe('0');
     });
 
+    test('a line that differs only by float noise is flat, while a small real spread at a large size still fits', () => {
+        const noisy = [0.3, 0.1 + 0.2, 0.3];
+        const above = layout('line', {}, { data: one(noisy) });
+        const below = layout('line', {}, { data: one(noisy.map((v) => -v)) });
+        expect(Number(valueTicks(above)[0])).toBe(0);
+        expect(Number(valueTicks(below).at(-1))).toBe(0);
+        for (const out of [above, below]) expect(lines(out, 'line')[0].height).toBeLessThan(1);
+        // Timestamps a millisecond apart.
+        const close = layout('line', {}, { data: one([1.7e12, 1.7e12 + 1]) });
+        expect(Number(valueTicks(close)[0].replaceAll(',', ''))).toBeGreaterThan(0);
+        expect(lines(close, 'line')[0].height).toBeGreaterThan(100);
+    });
+
     test("a line axis takes in zero once the data spreads over a sixth of its largest magnitude, as Excel's does", () => {
         // The line's lowest point sits as far above the baseline at zero as it sits below its highest point.
         const wide = layout('line', {}, { data: one([50, 70, 100]) });
@@ -741,6 +754,42 @@ describe('edge cases', () => {
         ]) {
             const out = layout('column', { axes: { y: { scale: { min, max } } } }, { data: one([1, 2]) });
             for (const n of numbersIn(out)) expect(Number.isFinite(n)).toBe(true);
+        }
+    });
+
+    test.each([
+        ['plain ticks', 'none', undefined],
+        ['ticks in a source format', 'none', 'General'],
+        ['a 100% stack', 'percent', undefined],
+    ] as const)('a huge pinned bound draws a finite axis on either side: %s', (_, stacking, format) => {
+        for (const [type, yAxis, anchor] of [
+            ['column', 'y', 'end'],
+            ['bar', 'y', 'middle'],
+            ['line', 'y', 'end'],
+            ['area', 'y', 'end'],
+            ['column', 'y2', 'start'],
+            ['line', 'y2', 'start'],
+            ['area', 'y2', 'start'],
+        ] as const) {
+            for (const [min, max] of [
+                [-9e307, 9e307],
+                [null, 9e307],
+                [-9e307, null],
+                [1e200, 9e307],
+            ]) {
+                const patch: SpecPatch = {
+                    title: { text: '' },
+                    legend: { position: 'none' },
+                    axes: { x: { visible: false }, [yAxis]: { scale: { min, max } } },
+                    plots: plots(stacking),
+                    series: { S: style({ yAxis }) },
+                };
+                const out = layout(type, patch, { data: one([1, 2]), sourceFormats: { [yAxis]: format } });
+                expect(numbersIn(out).filter((n) => !Number.isFinite(n))).toEqual([]);
+                const texts = out.labels.filter((label) => label.anchor === anchor).map(({ text }) => text);
+                expect(texts.length).toBeGreaterThan(1);
+                expect(texts.filter((text) => !/^-?\d[\d,.]*(E[+-]?\d+)?%?$/.test(text))).toEqual([]);
+            }
         }
     });
 
