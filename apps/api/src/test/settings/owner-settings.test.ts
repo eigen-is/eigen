@@ -167,14 +167,15 @@ describe('owner-only settings', () => {
         });
 
         test('a keep or hour out of range answers a message that names the field and its range', async () => {
+            const { server } = ctx.alice.api.settings;
             for (const backups of [{ schedule: { keep: 0 } }, { upload: { keep: 400 } }]) {
-                const res = await putBackups(ctx.alice.user.sessionToken, backups);
-                expect(res.status).toBe(422);
-                expect(await res.text()).toBe('Backups to keep must be a whole number from 1 to 365');
+                const { error } = await server.put({ backups });
+                expect(error?.status).toBe(422);
+                expect(String(error?.value)).toBe('Backups to keep must be a whole number from 1 to 365');
             }
-            const res = await putBackups(ctx.alice.user.sessionToken, { schedule: { hourUtc: 24 } });
-            expect(res.status).toBe(422);
-            expect(await res.text()).toBe('The backup hour must be a whole number from 0 to 23');
+            const { error } = await server.put({ backups: { schedule: { hourUtc: 24 } } });
+            expect(error?.status).toBe(422);
+            expect(String(error?.value)).toBe('The backup hour must be a whole number from 0 to 23');
         });
 
         test('an admin reads neither the destination nor the schedule', async () => {
