@@ -1,5 +1,6 @@
 // A sheet's presence over Yjs awareness: it publishes this window's identity and cursor, and hands the grid every
 // peer's cursor to draw. The sheet editor calls it once, and calls the callback it returns when the selection changes.
+// While the person follows someone the cursor stays unpublished: another sheet has a cell of theirs nobody chose.
 
 import { useMyReference } from '@workspace/lib/auth';
 import { userColor } from '@workspace/lib/constants/colors';
@@ -17,8 +18,10 @@ export function usePresence(
     workbookRef: React.RefObject<WorkbookInstance | null>,
     user: AuthUser | null,
     synced: boolean,
+    follows: boolean,
 ): PublishSelection {
-    const lastSelectionRef = useRef<string>('');
+    const selectionRef = useRef<{ sheetId: string; r: number; c: number } | null>(null);
+    const publishedRef = useRef('');
 
     // The hook omits this client, so a same-user entry is the user's other window and shows like any peer.
     const presences = useAwarenessValue(provider, presencesFromPeers);
@@ -38,14 +41,20 @@ export function usePresence(
         workbookRef.current?.setPresences(presences);
     }, [provider, user, synced, workbookRef, presences]);
 
+    const publish = useCallback(() => {
+        if (!provider || follows || !selectionRef.current) return;
+        const key = JSON.stringify(selectionRef.current);
+        if (key === publishedRef.current) return;
+        publishedRef.current = key;
+        provider.awareness.setLocalStateField('selection', selectionRef.current);
+    }, [provider, follows]);
+    useEffect(publish, [publish]);
+
     return useCallback(
         (sheetId: string, r: number, c: number) => {
-            if (!provider) return;
-            const key = `${sheetId}:${r}:${c}`;
-            if (key === lastSelectionRef.current) return;
-            lastSelectionRef.current = key;
-            provider.awareness.setLocalStateField('selection', { sheetId, r, c });
+            selectionRef.current = { sheetId, r, c };
+            publish();
         },
-        [provider],
+        [publish],
     );
 }

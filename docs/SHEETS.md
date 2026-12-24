@@ -410,6 +410,16 @@ The hover path writes the same answer to `context.cellGlyphHover`, which shows a
 
 A peer's cell is ringed by the code that places your own selection, `cellSelection` ([COLLAB.md](COLLAB.md#a-collaborators-ring-is-placed-by-the-code-that-places-your-own-selection)); the grid adapts only the offset and the chip (`components/SheetOverlay/OverlayVisuals.tsx`). The ring hugs the cell from inside, so the edge of the cell area on row 1 and column A and the edge of a frozen pane never cut it; your own selection sits one pixel further out, on the grid lines. Each frozen pane draws the ring and clips it, so a merge across a split is ringed whole, but only the pane holding the peer's cell draws the chip, or a frozen band would keep a chip whose cell scrolled away. On a pane's first row nothing shows above the box, so there the chip hangs below it. A peer's awareness carries one cell, never a range, so the ring shows their cell and not the range they selected.
 
+## A followed view is the cell in the corner past the frozen panes
+
+Someone you follow ([COLLAB.md](COLLAB.md#a-view-is-shared-as-a-place-in-the-document-never-as-pixels)) sends their sheet and a `GridSpot`: the first row and column past the frozen panes, each with the part that is scrolled away (`state/modules/grid-spot.ts`). Row and column sizes, hidden and filtered rows and freezes are in the document, so the same cell in the same corner is the same picture in every window. The mouse is a `GridSpot` too, with the headers as line -1 and a part above 1 past the last line. `apps/sheets/src/components/sheets/sheet-view.ts` checks both as they come in.
+
+- **A smaller window shifts from that corner** to the mouse or the selected cell, whichever the person moved last. They send only which one, and only while it shows on their own screen; its place is in their `mouse` or `selection` already.
+- **The switch to their sheet is `selectSheet`,** so a text being typed is saved, and a text that is refused stays open and ends Follow. The new sheet has no geometry until it is laid out, so its scroll comes a frame later.
+- **A far row is laid out first,** with a screen past it (`linesToReach`), because the cell area can't scroll to a row the view hasn't laid out.
+- **Follow writes the cell area's scroll and leaves the tick to the browser,** as a wheel does. A tick run by hand would move the overlays a frame before the canvas, which draws in the frame after.
+- **A sheet you were taken to publishes no cell of yours** while you follow. The grid selects A1 on a sheet you never opened, and others would see your ring jump there. Once you stop it goes out, as you are on that sheet then.
+
 ## The validation card follows the focus cell
 
 One React card, `components/DataValidation/HintCard.tsx`, shows a validated cell's prompt or, when its value fails the rule, why. `getValidationHint` derives it from the focus cell on every render. So it follows keyboard navigation, never strands over the previous cell, and renders a collaborator's or an xlsx file's prompt as text, never as markup. It is a Radix popover on an anchor spanning the cell, as the link card is, so at the grid's edge it flips above the cell or shifts left instead of hanging past the cell area.
