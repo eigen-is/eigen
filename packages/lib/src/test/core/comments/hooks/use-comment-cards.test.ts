@@ -80,6 +80,20 @@ describe('useCommentCards', () => {
         expect((await readCards(doc, 'tasks'))['odd-1'].creator).toBeUndefined();
     });
 
+    // A card's color lands in an inline style, where a `;` would add declarations of its own.
+    test.each([
+        ['#FFEDD4', '#ffedd4'],
+        ['red;position:fixed;inset:0;z-index:9999', undefined],
+        [['#ffedd4;position:fixed'], undefined],
+        ['red', undefined],
+    ])('a stored color %p reads as %p', async (color, read) => {
+        const doc = new Y.Doc();
+        const card = new Y.Map<unknown>(Object.entries({ chatName: 'c1.eigenchat', color }));
+        doc.getMap<unknown>('tasks').set('c1', card);
+
+        expect((await readCards(doc, 'tasks'))['c1'].color).toBe(read);
+    });
+
     test('a card may lack its creator and createdAt', async () => {
         const doc = new Y.Doc();
         const tasks = doc.getMap<unknown>('tasks');
