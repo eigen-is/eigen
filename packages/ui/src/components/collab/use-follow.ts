@@ -41,14 +41,13 @@ export type Follow = {
 const PUBLISH_MS = 100;
 const WAIT_MS = 30_000;
 
-export function useFollow<V>(provider: WebsocketProvider | null, view: FollowView<V> | null): Follow {
+export function useFollow<V>(provider: WebsocketProvider | null, view: FollowView<V>): Follow {
     const { user } = useAuth();
     const { setDocumentPeople } = useLayout();
     const myId = user?.id;
     const people = useDocumentPeople(provider);
     const [followed, setFollowed] = useState<DocumentPerson | null>(null);
     const [watchedId, setWatchedId] = useState<number | null>(null);
-    const canFollow = view !== null;
     const followedId = followed?.userId;
     const waiting = followed !== null && !people.some(({ userId }) => userId === followedId);
 
@@ -61,9 +60,9 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
     const publishes = isFollowed && followed === null;
 
     useEffect(() => {
-        setDocumentPeople({ people, followed, waiting, follow: canFollow ? setFollowed : () => {} });
+        setDocumentPeople({ people, followed, waiting, follow: setFollowed });
         return () => setDocumentPeople(null);
-    }, [people, followed, waiting, canFollow, setDocumentPeople]);
+    }, [people, followed, waiting, setDocumentPeople]);
 
     useEffect(() => {
         if (!provider || !followedId) return;
@@ -90,9 +89,7 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
         let cursor: unknown;
         let moved: LastMoved = 'cursor';
         const publish = () => {
-            const screen = viewNow();
-            if (!screen) return;
-            const { cursorField, read } = screen;
+            const { cursorField, read } = viewNow();
             const state = awareness.getLocalState() ?? {};
             const nextCursor = cursorField && state[cursorField];
             if (nextCursor !== cursor) moved = 'cursor';
@@ -127,7 +124,7 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
     useEffect(() => {
         if (!provider || !followedId || !myId) return;
         const { awareness } = provider;
-        const tabs = new FollowedTabs((state) => viewNow()?.parse(state) ?? null);
+        const tabs = new FollowedTabs((state) => viewNow().parse(state));
         const mover = new ViewMover(viewNow);
         let watched = tabs.watched(followedId, myId);
         const read = () => {

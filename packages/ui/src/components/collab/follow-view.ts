@@ -38,7 +38,7 @@ export class ViewMover<V> {
     // The view this screen moves to, or stands at.
     private aimed: V | null = null;
 
-    public constructor(private readonly screenNow: () => FollowView<V> | null) {}
+    public constructor(private readonly screenNow: () => FollowView<V>) {}
 
     // One frame. A view is resolved again in each, so a picture that loads late or a panel that opens needs no code of
     // its own: what only the layout moved goes along at once, and what the person moved is eased. False when the
@@ -46,7 +46,6 @@ export class ViewMover<V> {
     public step(view: V | null, dtMs: number): boolean {
         const { eased } = this;
         const screen = this.screenNow();
-        if (!screen) return true;
         let to = this.aimed === null ? null : screen.resolve(this.aimed);
         if (to) eased.shift(to.at);
         if (view !== null && view !== this.aimed) {

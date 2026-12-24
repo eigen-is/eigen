@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { WebsocketProvider } from 'y-websocket';
+import type { FollowView } from '../../../components/collab';
 import type { PeerState } from '../../awareness-peers';
 import { offlinePresence, receivePeers } from '../../awareness-peers';
 import { installHappyDom } from '../../happy-dom';
@@ -25,8 +26,17 @@ afterEach(() => {
     jest.useRealTimers();
 });
 
+// An editor whose own view plays no part here.
+const NO_VIEW: FollowView<null> = {
+    read: () => null,
+    parse: () => null,
+    resolve: () => null,
+    current: () => ({ at: {} }),
+    show: () => true,
+};
+
 function Editor() {
-    useFollow(provider, null);
+    useFollow(provider, NO_VIEW);
     return null;
 }
 
