@@ -1,14 +1,13 @@
 // Mounts better-auth's own HTTP routes under /auth and gives every other router the `auth` macro, which turns the
 // session cookie into the signed-in user or answers 401. The few routes a public link opens use `linkAuth`, which
-// goes on without a user. A session that must set up the 2FA this server requires gets 403 from the first and counts as
-// no user in the second. A guard in front of the mount refuses self sign-up, every SSO route under /auth/sso/ but a
-// provider's callback, and in demo mode the auth calls a visitor must not make.
+// goes on without a user. Both answer 403 to a session that must set up 2FA first, as reading it throws. A guard in
+// front of the mount refuses self sign-up, every SSO route under /auth/sso/ but a provider's callback, and in demo mode
+// the auth calls a visitor must not make.
 
 import { Elysia } from 'elysia';
 import { AUTH_BASE_URL, auth } from '../lib/auth/auth';
 import { isDemo } from '../lib/config/env';
 import { ApiError } from '../lib/core';
-import { mustSetUpTwoFactor, TWO_FACTOR_REQUIRED } from '../lib/user/member';
 
 // The auth calls a demo visitor must not make. An app password is a live mail and DAV credential, turning on 2FA
 // takes a persona out of the pool, and the other visitors on that persona share its sessions: listing them shows
@@ -63,7 +62,6 @@ export const betterAuth = new Elysia({ name: 'better-auth' })
                 if (!session) {
                     throw new ApiError(401, 'Unauthorized');
                 }
-                if (mustSetUpTwoFactor(session.user)) throw new ApiError(403, TWO_FACTOR_REQUIRED);
 
                 return { user: session.user, session: session.session };
             },
@@ -72,9 +70,7 @@ export const betterAuth = new Elysia({ name: 'better-auth' })
             async resolve({ request: { headers } }) {
                 const session = await auth.api.getSession({ headers });
 
-                const signedIn = session && !mustSetUpTwoFactor(session.user) ? session : null;
-
-                return { user: signedIn?.user ?? null, session: signedIn?.session ?? null };
+                return { user: session?.user ?? null, session: session?.session ?? null };
             },
         },
     })

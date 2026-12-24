@@ -1,6 +1,6 @@
-// The steps of Space's two-factor page: turning it on (confirm the password, scan the QR code or type the key into an
-// authenticator app, check a code, save the recovery codes) and the form that turns it off again. The page keeps which
-// step shows, and each step's form sends its own request. A wrong password or code reads under its field, and leaving
+// The steps that turn two-factor on (confirm the password, scan the QR code or type the key into an authenticator app,
+// check a code, save the recovery codes), which TwoFactorSetup shows one by one, and the form of Space's two-factor
+// page that turns it off again. Each step's form sends its own request. A wrong password or code reads under its field, and leaving
 // the codes step asks first, since those codes show only once. Turning it on signs the account's other browsers out,
 // which the codes step says.
 
@@ -22,7 +22,14 @@ import { useState } from 'react';
 
 export type TwoFactorSecret = { totpURI: string; backupCodes: string[] };
 
-export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFactorSecret) => void }) {
+export function TwoFactorPasswordStep({
+    onEnabled,
+    onSignOut,
+}: {
+    onEnabled: (secret: TwoFactorSecret) => void;
+    // Set where the setup is all the person can do, so signing out is the only way back.
+    onSignOut?: () => void;
+}) {
     const initialize2FA = useInitialize2FA();
     const { pending, run } = useDialogPending();
     const [password, setPassword] = useState('');
@@ -59,6 +66,11 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
             </SettingsSection>
 
             <PageFooter>
+                {onSignOut && (
+                    <Button variant="outline" onClick={onSignOut} disabled={pending}>
+                        Sign out
+                    </Button>
+                )}
                 <Button type="submit" pending={pending}>
                     Enable two-factor authentication
                 </Button>

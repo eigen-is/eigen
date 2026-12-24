@@ -1,13 +1,13 @@
-// Where a password sign-in lands when this server requires 2FA and the account has none: the setup steps, or signing
-// out. Once the recovery codes are saved the person goes on to the page that sent them to sign in. Anyone signed in
-// goes there at once, and a visitor signs in first.
+// Where every app sends an account that must set up 2FA before this server lets it in: the setup steps, or signing
+// out. Once the recovery codes are saved, the page that sent the person here loads again. Someone who is signed in has
+// nothing to set up, and the login route sends them on.
 
-import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 import { getSpaceAppUrl, readRedirect } from '@workspace/lib/api';
 import { loadIntoSession, useAuth } from '@workspace/lib/auth';
-import { Button } from '@workspace/ui/components/button';
-import { SettingsPage } from '@workspace/ui/components/layout/app';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { useEffect, useState } from 'react';
+import { TwoFactorPasswordStep } from '../components/space/fa2';
 import { TwoFactorSetup } from '../components/space/two-factor-setup';
 
 export const Route = createFileRoute('/setup-2fa')({
@@ -17,19 +17,14 @@ export const Route = createFileRoute('/setup-2fa')({
         redirect: readRedirect(target),
     }),
     beforeLoad: ({ context, search }) => {
-        if (context.auth.mustSetUpTwoFactor) return;
-        if (!context.auth.isAuthenticated) throw redirect({ to: '/login', search: { redirect: search.redirect } });
-        const target = search.redirect || '/';
-        throw URL.canParse(target) ? redirect({ href: target }) : redirect({ to: target });
+        if (context.auth.isAuthenticated) throw redirect({ to: '/login', search });
     },
 });
 
 function SetupFa2Route() {
     const { redirect: back } = Route.useSearch();
+    const navigate = Route.useNavigate();
     const { logout } = useAuth();
-    const navigate = useNavigate();
-    const router = useRouter();
-    const [started, setStarted] = useState(false);
     const [saved, setSaved] = useState(false);
 
     // After the codes step is gone, so its guard doesn't ask about a page load the person chose.
@@ -39,23 +34,26 @@ function SetupFa2Route() {
 
     const signOut = async () => {
         await logout();
-        await router.invalidate();
         await navigate({ to: '/login', search: { redirect: back } });
     };
 
     if (saved) return null;
     return (
-        <SettingsPage title="Set up two-factor authentication">
-            {!started && (
-                <p className="mb-6">
-                    Your organization requires two-factor authentication. Set it up to continue, or{' '}
-                    <Button variant="link" className="h-auto p-0 text-base text-link" onClick={signOut}>
-                        sign out
-                    </Button>
-                    .
-                </p>
-            )}
-            <TwoFactorSetup onStart={() => setStarted(true)} onSaved={() => setSaved(true)} />
-        </SettingsPage>
+        <div className="flex w-full min-h-[calc(100vh-64px)] items-center justify-center overflow-y-auto py-8">
+            <Card className="w-full max-w-md">
+                <CardHeader className="text-center">
+                    <CardTitle className="eigen-heading">Set up two-factor authentication</CardTitle>
+                    <CardDescription>
+                        Your organization requires two-factor authentication. Set it up to continue.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <TwoFactorSetup
+                        start={(onEnabled) => <TwoFactorPasswordStep onEnabled={onEnabled} onSignOut={signOut} />}
+                        onSaved={() => setSaved(true)}
+                    />
+                </CardContent>
+            </Card>
+        </div>
     );
 }

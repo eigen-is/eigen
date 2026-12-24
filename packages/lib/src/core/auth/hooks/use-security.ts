@@ -5,14 +5,14 @@
 // field, so no toast; a sign-in step that expired is a toast that says so.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
+import { CREDENTIAL_PROVIDER_ID, TWO_FACTOR_SETUP_REQUIRED } from '@workspace/lib/constants/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { AuthUser } from '@workspace/lib/types/auth';
 import { toast } from 'sonner';
 import { AppError, authFailure, onMutationError } from '../../api-error';
 import { useAuth } from '../auth-context';
 import { loginKeys, twoFactorKeys } from './keys';
 import { authClient } from './use-auth-client';
+import { loadIntoSession } from './use-sign-in';
 
 export function isWrongPassword(error: unknown): error is AppError {
     return error instanceof AppError && error.code === 'INVALID_PASSWORD';
@@ -93,11 +93,7 @@ export function useInitialize2FA() {
             if (result.data.method !== 'totp') throw new Error('Unexpected two-factor method');
             return result.data;
         },
-        onError: (error) => {
-            // Another tab finished the setup, so this page is out of date.
-            if (error instanceof AppError && error.code === 'TOTP_ALREADY_ENABLED') window.location.reload();
-            else onPasswordError(error);
-        },
+        onError: onPasswordError,
     });
 }
 
@@ -137,16 +133,12 @@ export function useDisable2FA() {
         mutationFn: async (password: string) => {
             const result = await authClient.twoFactor.disable({ password });
             if (result.error) throw authFailure(result.error, 'Failed to disable two-factor authentication');
-            const session = await authClient.getSession();
-            const user: AuthUser | undefined = session.data?.user;
-            return { mustSetUpTwoFactor: user?.mustSetUpTwoFactor ?? false };
+            return result.data;
         },
-        onSuccess: ({ mustSetUpTwoFactor }) => {
-            // On a server that requires 2FA the session is now good for a new setup alone, which the reload opens.
-            if (mustSetUpTwoFactor) {
-                window.location.reload();
-                return;
-            }
+        onSuccess: async () => {
+            const { error } = await authClient.getSession();
+            // The page load then opens the setup.
+            if (error?.code === TWO_FACTOR_SETUP_REQUIRED) return loadIntoSession(window.location.href);
             queryClient.invalidateQueries({ queryKey: twoFactorKeys.all });
             toast.success('Two-factor authentication disabled');
         },

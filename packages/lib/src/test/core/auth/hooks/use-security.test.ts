@@ -4,8 +4,9 @@
 // better-auth's status and message. A wrong password is its form's to show too, where one is changed and where two-factor
 // is turned on or off. Whether two-factor is on comes from the session, and turning it off reads as off, or loads the
 // page again on a server that requires 2FA, which then opens the setup.
-import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { TWO_FACTOR_SETUP_REQUIRED } from '@workspace/lib/constants/auth';
 import { AppError } from '../../../../core/api-error';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
@@ -24,11 +25,14 @@ const verify = async (input: { code: string; trustDevice?: boolean }) => {
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realClientModule = { ...(await import('../../../../core/auth/hooks/use-auth-client')) };
 let twoFactorEnabled = true;
-let mustSetUpTwoFactor: true | undefined;
+let setupDue = false;
 mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
     authClient: {
         changePassword: async () => answer,
-        getSession: async () => ({ data: { user: { twoFactorEnabled, mustSetUpTwoFactor } }, error: null }),
+        getSession: async () =>
+            setupDue
+                ? { data: null, error: { status: 403, code: TWO_FACTOR_SETUP_REQUIRED } }
+                : { data: { user: { twoFactorEnabled } }, error: null },
         twoFactor: {
             verifyTotp: verify,
             verifyBackupCode: verify,
@@ -47,16 +51,32 @@ mock.module('../../../../core/auth/auth-context', () => ({
     useAuth: () => ({ user: { id: 'u1' } }),
 }));
 
+// A page load never settles, so a hook that waits for one stays pending.
+const loaded: string[] = [];
+const realSignIn = { ...(await import('../../../../core/auth/hooks/use-sign-in')) };
+mock.module('../../../../core/auth/hooks/use-sign-in', () => ({
+    ...realSignIn,
+    loadIntoSession: (href: string) => {
+        loaded.push(href);
+        return new Promise(() => {});
+    },
+}));
+
 const toasts: string[] = [];
 const realSonner = { ...(await import('sonner')) };
 mock.module('sonner', () => ({
     ...realSonner,
-    toast: { ...realSonner.toast, error: (message: string) => toasts.push(message) },
+    toast: {
+        ...realSonner.toast,
+        error: (message: string) => toasts.push(message),
+        success: (message: string) => toasts.push(message),
+    },
 }));
 
 afterAll(() => {
     mock.module('../../../../core/auth/hooks/use-auth-client', () => realClientModule);
     mock.module('sonner', () => realSonner);
+    mock.module('../../../../core/auth/hooks/use-sign-in', () => realSignIn);
     mock.module('../../../../core/auth/auth-context', () => realAuthContext);
 });
 
@@ -76,6 +96,8 @@ beforeEach(() => {
     answer = { data: { token: 't' }, error: null };
     sent.length = 0;
     toasts.length = 0;
+    loaded.length = 0;
+    setupDue = false;
 });
 
 async function failure(
@@ -181,29 +203,12 @@ test('two-factor reads as on from the session, and as off once it is turned off'
     await unmount();
 });
 
-test('a setup another tab finished loads the page again, with no toast', async () => {
-    const reload = spyOn(window.location, 'reload').mockImplementation(() => {});
-    answer = {
-        data: null,
-        error: { status: 400, message: 'TOTP is already enabled', code: 'TOTP_ALREADY_ENABLED' },
-    };
-    const { latest, unmount } = await renderHook(useInitialize2FA, new QueryClient());
-    await latest.mutateAsync('secret-password').catch(() => {});
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(toasts).toEqual([]);
-    reload.mockRestore();
-    await unmount();
-});
-
-test('turning two-factor off where the server requires it loads the page again', async () => {
-    const reload = spyOn(window.location, 'reload').mockImplementation(() => {});
+test('turning two-factor off where the server requires it loads the page again, which opens the setup', async () => {
     const { latest, unmount } = await renderHook(useDisable2FA, new QueryClient());
-    await latest.mutateAsync('secret-password');
-    expect(reload).not.toHaveBeenCalled();
-    mustSetUpTwoFactor = true;
-    await latest.mutateAsync('secret-password');
-    expect(reload).toHaveBeenCalledTimes(1);
-    mustSetUpTwoFactor = undefined;
-    reload.mockRestore();
+    setupDue = true;
+    void latest.mutateAsync('secret-password');
+    await waitUntil(() => loaded.length > 0, 'the page to load again');
+    expect(loaded).toEqual([window.location.href]);
+    expect(toasts).toEqual([]);
     await unmount();
 });

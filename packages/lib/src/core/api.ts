@@ -157,14 +157,9 @@ export const getSpacePasswordUrl = () => getSpaceAppUrl('security/password');
 export const getSupportUrl = () => getIndexAppUrl('support');
 export const getLicensesUrl = () => getIndexAppUrl('licenses');
 export const getChangelogUrl = () => getIndexAppUrl('changelog');
-export const getSpaceLogin2faUrl = (back?: string) => withWayBack(getSpaceAppUrl('login-2fa'), back);
-export const getSpaceSetup2faUrl = (back?: string) => withWayBack(getSpaceAppUrl('setup-2fa'), back);
-
-// Space may be on another origin, so its sign-in steps take a full URL to come back to.
-function withWayBack(url: string, back?: string): string {
-    if (!back) return url;
-    return `${url}?${new URLSearchParams({ redirect: new URL(safeRedirect(back), window.location.href).href })}`;
-}
+export const getSpaceLogin2faUrl = (search: string = '') => `${getSpaceAppUrl('login-2fa')}${search}`;
+export const getSpaceSetup2faUrl = (back: string) =>
+    getSpaceAppUrl(`setup-2fa?${new URLSearchParams({ redirect: back })}`);
 
 // A `redirect` param is anyone's to write: only a path on this origin or a page of one of Eigen's apps stays. A path
 // resolves against this origin, where `//evil` and `/\evil` turn out to name another host.

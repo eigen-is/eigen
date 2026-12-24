@@ -2,6 +2,7 @@
 // It checks them before it sends anything, with each problem under its field, as the server's word that the username is
 // taken is, then creates the account through the invite and reloads into the new session on Space's start page.
 
+import { getSpaceAppUrl } from '@workspace/lib/api';
 import { isUsernameTaken, loadIntoSession, useInviteRegister } from '@workspace/lib/auth';
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
@@ -34,7 +35,7 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
             if (isUsernameTaken(error)) return false;
             throw error;
         }
-        await loadIntoSession('/');
+        await loadIntoSession(getSpaceAppUrl());
     };
 
     return (

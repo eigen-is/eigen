@@ -1,28 +1,25 @@
-// The walk through turning two-factor on, one step at a time: the password, the QR code, a first code and the recovery
-// codes. Space's two-factor page shows it, and so does the page a sign-in lands on when the server requires 2FA. Each
-// says where to go once the codes are saved.
+// The walk through turning two-factor on, one step at a time: the QR code, a first code and the recovery codes, after
+// the page's own start, which asks for the password. Space's two-factor page shows it, and so does the page an account
+// lands on when the server requires 2FA. Each says where to go once the codes are saved.
 
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type { TwoFactorSecret } from './fa2';
-import { TwoFactorCodesStep, TwoFactorPasswordStep, TwoFactorQrStep, TwoFactorVerifyStep } from './fa2';
+import { TwoFactorCodesStep, TwoFactorQrStep, TwoFactorVerifyStep } from './fa2';
 
 type SetupStep = 'qrcode' | 'verification' | 'recoverycodes';
 
-export function TwoFactorSetup({ onStart, onSaved }: { onStart?: () => void; onSaved: () => void }) {
+type TwoFactorSetupProps = {
+    start: (onEnabled: (secret: TwoFactorSecret) => void) => ReactNode;
+    onSaved: () => void;
+};
+
+export function TwoFactorSetup({ start, onSaved }: TwoFactorSetupProps) {
     // The secret the password step made, and the step after it that shows.
     const [setup, setSetup] = useState<{ secret: TwoFactorSecret; step: SetupStep } | null>(null);
     const goTo = (step: SetupStep) => setSetup((current) => current && { ...current, step });
 
-    if (!setup) {
-        return (
-            <TwoFactorPasswordStep
-                onEnabled={(secret) => {
-                    setSetup({ secret, step: 'qrcode' });
-                    onStart?.();
-                }}
-            />
-        );
-    }
+    if (!setup) return start((secret) => setSetup({ secret, step: 'qrcode' }));
     if (setup.step === 'qrcode') {
         return (
             <TwoFactorQrStep

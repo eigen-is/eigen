@@ -13,6 +13,7 @@ import {
     APP_PASSWORD_NAME_MAX_LENGTH,
     CREDENTIAL_PROVIDER_ID,
     MEMBER_NAME_MAX_LENGTH,
+    TWO_FACTOR_SETUP_REQUIRED,
 } from '@workspace/lib/constants/auth';
 import { isRecord } from '@workspace/lib/guards';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -44,7 +45,7 @@ import { kickImap, kickTeam } from '../mail/dovecot';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { accountAddressRefusal } from '../user/address-owner';
-import { getLogins, hasPassword, mustSetUpTwoFactor, TWO_FACTOR_REQUIRED } from '../user/member';
+import { getLogins, hasPassword, mustSetUpTwoFactor } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 import { endsAppPassword, SSO_CALLBACK, securityLogHooks } from './security-log-hooks';
@@ -94,15 +95,11 @@ const ssoStartBody = z.object({
     newUserCallbackURL: ssoReturn.optional(),
 });
 
-// What a session that must set up 2FA may still call: the setup itself, and signing out or in, as another account too.
+// All a session that must set up 2FA may call.
 const TWO_FACTOR_SETUP_PATHS: ReadonlySet<string> = new Set([
-    '/get-session',
     '/two-factor/enable',
     '/two-factor/verify-totp',
     '/sign-out',
-    '/sign-in/email',
-    '/sign-in/sso',
-    SSO_CALLBACK,
 ]);
 
 // better-auth runs validateUserInfo and its user hooks, and signs a cookie, only inside one of its endpoints.
@@ -247,9 +244,7 @@ export const auth = betterAuth({
                     if (user.email !== undefined && (await getUserByEmail(user.email))?.email !== user.email) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
-                    // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
-                    // now, and a browser someone else signed in with the password alone would stay in. Every turn-on
-                    // is the signed-in user's own, so a missing session means better-auth changed.
+                    // Every turn-on is the signed-in user's own, so a missing session means better-auth changed.
                     if (user['twoFactorEnabled'] !== true) return;
                     const signedIn = ctx?.context.session;
                     if (!signedIn) throw new Error('2FA turned on outside a signed-in request');
@@ -292,11 +287,16 @@ export const auth = betterAuth({
             if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
-            // Eigen's own calls through auth.api carry no request, and the `auth` macro has checked theirs.
-            if (getServerSettings().security.requireTwoFactor && ctx.request && !TWO_FACTOR_SETUP_PATHS.has(ctx.path)) {
+            // This runs for auth.api.getSession too, so it holds on every route of Eigen's that reads a session.
+            if (getServerSettings().security.requireTwoFactor && !TWO_FACTOR_SETUP_PATHS.has(ctx.path)) {
                 const session = await getSessionFromCtx(ctx);
                 const user = session && (await getUserById(session.user.id));
-                if (user && mustSetUpTwoFactor(user)) throw new APIError('FORBIDDEN', { message: TWO_FACTOR_REQUIRED });
+                if (user && mustSetUpTwoFactor(user)) {
+                    throw new APIError('FORBIDDEN', {
+                        message: 'Set up two-factor authentication first',
+                        code: TWO_FACTOR_SETUP_REQUIRED,
+                    });
+                }
             }
             if (ctx.path !== '/api-key/create') return;
             const signedIn = await getSessionFromCtx(ctx);
@@ -316,12 +316,6 @@ export const auth = betterAuth({
                 const user = await getUserById(ctx.context.newSession.user.id);
                 if (user) ctx.context.setNewSession({ ...ctx.context.newSession, user });
                 return;
-            }
-            // Tells the page to open the setup, since the session opens nothing else.
-            if (ctx.request && ctx.path === '/get-session' && isRecord(returned) && isRecord(returned['user'])) {
-                const user = await getUserById(String(returned['user']['id']));
-                if (!user || !mustSetUpTwoFactor(user)) return;
-                return ctx.json({ ...returned, user: { ...returned['user'], mustSetUpTwoFactor: true } });
             }
             if (!signedIn || isAPIError(returned)) return;
             if (ctx.path === '/api-key/create' && isRecord(returned)) {

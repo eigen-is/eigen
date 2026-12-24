@@ -1,6 +1,6 @@
 // A member's sign-in sends better-auth the address and password as typed. Wrong credentials are the form's to show
 // under the password, so the hook raises no toast for them; a rate limit, a server error or no connection is a toast,
-// in better-auth's words where it gave some. A session that must set up the 2FA this server requires is no user yet.
+// in better-auth's words where it gave some.
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { installHappyDom } from '../../../happy-dom';
@@ -11,7 +11,6 @@ installHappyDom();
 
 let answer: () => Promise<{ data: unknown; error: unknown }> = async () => ({ data: null, error: null });
 const sent: { email: string; password: string }[] = [];
-let session: { user: { id: string; mustSetUpTwoFactor?: true } } | null = null;
 let ssoAnswer: () => Promise<{ data: unknown; error: unknown }> = async () => ({ data: null, error: null });
 const ssoSent: { path: string; body: unknown }[] = [];
 
@@ -19,7 +18,7 @@ const ssoSent: { path: string; body: unknown }[] = [];
 const realClientModule = { ...(await import('../../../../core/auth/hooks/use-auth-client')) };
 mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
     authClient: {
-        getSession: async () => ({ data: session, error: null }),
+        getSession: async () => ({ data: null }),
         $fetch: (path: string, { body }: { body: unknown }) => {
             ssoSent.push({ path, body });
             return ssoAnswer();
@@ -45,8 +44,8 @@ afterAll(() => {
     mock.module('sonner', () => realSonner);
 });
 
-const { act, createElement } = await import('react');
-const { AuthProvider, useAuth } = await import('../../../../core/auth/auth-context');
+const { createElement } = await import('react');
+const { AuthProvider } = await import('../../../../core/auth/auth-context');
 const {
     isRefusedAccount,
     isRefusedCredentials,
@@ -73,33 +72,6 @@ async function signIn(): Promise<unknown> {
     await unmount();
     return error;
 }
-
-test('a sign-in whose account must set up 2FA first leaves no user, and says the setup is due', async () => {
-    const seen: ReturnType<typeof useAuth>[] = [];
-    const { latest, unmount } = await renderHook(
-        () => {
-            seen.push(useAuth());
-            return usePasswordSignIn();
-        },
-        new QueryClient(),
-        (children) => createElement(AuthProvider, null, children),
-    );
-    const signInTo = async (user: { id: string; mustSetUpTwoFactor?: true }) => {
-        session = { user };
-        answer = async () => ({ data: { user: { id: user.id } }, error: null });
-        await act(() => latest.mutateAsync({ email: 'anouk@tuimel.example', password: 'secret' }));
-        const { user: signedIn, isAuthenticated, mustSetUpTwoFactor } = seen.at(-1) ?? {};
-        return { id: signedIn?.id, isAuthenticated, mustSetUpTwoFactor };
-    };
-    expect(await signInTo({ id: 'u1', mustSetUpTwoFactor: true })).toEqual({
-        id: undefined,
-        isAuthenticated: false,
-        mustSetUpTwoFactor: true,
-    });
-    expect(await signInTo({ id: 'u1' })).toEqual({ id: 'u1', isAuthenticated: true, mustSetUpTwoFactor: false });
-    session = null;
-    await unmount();
-});
 
 test('sends the address and password, and a wrong password raises no toast', async () => {
     answer = async () => ({ data: null, error: { status: 401, message: 'Invalid email or password' } });

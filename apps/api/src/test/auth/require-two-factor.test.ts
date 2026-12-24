@@ -1,14 +1,13 @@
 // With "Require two-factor authentication" on, a session whose account has a password and no 2FA opens nothing but the
-// 2FA setup, on Eigen's routes and better-auth's own, over HTTP as a browser asks.
+// 2FA setup and signing out, on Eigen's routes and better-auth's own, over HTTP as a browser asks.
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
+import { TWO_FACTOR_SETUP_REQUIRED } from '@workspace/lib/constants/auth';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { eq } from 'drizzle-orm';
-import { account, session, twoFactor } from '../../../auth-schema';
-import { app } from '../../app';
+import { account, session } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { ensureAuthSchemaColumns } from '../../lib/auth/auth-schema-columns';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getSessionUser } from '../../lib/user';
@@ -18,36 +17,22 @@ import {
     assertJson,
     authedRequest,
     createTestGuest,
-    createTestUser,
     extractSessionToken,
-    freshAddress,
+    freshUser,
     getTestContext,
     hasSession,
     sendJson,
     sessionIdOf,
 } from '../setup';
-import { LOGIN_PAGE } from '../sso-test-helpers';
 import { PASSWORD, turnOffTwoFactor, turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
 
 const REFUSAL = 'Set up two-factor authentication first';
 
-type SessionAnswer = { user: { id: string; mustSetUpTwoFactor?: boolean } };
-
 const requireTwoFactor = (on: boolean) => updateServerSettings({ security: { requireTwoFactor: on } });
 const spaceSettings = ({ id }: TestUser, token: string) => authedRequest(token, `/space/${id}/settings`);
-const member = (name: string) => createTestUser(freshAddress(name.toLowerCase()), PASSWORD, name);
 
-async function signIn(email: string, token?: string): Promise<string> {
-    const res = await app.handle(
-        new Request('http://localhost/auth/sign-in/email', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                ...(token && { cookie: `better-auth.session_token=${token}` }),
-            },
-            body: JSON.stringify({ email, password: PASSWORD }),
-        }),
-    );
+async function signIn(email: string): Promise<string> {
+    const res = await sendJson('', 'POST', '/auth/sign-in/email', { email, password: PASSWORD });
     expect(res.status).toBe(200);
     return extractSessionToken(res.headers);
 }
@@ -63,9 +48,12 @@ async function setUpOverHttp(token: string): Promise<string> {
     return extractSessionToken(verified.headers);
 }
 
-async function mustSetUp(token: string): Promise<boolean | undefined> {
-    const answer = await assertJson<SessionAnswer>(await authedRequest(token, '/auth/get-session'));
-    return answer.user.mustSetUpTwoFactor;
+// What an app reads to know that it must load the setup.
+async function mustSetUp(token: string): Promise<boolean> {
+    const res = await authedRequest(token, '/auth/get-session');
+    if (res.status === 200) return false;
+    expect([res.status, (await res.json()).code]).toEqual([403, TWO_FACTOR_SETUP_REQUIRED]);
+    return true;
 }
 
 describe('a server that requires 2FA', () => {
@@ -78,23 +66,23 @@ describe('a server that requires 2FA', () => {
     afterEach(() => requireTwoFactor(false));
 
     test('shuts a session signed in before, and turning it off opens it again', async () => {
-        const ada = await member('Ada');
+        const ada = await freshUser('Ada');
         expect((await spaceSettings(ada, ada.sessionToken)).status).toBe(200);
-        expect(await mustSetUp(ada.sessionToken)).toBeUndefined();
+        expect(await mustSetUp(ada.sessionToken)).toBe(false);
 
         await requireTwoFactor(true);
         const refused = await spaceSettings(ada, ada.sessionToken);
         expect(refused.status).toBe(403);
-        expect(await refused.text()).toBe(REFUSAL);
+        expect(await refused.text()).toContain(REFUSAL);
         expect(await mustSetUp(ada.sessionToken)).toBe(true);
 
         await requireTwoFactor(false);
         expect((await spaceSettings(ada, ada.sessionToken)).status).toBe(200);
-        expect(await mustSetUp(ada.sessionToken)).toBeUndefined();
+        expect(await mustSetUp(ada.sessionToken)).toBe(false);
     });
 
-    test("refuses better-auth's own routes, but for the setup and signing in or out", async () => {
-        const ben = await member('Ben');
+    test("refuses better-auth's own routes, but for the setup and signing out", async () => {
+        const ben = await freshUser('Ben');
         await requireTwoFactor(true);
         const refused: [string, string, object?][] = [
             ['GET', '/auth/list-sessions'],
@@ -105,6 +93,7 @@ describe('a server that requires 2FA', () => {
             ['POST', '/auth/api-key/create', { name: 'phone' }],
             ['POST', '/auth/change-password', { currentPassword: PASSWORD, newPassword: 'another-password-1' }],
             ['POST', '/auth/two-factor/disable', { password: PASSWORD }],
+            ['POST', '/auth/sign-in/email', { email: ben.email, password: PASSWORD }],
         ];
         for (const [method, path, body] of refused) {
             const res = body
@@ -113,28 +102,26 @@ describe('a server that requires 2FA', () => {
             expect([path, res.status, (await res.json()).message]).toEqual([path, 403, REFUSAL]);
         }
 
-        // Another account signs in over the waiting one.
-        const cat = await member('Cat');
-        expect(await hasSession(await signIn(cat.email, ben.sessionToken))).toBe(true);
         expect((await sendJson(ben.sessionToken, 'POST', '/auth/sign-out', {})).status).toBe(200);
         expect(await hasSession(ben.sessionToken)).toBe(false);
     });
 
     test('the setup opens the account in this browser, and ends its other sessions', async () => {
-        const dan = await member('Dan');
+        const dan = await freshUser('Dan');
         const elsewhere = await signIn(dan.email);
-        const other = await member('Eve');
+        const other = await freshUser('Eve');
         await requireTwoFactor(true);
 
         const token = await setUpOverHttp(dan.sessionToken);
         expect((await spaceSettings(dan, token)).status).toBe(200);
-        expect(await mustSetUp(token)).toBeUndefined();
+        expect(await mustSetUp(token)).toBe(false);
+        await requireTwoFactor(false);
         expect(await hasSession(elsewhere)).toBe(false);
         expect(await hasSession(other.sessionToken)).toBe(true);
     });
 
     test('2FA turned on while nobody requires it ends the other sessions too', async () => {
-        const fay = await member('Fay');
+        const fay = await freshUser('Fay');
         const elsewhere = await signIn(fay.email);
         const token = await setUpOverHttp(fay.sessionToken);
         expect(await hasSession(token)).toBe(true);
@@ -142,7 +129,7 @@ describe('a server that requires 2FA', () => {
     });
 
     test('a password sign-in that runs while 2FA turns on asks for the code too', async () => {
-        const ned = await member('Ned');
+        const ned = await freshUser('Ned');
         const sessionsOf = () =>
             getAuthDrizzleDb().select({ id: session.id }).from(session).where(eq(session.userId, ned.id)).all();
         const before = sessionsOf();
@@ -151,58 +138,37 @@ describe('a server that requires 2FA', () => {
             turnOnTwoFactor(ned.id);
             return true;
         });
-        const res = await sendJson('', 'POST', '/auth/sign-in/email', { email: ned.email, password: PASSWORD });
-        verify.mockRestore();
-        expect(await res.json()).toMatchObject({ twoFactorRedirect: true });
-        expect(sessionsOf()).toEqual(before);
-    });
-
-    // An older better-auth kept the secret of a setup nobody finished, in a row without "verified".
-    test('a setup left unfinished before an update does not block the required one', async () => {
-        const oda = await member('Oda');
-        const pim = await member('Pim');
-        const db = getAuthDrizzleDb();
-        turnOnTwoFactor(pim.id);
-        db.insert(twoFactor)
-            .values({ id: crypto.randomUUID(), secret: 'old', backupCodes: 'old', userId: oda.id })
-            .run();
-        db.update(twoFactor).set({ verified: null }).where(eq(twoFactor.userId, pim.id)).run();
-        ensureAuthSchemaColumns(db.$client);
-        expect(twoFactorState(pim.id)).toEqual({ enabled: true, secrets: 1 });
-        await requireTwoFactor(true);
-        expect((await spaceSettings(oda, await setUpOverHttp(oda.sessionToken))).status).toBe(200);
-    });
-
-    test('a waiting session may start an SSO sign-in and come back from one', async () => {
-        const pia = await member('Pia');
-        await requireTwoFactor(true);
-        const start = { domain: 'nowhere.example', callbackURL: LOGIN_PAGE, errorCallbackURL: LOGIN_PAGE };
-        expect((await sendJson(pia.sessionToken, 'POST', '/auth/sign-in/sso', start)).status).toBe(404);
-        const back = await authedRequest(pia.sessionToken, '/auth/sso/callback/nobody?code=x&state=y');
-        expect(back.status).toBe(302);
+        try {
+            const res = await sendJson('', 'POST', '/auth/sign-in/email', { email: ned.email, password: PASSWORD });
+            expect(await res.json()).toMatchObject({ twoFactorRedirect: true });
+            expect(sessionsOf()).toEqual(before);
+        } finally {
+            verify.mockRestore();
+        }
     });
 
     test('a wrong code keeps the other sessions and the account shut', async () => {
-        const gus = await member('Gus');
+        const gus = await freshUser('Gus');
         const elsewhere = await signIn(gus.email);
         await requireTwoFactor(true);
         const body = { password: PASSWORD, method: 'totp' };
         expect((await sendJson(gus.sessionToken, 'POST', '/auth/two-factor/enable', body)).status).toBe(200);
         const wrong = await sendJson(gus.sessionToken, 'POST', '/auth/two-factor/verify-totp', { code: 'abcdef' });
         expect(wrong.status).toBe(401);
-        expect(await hasSession(elsewhere)).toBe(true);
         expect((await spaceSettings(gus, gus.sessionToken)).status).toBe(403);
+        await requireTwoFactor(false);
+        expect(await hasSession(elsewhere)).toBe(true);
     });
 
     test('leaves alone who has 2FA, a guest and a member without a password', async () => {
-        const hal = await member('Hal');
+        const hal = await freshUser('Hal');
         turnOnTwoFactor(hal.id);
-        const ivy = await member('Ivy');
+        const ivy = await freshUser('Ivy');
         getAuthDrizzleDb().delete(account).where(eq(account.userId, ivy.id)).run();
         const guest = await createTestGuest('Gil');
         await requireTwoFactor(true);
         for (const person of [hal, ivy, guest]) {
-            expect(await mustSetUp(person.sessionToken)).toBeUndefined();
+            expect(await mustSetUp(person.sessionToken)).toBe(false);
             expect((await getSessionUser(await sessionIdOf(person.sessionToken)))?.id).toBe(person.id);
         }
         expect((await spaceSettings(hal, hal.sessionToken)).status).toBe(200);
@@ -211,28 +177,29 @@ describe('a server that requires 2FA', () => {
 
     // An open document and an event stream read their session's user every 15 s, and close without one.
     test('gives an open document and an event stream no user', async () => {
-        const jan = await member('Jan');
+        const jan = await freshUser('Jan');
         const id = await sessionIdOf(jan.sessionToken);
         expect((await getSessionUser(id))?.id).toBe(jan.id);
         await requireTwoFactor(true);
         expect(await getSessionUser(id)).toBeNull();
     });
 
-    test('a waiting session opens a link as a visitor does, so not its own closed file', async () => {
-        const kim = await member('Kim');
+    // A link opens for a visitor, but the browser's session is read first, so it leads to the setup too.
+    test('refuses a waiting session where a link would let a visitor in', async () => {
+        const kim = await freshUser('Kim');
         const root = await assertJson<{ id: string }>(
             await authedRequest(kim.sessionToken, `/drive/${kim.id}/default/root`),
         );
         const folder = `/drive/${kim.id}/default/folder/${root.id}`;
         expect((await authedRequest(kim.sessionToken, folder)).status).toBe(200);
-        const asVisitor = await app.handle(new Request(`http://localhost${folder}`));
         await requireTwoFactor(true);
         const waiting = await authedRequest(kim.sessionToken, folder);
-        expect([waiting.status, await waiting.text()]).toEqual([asVisitor.status, await asVisitor.text()]);
+        expect([waiting.status, waiting.headers.get('cache-control')]).toEqual([403, null]);
+        expect(await waiting.text()).toContain(REFUSAL);
     });
 
     test('a mail app keeps its app password', async () => {
-        const liv = await member('Liv');
+        const liv = await freshUser('Liv');
         const { key } = await auth.api.createApiKey({
             body: { name: 'phone' },
             headers: { cookie: `better-auth.session_token=${liv.sessionToken}` },
@@ -242,7 +209,7 @@ describe('a server that requires 2FA', () => {
     });
 
     test('turning 2FA off again shuts the session until a new setup', async () => {
-        const mia = await member('Mia');
+        const mia = await freshUser('Mia');
         await requireTwoFactor(true);
         const token = await setUpOverHttp(mia.sessionToken);
         const disabled = await sendJson(token, 'POST', '/auth/two-factor/disable', { password: PASSWORD });

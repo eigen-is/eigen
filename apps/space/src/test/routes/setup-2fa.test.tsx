@@ -1,6 +1,6 @@
-// The page a password sign-in lands on when this server requires 2FA: the setup steps under the reason, and a way to
-// sign out. Its codes step guards against leaving, so the way back loads only once that step is gone. The steps
-// themselves are stand-ins: fa2.test.tsx pins each one.
+// The page every app loads for an account that must set up 2FA first: the setup steps under the reason, and a way to
+// sign out. Its codes step guards against leaving, so the way back loads only once that step is gone, and a way back
+// that is no page of Eigen's own is the start page. The steps are stand-ins: fa2.test.tsx pins each one.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { getSpaceAppUrl } from '@workspace/lib/api';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -21,7 +21,7 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realSteps = { ...(await import('../../components/space/fa2')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: null, isAuthenticated: false, mustSetUpTwoFactor: true, logout }),
+    useAuth: () => ({ user: null, isAuthenticated: false, logout }),
     loadIntoSession: async (href: string) => {
         loads.push({ href, codesShown: document.body.textContent?.includes('code-1') ?? false });
     },
@@ -29,8 +29,19 @@ mock.module('@workspace/lib/auth', () => ({
 const step = (label: string, onClick: () => void) => createElement('button', { type: 'button', onClick }, label);
 mock.module('../../components/space/fa2', () => ({
     ...realSteps,
-    TwoFactorPasswordStep: ({ onEnabled }: { onEnabled: (secret: TwoFactorSecret) => void }) =>
-        step('Enable', () => onEnabled({ totpURI: 'otpauth://totp/x', backupCodes: ['code-1'] })),
+    TwoFactorPasswordStep: ({
+        onEnabled,
+        onSignOut,
+    }: {
+        onEnabled: (secret: TwoFactorSecret) => void;
+        onSignOut: () => void;
+    }) =>
+        createElement(
+            'div',
+            null,
+            step('Enable', () => onEnabled({ totpURI: 'otpauth://totp/x', backupCodes: ['code-1'] })),
+            step('Sign out', onSignOut),
+        ),
     TwoFactorQrStep: ({ onContinue }: { onContinue: () => void }) => step('Continue', onContinue),
     TwoFactorVerifyStep: ({ onVerified }: { onVerified: () => void }) => step('Verify', onVerified),
     TwoFactorCodesStep: ({ backupCodes, onSaved }: { backupCodes: readonly string[]; onSaved: () => void }) =>
@@ -56,7 +67,6 @@ afterEach(async () => {
 async function openSetup(url: string) {
     const auth = {
         isAuthenticated: false,
-        mustSetUpTwoFactor: true,
         isLoading: false,
         user: null,
         login: async () => ({ success: true }),
@@ -70,6 +80,7 @@ async function openSetup(url: string) {
     await router.load();
     unmount = (await renderInDocument(createElement(RouterProvider, { router }))).unmount;
     await waitUntil(() => document.body.textContent?.includes('Enable') ?? false, 'the setup to show');
+    return router;
 }
 
 function press(label: string): Promise<void> {
@@ -86,36 +97,35 @@ test('the setup says why, and saved codes load the way back once the codes are g
     await openSetup(`/setup-2fa?redirect=${encodeURIComponent(INBOX)}`);
     expect(document.body.textContent).toContain('Your organization requires two-factor authentication.');
     await press('Enable');
-    // From here on "sign out" would end the session under the recovery codes.
-    expect(document.body.textContent).not.toContain('sign out');
+    // Later on it would end the session under the recovery codes.
+    expect(document.body.textContent).not.toContain('Sign out');
     for (const label of ['Continue', 'Verify', 'Saved code-1']) await press(label);
     expect(loads).toEqual([{ href: INBOX, codesShown: false }]);
 });
 
-test("with no way back it loads Space's start page", async () => {
-    await openSetup('/setup-2fa');
+test.each([
+    ['no way back', '/setup-2fa', getSpaceAppUrl()],
+    ['a way back to another site', '/setup-2fa?redirect=https%3A%2F%2Fevil.example', '/'],
+])('with %s it loads the start page', async (_name, url, href) => {
+    await openSetup(url);
     await walkThrough();
-    expect(loads).toEqual([{ href: getSpaceAppUrl(), codesShown: false }]);
+    expect(loads).toEqual([{ href, codesShown: false }]);
 });
 
-test('signing out ends the session', async () => {
-    await openSetup('/setup-2fa');
-    await press('sign out');
+test('signing out ends the session, and keeps the way back for the next sign-in', async () => {
+    const router = await openSetup(`/setup-2fa?redirect=${encodeURIComponent(INBOX)}`);
+    await press('Sign out');
     expect(logout).toHaveBeenCalledTimes(1);
+    expect(router.state.location).toMatchObject({ pathname: '/login', search: { redirect: INBOX } });
 });
 
-const guard = async (auth: { isAuthenticated: boolean; mustSetUpTwoFactor?: boolean }, redirect?: string) => {
+test('the login route sends on someone who is signed in, who has nothing to set up', async () => {
     const { beforeLoad } = Route.options;
     if (!beforeLoad) throw new Error('no beforeLoad');
     // Only the two fields this beforeLoad reads, which its full context type would not let a test pass alone.
-    const opened = async () => Reflect.apply(beforeLoad, undefined, [{ context: { auth }, search: { redirect } }]);
-    const caught = await opened().catch((error: unknown) => error);
-    return isRedirect(caught) ? caught.options : caught;
-};
-
-test('a visitor signs in first, and an account with nothing to set up goes back', async () => {
-    expect(await guard({ isAuthenticated: false }, INBOX)).toMatchObject({ to: '/login', search: { redirect: INBOX } });
-    expect(await guard({ isAuthenticated: true }, INBOX)).toMatchObject({ href: INBOX });
-    expect(await guard({ isAuthenticated: true })).toMatchObject({ to: '/' });
-    expect(await guard({ isAuthenticated: false, mustSetUpTwoFactor: true })).toBeUndefined();
+    const opened = async (isAuthenticated: boolean) =>
+        Reflect.apply(beforeLoad, undefined, [{ context: { auth: { isAuthenticated } }, search: { redirect: INBOX } }]);
+    const sent = await opened(true).catch((error: unknown) => error);
+    expect(isRedirect(sent) && sent.options).toMatchObject({ to: '/login', search: { redirect: INBOX } });
+    expect(await opened(false)).toBeUndefined();
 });

@@ -1,6 +1,6 @@
 // Two-factor setup ends on the recovery codes, shown once. The account's two-factor state turns on at the step before,
 // and anything may read it again meanwhile, such as a reconnect that refreshes every query, so the page keeps the
-// setup's steps until the user leaves it. The steps themselves are stand-ins: fa2.test.tsx pins each one.
+// setup's steps until the user leaves it, which the saved button does without the question that guards them. The steps themselves are stand-ins: fa2.test.tsx pins each one.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -47,8 +47,14 @@ mock.module('../../components/space/fa2', () => ({
         step('Enable', () => onEnabled({ totpURI: 'otpauth://totp/x', backupCodes: ['code-1', 'code-2'] })),
     TwoFactorQrStep: ({ onContinue }: { onContinue: () => void }) => step('Continue', onContinue),
     TwoFactorVerifyStep: ({ onVerified }: { onVerified: () => void }) => step('Verify', onVerified),
-    TwoFactorCodesStep: ({ backupCodes }: { backupCodes: readonly string[] }) =>
-        createElement('p', null, backupCodes.join(' ')),
+    TwoFactorCodesStep: ({ backupCodes, onSaved }: { backupCodes: readonly string[]; onSaved: () => void }) =>
+        createElement(
+            'p',
+            null,
+            backupCodes.join(' '),
+            step('Saved', onSaved),
+            createElement(LeaveGuard, { active: true }),
+        ),
     TwoFactorDisable: () => createElement('p', null, 'Turn off'),
 }));
 afterAll(() => {
@@ -60,6 +66,7 @@ afterAll(() => {
 });
 
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
+const { LeaveGuard } = await import('@workspace/ui/components/layout/app');
 const { routeTree } = await import('../../routeTree.gen');
 
 const auth = {
@@ -98,6 +105,9 @@ test('the recovery codes stay when the two-factor state reads on during setup', 
 
     expect(document.body.textContent).toContain('code-1 code-2');
     expect(document.body.textContent).not.toContain('Turn off');
+
+    await press('Saved');
+    expect(router.state.location.pathname).toBe('/');
 });
 
 test('a visit once two-factor is on shows the way to turn it off', async () => {

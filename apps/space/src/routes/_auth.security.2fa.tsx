@@ -2,11 +2,10 @@
 // state and the form that turns it off again. Either way asks for the password, so an account without one goes to
 // Integrations.
 
-import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { useHasPassword, useTwoFactorEnabled } from '@workspace/lib/auth';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
-import { useState } from 'react';
-import { TwoFactorDisable } from '../components/space/fa2';
+import { TwoFactorDisable, TwoFactorPasswordStep } from '../components/space/fa2';
 import { TwoFactorSetup } from '../components/space/two-factor-setup';
 
 export const Route = createFileRoute('/_auth/security/2fa')({
@@ -14,25 +13,22 @@ export const Route = createFileRoute('/_auth/security/2fa')({
 });
 
 function TwoFaComponent() {
+    const navigate = Route.useNavigate();
     const { data: hasPassword } = useHasPassword();
     const { data: twoFactorEnabled, isPending } = useTwoFactorEnabled();
-    const navigate = useNavigate();
-    // The setup stays until the user leaves: its last step shows the recovery codes after two-factor is already on.
-    const [settingUp, setSettingUp] = useState(false);
 
     if (hasPassword === false) return <Navigate to="/services" replace />;
     if (isPending) return null;
 
     return (
         <SettingsPage title="Two-factor authentication">
-            {twoFactorEnabled && !settingUp ? (
-                <TwoFactorDisable />
-            ) : (
-                <TwoFactorSetup
-                    onStart={() => setSettingUp(true)}
-                    onSaved={() => navigate({ to: '/', ignoreBlocker: true })}
-                />
-            )}
+            {/* Two-factor is on before the last step, whose recovery codes show once, so only the start depends on it. */}
+            <TwoFactorSetup
+                start={(onEnabled) =>
+                    twoFactorEnabled ? <TwoFactorDisable /> : <TwoFactorPasswordStep onEnabled={onEnabled} />
+                }
+                onSaved={() => navigate({ to: '/', ignoreBlocker: true })}
+            />
         </SettingsPage>
     );
 }

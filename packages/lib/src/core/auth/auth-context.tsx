@@ -1,12 +1,14 @@
 // The signed-in user for every app. AuthProvider reads the session through better-auth's client and shares it, with
 // login and logout, through useAuth. The router context of each app carries the same value, so a route's
-// beforeLoad can check it before anything renders. A session that must first set up the 2FA this server requires opens
-// nothing else, so it is no user here, and mustSetUpTwoFactor lets the login page send the person to the setup.
+// beforeLoad can check it before anything renders. The server refuses a session that must first set up 2FA, and an app
+// then loads Space's setup page, with the page it left as the way back.
 
 import { useQueryClient } from '@tanstack/react-query';
+import { TWO_FACTOR_SETUP_REQUIRED } from '@workspace/lib/constants/auth';
 import type { AuthContextType, AuthUser } from '@workspace/lib/types/auth';
 import type { ReactNode } from 'react';
 import React, { createContext, useEffect, useState } from 'react';
+import { getSpaceSetup2faUrl } from '../api';
 import { authClient } from './hooks/use-auth-client';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -18,22 +20,33 @@ export function AuthProvider({
     children: ReactNode;
     loadingFallback?: ReactNode;
 }): ReactNode {
-    const [sessionUser, setSessionUser] = useState<AuthUser | null>(null);
+    const [user, setUser] = useState<AuthUser | null>(null);
     // isLoading is true until the session check answers, on the server and the first client render too, so what waits
     // for it matches the prerender. Only a loadingFallback blocks the children on it, as the SPA shell's does.
     const [isLoading, setIsLoading] = useState(true);
     const queryClient = useQueryClient();
-    const mustSetUpTwoFactor = sessionUser?.mustSetUpTwoFactor ?? false;
-    const user = mustSetUpTwoFactor ? null : sessionUser;
+
+    const readSession = async () => {
+        const { data, error } = await authClient.getSession();
+        const setup = new URL(getSpaceSetup2faUrl(window.location.href), window.location.href);
+        // The public site has no loadingFallback and stays open, so its article on 2FA can be read during the setup.
+        if (
+            error?.code === TWO_FACTOR_SETUP_REQUIRED &&
+            loadingFallback != null &&
+            window.location.pathname !== setup.pathname
+        ) {
+            window.location.replace(setup);
+            // Never settles, so the loading screen or the sign-in's spinner stays until the page goes.
+            return new Promise<void>(() => {});
+        }
+        if (error) throw error;
+        setUser(data?.user ?? null);
+    };
 
     useEffect(() => {
-        // Check if user is already authenticated on mount
         const checkAuthStatus = async () => {
             try {
-                const session = await authClient.getSession();
-                if (session.data) {
-                    setSessionUser(session.data.user);
-                }
+                await readSession();
             } catch {
             } finally {
                 setIsLoading(false);
@@ -55,10 +68,8 @@ export function AuthProvider({
             }
 
             if (data) {
-                // The sign-in's own answer doesn't say that 2FA must be set up.
-                const session = await authClient.getSession();
-                if (session.error) return { success: false, error: session.error };
-                setSessionUser(session.data?.user ?? null);
+                // Its answer doesn't say that 2FA must be set up first.
+                await readSession();
                 return { success: true };
             }
 
@@ -71,7 +82,7 @@ export function AuthProvider({
     const logout = async () => {
         try {
             await authClient.signOut();
-            setSessionUser(null);
+            setUser(null);
             queryClient.removeQueries();
         } catch {}
     };
@@ -84,7 +95,6 @@ export function AuthProvider({
                 isAuthenticated: !!user,
                 isLoading,
                 user,
-                mustSetUpTwoFactor,
                 login,
                 logout,
             }}

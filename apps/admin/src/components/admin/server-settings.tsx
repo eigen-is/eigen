@@ -284,7 +284,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                     {twoFactorEnabled === false ? (
                         <SettingRow
                             label="Require two-factor authentication"
-                            description="Turn it on for your own account first."
+                            description="Set it up for your own account first."
                         >
                             <Button variant="outline" asChild>
                                 <a href={getSpaceAppUrl('security/2fa')}>Set up two-factor authentication</a>
@@ -293,7 +293,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                     ) : (
                         <SwitchRow
                             label="Require two-factor authentication"
-                            description="Whoever signs in with a password and has no 2FA must set it up before they can go on, also in browsers signed in now. The 2FA column under Users shows who that is. Guests and people who sign in with SSO are not asked."
+                            description="Everyone who signs in with a password must set up 2FA before they can use Eigen, also people who are signed in now. Guests and people who sign in with SSO are not asked."
                             checked={current.security.requireTwoFactor}
                             onChange={(requireTwoFactor) => updateSecurity({ requireTwoFactor })}
                         />
