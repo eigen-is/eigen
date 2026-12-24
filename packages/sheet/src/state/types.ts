@@ -5,9 +5,10 @@ import type { CellLink, CellLinkType, DataValidationRule } from '@workspace/lib/
 import type { ChartRecord } from '@workspace/lib/sheets/ops';
 import type { ChartSpecTexts } from '@workspace/lib/types/chart';
 import type { RefObject } from 'react';
+import type { RuleKind } from '../engine/book/records';
 import type { Cell, FilterConditionName, SingleRange } from '../engine/types';
 
-export type { Cell, DataValidationRule, FilterConditionName, SingleRange };
+export type { Cell, DataValidationRule, FilterConditionName, RuleKind, SingleRange };
 
 export type PixelRect = {
     top: number;
@@ -120,9 +121,6 @@ export type Freeze = {
 };
 
 export type GlobalCache = {
-    recentTextColor?: string;
-    recentBackgroundColor?: string;
-
     // Kept outside React's state, so a scroll tick doesn't render every reader of the context.
     scrollLeft: number;
     scrollTop: number;

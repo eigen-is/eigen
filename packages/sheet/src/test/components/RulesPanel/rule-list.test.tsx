@@ -12,7 +12,7 @@ const { useWorkbook } = await import('../../../context');
 const { mountWorkbook } = await import('../mounted-workbook');
 const { RulesPanel } = await import('../../../components');
 
-type RulesKind = import('../../../state').RulesKind;
+type RuleKind = import('../../../state').RuleKind;
 type SheetSpec = import('../../book').SheetSpec;
 
 const greaterThan = (value: string, order: string, ...ranges: Rect[]): ConditionalFormatRecord => ({
@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 type Shown = { hidden?: boolean; isMobile?: boolean };
-type HostProps = { kind: RulesKind; shown: Shown; closed: unknown[]; host: { show?: (next: Shown) => void } };
+type HostProps = { kind: RuleKind; shown: Shown; closed: unknown[]; host: { show?: (next: Shown) => void } };
 
 function Host({ kind, shown, closed, host }: HostProps) {
     const layout = useContext(LayoutContext);
@@ -65,7 +65,7 @@ function Host({ kind, shown, closed, host }: HostProps) {
 // Compared here, as a failed toBe on elements prints the whole document.
 const focused = (element: Element | null) => document.activeElement === element;
 
-async function mount(specs: SheetSpec[], kind: RulesKind, shown: Shown = {}) {
+async function mount(specs: SheetSpec[], kind: RuleKind, shown: Shown = {}) {
     const closed: unknown[] = [];
     const host: HostProps['host'] = {};
     const grid = await mountWorkbook(specs, () => createElement(Host, { kind, shown, closed, host }));
@@ -148,7 +148,7 @@ test('a validation rule says its type and its condition, and has no order to cha
     expect(panel.find('p').textContent).toBe('Marked rules are on the selected cells.');
 });
 
-test.each<[RulesKind, boolean[]]>([
+test.each<[RuleKind, boolean[]]>([
     ['conditionalFormat', [true, true, true]],
     ['validation', [false]],
 ])('the swatches of %s rules are on paper: %p', async (kind, expected) => {

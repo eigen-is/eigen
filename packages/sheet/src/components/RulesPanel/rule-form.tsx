@@ -14,16 +14,16 @@ import { useDiscardChanges } from '@workspace/ui/hooks/use-discard-changes';
 import type { ReactNode } from 'react';
 import { useEffect, useEffectEvent, useId, useRef } from 'react';
 import { useRuleOutline } from '../../hooks/useRuleOutline';
-import type { RuleProblem, RulesKind } from '../../state';
+import type { RuleKind, RuleProblem } from '../../state';
 import { RangeField } from './range-field';
 
 // What the panel hands the editor of either kind for its form.
 export type RuleFormHost = {
     title: string;
-    kind: RulesKind;
+    kind: RuleKind;
     // The kind the panel's host shows now, another one once its menu asked for that.
-    wanted: RulesKind;
-    onKindChange: (kind: RulesKind | null) => void;
+    wanted: RuleKind;
+    onKindChange: (kind: RuleKind | null) => void;
     // Back to the list.
     onBack: () => void;
     sheetId: string;

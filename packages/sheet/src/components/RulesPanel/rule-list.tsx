@@ -14,7 +14,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import type { Book } from '../../engine/book/handle';
 import { useRuleOutline } from '../../hooks/useRuleOutline';
-import type { RulesKind } from '../../state';
+import type { RuleKind } from '../../state';
 import { centerCellInView, rangesText, selectedRanges, selectionText } from '../../state';
 import type { Recipe } from '../../state/session';
 import { reachView } from '../../state/view';
@@ -25,7 +25,7 @@ import { describeRule, describeValidation, RuleSwatch, ValidationSwatch } from '
 type ListedRule = { id: string; ranges: readonly Rect[]; summary: string; swatch: ReactNode };
 
 type RuleListProps = {
-    kind: RulesKind;
+    kind: RuleKind;
     // The rule whose row takes the focus as the list mounts, or the first row when the rule is not here.
     focusId?: string;
     onOpen: (id: string) => void;
@@ -217,7 +217,7 @@ function RuleRow({ rule, sheetId, marked, at, last, onOpen, onMove, onRemove }: 
 }
 
 // Stored with the winner last.
-function listedRules(book: Book, sheetId: string, kind: RulesKind): ListedRule[] {
+function listedRules(book: Book, sheetId: string, kind: RuleKind): ListedRule[] {
     const sheet = book.sheet(sheetId);
     if (!sheet) return [];
     const rules =

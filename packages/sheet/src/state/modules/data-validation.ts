@@ -186,17 +186,12 @@ export function dayOf(serial: number): string {
     return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-// A rule's date as a person reads it.
-export function dayText(serial: number): string {
-    return formatDateOnly(dayOf(serial));
-}
-
 // "between 1 and 10", "contains ACME", "earlier than 1 Jan 2024"; nothing for a list or a tick box.
 export function conditionPhrase(rule: DataValidationRule): string {
     if (rule.type === 'text') return `${TEXT_CONDITION_NAMES[rule.match]} ${rule.text}`;
     if (rule.type !== 'number' && rule.type !== 'length' && rule.type !== 'date') return '';
     const date = rule.type === 'date';
-    const shown = (value: number) => (date ? dayText(value) : String(value));
+    const shown = (value: number) => (date ? formatDateOnly(dayOf(value)) : String(value));
     const [first, second] = rule.values;
     const label = (date ? DATE_CONDITION_NAMES : CONDITION_NAMES)[rule.condition];
     return `${label} ${shown(first)}${second === undefined ? '' : ` and ${shown(second)}`}`;

@@ -11,19 +11,19 @@ import { Plus } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
-import type { Context, RulesKind } from '../../state';
+import type { Context, RuleKind } from '../../state';
 import { selectedRanges } from '../../state';
 import { ConditionEditor } from './condition-editor';
 import { RuleList } from './rule-list';
 import { ValidationEditor } from './validation-editor';
 
-const TITLES: Readonly<Record<RulesKind, string>> = {
+const TITLES: Readonly<Record<RuleKind, string>> = {
     conditionalFormat: 'Conditional formatting',
     validation: 'Data validation',
 };
 
 type View = {
-    kind: RulesKind;
+    kind: RuleKind;
     // The rule in the editor, on the sheet it was opened on. The list shows without one.
     opened?: { sheetId: string; id: string; isNew: boolean };
     // The rule whose row takes the focus once the list is back.
@@ -31,8 +31,8 @@ type View = {
 };
 
 type RulesPanelProps = {
-    kind: RulesKind;
-    onKindChange: (kind: RulesKind | null) => void;
+    kind: RuleKind;
+    onKindChange: (kind: RuleKind | null) => void;
     hidden: boolean;
 };
 
@@ -105,12 +105,12 @@ export function RulesPanel({ kind, onKindChange, hidden }: RulesPanelProps) {
     );
 }
 
-function firstView(ctx: Context, kind: RulesKind): View {
+function firstView(ctx: Context, kind: RuleKind): View {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const covered = selectedRanges(ctx).some((rect) => sheet && sheet.rulesIn(kind, rect).length > 0);
     return covered ? { kind } : newRule(ctx, kind);
 }
 
-function newRule(ctx: Pick<Context, 'currentSheetId'>, kind: RulesKind): View {
+function newRule(ctx: Pick<Context, 'currentSheetId'>, kind: RuleKind): View {
     return { kind, opened: { sheetId: ctx.currentSheetId, id: crypto.randomUUID(), isNew: true } };
 }
