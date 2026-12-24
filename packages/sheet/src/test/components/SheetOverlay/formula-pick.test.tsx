@@ -36,6 +36,18 @@ test.each<[string, [number, number], [number, number], string]>([
     expect(grid.text()).toBe(formula);
 });
 
+test.each([
+    ['row', '.sheet-row-header', '=2:4'],
+    ['column', '.sheet-col-header', '=B:D'],
+])('a drag over the %s headers picks whole lines', async (axis, header, formula) => {
+    const grid = await composing(CELL_EDITOR);
+    const line = (at: number) => ({ ...grid.at(at, at), [axis === 'row' ? 'clientX' : 'clientY']: -5 });
+    await grid.send(header, 'mousedown', line(1));
+    await grid.send(header, 'mousemove', line(3));
+    await grid.send(header, 'mouseup', line(3));
+    expect(grid.text()).toBe(formula);
+});
+
 describe.each(EDITORS)('a formula typed in the %s', (_, selector) => {
     test('takes the cell of a second click in place of the first, and stays open', async () => {
         const grid = await composing(selector);

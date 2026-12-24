@@ -208,7 +208,7 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
         openCellEditor(ctx, r, c, { html, caret: call.length + 2 + reference.length });
         createRangeHighlight(ctx, html);
         // A press on the grid then replaces the range, as a pick does.
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         ctx.picker.changeIndex = 0;
     };
     // One line of cells, `fix` a column when `down`, summed over [first, last]: a blank line sums what lies before

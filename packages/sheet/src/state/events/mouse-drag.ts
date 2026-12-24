@@ -10,7 +10,7 @@ import { cellGlyphAt } from '../modules/cell-glyph';
 import { onDropCellSelect, onDropCellSelectEnd } from '../modules/drop-cell';
 import { getFilterButtonAtPosition } from '../modules/filter';
 import { handleFormulaInput } from '../modules/formula-editor';
-import { onFormulaRangeDragEnd, rangeDrag, rangeDragColumn, rangeDragRow } from '../modules/formula-range';
+import { dragPick } from '../modules/formula-range';
 import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop, scrollToFrozenRowCol } from '../modules/freeze';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { onCellsMove, onCellsMoveEnd } from '../modules/move-cells';
@@ -64,9 +64,8 @@ export function handleOverlayMouseUp(
     fxInput: HTMLDivElement | null,
 ) {
     const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
-    onFormulaRangeDragEnd(ctx);
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
-    if (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow) {
+    if (ctx.picker.picking) {
         if (document.activeElement?.id === 'sheet-functionbox-cell') {
             if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, { refreshRangeSelect: false });
         } else if (cellInput) {
@@ -164,12 +163,8 @@ function mouseRender(
 
     if (ctx.selectionActive) {
         renderCellSelection(ctx, e, cellArea);
-    } else if (ctx.picker.started) {
-        rangeDrag(ctx, e, cellInput, cellArea, container, fxInput);
-    } else if (ctx.picker.dragRow) {
-        rangeDragRow(ctx, e, cellInput, cellArea, container, fxInput);
-    } else if (ctx.picker.dragColumn) {
-        rangeDragColumn(ctx, e, cellInput, cellArea, container, fxInput);
+    } else if (ctx.picker.picking) {
+        dragPick(ctx, e, cellInput, cellArea, fxInput);
     } else if (ctx.cellSelectMoving) {
         // onCellsMove draws it, so the drags below must not run during one.
     } else if (ctx.cellSelectExtending) {

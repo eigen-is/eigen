@@ -7,7 +7,7 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { reachView } from '../view';
-import { mergeBorder, mergeMoveMain } from './cell';
+import { grownOverMerges, mergeBorder } from './cell';
 import { freezeOf } from './freeze';
 import { cellSelection, extendSelection, replaceLast, reshaped } from './selection';
 
@@ -115,14 +115,11 @@ export function moveHighlightRange(ctx: Context, position: 'down' | 'right', ind
     first = Math.max(0, Math.min(first, lastLine));
     end = Math.max(0, Math.min(end, lastLine));
 
-    let rows = axis === 'row' ? [first, end] : [last.row[0], last.row[1]];
-    let columns = axis === 'column' ? [first, end] : [last.column[0], last.column[1]];
-    reachView(ctx, rows[1], columns[1]);
-    // Only the lines matter here: normalizeSelection sets the pixels again.
-    const grown = mergeMoveMain(ctx, columns, rows, 0, 0, 0, 0);
-    if (grown) [columns, rows] = grown;
-    replaceLast(ctx, reshaped(last, rows, columns));
-    const [from, to] = axis === 'row' ? rows : columns;
+    const moved = axis === 'row' ? { row: [first, end], column: last.column } : { row: last.row, column: [first, end] };
+    reachView(ctx, moved.row[1], moved.column[1]);
+    const grown = grownOverMerges(ctx, moved);
+    replaceLast(ctx, reshaped(last, grown.row, grown.column));
+    const [from, to] = grown[axis];
     const far = focus === from ? to : from;
     scrollToHighlightCell(ctx, axis === 'row' ? far : -1, axis === 'row' ? -1 : far);
 }

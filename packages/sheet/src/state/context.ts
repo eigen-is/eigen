@@ -120,7 +120,7 @@ export type Context = {
         rangeIndex: number;
         backgroundColor: string;
     } & PixelRect)[];
-    formulaRangeSelect: ({ rangeIndex: number } & PixelRect) | undefined;
+    formulaRangeSelect: PixelRect | undefined;
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 

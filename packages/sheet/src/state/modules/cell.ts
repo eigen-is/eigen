@@ -6,6 +6,7 @@ import { quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect, SheetRef } from '@workspace/lib/sheets/ops';
+import { sameRect } from '@workspace/lib/sheets/rect';
 import type { Book, Sheet } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
 import { withRuleLook } from '../../engine/conditional-format';
@@ -37,88 +38,31 @@ export function mergeBorder(ctx: GridView, row: number, column: number) {
     };
 }
 
-// Grows the selection over one merge it meets, on the axes where the selection's edge falls inside the merge.
-function mergeMove(
-    ctx: Context,
-    [rowStart, columnStart, rowEnd, columnEnd]: Rect,
-    columnSelected: number[],
-    rowSelected: number[],
-    top: number,
-    height: number,
-    left: number,
-    width: number,
-): [number[], number[], number, number, number, number] | null {
-    const border = mergeBorder(ctx, rowStart, columnStart);
-    if (!border) return null;
-    const [rowTop, rowBottom] = border.row;
-    const [columnLeft, columnRight] = border.column;
-
-    if (rowSelected[0] <= rowEnd && rowSelected[0] >= rowStart) {
-        height += top - rowTop;
-        top = rowTop;
-        rowSelected[0] = rowStart;
-    }
-    if (rowSelected[1] >= rowStart && rowSelected[1] <= rowEnd) {
-        height = rowBottom - top;
-        rowSelected[1] = rowEnd;
-    }
-    if (columnSelected[0] <= columnEnd && columnSelected[0] >= columnStart) {
-        width += left - columnLeft;
-        left = columnLeft;
-        columnSelected[0] = columnStart;
-    }
-    if (columnSelected[1] >= columnStart && columnSelected[1] <= columnEnd) {
-        width = columnRight - left;
-        columnSelected[1] = columnEnd;
-    }
-    return [columnSelected, rowSelected, top, height, left, width];
-}
-
-// Grows a selection over every merge it meets, and over the merges those reach in turn.
-export function mergeMoveMain(
-    ctx: Context,
-    columns: readonly number[],
-    rows: readonly number[],
-    top: number,
-    height: number,
-    left: number,
-    width: number,
-): [number[], number[], number, number, number, number] | null {
+// A range grown over every merge it meets, and over the merges those reach in turn.
+export function grownOverMerges(ctx: GridView, { row, column }: SingleRange): SingleRange {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet) return null;
-
-    // The lines given are a selection's own, which the version before still reads: the grown ones are new lists.
-    let rowSelected = [...rows];
-    let columnSelected = [...columns];
-
-    // The book hands out the rects it holds, so a merge is the same object on every pass.
-    const moved = new Set<Rect>();
-    let grew = true;
-    while (grew) {
-        grew = false;
-        const rect: Rect = [rowSelected[0], columnSelected[0], rowSelected[1], columnSelected[1]];
-        for (const merge of sheet.mergesIn(rect)) {
-            if (moved.has(merge)) continue;
-            const grown = mergeMove(ctx, merge, columnSelected, rowSelected, top, height, left, width);
-            if (grown != null) {
-                moved.add(merge);
-                [columnSelected, rowSelected, top, height, left, width] = grown;
-                grew = true;
-            }
+    if (!sheet) return { row, column };
+    let grown: Rect = [row[0], column[0], row[1], column[1]];
+    let held: Rect;
+    do {
+        held = grown;
+        for (const [top, left, bottom, right] of sheet.mergesIn(held)) {
+            grown = [
+                Math.min(grown[0], top),
+                Math.min(grown[1], left),
+                Math.max(grown[2], bottom),
+                Math.max(grown[3], right),
+            ];
         }
-    }
-
-    return [columnSelected, rowSelected, top, height, left, width];
+    } while (!sameRect(held, grown));
+    return { row: [grown[0], grown[2]], column: [grown[1], grown[3]] };
 }
 
 // Ends the pick of a range into a formula. The next press starts another where the caret takes one, or ends the edit.
 export function endPick(ctx: Context) {
     ctx.formulaRangeSelect = undefined;
     ctx.picker.picked = undefined;
-    ctx.picker.selectingRangeIndex = -1;
-    ctx.picker.started = false;
-    ctx.picker.dragColumn = false;
-    ctx.picker.dragRow = false;
+    ctx.picker.picking = undefined;
 }
 
 // Ends the open edit, committed or not.
@@ -143,14 +87,9 @@ function isWholeRowRef(range: RangeOrWholeAxis): range is { row: number[]; colum
 }
 
 // A range as text like A1:A2. Null rows make a whole-column ref (`A:A`), null columns a whole-row ref (`1:1`).
-export function rangeLabel(
-    ctx: Pick<Context, 'book' | 'currentSheetId'>,
-    sheetId: string,
-    range: RangeOrWholeAxis,
-    currentId: string = ctx.currentSheetId,
-) {
+export function rangeLabel(ctx: Pick<Context, 'book' | 'currentSheetId'>, sheetId: string, range: RangeOrWholeAxis) {
     let prefix = '';
-    if (sheetId !== currentId) {
+    if (sheetId !== ctx.currentSheetId) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet) return '';
         prefix = `${quoteSheetName(sheet.fields.name)}!`;
@@ -174,7 +113,7 @@ export function rangeLabel(
 // other range itself.
 export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, { row, column }: SingleRange): SingleRange {
     const merge = ctx.book.sheet(ctx.currentSheetId)?.merge(row[0], column[0]);
-    const oneMerge = merge?.join() === [row[0], column[0], row[1], column[1]].join();
+    const oneMerge = merge && sameRect(merge, [row[0], column[0], row[1], column[1]]);
     return oneMerge ? { row: [row[0], row[0]], column: [column[0], column[0]] } : { row, column };
 }
 

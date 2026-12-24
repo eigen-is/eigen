@@ -92,7 +92,7 @@ describe('handleCellAreaMouseDown — tick box', () => {
     test('leaves the box alone while a formula is being composed, and still takes the reference', () => {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         ctx.formulaRangeHighlight = [];
 
         mouseDownOnTickBox(ctx);
@@ -155,7 +155,7 @@ describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', (
     function ctrlClickA2(text: string): string {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         ctx.formulaRangeHighlight = [];
         const container = win.document.createElement('div') as unknown as HTMLDivElement;
         container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -189,7 +189,7 @@ describe('handleCellAreaMouseDown — a press that closes a menu', () => {
     test('puts no reference into the formula being composed, and leaves the caret where it was', () => {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         ctx.formulaRangeHighlight = [];
         expect(mouseDownAt(ctx, 30, 30, { pressClosedMenu: true })).toBe(true);
         expect(ctx.picker.picked).toBeUndefined();
