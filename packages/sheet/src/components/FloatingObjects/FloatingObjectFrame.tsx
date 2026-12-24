@@ -64,8 +64,8 @@ export function FloatingObjectFrame({
 
     const cropping = cropSrc !== undefined;
 
-    // The selected object holds the focus, so its keydown sees Escape and Delete before the grid's would. Each edit from
-    // the panel that selects it anew, such as a flip, gives the focus back.
+    // The selected object holds the focus, so its keydown sees Escape and Delete before the grid's would. It takes
+    // it again as a crop starts or ends, and as a button of the panel flips or resets the image being cropped.
     const container = useRef<HTMLDivElement>(null);
     const selection = useWorkbook((c) => (active ? c.activeObject : undefined));
     useEffect(() => {

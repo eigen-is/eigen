@@ -400,6 +400,14 @@ describe('crop mode', () => {
         expect(content().parentElement?.getAttribute('data-active')).toBe('true');
     });
 
+    test('a flip outside crop mode keeps the focus on its button', async () => {
+        const { select, record } = await mount();
+        await select();
+        await clickPanel('Flip horizontally');
+        expect(record()?.flipH).toBe(1);
+        expect(document.activeElement).toBe(panelButton('Flip horizontally') ?? null);
+    });
+
     test("a peer's flip leaves the focus where it is", async () => {
         const { open, peer, record } = await mount();
         await open();

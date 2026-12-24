@@ -73,6 +73,7 @@ export function renderDocHtml(
         lazy?: boolean;
         // The doc's Normal font, given on paper, where small caps a font lacks are faked.
         smallCapsFont?: string;
+        // On paper: a heading that holds a note labels its own bookmark, and a page number is a field.
         print?: boolean;
         // The export fitted the tables to their column.
         fittedTables?: boolean;
@@ -81,6 +82,7 @@ export function renderDocHtml(
         // A header or a footer, where no figure is positioned.
         band?: boolean;
         anchors?: boolean;
+        // A table of contents draws as links.
         pageless?: boolean;
         equations?: ({ node }: { node: Node }) => string;
     },

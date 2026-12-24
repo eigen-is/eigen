@@ -142,7 +142,8 @@ function FigureView(props: NodeViewProps) {
     const drawn = resize.preview?.size;
     const displayWidth = drawn?.width ?? width;
     const displayRatio = drawn ? drawn.width / drawn.height : ratio;
-    // A picture no browser draws (WMF, EMF) shows its alt text, so its box keeps room for a line of it.
+    // A picture no browser draws (WMF, EMF) shows its alt text, which a small width squeezes. So its box takes 10rem, or
+    // all its container gives, as a fixed minimum would push a narrow table cell wider.
     const failed = failedSrc === src;
     // The grips mount only on a box of a known size: an editable picture with a width and a ratio, not a pending
     // placeholder. Otherwise a selected figure shows the plain ring.
