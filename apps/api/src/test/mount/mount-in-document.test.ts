@@ -157,7 +157,7 @@ describe('the paths inside a document', () => {
             WHERE paths_fts MATCH 'zorblax' AND p.trashedAt IS NULL AND p.parentId IS NOT NULL
               AND p.parentId NOT IN (${sql.raw(DOCUMENT_PARTS)})
         `);
-        const found = mount.searchPaths({ q: 'zorblax', limit: 100 }).map((path) => path.id);
+        const found = mount.searchPaths({ q: 'zorblax', limit: 100 }).map((hit) => hit.path.id);
         expect(sorted(found)).toEqual(sorted(old.map((row) => row.id)));
         expect(sorted(found)).toEqual(sorted([id('outsidePdf'), id('deepPdf'), id('photo'), id('plan'), id('talk')]));
     });

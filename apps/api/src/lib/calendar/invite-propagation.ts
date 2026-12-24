@@ -24,57 +24,82 @@ import { calendarPersonOf, referenceOfUser, resolveReferences } from '../user/re
 import type { Calendar } from './calendar';
 import { guestMessages } from './guest-messages';
 import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRsvpReply } from './imip';
-import type { GuestMessage, InvitationRequest, Series } from './types';
+import type { GuestMessage, InvitationRequest, SeriesChange } from './types';
 
 // How many guests a notice names before it counts the rest.
 const NAMED_GUESTS = 3;
 
-// Tells each guest a committed web write concerns once, and answers the messages whose mail did not leave. The
-// calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer.
-export async function tellGuests(
-    calendar: Calendar,
-    user: User,
-    before: Series | null,
-    after: Series,
-): Promise<GuestMessage[]> {
-    const organizerHome = calendar.home;
+// The messages of one change, and what writing and reaching their guests takes.
+type Telling = {
+    change: SeriesChange;
+    messages: GuestMessage[];
+    organizer: HomeOrganizer;
+    // The organizer by the address they have today.
+    named: HomeOrganizer;
+    accounts: ReadonlyMap<Reference, User[]>;
+};
+
+// Once the organizer's own web write commits, each guest its changes concern hears it once, the way their line reaches
+// them. Every mail is queued before the first member's Home opens, so no later save's mail gets ahead, and no Home waits
+// for a mail. The Homes hear the changes in the order given.
+export async function tellGuests(calendar: Calendar, user: User, changes: readonly SeriesChange[]): Promise<void> {
+    const tellings = await Promise.all(changes.map((change) => addressMessages(calendar.home, user, change)));
+    const told = tellings.filter((telling) => telling !== null);
+    const mails = told.flatMap((telling) => queueMails(calendar, telling));
+    for (const telling of told) await pushCopies(calendar, user, telling);
+    const unsent = (await Promise.all(mails)).filter((message) => message !== null);
+    await noticeUnsent(calendar, user, unsent);
+}
+
+// The calendar's Home holds the event, so its owner hears nothing, or on a team's calendar the organizer.
+async function addressMessages(organizerHome: Home, user: User, change: SeriesChange): Promise<Telling | null> {
+    const { before, after } = change;
     // An event that lost its last guests names no organizer any more, so their cancellation names the one they held.
     const events = [after, before].flatMap((series) => (series ? [series.master, ...series.dates] : []));
     const organizer = organizerOf(organizerHome, user, events.find((e) => e.data?.organizer)?.data?.organizer);
     // The member who saves is a guest like any other, with a copy of their own.
     const self = referenceKind(organizer.userId) === 'team' ? organizer : calendarPersonOf(organizerHome.user);
     const messages = guestMessages(before, after).filter((m) => !isAttendee(m.guest, self));
-    if (messages.length === 0) return [];
+    if (messages.length === 0) return null;
     const stamps = [organizer.ref, ...messages.map(({ guest }) => guest.ref)];
     const accounts = await resolveReferences(stamps.filter((ref) => ref !== undefined));
-    const named = withTodaysAddress(organizerHome, organizer, accounts);
-    // A guest on this server gets each date they aren't on as cancelled, so who each date lists is read once.
-    const listedOn = new Map(after.dates.map((date) => [date, new Set(date.data?.attendees?.map(guestKey))]));
+    return { change, messages, organizer, named: withTodaysAddress(organizerHome, organizer, accounts), accounts };
+}
+
+// One promise for each guest outside this server: the message when its mail did not leave, else null.
+function queueMails(
+    calendar: Calendar,
+    { change, messages, named, accounts }: Telling,
+): Promise<GuestMessage | null>[] {
     // Nothing in a mailed file differs per guest, and its size is guests × dates, so each item's is built once.
     const files = new Map<CalendarEvent | null, OutboundICalEvent>();
-    const mails: Promise<GuestMessage | null>[] = [];
-
-    // Queued before the first member's Home opens, so no later save's cancellation gets ahead of them.
-    for (const message of messages) {
+    return messages.flatMap((message) => {
         const { guest, method, isNew, date, master } = message;
-        if (reachOf(guest, accounts)?.by !== 'mail') continue;
+        if (reachOf(guest, accounts)?.by !== 'mail') return [];
         if (!named.email) {
             const what = method === 'CANCEL' ? 'cancel' : 'invitation';
             console.warn(`Skipped the iMIP ${what} to ${guest.email}: the organizer has no address`);
-            mails.push(Promise.resolve(message));
-            continue;
+            return [Promise.resolve(message)];
         }
         const event = date ?? master;
         const series = date ? master : undefined;
         const sent = mailInTurn(calendar, () => {
             if (method === 'CANCEL') return composeCancelEmail(event, named, [guest], series);
-            const file = files.get(date) ?? composeInviteRequest(event, named, series, date ? [] : after.dates);
+            const file = files.get(date) ?? composeInviteRequest(event, named, series, date ? [] : change.after.dates);
             files.set(date, file);
             return composeInviteEmail(event, named, [guest], file, !isNew);
         });
-        mails.push(sent.then((left) => (left ? null : message)));
-    }
+        return [sent.then((left) => (left ? null : message))];
+    });
+}
 
+async function pushCopies(
+    calendar: Calendar,
+    user: User,
+    { change, messages, organizer, named, accounts }: Telling,
+): Promise<void> {
+    // A guest on this server gets each date they aren't on as cancelled, so who each date lists is read once.
+    const listedOn = new Map(change.after.dates.map((date) => [date, new Set(date.data?.attendees?.map(guestKey))]));
     for (const { guest, method, isNew, date, master } of messages) {
         const reach = reachOf(guest, accounts);
         if (reach?.by !== 'home') continue;
@@ -85,33 +110,32 @@ export async function tellGuests(
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:invitation-removal',
                     orgEventId: master.id,
-                    orgUserId: referenceOfUser(organizerHome.user),
+                    orgUserId: referenceOfUser(calendar.home.user),
                     occurrence: date?.recurrenceDate
                         ? { recurrenceDate: date.recurrenceDate, sequence: date.sequence, dtstamp: date.updatedAt }
                         : undefined,
                 });
-            } else {
-                // No update rewrites a copy's organizer, so a copy never starts without an address.
-                const stored = named.email ? named : organizer;
-                await pushToHomes([reach.member.id], {
-                    type: 'calendar:request',
-                    ...invitationRequest(stored, referenceOfUser(user), guestKey(guest), event, series, listedOn),
-                });
-                if (
-                    isNew &&
-                    reach.member.id !== user.id &&
-                    getServerSettings().notifications.email.userOnCalendarInvite
-                ) {
-                    // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
-                    const to = { ...guest, email: reach.member.email };
-                    mails.push(mailInTurn(calendar, () => composeInviteEmail(event, named, [to])).then(() => null));
-                }
+                continue;
+            }
+            // No update rewrites a copy's organizer, so a copy never starts without an address.
+            const stored = named.email ? named : organizer;
+            const key = guestKey(guest);
+            const { link, events } = invitationRequest(stored, referenceOfUser(user), key, event, series, listedOn);
+            await pushToHomes([reach.member.id], {
+                type: 'calendar:request',
+                events,
+                link: { ...link, splitFrom: change.splitFrom },
+            });
+            if (isNew && reach.member.id !== user.id && getServerSettings().notifications.email.userOnCalendarInvite) {
+                // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
+                const to = { ...guest, email: reach.member.email };
+                const mailed = mailInTurn(calendar, () => composeInviteEmail(event, named, [to]));
+                trackDelivery(mailed.then(() => undefined)).catch(console.error);
             }
         } catch (error) {
             console.error(`Failed to send the ${method} to a guest:`, error);
         }
     }
-    return (await Promise.all(mails)).filter((message) => message !== null);
 }
 
 // Composed when its turn comes, so a long guest list never holds all its mails at once.
@@ -124,11 +148,11 @@ async function mailInTurn(calendar: Calendar, compose: () => OutboundMail): Prom
     }
 }
 
-// One notice for one save, to the member who saved and the calendar's owner. A cancellation comes before what is new,
-// so the last message names an event that still exists.
-export async function noticeUnsent(calendar: Calendar, user: User, unsent: readonly GuestMessage[]): Promise<void> {
-    const last = unsent.at(-1);
-    if (!last) return;
+// One notice for one save, to the member who saved and the calendar's owner, who both see a private event whole. It opens
+// what a REQUEST names, since a cancelled date no longer exists, and after a split the new series, whose change leads.
+async function noticeUnsent(calendar: Calendar, user: User, unsent: readonly GuestMessage[]): Promise<void> {
+    const shown = unsent.find((message) => message.method === 'REQUEST') ?? unsent.at(0);
+    if (!shown) return;
     let what = 'Update';
     if (unsent.every((message) => message.method === 'CANCEL')) what = 'Cancellation';
     else if (unsent.every((message) => message.isNew)) what = 'Invitation';
@@ -136,12 +160,12 @@ export async function noticeUnsent(calendar: Calendar, user: User, unsent: reado
     const names = guests.slice(0, NAMED_GUESTS);
     const others = guests.length - names.length;
     if (others) names.push(`${others} more`);
-    const event = last.date ?? last.master;
+    const event = shown.date ?? shown.master;
     await pushUnsent(
         new Set([user.id, calendar.home.user.id]),
         `${what} not sent: ${event.title}`,
         new Intl.ListFormat('en').format(names),
-        calendarUnsentTag(last.master.id, event.startTime),
+        calendarUnsentTag(shown.master.id, event.startTime),
     );
 }
 
@@ -273,6 +297,8 @@ function requestedEvent(
         rrule: event.rrule,
         timezone: event.timezone,
         status: event.status,
+        visibility: event.visibility,
+        availability: event.availability,
         sequence: event.sequence,
         // The organizer's own revision, so the guest can order this message against the next: the fan-out is unordered.
         dtstamp: event.updatedAt,

@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { streamFilesToTemp } from '../../lib/drive/streaming';
 import { getHome } from '../../lib/home';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount } from '../fault-storage-helpers';
@@ -18,7 +19,7 @@ import {
     getTestContext,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
-import { eventually } from '../wait-test-helpers';
+import { countLoopTurns, eventually } from '../wait-test-helpers';
 import { webdavRequest } from '../webdav/setup';
 
 describe('Streaming Upload', () => {
@@ -70,10 +71,7 @@ describe('Streaming Upload', () => {
             `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${data.id}/download`,
         );
         const downloaded = new Uint8Array(await res.arrayBuffer());
-        expect(downloaded.length).toBe(1024);
-        for (let i = 0; i < 1024; i++) {
-            expect(downloaded[i]).toBe(i % 256);
-        }
+        expect(downloaded).toEqual(bytes);
     });
 
     test('duplicate filename gets unique name', async () => {
@@ -85,6 +83,14 @@ describe('Streaming Upload', () => {
 
         expect(data1.name).toBe('duplicate.txt');
         expect(data2.name).toBe('duplicate (2).txt');
+    });
+
+    test('a quote in a filename stays, and a backslash or a line break becomes an underscore', async () => {
+        const files = ['say "hi".txt', 'back\\slash.txt', 'Icon\r'].map((name) => new File(['x'], name));
+        const { sessionToken, id: ownerId } = ctx.alice.user;
+        const uploaded = await driveUploadMultiple(sessionToken, ownerId, aliceMountId, folderId, files);
+
+        expect(uploaded.map(({ name }) => name)).toEqual(['say "hi".txt', 'back_slash.txt', 'Icon_']);
     });
 
     test('upload to non-existent folder returns 404', async () => {
@@ -157,7 +163,6 @@ describe('Streaming Upload', () => {
         expect(results[1].name).toBe('multi-2.txt');
         expect(results[2].name).toBe('multi-3.txt');
 
-        // Verify all files appear in folder listing
         const contents = await driveGet<DrivePath[]>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -218,10 +223,8 @@ describe('Streaming Upload', () => {
     });
 
     test('upload to a mount already at quota returns 507 before the body is read', async () => {
-        // Seed so the mount has bytes, then shrink the live mount quota to exactly what's used
-        // (mirrors editor.test.ts, which also lowers the server default). remaining <= 0 makes
-        // getUploadMaxSize throw up front: even this tiny file, which the parser's maxFileSize
-        // would never reject, must bounce with 507.
+        // The quota shrinks to what the seed uses, so no room is left. The parser would let a file this tiny through,
+        // so the 507 comes from the check before it.
         const seed = new File(['seed'], 'quota-seed.txt', { type: 'text/plain' });
         await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, folderId, seed);
 
@@ -242,6 +245,58 @@ describe('Streaming Upload', () => {
         } finally {
             await restore();
         }
+    });
+});
+
+describe('An upload of many small files', () => {
+    const NAMES = Array.from({ length: 200 }, (_, i) => `${i}.txt`);
+    let ctx: TestContext;
+    const manyFiles = () => {
+        const body = new FormData();
+        for (const name of NAMES) body.append('file', new File([name], name, { type: 'text/plain' }));
+        return new Request('http://localhost/upload', { method: 'POST', body });
+    };
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
+    });
+
+    test('gives the event loop a turn after each file it reads', async () => {
+        const { drive } = await getHome(ctx.alice.user.id);
+        const [mount] = drive.getMounts();
+        const turns = countLoopTurns();
+        const files = await streamFilesToTemp(mount, manyFiles(), 1024).finally(turns.stop);
+        await Promise.all(files.map(({ tempId }) => mount.cleanupTemp(tempId)));
+
+        expect(files.map(({ fileName }) => fileName)).toEqual(NAMES);
+        expect(turns.read()).toBeGreaterThanOrEqual(NAMES.length);
+    });
+
+    // A storage that answers at once never makes a file wait, so only the bound and its turn let the loop run.
+    test('lands them a few at a time, in the order they came', async () => {
+        const { drive, user } = await getHome(ctx.alice.user.id);
+        const [mount] = drive.getMounts();
+        const folderId = await mount.createFolder((await mount.getRootFolder()).id, crypto.randomUUID());
+        const turns = countLoopTurns();
+        const turnsAtWrite: number[] = [];
+        const write = spyOn(mount.storage, 'write').mockImplementation(async () => {
+            turnsAtWrite.push(turns.read());
+            return 1;
+        });
+        try {
+            const landed = await drive.uploadFiles(mount.id, folderId, manyFiles(), 1024, user);
+            expect(landed.map(({ name }) => name)).toEqual(NAMES);
+        } finally {
+            write.mockRestore();
+            turns.stop();
+        }
+        await mount.backgroundDone();
+
+        const writesPerTurn = Map.groupBy(turnsAtWrite, (turn) => turn);
+        expect(turnsAtWrite).toHaveLength(NAMES.length);
+        // This pins that there is a bound, not its value.
+        const mostInOneTurn = Math.max(...[...writesPerTurn.values()].map((writes) => writes.length));
+        expect(mostInOneTurn).toBeLessThanOrEqual(NAMES.length / 4);
     });
 });
 

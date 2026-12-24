@@ -117,7 +117,7 @@ export function FileMenu({
     const askedFolder = (canWrite && path.parentId) || DRIVE_ROOT_ALIAS;
     const writesBeside = useCanWriteFolder(path.ownerId, path.mountId, askedFolder) === true && canWrite;
     const actionsFor = useDriveActionsFor({
-        ...browseCapabilities(canWrite, useWritesByName(path.ownerId, path.mountId, path.id)),
+        ...browseCapabilities(canWrite, useWritesByName(path.ownerId, path.mountId, path.parentId ?? '')),
         canWrite: writesBeside,
         canUpload: writesBeside,
     });

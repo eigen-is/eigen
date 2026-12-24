@@ -4,7 +4,8 @@
 // sends the guest's answer back, and the organizer's Home records it through receiveAttendeeStatus and
 // receiveRsvpForOccurrence. Callers, such as the home relay and inbound mail, use Calendar.
 
-import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
+import type { GuestMatcher } from '@workspace/lib/calendar/calendar-utils';
+import { guestMatcher, isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import { calendarInviteTag } from '@workspace/lib/notification/tags';
 import type {
     Attendee,
@@ -272,8 +273,16 @@ async function decideInboundRequest(
     // An exception inherits the link and would answer for the series, so only own VEVENTs count.
     const series =
         stored.find((e) => !e.parentEventId && e.data?.organizerEventId) ?? stored.find((e) => !e.parentEventId);
+    // A RECURRENCE-ID the message repeats keeps its newest event. A message that carries its master was keyed in that
+    // master's zone, the series' own.
+    const latest = new Map<string | null, ParsedEvent>();
+    for (const parsed of requested) {
+        const key = master || !series ? parsed.recurrenceDate : occurrenceKey(parsed, series);
+        const prior = latest.get(key);
+        if (!prior || isNewerRevision(parsed, prior)) latest.set(key, parsed);
+    }
     const resource = series && events.resourceOf(calendar, series.id);
-    if (!series || !resource) return fileNewInvitation(calendar, requested, link);
+    if (!series || !resource) return fileNewInvitation(calendar, [...latest.values()], link);
     const component = events.storedComponent(calendar, resource);
 
     let claim: Organizer | undefined;
@@ -312,19 +321,13 @@ async function decideInboundRequest(
                 return [occurrenceKey({ recurrenceDate: copy.recurrenceDate, recurrenceId }, master), copy];
             }),
         );
-        return fileNewInvitation(calendar, requested, link, { dates, resource, component });
+        return fileNewInvitation(calendar, [...latest.values()], link, { dates, resource, component });
     }
 
-    // A RECURRENCE-ID the message repeats keeps its newest event. A message that carries its master was keyed in that
-    // master's zone, the series' own.
-    const latest = new Map<string | null, ParsedEvent>();
-    for (const parsed of requested) {
-        const key = master ? parsed.recurrenceDate : occurrenceKey(parsed, series);
-        const prior = latest.get(key);
-        if (!prior || isNewerRevision(parsed, prior)) latest.set(key, parsed);
-    }
     const revisions = storedRevisions(component);
     const cut = guestCutOf(component);
+    // A date new to the copy is as private as the copy, or the next date of a guest who hid one would be open.
+    const isPrivate = [...held.values()].some((copy) => !copy.parentEventId && copy.visibility === 'private');
     const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
     const seriesAnswer = answerOf(series, isMe);
     const masterAnswer = master && answerOf(master, isMe);
@@ -342,7 +345,8 @@ async function decideInboundRequest(
         const apart = moving && answerOf(parsed, isMe) !== masterAnswer;
         const own = existing ? answerOf(existing, isMe) : apart ? undefined : seriesAnswer;
         const attendees = keepOwnAnswer(isMe, parsed, own, revisions.get(key) ?? revisions.get(null) ?? null, cut);
-        const edit = requestedEdit(series, existing, parsed, attendees, key, revisions, cut);
+        const asked = !existing && isPrivate ? { ...parsed, visibility: 'private' as const } : parsed;
+        const edit = requestedEdit(series, existing, asked, attendees, key, revisions, cut);
         if (edit) edits.set(key, edit);
     }
     const masterEdit = edits.get(null);
@@ -388,6 +392,8 @@ function requestedEdit(
             ...moved({ title, description, location, startTime, endTime, allDay, timezone, status }, existing),
             // A series message with no rule ends a repeat the copy could expand: its organizer stopped the series.
             rrule: key === null ? (constrainRRule(parsed, cut) ?? (existing.rrule ? null : undefined)) : undefined,
+            // Both marks of a copy are the guest's own, so a message only ever turns private on and leaves free alone.
+            visibility: parsed.visibility === 'private' ? parsed.visibility : undefined,
             data: attendees ? { ...existing.data, attendees } : undefined,
         };
         return { kind: 'patch', patch, ctx: events.writeContext(false, parsed) };
@@ -397,6 +403,8 @@ function requestedEdit(
     const exception = {
         ...parsed,
         timezone,
+        // A cancelled date's row always says busy, so a date that comes back takes its series' value.
+        availability: series.recurrenceDate ? parsed.availability : series.availability,
         recurrenceDate: key,
         data: { ...series.data, attendees: attendees ?? (existing ?? series).data?.attendees ?? [] },
         createByUserId: series.createByUserId,
@@ -405,7 +413,7 @@ function requestedEdit(
 }
 
 // The caller holds the write lock. A new copy is built from the message in the default calendar. A copy of single dates
-// the series replaces keeps its file, reminders and color, and each date's row and answer go to that occurrence.
+// the series replaces keeps its file, reminders and color, and each date's row, answer and free go to that occurrence.
 async function fileNewInvitation(
     calendar: Calendar,
     requested: readonly ParsedEvent[],
@@ -440,12 +448,20 @@ async function fileNewInvitation(
         return !isNewerRevision(parsed, heldRevision(copy));
     });
     if (stale) return { kind: 'dropped', reason: 'nothing newer to apply' };
-    const kept = replaces?.dates.values().next().value?.data;
+    // The later half of a split starts with what the guest set on their copy of the series it came from.
+    const splitFrom = link.splitFrom ? findLinkedEvents(calendar, link.splitFrom, link.organizerUserId) : [];
+    const split = splitFrom.flatMap((copy) => [copy, ...seriesOf(calendar, copy).dates]);
+    const older = new Map(split.map((copy) => [copy.recurrenceDate, copy]));
+    const copies = [...(replaces?.dates ?? older).values()];
+    const kept = copies.at(0);
+    // A date the series states no exception for shows through its master, so one private date hides the whole copy.
+    const heldPrivate = copies.some((copy) => copy.visibility === 'private');
     const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
 
     const now = new Date();
     const rows = requested.map((parsed) => {
         const held = replaces?.dates.get(parsed.recurrenceDate);
+        const marked = held ?? older.get(parsed.recurrenceDate) ?? older.get(null);
         return eventForResource({
             id: held?.id ?? crypto.randomUUID(),
             calendarId,
@@ -453,6 +469,8 @@ async function fileNewInvitation(
             now,
             input: {
                 ...parsed,
+                visibility: heldPrivate ? 'private' : parsed.visibility,
+                availability: marked?.availability ?? parsed.availability,
                 data: {
                     ...parsed.data,
                     organizer: { ...organizer, userId: link.organizerUserId },
@@ -461,8 +479,8 @@ async function fileNewInvitation(
                         ? keepOwnAnswer(isMe, parsed, answerOf(held, isMe), heldRevision(held), null)
                         : parsed.data?.attendees,
                     // A linked copy lets the guest keep their own reminders and color.
-                    reminders: kept?.reminders ?? parsed.data?.reminders,
-                    color: kept?.color,
+                    reminders: kept?.data?.reminders ?? parsed.data?.reminders,
+                    color: kept?.data?.color,
                 },
                 createByUserId: link.createByUserId,
             },
@@ -475,19 +493,6 @@ async function fileNewInvitation(
         creditBytes: replaces?.resource.size ?? 0,
     });
     return { kind: 'created', calendarId };
-}
-
-type GuestMatcher = (guest: Attendee) => boolean;
-
-// Whether a guest line is this person's. Each spelling is judged once.
-function guestMatcher(who: CalendarPerson): GuestMatcher {
-    const judged = new Map<string, boolean>();
-    return (guest) => {
-        if (guest.ref) return isAttendee(guest, who);
-        const matches = judged.get(guest.email) ?? isAttendee(guest, who);
-        judged.set(guest.email, matches);
-        return matches;
-    };
 }
 
 function answerOf(event: Pick<CalendarEvent, 'data'>, isWho: GuestMatcher): Attendee['status'] | undefined {

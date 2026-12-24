@@ -94,6 +94,8 @@ Reopen if a server turns out to hold such grants: the read checks could then ign
 
 `public-read` and `public-write` need a session: every route that serves them asks for one, so they never reach a visitor.
 
+A folder's visibility also counts for everything inside it, so an item whose own value is `private` can still be open. Share and the details pane therefore name the folder that opens it, and the **Shared with** column shows its icon ([§ General access in Share also says what a folder gives](#general-access-in-share-also-says-what-a-folder-gives)).
+
 ## An end date closes General access as the row is read
 
 Every value but `private` can carry an end date, which whoever may change sharing sets in the Share dialog. It is the `visibilityExpiresAt` column on `paths` (`metadata.db` v16), in Unix seconds like every other `paths` timestamp. The dialog stores the moment the chosen last day ends, the local midnight that starts the next day, so the server compares two moments and needs no time zone. There is no date by default, and none on a person's entry.
@@ -136,7 +138,7 @@ Accepted: a reader learns the id of the folder above what they can read, from it
 
 Accepted: someone who reads a plain file through a link can copy it into their own drive and give the copy a link of its own. Whoever reads a file can download it and upload it again, so refusing the copy would protect nothing. Reopen if a link ever means view without download.
 
-**A visitor is checked by `canReadByLink(chain)`**, a pure function beside `canReadFromAncestors`. It answers the index of the highest path in the breadcrumb with `link`, or null. It refuses a chain in the trash, and it holds an allow-list rather than a deny-list: from the public path down every step is a folder, and the last may be a file or a collab document; past a collab document only its `media/` folder and a file in it. So a folder's link covers everything below it, a private subfolder included, and a chat, a document's databases and any path type added later stay closed. The shape is the visitor's own and narrower than `isRawDatabase`, the rule a signed-in reader who is not live meets: it also keeps a document's `chat/` and `versions/` closed, as a visitor gets no comments. There is no write variant, because no route a visitor reaches writes.
+**A visitor is checked by `canReadByLink(chain)`**, a pure function beside `canReadFromAncestors`. It answers the index of the highest path in the breadcrumb with `link`, or null. It refuses a chain in the trash, and it holds an allow-list rather than a deny-list: from the public path down every step is a folder, and the last may be a file or a collab document; past a collab document only its `media/` folder and a file in it. So a folder's link covers everything below it, a private subfolder included, and a chat, a document's databases and any path type added later stay closed. The shape is the visitor's own and narrower than `isRawDatabase`, the rule a signed-in reader who is not live meets: it also keeps a document's `chat/` and `versions/` closed, as a visitor gets no comment threads. There is no write variant, because no route a visitor reaches writes.
 
 **`LinkDrive` (`apps/api/src/lib/drive/link-drive.ts`) is the third drive a route can hold, beside the owner's `Drive` and `SharedDrive`.** It runs the rule before each read and refuses every path alike, with a 403 or `canRead`'s false, so a visitor can't tell a private path from a missing one. It hands out every path with `acl: null`, starts a breadcrumb at the public path and filters a listing by the rule. So Drive's list draws a visitor no Shared with column, while Owner stays, as the public `/p/users` route names the owner by id to anyone, with no address. It opens the owner's drive at its first read and keeps it for as long as it lives, as a `SharedDrive` does, while the rule and the server switch are asked on every read: opening it again could wait for a Home that closes, and so for a lock the reader itself holds. A route opts in with the `linkAuth` macro (`routes/auth.ts`) and gets its drive from `getReadDrive`; [ARCHITECTURE.md § Drive Architecture](ARCHITECTURE.md#drive-architecture) has all three. Accepted: while public links are on, an unknown owner or mount answers 404 before the rule runs, so a visitor can tell an owner id that exists from one that doesn't. Owner ids are random better-auth ids and a personal mount is always `default`, so the answer says nothing about any path. Reopen if owner ids become guessable.
 
@@ -146,7 +148,7 @@ Accepted: every signed-in reader gets the access lists of what they can read, in
 
 **`Drive.updateACLDelta` is the one place that refuses a new link**: 403 while public links are off, and 400 on anything but a file, a folder or a collab document (`canHaveLink`). A path that already has `link` saves as before, so its people can still be changed, or the link closed, while the switch is off. An ended link counts as new there, as its `DrivePath` reads `private`. Who may turn a link on is who may make any sharing change: write by name, and the owner when sharing is restricted ([Re-Share Prevention](#re-share-prevention)).
 
-Accepted: the read-only `DriveAccessList`, in the details pane and a viewer's Share dialog, names the stored value without reading the switch, so it says "No sign-in needed" for a public item while public links are off. Reopen if a viewer acts on it.
+The browser reads the same switch from `GET /p/config`. While it is off, the details pane, a viewer's Share dialog and the **Shared with** column count no link, so an item with nothing else reads Restricted, and its row shows no icon. The dialog of someone who may change it still shows the item's own link, with a note that it opens nothing, so they can close it.
 
 ## A route answers a visitor only when it says linkAuth
 
@@ -185,7 +187,7 @@ Push-based sharing for Drive and Calendar. On share: resolve each reference to t
 
 Only a live reader holds a collab socket: someone signed in who reads the document by name or may write it (`readerAccess`'s `live`). The socket re-checks that every 15 s and closes when it is gone, so a revoke reaches an open document within 15 s, not at the next reconnect, and write goes with the next frame: [COLLAB.md](COLLAB.md#live-reading-and-the-session-are-checked-at-open-and-every-15-s-write-on-every-edit). Anyone else who reads a document loads its stored state over HTTP and meets a revoke at their next fetch ([COLLAB.md § A reader who is not live](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)).
 
-A change that keeps read but moves write, a writer made a viewer or the reverse, reaches an open document through its info query: every ACL event, `DRIVE_ACL_UPDATED` included, refreshes the `collabKeys` info of every open document in the path's mount once the Drive burst ends (`invalidateDriveChanged`), as a folder's change reaches the documents below it. The editor then follows its new `canWrite` without a reload, unless an edit was still on its way: the server refuses that one and closes the socket, which reloads the tab ([COLLAB.md](COLLAB.md#live-reading-and-the-session-are-checked-at-open-and-every-15-s-write-on-every-edit)); Docs' editors in [DOCS.md](DOCS.md#one-factory-builds-the-bodys-editor-every-bands-and-each-storys). A tab that got in through the path's visibility is not an ACL recipient and hears no event. Through "Anyone signed in with the link, can edit" it is live, so a narrowed visibility closes its socket at the next 15 s tick or its next edit, and the tab reloads. Any other such tab has no socket and can't write.
+A change that keeps read but moves write, a writer made a viewer or the reverse, reaches an open document through its info query: every ACL event, `DRIVE_ACL_UPDATED` included, refreshes the `collabKeys` info of every open document in the path's mount once the Drive burst ends (`invalidateDriveChanged`), as a folder's change reaches the documents below it. The editor then follows its new `canWrite` without a reload, unless an edit was still on its way: the server refuses that one and closes the socket, which reloads the tab, while a reader who gets write has the socket closed and reconnected, with no reload ([COLLAB.md](COLLAB.md#live-reading-and-the-session-are-checked-at-open-and-every-15-s-write-on-every-edit)); Docs' editors in [DOCS.md](DOCS.md#one-factory-builds-the-bodys-editor-every-bands-and-each-storys). A tab that got in through the path's visibility is not an ACL recipient and hears no event. Through "Anyone signed in with the link, can edit" it is live, so a narrowed visibility closes its socket at the next 15 s tick or its next edit, and the tab reloads. Any other such tab has no socket and can't write.
 
 ### Model
 
@@ -252,6 +254,12 @@ So a trash and a restore push nothing and send the recipient no "shared with you
 A read never deletes a row. The row of a path deleted for good, or of a deleted user or team, stays and lists nothing: deleting an owner reaches into no other home, and `getFromHomes` skips an owner whose Home answers 404 on opening, which is a gone owner or one being deleted. An owner whose home fails, such as a lookup that fails while it opens, or whose home does not open within the relay's deadline, is logged and left out of that one listing, which still answers 200. A restored owner's paths show again at the next load. The Watched view asks the owners in `listSharedOwnerIds` the same way, and every team of the user. A watch outlives a revoked share, so `Drive.getWatches` leaves out a watched path the user can no longer read, for every caller, the owner's own drive included. The user's own drive is read directly, so a failure there fails the Watched request.
 
 A part of a document cannot be shared on its own, and one with a grant from before that rule does not list ([§ A part of a document has no sharing of its own](#a-part-of-a-document-has-no-sharing-of-its-own)).
+
+### Shared by me lists what each item shares itself
+
+**Shared by me** answers "what did I open to others", so it lists every path of the owner's own drive with an entry in its own ACL or a General access other than Restricted (`Drive.getSharedPathsByMe`). An item that is open only through a folder is not listed, since the folder is. Only an access in force counts. One past its end date reads as private through `toDrivePath`, and a link counts only while public links are on, by the same `grantsPublicRead` as every read check. The stored link stays, so turning public links on lists the item again. A path in the trash is left out, and so is a part of a document, also one with a grant from before parts lost their sharing.
+
+The query reads the whole `paths` table without an index, which takes 30 to 45 ms at 170,000 rows. The trashed rows are dropped in code: with `trashedAt IS NULL` in the SQL, SQLite picks a partial index and looks up every row one by one, which takes 290 ms.
 
 ### An ACL entry naming a deleted person stays
 
@@ -351,7 +359,21 @@ Accepted: the browser is stricter than the server for an entry that grants write
 
 For someone who may share, Share has one row per person. Someone only a folder above gives access reads "(inherited from /folder)", and is changed on that folder. Someone the item names itself has a role to pick, and when a folder gives them access too, a note such as "(also Editor from /folder)". An entry set to Viewer or Remove takes nothing away from the folder's grant, so without the note the dialog would say Viewer for someone who can edit. When several folders name one person, the one that gives the most counts. A list that shows people and not entries, such as the details pane, shows each entry's person or team once, with the most it gives (`useDriveAccess`, `packages/lib/src/core/drive/hooks/use-drive-access.ts`). The people field suggests someone only a folder gives access, as a share of their own outlasts the folder's.
 
-Accepted: someone who shares an item but can't read its folder sees no note, since their breadcrumb stops at the item. So a person that folder lets edit can read Viewer there. Reopen if sharers get a role wrong because of it.
+Accepted: someone who shares an item but can't read its folder sees no note, since the folder's breadcrumb comes back empty for them. So a person that folder lets edit can read Viewer there. Reopen if sharers get a role wrong because of it.
+
+### General access in Share also says what a folder gives
+
+An item inside a folder anyone can open with the link is open too, whatever its own General access says. If Share said Restricted there, its owner would think the item is closed. So `useDriveAccess` also collects the General access of every folder above the item, and the dialog, the read-only list and the **Shared with** column all read that one answer. It only changes what they say. The server's check and what a Save sends stay the item's own.
+
+- **In the dialog of someone who may share**, an item with no access of its own shows the folder's, such as "Anyone with the link" with "No sign-in needed · (inherited from /Projects)" under it. The picker names it, and its menu offers "Same as /Projects" in place of Restricted, because picking Restricted would not close the item. It is changed on that folder. Each further folder access, and every one when the item has an access of its own, is a row under it with its role, its folder and its end date, since closing the item's own leaves the folder's.
+- **In the read-only list**, each access that opens the item has the same kind of row, and Restricted shows only when there is none.
+- **In the Shared with column**, the icon is that of the widest access. A flat list, such as **Shared by me**, has no folder chain, so its column shows only what each item gives itself.
+
+**An access that another one covers is left out**: one that lets the same people do the same, or more, for as long. A folder's link that ends next week stays beside a signed-in access with no end, as each lets in someone the other doesn't. The dialog compares only the folders with each other, so its rows also name a folder that gives the same as the item's own access.
+
+On a chat a folder's link reads as "Anyone signed in with the link", because no visitor opens a chat ([§ A public link opens a path to anyone without a login](#a-public-link-opens-a-path-to-anyone-without-a-login)).
+
+Nothing says Restricted before the folders are known, which the parent's breadcrumb tells ([LAYOUT.md](LAYOUT.md#what-is-above-an-item-is-read-from-its-folders-breadcrumb)): the row stays empty while it loads. When it fails to load, the row says Restricted with "Couldn't load what the folders above give" under it. An open folder is one every signed-in reader can read, so it is always in their breadcrumb, also when they can't read a closed folder further up. An empty breadcrumb, such as for someone who was shared one file and not its folder, is therefore a real answer: no folder opens the item.
 
 ### Design Decisions
 
@@ -367,7 +389,6 @@ Integration tests: `apps/api/src/test/acl/acl-bubbling.test.ts`, `apps/api/src/t
 
 ## What we could add next
 
-- **Shared by me** could list an item whose only sharing is its General access, and a child of a public folder could say in its own dialog that the link covers it ([DRIVE-TODO.md](DRIVE-TODO.md)).
 - A visitor on a public link could stop receiving each comment card's text and author ([COMMENTS.md § What we could add next](COMMENTS.md#what-we-could-add-next)).
 
 See: [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md) for team ACL details, [CHAT.md](CHAT.md) for the chat system, [SERVER-SETTINGS.md](SERVER-SETTINGS.md) for the email-notification settings, [SCALABILITY.md](SCALABILITY.md) for the home relay, [GUEST-ACCESS.md](GUEST-ACCESS.md) for guests and the share registry, [COLLAB.md](COLLAB.md) for live collab sockets

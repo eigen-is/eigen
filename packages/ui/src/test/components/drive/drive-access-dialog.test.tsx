@@ -2,10 +2,11 @@ import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, spyOn, te
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_DOC, DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import type {
     DirectAccessItem,
     DriveACL,
+    DriveVisibility,
     EffectiveMember,
     InheritedAccessItem,
 } from '@workspace/lib/types/drive-access';
@@ -24,11 +25,15 @@ installHappyDom();
 
 // The people and contacts the rows look up, and the folders above the item, which a test sets.
 let breadcrumb: DrivePath[] = [];
+let breadcrumbAnswered: Promise<void> | undefined;
+let breadcrumbStatus = 200;
 const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
         async (input: RequestInfo | URL) => {
             const url = input instanceof Request ? input.url : String(input);
-            return Response.json(url.includes('/breadcrumb') ? breadcrumb : []);
+            if (!url.includes('/breadcrumb')) return Response.json([]);
+            await breadcrumbAnswered;
+            return Response.json(breadcrumb, { status: breadcrumbStatus });
         },
         { preconnect: fetch.preconnect },
     ),
@@ -107,6 +112,8 @@ mock.module('@workspace/lib/drive', () => ({
         // A second item, which Erin can see and nobody else.
         const base = path.id === plans.id ? [OWNER, ERIN] : baseDirectList;
         return {
+            // The General access of the item and its folders, as the hook reads it from the breadcrumb.
+            ...realDrive.useDriveAccess(path, override),
             baseDirectList: base,
             directList: override ?? base,
             inheritedList,
@@ -162,6 +169,7 @@ afterAll(() => {
 });
 
 const { act, createElement, useState } = await import('react');
+const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { DriveAccessDialog } = await import('../../../components/drive/drive-access-dialog');
 
@@ -187,6 +195,8 @@ beforeEach(() => {
     isGuest = false;
     isEffectiveOwner = true;
     breadcrumb = [];
+    breadcrumbAnswered = undefined;
+    breadcrumbStatus = 200;
     sharedPath = notes;
     myTeams = [];
     effectiveMembers = [];
@@ -215,6 +225,7 @@ function Harness() {
 
 async function open() {
     ({ unmount } = await renderInDocument(createElement(Harness)));
+    await settle();
 }
 
 // The dialog as Drive's folder page hosts it: the page takes the item out of its URL when Share closes, so the path
@@ -298,8 +309,7 @@ const triggers = () => [...(dialog()?.querySelectorAll('[data-slot="select-trigg
 const generalAccess = () => field('General access');
 const options = () => [...document.querySelectorAll('[data-slot="select-content"] [role="option"]')];
 // Picking what is shown already closes the list and changes nothing.
-async function generalAccessChoices() {
-    const shown = generalAccess().textContent;
+async function generalAccessChoices(shown = generalAccess().textContent) {
     await click(generalAccess());
     const offered = options();
     await click(offered.find((option) => option.textContent === shown));
@@ -982,12 +992,12 @@ test('an editor by name, through a team or through a folder above edits the list
     myTeams = [team(teamId)];
     const byTeam = { id: testRef(teamOwnerId(teamId)), read: true, write: true };
     const above = { ...sharedNotes(MY_EDITOR_ENTRY), id: 'projects', name: 'Projects' };
-    const below = { ...sharedNotes(), visibility: 'public-write' } as const;
+    const below = { ...sharedNotes(), parentId: above.id, visibility: 'public-write' } as const;
     for (const [path, chain] of [
         [notes, []],
         [{ ...sharedNotes(MY_EDITOR_ENTRY), visibility: 'public-write' }, []],
         [{ ...sharedNotes(byTeam), visibility: 'public-write' }, []],
-        [below, [above, below]],
+        [below, [above]],
     ] as const) {
         isEffectiveOwner = path === notes;
         sharedPath = path;
@@ -1259,4 +1269,216 @@ test('someone who may only look sees when the access ends, with nothing to chang
     await open();
     expect(dialog()?.textContent).toContain(`${RESTRICTED}Only people with access`);
     expect(dialog()?.textContent).not.toContain('2026');
+});
+
+const FOLDER = { type: 'folder', mimeType: DRIVE_MIME_FOLDER, ownerId: ME } as const;
+const projects = drivePath({ ...FOLDER, id: 'projects', name: 'Projects', visibility: 'link' });
+const shared = drivePath({ ...FOLDER, id: 'b', name: 'B', visibility: 'public-write' });
+// Notes in a folder, whose breadcrumb a test sets.
+const inFolder: DrivePath = { ...notes, parentId: 'projects' };
+const INHERITED = 'Same as /Projects';
+// The words of the General access section, without the line for Editors can share and the options Radix keeps in a hidden
+// select for the form.
+const generalAccessText = () => {
+    const title = [...(dialog()?.querySelectorAll('h4') ?? [])].find((h) => h.textContent === 'General access');
+    const section = title?.parentElement?.cloneNode(true);
+    if (!(section instanceof HTMLElement)) throw new Error('the dialog has no General access');
+    for (const part of section.querySelectorAll('h4, select, label')) part.remove();
+    return section.textContent;
+};
+
+test('an item only its folder opens shows the access the folder gives, and the menu names the folder', async () => {
+    sharedPath = inFolder;
+    breadcrumb = [projects];
+    await open();
+    expect(generalAccess().textContent).toBe(ANYONE);
+    expect(generalAccessText()).toBe(`${ANYONE}No sign-in needed · (inherited from /Projects)Can view`);
+    expect(await generalAccessChoices(INHERITED)).toEqual([INHERITED, SIGNED_IN, ANYONE]);
+});
+
+test('an inherited access shows the role it gives and the day it ends', async () => {
+    sharedPath = inFolder;
+    breadcrumb = [{ ...shared, visibilityExpiresAt: endAfter(2027, 0, 20) }];
+    await open();
+    expect(generalAccessText()).toBe(
+        `${SIGNED_IN}They sign in to open it · (inherited from /B) · Access expires 20 Jan 2027Can edit`,
+    );
+    expect(endTrigger()).toBeUndefined();
+});
+
+test('a second folder that opens the item for something else has a row under the first, with its end date', async () => {
+    sharedPath = inFolder;
+    breadcrumb = [{ ...shared, visibilityExpiresAt: endAfter(2027, 0, 20) }, projects];
+    await open();
+    expect(generalAccessText()).toBe(
+        `${ANYONE}No sign-in needed · (inherited from /Projects)Can view` +
+            `${SIGNED_IN}They sign in to open it · (inherited from /B) · Access expires 20 Jan 2027Can edit`,
+    );
+});
+
+test('an item with an access of its own keeps it, with a row for what each folder gives', async () => {
+    breadcrumb = [shared, projects];
+    sharedPath = { ...inFolder, visibility: 'public-read' };
+    await open();
+    expect(generalAccess().textContent).toBe(SIGNED_IN);
+    expect(generalAccessText()).toBe(
+        `${SIGNED_IN}They sign in to open it · Add expiryCan view` +
+            `${ANYONE}No sign-in needed · (inherited from /Projects)Can view` +
+            `${SIGNED_IN}They sign in to open it · (inherited from /B)Can edit`,
+    );
+});
+
+test('a save that only adds a person to an item its folder opens sends no general access', async () => {
+    sharedPath = inFolder;
+    breadcrumb = [projects];
+    await open();
+    await addByEnter('dan@example.com');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [
+            {
+                path: inFolder,
+                add: [{ id: 'dan@example.com', read: true, write: true }],
+                remove: [],
+                sharingRestricted: undefined,
+            },
+        ],
+    ]);
+});
+
+test('an own access picked and then the inherited one again stores private', async () => {
+    sharedPath = inFolder;
+    breadcrumb = [projects];
+    await open();
+    await chooseGeneralAccess(SIGNED_IN);
+    expect(generalAccess().textContent).toBe(SIGNED_IN);
+    await chooseGeneralAccess(INHERITED);
+    expect(generalAccess().textContent).toBe(ANYONE);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ visibility: 'private', visibilityExpiresAt: null })],
+    ]);
+});
+
+test('an own access that expired is not mentioned while a folder opens the item', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...inFolder, visibilityExpiresAt: endAfter(2026, 10, 30) };
+    breadcrumb = [projects];
+    await open();
+    expect(generalAccess().textContent).toBe(ANYONE);
+    expect(endedLine()).toBeUndefined();
+});
+
+test('while public links are off a stored link keeps its note, beside what a folder gives', async () => {
+    publicLinks = false;
+    sharedPath = { ...inFolder, visibility: 'link' };
+    breadcrumb = [{ ...shared, visibility: 'public-read' }];
+    await open();
+    expect(generalAccess().textContent).toBe(ANYONE);
+    expect(generalAccessText()).toContain(
+        'Public links are turned off on this server, so this link opens nothing. · Add expiry' +
+            `${SIGNED_IN}They sign in to open it · (inherited from /B)Can view`,
+    );
+});
+
+test.each([
+    { name: 'an owner', guest: false },
+    { name: 'someone who may only look', guest: true },
+])('$name reads no Restricted until the folders are known', async ({ guest }) => {
+    sharedPath = inFolder;
+    isGuest = guest;
+    const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
+    breadcrumbAnswered = answered;
+    await open();
+    expect(generalAccessText()).toBe('');
+    await act(async () => answer());
+    await settle();
+    expect(generalAccessText()).toContain(RESTRICTED);
+});
+
+// The dialog where the breadcrumb fails at once, with no retry to wait for.
+async function openWithoutFolders() {
+    breadcrumbStatus = 500;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    ({ unmount } = await renderInDocument(createElement(QueryClientProvider, { client }, createElement(Harness))));
+    await settle();
+}
+const FOLDERS_FAILED = "Couldn't load what the folders above give";
+
+test('a private item whose folders fail to load says so, and can still be opened to anyone', async () => {
+    sharedPath = inFolder;
+    await openWithoutFolders();
+    expect(generalAccessText()).toBe(`${RESTRICTED}${FOLDERS_FAILED}`);
+    expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
+    await chooseGeneralAccess(ANYONE);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ visibility: 'link' })]]);
+});
+
+test('someone who may only look reads that the folders failed to load', async () => {
+    sharedPath = inFolder;
+    isGuest = true;
+    await openWithoutFolders();
+    expect(generalAccessText()).toBe(`${RESTRICTED}${FOLDERS_FAILED}`);
+});
+
+test('Restricted picked over an own link claims nothing about folders that are loading or failed', async () => {
+    sharedPath = { ...inFolder, visibility: 'link' };
+    breadcrumbAnswered = new Promise(() => {});
+    await open();
+    await chooseGeneralAccess(RESTRICTED);
+    expect(generalAccessText()).toBe('');
+    await unmount();
+
+    breadcrumbAnswered = undefined;
+    await openWithoutFolders();
+    await chooseGeneralAccess(RESTRICTED);
+    expect(generalAccessText()).toBe(`${RESTRICTED}${FOLDERS_FAILED}`);
+});
+
+test('a screen reader hears which folder an access comes from', async () => {
+    sharedPath = inFolder;
+    breadcrumb = [projects];
+    await open();
+    const line = document.getElementById(generalAccess().getAttribute('aria-describedby') ?? '');
+    expect(line?.textContent).toBe('No sign-in needed · (inherited from /Projects)');
+});
+
+// What someone who may only look reads, one row per access in force.
+test.each<{ name: string; own?: DriveVisibility; above: DrivePath[]; links?: boolean; reads: string }>([
+    {
+        name: "a folder's access",
+        above: [{ ...projects, visibilityExpiresAt: endAfter(2027, 0, 20) }],
+        reads: `${ANYONE}No sign-in needed · (inherited from /Projects) · Access expires 20 Jan 2027Can view`,
+    },
+    {
+        name: "its own and a folder's",
+        own: 'link',
+        above: [shared],
+        reads: `${ANYONE}No sign-in neededCan view${SIGNED_IN}They sign in to open it · (inherited from /B)Can edit`,
+    },
+    {
+        name: 'Restricted for an own link while public links are off',
+        own: 'link',
+        above: [],
+        links: false,
+        reads: `${RESTRICTED}Only people with access`,
+    },
+    {
+        name: "a folder's access and not the own link while public links are off",
+        own: 'link',
+        above: [{ ...shared, visibility: 'public-read' }],
+        links: false,
+        reads: `${SIGNED_IN}They sign in to open it · (inherited from /B)Can view`,
+    },
+])('someone who may only look reads $name', async ({ own = 'private', above, links = true, reads }) => {
+    isGuest = true;
+    publicLinks = links;
+    sharedPath = { ...inFolder, visibility: own };
+    breadcrumb = above;
+    await open();
+    expect(generalAccessText()).toBe(reads);
 });

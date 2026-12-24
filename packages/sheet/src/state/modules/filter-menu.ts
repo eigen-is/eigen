@@ -2,7 +2,7 @@
 // the ones a filter has unchecked, and the cell and text colors to filter by. The menu calls these each time it
 // opens, on the rows the other columns' filters leave in view, and on Apply reads the rows a condition hides.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { formatKind, numberDisplay } from '@workspace/formula/format';
 import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
@@ -64,15 +64,14 @@ export function conditionHiddenRows(
     return hidden;
 }
 
+// A condition's operand: its text in lower case, and what a cell would hold with it typed in, such as €5 or 15 June.
+type Operand = { text: string; value: string | number | boolean; fa?: string };
+
 // Numeric when both sides read as numbers, a text compare that ignores case otherwise.
-function compareFilterValues(cellValue: string, input: string): number {
-    if (isRealNum(cellValue) && isRealNum(input)) {
-        const a = Number(cellValue);
-        const b = Number(input);
-        return a < b ? -1 : a > b ? 1 : 0;
-    }
-    const a = cellValue.toLowerCase();
-    const b = input.toLowerCase();
+function compareFilterValues(cellValue: string, { text, value }: Operand): number {
+    const numeric = typeof value === 'number' && isRealNum(cellValue);
+    const a = numeric ? Number(cellValue) : cellValue.toLowerCase();
+    const b = numeric ? value : text;
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -84,16 +83,21 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
     for (let i = 0; i < known.arity; i += 1) {
         if (isRealNull(values[i])) return () => true;
     }
-    const needle = known.arity > 0 ? values[0].toLowerCase() : '';
+    const year = new Date().getFullYear();
+    const [first, second] = values.map(
+        (typed): Operand => ({
+            text: typed.toLowerCase(),
+            ...parseCellInput(typed, year),
+        }),
+    );
 
     if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
-        const [, typed, serial] = parseCellInput(values[0]);
-        if (typed.t !== 'd') return () => true;
-        const day = numberDisplay(serial, 'YYYY-MM-DD');
+        if (typeof first.value !== 'number' || formatKind(first.fa ?? 'General') !== 'date') return () => true;
+        const day = Math.floor(first.value);
         return (sheet: Sheet, r: number, c: number) => {
             const value = sheet.date(r, c);
             if (value == null) return false;
-            const cellDay = numberDisplay(value, 'YYYY-MM-DD');
+            const cellDay = Math.floor(value);
             if (name === 'dateEqual') return cellDay === day;
             if (name === 'dateBefore') return cellDay < day;
             return cellDay > day;
@@ -110,32 +114,32 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
             case 'isNotEmpty':
                 return !blank;
             case 'textContains':
-                return !blank && display.includes(needle);
+                return !blank && display.includes(first.text);
             case 'textNotContains':
-                return blank || !display.includes(needle);
+                return blank || !display.includes(first.text);
             case 'textStartsWith':
-                return !blank && display.startsWith(needle);
+                return !blank && display.startsWith(first.text);
             case 'textEndsWith':
-                return !blank && display.endsWith(needle);
+                return !blank && display.endsWith(first.text);
             case 'textEquals':
-                return !blank && display === needle;
+                return !blank && display === first.text;
             case 'greaterThan':
-                return !blank && compareFilterValues(raw, values[0]) > 0;
+                return !blank && compareFilterValues(raw, first) > 0;
             case 'greaterThanOrEqual':
-                return !blank && compareFilterValues(raw, values[0]) >= 0;
+                return !blank && compareFilterValues(raw, first) >= 0;
             case 'lessThan':
-                return !blank && compareFilterValues(raw, values[0]) < 0;
+                return !blank && compareFilterValues(raw, first) < 0;
             case 'lessThanOrEqual':
-                return !blank && compareFilterValues(raw, values[0]) <= 0;
+                return !blank && compareFilterValues(raw, first) <= 0;
             case 'equal':
-                return !blank && compareFilterValues(raw, values[0]) === 0;
+                return !blank && compareFilterValues(raw, first) === 0;
             case 'notEqual':
-                return blank || compareFilterValues(raw, values[0]) !== 0;
+                return blank || compareFilterValues(raw, first) !== 0;
             default: {
                 if (blank) return name === 'notBetween';
                 // Both ways round, so reversed bounds work without a min and max over numbers and texts.
-                const lo = compareFilterValues(raw, values[0]);
-                const hi = compareFilterValues(raw, values[1]);
+                const lo = compareFilterValues(raw, first);
+                const hi = compareFilterValues(raw, second);
                 const within = (lo >= 0 && hi <= 0) || (hi >= 0 && lo <= 0);
                 return name === 'between' ? within : !within;
             }
@@ -315,10 +319,8 @@ function ownFilterHides(sheet: Sheet, col: number): (row: number) => boolean {
     };
 }
 
-// The cell and text colors a column's rows show, conditional formats included. A kind with one color offers none,
-// and a formula rule still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
-// A color is unchecked where the column's own filter hides one of its rows. A row out of view for another reason, by
-// hand or by another column's filter, says nothing about its color.
+// The cell and text colors a column's rows show, conditional formats included. A formula rule still waiting for answers
+// makes the column `late`: a row with no answer would filter wrongly.
 export function getFilterColumnColors(ctx: RuleView, col: number, startRow: number, endRow: number) {
     const bgMap = new Map<string, FilterColor>();
     const fcMap = new Map<string, FilterColor>();

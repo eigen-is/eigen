@@ -20,19 +20,23 @@ import { Input } from '@workspace/ui/components/input';
 import type { CoupledSize } from '@workspace/ui/components/properties-panel';
 import {
     AlignmentPicker,
+    CropImageButton,
+    FlipRow,
     numberAtStep,
     PropertiesPanel,
     PropertyCheckbox,
     PropertyRow,
     PropertySection,
     PropertyToggle,
+    ResetImageButton,
     useCoupledSize,
+    useHeldGesture,
     usePropertyRowName,
 } from '@workspace/ui/components/properties-panel';
 import type { LucideIcon } from 'lucide-react';
 import { BringToFront, ImagePlus, PanelLeft, PanelRight, Rows3, SendToBack } from 'lucide-react';
 import { useState } from 'react';
-import { pictureRatio } from './extensions/figure';
+import { pictureRatio } from './extensions/figure-crop';
 import {
     figureMaxWidth,
     fitFigureSize,
@@ -40,7 +44,12 @@ import {
     setAspectLocked,
     setImageLayout,
 } from './extensions/figure-frame';
+import { FramedPicture } from './extensions/framed-picture';
 import { inBand, selectionDrawsInLine } from './extensions/positioned-figure';
+import { imageActions } from './image-actions';
+
+// The most the panel's thumbnail takes, in px, as its max-h-24 does before the picture's height is known.
+const PREVIEW_HEIGHT = 96;
 
 // A field that waits for Enter or a blur, unlike the panels' other fields, and Escape drops what was typed. A visit
 // writes nothing back, so an untouched Width keeps the stored px its cm rounds.
@@ -59,6 +68,7 @@ export function FigureField({
 }) {
     const name = usePropertyRowName();
     const [draft, setDraft] = useState<{ text: string; base: string } | null>(null);
+    const { undoKey } = useHeldGesture();
     const shown = step === undefined || value === '' ? value : numberAtStep(Number(value), step);
     const commit = (next: string) => {
         if (draft !== null && next !== draft.base) onCommit(next);
@@ -76,6 +86,8 @@ export function FigureField({
             onBlur={(e) => commit(e.target.value)}
             onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
+                // With a draft ⌘Z is the browser's, else the document's.
+                if (draft === null && undoKey(e)) return;
                 if (e.key === 'Enter') commit(e.currentTarget.value);
                 if (e.key === 'Escape') setDraft(null);
             }}
@@ -223,35 +235,63 @@ type FigurePropertiesPanelProps = {
 export function FigurePropertiesPanel({ editor, onReplaceImage }: FigurePropertiesPanelProps) {
     const { resolveMediaUrl } = useMediaResolver();
     // useEditor re-renders on no transaction, and a write that keeps the figure selected fires no selectionUpdate.
-    const { width, height, stretched, locked, layout, alignment, alt, caption, mediaName, inFlowOnly } = useEditorState(
-        {
-            editor,
-            selector: ({ editor: e }) => {
-                const attrs = readFigureAttrs(e.getAttributes('figure'));
-                // With no height stored, the picture draws at its own ratio, which its <img> knows once loaded.
-                const ratio = attrs.height ? null : pictureRatio(e.view, e.state.selection.from);
-                return {
-                    width: attrs.width ?? undefined,
-                    height: attrs.height ?? (attrs.width && ratio ? attrs.width / ratio : undefined),
-                    stretched: attrs.height !== null,
-                    locked: isAspectLocked(e.state, 'figure'),
-                    ...figurePlacement(attrs),
-                    alt: attrs.alt || '',
-                    caption: attrs.caption || '',
-                    mediaName: attrs.mediaName,
-                    inFlowOnly: selectionDrawsInLine(e),
-                };
-            },
+    const {
+        cropping,
+        canCrop,
+        canReset,
+        figure,
+        width,
+        height,
+        stretched,
+        locked,
+        layout,
+        alignment,
+        alt,
+        caption,
+        inFlowOnly,
+    } = useEditorState({
+        editor,
+        selector: ({ editor: e }) => {
+            const attrs = readFigureAttrs(e.getAttributes('figure'));
+            // With no height stored, the picture draws at its own ratio, which its <img> knows once loaded.
+            const ratio = attrs.height ? null : pictureRatio(e.view, e.state.selection.from);
+            const { cropping, canCrop, canReset } = imageActions(e);
+            return {
+                cropping,
+                canCrop,
+                canReset,
+                figure: attrs,
+                width: attrs.width ?? undefined,
+                height: attrs.height ?? (attrs.width && ratio ? attrs.width / ratio : undefined),
+                stretched: attrs.height !== null,
+                locked: isAspectLocked(e.state, 'figure'),
+                ...figurePlacement(attrs),
+                alt: attrs.alt || '',
+                caption: attrs.caption || '',
+                inFlowOnly: selectionDrawsInLine(e),
+            };
         },
-    );
-    const previewUrl = mediaName ? resolveMediaUrl(mediaName) : null;
+    });
+    const previewUrl = figure.mediaName ? resolveMediaUrl(figure.mediaName) : null;
+    const { onCrop, onFlip, onReset } = imageActions(editor);
+    const previewScale = height ? Math.min(1, PREVIEW_HEIGHT / height) : 1;
 
     return (
         <PropertiesPanel title="Image">
             {previewUrl && (
                 <PropertySection>
-                    <div className="rounded border overflow-hidden">
-                        <img src={previewUrl} alt="" className="max-h-24 mx-auto object-contain" />
+                    <div className="flex justify-center rounded border overflow-hidden">
+                        {width && height ? (
+                            <FramedPicture
+                                src={previewUrl}
+                                alt=""
+                                figure={figure}
+                                width={width * previewScale}
+                                height={height * previewScale}
+                            />
+                        ) : (
+                            <img src={previewUrl} alt="" className="max-h-24 object-contain" />
+                        )}
                     </div>
                 </PropertySection>
             )}
@@ -284,6 +324,9 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
             />
 
             <PropertySection title="Image">
+                <CropImageButton onCrop={onCrop} disabled={!canCrop} cropping={cropping} />
+                <FlipRow onFlip={onFlip} />
+                <ResetImageButton onReset={onReset} disabled={!canReset} />
                 <PropertyRow label="Alt" aria-label="Alt text">
                     <FigureField
                         value={alt}

@@ -5,14 +5,14 @@ type: overview
 tags: [admin, teams, sharing, drive, calendar]
 related: [admin/teams, admin/manage-members]
 order: 40
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 A team is a named group of members on your Eigen server. When someone shares something with a team, every member gets access straight away. Adding someone to the team gives them that access too, and removing them takes it away. To create and edit teams, see [Create and manage teams](/support/admin/teams).
 
 ## What a team gets
 
-- **A team calendar**, which appears in Calendar for every member once an admin turns it on. The admin chooses what members can do: **Can edit** (add and edit events), **Can view** (see all events), or **Free/busy** (see only when the team is busy).
+- **A team calendar**, which appears in Calendar for every member once an admin turns it on. The admin chooses what members can do: **Can edit** (add and edit events, and see private ones), **Can view** (see all events, with a private one only as "Busy", and not at all if it is also free), or **Free/busy** (see only when the team is busy).
 - **A team Drive**, storage the team owns. It appears in the sidebar of Drive under **Team drives**, and every member can work in it.
 - **An email address**, if an admin sets one up. Mail to it reaches each member as a copy, or lands in a [team mailbox](/support/mail/team-mailbox) the members share.
 - **Quota overrides**, higher storage limits for its members than the server defaults. A member of several teams gets the highest.

@@ -60,6 +60,8 @@ const event = (p: Partial<CalendarEventOccurrence> & { title: string; startTime:
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence: 0,
     etag: 'e1',
     data: null,

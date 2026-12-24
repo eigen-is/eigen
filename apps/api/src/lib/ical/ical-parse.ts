@@ -4,7 +4,15 @@
 // nowhere. Only projectResource, which the calendar store runs on a resource it wrote, reads Eigen's own lines.
 
 import { localToUtc, normalizeTimezone, wallClockDate } from '@workspace/lib/calendar/calendar-utils';
-import type { Attendee, EventData, ImipMethod, Organizer, Reminder } from '@workspace/lib/types/calendar';
+import type {
+    Attendee,
+    EventAvailability,
+    EventData,
+    EventVisibility,
+    ImipMethod,
+    Organizer,
+    Reminder,
+} from '@workspace/lib/types/calendar';
 import { IMIP_METHODS } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
@@ -36,7 +44,7 @@ export type ExclusionStamp = { id: string; sequence: number; dtstamp: Date | nul
 const EIGEN_PREFIX = 'x-eigen-';
 
 // ical.js types every jCal array as `any[]`; narrowed here to a component's name, properties and subcomponents.
-type JCalComponent = [string, unknown[], JCalComponent[]];
+type JCalComponent = [string, [string, ...unknown[]][], JCalComponent[]];
 
 // RFC 5545 reaches three levels, VCALENDAR, VEVENT and VALARM. More is no calendar, and ical.js walks to the root per
 // property.
@@ -51,6 +59,9 @@ export function parseCalendarStream(ics: string): ICAL.Component[] {
     let level = roots;
     for (let depth = 0; level.length; depth++) {
         if (depth === MAX_NESTING) throw new ICAL.parse.ParserError('Calendar nested too deep');
+        // ical.js reads `END;VALUE=UNKNOWN:VEVENT` as a property and writes it back as the end of the component.
+        for (const component of level)
+            component[1] = component[1].filter(([name]) => !['begin', 'end'].includes(bareName(name)));
         level = level.flatMap((component) => component[2]);
     }
     return roots.map((root) => hydrated(new ICAL.Component(root)));
@@ -87,13 +98,39 @@ export function projectResource(resource: ICAL.Component): ProjectedResource {
 }
 
 // ical.js keeps a vCard-style group in the name (RFC 5545 §3.1), so `A.ATTENDEE` is an ATTENDEE that
-// `getFirstProperty('attendee')` misses.
+// `getFirstProperty('attendee')` misses. It writes a name in upper case, which turns a dotless i into a plain one, so
+// the name is read as it will be written.
 export function bareName(name: string): string {
-    return name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+    return name
+        .slice(name.lastIndexOf('.') + 1)
+        .toUpperCase()
+        .toLowerCase();
 }
 
 export function isEigenName(name: string): boolean {
     return bareName(name).startsWith(EIGEN_PREFIX);
+}
+
+export function isClass(prop: ICAL.Property): boolean {
+    return bareName(prop.name) === 'class';
+}
+
+// Whether a property holds this one word. The value is read undecoded, because decoding one under a wrong VALUE type
+// throws, and one that is no text, such as a rule, is not even a string.
+function holds(prop: ICAL.Property, word: string): boolean {
+    const value: unknown = prop.toJSON()[3];
+    return typeof value === 'string' && value.toUpperCase() === word;
+}
+
+// Every CLASS but PUBLIC is private, one no standard knows included (RFC 5545 § 3.8.1.3).
+export function ownVisibility(vevent: ICAL.Component): EventVisibility {
+    const isPrivate = (prop: ICAL.Property) => isClass(prop) && !holds(prop, 'PUBLIC');
+    return vevent.getAllProperties().some(isPrivate) ? 'private' : 'public';
+}
+
+export function ownAvailability(vevent: ICAL.Component): EventAvailability {
+    const transp = vevent.getFirstProperty('transp');
+    return transp && holds(transp, 'TRANSPARENT') ? 'free' : 'busy';
 }
 
 export function propTzid(prop: ICAL.Property | null | undefined): string | null {
@@ -309,6 +346,8 @@ export type ParsedEvent = {
     rrule: string | null;
     timezone: string | null;
     status: 'confirmed' | 'tentative' | 'cancelled';
+    visibility: EventVisibility;
+    availability: EventAvailability;
     sequence: number;
     // RFC 5546 § 2.1.5 breaks a SEQUENCE tie with it, so a receiver can order two messages sent without a bump.
     dtstamp: Date | null;
@@ -419,6 +458,11 @@ function readResource(
     const vevents = resource.getAllSubcomponents('vevent');
 
     const starts = seriesStarts(vevents);
+    // A date is private by its own CLASS or its series'.
+    const isMaster = (vevent: ICAL.Component) => !vevent.hasProperty('recurrence-id');
+    const privateSeries = new Set(
+        vevents.filter((vevent) => isMaster(vevent) && ownVisibility(vevent) === 'private').map(uidOf),
+    );
 
     const results: ReadEvent[] = [];
     let skipped = Math.max(vevents.length - maxEvents, 0);
@@ -484,6 +528,7 @@ function readResource(
             const status =
                 (['confirmed', 'tentative', 'cancelled'] as const).find((known) => known === rawStatus) ?? 'confirmed';
 
+            const visibility = privateSeries.has(uidOf(vevent)) ? 'private' : ownVisibility(vevent);
             const sequence = sequenceOf(vevent);
             const dtstamp = readTimestamp(vevent, 'dtstamp');
 
@@ -523,6 +568,8 @@ function readResource(
                     rrule,
                     timezone: tzid,
                     status,
+                    visibility,
+                    availability: ownAvailability(vevent),
                     sequence,
                     dtstamp,
                     recurrenceDate,
@@ -585,6 +632,8 @@ function readResource(
                                 rrule: null,
                                 timezone: tzid,
                                 status: 'cancelled',
+                                visibility,
+                                availability: 'busy',
                                 sequence,
                                 dtstamp,
                                 recurrenceDate: key,

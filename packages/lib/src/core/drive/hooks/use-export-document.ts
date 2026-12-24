@@ -3,7 +3,7 @@
 // item menu export through this hook; Print reads the same header.
 
 import { getDriveExportUrl } from '@workspace/lib/api';
-import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
+import { EXPORT_SUMMARY_HEADER, LOSS_TOAST_MS } from '@workspace/lib/types/drive-convert';
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 import { useFileDownload } from '../../download';
@@ -11,7 +11,7 @@ import { useFileDownload } from '../../download';
 // "2 charts were left out of the file.", toasted once the file is saved; a file that lost nothing says nothing.
 export function toastExportSummary(headers: Headers): void {
     const summary = headers.get(EXPORT_SUMMARY_HEADER);
-    if (summary) toast.info(decodeURIComponent(summary));
+    if (summary) toast.info(decodeURIComponent(summary), { duration: LOSS_TOAST_MS });
 }
 
 type DocumentExport = {

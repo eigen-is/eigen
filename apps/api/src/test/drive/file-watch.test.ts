@@ -447,6 +447,30 @@ describe('File watch + fan-out', () => {
         expect(rows[0].title).toContain('uploaded');
     });
 
+    test('an upload in which one file fails still tells a watcher once of the files that landed', async () => {
+        const folder = await createFolder('WatchPartialUpload');
+        await shareWith(folder.id, ctx.bob.user.email);
+        await watch(bobToken, folder.id);
+
+        // No file may be called "..", so the server refuses that one.
+        const body = new FormData();
+        for (const name of ['first.txt', '..', 'last.txt']) body.append('file', new File(['x'], name));
+        const pushed = spyOn(homeRelay, 'pushToHomes');
+        try {
+            const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/file/${folder.id}`, {
+                method: 'POST',
+                body,
+            });
+            expect(res.status).toBe(400);
+            const told = pushed.mock.calls.flatMap(([homeIds, delivery]) =>
+                delivery.type === 'notification' ? [[homeIds, delivery.notification.body]] : [],
+            );
+            expect(told).toEqual([[[ctx.bob.user.id], 'last.txt']]);
+        } finally {
+            pushed.mockRestore();
+        }
+    });
+
     test('watch status reports direct watches and the nearest watched ancestor', async () => {
         const folder = await createFolder('WatchStatus');
         await shareWith(folder.id, ctx.bob.user.email);

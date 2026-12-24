@@ -1,11 +1,12 @@
 // DrawingML, the drawing vocabulary docx, xlsx and pptx share, both ways. It resolves a color element and its
-// transforms through a theme's colors, and writes a color and a plain theme. It names a picture's parts in its blip,
-// maps text alignment, line ends and dashes onto the canvas's own, reads a text body's plain text, finds a SmartArt
-// graphic's cached drawing and text, and anchors a turned picture over a spreadsheet's cells.
+// transforms through a theme's colors, and writes a color and a plain theme. It reads and writes a picture's blip and
+// crop, writes a box's turn and flips, maps text alignment, line ends and dashes onto the canvas's own, reads a text
+// body's plain text, finds a SmartArt graphic's cached drawing and text, and anchors a turned picture over a
+// spreadsheet's cells.
 
 import type { BorderStyle } from '@workspace/lib/docs/eigendoc';
-import type { Arrowhead, StrokeStyle, TextAlign, VerticalAlign } from '@workspace/lib/vector';
-import { isColorToken, isTransparentColor, normalizeAngle } from '@workspace/lib/vector';
+import type { Arrowhead, ImageCrop, StrokeStyle, TextAlign, VerticalAlign } from '@workspace/lib/vector';
+import { isColorToken, isTransparentColor, normalizeAngle, serializeCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { XmlElement } from '../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../core/xml';
@@ -370,6 +371,43 @@ export function blipEmbeds(blip: XmlElement | undefined): [svg: string | undefin
     return [svg && xmlAttr(svg, R_NS, 'embed'), xmlAttr(blip, R_NS, 'embed')];
 }
 
+// A picture's a:srcRect as the text a picture stores: '' for none, null for one that leaves nothing to
+// show or lies past the stored crop's bounds. A side that doesn't read is uncropped.
+export function readCrop(rect: XmlElement | undefined): string | null {
+    if (!rect) return '';
+    const [l, t, r, b] = ['l', 't', 'r', 'b'].map((side) => percent(xmlAttr(rect, '', side)) ?? 0);
+    return serializeCrop({ l, t, r, b });
+}
+
+export function cropXml(crop: ImageCrop | null): string {
+    const sides = insetAttributes(crop);
+    return sides && `<a:srcRect${sides}/>`;
+}
+
+// The sides of a CT_RelativeRect, which a crop and a fill rectangle share. A side of 0 is left out.
+export function insetAttributes(insets: ImageCrop | null): string {
+    if (!insets) return '';
+    const attribute = (side: string, inset: number) => {
+        const share = drawingShare(inset);
+        return share ? ` ${side}="${share}"` : '';
+    };
+    return attribute('l', insets.l) + attribute('t', insets.t) + attribute('r', insets.r) + attribute('b', insets.b);
+}
+
+// A box's turn and flips as its a:xfrm's attributes. Office flips a box before it turns it, as Eigen does.
+export function xfrmAttributes({
+    angle = 0,
+    flipH,
+    flipV,
+}: {
+    angle?: number;
+    flipH?: boolean | 1 | null;
+    flipV?: boolean | 1 | null;
+}): string {
+    const rot = drawingAngle(angle);
+    return `${rot ? ` rot="${rot}"` : ''}${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}`;
+}
+
 // ── Text and lines ──────────────────────────────────────────────────────────────────────────────────────────────
 
 // A run's sz in hundredths of a point, held to the 1 to 4000 pt that ST_TextFontSize allows.
@@ -420,9 +458,8 @@ export const ARROWHEAD_BY_LINE_END = new Map<string, Arrowhead>([
 // apart, as `dot` draws them.
 export const PRESET_DASH_BY_STYLE: Record<StrokeStyle, string> = { solid: '', dashed: 'dash', dotted: 'dot' };
 
-// The same for a CSS border, such as a text box's outline. A CSS border's dots stand one width apart, as `sysDot` draws
-// them. Word writes `sysDot` for a shape's round-dot outline, and `w:val="dotted"` for a dotted cell border, which draws
-// alike. A double line is the solid preset drawn as a compound line.
+// The same for a CSS border, such as a text box's outline. Its dots stand one width apart, as `sysDot` draws them. A
+// double line is the solid preset drawn as a compound line.
 export const BORDER_DASH_BY_STYLE: Record<BorderStyle, string> = {
     ...PRESET_DASH_BY_STYLE,
     dotted: 'sysDot',
@@ -462,9 +499,8 @@ export function drawingLines(body: XmlElement): string[] {
 export const DIAGRAM_DATA_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml';
 export const DIAGRAM_DRAWING_TYPE = 'application/vnd.ms-office.drawingml.diagramDrawing+xml';
 
-// The relationship id of a SmartArt graphic's cached drawing. It names a relationship of the part that shows the
-// graphic, a slide or a document, not one of the data part. A file that cached no drawing, as LibreOffice writes one,
-// has none.
+// The relationship id of a SmartArt graphic's cached drawing, if the file has one. It names a relationship of the part
+// that shows the graphic, a slide or a document, not one of the data part.
 export function diagramDrawingId(data: XmlElement): string | undefined {
     const extensions = xmlChild(data, DGM_NS, 'extLst');
     for (const extension of extensions ? xmlChildren(extensions, A_NS, 'ext') : []) {
@@ -497,9 +533,8 @@ export function isSideways(degrees: number): boolean {
 
 export type Box = { x: number; y: number; width: number; height: number };
 
-// The cells Excel and LibreOffice place a picture turned `degrees` over: its box, or for a sideways one its box turned
-// a quarter about its center, so its sides swap. The mapping is its own inverse, so a reader takes the picture's box
-// back from its anchor with it.
+// Excel and LibreOffice anchor a picture turned sideways over its box turned a quarter about its center. The mapping is
+// its own inverse, so a reader takes the picture's box back from its anchor with it.
 export function anchoredBox(box: Box, degrees: number): Box {
     if (!isSideways(degrees)) return box;
     const { x, y, width, height } = box;

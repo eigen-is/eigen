@@ -6,6 +6,7 @@ import type { JSONContent } from '@tiptap/core';
 import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import {
+    fitFrame,
     heightAtWidth,
     isFigureFrameNode,
     MAX_PAPER_PX,
@@ -13,9 +14,17 @@ import {
     pageTwips,
     readFrameSide,
 } from '@workspace/lib/docs/eigendoc';
+import { normalizeAngle } from '@workspace/lib/vector';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../core/xml';
-import { blipEmbeds, diagramDrawingId, diagramTextBodies, IMAGE_MIME_BY_EXTENSION } from '../../ooxml/drawingml';
+import {
+    blipEmbeds,
+    DEGREE,
+    diagramDrawingId,
+    diagramTextBodies,
+    IMAGE_MIME_BY_EXTENSION,
+    readCrop,
+} from '../../ooxml/drawingml';
 import {
     A_NS,
     C_NS,
@@ -96,7 +105,10 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
             }
             const { cx, cy } = drawnExtent(ext, scale);
             const size = cx ? pictureSize(cx / EMU_PER_PX, cy ? cy / EMU_PER_PX : null, room) : NO_SIZE;
-            figures.push({ type: 'figure', attrs: { mediaName: name, alt, ...size, ...layout } });
+            figures.push({
+                type: 'figure',
+                attrs: { mediaName: name, alt, ...size, ...cropAndFlips(reader, picture, size), ...layout },
+            });
             if (anchored && inBand) reader.lost('band-images-unanchored');
         }
         for (const { element: reference, ext, scale } of charts) {
@@ -253,14 +265,34 @@ function partPath(id: string | undefined, scope: Scope): string | undefined {
     return rel && !rel.external ? rel.target : undefined;
 }
 
-// A picture's size in px off the extent Word drew it at, stretched or not, its width capped at `columnPx` and its
-// height scaled with it.
+// A picture's size in px off the extent Word drew it at, stretched or not, fitted to `columnPx` and the largest paper in
+// its own shape.
 function pictureSize(width: number, height: number | null, columnPx: number): Pick<FigureAttrs, 'width' | 'height'> {
-    const scale = Math.min(1, columnPx / width);
+    const fitted = fitFrame({ width, height: height ?? 1 }, columnPx);
     return {
-        width: readFrameSide(Math.min(columnPx, Math.max(1, Math.round(width)))),
-        height: height ? readFrameSide(Math.max(1, Math.round(height * scale))) : null,
+        width: Math.min(columnPx, Math.max(1, Math.round(fitted.width))),
+        height: height ? Math.max(1, Math.round(fitted.height)) : null,
     };
+}
+
+// A picture's own crop and flips; its groups' flips are not read. Half a turn is both flips, and LibreOffice saves a
+// vertical flip as a horizontal one and half a turn. A crop needs both sides of its frame, so one on a picture without
+// them is counted as dropped, as one that leaves nothing is.
+function cropAndFlips(
+    reader: Reader,
+    picture: XmlElement,
+    { width, height }: Pick<FigureAttrs, 'width' | 'height'>,
+): Pick<FigureAttrs, 'crop' | 'flipH' | 'flipV'> {
+    const [fill] = descendants(picture, PIC_NS, 'blipFill');
+    const crop = readCrop(fill && xmlChild(fill, A_NS, 'srcRect'));
+    const drawn = crop && width && height ? crop : null;
+    if (crop !== '' && !drawn) reader.lost('crops-dropped');
+    const spPr = xmlChild(picture, PIC_NS, 'spPr');
+    const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
+    const attribute = (name: string) => xfrm && xmlAttr(xfrm, '', name);
+    const halfTurn = normalizeAngle(Number(attribute('rot')) / DEGREE) === 180;
+    const flipped = (name: string) => (isOn(attribute(name)) === true) !== halfTurn || null;
+    return { crop: drawn, flipH: flipped('flipH'), flipV: flipped('flipV') };
 }
 
 const NO_SIZE: Pick<FigureAttrs, 'width' | 'height'> = { width: null, height: null };

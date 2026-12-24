@@ -42,6 +42,8 @@ function event(fields: Fields): CalendarEventOccurrence {
         parentEventId: null,
         recurrenceDate: null,
         status: 'confirmed',
+        visibility: 'public',
+        availability: 'busy',
         sequence: 0,
         etag: 'etag-1',
         data: null,
@@ -164,6 +166,24 @@ describe('allocateLanes', () => {
             ['B', 1],
             ['D', 1],
             ['C', 0],
+        ]);
+    });
+
+    test('bars of several days keep their lanes, and the bars that start on a later day fill the gaps', () => {
+        const items = [
+            allDay('Mon to Fri', '2026-11-23', 5),
+            allDay('Mon and Tue', '2026-11-23', 2),
+            allDay('Tue to Thu', '2026-11-24', 3),
+            allDay('Wed to Thu', '2026-11-25', 2),
+            allDay('Wed', '2026-11-25', 1),
+        ];
+        const lanes = allocateLanes(items, week).map((bar) => [bar.event.title, bar.lane]);
+        expect(lanes).toEqual([
+            ['Mon to Fri', 0],
+            ['Mon and Tue', 1],
+            ['Tue to Thu', 2],
+            ['Wed to Thu', 1],
+            ['Wed', 3],
         ]);
     });
 

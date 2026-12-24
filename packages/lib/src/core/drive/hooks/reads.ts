@@ -206,7 +206,8 @@ export function usePathInfos(
     });
 }
 
-export function useBreadcrumb(ownerId: string, mountId: string, pathId: string | undefined) {
+// Not enabled, it asks nothing and answers with the chain another view has loaded.
+export function useBreadcrumb(ownerId: string, mountId: string, pathId: string | undefined, enabled: boolean = true) {
     return useQuery({
         queryKey: driveKeys.breadcrumb(ownerId, mountId, pathId || ''),
         queryFn: async () => {
@@ -215,7 +216,7 @@ export function useBreadcrumb(ownerId: string, mountId: string, pathId: string |
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        enabled: !!pathId && !!ownerId && !!mountId,
+        enabled: enabled && !!pathId && !!ownerId && !!mountId,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }

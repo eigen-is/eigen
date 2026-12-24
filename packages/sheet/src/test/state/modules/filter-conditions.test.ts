@@ -2,7 +2,7 @@
 // when both sides read as one, text ignores case, as Google Sheets does, dates compare by day on a number shown in a
 // date format, a negative condition keeps blanks in view, and a condition with an operand missing hides nothing.
 
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import type { FilterColumnRecord, Scalar } from '@workspace/lib/sheets/ops';
 import { parseCellInput } from '../../../engine/format';
 import { conditionHiddenRows, FILTER_CONDITION_ITEMS } from '../../../state/modules/filter-menu';
@@ -33,10 +33,12 @@ const said = (cell: string): Held => ({ cell });
 const counted = (cell: number): Held => ({ cell });
 
 function dated(iso: string): Held {
-    const [, ct, v] = parseCellInput(iso);
-    if (typeof v !== 'number') throw new Error(`${iso} is no date`);
-    return { cell: v, fa: ct.fa };
+    const { value: cell, fa } = parseCellInput(iso);
+    if (typeof cell !== 'number') throw new Error(`${iso} is no date`);
+    return { cell, fa };
 }
+
+afterEach(() => setSystemTime());
 
 describe('a condition', () => {
     test('isEmpty matches missing, null, empty and whitespace-only cells', () => {
@@ -147,6 +149,15 @@ describe('a condition', () => {
         }
     });
 
+    test('an amount or a percent as an operand is its number', () => {
+        expect(matches(cond('greaterThan', '€5'), counted(6))).toBe(true);
+        expect(matches(cond('greaterThan', '€5'), counted(5))).toBe(false);
+        expect(matches(cond('lessThan', '25%'), counted(0.1))).toBe(true);
+        expect(matches(cond('between', '1,000', '(5)'), counted(12))).toBe(true);
+        // A cell that holds it as text still equals it.
+        expect(matches(cond('equal', '€5'), said('€5'))).toBe(true);
+    });
+
     test('dateEqual matches same-day date cells only', () => {
         expect(matches(cond('dateEqual', '2026-06-11'), dated('2026-06-11'))).toBe(true);
         expect(matches(cond('dateEqual', '2026-06-11'), dated('2026-06-12'))).toBe(false);
@@ -157,12 +168,23 @@ describe('a condition', () => {
         expect(matches(cond('dateBefore', '2026-06-11'), dated('2026-06-11'))).toBe(false);
         expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-12'))).toBe(true);
         expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-11'))).toBe(false);
+        expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-11 23:59'))).toBe(false);
+        expect(matches(cond('dateEqual', '2026-06-11 8:00'), dated('2026-06-11 23:59'))).toBe(true);
     });
 
     test('date conditions never match non-date cells', () => {
         expect(matches(cond('dateEqual', '2026-06-11'), said('2026-06-11'))).toBe(false);
         expect(matches(cond('dateBefore', '2026-06-11'), counted(45000))).toBe(false);
         expect(matches(cond('dateAfter', '2026-06-11'), {})).toBe(false);
+    });
+
+    test('a date with its month written out is that day, of this year where it names none', () => {
+        setSystemTime(new Date(2027, 0, 5));
+        expect(matches(cond('dateEqual', '11 Jun 2026'), dated('2026-06-11'))).toBe(true);
+        expect(matches(cond('dateEqual', '11 Jun 2026'), dated('2026-06-12'))).toBe(false);
+        expect(matches(cond('dateEqual', '11 June'), dated('2027-06-11'))).toBe(true);
+        expect(matches(cond('dateAfter', '11 June'), dated('2027-06-11'))).toBe(false);
+        expect(matches(cond('greaterThan', '11 Jun 2026'), dated('2026-06-12'))).toBe(true);
     });
 
     test('unparseable date input is a no-op: every cell matches', () => {

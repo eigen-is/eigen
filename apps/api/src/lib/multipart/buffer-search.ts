@@ -1,4 +1,6 @@
-// Derived from @mjackson/multipart-parser (MIT © Michael Jackson).
+// Finds a multipart boundary in the bytes of a request, whole or cut off at the end of a chunk. The multipart
+// parser builds both searches once per request and runs them on every chunk that comes in. Derived from
+// @mjackson/multipart-parser (MIT © Michael Jackson).
 
 export type SearchFunction = (haystack: Uint8Array, start?: number) => number;
 
@@ -6,9 +8,6 @@ export type SearchFunction = (haystack: Uint8Array, start?: number) => number;
 export function createSearch(pattern: string): SearchFunction {
     const needle = new TextEncoder().encode(pattern);
     const needleEnd = needle.length - 1;
-    // Uint32, not Uint8: for a needle of 256+ bytes a Uint8 fill would wrap to 0, making
-    // the default skip 0 so the search never advances (infinite loop). needle.length is
-    // bounded by the pattern string length, well under 2^32, so a Uint32 skip can't wrap.
     const skipTable = new Uint32Array(256).fill(needle.length);
     for (let i = 0; i < needleEnd; ++i) {
         skipTable[needle[i]] = needleEnd - i;

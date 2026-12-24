@@ -252,6 +252,8 @@ export function useAllSharedCalendarEvents(
                         parentEventId: null,
                         recurrenceDate: null,
                         status: item.status,
+                        visibility: 'private',
+                        availability: 'busy',
                         sequence: 0,
                         etag: '',
                         data: null,

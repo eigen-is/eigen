@@ -11,6 +11,7 @@ const MENU_SECTIONS = [
     'clipboard',
     'create',
     'organize',
+    'image',
     'arrange',
     'convert',
     'output',

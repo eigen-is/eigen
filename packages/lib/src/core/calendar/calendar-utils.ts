@@ -13,7 +13,7 @@ import type {
     EventInRange,
     SharedCalendar,
 } from '../../types/calendar';
-import { cleanAddress } from '../../validation';
+import { addressLocalPart, cleanAddress } from '../../validation';
 import { dateFormatter, formatDayMonth, formatTime } from '../date';
 import { WINDOWS_ZONES } from './windows-zones';
 
@@ -197,14 +197,27 @@ export function guestKey(attendee: Attendee): string {
     return attendee.ref ?? cleanAddress(attendee.email);
 }
 
+export type GuestMatcher = (guest: Attendee) => boolean;
+
+// Whether a guest line is this person's, by its guestKey. A list can hold thousands and folding a domain is slow, so
+// only a line with their name before the @ gets there.
+export function guestMatcher(who: CalendarPerson): GuestMatcher {
+    const address = who.email && cleanAddress(who.email);
+    const name = address && addressLocalPart(address);
+    return (guest) => {
+        if (guest.ref) return guest.ref === who.ref;
+        const guestName = addressLocalPart(guest.email.trim()).toLowerCase();
+        return !!address && guestName === name && guestKey(guest) === address;
+    };
+}
+
 export function isAttendee(attendee: Attendee, who: CalendarPerson): boolean {
-    const key = guestKey(attendee);
-    return key === who.ref || (!!who.email && key === cleanAddress(who.email));
+    return guestMatcher(who)(attendee);
 }
 
 export function getInviteStatus(event: CalendarEventOccurrence, me: CalendarPerson): 'pending' | 'declined' | null {
     if (!event.invitation) return null;
-    const status = event.data?.attendees?.find((attendee) => isAttendee(attendee, me))?.status;
+    const status = event.data?.attendees?.find(guestMatcher(me))?.status;
     return status === 'pending' || status === 'declined' ? status : null;
 }
 

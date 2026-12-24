@@ -1,8 +1,8 @@
 // The Edit event dialog: every field of an existing event and its guests. Its save sends only what the user changed,
-// after what a save of an event asks, such as which dates of a repeating event it changes or what a move to another
-// calendar does, and a Save with nothing changed just closes. An invitation from someone else only lets you pick its
-// calendar. The event's detail column mounts it anew for each opening. A field shows what the user changed, else the
-// event as it is now, so a refetch moves only what nobody touched.
+// after what a save of an event asks, such as which dates of a repeating event it changes, and a Save with nothing
+// changed just closes. An invitation from someone else only lets you pick its calendar and whether your copy is free and
+// private. The event's detail column mounts it anew for each opening. A field shows what the user changed, else the
+// event as it is now.
 
 import { useAuth } from '@workspace/lib/auth';
 import {
@@ -22,7 +22,7 @@ import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
 import { calendarKey } from './calendar-utils';
 import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
-import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
+import { buildEventTimes, defaultAvailability, EventFormFields, timesDiffer } from './event-form-fields';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { useEventSaveSteps } from './hooks/use-event-save-steps';
 import { toTimeString } from './time-select';
@@ -73,14 +73,15 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
         location: event.location?.trim() ?? '',
     };
     const { title, description, location } = { ...stored, ...typed };
+    const { visibility } = { ...event, ...typed };
+    const availability =
+        typed.availability ?? (times.allDay === opened.allDay ? event.availability : defaultAvailability(times.allDay));
     // Each guest goes out as the server's stored line for them, with its reply and stamp.
     const serverAttendees = event.data?.attendees ?? [];
     const withReplies = (guests: readonly Attendee[] | undefined) =>
         guests?.map((guest) => serverAttendees.find((line) => isAttendee(guest, line)) ?? guest) ?? serverAttendees;
     const attendees = withReplies(typed.attendees);
     const guestInput = useGuestInput({ attendees, onChange: (value) => edit({ attendees: value }) });
-    // An invitation from someone else is read-only except for which calendar holds the copy.
-    const canSave = !event.invitation || calendarChanged;
 
     // What a save with these guests would send: the fields that differ from the event, and nothing else.
     const changesWith = (guests: Attendee[]): EventChanges => {
@@ -101,6 +102,8 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                 ...(rrule !== opened.rrule && { rrule }),
                 timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
             }),
+            ...(visibility !== event.visibility && { visibility }),
+            ...(availability !== event.availability && { availability }),
             ...(guestsDiffer && { data: { attendees: guests } }),
         };
     };
@@ -109,7 +112,7 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     const save = async () => {
         // A guest the Save just added is in `guests` before a render puts them in `typed`.
         const guests = guestInput.commitGuests() ?? typed.attendees;
-        // An invitation's title is the organizer's, so its copy moves whatever the title holds.
+        // An invitation's title is the organizer's, so its copy saves whatever the title holds.
         if ((!event.invitation && !title.trim()) || guests === false) return false;
         const changes = changesWith(withReplies(guests));
         if (!calendarChanged && Object.keys(changes).length === 0) return;
@@ -121,7 +124,12 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     return (
         <>
             <FormDialog open={open && !saveSteps.asking} onOpenChange={onOpenChange} title="Edit event">
-                <FormDialogForm changed={changed} submitLabel="Save" readOnly={!canSave} onSubmit={save}>
+                <FormDialogForm
+                    changed={changed}
+                    submitLabel="Save"
+                    readOnly={event.invitation && !changed}
+                    onSubmit={save}
+                >
                     {event.invitation && (
                         <p className="text-xs text-muted-foreground">
                             You were invited to this event. Only the organizer can change its details.
@@ -129,7 +137,14 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                     )}
 
                     <EventFormFields
-                        details={{ title, description, location, calendarKey: selectedCalKey }}
+                        details={{
+                            title,
+                            description,
+                            location,
+                            calendarKey: selectedCalKey,
+                            visibility,
+                            availability,
+                        }}
                         onDetailsChange={edit}
                         times={times}
                         onTimesChange={(change) => edit({ times: { ...times, ...change } })}
@@ -139,7 +154,11 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                         guests={
                             event.invitation ? (
                                 attendees.length > 0 && (
-                                    <AttendeeList attendees={attendees} organizer={event.data?.organizer} />
+                                    <AttendeeList
+                                        attendees={attendees}
+                                        organizer={event.data?.organizer}
+                                        remaining={event.remainingAttendees}
+                                    />
                                 )
                             ) : (
                                 <AttendeeEditor

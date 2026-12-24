@@ -89,6 +89,13 @@ export type CalendarOption = {
     ownerId: string;
 };
 
+// Who may read an event's details, from its CLASS or its series', and whether it takes up time, from its TRANSP. Only
+// the values Eigen acts on: the stored iCalendar text keeps any other, such as CONFIDENTIAL, which reads as private.
+export const EVENT_VISIBILITIES = ['public', 'private'] as const;
+export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
+export const EVENT_AVAILABILITIES = ['busy', 'free'] as const;
+export type EventAvailability = (typeof EVENT_AVAILABILITIES)[number];
+
 export type CalendarEvent = {
     id: string;
     calendarId: string;
@@ -105,6 +112,8 @@ export type CalendarEvent = {
     parentEventId: string | null;
     recurrenceDate: string | null;
     status: 'confirmed' | 'tentative' | 'cancelled';
+    visibility: EventVisibility;
+    availability: EventAvailability;
     sequence: number;
     etag: string;
     data: EventData | null;
@@ -112,6 +121,8 @@ export type CalendarEvent = {
     // Someone else organizes it, so the owner may only answer it: its organizer's stamp is not the owner, judged on
     // the series for an override.
     invitation: boolean;
+    // How many guests of an invitation `data` leaves out, there only on an event the web app reads.
+    remainingAttendees?: number;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -152,6 +163,8 @@ export type CreateEventInput = {
     location?: string | null;
     rrule?: string | null;
     timezone?: string | null;
+    visibility?: EventVisibility;
+    availability?: EventAvailability;
     data?: EventData | null;
 };
 
@@ -168,6 +181,8 @@ export type UpdateEventInput = {
     rrule?: string | null;
     timezone?: string | null;
     status?: 'confirmed' | 'tentative' | 'cancelled';
+    visibility?: EventVisibility;
+    availability?: EventAvailability;
     data?: EventData | null;
 };
 

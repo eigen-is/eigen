@@ -114,6 +114,58 @@ describe('figure parse', () => {
         expect(figuresIn(html)).toMatchObject([{ mediaName: 'a.png', width: 320, height: null }]);
     });
 
+    // Half cut off on the left: the whole picture is twice as wide as its frame and starts one frame to the left.
+    test('a cropped, mirrored figure draws its part of the picture and survives the HTML round-trip', () => {
+        const attrs = {
+            mediaName: 'a.png',
+            width: 200,
+            height: 100,
+            crop: '0.5 0 0 0.2',
+            flipH: true,
+            caption: 'Half',
+        };
+        const html = generateHTML(figureDoc(attrs), extensions);
+        const figure = new DOMParser().parseFromString(html, 'text/html').querySelector<HTMLElement>('.figure');
+        const frame = figure?.querySelector<HTMLElement>('.figure-crop');
+        const { left, top, width, height } = figure?.querySelector('img')?.style ?? {};
+        expect([left, top, width, height]).toEqual(['-100%', '0%', '200%', '125%']);
+        expect(frame?.style.transform).toBe('scale(-1, 1)');
+        expect(frame?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 200 100');
+        expect(frame?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        // The mirror leaves the caption readable.
+        expect(frame?.querySelector('.figcaption')).toBeNull();
+        expect(figure?.querySelector('.figcaption')?.textContent).toBe('Half');
+        expect(figuresIn(html)).toMatchObject([{ ...attrs, flipV: null }]);
+    });
+
+    test('a figure flipped at its own ratio mirrors the picture alone, with no height', () => {
+        const attrs = { mediaName: 'a.png', width: 200, flipV: true };
+        const html = generateHTML(figureDoc(attrs), extensions);
+        const parsed = new DOMParser().parseFromString(html, 'text/html');
+        expect(parsed.querySelector('img')?.style.transform).toBe('scale(1, -1)');
+        expect(parsed.querySelector('.figure-crop')).toBeNull();
+        expect(figuresIn(html)).toMatchObject([{ ...attrs, height: null, crop: null, flipH: null }]);
+    });
+
+    // A closed note draws this HTML, where the stylesheet's height of auto would give the picture its own ratio.
+    test('a stretched figure keeps its shape in the HTML a closed note draws', () => {
+        const html = generateHTML(figureDoc({ mediaName: 'a.png', width: 320, height: 90 }), extensions);
+        const img = new DOMParser().parseFromString(html, 'text/html').querySelector('img');
+        expect(img?.style.aspectRatio).toBe('320 / 90');
+    });
+
+    test("another app's figure brings no crop and no flip", () => {
+        const figures = figuresIn(
+            '<figure><img src="b.png" width="320" height="90" data-crop="0.5 0 0 0" data-flip-h=""></figure>',
+        );
+        expect(figures).toMatchObject([{ crop: null, flipH: null }]);
+    });
+
+    test.each(['0.5', '1 0 0 0', '0'.repeat(5000)])('a forged crop is not stored', (crop) => {
+        const html = `<p><span class="figure"><img src="a.png" width="20" height="10" data-crop="${crop}"></span></p>`;
+        expect(figuresIn(html)).toMatchObject([{ width: 20, height: 10, crop: null }]);
+    });
+
     test('a figure element still parses', () => {
         expect(
             figuresIn(
@@ -225,12 +277,36 @@ describe('readFigureAttrs', () => {
             caption: null,
             width: 320,
             height: null,
+            crop: null,
+            flipH: null,
+            flipV: null,
             alignment: 'right',
             layout: 'wrap-left',
             offsetX: null,
             offsetY: null,
             commentCardId: null,
         });
+    });
+
+    test('reads a crop and flips', () => {
+        const figure = { width: 320, height: 90, crop: '0.17307 0 0 0', flipH: true, flipV: true };
+        expect(readFigureAttrs(figure)).toMatchObject(figure);
+    });
+
+    // The picture inside a crop is placed by the frame's two sides, so a crop without both can't draw.
+    test.each([
+        ['no height', { width: 320 }],
+        ['no width', { height: 90 }],
+        ['a side that is no size', { width: 320, height: -1 }],
+        ['a crop that leaves nothing', { width: 320, height: 90, crop: '0.5 0 0.5 0' }],
+        ['a crop nobody writes', { width: 320, height: 90, crop: '10% 0 0 0' }],
+        ['a crop of another type', { width: 320, height: 90, crop: { l: 0.1 } }],
+    ])('reads no crop with %s', (_, attrs) => {
+        expect(readFigureAttrs({ crop: '0.1 0 0 0', ...attrs }).crop).toBeNull();
+    });
+
+    test('reads a flip that is not true as none', () => {
+        expect(readFigureAttrs({ flipH: 'false', flipV: 1 })).toMatchObject({ flipH: null, flipV: null });
     });
 
     test('reads a value of the wrong type as unset', () => {

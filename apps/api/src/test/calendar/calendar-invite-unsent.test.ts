@@ -8,7 +8,9 @@ import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import * as imip from '../../lib/calendar/imip';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
+import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
+import * as mailer from '../../lib/mailer/mailer';
 import { drawnFrom, eventsUrl } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
@@ -282,6 +284,44 @@ describe('An invitation to a member and a guest outside', () => {
         } finally {
             opened.resolve();
             push.mockRestore();
+        }
+    });
+
+    // Mia is on one date alone, so the old series' change takes her copy, and only the new series' invitation can read
+    // the mark from it first.
+    test('splits for the member while the mail hangs, and names the guest in one notice', async () => {
+        const mia = await freshUser('Mia Member');
+        const guest = { email: mia.email, name: mia.name, ref: mia.id };
+        const anna = outsider('Anna');
+        const series = await invite([anna], { rrule: MONDAYS });
+        const url = `${eventsUrl(olivia, olivias)}/${series.id}`;
+        const occurrence = '2027-06-21';
+        const data = { attendees: attendees([anna, guest]) };
+        expect((await call(olivia, 'PUT', url, { scope: 'this', occurrence, data })).status).toBe(200);
+        await relay.drainHomeDeliveries();
+        const { calendar } = await getHome(mia.id);
+        const held = () => calendar.getEventsByUid(series.uid);
+        const [copy] = await held();
+        const own = `${eventsUrl(mia, await defaultCalendarOf(mia, mia.id))}/${copy.id}`;
+        expect((await call(mia, 'PUT', own, { visibility: 'private' })).status).toBe(200);
+
+        const hanging = Promise.withResolvers<boolean>();
+        const send = spyOn(mailer, 'sendMail').mockReturnValue(hanging.promise);
+        try {
+            const split = { scope: 'this-and-following', occurrence, title: 'Split', data };
+            const saved = await assertJson<CalendarEvent>(await call(olivia, 'PUT', url, split));
+            await eventually(async () => (await held()).length === 0, 'the old copy to go');
+            const [moved] = await calendar.getEventsByUid(saved.uid);
+            expect(moved).toMatchObject({ title: 'Split', visibility: 'private' });
+            expect(send).toHaveBeenCalledTimes(1);
+            hanging.resolve(false);
+            const notices = (await unsentNotices(olivia)).filter((notice) => notice.title.endsWith(': Split'));
+            expect(notices.map(({ title, body, tag }) => [title, body, tag])).toEqual([
+                ['Update not sent: Split', 'Anna', expect.stringContaining(`calendar-unsent:${saved.id}:`)],
+            ]);
+        } finally {
+            hanging.resolve(false);
+            send.mockRestore();
         }
     });
 });

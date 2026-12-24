@@ -1,6 +1,6 @@
 export { spliceBlocks } from './blocks';
 export {
-    adoptAlarms,
+    adoptGuestLines,
     applyEdits,
     buildResource,
     copyResource,

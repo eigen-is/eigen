@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { parseCellInput } from '../../../engine/format';
 import type { Cell } from '../../../engine/types';
 import type { Context } from '../../../state/context';
 import { cellTextHtml, openCellEditor } from '../../../state/modules/cell-editor';
@@ -129,9 +130,9 @@ test('a formula formatted as a date opens as its formula', () => {
 });
 
 test('a date with no formula still opens as the date it shows', () => {
-    const date = { v: 46026, m: '04/01/2026', ct: { fa: 'dd/MM/yyyy', t: 'd' } };
+    const date = { v: 46026, m: '4 Jan 2026', ct: { fa: 'd MMM yyyy', t: 'd' } };
     openCellEditor(contextWith(date), 0, 0, { caret: 'end' });
-    expect(input.textContent).toBe('04/01/2026');
+    expect(input.textContent).toBe('4 Jan 2026');
 });
 
 // A cell's text and its runs' styles come from the book, which any collaborator or an uploaded xlsx wrote, and the
@@ -209,6 +210,49 @@ test('a cell shows in the bar as a person edits it: a formula, a date and a perc
     const formula = document.createElement('div');
     formula.innerHTML = cellTextHtml(sheet, 5, 0);
     expect(formula.textContent).toBe('=A1*2');
+});
+
+test('a text typed behind a quote opens and shows in the bar with it, but in the text format, which reads none', () => {
+    const quoted = { v: '007', qp: 1 } as const;
+    const spec: SheetSpec = {
+        cells: { A1: quoted, A2: quoted, A3: '007', A4: "'t Hart", A5: "'t Hart" },
+        looks: [
+            ['A2', { fa: '@' }],
+            ['A5', { fa: '@' }],
+        ],
+    };
+    expect(opened(spec).textContent).toBe("'007");
+    const sheet = cellsOfFirst(spec);
+    expect([0, 1, 2, 3, 4].map((row) => cellTextHtml(sheet, row, 0))).toEqual([
+        '&#39;007',
+        '007',
+        '007',
+        '&#39;&#39;t Hart',
+        '&#39;t Hart',
+    ]);
+});
+
+// The text a cell opens with is what a person edits, so read as typed it must be the cell's own day or time.
+test.each([
+    ['d MMM yyyy', 45458, '15 Jun 2024'],
+    ['yyyy-MM-dd', 45458.5, '2024-06-15 12:00:00'],
+    ['d MMM yyyy', 45458 + 13.75 / 24, '2024-06-15 13:45:00'],
+    ['dd/MM/yyyy', 45458, '2024-06-15'],
+    ['dd/MM/yyyy HH:mm:ss', 45458.5, '2024-06-15 12:00:00'],
+    ['d MMM', 45458, '2024-06-15'],
+    ['MMMM yyyy', 45458, '2024-06-15'],
+    ['HH:mm:ss', 0.5, '12:00:00'],
+    ['HH:mm:ss', 45458 + 13.75 / 24, '2024-06-15 13:45:00'],
+    ['h:mm', 9 / 24 + 50 / 86_400, '9:00'],
+    ['h:mm', 40 / 24, '40:00:00'],
+    ['mm:ss', 330 / 86_400, '0:05:30'],
+    ['[h]:mm', 40 / 24, '40:00'],
+    ['[h]:mm', -0.25, '1899-12-29 18:00:00'],
+])('a date or time in %p opens as text that reads back: %p as %p', (fa, value, text) => {
+    const sheet = cellsOfFirst({ cells: { A1: value }, looks: [['A1', { fa }]] });
+    expect(cellTextHtml(sheet, 0, 0)).toBe(text);
+    const read = Number(parseCellInput(text).value);
+    if (value > 0) expect(Math.abs(read - value)).toBeLessThan(1 / 1440);
 });
 
 function cellsOfFirst(spec: SheetSpec) {

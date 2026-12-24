@@ -59,7 +59,7 @@ import { propagateCalendarShare } from './share-propagation';
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
-import type { CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef } from './types';
+import type { CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef, TransferPermission } from './types';
 
 export class Calendar {
     private managedDb!: ManagedDatabase<typeof schema>;
@@ -512,9 +512,9 @@ export class Calendar {
         return importEvents(this, calendarId, bytes);
     }
 
-    // One calendar, or the series `ids` name, as one `.ics`.
-    public async exportEvents(calendarId: string, ids?: string[]): Promise<string> {
-        return exportEvents(this, calendarId, ids);
+    // One calendar, or the series `ids` name, as one `.ics`, without what `permission` doesn't let the caller see.
+    public async exportEvents(calendarId: string, permission: TransferPermission, ids?: string[]): Promise<string> {
+        return exportEvents(this, calendarId, permission, ids);
     }
 
     // --- Shared calendars ---

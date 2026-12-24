@@ -3,7 +3,9 @@ import * as fs from 'node:fs';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { collabStateEpoch } from '@workspace/lib/collab/collab-state';
-import type { DrivePath } from '@workspace/lib/types/drive';
+import { batchLog } from '@workspace/lib/sheets';
+import { commentMapName } from '@workspace/lib/types/comments';
+import type { DriveCollabType, DrivePath } from '@workspace/lib/types/drive';
 import { eq } from 'drizzle-orm';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
@@ -21,11 +23,21 @@ import { getDataEpoch } from '../../lib/home/data-epoch';
 import { getHome } from '../../lib/home/get-home';
 import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import {
+    addMarkedCard,
+    buildCanvas,
+    buildDoc,
+    buildSheets,
+    buildStickies,
+    entry,
+} from '../fixtures/commented-documents';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
     authedRequest,
+    chatGet,
+    chatPost,
     driveGet,
     driveGetList,
     drivePost,
@@ -36,7 +48,7 @@ import {
     listenOnPort,
     stopListening,
 } from '../setup';
-import { eventually } from '../wait-test-helpers';
+import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 // The state route: a document's state as one Yjs update, for a reader who gets no socket. A member's edits arrive over
 // a real socket, so the tests need a listening server. A visitor is a request with no cookie.
@@ -80,14 +92,14 @@ async function putACL(pathId: string, body: object): Promise<void> {
     expect(res.status).toBe(200);
 }
 
-function newDoc(parentId = root.id): Promise<DrivePath> {
-    return drivePost(alice.sessionToken, aliceId, mountId, `folder/${parentId}/create/doc`, {
+function newDoc(parentId = root.id, type: DriveCollabType = 'doc'): Promise<DrivePath> {
+    return drivePost(alice.sessionToken, aliceId, mountId, `folder/${parentId}/create/${type}`, {
         fileName: `State probe ${crypto.randomUUID()}`,
     });
 }
 
-async function newPublicDoc(): Promise<DrivePath> {
-    const doc = await newDoc();
+async function newPublicDoc(type: DriveCollabType = 'doc'): Promise<DrivePath> {
+    const doc = await newDoc(root.id, type);
     await putACL(doc.id, { visibility: 'link' });
     return doc;
 }
@@ -284,8 +296,7 @@ describe('the body is the merged state', () => {
         const { drive } = await getHome(aliceId);
         await drive.closeCollabDocument(mountId, doc.id);
         const mount = await mountOf(doc.id);
-        const dataDb = await mount.getChildByName(doc.id, CONTAINER_DATA_DB);
-        if (!dataDb) throw new Error('the container lacks its data.db');
+        const dataDb = present(await mount.getChildByName(doc.id, CONTAINER_DATA_DB), "the container's data.db");
         // The zstd magic and then nothing a decoder reads.
         const corrupt = await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async ({ db }) =>
             db
@@ -306,6 +317,151 @@ describe('the body is the merged state', () => {
             });
         }
     });
+});
+
+// Takes the comment mark `cardId` off the doc's text, as the editor's delete does through its Yjs binding.
+function stripMark(doc: Y.Doc, cardId: string): void {
+    for (const block of doc.getXmlFragment('default').toArray()) {
+        if (!(block instanceof Y.XmlElement)) continue;
+        for (const text of block.toArray()) {
+            if (text instanceof Y.XmlText && JSON.stringify(text.toDelta()).includes(cardId)) {
+                text.format(0, text.length, { comment: null });
+            }
+        }
+    }
+}
+
+// The canvas marks the card deleted and takes its id off the element.
+function deleteFromCanvas(doc: Y.Doc): void {
+    const card = doc.getMap('comments').get('c-anchored');
+    const element = doc.getMap('elements').get('el-1');
+    if (!(card instanceof Y.Map) || !(element instanceof Y.Map)) throw new Error('the canvas lacks its comment');
+    card.set('deletedAt', Date.now());
+    element.set('commentCardIds', '["c-deleted-anchored"]');
+}
+
+function boardOfTwo(): Y.Doc {
+    const doc = buildStickies();
+    const column = doc.getMap('columns').get('c1');
+    const taskIds = column instanceof Y.Map ? column.get('taskIds') : undefined;
+    if (taskIds instanceof Y.Array) taskIds.push(['on-board-too']);
+    return doc;
+}
+
+// Each kind with a comment its editor deletes, that delete, and a comment that stays.
+const DELETES: {
+    type: DriveCollabType;
+    build: () => Y.Doc;
+    gone: string;
+    live: string;
+    remove: (doc: Y.Doc) => void;
+}[] = [
+    { type: 'doc', build: buildDoc, gone: 'c-mark', live: 'c-figure', remove: (doc) => stripMark(doc, 'c-mark') },
+    { type: 'slides', build: buildCanvas, gone: 'c-anchored', live: 'c-document', remove: deleteFromCanvas },
+    { type: 'vector', build: buildCanvas, gone: 'c-anchored', live: 'c-document', remove: deleteFromCanvas },
+    {
+        type: 'sheets',
+        build: buildSheets,
+        gone: 'c-snapshot',
+        live: 'c-tab-two',
+        remove: (doc) =>
+            batchLog(doc).push([entry([{ kind: 'record', sheet: 's1', type: 'comment', id: 'c-snapshot' }])]),
+    },
+    {
+        type: 'stickies',
+        build: boardOfTwo,
+        gone: 'on-board',
+        live: 'on-board-too',
+        remove: (doc) => {
+            const column = doc.getMap('columns').get('c1');
+            const taskIds = column instanceof Y.Map ? column.get('taskIds') : undefined;
+            if (taskIds instanceof Y.Array) taskIds.delete(0);
+            doc.getMap('tasks').delete('on-board');
+        },
+    },
+];
+
+describe('a deleted comment', () => {
+    test.each(DELETES)('of $type is not in what a link reader gets, and a live one is', async (kind) => {
+        const { type, build, gone, live, remove } = kind;
+        const path = await newPublicDoc(type);
+        const stored = await serverDoc(path.id);
+        const written = build();
+        addMarkedCard(written, type, gone, 'SECRET');
+        addMarkedCard(written, type, live, 'LIVE');
+        Y.applyUpdate(stored, Y.encodeStateAsUpdate(written));
+        const readers = [
+            ['a visitor', () => visit(path.id)],
+            ['a signed-in link reader', () => authedRequest(bob.sessionToken, stateUrl(path.id))],
+        ] as const;
+        for (const [who, read] of readers) {
+            const body = Buffer.from(await (await read()).bytes());
+            expect([who, body.includes('SECRET title'), body.includes('LIVE title')]).toEqual([who, true, true]);
+        }
+
+        stored.transact(() => remove(stored));
+        for (const [who, read] of readers) {
+            const res = await read();
+            expect([who, res.status]).toEqual([who, 200]);
+            const body = await res.bytes();
+            expect([who, Buffer.from(body).includes('SECRET')]).toEqual([who, false]);
+            const held = new Y.Doc();
+            Y.applyUpdate(held, body);
+            const cards = held.getMap(commentMapName(type)).toJSON();
+            expect(cards[live]).toEqual(written.getMap(commentMapName(type)).toJSON()[live]);
+        }
+    });
+
+    // The read leaves cards out of its own copy, so the stored document can still bring the comment back.
+    test.each(['an undo', 'a version restore'] as const)(
+        'comes back whole with %s after a link reader loaded the document',
+        async (way) => {
+            const path = await newPublicDoc();
+            const { edit } = await member(path.id);
+            const written = buildDoc();
+            addMarkedCard(written, 'doc', 'c-mark', 'BACK');
+            let undo = () => {};
+            await edit((held) => {
+                Y.applyUpdate(held, Y.encodeStateAsUpdate(written));
+                const manager = new Y.UndoManager(held.getXmlFragment('default'));
+                undo = () => void manager.undo();
+            });
+            const parts = await driveGetList(alice.sessionToken, aliceId, mountId, `folder/${path.id}`);
+            const chatFolder = findOrFail(parts, (part) => part.name === 'chat');
+            const thread = await drivePost<DrivePath>(
+                alice.sessionToken,
+                aliceId,
+                mountId,
+                `folder/${chatFolder.id}/create/chat`,
+                { fileName: 'BACK.eigenchat' },
+            );
+            await chatPost(alice.sessionToken, aliceId, mountId, `${thread.id}/messages`, { content: 'a reply' });
+            const home = await getHome(aliceId);
+            const saved = await home.drive.saveVersion(mountId, path.id);
+            const stored = await serverDoc(path.id);
+            const anchored = (doc: Y.Doc) => doc.getXmlFragment('default').toString().includes('c-mark');
+            const card = (doc: Y.Doc) => doc.getMap('comments').toJSON()['c-mark'];
+
+            await edit((held) => stripMark(held, 'c-mark'));
+            await eventually(async () => !anchored(stored), 'the delete to reach the server document');
+            const without = await docOf(await visit(path.id));
+            expect([anchored(without), card(without)]).toEqual([false, undefined]);
+
+            if (way === 'an undo') await edit(undo);
+            else await home.drive.restoreContainer(mountId, path.id, saved.name, home.user);
+            await eventually(async () => anchored(stored), 'the anchor to be back');
+            expect(card(stored)).toEqual(card(written));
+            const messages = await chatGet<{ content: string }[]>(
+                alice.sessionToken,
+                aliceId,
+                mountId,
+                `${thread.id}/messages`,
+            );
+            expect(messages.map((message) => message.content)).toEqual(['a reply']);
+            const back = await docOf(await visit(path.id));
+            expect([anchored(back), card(back)]).toEqual([true, card(written)]);
+        },
+    );
 });
 
 describe('the ETag names the stored version', () => {
@@ -574,8 +730,7 @@ describe('a data.db replaced by a version', () => {
         for (const ws of sockets) ws.close();
         await drive.closeCollabDocument(mountId, doc.id, { skipFinalSnapshot: true });
         const mount = await mountOf(doc.id);
-        const dataDb = await mount.getChildByName(doc.id, CONTAINER_DATA_DB);
-        if (!dataDb) throw new Error('the container lacks its data.db');
+        const dataDb = present(await mount.getChildByName(doc.id, CONTAINER_DATA_DB), "the container's data.db");
         await mount.reindexQueue?.drain();
         await mount.closeDatabase(dataDb.id, { skipFinalSnapshot: true });
         await mount.storage.delete(await mount.getStorageKey(dataDb.id));
@@ -700,9 +855,8 @@ describe('what is refused, as the routes beside it refuse', () => {
     test('a path inside a document is no document: its media folder 404, and its data.db 403 for a visitor', async () => {
         const doc = await newPublicDoc();
         const inside = await driveGetList(alice.sessionToken, aliceId, mountId, `folder/${doc.id}`);
-        const media = inside.find((path) => path.name === 'media');
-        const dataDb = inside.find((path) => path.name === 'data.db');
-        if (!media || !dataDb) throw new Error('the container lacks its parts');
+        const media = findOrFail(inside, (path) => path.name === 'media');
+        const dataDb = findOrFail(inside, (path) => path.name === 'data.db');
 
         expect((await visit(media.id)).status).toBe(404);
         expect((await visit(dataDb.id)).status).toBe(403);

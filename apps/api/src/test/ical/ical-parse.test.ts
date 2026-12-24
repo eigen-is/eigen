@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import ICAL from 'ical.js';
-import { parseIcs, parseResource } from '../../lib/ical';
+import { parseIcs, parseResource, projectResource } from '../../lib/ical';
 import { cpuClock } from '../cpu-time';
-import { vcal } from '../ics-test-helpers';
+import { vcal, veventOf } from '../ics-test-helpers';
 
 // A CalDAV resource holds one UID, but a preview and an import feed the parser whole files: a calendar
 // export carries every series the calendar holds, each in the timezone its author kept it in.
@@ -402,6 +402,17 @@ describe('parseResource refuses what no calendar file is', () => {
     });
 });
 
+// ical.js reads each of these as a property and would write it back as the edge of a component.
+describe('parseResource drops a line that would end or begin a component once written', () => {
+    test.each(['END;VALUE=UNKNOWN:VEVENT', 'BEGIN;VALUE=UNKNOWN:VEVENT', 'BEGıN:VEVENT'])('%s', (line) => {
+        const event = veventOf('edge@eigen', ['DTSTART:20260601T080000Z', line, 'CLASS:PRIVATE', 'SUMMARY:Kept']);
+        const written = parseResource(vcal(event)).toString();
+
+        expect(written).not.toMatch(/^(BEGIN|END);/im);
+        expect(parseIcs(written).events).toMatchObject([{ title: 'Kept', visibility: 'private' }]);
+    });
+});
+
 describe('parseIcs over zone spellings', () => {
     const named = (uid: string, tzid: string) => [
         'BEGIN:VEVENT',
@@ -443,4 +454,76 @@ describe('parseIcs over zone spellings', () => {
         expect(events).toHaveLength(1000);
         expect(new Set(events.map((event) => event.timezone))).toEqual(new Set([zone]));
     });
+});
+
+describe('which events of a file are private', () => {
+    const START = 'DTSTART:20260302T090000Z';
+    const date = (day: string, id: string, ...lines: string[]) => [
+        `RECURRENCE-ID:202603${day}T090000Z`,
+        `DTSTART:202603${day}T120000Z`,
+        `X-EIGEN-EVENT-ID:${id}`,
+        ...lines,
+    ];
+    const series = (...lines: string[]) => [START, 'RRULE:FREQ=DAILY', 'X-EIGEN-EVENT-ID:series', ...lines];
+    const LONG = 'x'.repeat(80);
+    const LINE_SEPARATOR = String.fromCharCode(0x2028);
+
+    test.each<[string, string[][], boolean[]]>([
+        ['no CLASS', [series(), date('03', 'a')], [false, false]],
+        ['a private series and its dates', [series('CLASS:PRIVATE'), date('03', 'a')], [true, true]],
+        ['a series that follows its date in the file', [date('03', 'a'), series('CLASS:PRIVATE')], [true, true]],
+        ['a public date of a private series', [series('CLASS:X-A'), date('03', 'a', 'CLASS:PUBLIC')], [true, true]],
+        ['one private date', [series(), date('03', 'a', 'CLASS:PRIVATE'), date('04', 'b')], [false, true, false]],
+        [
+            'one private date of a copy that holds no series',
+            [date('03', 'a', 'CLASS:PRIVATE'), date('04', 'b', 'CLASS:PUBLIC')],
+            [true, false],
+        ],
+        ['a value of a wrong type', [series('CLASS;VALUE=DATE:PUBLIC')], [true]],
+        ['a value that is a rule', [series('CLASS;VALUE=RECUR:FREQ=DAILY')], [true]],
+        ['a name with a long s', [series('CLAſS:PRIVATE')], [true]],
+        ['a folded parameter', [series(`CLASS;X-A=${LONG}:PUBLIC`), date('03', 'a')], [false, false]],
+        ['a group and a quoted parameter', [series(`A.CLASS;X-A="${LONG}:PUBLIC":Private`)], [true]],
+        ['a group so long the name is folded', [series(`${LONG}.CLASS:PRIVATE`)], [true]],
+        ['a public line beside a private one', [series('CLASS:PUBLIC', 'CLASS:PRIVATE')], [true]],
+        [
+            'a private date whose alarm says public',
+            [date('03', 'a', 'CLASS:PRIVATE', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'CLASS:PUBLIC', 'END:VALARM')],
+            [true],
+        ],
+        [
+            'an alarm that says private',
+            [series('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT5M', 'CLASS:PRIVATE', 'END:VALARM')],
+            [false],
+        ],
+        [
+            'a description that spells a CLASS line',
+            [series(`DESCRIPTION:Notes${LINE_SEPARATOR}CLASS:PRIVATE\rCLASS:PRIVATE`)],
+            [false],
+        ],
+    ])('%s', (_, events, expected) => {
+        const file = vcal(...events.map((lines) => veventOf('one@else', lines)));
+        const visibility = expected.map((hidden) => (hidden ? 'private' : 'public'));
+        expect(parseIcs(file).events.map((event) => event.visibility)).toEqual(visibility);
+    });
+
+    test('a deleted date is as visible as its series', () => {
+        const file = vcal(veventOf('one@else', series('CLASS:PRIVATE', 'EXDATE:20260303T090000Z')));
+        expect(projectResource(parseResource(file)).events.map((event) => [event.status, event.visibility])).toEqual([
+            ['confirmed', 'private'],
+            ['cancelled', 'private'],
+        ]);
+    });
+});
+
+test('an event is free by its own TRANSP alone', () => {
+    const start = ['DTSTART:20260302T090000Z', 'RRULE:FREQ=DAILY', 'EXDATE:20260304T090000Z'];
+    const date = ['DTSTART:20260303T120000Z', 'RECURRENCE-ID:20260303T090000Z'];
+    const read = (...events: string[][]) =>
+        parseIcs(vcal(...events.map((lines) => veventOf('one@else', lines)))).events.map((event) => event.availability);
+
+    expect(read([...start, 'TRANSP:Transparent'], date)).toEqual(['free', 'busy', 'busy']);
+    expect(read([...start, 'TRANSP:OPAQUE'], [...date, 'TRANSP:TRANSPARENT'])).toEqual(['busy', 'busy', 'free']);
+    expect(read([...start, 'TRANSP:X-OTHER'])).toEqual(['busy', 'busy']);
+    expect(read([...start, 'TRANSP;VALUE=RECUR:FREQ=DAILY'])).toEqual(['busy', 'busy']);
 });

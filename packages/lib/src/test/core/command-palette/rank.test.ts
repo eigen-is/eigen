@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { actionBoosts, structuralMatchQuality } from '../../../core/command-palette/rank';
+import { actionBoosts, fileMatchQuality, structuralMatchQuality } from '../../../core/command-palette/rank';
 
 describe('structuralMatchQuality', () => {
     test('exact title match (case-insensitive) is "exact"', () => {
@@ -23,6 +23,17 @@ describe('structuralMatchQuality', () => {
     test('empty query returns null', () => {
         expect(structuralMatchQuality('', 'Q4 Budget')).toBeNull();
         expect(structuralMatchQuality('   ', 'Q4 Budget')).toBeNull();
+    });
+});
+
+describe('fileMatchQuality', () => {
+    test.each([
+        ['q4 budget', 'Q4 Budget.xlsx', 'exact'],
+        ['report v1', 'Report v1.eigendoc', 'exact'],
+        ['report v1', 'Report v1.2.eigendoc', 'title-prefix'],
+        ['eigendoc', 'Report.eigendoc', null],
+    ] as const)('%s for the file %s is %p', (query, name, quality) => {
+        expect(fileMatchQuality(query, name)).toBe(quality);
     });
 });
 

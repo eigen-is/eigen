@@ -5,6 +5,7 @@ import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import * as validation from '@workspace/lib/validation';
 import type ICAL from 'ical.js';
 import {
+    adoptGuestLines,
     applyEdits,
     buildResource,
     parseIcs,
@@ -181,6 +182,8 @@ const MASTER: CalendarEvent = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence: 3,
     etag: 'e',
     data: {
@@ -356,6 +359,42 @@ describe('kitchen-sink fidelity under a patch', () => {
             false,
         );
         expect(changedProperties(before, masterOf(resource))).toEqual([]);
+    });
+});
+
+describe('a private mark', () => {
+    const classOf = (vevent: ICAL.Component) =>
+        vevent
+            .getAllProperties()
+            .filter((prop) => /(^|\.)class$/.test(prop.name))
+            .map((prop) => prop.toICALString());
+
+    test('is written on a private row alone, and travels in the outbound iMIP body', () => {
+        const resource = buildResource([MASTER, { ...OVERRIDE, visibility: 'private' }]);
+        expect(classOf(masterOf(resource))).toEqual([]);
+        expect(classOf(overridesOf(resource)[0])).toEqual(['CLASS:PRIVATE']);
+        expect(serializeEventForImip({ ...MASTER, visibility: 'private' }, 'REQUEST')).toContain(
+            '\r\nCLASS:PRIVATE\r\n',
+        );
+    });
+
+    test.each<[string, string[], boolean, string[]]>([
+        ['hides an event with no CLASS', [], true, ['CLASS:PRIVATE']],
+        ['hides a public one', ['CLASS:PUBLIC'], true, ['CLASS:PRIVATE']],
+        ['keeps the spelling of one hidden already', ['CLASS:CONFIDENTIAL'], true, ['CLASS:CONFIDENTIAL']],
+        ['keeps an unknown value, which hides it', ['CLASS:X-SECRET'], true, ['CLASS:X-SECRET']],
+        ['opens a grouped line', ['A.CLASS:PRIVATE'], false, ['CLASS:PUBLIC']],
+        ['opens every line at once', ['CLASS:PRIVATE', 'CLASS:X-SECRET'], false, ['CLASS:PUBLIC']],
+        ['leaves an open event without a line', [], false, []],
+        ['keeps the spelling of an open one', ['CLASS;X-A=1:public'], false, ['CLASS;X-A=1:public']],
+    ])('a patch %s', (_, lines, hidden, expected) => {
+        const resource = parseResource(vcal(clientSeries(...lines)));
+        const changed = patchEvent(resource, null, { visibility: hidden ? 'private' : 'public' }, CTX);
+
+        expect(classOf(masterOf(resource))).toEqual(expected);
+        expect(changed).toBe(lines.join() !== expected.join());
+        // No guest's time or answer changes, so it is no rescheduling.
+        expect(propertyOf(masterOf(resource), 'sequence').toICALString()).toBe('SEQUENCE:3');
     });
 });
 
@@ -1731,6 +1770,23 @@ describe('a removal costs one pass over the list', () => {
         expect(names.indexOf('x-last')).toBe(names.lastIndexOf('x-pad') + 1);
         const ratio = await costRatio(onFresh(body(30_000), dropGuests, 3), onFresh(body(1), dropGuests, 3));
         expect(ratio).toBeLessThan(20);
+    });
+
+    test('a linked copy that takes the CLASS of a long run of them', async () => {
+        // The baseline states one CLASS among padding of the same length. Each side parses its body too, because
+        // adopting alone is too quick to measure.
+        const adopt = (lines: number) => {
+            const body = vcal(series(...padding(60_000 - lines), ...Array<string>(lines).fill('CLASS:PRIVATE')));
+            return () => {
+                const stored = parseResource(vcal(series()));
+                adoptGuestLines(stored, parseResource(body));
+                return stored;
+            };
+        };
+
+        expect(masterNames(adopt(60_000)()).filter((name) => name === 'class')).toHaveLength(1);
+        const ratio = await costRatio({ run: adopt(60_000) }, { run: adopt(1) });
+        expect(ratio).toBeLessThan(8);
     });
 
     test('an override over an occurrence named by a long run of repeated EXDATEs', async () => {

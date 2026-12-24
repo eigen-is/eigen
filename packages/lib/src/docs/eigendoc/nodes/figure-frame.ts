@@ -35,9 +35,8 @@ export const isPositioned = (layout: FigureLayout | null | undefined): layout is
 // A positioned figure anchors on a body paragraph. Inside these nodes it draws in line, as a block.
 export const BLOCK_ONLY_FIGURE_PARENTS = ['tableCell', 'tableHeader', ...STORY_NODES];
 
-// The box a figure sits in: its place on the page, its caption and its comment card. Every attr defaults to null.
-// The offsets are page px from the anchor paragraph's padding box, kept while the figure is in the flow, so a switch
-// back to in front or behind restores its place.
+// Each is null by default. The offsets are page px from the anchor paragraph's padding box, kept while the figure is in
+// the flow, so a switch back to in front or behind restores its place.
 export type FigureFrameAttrs = {
     caption?: string | null;
     alignment?: FigureAlignment | null;
@@ -55,6 +54,12 @@ export const readFrameSide = (value: unknown): number | null =>
 // The height a box takes at `width` if it keeps its shape, such as a stretched figure capped to a narrower column.
 export const heightAtWidth = (box: { width: number; height: number }, width: number) =>
     (box.height * width) / box.width;
+
+// A box scaled down to `maxWidth` and the largest paper, both sides alike: reading it cuts each side off alone.
+export function fitFrame(box: { width: number; height: number }, maxWidth: number): { width: number; height: number } {
+    const scale = Math.min(1, Math.min(maxWidth, MAX_PAPER_PX) / box.width, MAX_PAPER_PX / box.height);
+    return { width: box.width * scale, height: box.height * scale };
+}
 
 const readOffset = (value: unknown) => readNumberIn(value, -MAX_PAPER_PX, MAX_PAPER_PX);
 

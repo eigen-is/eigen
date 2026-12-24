@@ -813,7 +813,16 @@ describe('readVectorFromDoc — ELEMENT_FIELDS drift guard', () => {
         lineHeight: 1.5,
         padding: 16,
     });
-    const image = base({ id: 'img1', type: 'image', mediaName: 'photo.png', corners: 'curved', objectFit: 'cover' });
+    const image = base({
+        id: 'img1',
+        type: 'image',
+        mediaName: 'photo.png',
+        corners: 'curved',
+        objectFit: 'fill',
+        crop: '0.1 0 0.25 0',
+        flipH: true,
+        flipV: true,
+    });
     const line = base({
         id: 'line1',
         type: 'line',
@@ -906,7 +915,7 @@ describe('readVectorFromDoc — ELEMENT_FIELDS drift guard', () => {
                 'padding',
             ],
         },
-        { record: image, fields: [...BASE_FIELDS, 'mediaName', 'corners', 'objectFit'] },
+        { record: image, fields: [...BASE_FIELDS, 'mediaName', 'corners', 'objectFit', 'crop', 'flipH', 'flipV'] },
         { record: line, fields: [...BASE_FIELDS, ...PAINT_FIELDS, ...SKETCH_FIELDS, 'roundness', 'points'] },
         {
             record: freedraw,

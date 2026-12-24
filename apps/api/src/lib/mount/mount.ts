@@ -19,7 +19,7 @@ import {
 import type { MountConfig, MountInfo } from '@workspace/lib/types/mount';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
-import { and, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
@@ -51,6 +51,7 @@ import { folderLocks } from './locks';
 import { buildStorageKey, MAX_FOLDER_DEPTH, TRASH_DIR, validateName } from './names';
 import type * as schema from './schema';
 import { oldSheets, paths } from './schema';
+import type { FileHit } from './search-index';
 import * as searchIndex from './search-index';
 import * as sizes from './sizes';
 import * as tempFiles from './temp-files';
@@ -60,6 +61,7 @@ import { UploadQueue } from './upload-queue';
 type Tx = DatabaseTx<typeof schema>;
 
 const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
+const HAS_ACL = sql`${paths.acl} IS NOT NULL AND json_array_length(${paths.acl}) > 0`;
 const SHARING_FIELDS: ReadonlySet<string> = new Set(['acl', 'visibility', 'visibilityExpiresAt', 'sharingRestricted']);
 
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
@@ -440,15 +442,23 @@ export class Mount {
 
     // Trashed paths included. Given a folder, only the paths below it, and not the folder itself.
     public async getPathsWithACL(underFolderId?: string): Promise<DrivePath[]> {
-        const rows = await this.db
-            .select()
-            .from(paths)
-            .where(sql`${paths.acl} IS NOT NULL AND json_array_length(${paths.acl}) > 0`)
-            .all();
+        const rows = await this.db.select().from(paths).where(HAS_ACL).all();
         if (!underFolderId) return rows.map((r) => this.toDrivePath(r));
         const ids = rows.map((r) => r.id);
         const under = new Set(this.idsAtOrUnder(underFolderId, ids));
         return rows.filter((r) => r.id !== underFolderId && under.has(r.id)).map((r) => this.toDrivePath(r));
+    }
+
+    // Every live path whose row has an ACL or a General access, also one that has ended, but no part of a document.
+    public async getSharedPaths(): Promise<DrivePath[]> {
+        // Trashed rows are dropped below, because `trashedAt IS NULL` in the SQL makes SQLite pick a partial index that
+        // looks up every row one by one.
+        const rows = await this.db
+            .select()
+            .from(paths)
+            .where(and(eq(paths.inDocument, false), or(ne(paths.visibility, 'private'), HAS_ACL)))
+            .all();
+        return rows.filter((row) => !row.trashedAt).map((row) => this.toDrivePath(row));
     }
 
     // A folder whose cached size was cleared gets it computed and stored again here, so a plain read
@@ -1132,7 +1142,7 @@ export class Mount {
         this.reindexQueue?.kick();
     }
 
-    public searchPaths(opts: { q: string; limit: number }): DrivePath[] {
+    public searchPaths(opts: { q: string; limit: number }): FileHit[] {
         return searchIndex.searchPaths(this, opts);
     }
 

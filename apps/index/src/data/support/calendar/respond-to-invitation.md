@@ -24,6 +24,18 @@ For a repeating event, Calendar then asks whether your answer is for **This even
 
 **Decline** keeps the event in your calendar, faded. To remove it, click **Delete event** (the trash icon) instead: the organizer sees you decline what you deleted. For a repeating event, choose **This event**, **This and following events** or **All events in series**. With **This event**, the organizer sees you decline that occurrence only.
 
+## Make it private or free in your calendar
+
+People you share your calendar with can see your invitations too. To hide the details of one, or to show that it leaves your time open:
+
+1. Open the event and click **Edit event** (the pencil icon).
+2. In the last row, pick **Private**, or **Free**.
+3. Click **Save**.
+
+This changes only the event in your own calendar, and the organizer isn't told. For a repeating event, **Private** covers the whole series, and for **Free** Calendar asks whether you mean **This event** or **All events in series**.
+
+An invitation the organizer made private is private in your calendar from the start. If you set it back to **Default visibility**, their next update can make it private again.
+
 ## Invitations from outside Eigen
 
 When someone on another calendar app invites you, and your Eigen hosts your email, the invitation arrives in Mail as a card inside the message. Eigen adds the event to your default calendar, as long as it can verify the sender. Click **View in Calendar** on the card, and answer as above. Eigen sends your reply to the organizer by email. If it can't, you get a notification such as "Answer not sent: Team lunch". Your calendar keeps your answer, but the organizer doesn't know it, so let them know another way.

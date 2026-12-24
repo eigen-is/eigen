@@ -42,6 +42,8 @@ const dentist: CalendarEventOccurrence = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence: 0,
     etag: '1',
     data: null,
@@ -188,6 +190,12 @@ const invitedUnder = (organizer: string, invitation: boolean): CalendarEventOccu
     },
 });
 
+// An answer goes to the viewer's own copy, and a colleague's calendar shows the colleague's.
+test("a colleague's copy of an invitation I am a guest of offers no replies", async () => {
+    await open({ ...invitedUnder('boss@else.test', true), calendarId: 'team' }, readOnly);
+    expect(button('Accept')).toBeUndefined();
+});
+
 test('an invitation offers its replies and no edit of its details, and my own event the reverse', async () => {
     await open(invitedUnder(session.user.email, true));
     expect(button('Accept')).toBeDefined();
@@ -199,6 +207,13 @@ test('an invitation offers its replies and no edit of its details, and my own ev
     expect(button('Accept')).toBeUndefined();
     await click('Edit event');
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Only the organizer can change');
+});
+
+test('the column and Edit event count the guests of an invitation the server left out', async () => {
+    await open({ ...invitedUnder('boss@else.test', true), remainingAttendees: 150 });
+    expect(column()?.textContent).toContain('152 guests');
+    await click('Edit event');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('152 guests');
 });
 
 test('a reply to an invitation keeps its button busy until the write ends, and the column open after it', async () => {
@@ -318,6 +333,31 @@ test("the event has no block, in its calendar's color or not, and the calendar i
     expect(title?.textContent).toBe('Dentist');
     expect(title?.nextElementSibling?.nextElementSibling?.textContent).toBe('Work');
     expect(title?.parentElement?.querySelector('section h3')?.textContent).toBe('Location');
+});
+
+test('a private and a free event say so under the calendar, each on its own line', async () => {
+    const lines = (text: string) =>
+        [...(column()?.querySelectorAll('span') ?? [])].filter((s) => s.textContent === text);
+    await open();
+    expect([lines('Private').length, lines('Free').length]).toEqual([0, 0]);
+    await unmount();
+
+    await open({ ...dentist, visibility: 'private', availability: 'free' });
+    expect(column()?.querySelector('h2')?.parentElement?.textContent).toMatch(/WorkPrivateFree$/);
+    await unmount();
+
+    // A calendar the lists don't hold yet has no name to show.
+    ({ unmount } = await renderInDocument(
+        createElement(EventDetail, {
+            event: { ...dentist, visibility: 'private' },
+            calendar: null,
+            sharedCalendar: null,
+            ownerId: ME,
+            onClose,
+            onSaved: () => {},
+        }),
+    ));
+    expect([lines('Private').length, lines('Free').length]).toEqual([1, 0]);
 });
 
 test("an event on a shared calendar names its creator, and the creator's address shows only in their card", async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { createNudgeBurst, endsNudgeBurst } from '../../../../components/vector/hooks/use-canvas-keyboard';
+import { holdCapture } from '../../components/properties-panel';
+import { createNudgeBurst, endsNudgeBurst } from '../../hooks/use-nudge-burst';
 
 // One element whose x the arrow keys step, written the way `updateElements` writes it. The capture
 // timeout is set to 0 so every write lands OUTSIDE Y.UndoManager's merge window — the canvas' real
@@ -26,7 +27,7 @@ function scene() {
 describe('createNudgeBurst', () => {
     test('a run of nudges is one undo step even when the taps land outside the capture window', () => {
         const { undoManager, nudge, x } = scene();
-        const burst = createNudgeBurst(undoManager);
+        const burst = createNudgeBurst(() => holdCapture(undoManager));
 
         for (let i = 0; i < 5; i++) {
             burst.begin();
@@ -42,7 +43,7 @@ describe('createNudgeBurst', () => {
 
     test('ending the run seals it, so the next op is its own undo step', () => {
         const { undoManager, nudge, x } = scene();
-        const burst = createNudgeBurst(undoManager);
+        const burst = createNudgeBurst(() => holdCapture(undoManager));
 
         burst.begin();
         nudge(1);
@@ -57,7 +58,7 @@ describe('createNudgeBurst', () => {
 
     test('a run begins sealed, so it never swallows the op before it', () => {
         const { undoManager, nudge, x } = scene();
-        const burst = createNudgeBurst(undoManager);
+        const burst = createNudgeBurst(() => holdCapture(undoManager));
 
         // Wide enough that the op before the run WOULD swallow it if the run began unsealed.
         undoManager.captureTimeout = 10_000;
@@ -72,7 +73,7 @@ describe('createNudgeBurst', () => {
 
     test('a second end is a no-op, so a torn-down canvas cannot re-arm the hold', () => {
         const { undoManager, nudge, x } = scene();
-        const burst = createNudgeBurst(undoManager);
+        const burst = createNudgeBurst(() => holdCapture(undoManager));
 
         burst.begin();
         nudge(1);
@@ -88,7 +89,7 @@ describe('createNudgeBurst', () => {
     });
 
     test('no undo manager still nudges', () => {
-        const burst = createNudgeBurst(null);
+        const burst = createNudgeBurst(() => holdCapture(null));
         expect(() => {
             burst.begin();
             burst.end();

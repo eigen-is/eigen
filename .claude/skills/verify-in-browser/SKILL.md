@@ -46,7 +46,7 @@ Use your own when the running server serves another branch, or a pixel-gate base
 
 - `GET /drive/:owner/default/root` returns the root pathId.
 - `POST /drive/:owner/:mount/file/:parentId` (multipart, field `file`) uploads.
-- `POST /drive/:owner/:mount/file/:pathId/convert/eigensheets` (and peers) converts.
+- `POST /drive/:owner/:mount/file/:pathId/convert/eigensheets` (and peers) converts, and answers `{ path, summary }`.
 - Real benchmark files never enter git; stage them under `/tmp`.
 
 ## Verdicts come from pixels

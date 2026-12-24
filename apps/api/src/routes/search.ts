@@ -59,9 +59,10 @@ export const searchRouter = new Elysia({ name: 'search' })
             let file: DrivePath[] = [];
             if (searchFile) {
                 // ?teams fans the file source out over the caller's team memberships (self-only route).
-                file = query.teams
+                const hits = query.teams
                     ? await aggregateFileSearch(user, query.q, limit)
                     : home.drive.search({ q: query.q, limit });
+                file = hits.map((hit) => hit.path);
             }
             return { mail, file };
         },

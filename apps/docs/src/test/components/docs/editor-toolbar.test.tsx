@@ -837,6 +837,8 @@ test('Format › Table › Cell background color fills the cell the caret is in,
     expect(fill()).toBeNull();
 });
 
+const PICTURE_ROWS = ['Flip horizontally', 'Flip vertically', 'Reset image'];
+
 test('Format › Image › Replace image opens the picker the image panel opens', async () => {
     editor.commands.setContent(TABLE_AND_FIGURE);
     editor.commands.setNodeSelection(2);
@@ -846,6 +848,8 @@ test('Format › Image › Replace image opens the picker the image panel opens'
     await openSubmenu('Image');
     expect(openMenuEntries()).toEqual([
         'Replace image',
+        '—',
+        ...PICTURE_ROWS,
         '—',
         'In line',
         'Wrap left',
@@ -875,6 +879,24 @@ test('Format › Image › In front of text places the selected image and checks
     expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 1 });
 });
 
+test('on a phone, Format › Image flips the selected image and resets its crop', async () => {
+    editor.commands.setContent(TABLE_AND_FIGURE);
+    editor.commands.setNodeSelection(2);
+    editor.commands.updateFigure({ width: 200, height: 50, crop: '0.5 0 0 0' });
+    await render(390, true);
+    for (const row of ['Flip vertically', 'Reset image']) {
+        await openMenu('Format');
+        await openSubmenu('Image');
+        await clickItem(row);
+    }
+    expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 200, height: null, crop: null, flipV: true });
+    expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 2 });
+
+    await openMenu('Format');
+    await openSubmenu('Image');
+    expect(submenuDisabled('Reset image')).toBe(true);
+});
+
 // The menu offers what the band's and the note's Image panels offer.
 test('in a band, Format › Image offers no layout, as a band holds no float', async () => {
     const band = new Editor({ extensions: rootExtensions({ band: true }), content: TABLE_AND_FIGURE });
@@ -882,7 +904,7 @@ test('in a band, Format › Image offers no layout, as a band holds no float', a
     await render(1920, true, { active: band });
     await openMenu('Format');
     await openSubmenu('Image');
-    expect(openMenuEntries()).toEqual(['Replace image']);
+    expect(openMenuEntries()).toEqual(['Replace image', '—', ...PICTURE_ROWS]);
     band.destroy();
 });
 
@@ -892,7 +914,15 @@ test('in a note, Format › Image offers no place in front of or behind the text
     await render(1920, true, { active: note, inStory: true });
     await openMenu('Format');
     await openSubmenu('Image');
-    expect(openMenuEntries()).toEqual(['Replace image', '—', 'In line', 'Wrap left', 'Wrap right']);
+    expect(openMenuEntries()).toEqual([
+        'Replace image',
+        '—',
+        ...PICTURE_ROWS,
+        '—',
+        'In line',
+        'Wrap left',
+        'Wrap right',
+    ]);
     note.destroy();
 });
 
@@ -904,7 +934,15 @@ test('in a table cell, Format › Image offers no place in front of or behind th
     await render(1920, true);
     await openMenu('Format');
     await openSubmenu('Image');
-    expect(openMenuEntries()).toEqual(['Replace image', '—', 'In line', 'Wrap left', 'Wrap right']);
+    expect(openMenuEntries()).toEqual([
+        'Replace image',
+        '—',
+        ...PICTURE_ROWS,
+        '—',
+        'In line',
+        'Wrap left',
+        'Wrap right',
+    ]);
 });
 
 // A phone has no Text box panel either, so Format › Text box holds the box's layouts, its own checked, and its fill.

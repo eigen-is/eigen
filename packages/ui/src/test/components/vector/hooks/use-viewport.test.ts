@@ -56,6 +56,7 @@ function mount(options: Options, size: { width: number; height: number }) {
                 clientY: { value: clientY },
             });
             act(() => void el.dispatchEvent(event));
+            return event;
         },
         unmount: () => act(() => root.unmount()),
     };
@@ -130,6 +131,16 @@ describe('useViewport in frame mode', () => {
 });
 
 describe('useViewport on the infinite canvas', () => {
+    test('a pinch while the canvas is frozen moves nothing, and never zooms the browser page', () => {
+        const h = mount({}, { width: 1600, height: 1000 });
+        const before = { ...h.state.viewportRef.current };
+        h.state.frozenRef.current = true;
+        const event = h.wheel({ deltaY: -200, ctrlKey: true, clientX: 800, clientY: 500 });
+        expect(event.defaultPrevented).toBe(true);
+        expect(h.state.viewportRef.current).toEqual(before);
+        h.unmount();
+    });
+
     test('still zooms on ctrl-wheel and pans on a plain wheel', () => {
         const h = mount({ mode: 'infinite' }, { width: 1600, height: 1000 });
         const opened = { ...h.state.viewportRef.current };

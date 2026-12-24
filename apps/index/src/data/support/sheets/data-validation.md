@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, data-validation, dropdown, rules]
 related: [sheets/enter-and-edit-data, sheets/conditional-formatting]
 order: 50
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 Data validation controls what goes into a cell. Add a drop-down so people pick from a fixed set of options, or a rule that checks a number, a date, or a piece of text.
@@ -32,6 +32,8 @@ A list from a range follows its cells, as a formula does, when you rename their 
 2. Under **Criteria**, choose what the cells should hold: **Number**, **Whole number**, **Text**, **Text length**, or **Date**.
 3. Choose a **Condition**, such as **Between** or **Equal to**, and enter the values to compare with.
 4. Click **Done**.
+
+In a cell with a **Date** rule, type the date with the year first or the month as a name, such as `2024-06-15` or `15 Jun 2024`.
 
 If cells already hold values that break the rule, the panel says how many. Click **Show** to go to the next one.
 

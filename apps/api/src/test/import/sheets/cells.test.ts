@@ -48,6 +48,8 @@ function read(
             const key = storedText(`=${options.inline?.(formula) ?? formula}`, row, column, () => undefined);
             return typeof key === 'string' ? key : undefined;
         },
+        fixed: () => false,
+        lost: () => {},
         links: new Map((options.links ?? []).map(([row, column, link]) => [cellKey(row, column), link])),
     });
     const at = (ref: string) => {
@@ -201,6 +203,14 @@ describe('a formula', () => {
         expect(stored).toEqual(['A1*$B$1+B$1']);
         // A copy of a formula nothing defined keeps its value alone.
         expect(cell('D3')).toEqual({ v: 4 });
+    });
+
+    test('a shared formula without text is a copy, also when it repeats the range', () => {
+        const copy = '<f t="shared" ref="C1:C3" si="0"/>';
+        const { formula } = read(
+            `<row r="1"><c r="C1"><f t="shared" ref="C1:C3" si="0">A1*2</f></c></row><row r="2"><c r="C2">${copy}</c></row><row r="3"><c r="C3"><f t="shared" si="0"> </f></c></row>`,
+        );
+        expect([formula('C2'), formula('C3')]).toEqual(['=A2*2', '=A3*2']);
     });
 
     test("an array formula sits on its anchor; a data table's cells keep their values", () => {

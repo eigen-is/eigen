@@ -836,3 +836,23 @@ test("the pasted images of this sheet's own media go in as one insert, and the o
     await run(() => grid.hooks.onPasteEigenImages?.([item('c.png', 'media-1')]));
     expect(calls).toEqual([['insert images', ['c.png']]]);
 });
+
+test('a pasted image takes its crop and its flips into the sheet', async () => {
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+    const insert = spyOn(workbook, 'insertImages');
+    const item: EigenClipboardImageItem = {
+        type: 'image',
+        mediaName: 'a.png',
+        sourcePathId: 'p1',
+        sourceParentId: 'media-1',
+        sourceOwnerId: 'owner-1',
+        sourceMountId: 'm1',
+        width: 40,
+        height: 30,
+        crop: '0.1 0 0.25 0',
+        flipH: true,
+    };
+    await run(() => grid.hooks.onPasteEigenImages?.([item]));
+    expect(insert.mock.calls[0][0]).toMatchObject([{ mediaName: 'a.png', crop: '0.1 0 0.25 0', flipH: true }]);
+    insert.mockRestore();
+});

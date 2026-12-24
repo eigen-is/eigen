@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, attachments, files, drive]
 related: [mail/attach-files, mail/read-and-reply, drive/get-started]
 order: 105
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 When someone sends you a file, keep it in Drive. Attachments appear as chips above the message in the reading pane. Click one to look at it first, or save it straight to a folder.
@@ -23,7 +23,7 @@ Along the bottom of the preview are **Download** and **Save to Drive…**. Depen
 2. Choose **Save to Drive…**.
 3. Browse to the folder you want, then click **Save here**.
 
-The same menu has every action of the preview, so you can download or convert a file without opening it. When you convert one, Eigen saves the file to the folder you pick, makes the converted copy beside it, and opens that copy.
+The same menu has every action of the preview, so you can download or convert a file without opening it. When you convert one, Eigen saves the file to the folder you pick, makes the converted copy beside it, and opens that copy. If something didn't come across, a message tells you first.
 
 ## Save all of them at once
 

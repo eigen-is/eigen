@@ -137,7 +137,7 @@ describe('Removing one occurrence of a series', () => {
         expect(put.status).toBe(201);
 
         const home = await getHome(ctx.alice.user.id);
-        const spy = spyOn(propagation, 'tellGuests').mockResolvedValue([]);
+        const spy = spyOn(propagation, 'tellGuests').mockResolvedValue(undefined);
         spy.mockClear();
         for (const held of [parent.uid, uid]) {
             const before = findOrFail(await home.calendar.listResources(calendarId), (r) => r.uid === held);

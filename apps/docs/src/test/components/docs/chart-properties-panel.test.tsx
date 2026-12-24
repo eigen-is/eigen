@@ -19,6 +19,7 @@ const { getDocExtensions, mmToPx } = await import('@workspace/lib/docs/eigendoc'
 const { Chart } = await import('../../../components/docs/extensions/chart');
 const { PositionedFigures } = await import('../../../components/docs/extensions/positioned-figure');
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
+const { PropertyHistoryContext } = await import('@workspace/ui/components/properties-panel');
 const { ChartDataEditor, ChartPropertiesPanel } = await import('../../../components/docs/chart-properties-panel');
 
 let unmounts: (() => Promise<void>)[] = [];
@@ -50,7 +51,11 @@ async function mount(doc = new Y.Doc()) {
             'div',
             null,
             createElement('div', { 'data-document': '' }, createElement(EditorContent, { editor })),
-            createElement(ChartPropertiesPanel, { editor, undoManager, onEditData: () => setOpen(true) }),
+            createElement(
+                PropertyHistoryContext.Provider,
+                { value: undoManager },
+                createElement(ChartPropertiesPanel, { editor, undoManager, onEditData: () => setOpen(true) }),
+            ),
             open && createElement(ChartDataEditor, { editor, undoManager, onClose: () => setOpen(false) }),
         );
     }

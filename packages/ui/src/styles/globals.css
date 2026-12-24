@@ -846,6 +846,17 @@
         @apply absolute h-3 w-3 bg-background border border-selection-handle rounded-sm;
     }
 
+    /* The frame of a picture being cropped. Black with a light edge, so it reads on a dark picture and a light one. */
+    .eigen-crop-frame {
+        outline: 1px solid rgb(0 0 0 / 0.7);
+        box-shadow: 0 0 0 2px rgb(255 255 255 / 0.6);
+    }
+
+    .eigen-crop-handle {
+        @apply absolute border-solid border-black;
+        filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
+    }
+
     /* A linear element's draggable vertex dot (line/arrow endpoints): the same token as the square
        resize grip but ROUND, so a point-editable line reads as "a set of points" rather than a resize
        box (Excalidraw's POINT_HANDLE). Rendered over the scene by point-handles.tsx. */
@@ -966,6 +977,7 @@
         .collaboration-cursor__caret,
         .collaboration-cursor__label,
         .eigen-selection-handle,
+        .eigen-crop-handle,
         .eigen-vertex-handle,
         .eigen-midpoint-handle,
         .eigen-focus-handle {

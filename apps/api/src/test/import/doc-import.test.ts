@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
+import type { ConvertResult, DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getPublicOrigin } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
@@ -51,7 +51,7 @@ const REPLACE: DocumentImportOptions = { mode: 'replace' };
 // Route contract of docx import and conversion: what lands in the document, what
 // the media folder gets, and the exact error statuses and bodies. Pinned here so
 // moving the parsing and the ProseMirror-to-Yjs conversion into the
-// document-transform Worker cannot change what the routes hand back.
+// document-transform child process cannot change what the routes hand back.
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -150,7 +150,8 @@ function nodeTypes(json: JSONContent): string[] {
 describe('Eigendoc docx import/convert', () => {
     test('convert .docx to eigendoc replicates the document content and media', async () => {
         const uploaded = await upload(await buildGoldenDocx(TEST_PNG_BYTES), 'report.docx');
-        const converted = await assertJson<DrivePath>(await convertRequest(uploaded.id));
+        const { path: converted, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        expect(summary).toBeNull();
         expect(converted.type).toBe('doc');
         expect(converted.name).toBe('report.eigendoc');
         expect(converted.parentId).toBe(rootId);
@@ -184,12 +185,17 @@ describe('Eigendoc docx import/convert', () => {
         expect(await readDocMedia(docPath.id, await docImageName(docPath.id))).toEqual(Buffer.from(TEST_PNG_BYTES));
     });
 
-    test('an import answers with what the file held that did not come over', async () => {
+    test('an import and a convert answer with what the file held that did not come over', async () => {
         const docPath = await createDoc('import-summary-target');
         const pgSz = (w: number, h: number) => `<w:sectPr><w:pgSz w:w="${w}" w:h="${h}"/></w:sectPr>`;
         const body = `<w:p><w:pPr>${pgSz(11906, 16838)}</w:pPr><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p>${pgSz(15840, 12240)}`;
-        const result = await assertJson<ImportResult>(await importRequest(docPath.id, await buildDocxWithBody(body)));
-        expect(result).toEqual({ success: true, summary: "1 section's page setup was not imported." });
+        const file = await buildDocxWithBody(body);
+        const summary = "1 section's page setup was not imported.";
+        const result = await assertJson<ImportResult>(await importRequest(docPath.id, file));
+        expect(result).toEqual({ success: true, summary });
+        const uploaded = await upload(file, 'sections.docx');
+        const converted = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        expect([converted.path.name, converted.summary]).toEqual(['sections.eigendoc', summary]);
     });
 
     test('import saves a version first, which restores the document as it was', async () => {
@@ -296,7 +302,7 @@ describe('Eigendoc docx import/convert', () => {
         expect(rows.map((row) => row?.name)).toContain(await docImageName(docPath.id));
     });
 
-    // The Worker reads no config: the job carries the origin, so a link into this instance comes back root-relative.
+    // The child process reads no config: the job carries the origin, so a link into this instance comes back root-relative.
     test('import makes a link to this instance root-relative', async () => {
         const docPath = await createDoc('origin-import-target');
         const docx = await buildDocxWithBody(

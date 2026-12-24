@@ -150,7 +150,7 @@ describe('two files that define one TZID', () => {
         const calendarId = await defaultCalendarId(harness);
         for (const [uid, body] of Object.entries(files))
             await putResource(harness.instance, calendarId, `${uid}.ics`, body);
-        const text = await harness.instance.exportEvents(calendarId);
+        const text = await harness.instance.exportEvents(calendarId, 'write');
 
         const target = await makeCalendar();
         await target.instance.importEvents(await defaultCalendarId(target), new TextEncoder().encode(text));

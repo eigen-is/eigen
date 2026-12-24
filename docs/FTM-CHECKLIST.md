@@ -24,7 +24,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Admin | 26 | 10 | 4 | 12 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
 | Webmail | 19 | 12 | 3 | 4 | 0 |
-| Calendar | 17 | 6 | 2 | 9 | 0 |
+| Calendar | 17 | 7 | 2 | 8 | 0 |
 | Contacts and tasks | 4 | 3 | 1 | 0 | 0 |
 | Documents | 22 | 14 | 6 | 2 | 0 |
 | Word processing | 10 | 8 | 0 | 2 | 0 |
@@ -36,7 +36,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Platforms | 15 | 5 | 4 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **94** | **33** | **97** | **4** |
+| **Total** | **228** | **95** | **33** | **96** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -62,7 +62,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 | [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
 | [Mail pack](ROADMAP.md#mail-pack) | Aliases for a person, forwarding and rules, conversation view | 20, 59, 62 to 64, 67, 74, 75 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
-| [Calendar pack](ROADMAP.md#calendar-pack) | Reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 86, 89, 90, 92, 93, 174 |
+| [Calendar pack](ROADMAP.md#calendar-pack) | Reminders, a video link to an outside meeting server, colleagues' free time, working hours, week start, subscriptions, search | 82, 84, 85, 89, 90, 92, 93, 174 |
 
 These gaps still have no proposal and no roadmap row:
 
@@ -195,7 +195,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 83 | Who may view or edit, per calendar | Yes | Free/busy, read or write, per person or team | |
 | 84 | Working hours and work location | No | | [Calendar pack](ROADMAP.md#calendar-pack) |
 | 85 | See colleagues' availability when planning | Partly | Only when a colleague has shared their calendar with you, at least as free/busy. The guest picker shows no availability | [Calendar pack](ROADMAP.md#calendar-pack) |
-| 86 | Visibility per event | No | No private events and no free/busy flag per event | [Calendar pack](ROADMAP.md#calendar-pack) |
+| 86 | Visibility per event | Yes | Private hides the details from people who can only view the calendar, and Free leaves the time open | |
 | 87 | Repeating events: daily, weekly, monthly, every other week | Yes | Every so many days, weeks, months or years, on the weekdays or the day of the month you pick, with an end date or a number of times | |
 | 88 | Accept or decline invitations in the calendar | Yes | Accept, Maybe or Decline, for one date or the series | |
 | 89 | Reminders | Partly | The API and CalDAV keep reminders, so a phone's calendar shows them, but the web form has no reminder field | [Calendar pack](ROADMAP.md#calendar-pack) |

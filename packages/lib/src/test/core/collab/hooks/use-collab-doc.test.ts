@@ -336,6 +336,31 @@ describe('useCollabDoc connection state', () => {
         expect(h.state.unsyncedEdits).toBe(false);
     });
 
+    // How the server ends the socket of a reader who gets write: the reconnect's handshake sends what it refused.
+    test('a close with 1000 keeps the doc and its undo, and does not stop the provider', () => {
+        active = mount({ ...OPTIONS, undoScope: (doc) => doc.getMap('items') });
+        const h = active;
+        act(() => {
+            h.provider.open();
+            h.provider.finishSync();
+        });
+        const reload = jest.fn();
+        Object.defineProperty(window.location, 'reload', { value: reload, configurable: true });
+        const { doc, provider, undoManager } = h.state;
+        act(() => h.doc.getMap('items').set('refused', 1));
+
+        act(() => h.provider.close(1000));
+
+        expect(h.state.doc).toBe(doc);
+        expect(h.state.provider).toBe(provider);
+        expect(h.state.undoManager).toBe(undoManager);
+        expect(undoManager?.canUndo()).toBe(true);
+        expect(h.provider.disconnected).toBe(false);
+        expect(h.state.loaded).toBe(true);
+        expect(h.state.storageUnavailable).toBe(false);
+        expect(reload).not.toHaveBeenCalled();
+    });
+
     test('a silently dead socket arms unsyncedEdits once the close finally arrives', () => {
         active = mount(OPTIONS);
         const h = active;
@@ -827,6 +852,8 @@ describe('useCollabDoc for a reader who gets no socket', () => {
         expect(h.doc).not.toBe(overHttp);
         expect(h.state.loaded).toBe(false);
         expect(h.provider.doc).toBe(h.doc);
+        // The stored state can lack content the document holds, so none of it, deletes included, may reach the socket.
+        expect(Y.encodeStateAsUpdate(h.doc)).toEqual(Y.encodeStateAsUpdate(new Y.Doc()));
         act(() => {
             h.provider.open();
             h.provider.finishSync();

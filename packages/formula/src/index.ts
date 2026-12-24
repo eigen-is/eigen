@@ -1,5 +1,6 @@
 export type { Move } from './edit/move';
 export type { LineEdit } from './edit/transform';
+export { staysFixed } from './eval/facts';
 export { FUNCTIONS } from './functions/library';
 export type { Rewrite } from './recalc/edit-plan';
 export { EditRefusal } from './recalc/edit-plan';

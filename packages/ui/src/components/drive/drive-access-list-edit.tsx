@@ -1,8 +1,8 @@
 // The editable half of the Share dialog: add people or a team, change or remove each one's access, set the link's
 // general access and the day it ends and, for the owner, whether editors may share. It mounts with the dialog, so each
-// opening starts from the item as it is. Save sends only what changed, by the reference stored, so an old dialog can't
-// undo what another sharer added since. A person the server refuses shows under the people field. Anyone with the link
-// is offered where the server takes it, and always on an item that has it, so it can be closed.
+// opening starts from the item as it is, and Save sends only what changed, so an old dialog can't undo what another
+// sharer added since. A person the server refuses shows under the people field. What a folder above gives, a person or
+// everyone, shows with the folder's name and is changed on that folder.
 
 import { getDriveShareUrl } from '@workspace/lib/api';
 import { useAuth, useMyReference } from '@workspace/lib/auth';
@@ -52,7 +52,16 @@ import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserItem } from '../user/user-item';
-import { AccessExpiry, AccessLabel, GENERAL_ACCESS, GeneralAccess, lastDayBefore } from './drive-access-list';
+import {
+    AccessExpiry,
+    AccessLabel,
+    FOLDERS_FAILED_NOTE,
+    GENERAL_ACCESS,
+    GeneralAccess,
+    GeneralAccessRole,
+    lastDayBefore,
+    OpenAccessRow,
+} from './drive-access-list';
 
 const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map((value) => ({
     value,
@@ -75,7 +84,10 @@ export type DriveAccessListEditProps = {
 export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAccessListEditProps) {
     const [directListOverride, setDirectListOverride] = useState<DirectAccessItem[] | undefined>();
 
-    const { baseDirectList, directList, inheritedList } = useDriveAccess(path, directListOverride);
+    const { baseDirectList, directList, inheritedList, folderAccess, foldersFailed } = useDriveAccess(
+        path,
+        directListOverride,
+    );
 
     // Undefined until picked here, so a save that only changes people never sends back a general access or a sharing
     // rule another sharer has changed since.
@@ -118,9 +130,22 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const formId = useId();
 
     const { data: publicConfig } = usePublicConfig();
+    // An item that has a link keeps the choice, so it can be closed.
     const offersLink = path.visibility === 'link' || (publicConfig?.publicLinks === true && canHaveLink(path.type));
-    const choices = GENERAL_ACCESS_CHOICES.filter(({ value }) => value !== 'link' || offersLink);
+    const [widest, ...otherFolderAccess] = folderAccess ?? [];
+    const inherited = visibility === 'private' ? widest : undefined;
+    // With no access of its own the item still has the folder's, so that choice says so and not Restricted.
+    const privateChoice = widest && {
+        label: `Same as /${widest.sourceFolderName}`,
+        shortLabel: GENERAL_ACCESS[widest.visibility].label,
+    };
+    const choices = GENERAL_ACCESS_CHOICES.filter(({ value }) => value !== 'link' || offersLink).map((choice) =>
+        choice.value === 'private' ? { ...choice, ...privateChoice } : choice,
+    );
+    // The server keeps no date on Restricted, so one there is an access that expired.
+    const shownEnd = inherited ? inherited.visibilityExpiresAt : !visibilityOverride && path.visibilityExpiresAt;
     const linkNote = publicConfig?.publicLinks === false ? PUBLIC_LINKS_OFF_NOTE : PUBLIC_LINK_NOTE;
+    const needsFolders = visibility === 'private' && !folderAccess;
 
     // A pick's reference, else the one a known address names, else the address typed, which the server turns into a
     // member's when one holds it. Your own address is your own entry.
@@ -152,11 +177,11 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     // One row per person: what a folder gives someone the item names too is a note on their own row.
     const inheritedOnly = inheritedList.filter(({ id }) => !directList.some((item) => item.id === id));
     const alsoFromFolder = (id: Reference) => {
-        const inherited = inheritedList.find((item) => item.id === id);
+        const fromFolder = inheritedList.find((item) => item.id === id);
         return (
-            inherited && (
+            fromFolder && (
                 <>
-                    (also <AccessLabel access={inherited} /> from /{inherited.sourceFolderName})
+                    (also <AccessLabel access={fromFolder} /> from /{fromFolder.sourceFolderName})
                 </>
             )
         );
@@ -196,10 +221,6 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         );
     };
 
-    const handleVisibilityChange = (newVisibility: DriveVisibility) => {
-        setVisibilityOverride(newVisibility);
-    };
-
     // A date travels with the access the person sees, even if another sharer changes it before Save.
     const handleEndChange = (newEnd: Date | null) => {
         setVisibilityOverride(visibility);
@@ -208,7 +229,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
     // Another access starts without a date.
     const handleGeneralAccessChange = (value: DriveVisibility) => {
-        handleVisibilityChange(value);
+        setVisibilityOverride(value);
         setEndOverride(null);
     };
 
@@ -386,44 +407,59 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
             <Separator />
 
-            <div>
-                <h4 className="text-sm font-medium mb-2">General access</h4>
-                <GeneralAccess
-                    visibility={visibility}
-                    choice={
-                        <OptionSelect
-                            aria-label="General access"
-                            // A signed-in link that lets people edit is the same choice; the picker on the right says.
-                            value={visibility === 'public-write' ? 'public-read' : visibility}
-                            onChange={handleGeneralAccessChange}
-                            options={choices}
-                            className="-ml-2 h-7 max-w-full border-transparent px-2 font-medium shadow-none hover:bg-accent"
-                        />
-                    }
-                    description={visibility === 'link' ? linkNote : undefined}
-                    note={
-                        visibility !== 'private' ? (
-                            <ExpiryPicker end={end} onChange={handleEndChange} />
-                        ) : (
-                            // The server keeps no date on Restricted, so one there is an access that expired.
-                            !visibilityOverride &&
-                            path.visibilityExpiresAt && <AccessExpiry end={path.visibilityExpiresAt} expired />
-                        )
-                    }
-                >
-                    {(visibility === 'public-read' || visibility === 'public-write') && (
-                        <OptionSelect
-                            aria-label="Link permission"
-                            value={visibility}
-                            onChange={handleVisibilityChange}
-                            options={LINK_PERMISSIONS}
-                            className="h-7 w-28"
-                        />
-                    )}
-                </GeneralAccess>
+            <div className="space-y-2">
+                <h4 className="text-sm font-medium">General access</h4>
+                {needsFolders && !foldersFailed ? (
+                    // As tall as the row it holds the place of.
+                    <div className="h-11" />
+                ) : (
+                    <GeneralAccess
+                        visibility={inherited?.visibility ?? visibility}
+                        choice={
+                            <OptionSelect
+                                aria-label="General access"
+                                aria-describedby={`${formId}-general-access`}
+                                // A signed-in link that lets people edit is the same choice; the picker on the right says.
+                                value={visibility === 'public-write' ? 'public-read' : visibility}
+                                onChange={handleGeneralAccessChange}
+                                options={choices}
+                                className="-ml-2 max-w-[calc(100%+0.5rem)] border-transparent px-2 font-medium shadow-none hover:bg-accent data-[size=default]:h-7"
+                            />
+                        }
+                        description={visibility === 'link' ? linkNote : needsFolders ? FOLDERS_FAILED_NOTE : undefined}
+                        descriptionId={`${formId}-general-access`}
+                        inheritedFrom={inherited?.sourceFolderName}
+                        note={
+                            visibility !== 'private' ? (
+                                <ExpiryPicker end={end} onChange={handleEndChange} />
+                            ) : (
+                                shownEnd && <AccessExpiry end={shownEnd} expired={!inherited} />
+                            )
+                        }
+                    >
+                        {inherited && (
+                            // As tall as the picker, so the role stands beside its text.
+                            <div className="flex h-7 items-center">
+                                <GeneralAccessRole visibility={inherited.visibility} />
+                            </div>
+                        )}
+                        {(visibility === 'public-read' || visibility === 'public-write') && (
+                            <OptionSelect
+                                aria-label="Link permission"
+                                value={visibility}
+                                onChange={setVisibilityOverride}
+                                options={LINK_PERMISSIONS}
+                                className="h-7 w-28"
+                            />
+                        )}
+                    </GeneralAccess>
+                )}
+                {(inherited ? otherFolderAccess : folderAccess)?.map((access) => (
+                    <OpenAccessRow key={access.visibility} access={access} />
+                ))}
 
                 {isEffectiveOwner && (
-                    <label className="mt-2 flex items-center cursor-pointer">
+                    <label className="flex items-center cursor-pointer">
                         <div className="w-8 h-8 flex items-center justify-center shrink-0">
                             <Checkbox checked={!sharingRestricted} onCheckedChange={handleSharingRestrictedChange} />
                         </div>
