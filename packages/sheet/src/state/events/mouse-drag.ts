@@ -68,9 +68,9 @@ export function handleOverlayMouseUp(
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
     if (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow) {
         if (document.activeElement?.id === 'sheet-functionbox-cell') {
-            if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, 0, undefined, false);
+            if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, { refreshRangeSelect: false });
         } else if (cellInput) {
-            handleFormulaInput(ctx, fxInput, cellInput, 0, undefined, false);
+            handleFormulaInput(ctx, fxInput, cellInput, { refreshRangeSelect: false });
         }
     }
 

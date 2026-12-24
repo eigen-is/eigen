@@ -10,17 +10,20 @@ import { workbookContextFactory } from '../factories/context';
 installHappyDom();
 
 let input: HTMLDivElement;
+let bar: HTMLDivElement;
 let ctx: Context;
 beforeEach(() => {
     input = document.createElement('div');
     input.id = 'sheet-rich-text-editor';
     input.contentEditable = 'true';
-    // The editor is pre-wrap, so a browser reads a typed newline back; happy-dom's innerText drops it.
-    Object.defineProperty(input, 'innerText', { get: () => input.textContent });
+    bar = document.createElement('div');
+    bar.id = 'sheet-functionbox-cell';
+    // The editors are pre-wrap, so a browser reads a typed newline back; happy-dom's innerText drops it.
+    for (const editor of [input, bar]) Object.defineProperty(editor, 'innerText', { get: () => editor.textContent });
     document.body.append(input);
     input.focus();
     document.getSelection()?.collapse(input, 0);
-    ctx = workbookContextFactory();
+    ctx = workbookContextFactory({ editingCellPosition: [0, 0] });
 });
 afterEach(() => input.remove());
 
@@ -42,16 +45,26 @@ function pasteAtCaret(text: string) {
     document.getSelection()?.collapse(node, text.length);
 }
 
-// A character key, then the editor's onChange. Alt+Enter types a newline and does not reach onChange.
+function backspace() {
+    const selection = document.getSelection();
+    const { anchorNode, anchorOffset } = selection ?? {};
+    if (!(anchorNode instanceof Text) || !anchorOffset) throw new Error('no character before the caret');
+    anchorNode.deleteData(anchorOffset - 1, 1);
+    selection?.collapse(anchorNode, anchorOffset - 1);
+}
+
+// Each key, then the editor's input event. Alt+Enter is two: a newline with a space, and the delete of that space.
 function type(keys: string) {
     for (const key of keys) {
-        const preText = input.innerText;
         if (key === '\n') {
-            pasteAtCaret(key);
+            pasteAtCaret('\n ');
+            handleFormulaInput(ctx, bar, input);
+            backspace();
+            handleFormulaInput(ctx, bar, input);
             continue;
         }
         typeAtCaret(key);
-        handleFormulaInput(ctx, null, input, key.toUpperCase().charCodeAt(0), preText);
+        handleFormulaInput(ctx, bar, input);
     }
 }
 
@@ -59,7 +72,7 @@ describe('typing a formula key by key', () => {
     for (const formula of ['=SUM(A2:\nA4)', '=VLOOKUP("k3",A1:B4,2)', '="ab"&"c"', '=1+\n2']) {
         test(JSON.stringify(formula), () => {
             type(formula);
-            expect(input.textContent).toBe(formula);
+            expect([input.textContent, bar.textContent]).toEqual([formula, formula]);
         });
     }
 
@@ -70,5 +83,13 @@ describe('typing a formula key by key', () => {
         document.getSelection()?.collapse(rpar, 0);
         type('A1,"x"');
         expect(input.textContent).toBe('=SUM(A1,"x")');
+    });
+
+    test('a text over all of it', () => {
+        type('=A1');
+        input.replaceChildren();
+        document.getSelection()?.collapse(input, 0);
+        type('hello');
+        expect(input.textContent).toBe('hello');
     });
 });

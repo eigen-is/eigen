@@ -1,12 +1,12 @@
 // Editing a formula as text: functionHTMLGenerate colors its references, numbers and strings as spans, and
-// handleFormulaInput rebuilds them on each keystroke in the cell editor or the formula bar, puts the caret back and
-// updates the reference highlights on the grid. The helpers here also read the token at the caret, for the function
-// suggestions and the hint of the function the caret is in.
+// handleFormulaInput takes each input in the cell editor or the formula bar over into the other one, rebuilds the
+// spans with the caret put back, and updates the reference highlights on the grid. The helpers here also read the token
+// at the caret, for the function suggestions and the hint of the function the caret is in.
 
 import { escapeHtml } from '@workspace/lib/html';
 import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
-import { editedCellLook, endRangeSelect } from './cell';
+import { clearFormulaAids, editedCellLook, endRangeSelect } from './cell';
 import { rangeColor } from './color';
 import { selectionTextOffsets, selectTextOffsets } from './cursor';
 import { createRangeHighlight } from './formula-range';
@@ -439,38 +439,35 @@ export function functionCallHtml(name: string) {
     return `<span dir="auto" class="sheet-formula-text-color">=</span><span dir="auto" class="sheet-formula-text-color">${escapeHtml(name)}</span><span dir="auto" class="sheet-formula-text-color">(</span>`;
 }
 
+// Takes an input in one editor over into the other, which until then holds the text from before it. An input that is
+// not `finished` is half of a change the browser still makes, which a rebuild of its editor would break.
 export function handleFormulaInput(
     ctx: Context,
-    $copyTo: HTMLDivElement | null | undefined,
+    $copyTo: HTMLDivElement | null,
     $editor: HTMLDivElement,
-    kcode: number,
-    preText?: string,
-    refreshRangeSelect = true,
+    { finished = true, refreshRangeSelect = true }: { finished?: boolean; refreshRangeSelect?: boolean } = {},
 ) {
-    const value1txt = preText ?? $editor.innerText;
-    let value = $editor.innerText;
-    if (value.startsWith('=') && (kcode !== 229 || value.length === 1)) {
+    // A character typed with Option lands in a closed cell without opening it, and is then no edit.
+    if (ctx.editingCellPosition.length === 0) return;
+    const text = $editor.innerText;
+    const caret = selectionTextOffsets($editor)?.end ?? text.length;
+    if (text.startsWith('=') && !finished) {
+        if ($copyTo) $copyTo.innerHTML = functionHTMLGenerate(text);
+    } else if (text.startsWith('=')) {
         if (!refreshRangeSelect) setRangeIndexes(getRangeIndexes($editor));
-        value = functionHTMLGenerate(value);
+        const html = functionHTMLGenerate(text);
         if (!refreshRangeSelect && formulaHints.functionHTMLIndex < formulaHints.rangeIndexes.length)
             refreshRangeSelect = true;
-        // Counting the text before the key sets functionHTMLIndex, the index the next picked reference takes.
-        functionHTMLGenerate(value1txt);
 
         resetRangeIndexes();
 
-        const caret = selectionTextOffsets($editor)?.end ?? value1txt.length;
-        $editor.innerHTML = value;
-        if ($copyTo) $copyTo.innerHTML = value;
+        $editor.innerHTML = html;
+        if ($copyTo) $copyTo.innerHTML = html;
         selectTextOffsets($editor, caret, caret);
 
         if (refreshRangeSelect) {
             endRangeSelect(ctx);
-
-            if (kcode !== 46) {
-                // Do not execute this function on delete
-                createRangeHighlight(ctx, value);
-            }
+            createRangeHighlight(ctx, html);
 
             ctx.picker.started = false;
             ctx.picker.dragColumn = false;
@@ -478,16 +475,17 @@ export function handleFormulaInput(
 
             updateFunctionHint(ctx, $editor);
         }
-    } else if (value1txt.startsWith('=') && !value.startsWith('=')) {
-        if ($copyTo) $copyTo.innerHTML = escapeHtml(value);
-        $editor.innerHTML = escapeHtml(value);
-    } else if (!value1txt.startsWith('=')) {
-        if (!$copyTo) return;
-        if ($copyTo.id === 'sheet-rich-text-editor') {
-            const caret = selectionTextOffsets($editor)?.end ?? value.length;
-            replaceEditorText($copyTo, editedCellLook(ctx), value, caret);
-        } else {
-            $copyTo.innerHTML = escapeHtml(value);
-        }
+    } else if ($copyTo?.innerText.startsWith('=') || $editor.querySelector('[class^="sheet-formula"]')) {
+        // The text is no formula any more, though its colored spans can outlast a composition.
+        clearFormulaAids(ctx);
+        const html = escapeHtml(text);
+        if ($copyTo) $copyTo.innerHTML = html;
+        if (!finished) return;
+        $editor.innerHTML = html;
+        selectTextOffsets($editor, caret, caret);
+    } else if ($copyTo?.id === 'sheet-rich-text-editor') {
+        replaceEditorText($copyTo, editedCellLook(ctx), text, caret);
+    } else if ($copyTo) {
+        $copyTo.innerHTML = escapeHtml(text);
     }
 }

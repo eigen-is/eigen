@@ -6,7 +6,7 @@ installHappyDom();
 
 const { act } = await import('react');
 const { mountWorkbook } = await import('../mounted-workbook');
-const { selectTextOffsets } = await import('../../../state/modules/cursor');
+const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
 
 const CELL_EDITOR = '#sheet-rich-text-editor';
 const FORMULA_BAR = '#sheet-functionbox-cell';
@@ -33,17 +33,22 @@ async function mount(d5: CellContent | null = null) {
             grid.find(selector).dispatchEvent(event);
         });
     const enter = (selector: string) => key(selector, { key: 'Enter', keyCode: 13 });
-    // One input that leaves the field holding `text`, with the caret after what it typed, as a browser reports it.
-    const input = (selector: string, text: string, caret = text.length) =>
+    // One change the browser makes in the field, and the input that reports it.
+    const change = (selector: string, make: (field: HTMLElement) => void, init?: InputEventInit) =>
         act(async () => {
             const field = grid.find(selector);
             field.focus();
+            make(field);
+            field.dispatchEvent(new InputEvent('input', { bubbles: true, ...init }));
+        });
+    // An input that leaves the field holding `text`, with the caret after what it typed.
+    const input = (selector: string, text: string, caret = text.length) =>
+        change(selector, (field) => {
             field.textContent = text;
             selectTextOffsets(field, caret, caret);
-            field.dispatchEvent(new Event('input', { bubbles: true }));
         });
     const stored = () => grid.book().sheet('s1')?.content(4, 3);
-    return { ...grid, text, key, enter, input, stored };
+    return { ...grid, text, key, enter, change, input, stored };
 }
 
 test('the formula bar shows the cell pressed after a text was typed in another', async () => {
@@ -129,4 +134,113 @@ test('a styled text that starts with an apostrophe shows and keeps one in the fo
     await grid.input(FORMULA_BAR, "'s-HertogenX");
     await grid.enter(FORMULA_BAR);
     expect(grid.stored()).toEqual({ s: [{ v: "'s-Her", bl: 1 }, { v: 'togenX' }] });
+});
+
+test.each([
+    ['cell editor', CELL_EDITOR, FORMULA_BAR],
+    ['formula bar', FORMULA_BAR, CELL_EDITOR],
+])('text a menu or an Option key puts in the %s shows in both editors and is stored', async (_, selector, other) => {
+    const grid = await mount();
+    await grid.key(selector, { key: 'F2', keyCode: 113 });
+    await grid.input(selector, 'me');
+    expect(grid.text(other)).toBe('me');
+    await grid.key(selector, { key: '@', keyCode: 50, altKey: true });
+    await grid.input(selector, 'me@');
+    expect(grid.text(other)).toBe('me@');
+    await grid.enter(selector);
+    expect(grid.stored()).toEqual({ v: 'me@' });
+});
+
+// What the browser fires as it composes a text, and as a drag takes the text from where it was.
+const HALF_INPUTS: [string, InputEventInit][] = [
+    ['a composition', { inputType: 'insertCompositionText', isComposing: true }],
+    ['the delete of a drag', { inputType: 'deleteByDrag' }],
+];
+const HALVES = EDITORS.flatMap(([name, selector]) =>
+    HALF_INPUTS.map(([half, init]) => [half, name, selector, init] as const),
+);
+
+test.each(HALVES)('%s in a formula in the %s leaves its spans to the browser', async (_, __, selector, init) => {
+    const grid = await mount();
+    await grid.type(selector, '=A1+B2');
+    const field = grid.find(selector);
+    // The browser goes on in the spans it began in.
+    const [equals, , , dragged] = field.children;
+    await grid.change(selector, () => dragged.remove(), init);
+    expect([grid.text(CELL_EDITOR), grid.text(FORMULA_BAR)]).toEqual(['=A1+', '=A1+']);
+    await grid.change(selector, () => equals.after(dragged));
+    expect([grid.text(CELL_EDITOR), grid.text(FORMULA_BAR)]).toEqual(['=B2A1+', '=B2A1+']);
+});
+
+test.each(EDITORS)('a text composed over a formula in the %s is stored without its colors', async (_, selector) => {
+    const grid = await mount();
+    await grid.type(selector, '=A1');
+    const field = grid.find(selector);
+    // The browser composes into the span of the reference.
+    const [equals, reference] = field.children;
+    equals.remove();
+    for (const text of ['に', '日本']) {
+        const compose = () => {
+            reference.textContent = text;
+        };
+        await grid.change(selector, compose, { inputType: 'insertCompositionText', isComposing: true });
+    }
+    await act(async () => {
+        field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本' }));
+    });
+    await grid.enter(selector);
+    expect(grid.stored()).toEqual({ v: '日本' });
+});
+
+test('a press on the cell editor that ends a composition in the formula bar keeps the caret it placed', async () => {
+    const grid = await mount();
+    await grid.type(FORMULA_BAR, 'ab');
+    const compose = (field: HTMLElement) => {
+        field.textContent = 'abに';
+    };
+    await grid.change(FORMULA_BAR, compose, { inputType: 'insertCompositionText', isComposing: true });
+    const editor = grid.find(CELL_EDITOR);
+    // The browser places the caret first and ends the composition after it.
+    selectTextOffsets(editor, 1, 1);
+    await act(async () => {
+        const end = new CompositionEvent('compositionend', { bubbles: true, data: 'に' });
+        grid.find(FORMULA_BAR).dispatchEvent(end);
+    });
+    expect(selectionTextOffsets(editor)).toEqual({ start: 1, end: 1 });
+});
+
+test.each(EDITORS)('a text typed over =SU in the %s is stored as typed on Enter', async (_, selector) => {
+    const grid = await mount();
+    await grid.type(selector, '=SU');
+    // The browser types on in the color of what the text replaced.
+    const typeOver = () => {
+        grid.find(selector).innerHTML = '<span style="color: rgb(193, 35, 43)">h</span>';
+    };
+    await grid.change(selector, typeOver, { inputType: 'insertText', data: 'h' });
+    await grid.enter(selector);
+    expect(grid.stored()).toEqual({ v: 'h' });
+});
+
+test('a reference taken out with Delete takes its box off the grid', async () => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, '=A1+B2');
+    await grid.key(CELL_EDITOR, { key: 'Delete', keyCode: 46 });
+    await grid.input(CELL_EDITOR, '=A1+');
+    expect(grid.context().formulaRangeHighlight.length).toBe(1);
+});
+
+test('an Option character on a closed cell leaves its formula in the formula bar', async () => {
+    const grid = await mount({ f: '=1+1' });
+    await grid.key(CELL_EDITOR, { key: '€', keyCode: 50, altKey: true });
+    await grid.input(CELL_EDITOR, '€');
+    expect(grid.text(FORMULA_BAR)).toBe('=1+1');
+});
+
+test.each(EDITORS)('typing goes on behind a cell pressed after a pasted reference in the %s', async (_, selector) => {
+    const grid = await mount();
+    await grid.type(selector, '=');
+    await grid.input(selector, '=A1+');
+    await grid.pressCell(1, 1);
+    expect(grid.text(selector)).toBe('=A1+B2');
+    expect(document.getSelection()?.anchorNode?.parentElement?.closest('span')?.textContent).toBe('B2');
 });
