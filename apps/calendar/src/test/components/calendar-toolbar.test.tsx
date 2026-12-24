@@ -41,6 +41,8 @@ async function renderToolbar(isMobile: boolean): Promise<string[]> {
         setAppName: () => {},
         documentTitle: '',
         setDocumentTitle: () => {},
+        documentPeople: [],
+        setDocumentPeople: () => {},
         sidebarOpen: false,
         setSidebarOpen: () => {},
         sidebarColumnShown: false,

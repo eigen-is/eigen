@@ -22,7 +22,7 @@ const seen: {
     search?: Props;
     docArgs?: unknown[];
 } = {};
-const layout = { isMobile: false };
+const layout = { isMobile: false, setDocumentPeople: () => {} };
 const centerOn = mock((_el: VectorElement, _rightInsetPx?: number) => {});
 const updateMeta = mock((_meta: { background: string | null }) => {});
 // One object per hook, so the editor's memos and effects see stable values.

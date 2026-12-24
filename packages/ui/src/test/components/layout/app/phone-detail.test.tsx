@@ -36,6 +36,8 @@ async function render(isMobile: boolean) {
         setAppName: () => {},
         documentTitle: '',
         setDocumentTitle: () => {},
+        documentPeople: [],
+        setDocumentPeople: () => {},
         sidebarOpen: false,
         setSidebarOpen: () => {},
         sidebarColumnShown: false,

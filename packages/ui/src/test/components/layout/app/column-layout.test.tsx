@@ -18,6 +18,8 @@ async function render(width: Width, isMobile = false) {
         setAppName: () => {},
         documentTitle: '',
         setDocumentTitle: () => {},
+        documentPeople: [],
+        setDocumentPeople: () => {},
         sidebarOpen: false,
         setSidebarOpen: () => {},
         sidebarColumnShown: false,

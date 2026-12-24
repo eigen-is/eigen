@@ -18,6 +18,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_STICKIES } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
+import { useDocumentPeople } from '@workspace/ui/components/collab';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
     ActivityPanel,
@@ -146,6 +147,7 @@ export function StickiesBoard({
     const presenceCardIds = useMemo(() => (workingCardId ? [workingCardId] : []), [workingCardId]);
     useStickiesPresence(provider, user, presenceCardIds);
     const cardPresence = useCardPresence(provider);
+    useDocumentPeople(provider);
 
     // The undo keys are off while a dialog, such as the card editor, or the activity column has the focus, so ⌘Z
     // there never undoes the board.

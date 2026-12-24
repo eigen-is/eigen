@@ -2,12 +2,16 @@
 // open or the screen is a phone. Components read it with useLayout.
 
 import { createContext, useContext } from 'react';
+import type { DocumentPerson } from '../../collab/use-document-people';
 
 type LayoutContextType = {
     appName: string;
     setAppName: (name: string) => void;
     documentTitle: string;
     setDocumentTitle: (title: string) => void;
+    // The others in the open document, for the top bar's pictures.
+    documentPeople: readonly DocumentPerson[];
+    setDocumentPeople: (people: readonly DocumentPerson[]) => void;
     sidebarOpen: boolean;
     setSidebarOpen: (open: boolean) => void;
     // True while the mobile sidebar column has taken over the viewport — the one
@@ -25,6 +29,8 @@ export const LayoutContext = createContext<LayoutContextType>({
     setAppName: () => {},
     documentTitle: '',
     setDocumentTitle: () => {},
+    documentPeople: [],
+    setDocumentPeople: () => {},
     sidebarOpen: false,
     setSidebarOpen: () => {},
     sidebarColumnShown: false,

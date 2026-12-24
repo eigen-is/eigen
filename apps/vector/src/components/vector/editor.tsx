@@ -6,6 +6,7 @@ import { useAuth } from '@workspace/lib/auth';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { VectorElement } from '@workspace/lib/vector';
 import { VECTOR_STYLE_DEFAULTS } from '@workspace/lib/vector';
+import { useDocumentPeople } from '@workspace/ui/components/collab';
 import { useLayout } from '@workspace/ui/components/layout/app';
 import { ColorRow, PropertySection, useAspectLock } from '@workspace/ui/components/properties-panel';
 import type { CanvasHandle } from '@workspace/ui/components/vector';
@@ -59,6 +60,7 @@ export function VectorEditor({
     const { user } = useAuth();
     // '' is the infinite canvas' frame: every peer publishes it, so every peer is visible.
     const publishCursor = useCanvasPresence(doc.provider, user, selectedIds, '');
+    useDocumentPeople(doc.provider);
 
     const selectedElements = useMemo(
         () => doc.elements.filter((el) => selectedIds.includes(el.id)),

@@ -12,6 +12,7 @@ import {
     SLIDES_STYLE_DEFAULTS,
     serializeBackgroundFill,
 } from '@workspace/lib/vector';
+import { useDocumentPeople } from '@workspace/ui/components/collab';
 import type { MenuSectionsProps } from '@workspace/ui/components/context-menu';
 import { ContextMenuAnchor, MenuSections, useContextMenu } from '@workspace/ui/components/context-menu';
 import { DocumentImportPicker } from '@workspace/ui/components/drive';
@@ -87,6 +88,7 @@ export function SlideEditor({
     const { user } = useAuth();
     // Presence carries the frame, so a peer's cursor shows only on the slide they are on.
     const publishCursor = useCanvasPresence(doc.provider, user, selectedIds, frameId);
+    useDocumentPeople(doc.provider);
     const { resolveMediaUrl } = useMediaResolver();
     const { mutateAsync: uploadFile } = useUploadFile(ownerId, path.mountId);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);

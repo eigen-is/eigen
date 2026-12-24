@@ -196,6 +196,8 @@ const LAYOUT = {
     setAppName: () => {},
     documentTitle: '',
     setDocumentTitle: () => {},
+    documentPeople: [],
+    setDocumentPeople: () => {},
     sidebarOpen: false,
     setSidebarOpen: () => {},
     sidebarColumnShown: false,
