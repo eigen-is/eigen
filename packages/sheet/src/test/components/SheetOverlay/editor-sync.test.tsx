@@ -52,6 +52,18 @@ test('the formula bar follows a text typed again in the next cell', async () => 
     expect(grid.text(FORMULA_BAR)).toBe('5');
 });
 
+test('a styled text that ends in a comma takes no reference from the cell pressed next', async () => {
+    const grid = await mount(RICH);
+    await grid.key(CELL_EDITOR, { key: 'F2', keyCode: 113 });
+    await grid.change(CELL_EDITOR, (field) => {
+        field.querySelector('span:last-child')?.append(',');
+        field.normalize();
+        selectTextOffsets(field, 12, 12);
+    });
+    await grid.pressCell(7, 5);
+    expect(grid.stored()).toEqual({ s: [{ v: 'Hello ' }, { v: 'World,', bl: 1 }] });
+});
+
 test.each(EDITORS)('a function picked from the list in the %s is stored whole', async (_, selector) => {
     const grid = await mount();
     await grid.type(selector, '=PI');

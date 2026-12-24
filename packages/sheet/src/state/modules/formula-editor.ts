@@ -351,13 +351,16 @@ export function updateFunctionHint(ctx: Context, $editor: HTMLDivElement) {
     }
 }
 
-// Whether the caret sits where a picked range goes, after an opening bracket, a comma or an operator. It also notes
-// the span the range goes after.
+// Whether the caret sits where a picked range goes: in a formula, after an opening bracket, a comma or an operator. It
+// also notes the span the range goes after.
 export function caretTakesRange(ctx: Context) {
     const currSelection = window.getSelection();
     if (currSelection == null) return false;
     let anchor = currSelection.anchorNode;
     if (!anchor?.textContent) return false;
+    const element = anchor instanceof Element ? anchor : anchor.parentElement;
+    const editor = element?.closest('#sheet-rich-text-editor, #sheet-functionbox-cell');
+    if (!editor?.textContent?.startsWith('=')) return false;
     const { anchorOffset } = currSelection;
     if (anchor.parentNode?.nodeName.toLowerCase() === 'span' && anchorOffset !== 0) {
         let txt = anchor.textContent.trim();
