@@ -1,7 +1,7 @@
 // Crop mode on a Docs picture: how it starts and ends, its keys, and what is drawn over the picture meanwhile. The
 // selected figure's plugin state says which picture is cropped, so the mode ends with the selection. The page holds
-// still during a drag: the overlay lies over the figure's own box, and each drop writes the frame and the crop at once,
-// after which the text flows again. ProseMirror keeps the focus and the keys all the while.
+// still during a drag: the overlay lies over the figure's own box, and each drop is one write, after which the text flows
+// again. The keys are the editor's, so whatever starts or changes a crop gives it the focus.
 
 import type { Editor } from '@tiptap/core';
 import { Extension } from '@tiptap/core';
@@ -11,7 +11,15 @@ import type { NodeViewProps } from '@tiptap/react';
 import type { FigureAttrs } from '@workspace/lib/docs/eigendoc';
 import { MAX_PAPER_PX, readFigureAttrs } from '@workspace/lib/docs/eigendoc';
 import type { Box, CropChange, CropDraft } from '@workspace/lib/vector';
-import { applyCropChange, clamp, NO_CROP, parseCrop, serializeCrop } from '@workspace/lib/vector';
+import {
+    applyCropChange,
+    clamp,
+    NO_CROP,
+    NUDGE_STEP,
+    NUDGE_STEP_LARGE,
+    parseCrop,
+    serializeCrop,
+} from '@workspace/lib/vector';
 import { CropOverlay } from '@workspace/ui/components/transform/crop-overlay';
 import type { ObjectTransformProps } from '@workspace/ui/components/transform/object-transform';
 import { useRef, useState } from 'react';
@@ -29,9 +37,6 @@ import { FramedPicture } from './framed-picture';
 import type { PaperRoom } from './positioned-figure';
 import { roomOnPaper } from './positioned-figure';
 
-// How far an arrow key moves the picture under its frame (px), and with Shift, as on a canvas.
-const NUDGE = 1;
-const BIG_NUDGE = 10;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const;
 
 function figureImage(view: EditorView, pos: number): HTMLImageElement | null {
@@ -85,30 +90,29 @@ function cropStart(figure: FigureAttrs, { width, height }: FigureSize): CropDraf
     );
 }
 
-// Writes only what changed since `start`, so a drag of the picture keeps a peer's resize done meanwhile, and one that
-// changes nothing is no undo step. A crop on a figure that stores no height gets its frame's.
-function writeCrop(editor: Editor, pos: number, start: CropDraft, { frame, crop }: CropDraft) {
+// The frame and its crop go in one write, as each is wrong without the other.
+function writeFrame(editor: Editor, pos: number, start: Box, { frame, crop }: CropDraft) {
+    if (frame.width === start.width && frame.height === start.height) return;
     const figure = readFigureAttrs(editor.state.doc.nodeAt(pos)?.attrs ?? {});
-    const cropped = serializeCrop(crop) !== serializeCrop(start.crop);
-    const wider = frame.width !== start.frame.width;
-    const taller = frame.height !== start.frame.height;
-    if (!cropped && !wider && !taller) return;
     editor.commands.resizeFigure(pos, {
-        ...(cropped && { crop: serializeCrop(crop) || null }),
-        ...(wider && { width: frame.width }),
-        ...((taller || !figure.height) && { height: frame.height }),
-        ...shiftedOffsets(figure, { dx: frame.x - start.frame.x, dy: frame.y - start.frame.y }),
+        width: frame.width,
+        height: frame.height,
+        crop: serializeCrop(crop) || null,
+        ...shiftedOffsets(figure, { dx: frame.x - start.x, dy: frame.y - start.y }),
     });
 }
 
-function nudgePicture(editor: Editor, pos: number, dx: number, dy: number) {
+// Moves the picture as stored now under its frame, so a peer's resize done meanwhile stays.
+function movePicture(editor: Editor, pos: number, dx: number, dy: number) {
     const figure = readFigureAttrs(editor.state.doc.nodeAt(pos)?.attrs ?? {});
     const { width } = figure;
     const ratio = pictureRatio(editor.view, pos);
     const height = figure.height ?? (width && ratio ? width / ratio : null);
     if (!width || !height) return;
     const start = cropStart(figure, { width, height });
-    writeCrop(editor, pos, start, applyCropChange(start, { kind: 'photo', dx, dy }, flipsOf(figure)));
+    const crop = serializeCrop(applyCropChange(start, { kind: 'photo', dx, dy }, flipsOf(figure)).crop);
+    if (crop === serializeCrop(start.crop)) return;
+    editor.commands.resizeFigure(pos, { crop: crop || null, ...(!figure.height && { height: start.frame.height }) });
 }
 
 export const CropKeys = Extension.create({
@@ -122,12 +126,12 @@ export const CropKeys = Extension.create({
         const nudge = (dx: number, dy: number) => () => {
             const pos = selectedFigureAt(editor.state, 'figure');
             if (pos === null || !isCropping(editor.state)) return false;
-            nudgePicture(editor, pos, dx, dy);
+            movePicture(editor, pos, dx, dy);
             return true;
         };
         const arrows = Object.entries(ARROWS).flatMap(([key, [x, y]]) => [
-            [key, nudge(x * NUDGE, y * NUDGE)],
-            [`Shift-${key}`, nudge(x * BIG_NUDGE, y * BIG_NUDGE)],
+            [key, nudge(x * NUDGE_STEP, y * NUDGE_STEP)],
+            [`Shift-${key}`, nudge(x * NUDGE_STEP_LARGE, y * NUDGE_STEP_LARGE)],
         ]);
         return {
             ...Object.fromEntries(arrows),
@@ -213,7 +217,9 @@ export function FigureCrop({ editor, getPos, figure, src, size, getMaxWidth, scr
                 onTransform={(change, start) => setPreview(applied(change, start))}
                 onCommit={(change, start) => {
                     const pos = getPos();
-                    if (pos !== undefined) writeCrop(editor, pos, start, applied(change, start));
+                    if (pos === undefined) return;
+                    if (change.kind === 'photo') movePicture(editor, pos, change.dx, change.dy);
+                    else writeFrame(editor, pos, start.frame, applied(change, start));
                 }}
                 onGestureEnd={() => {
                     limits.current = null;
