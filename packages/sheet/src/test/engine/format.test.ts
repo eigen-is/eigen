@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
 import { parseDateTime, parseNumber } from '@workspace/formula/text';
-import { formatAfter, numberText, parseCellInput, wrapsText } from '../../engine/format';
+import { formatAfter, numberText, parseCellInput, textColor, wrapsText } from '../../engine/format';
 
 describe('engine/format — numberText', () => {
     test('15 significant digits, so float noise stays hidden', () => {
@@ -30,6 +30,11 @@ describe('engine/format — wrapsText', () => {
             false,
         ]);
     });
+});
+
+test("engine/format — textColor: an empty cell has its own color, never its format's", () => {
+    const look = { fa: '[Red]0;[Red]0;[Red]0;[Red]@', fc: '#00aa00' };
+    expect([textColor(look, null), textColor(look, 'a')]).toEqual(['#00aa00', '#ff0000']);
 });
 
 // A typed text, the value it is, the number format it brings and what a General cell then shows.

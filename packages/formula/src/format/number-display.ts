@@ -1,10 +1,11 @@
-// A value as an Excel number format shows it, such as 25% for 0.25 under 0%. Whatever shows a number goes through
-// it, such as a cell's display string, a chart's value ticks and the TEXT function. A number is shown as the 15 digit
-// decimal Excel holds and not as the double under it; a text, a boolean and an error take the text section, as in
-// Excel. It is the package's one use of numfmt, behind an entry of its own that holds no engine, so a document or a
-// slide formats a tick as the sheet does.
+// A value as an Excel number format shows it, such as 25% for 0.25 under 0%, and the color the format gives it. Whatever
+// shows a number goes through it, such as a cell's display string, a chart's value ticks and the TEXT function. A number
+// is shown as the 15 digit decimal Excel holds and not as the double under it; a text, a boolean and an error take the
+// text section, as in Excel. It is the package's one use of numfmt, behind an entry of its own that holds no engine, so
+// a document or a slide formats a tick as the sheet does.
 
-import { format, getFormatInfo } from 'numfmt';
+import type { FormatOptions } from 'numfmt';
+import { format, formatColor, getFormatInfo } from 'numfmt';
 import type { FormulaError } from '../values/errors';
 
 export { isDateFormat } from 'numfmt';
@@ -13,7 +14,19 @@ type Shown = number | string | boolean | FormulaError | null | undefined;
 
 // The day line is Google's: day 0 is 30 December 1899, a negative number is a day before it, and 1900 has no
 // 29 February as it has in Excel. Frozen, as our numfmt patch then merges it with numfmt's defaults once.
-const DAYS = Object.freeze({ leap1900: false });
+const DAYS: Readonly<Partial<FormatOptions>> = Object.freeze({ leap1900: false });
+
+// Excel's color for each name a format can use. CSS has another green.
+const NAMED_COLORS: Readonly<Record<string, string>> = {
+    black: '#000000',
+    blue: '#0000ff',
+    cyan: '#00ffff',
+    green: '#00ff00',
+    magenta: '#ff00ff',
+    red: '#ff0000',
+    white: '#ffffff',
+    yellow: '#ffff00',
+};
 
 // General is Excel's default-width General (1.23457E+11). The common formats, such as General, 0.00 and ;;;, answer here
 // without numfmt: a call of it costs about half a microsecond, and the painter calls per cell.
@@ -67,6 +80,19 @@ export function numberDisplay(value: Shown, fa = 'General'): string {
     return `${value < 0 && units > 0 ? '-' : ''}${integer}${fraction ? `.${fraction}` : ''}${percent ? '%' : ''}`;
 }
 
+// The color a format such as 0;[Red]-0 gives a value, as a hex, or undefined where the section the value takes names
+// none. The painter calls this per cell too, so a format without a bracket never reaches numfmt.
+export function numberColor(value: Shown, fa = 'General'): string | undefined {
+    if (!fa.includes('[')) return undefined;
+    try {
+        const color = formatColor(fa, plain(value), DAYS);
+        // numfmt gives a name, or the hex of a numbered color such as [Color 10].
+        return typeof color === 'string' ? (NAMED_COLORS[color] ?? color) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 // What a number format shows: a day, a month or a year (a time beside it or not), a time alone, elapsed time included, a
 // percent, or any other number.
 export function formatKind(fa: string): 'date' | 'time' | 'percent' | 'amount' {
@@ -106,5 +132,10 @@ function formatted(value: Shown, fa: string): string {
 }
 
 function shown(fa: string, value: Shown): string {
-    return format(fa, typeof value === 'object' && value !== null ? value.text : value, DAYS);
+    return format(fa, plain(value), DAYS);
+}
+
+// An error as its text, which is how numfmt reads one.
+function plain(value: Shown) {
+    return typeof value === 'object' && value !== null ? value.text : value;
 }

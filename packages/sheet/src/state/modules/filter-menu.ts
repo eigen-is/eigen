@@ -7,7 +7,7 @@ import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
 import { withRuleLook } from '../../engine/conditional-format';
-import { parseCellInput } from '../../engine/format';
+import { parseCellInput, textColor } from '../../engine/format';
 import type { Cell } from '../../engine/types';
 import { isRealNull, isRealNum } from '../../engine/validation';
 import type { Context, RuleView } from '../context';
@@ -319,8 +319,8 @@ function ownFilterHides(sheet: Sheet, col: number): (row: number) => boolean {
     };
 }
 
-// The cell and text colors a column's rows show, conditional formats included. A formula rule still waiting for answers
-// makes the column `late`: a row with no answer would filter wrongly.
+// The cell and text colors a column's rows show, those of conditional formats and number formats included. A formula rule
+// still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
 export function getFilterColumnColors(ctx: RuleView, col: number, startRow: number, endRow: number) {
     const bgMap = new Map<string, FilterColor>();
     const fcMap = new Map<string, FilterColor>();
@@ -333,25 +333,10 @@ export function getFilterColumnColors(ctx: RuleView, col: number, startRow: numb
     const hiddenByOwn = ownFilterHides(sheet, col);
     for (let r = startRow + 1; r <= endRow; r += 1) {
         const look = withRuleLook(sheet.look(r, col), checkCF(r, col, cfCompute));
-        const bg = toHexColor(look.bg ?? '#ffffff');
-        const fc = toHexColor(look.fc || '#000000');
-
         const hidden = hiddenByOwn(r);
-        const bgData = bgMap.get(bg);
-        if (bgData != null) {
-            bgData.rows.push(r);
-            if (hidden) bgData.checked = false;
-        } else {
-            bgMap.set(bg, { color: bg, checked: !hidden, rows: [r] });
-        }
+        addColor(bgMap, look.bg ?? '#ffffff', r, hidden);
         if (!isRealNull(scalarText(sheet, r, col))) {
-            const fcData = fcMap.get(fc);
-            if (fcData != null) {
-                fcData.rows.push(r);
-                if (hidden) fcData.checked = false;
-            } else {
-                fcMap.set(fc, { color: fc, checked: !hidden, rows: [r] });
-            }
+            addColor(fcMap, textColor(look, sheet.value(r, col)) || '#000000', r, hidden);
         }
     }
     const bgColors = [...bgMap.values()];
@@ -361,6 +346,17 @@ export function getFilterColumnColors(ctx: RuleView, col: number, startRow: numb
         fcColors: fcColors.length < 2 ? [] : fcColors,
         late: false,
     };
+}
+
+function addColor(colors: Map<string, FilterColor>, shown: string, row: number, hidden: boolean) {
+    const color = toHexColor(shown);
+    const listed = colors.get(color);
+    if (listed) {
+        listed.rows.push(row);
+        if (hidden) listed.checked = false;
+    } else {
+        colors.set(color, { color, checked: !hidden, rows: [row] });
+    }
 }
 
 // A color as six-digit hex, so one color written as rgb(), #rgb or #rrggbb lists once.

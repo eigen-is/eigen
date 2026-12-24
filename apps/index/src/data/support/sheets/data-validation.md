@@ -56,4 +56,4 @@ Every rule has these two settings:
 
 The values in the cells stay. A cell has one rule at a time, so a new rule on the same cells replaces the old one there.
 
-Copied cells take their rules along when you paste them in the same browser tab.
+Copied cells take their rules along when you paste them into the same spreadsheet, in the same browser tab.

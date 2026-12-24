@@ -121,6 +121,24 @@ describe('the filter menu reads the book', () => {
         ]);
     });
 
+    test('a text color is the one the number format gives the value', () => {
+        const fa = '0;[Red]-0';
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A2: 5, A3: -5 },
+                looks: [
+                    ['A2', { fa }],
+                    ['A3', { fa }],
+                ],
+            }),
+        );
+        const { fcColors } = getFilterColumnColors(ctx, 0, 0, 2);
+        expect(fcColors.map(({ color, rows }) => [color, rows])).toEqual([
+            ['#000000', [1]],
+            ['#ff0000', [2]],
+        ]);
+    });
+
     test('a range past the shown grid is read to its last row and column, never one past them', () => {
         const ctx = bookContext(
             workbookOf({ records: { filter: { f: { rect: [2, 1, GRID_ROWS - 1, GRID_COLUMNS - 1] } } } }),

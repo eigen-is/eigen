@@ -5,6 +5,7 @@ import { escapeHtml } from '@workspace/lib/html';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_FONT_SIZE, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, ConditionalFormatRecord, ImageRecord, Scalar, SheetContent } from '@workspace/lib/sheets/ops';
 import { generateNKeysBetween } from '@workspace/lib/vector';
+import { FORMAT_COLORS } from '../../../../../packages/sheet/src/test/format-colors';
 import { FONT_STACK_SANS } from '../../lib/document/font-stacks';
 import type { ExportMedia, HtmlExportMode } from '../../lib/document/transform/protocol';
 import { sanitizeExportHtml } from '../../lib/export/sanitize';
@@ -731,6 +732,17 @@ describe('Sheets HTML export — cell styling', () => {
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(out.css).not.toContain('rotate(');
         expect(out.css).not.toContain('writing-mode:vertical');
+    });
+});
+
+// The table's own text color is the one color beside the cell's.
+describe('Sheets HTML export — number format colors', () => {
+    const colorsIn = (text: string) => [...text.matchAll(/[;{"]color:(#\w+)/g)].map((m) => m[1]);
+
+    test.each(FORMAT_COLORS)('%s', (_, spec, color) => {
+        const read = bookOf(spec);
+        expect(colorsIn(renderSheetsHtml(read, NO_MEDIA, 'screen').css).sort()).toEqual([color, '#1a1a2e'].sort());
+        expect(colorsIn(renderSheetsPreviewHtml(read, NO_MEDIA).html)).toEqual(['#1a1a2e', color]);
     });
 });
 

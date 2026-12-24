@@ -1372,6 +1372,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VALUE` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `formatKind` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
+| `numberColor` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberFormatError` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `EXCEL_FUTURE_FUNCTIONS` | `@workspace/formula/names` | packages/formula/src/functions/excel-names.ts |
