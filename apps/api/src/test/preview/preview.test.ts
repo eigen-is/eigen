@@ -146,6 +146,17 @@ describe('Preview', () => {
         expect(data.mode).toBe('code');
     });
 
+    test.each([
+        { name: 'empty.md', mimeType: 'text/markdown', content: '', body: '<p></p>' },
+        { name: 'link-reference.md', mimeType: 'text/markdown', content: '[x]: http://a.b', body: '<p></p>' },
+        { name: 'empty.txt', mimeType: 'text/plain', content: '', body: '<p></p>' },
+        { name: 'empty.json', mimeType: 'application/json', content: '', body: '<pre><code></code></pre>' },
+    ])('$name shows nothing, so it previews as an empty page', async ({ name, mimeType, content, body }) => {
+        const { res } = await uploadAndTextPreview(name, content, mimeType);
+        expect(res.status).toBe(200);
+        expect((await res.json()).body).toBe(body);
+    });
+
     test('image file returns webp preview', async () => {
         const file = new File([TEST_PNG_BYTES], 'pixel.png', { type: 'image/png' });
         const uploaded = await driveUpload(token, ownerId, mountId, rootId, file);

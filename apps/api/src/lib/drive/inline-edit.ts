@@ -8,7 +8,7 @@ import { DRIVE_TYPE_FILE } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EditorSaveResult, FileEditorContent } from '@workspace/lib/types/file-kinds';
 import { enforceMountQuota } from '../config/enforcement';
-import { ApiError, computeEtag, payloadTooLarge, StaleWriteError } from '../core';
+import { ApiError, computeEtag, StaleWriteError } from '../core';
 import type { Mount } from '../mount';
 import type { User } from '../user';
 import type { DriveLike } from './get-drive';
@@ -21,7 +21,7 @@ export async function getEditableContent(mount: Mount, path: DrivePath): Promise
     if (!isInlineEditable(path.mimeType, path.name)) {
         throw new ApiError(400, 'File type not supported for inline editing');
     }
-    if (path.size > MAX_INLINE_EDIT_SIZE) throw payloadTooLarge();
+    if (path.size > MAX_INLINE_EDIT_SIZE) throw new ApiError(413, 'File too large to edit');
 
     const bytes = await mount.readBytes(path.id);
     if (!bytes) throw new ApiError(404, 'File content not found');
@@ -54,7 +54,7 @@ export async function saveEditableContent(
     }
     const data = Buffer.from(save.content, 'utf-8');
     // The same cap as getEditableContent, or the next read of the file would refuse it.
-    if (data.length > MAX_INLINE_EDIT_SIZE) throw payloadTooLarge();
+    if (data.length > MAX_INLINE_EDIT_SIZE) throw new ApiError(413, 'File too large to edit');
 
     // Checked before the quota, so a stale save on a full mount is a conflict; the write checks again under the lock.
     const etag = computeEtag(path);

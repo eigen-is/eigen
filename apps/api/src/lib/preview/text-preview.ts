@@ -5,6 +5,7 @@ import type { BytesTextPreviewMode } from '@workspace/lib/constants/preview';
 import { getExtension } from '@workspace/lib/constants/preview';
 import { escapeHtml } from '@workspace/lib/html';
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
+import MarkdownIt from 'markdown-it';
 import { codeHighlighter, hastToHtml } from '../document/lowlight';
 import { sanitizeExportHtml } from '../export/sanitize';
 
@@ -29,7 +30,6 @@ const LANGUAGE_MAP: Record<string, string> = {
     '.hpp': 'cpp',
     '.swift': 'swift',
     '.kt': 'kotlin',
-    '.scala': 'scala',
     '.sql': 'sql',
     '.sh': 'bash',
     '.bash': 'bash',
@@ -50,49 +50,31 @@ const LANGUAGE_MAP: Record<string, string> = {
     '.astro': 'html',
     '.r': 'r',
     '.lua': 'lua',
-    '.zig': 'zig',
-    '.dart': 'dart',
     '.diff': 'diff',
     '.patch': 'diff',
-    '.md': 'markdown',
-    '.markdown': 'markdown',
-    '.dockerfile': 'dockerfile',
     '.toml': 'ini',
     '.ini': 'ini',
     '.conf': 'ini',
     '.cfg': 'ini',
 };
 
-function getLanguageFromFileName(fileName: string): string | undefined {
-    return LANGUAGE_MAP[getExtension(fileName)];
-}
-
-// The mode is the narrow one: this renders bytes, and the collab modes come from the Yjs loaders.
-export async function generateTextPreview(
-    content: string,
-    mode: BytesTextPreviewMode,
-    fileName: string,
-): Promise<TextPreviewResult> {
+export function generateTextPreview(content: string, mode: BytesTextPreviewMode, fileName: string): TextPreviewResult {
     if (mode === 'markdown') {
-        const MarkdownIt = (await import('markdown-it')).default;
         const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
-        // Same ref-stripping sanitizer as every preview body: a `![](http://…)` image must not beacon viewers
-        const body = sanitizeExportHtml(md.render(content));
-        return { body, mode };
+        // An image on another server would tell it who views the file, so the sanitizer drops remote references.
+        return { body: sanitizeExportHtml(md.render(content)) || '<p></p>', mode };
     }
 
     if (mode === 'code') {
         try {
             const highlight = codeHighlighter();
-            const highlighted = hastToHtml(highlight(getLanguageFromFileName(fileName) ?? '', content));
+            const highlighted = hastToHtml(highlight(LANGUAGE_MAP[getExtension(fileName)] ?? '', content));
             return { body: `<pre><code>${highlighted}</code></pre>`, mode };
         } catch {
             return { body: `<pre><code>${escapeHtml(content)}</code></pre>`, mode };
         }
     }
 
-    // plaintext — prose paragraphs, NOT <pre>: eigen-prose paints every <pre> as a dark
-    // non-wrapping code block, and .txt should read exactly like rendered markdown.
     const paragraphs = content
         .replace(/\r\n/g, '\n')
         .split(/\n{2,}/)

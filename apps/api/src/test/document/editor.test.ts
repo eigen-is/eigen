@@ -103,6 +103,16 @@ describe('Editor', () => {
             );
             expect(res.status).toBe(400);
         });
+
+        test('a file larger than the inline-edit cap is refused with 413', async () => {
+            const uploaded = await uploadTextFile('too-big-to-read.txt', 'x'.repeat(MAX_INLINE_EDIT_SIZE + 1));
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/editor/${ctx.alice.user.id}/${mountId}/${uploaded.id}/content`,
+            );
+            expect(res.status).toBe(413);
+            expect(await res.text()).toBe('File too large to edit');
+        });
     });
 
     describe('PUT content', () => {
