@@ -793,8 +793,8 @@ const GOLDEN_DOC_PREVIEW_SHA256 = 'a2e82ee4cb75314eab463eb2559e24b768b26c167af25
 // paper, no band, note, equation or small caps, so the two differ by the page-number counters every PDF's head holds,
 // and by the image: the download embeds its WebP preview, the PDF a JPEG made from its source. Both embed the prose
 // stylesheet, so an edit to it moves them.
-const GOLDEN_DOC_EXPORT_HTML_SHA256 = '6e9235334131fbefc53f41c6106ddec62b7ba0a9c50051eb02b2146b2134e38a';
-const GOLDEN_DOC_EXPORT_PDF_HTML_SHA256 = 'f6352375195d7cff15c5cfc1e146e6ac373b09de97fde707290ebc6044537574';
+const GOLDEN_DOC_EXPORT_HTML_SHA256 = 'cd6553fb303a31e21a719a0b1e2c896d997c16ff641c7a774235cd9a984b98bd';
+const GOLDEN_DOC_EXPORT_PDF_HTML_SHA256 = '01c447e432fe1ba05c7c0cd4e1893cf1d89acc13c59fdd9736184c91342f3c7e';
 // The doc's docx: the writer's parts and embedded fonts, deflated by libdeflate, and the thumbnail Worker's JPEG of the
 // image.
 const GOLDEN_DOC_EXPORT_DOCX_SHA256 = 'af721dd21f9bc9cc7d7d7c52b9e06aaffa20d3e556738896a321e048acec2207';
@@ -1665,7 +1665,7 @@ describe('document transform (export failure)', () => {
 // the text: both null on the golden image, which the Yjs commit drops, so the document's hash stayed. Both moved when the
 // import kept a picture's height off its extent: the golden image's 40, and nothing else (the old hashes come back with
 // it stripped).
-const GOLDEN_DOCX_PM_JSON_SHA256 = '70c996d006143417f21995ff709e88f2caad8a8c4fac5e29b482ceacab130d02';
+const GOLDEN_DOCX_PM_JSON_SHA256 = '6d04b9a7a60fc35c953f33501eb0fb625945b71a4cb07f573c7a62164433084f';
 const GOLDEN_DOCX_DOCUMENT_SHA256 = 'eaba760e3a619afb9a1bbe4b63dbe1d91f5d26d44a778be108b7a9de5630841b';
 
 describe('document transform (docx import)', () => {
