@@ -1,6 +1,3 @@
-// Which rows a change of cells makes the painter draw again. A row missed here stays on the screen as it was, so each
-// way a cell can show another cell's change has its case.
-
 import { describe, expect, test } from 'bun:test';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
 import { changedRows, staleRows } from '../../../state/render/stale-rows';

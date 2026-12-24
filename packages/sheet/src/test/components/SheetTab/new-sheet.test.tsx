@@ -1,6 +1,3 @@
-// A new sheet made while a cell is being typed in, through a real Workbook and its Session: the text is saved first, in
-// a batch of its own, and a text a rule refuses stays open to fix, with no tab added.
-
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

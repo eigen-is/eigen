@@ -69,7 +69,6 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                             canRedo={canRedo}
                             onUndo={handleUndo}
                             onRedo={handleRedo}
-                            contentClassName="w-56 sheet-mousedown-cancel"
                             onCloseAutoFocus={refocusCellEditor}
                             selectionItems={
                                 <>
@@ -95,7 +94,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                                 <DropdownMenuSubTrigger>
                                                     <Trash2 className="h-4 w-4" /> Delete
                                                 </DropdownMenuSubTrigger>
-                                                <DropdownMenuSubContent className="sheet-mousedown-cancel">
+                                                <DropdownMenuSubContent>
                                                     <DropdownMenuItem onClick={() => setContext(clearCells)}>
                                                         Clear contents
                                                     </DropdownMenuItem>
@@ -113,39 +112,22 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                             }
                         />
 
-                        {/* These only change the workbook, so a viewer doesn't see them. Edit stays, as Copy and Find
-                            check each row. */}
+                        {/* These only change the workbook, so of these menus a viewer gets Edit alone. */}
                         {allowEdit && (
                             <>
-                                <AppBarMenu
-                                    label="View"
-                                    contentClassName="w-56 sheet-mousedown-cancel"
-                                    onCloseAutoFocus={refocusCellEditor}
-                                >
+                                <AppBarMenu label="View" onCloseAutoFocus={refocusCellEditor}>
                                     <ViewMenu />
                                 </AppBarMenu>
 
-                                <AppBarMenu
-                                    label="Insert"
-                                    contentClassName="w-56 sheet-mousedown-cancel"
-                                    onCloseAutoFocus={refocusCellEditor}
-                                >
+                                <AppBarMenu label="Insert" onCloseAutoFocus={refocusCellEditor}>
                                     <InsertMenu />
                                 </AppBarMenu>
 
-                                <AppBarMenu
-                                    label="Format"
-                                    contentClassName="w-64 sheet-mousedown-cancel"
-                                    onCloseAutoFocus={refocusCellEditor}
-                                >
+                                <AppBarMenu label="Format" onCloseAutoFocus={refocusCellEditor}>
                                     <FormatMenu />
                                 </AppBarMenu>
 
-                                <AppBarMenu
-                                    label="Data"
-                                    contentClassName="w-56 sheet-mousedown-cancel"
-                                    onCloseAutoFocus={refocusCellEditor}
-                                >
+                                <AppBarMenu label="Data" onCloseAutoFocus={refocusCellEditor}>
                                     <DataMenu />
                                 </AppBarMenu>
                             </>

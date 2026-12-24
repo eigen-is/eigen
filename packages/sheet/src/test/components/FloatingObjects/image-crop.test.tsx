@@ -1,5 +1,3 @@
-// Crop, Flip and Reset image on a sheet's image, from its menu and the panel's Image section, and crop mode's ways in
-// and out, its drags and its arrow keys, on a mounted Workbook. Each edit is one batch and one undo step.
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';

@@ -1,6 +1,3 @@
-// Paste values only, through the real Workbook: the keys of the browser's plain paste and the two menus' rows land the
-// values of a copy as one undo step, and leave the look of the cells they land on. The same text on ⌘V is typed. An
-// open cell editor takes the text, and a grid that picks a range takes nothing, as on ⌘V.
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
@@ -65,6 +62,7 @@ async function copied() {
         const sheet = grid.book().sheets()[0];
         return { value: sheet.value(0, 2), formula: sheet.formula(0, 2), look: sheet.look(0, 2) };
     };
+    // The browser's plain paste, which the values keys ask for, hands over the text alone.
     const pasteText = () => {
         const text = new DataTransfer();
         text.setData('text/plain', held.getData('text/plain'));
