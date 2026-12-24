@@ -11,6 +11,7 @@ import type {
 import * as sheets from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { generateNKeysBetween } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
@@ -97,7 +98,7 @@ const condition = (
 const cfRules = (xml: string) => [...xml.matchAll(/<cfRule [^>]*>/g)].map(([tag]) => tag);
 
 describe('a conditional format', () => {
-    test('every rule kind the engine evaluates is written, none lost', async () => {
+    test("every kind the engine evaluates is written as Excel's own rule, none lost", async () => {
         const rules: FormatList = [
             condition('greaterThan', ['10']),
             condition('greaterThanOrEqual', ['-1.5']),
@@ -105,14 +106,14 @@ describe('a conditional format', () => {
             condition('lessThanOrEqual', ['.5']),
             condition('equal', ['say "hi"']),
             condition('notEqual', ['x']),
-            condition('between', ['1', '5']),
+            condition('between', ['2', '5']),
             condition('notBetween', ['2', 'b']),
             condition('textContains', ['a "b" & <c>']),
             condition('formula', [keyAt('=AND(B1>2,$A$1<>"")')]),
-            condition('top10', ['3']),
-            condition('top10_percent', ['20']),
-            condition('last10', ['4']),
-            condition('last10_percent', ['15']),
+            condition('top10', ['7']),
+            condition('top10_percent', ['15']),
+            condition('last10', ['3']),
+            condition('last10_percent', ['20']),
             condition('aboveAverage', []),
             condition('belowAverage', []),
             condition('duplicateValue', ['0']),
@@ -130,32 +131,47 @@ describe('a conditional format', () => {
         ];
         const { xml, lost } = await written({ conditionalFormats: formatsOf(rules) });
         expect(lost).toEqual([]);
-        expect(cfRules(xml).map((tag) => tag.match(/type="(\w+)"/)?.[1])).toEqual([
-            ...Array(8).fill('cellIs'),
-            'containsText',
-            'expression',
-            ...Array(4).fill('top10'),
-            'aboveAverage',
-            'aboveAverage',
-            'duplicateValues',
-            'uniqueValues',
-            'colorScale',
-            'dataBar',
+        // The looks and priorities have tests of their own.
+        const forms = xml
+            .replaceAll(/ (dxfId|priority)="\d+"/g, '')
+            .match(/<cfRule .*?(?=<cfRule |<\/conditionalFormatting>)/g);
+        expect(forms).toEqual([
+            '<cfRule type="cellIs" operator="greaterThan"><formula>10</formula></cfRule>',
+            '<cfRule type="cellIs" operator="greaterThanOrEqual"><formula>-1.5</formula></cfRule>',
+            '<cfRule type="cellIs" operator="lessThan"><formula>0</formula></cfRule>',
+            '<cfRule type="cellIs" operator="lessThanOrEqual"><formula>.5</formula></cfRule>',
+            '<cfRule type="cellIs" operator="equal"><formula>&quot;say &quot;&quot;hi&quot;&quot;&quot;</formula></cfRule>',
+            '<cfRule type="cellIs" operator="notEqual"><formula>&quot;x&quot;</formula></cfRule>',
+            '<cfRule type="cellIs" operator="between"><formula>2</formula><formula>5</formula></cfRule>',
+            '<cfRule type="cellIs" operator="notBetween"><formula>2</formula><formula>&quot;b&quot;</formula></cfRule>',
+            '<cfRule type="containsText" operator="containsText" text="a &quot;b&quot; &amp; &lt;c&gt;"><formula>NOT(ISERROR(SEARCH(&quot;a &quot;&quot;b&quot;&quot; &amp; &lt;c&gt;&quot;,B1)))</formula></cfRule>',
+            '<cfRule type="expression"><formula>AND(B1&gt;2,$A$1&lt;&gt;&quot;&quot;)</formula></cfRule>',
+            '<cfRule type="top10" rank="7"/>',
+            '<cfRule type="top10" percent="1" rank="15"/>',
+            '<cfRule type="top10" bottom="1" rank="3"/>',
+            '<cfRule type="top10" percent="1" bottom="1" rank="20"/>',
+            '<cfRule type="aboveAverage"/>',
+            '<cfRule type="aboveAverage" aboveAverage="0"/>',
+            '<cfRule type="duplicateValues"/>',
+            '<cfRule type="uniqueValues"/>',
+            '<cfRule type="colorScale"><colorScale><cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/><color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/></colorScale></cfRule>',
+            '<cfRule type="dataBar"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule>',
         ]);
     });
 
-    test("Excel's canonical forms: the 2007 elements, a stop, each scale stop's cfvo, operands quoted", async () => {
+    test('the rules of the same ranges share a block, each with its look, priority and stop, read at the first cell', async () => {
         const bold: RuleLook = { fc: '#9C0006', bl: 1, it: 1, un: 1, cl: 1 };
+        const apart: SingleRange[] = [
+            { row: [2, 8], column: [3, 3] },
+            { row: [0, 0], column: [0, 0] },
+            { row: [1, 3], column: [2, 2] },
+        ];
         const { xml } = await written({
             conditionalFormats: formatsOf([
-                condition('textContains', ['a"b'], RED, [
-                    { row: [2, 8], column: [3, 3] },
-                    { row: [0, 0], column: [0, 0] },
-                ]),
+                condition('textContains', ['a"b'], RED, apart),
+                condition('formula', ['=LEN(RC)>2'], RED, apart),
+                condition('duplicateValue', ['0'], RED, apart),
                 { ...condition('equal', ['say "hi"'], bold), stop: 1 },
-                condition('top10_percent', ['20']),
-                condition('belowAverage', []),
-                condition('duplicateValue', ['1']),
                 {
                     type: 'colorGradation',
                     ranges: RANGE,
@@ -173,21 +189,20 @@ describe('a conditional format', () => {
                         { color: '#63BE7B', at: { percentile: 90 } },
                     ],
                 },
-                { type: 'dataBar', ranges: RANGE, color: '#638EC6' },
+                { type: 'dataBar', ranges: RANGE, color: '#63c' },
             ]),
         });
         expect(xml).toBe(
-            '<conditionalFormatting sqref="D3:D9 A1">' +
-                '<cfRule type="containsText" dxfId="0" priority="8" operator="containsText" text="a&quot;b"><formula>NOT(ISERROR(SEARCH(&quot;a&quot;&quot;b&quot;,D3)))</formula></cfRule>' +
+            '<conditionalFormatting sqref="D3:D9 A1 C2:C4">' +
+                '<cfRule type="containsText" dxfId="0" priority="7" operator="containsText" text="a&quot;b"><formula>NOT(ISERROR(SEARCH(&quot;a&quot;&quot;b&quot;,D3)))</formula></cfRule>' +
+                '<cfRule type="expression" dxfId="0" priority="6"><formula>LEN(D3)&gt;2</formula></cfRule>' +
+                '<cfRule type="duplicateValues" dxfId="0" priority="5"/>' +
                 '</conditionalFormatting>' +
                 '<conditionalFormatting sqref="B1:B5">' +
-                '<cfRule type="cellIs" dxfId="1" priority="7" stopIfTrue="1" operator="equal"><formula>&quot;say &quot;&quot;hi&quot;&quot;&quot;</formula></cfRule>' +
-                '<cfRule type="top10" dxfId="0" priority="6" percent="1" rank="20"/>' +
-                '<cfRule type="aboveAverage" dxfId="0" priority="5" aboveAverage="0"/>' +
-                '<cfRule type="uniqueValues" dxfId="0" priority="4"/>' +
+                '<cfRule type="cellIs" dxfId="1" priority="4" stopIfTrue="1" operator="equal"><formula>&quot;say &quot;&quot;hi&quot;&quot;&quot;</formula></cfRule>' +
                 '<cfRule type="colorScale" priority="3"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FF63BE7B"/></colorScale></cfRule>' +
                 '<cfRule type="colorScale" priority="2"><colorScale><cfvo type="num" val="-5"/><cfvo type="percent" val="50"/><cfvo type="percentile" val="90"/><color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/></colorScale></cfRule>' +
-                '<cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule>' +
+                '<cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF6633CC"/></dataBar></cfRule>' +
                 '</conditionalFormatting>',
         );
     });
@@ -278,6 +293,26 @@ describe('a conditional format', () => {
         expect(lost).toEqual(Array(8).fill('conditional-formats-dropped'));
     });
 
+    // A number test that backtracks is quadratic in a run of digits: 100,000 of them took 9 s.
+    // Past Excel's 255 characters a quoted string drops the rule, counted.
+    test('weighs a text operand of 100,000 digits in linear time and drops it', async () => {
+        const rule = (text: string) => ({ conditionalFormats: formatsOf([condition('equal', [text])]) });
+        const digits = rule(`${'1'.repeat(100_000)}x`);
+        const letters = rule('x'.repeat(100_000));
+        expect(await written(digits)).toEqual({ xml: '', lost: ['conditional-formats-dropped'] });
+        // One write of the digits against four thousand of as many letters, which no number test walks: far under 1,
+        // and hundreds where the test backtracks.
+        const ratio = await costRatio(
+            { run: () => written(digits) },
+            {
+                run: async () => {
+                    for (let i = 0; i < 4000; i++) await written(letters);
+                },
+            },
+        );
+        expect(ratio).toBeLessThan(1);
+    });
+
     test("a rule's order key decides its priority, whatever its id", async () => {
         const { xml } = await written({
             conditionalFormats: {
@@ -338,7 +373,7 @@ function listAt(validations: Record<string, SheetValidation>, r: number, c: numb
 describe('a data validation', () => {
     test('each kind Excel holds is written as its own type, operator and formulas', async () => {
         const rules: DataValidationRule[] = [
-            list('Red', 'Green', ' Blue'),
+            list('Red', ' Blue', 'say "hi"'),
             { type: 'list', source: { sheet: 's2', rect: [1, 0, 3, 0] } },
             { type: 'list', source: { sheet: 's1', rect: [0, 5, REFERENCE_ROW_COUNT - 1, 5] }, several: 1 },
             { type: 'list', source: null },
@@ -349,6 +384,8 @@ describe('a data validation', () => {
             { type: 'length', condition: 'lessThanOrEqual', values: [12] },
             { type: 'date', condition: 'notBetween', values: [46027, 46387] },
             { type: 'date', condition: 'greaterThanOrEqual', values: [46027] },
+            { type: 'date', condition: 'between', values: [46027, 46387] },
+            { type: 'date', condition: 'lessThan', values: [46027] },
             { type: 'number', condition: 'equal', values: [3], reject: 1 },
             { type: 'number', condition: 'equal', values: [3], help: 'Not "3" & <b>' },
             { type: 'number', condition: 'equal', values: [3], help: '' },
@@ -358,7 +395,7 @@ describe('a data validation', () => {
         });
         expect(lost).toEqual([]);
         expect(xml.match(/<dataValidation .*?<\/dataValidation>/g)).toEqual([
-            '<dataValidation type="list" allowBlank="1" sqref="A1"><formula1>&quot;Red,Green, Blue&quot;</formula1></dataValidation>',
+            '<dataValidation type="list" allowBlank="1" sqref="A1"><formula1>&quot;Red, Blue,say &quot;&quot;hi&quot;&quot;&quot;</formula1></dataValidation>',
             '<dataValidation type="list" allowBlank="1" sqref="A2"><formula1>&apos;Q1 &apos;&apos;plan&apos;&apos; data&apos;!$A$2:$A$4</formula1></dataValidation>',
             '<dataValidation type="list" allowBlank="1" sqref="A3"><formula1>Sheet1!$F$1:$F$1048576</formula1></dataValidation>',
             '<dataValidation type="list" allowBlank="1" sqref="A4"><formula1>#REF!</formula1></dataValidation>',
@@ -369,9 +406,11 @@ describe('a data validation', () => {
             '<dataValidation type="textLength" operator="lessThanOrEqual" allowBlank="1" sqref="A9"><formula1>12</formula1></dataValidation>',
             '<dataValidation type="date" operator="notBetween" allowBlank="1" sqref="A10"><formula1>46027</formula1><formula2>46387</formula2></dataValidation>',
             '<dataValidation type="date" operator="greaterThanOrEqual" allowBlank="1" sqref="A11"><formula1>46027</formula1></dataValidation>',
-            '<dataValidation type="decimal" operator="equal" allowBlank="1" showErrorMessage="1" sqref="A12"><formula1>3</formula1></dataValidation>',
-            '<dataValidation type="decimal" operator="equal" allowBlank="1" showInputMessage="1" prompt="Not &quot;3&quot; &amp; &lt;b&gt;" sqref="A13"><formula1>3</formula1></dataValidation>',
-            '<dataValidation type="decimal" operator="equal" allowBlank="1" sqref="A14"><formula1>3</formula1></dataValidation>',
+            '<dataValidation type="date" allowBlank="1" sqref="A12"><formula1>46027</formula1><formula2>46387</formula2></dataValidation>',
+            '<dataValidation type="date" operator="lessThan" allowBlank="1" sqref="A13"><formula1>46027</formula1></dataValidation>',
+            '<dataValidation type="decimal" operator="equal" allowBlank="1" showErrorMessage="1" sqref="A14"><formula1>3</formula1></dataValidation>',
+            '<dataValidation type="decimal" operator="equal" allowBlank="1" showInputMessage="1" prompt="Not &quot;3&quot; &amp; &lt;b&gt;" sqref="A15"><formula1>3</formula1></dataValidation>',
+            '<dataValidation type="decimal" operator="equal" allowBlank="1" sqref="A16"><formula1>3</formula1></dataValidation>',
         ]);
     });
 
