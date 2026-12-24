@@ -206,7 +206,6 @@ export const InputBox: React.FC = () => {
                     : { left: -10000, top: -10000, display: 'block' }
             }
             onMouseDown={(e) => e.stopPropagation()}
-            onMouseUp={(e) => e.stopPropagation()}
         >
             <div
                 className="sheet-input-box-inner"

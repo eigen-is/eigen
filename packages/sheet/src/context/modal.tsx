@@ -51,7 +51,7 @@ export const DialogPropsContext = React.createContext<DialogProps>({
 });
 
 // React passes a portaled dialog's mouse events up the component tree, past the slot to the handlers of the
-// workbook's ancestors, so the slot stops them. Native listeners on the document still hear them.
+// workbook's ancestors, so the slot stops them. On the document only a capture listener still hears them.
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 const STOP_MOUSE_EVENTS = { onMouseDown: stop, onMouseMove: stop, onMouseUp: stop, onContextMenu: stop };
 

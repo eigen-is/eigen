@@ -29,7 +29,6 @@ const STOP_GRID_EVENTS = {
     onKeyDown: stop,
     onMouseDown: stop,
     onMouseMove: stop,
-    onMouseUp: stop,
     onDoubleClick: stop,
 };
 
@@ -57,7 +56,7 @@ export function LinkEditCard(card: LinkCardProps) {
         });
     }, [isEditing]);
 
-    // The card keeps the events of a drag from reaching the document, so it stays away during one.
+    // The card keeps a drag's moves from reaching the document, so it stays away during one.
     if (isEditing || pickingRange || scrolling || !link) return null;
 
     const toolbarButton = (Icon: LucideIcon, label: string, onClick: () => void) => (

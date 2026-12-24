@@ -66,7 +66,6 @@ export function changeSheet(ctx: Context, id: string): void {
         [ctx.currentSheetId]: {
             scrollLeft: ctx.scrollLeft,
             scrollTop: ctx.scrollTop,
-            selectionActive: ctx.selectionActive,
             selections: ctx.selections,
         },
     };
@@ -78,7 +77,7 @@ export function changeSheet(ctx: Context, id: string): void {
     ctx.scrollLeft = record?.scrollLeft ?? 0;
     ctx.scrollTop = record?.scrollTop ?? 0;
     ctx.scrollRequest = { left: ctx.scrollLeft, top: ctx.scrollTop };
-    ctx.selectionActive = record?.selectionActive ?? false;
+    ctx.selectionActive = false;
     ctx.selections = record?.selections;
     ctx.formulaRangeSelections = [];
     layOut(ctx);
