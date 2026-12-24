@@ -5,10 +5,11 @@ import { holdsUnknownChartData, readChartLook, readChartSpec } from '@workspace/
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { ChartLook, ChartSpecChange, RangeChartData } from '@workspace/lib/types/chart';
 import { ChartSections, NEWER_CHART_DATA_NOTICE } from '@workspace/ui/components/charts';
+import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
 import { PropertyCheckbox, PropertyRow } from '@workspace/ui/components/properties-panel';
 import type { RefObject } from 'react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { rowIndexToLabel } from '../../engine/a1-notation';
 import type { ChartRange } from '../../engine/chart-range';
 import {
@@ -71,9 +72,10 @@ function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeR
     const { id, sheets, sheetId } = panel;
     const range = chartRangeOf(data);
     const text = range ? chartRangeText(range.ref, sheets, sheetId) : '';
-    // While focused the field shows its draft, so a peer's write never moves the caret.
+    // From focus until Esc or a blur the field shows its draft, so a peer's write never moves the caret.
     const [draft, setDraft] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const errorId = useId();
 
     const commit = () => {
         if (draft === null || draft.trim() === text) return setError(null);
@@ -126,6 +128,7 @@ function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeR
                     className="h-7 text-xs"
                     aria-label="Data range"
                     aria-invalid={error !== null}
+                    aria-describedby={error ? errorId : undefined}
                     disabled={readOnly}
                     value={draft ?? text}
                     placeholder="A1:D10"
@@ -133,6 +136,10 @@ function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeR
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') commit();
+                        if (e.key === 'Escape') {
+                            setDraft(null);
+                            setError(null);
+                        }
                     }}
                     onBlur={() => {
                         commit();
@@ -140,7 +147,11 @@ function DataRangeRows({ panel, data, readOnly, workbook, onChange }: DataRangeR
                     }}
                 />
             </PropertyRow>
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && (
+                <FieldError id={errorId} className="text-xs">
+                    {error}
+                </FieldError>
+            )}
             {readOnly && <p className="text-xs text-muted-foreground">{NEWER_CHART_DATA_NOTICE}</p>}
             {toggles.map(({ label, checked, patch }) => (
                 <PropertyCheckbox

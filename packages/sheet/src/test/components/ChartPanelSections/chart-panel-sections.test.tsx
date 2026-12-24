@@ -194,6 +194,34 @@ test('the data range shows the chart’s block and how it reads', async () => {
     expect(toggle('Use column A as labels')?.getAttribute('aria-checked')).toBe('true');
 });
 
+test('Esc puts the data range back, and leaving the field then writes nothing', async () => {
+    const { field, record } = await mount(rangeChart());
+    const before = record();
+    const input = field('input[aria-label="Data range"]');
+    await act(async () => input.focus());
+    await type(input, 'A1:B3');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(input.value).toBe('A1:B4');
+    await act(async () => input.blur());
+    expect(record()).toEqual(before);
+    // The chart is still selected, so its panel still shows.
+    expect(field('input[aria-label="Data range"]').value).toBe('A1:B4');
+});
+
+test('the message of a refused data range describes the field until Esc drops the range', async () => {
+    const { field } = await mount(rangeChart());
+    const input = field('input[aria-label="Data range"]');
+    const description = () => document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent;
+    await act(async () => input.focus());
+    await type(input, 'nowhere');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(description()).toBe('Enter a range such as A1:D10');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(input.getAttribute('aria-invalid')).toBe('false');
+    expect(description()).toBeUndefined();
+});
+
 test('a series row is named by its name cell, as the chart’s legend is', async () => {
     const { container } = await mount(rangeChart());
     const labels = [...container.querySelectorAll('span.w-14')].map((span) => span.textContent?.trim());
