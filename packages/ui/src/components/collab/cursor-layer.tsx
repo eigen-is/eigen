@@ -4,6 +4,7 @@
 // peer's box on a path of its own; the sheet grid places its peers' rings with its own selection code the same way.
 // The arrow of the person you follow is eased; everyone else's is where they last sent it.
 
+import { readNumberIn } from '@workspace/lib/guards';
 import type { Box, Point } from '@workspace/lib/vector';
 import { memo, useMemo, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
@@ -31,6 +32,9 @@ type Peer = {
     cursor: { x: number; y: number } | null;
     selection: string[];
 };
+
+// Further than any drawing goes.
+const FAR = 1e9;
 
 type CursorLayerProps<S extends CursorPeerState> = {
     provider: WebsocketProvider | null;
@@ -109,6 +113,11 @@ const PeerView = memo(function PeerView({
         const { left, top } = boxToStyle({ x, y, width: 0, height: 0, angle: 0 });
         return { x: left, y: top };
     };
+    const placeFollowed = (mouse: Point) => {
+        const x = readNumberIn(mouse.x, -FAR, FAR);
+        const y = readNumberIn(mouse.y, -FAR, FAR);
+        return x === null || y === null ? null : place({ x, y });
+    };
     const cursor = peer.cursor && !follow ? place(peer.cursor) : null;
     return (
         <>
@@ -118,7 +127,13 @@ const PeerView = memo(function PeerView({
                 return <RemoteSelectionRing key={id} box={box} boxToStyle={boxToStyle} color={peer.color} />;
             })}
             {follow && peer.cursor && (
-                <EasedPointer follow={follow} mouse={peer.cursor} place={place} color={peer.color} name={peer.name} />
+                <EasedPointer
+                    follow={follow}
+                    mouse={peer.cursor}
+                    place={placeFollowed}
+                    color={peer.color}
+                    name={peer.name}
+                />
             )}
             {cursor && (
                 <div className="absolute" style={{ left: cursor.x, top: cursor.y }}>

@@ -124,7 +124,11 @@ async function openDocument() {
         bar: () => container.querySelector('[role="status"] > span')?.textContent ?? null,
         stopButton: () => container.querySelector('[role="status"] button'),
         picture,
-        arrow: () => page.querySelector<HTMLElement>('.absolute')?.style.transform ?? null,
+        arrow: () => {
+            const { visibility, transform } = page.querySelector<HTMLElement>('.absolute')?.style ?? {};
+            return visibility === 'hidden' ? null : (transform ?? null);
+        },
+        follows: () => page.dataset.follows,
         sent: () => provider.awareness.getLocalState() ?? {},
     };
 }
@@ -453,11 +457,23 @@ describe('the mouse of the person you follow', () => {
         expect(doc.arrow()).toBe('translate(200px, -350px)');
     });
 
-    test('goes away when it leaves, when it is broken for a moment only stays, and when you stop', async () => {
-        const doc = await followAnna({ ...sees('top'), mouse: { x: 100, y: 50 } });
-        await doc.receive({ 1: tabOf('anna', { ...sees('top'), mouse: { x: 'far', y: 50 } }) });
-        await doc.run(100);
+    test('is gone while it is nowhere on this screen, and then stands where it comes back', async () => {
+        const nowhere = { ...sees('top'), mouse: { on: 'a card that is hidden here' } };
+        const doc = await followAnna(nowhere);
+        expect(doc.arrow()).toBeNull();
+        await doc.receive({ 1: tabOf('anna', { ...sees('top'), mouse: { x: 100, y: 50 } }) });
+        await doc.run(FRAME_MS);
         expect(doc.arrow()).toBe('translate(100px, 50px)');
+        await doc.receive({ 1: tabOf('anna', nowhere) });
+        await doc.run(FRAME_MS);
+        expect(doc.arrow()).toBeNull();
+        await doc.receive({ 1: tabOf('anna', { ...sees('top'), mouse: { x: 900, y: 50 } }) });
+        await doc.run(FRAME_MS);
+        expect(doc.arrow()).toBe('translate(900px, 50px)');
+    });
+
+    test('goes away when it leaves and when you stop', async () => {
+        const doc = await followAnna({ ...sees('top'), mouse: { x: 100, y: 50 } });
         await doc.receive({ 1: tabOf('anna', { ...sees('top'), mouse: null }) });
         expect(doc.arrow()).toBeNull();
         await doc.receive({ 1: tabOf('anna', { ...sees('top'), mouse: { x: 1, y: 2 } }) });

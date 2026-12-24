@@ -14,7 +14,7 @@ type EasedPointerProps<M> = {
     follow: Follow;
     // The mouse as the person sent it, the same object while it didn't move.
     mouse: M;
-    // Where that is now in pixels of the layer the arrow is in. Null, such as for a card that is gone, leaves it.
+    // Where that is now in pixels of the layer the arrow is in. Null, such as for a card that is gone, hides it.
     place: (mouse: M) => PointerPlace | null;
     color: string;
     name: string;
@@ -28,18 +28,22 @@ export function EasedPointer<M>({ follow, mouse, place, color, name }: EasedPoin
     const aimedRef = useRef<{ mouse: M } | null>(null);
 
     const step = useEffectEvent((dtMs: number) => {
-        const was = aimedRef.current && place(aimedRef.current.mouse);
-        if (was) eased.shift(was);
-        if (aimedRef.current?.mouse !== mouse) {
-            const to = place(mouse);
-            if (to) {
-                eased.aim(to);
-                aimedRef.current = { mouse };
-            }
+        const arrow = ref.current;
+        if (!arrow) return;
+        const to = place(mouse);
+        arrow.style.visibility = to ? '' : 'hidden';
+        if (!to) {
+            aimedRef.current = null;
+            return;
         }
+        if (aimedRef.current) {
+            const was = aimedRef.current.mouse === mouse ? to : place(aimedRef.current.mouse);
+            if (was) eased.shift(was);
+            eased.aim(to);
+        } else eased.rest(to);
+        aimedRef.current = { mouse };
         eased.step(dtMs);
-        const { x, y } = eased.at;
-        if (ref.current && x !== undefined) ref.current.style.transform = `translate(${x}px, ${y}px)`;
+        arrow.style.transform = `translate(${eased.at.x}px, ${eased.at.y}px)`;
     });
 
     // Before the first frame the arrow is already where it points.
