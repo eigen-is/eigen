@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2904 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2910 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (356)
+## Components (357)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -293,6 +293,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ColorRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/color-row.tsx |
 | `CornersRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/paint-sections.tsx |
 | `CropImageButton` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/image-rows.tsx |
+| `CropImageIconButton` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/image-rows.tsx |
 | `FlipRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/image-rows.tsx |
 | `FontRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/font-row.tsx |
 | `FontSizeRow` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/font-size-row.tsx |
@@ -1360,7 +1361,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1580)
+## Utilities & constants (1585)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2205,6 +2206,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `publicConfigQuery` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `setPrerenderedDemo` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `shownPerson` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-person.ts |
+| `parseJsonReply` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `isSearchQueryEnabled` | `@workspace/lib/search` | packages/lib/src/core/search/hooks/use-search.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
@@ -2620,6 +2622,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isClosedPath` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `isColorToken` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |
 | `isLinearElement` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
+| `isReshaped` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `isTextBox` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/rectangle.ts |
 | `isTextual` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
 | `isTransparentColor` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |
@@ -2691,6 +2694,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `pasteAnchorOffset` | `@workspace/lib/vector` | packages/lib/src/vector/clipboard.ts |
 | `PATH_COORD_MAX` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
 | `PATH_COORD_MIN` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
+| `photoBox` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `placeLayer` | `@workspace/lib/vector` | packages/lib/src/vector/scene-layers.ts |
 | `PLACEMENT_FIELDS` | `@workspace/lib/vector` | packages/lib/src/vector/scene-layers.ts |
 | `POINTER_PX` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
@@ -2759,6 +2763,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `snapFrameToPhoto` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `snapPhotoToFrame` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `snapSlideFontSize` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
+| `snapZoomToFrame` | `@workspace/lib/vector` | packages/lib/src/vector/crop-mode.ts |
 | `solidFill` | `@workspace/lib/vector` | packages/lib/src/vector/fill.ts |
 | `storedElementFields` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
 | `storedFields` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
@@ -2903,6 +2908,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `drag` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
 | `loadPictures` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
 | `pointer` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
+| `zoomGrip` | `@workspace/ui/test/crop-gestures` | packages/ui/src/test/crop-gestures.ts |
 | `drivePath` | `@workspace/ui/test/drive-path` | packages/ui/src/test/drive-path.ts |
 | `deleteBackward` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `expectFormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |

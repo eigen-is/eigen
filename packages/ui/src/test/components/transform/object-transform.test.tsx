@@ -46,7 +46,7 @@ test('a host that words the size shows its words', async () => {
 });
 
 // Presses a grip, ends the gesture with `end`, and returns what the host heard, in order.
-async function gesture(grip: 'resize' | 'rotate', end: () => void) {
+async function gesture(grip: 'resize' | 'rotate', end: () => void, button = 0) {
     const heard: string[] = [];
     ({ unmount } = await renderInDocument(
         createElement(ObjectTransform, {
@@ -63,7 +63,7 @@ async function gesture(grip: 'resize' | 'rotate', end: () => void) {
     if (!target) throw new Error('no grip');
     Object.defineProperty(target, 'setPointerCapture', { value: () => {} });
     await act(async () => {
-        target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0 }));
+        target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button }));
     });
     await act(async () => end());
     return heard;
@@ -91,6 +91,10 @@ test.each(['resize', 'rotate'] as const)(
         expect(heard).toEqual(['transform', 'transform', 'transform', 'end']);
     },
 );
+
+test.each(['resize', 'rotate'] as const)('a right-click on a %s grip is left to the host', async (grip) => {
+    expect(await gesture(grip, move, 2)).toEqual([]);
+});
 
 test('a press without a move ends once, with no commit', async () => {
     expect(await gesture('resize', release)).toEqual(['transform', 'end']);

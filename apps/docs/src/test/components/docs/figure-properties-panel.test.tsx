@@ -571,6 +571,20 @@ test.each([
     },
 );
 
+// The picture is twice as wide as it is tall.
+test.each([
+    ['off for a picture with no height of its own', null, true],
+    ['off for one stored at its own ratio, as a docx stores every picture', 100, true],
+    ['on for a stretched one', 150, false],
+])('Reset image is %s', async (_, height, disabled) => {
+    const editor = await mount({ height });
+    const reset = button('Reset image');
+    expect(reset?.disabled).toBe(disabled);
+    await act(async () => reset?.click());
+    expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 200, height: disabled ? height : null });
+    expect(reset?.disabled).toBe(true);
+});
+
 test('Crop image starts and ends the crop', async () => {
     await mount();
     const crop = button('Crop image');

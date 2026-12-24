@@ -1,10 +1,12 @@
-// Crop mode as a browser drives it and happy-dom doesn't: drags of its handles and of its picture, and pictures that
-// load at a size of their own. Call `installHappyDom()` first.
+// Crop mode as a browser drives it and happy-dom doesn't: drags of its handles, its zoom grips and its picture, and
+// pictures that load at a size of their own. Call `installHappyDom()` first.
 import { afterAll } from 'bun:test';
 import type { ImageSize } from '@workspace/lib/vector';
 
 const HANDLES = ['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'];
 export const cropHandle = (side: string) => document.querySelectorAll('.eigen-crop-handle')[HANDLES.indexOf(side)];
+const zoomGrips = () => document.querySelectorAll('.eigen-crop-overlay .eigen-selection-handle');
+export const zoomGrip = (corner: string) => zoomGrips()[HANDLES.indexOf(corner)];
 export const cropOverlay = () => document.querySelector('[data-crop-overlay]');
 
 export async function pointer(

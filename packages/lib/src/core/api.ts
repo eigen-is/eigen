@@ -19,7 +19,7 @@ import {
 } from '../types/drive';
 import type { DocumentImportOptions } from '../types/drive-convert';
 import { isImageMime } from '../types/file-kinds';
-import { reviveTimestamp } from './revive-timestamp';
+import { parseJsonReply } from './revive-timestamp';
 
 // A relative VITE_API_HOST (e.g. "/eigen") gets prefixed with window.location.origin at module load, so the same bundle
 // works on the public domain, a LAN IP or a tunnel. The WebSocket and SSE helpers need it absolute.
@@ -66,17 +66,6 @@ export const setupApi = api.setup;
 export const waitlistApi = api.waitlist;
 export const backupApi = api.admin.backup;
 export const serverBackupApi = api.admin['server-backup'];
-
-// Eden would make a Date of any string that reads as one, a title included, so JSON is parsed here instead. Eden
-// takes a hook's answer as the data before it looks at the status, so a refusal is left for Eden to read.
-async function parseJsonReply(copy: Response): Promise<unknown> {
-    if (copy.ok && copy.headers.get('content-type')?.split(';')[0] === 'application/json') {
-        return JSON.parse(await copy.text(), reviveTimestamp);
-    }
-    // Eden hands over a clone, which would buffer the body beside the original until someone reads or cancels it.
-    copy.body?.cancel().catch(() => {});
-    return undefined;
-}
 
 // Unset is a same-origin relative link, what production serves.
 const SPACE_APP_URL = import.meta.env.VITE_APP_SPACE_URL ?? '';

@@ -6,7 +6,7 @@ category: Editing
 tags: [vector, selection, align, arrange, layers]
 related: [vector/draw-shapes-and-text, vector/style-objects, vector/zoom-pan-and-shortcuts]
 order: 40
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Once you have a few objects on a drawing, place them exactly: select them, move them into position, stack them in the right order, and line them up.
@@ -59,7 +59,7 @@ Select two or more objects and an **Align** section appears in the properties pa
 
 Right-click an image and choose **Flip horizontally** or **Flip vertically** to mirror it. With several images selected, each one flips in its own place.
 
-To see the whole picture again after a crop, choose **Reset image**. The image keeps its width, its height follows the picture, and its middle stays in place. The same buttons are in the **Image** section of the properties panel.
+To see the whole picture again after a crop, or to give a stretched picture its own proportions back, choose **Reset image**. The image keeps its width, its height follows the picture, and its middle stays in place. The same buttons are in the **Image** section of the properties panel.
 
 ## The right-click menu
 

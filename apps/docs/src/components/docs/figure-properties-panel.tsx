@@ -324,9 +324,7 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
             />
 
             <PropertySection title="Image">
-                <CropImageButton onCrop={onCrop} disabled={!canCrop} cropping={cropping} />
                 <FlipRow onFlip={onFlip} />
-                <ResetImageButton onReset={onReset} disabled={!canReset} />
                 <PropertyRow label="Alt" aria-label="Alt text">
                     <FigureField
                         value={alt}
@@ -334,10 +332,11 @@ export function FigurePropertiesPanel({ editor, onReplaceImage }: FigureProperti
                         onCommit={(value) => editor.commands.updateFigure({ alt: value || null })}
                     />
                 </PropertyRow>
-                <Button variant="outline" size="sm" className="w-full mt-1" onClick={onReplaceImage}>
-                    <ImagePlus className="h-3.5 w-3.5 mr-1.5" />
-                    Replace image
+                <CropImageButton onCrop={onCrop} disabled={!canCrop} cropping={cropping} />
+                <Button variant="outline" size="sm" className="w-full" onClick={onReplaceImage}>
+                    <ImagePlus /> Replace image
                 </Button>
+                <ResetImageButton onReset={onReset} disabled={!canReset} />
             </PropertySection>
         </PropertiesPanel>
     );

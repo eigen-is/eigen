@@ -55,13 +55,13 @@ Crops or mirrors a picture and sets how it sits in its box.
 
 | Control | What it does |
 |---|---|
-| **Crop image** | Lets you choose which part of the picture shows. Click it again when you're done |
 | **Flip** | Mirrors the picture horizontally or vertically |
 | **Fit** | Fits the whole picture inside the box |
 | **Fill** | Fills the box, cropping the overflow |
 | **Stretch** | Stretches the picture to the box, ignoring its proportions |
 | **Cropped** | Shows for a cropped picture. Pick another option to take the crop off |
-| **Reset image** | Takes the crop off. See [Flip or reset an image](/support/slides/arrange-and-align#flip-or-reset-an-image) |
+| **Crop image** | The crop button beside the **Fit** dropdown. It lets you choose which part of the picture shows. Click it again when you're done |
+| **Reset image** | Takes the crop off and gives the picture its own proportions back. See [Flip or reset an image](/support/slides/arrange-and-align#flip-or-reset-an-image) |
 
 ## Arrows
 

@@ -6,6 +6,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { app } from '@apps/api';
 import { treaty } from '@elysiajs/eden';
+import { parseJsonReply } from '@workspace/lib/revive-timestamp';
 import type { S3Config } from '@workspace/lib/types/mount';
 
 export type Stack = {
@@ -132,6 +133,7 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
         api: treaty<app>(stack.base, {
             fetcher: Object.assign(send, { preconnect: fetch.preconnect }),
             parseDate: false,
+            onResponse: parseJsonReply,
         }),
         fetch: (path, init) => send(`${stack.base}${path}`, init),
         socket: async (path) => {

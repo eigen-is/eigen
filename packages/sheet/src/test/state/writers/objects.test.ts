@@ -283,16 +283,21 @@ describe('Reset image', () => {
         expect(sheet().records('image').get('i1')).toEqual(record);
     });
 
-    test('a picture taller than an object may be keeps its ratio, and one with no crop is left alone', () => {
+    test('a picture taller than an object may be keeps its ratio', () => {
         const { ctx, apply, sheet } = grid({}, withImage(cut));
         resetFloatingImage(ctx, apply, 'i1', { width: 100, height: 4000 });
         const { width = 0, height = 0, crop } = sheet().records('image').get('i1') ?? {};
         expect(crop).toBeUndefined();
         expect(height).toBe(CHART_MAX_SIDE);
         expect(height / width).toBeCloseTo(40);
-        const plain = grid({}, withImage(image));
-        resetFloatingImage(plain.ctx, plain.apply, 'i1', { width: 100, height: 100 });
-        expect(plain.batches).toEqual([]);
+    });
+
+    test('a stretched image gets its own ratio back, and a whole one at that ratio is left alone', () => {
+        const { ctx, apply, batches } = grid({}, withImage(image));
+        resetFloatingImage(ctx, apply, 'i1', { width: 400, height: 200 });
+        expect(batches).toEqual([]);
+        resetFloatingImage(ctx, apply, 'i1', { width: 400, height: 100 });
+        expect<unknown>(batches).toEqual([change({ y: 55, height: 50 })]);
     });
 });
 

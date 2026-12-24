@@ -35,6 +35,36 @@ const own = (b: Belief, n = 1): ListedEvent[] =>
 const copy = (b: Belief, title = b.title): ListedEvent => ({ id: 'c1', title, etag: 'x', organizerEventId: b.id });
 const whats = (problems: readonly { what: string }[]) => problems.map((p) => p.what);
 
+test("the final check reads a user's events over the API and finds them as believed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'soak-calendar-test-'));
+    const belief = event();
+    const state = {
+        counter: 1,
+        calendars: ['c0', 'c1'],
+        events: { [belief.marker]: belief },
+        canaries: [],
+        shares: [],
+    };
+    writeFileSync(join(dir, 'calendar.json'), JSON.stringify(state));
+    const startTime = new Date(Date.UTC(2030, 0, 5));
+    const stored = {
+        id: belief.id,
+        title: belief.title,
+        etag: belief.etag,
+        data: null,
+        startTime,
+        endTime: new Date(startTime.getTime() + 3_600_000),
+        dates: [{ startTime, occurrenceDate: '2030-01-05' }],
+    };
+    const { run, stop } = fakeRun(dir, (request) =>
+        Response.json(new URL(request.url).pathname.startsWith('/calendar/u0/') ? [stored] : []),
+    );
+    const problems = await makeCalendar(run).final();
+    stop();
+    rmSync(dir, { recursive: true, force: true });
+    expect(problems).toEqual([]);
+});
+
 test('a marker sits in the title', () => {
     expect(calendarMarkerOf('evt-u3-57 r2')).toBe('evt-u3-57');
     expect(calendarMarkerOf('[canary] cnry0a1b')).toBeUndefined();
