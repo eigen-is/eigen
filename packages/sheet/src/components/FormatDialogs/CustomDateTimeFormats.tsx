@@ -57,7 +57,7 @@ function TokenChip({
                     <ChevronDown className="size-3 opacity-50" />
                 </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent className="sheet-mousedown-cancel">
+            <DropdownMenuContent>
                 <ChoiceMenuItems
                     value={segment.pattern}
                     options={token.variants.map((v) => ({ value: v.pattern, label: `${v.label} (${v.example})` }))}
@@ -132,7 +132,7 @@ export function CustomDateTimeFormats() {
                                         <ChevronDown className="size-4" />
                                     </button>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent className="sheet-mousedown-cancel" align="end">
+                                <DropdownMenuContent align="end">
                                     {TOKEN_GROUPS.map(({ label, group }) => (
                                         <div key={group}>
                                             <DropdownMenuLabel className="text-xs text-muted-foreground">

@@ -127,7 +127,7 @@ function NumberFormatSubmenu() {
             <DropdownMenuSubTrigger>
                 <Hash className="h-4 w-4" /> Number
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="sheet-mousedown-cancel">
+            <DropdownMenuSubContent>
                 {NUMBER_MENU_PRESETS.map((group) => (
                     <Fragment key={group[0].value}>
                         <DropdownMenuSeparator />
@@ -171,7 +171,7 @@ function TextSubmenu() {
             <DropdownMenuSubTrigger>
                 <Type className="h-4 w-4" /> Text
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="sheet-mousedown-cancel">
+            <DropdownMenuSubContent>
                 <DropdownMenuItem onClick={() => setContext((ctx, apply) => toggleLook(ctx, apply, 'bl'))}>
                     <Bold className="h-4 w-4" /> Bold
                     <DropdownMenuShortcut>{hotkeyLabel(SHEET_HOTKEYS.bold)}</DropdownMenuShortcut>
@@ -194,7 +194,7 @@ function TextSubmenu() {
                     <DropdownMenuSubTrigger>
                         <TypeOutline className="h-4 w-4" /> Font
                     </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="sheet-mousedown-cancel max-h-[50vh] overflow-y-auto">
+                    <DropdownMenuSubContent className="max-h-[50vh] overflow-y-auto">
                         {EIGEN_FONT_NAMES.map((font) => (
                             <DropdownMenuItem
                                 key={font}
@@ -211,7 +211,6 @@ function TextSubmenu() {
                     label="Text color"
                     value={caretColor ?? anchorColor ?? ''}
                     resetLabel="Default"
-                    contentClassName="sheet-mousedown-cancel"
                     onChange={(color) =>
                         setContext((ctx, apply) => formatCells(ctx, apply, { fc: color || undefined }))
                     }
@@ -231,7 +230,7 @@ function AlignmentSubmenu() {
             <DropdownMenuSubTrigger>
                 <AlignLeft className="h-4 w-4" /> Alignment
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="sheet-mousedown-cancel">
+            <DropdownMenuSubContent>
                 <ChoiceMenuItems
                     value={look?.ht == null ? undefined : HORIZONTAL_ALIGNS[look.ht]}
                     options={HORIZONTAL_ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => ({
@@ -274,7 +273,7 @@ function WrappingSubmenu() {
             <DropdownMenuSubTrigger>
                 <WrapText className="h-4 w-4" /> Wrapping
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="sheet-mousedown-cancel">
+            <DropdownMenuSubContent>
                 {WRAP_OPTIONS.map(({ label, value }) => (
                     <DropdownMenuItem
                         key={label}
@@ -296,7 +295,7 @@ function RotationSubmenu() {
             <DropdownMenuSubTrigger>
                 <RotateCw className="h-4 w-4" /> Text rotate
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="sheet-mousedown-cancel">
+            <DropdownMenuSubContent>
                 {ROTATIONS.map(({ label, value }) => (
                     <DropdownMenuItem
                         key={label}
@@ -318,7 +317,7 @@ function FontSizeSubmenu() {
             <DropdownMenuSubTrigger>
                 <ALargeSmall className="h-4 w-4" /> Font size
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="sheet-mousedown-cancel">
+            <DropdownMenuSubContent>
                 {FONT_SIZES.map((size) => (
                     <DropdownMenuItem
                         key={size}
@@ -342,7 +341,6 @@ function FillColorItem() {
             label="Fill color"
             value={fillColor}
             resetLabel="Default"
-            contentClassName="sheet-mousedown-cancel"
             onChange={(color) => setContext((ctx, apply) => formatCells(ctx, apply, { bg: color || undefined }))}
         />
     );
@@ -358,7 +356,7 @@ function BordersSubmenu() {
             <DropdownMenuSubTrigger>
                 <Grid2x2 className="h-4 w-4" /> Borders
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="sheet-mousedown-cancel">
+            <DropdownMenuSubContent>
                 {BORDER_GROUPS.map((group) => (
                     <Fragment key={group[0].value}>
                         <DropdownMenuSeparator />
@@ -379,7 +377,7 @@ function BordersSubmenu() {
                 <DropdownMenuSeparator />
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger>Custom border…</DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="sheet-mousedown-cancel">
+                    <DropdownMenuSubContent>
                         <CustomBorder
                             onPick={(pickedColor, pickedStyle) => {
                                 setColor(pickedColor);
@@ -401,7 +399,7 @@ function MergeCellsSubmenu() {
             <DropdownMenuSubTrigger>
                 <TableCellsMerge className="h-4 w-4" /> Merge cells
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="sheet-mousedown-cancel">
+            <DropdownMenuSubContent>
                 {MERGES.map(({ text, value }) => (
                     <DropdownMenuItem
                         key={value}

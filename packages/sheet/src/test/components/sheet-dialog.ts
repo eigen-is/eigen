@@ -94,9 +94,8 @@ function Workbook({ harness }: { harness: Harness }) {
     );
 }
 
-// The dialog `open` opens, as an element expectFormContract renders afresh for each probe. Every write the dialog makes
-// reaches `write`, the submit the contract counts and holds; one that stays open over a refused batch passes `apply`,
-// which its batches reach. `context` reads the workbook of the last render.
+// The dialog `open` opens, as an element expectFormContract renders afresh for each probe. Its writes reach `write`, the
+// submit the contract counts; a dialog that a refused batch keeps open counts `apply`, which its batches reach.
 export function sheetDialogForm(open: (dialogs: Dialogs) => void, params: Params = {}) {
     let harness: Harness | undefined;
     const write = mock((recipe: Recipe) => harness?.setContext(recipe));

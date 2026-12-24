@@ -1,6 +1,3 @@
-// The selected chart's sections over a mounted Workbook, wired the way the Sheets app wires its panel: a click
-// selects the chart and shows them, the data range reads the chart's block back from its refs, and a field typed key
-// by key is one undo step through the workbook's gesture.
 import { afterEach, expect, test } from 'bun:test';
 import {
     DEFAULT_CHART_SERIES_STYLE,

@@ -13,7 +13,7 @@ import type { LinkCardProps } from '../types';
 import { selectSheet } from '../writers/layout';
 import { mergeBorder, scalarText, shownRange } from './cell';
 import { cellRectAt, colLocation, rowLocation, sheetPoint } from './location';
-import { refText, typedRef } from './rule-ranges';
+import { LOST_REF, refText, typedRef } from './rule-ranges';
 import { normalizeSelection } from './selection';
 
 // The cell under the pointer, or none in the blank margin a scroll to the end shows past the last row or column.
@@ -90,10 +90,10 @@ export function goToLink(ctx: Context, apply: Apply, r: number, c: number) {
     ctx.linkCard = undefined;
 }
 
-// A web address, a sheet's name or a range with its sheet named; #REF! once the sheet is gone.
+// A web address, a sheet's name or a range with its sheet named.
 export function linkText(book: Book, link: CellLink): string {
     if (link.type === 'webpage') return link.address;
-    if (link.type === 'sheet') return book.sheet(link.sheet)?.fields.name ?? '#REF!';
+    if (link.type === 'sheet') return book.sheet(link.sheet)?.fields.name ?? LOST_REF;
     return refText(book, link.ref);
 }
 

@@ -35,7 +35,7 @@ export function DataMenu() {
                 <DropdownMenuSubTrigger disabled={!sortable}>
                     <ArrowDownAZ className="h-4 w-4" /> Sort range
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="sheet-mousedown-cancel">
+                <DropdownMenuSubContent>
                     <DropdownMenuItem onClick={() => setContext((ctx, _, derive) => sortSelection(ctx, derive, true))}>
                         Ascending
                     </DropdownMenuItem>

@@ -16,6 +16,7 @@ import { rgbToHex } from '../utils';
 import { scalarText } from './cell';
 import type { RuleRead } from './condition-format';
 import { checkCF, conditionalStyles } from './condition-format';
+import { DEFAULT_TEXT_COLOR } from './inline-string';
 
 // The filter menu's conditions in menu order; arity is the number of operand inputs a condition needs.
 export const FILTER_CONDITION_ITEMS: {
@@ -206,7 +207,7 @@ export function getFilterColumnValues(
 
         const date = sheet.date(r, col);
         if (date != null) {
-            const dateStr: string = numberDisplay(date, 'YYYY-MM-DD');
+            const dateStr = numberDisplay(date, 'YYYY-MM-DD');
             const [year, month, day] = dateStr.split('-');
 
             let yearValue = dates.find((node) => node.value === year);
@@ -259,7 +260,7 @@ export function getFilterColumnValues(
             monthValue.dateValues.push(dateStr);
             dayValue.rows.push(r);
             dayValue.dateValues.push(dateStr);
-            (dateRowMap[dateStr] ||= []).push(r);
+            (dateRowMap[dateStr] ??= []).push(r);
 
             if (hidden) datesUncheck.add(dateStr);
         } else {
@@ -280,7 +281,7 @@ export function getFilterColumnValues(
             entry.rows.push(r);
 
             if (hidden) valuesUncheck.add(entry.key);
-            (valueRowMap[entry.key] ||= []).push(r);
+            (valueRowMap[entry.key] ??= []).push(r);
         }
     }
     return {
@@ -336,7 +337,7 @@ export function getFilterColumnColors(ctx: RuleView, col: number, startRow: numb
         const hidden = hiddenByOwn(r);
         addColor(bgMap, look.bg ?? '#ffffff', r, hidden);
         if (!isRealNull(scalarText(sheet, r, col))) {
-            addColor(fcMap, textColor(look, sheet.value(r, col)) || '#000000', r, hidden);
+            addColor(fcMap, textColor(look, sheet.value(r, col)) || DEFAULT_TEXT_COLOR, r, hidden);
         }
     }
     const bgColors = [...bgMap.values()];

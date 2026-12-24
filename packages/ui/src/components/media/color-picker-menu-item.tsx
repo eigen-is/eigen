@@ -12,7 +12,6 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import { RotateCcw } from 'lucide-react';
 import { DEFAULT_COLORS } from './color-picker';
@@ -30,7 +29,6 @@ type ColorPickerMenuItemProps = {
     showReset?: boolean;
     // For a menu that sets several things in one go; any other menu closes on a pick.
     keepMenuOpen?: boolean;
-    contentClassName?: string;
 };
 
 export function ColorPickerMenuItem({
@@ -42,7 +40,6 @@ export function ColorPickerMenuItem({
     resetLabel,
     showReset = true,
     keepMenuOpen,
-    contentClassName,
 }: ColorPickerMenuItemProps) {
     const normalizedValue = value.toLowerCase();
     const keepOpen = keepMenuOpen ? (e: Event) => e.preventDefault() : undefined;
@@ -54,7 +51,7 @@ export function ColorPickerMenuItem({
                 <span>{label}</span>
                 <span className="ml-auto h-3 w-6 rounded border" style={{ backgroundColor: value || 'transparent' }} />
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className={cn('flex flex-col gap-2 p-3', contentClassName)}>
+            <DropdownMenuSubContent className="flex flex-col gap-2 p-3">
                 {showReset && (
                     <DropdownMenuItem className="-mx-1" onSelect={keepOpen} onClick={() => onChange('')}>
                         <RotateCcw className="size-4" />

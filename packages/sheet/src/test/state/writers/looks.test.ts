@@ -1,7 +1,3 @@
-// The writers of how cells look, in the editor's terms: keys of a look over the selection, borders, clear formatting,
-// the format painter, merges and links. Each writer's batch is read as the wire reads it and landed on the workbook the
-// context reads, so a test sees what the cells then wear and hold, and what the batch said.
-
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { BorderSide } from '@workspace/lib/sheets';

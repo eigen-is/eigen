@@ -1,6 +1,3 @@
-// A mounted Workbook's selection handles against what the cell under them paints. A press on the move band at a corner
-// mark starts a move, as anywhere on the band, since a mark claims nothing. A press on a handle over a list chevron or
-// a tick box is left to the cell, which opens the list or ticks the box.
 import { afterEach, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { SHEET_DEFAULT_COL_WIDTH } from '@workspace/lib/sheets';
