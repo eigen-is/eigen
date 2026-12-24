@@ -14,10 +14,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Formulas that show dates and money in Sheets** — a formula takes its number format from what it calculates with. `=TODAY()` shows a date instead of a number such as 46379, and a sum of euros shows euros
 - **Paste values only in Sheets** — Ctrl+Shift+V (Mac: ⇧⌘V, in Safari ⌥⇧⌘V) or the **Edit** or right-click menu pastes the values of copied cells without formulas or formatting. The cells you paste into keep their own look
 - **Drop-down lists in Sheets** — a new drop-down list starts with the values its cells already hold, and each option has its own line. Give an option a color, and its cells show it as a colored pill
-- **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. **Show** takes you to the next one
-- **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right. Excel, Word and PowerPoint charts of this kind come in and go out
+- **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. On a computer, **Show** takes you to the next one
+- **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right, and each line its own width. Excel, Word and PowerPoint charts of this kind come in and go out
 - **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
-- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, as it does after an import. In Excel files it also counts the formula results that no longer update
+- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, as it does after an import. In Excel files it also counts the formula results that no longer update, and no longer the data bars that did come in
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
 - **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash. **Move to folder → New folder** makes one and moves the mail into it
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -37,7 +37,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **No Eigen password with SSO (breaking)** — a member's SSO sign-in removes their Eigen password and 2FA. The update does so for members who already use SSO, and signs them out. Delete an unused sign-in provider first, or its members need a password reset. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Big spreadsheets** — editing and moving around a big workbook in Sheets is smoother. While you hold a key, the values that follow it keep up, also on a slower computer
 - **Opening Mail and Drive** — both build up in fewer steps, nothing moves aside as Mail loads, and Drive's **New** button has its full color at once. A loading sign shows only when a wait lasts
-- **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the photos before and after load ahead, so an arrow key shows them sooner
+- **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the photos before and after load ahead, so an arrow key shows them sooner. On a film or sound you clicked, the arrow keys seek, where they did nothing
 - **Long chats, big drawings and long docs** — sending a message in a long chat, moving through a big folder in Drive, panning a big drawing, typing in a big drawing or a long deck, and pressing Enter in a long doc are smoother
 - **Filtering cards and comments** — the filter in Stickies, and on the comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by. **Clear filters** brings back resolved comments too
 - **Menus** — menus, submenus and dropdown lists open at once, without a fade
@@ -45,10 +45,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, $5 over euros shows dollars, and 5% in a cell with two decimals shows 5%
 - **Currency as text in formulas** — a formula such as `=A1*2` counts a text such as £5 or 5 €, where it gave `#VALUE!`
 - **Number rules in Sheets** — data validation's **Criteria** has no **Decimal number** any more. Such a rule becomes a **Number** rule, which accepts whole numbers too, as Excel's does
-- **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones
+- **Search in Mail** — when more emails match than fit, you see the newest ones, also in ⌘K. Add `before:` with a date for older ones. A search for mail or files starts at the second letter
 - **Softer colors** — Stickies cards, comments, calendar events, drop-down pills and the ready highlight styles in Sheets share one soft tint per color. Color scales and data bars are calmer, and the color picker has a soft row and a dull row. Its rows run gray, 500, soft, dull, 300, 400, 600, 800 and 950, and the calendar, label and sheet-tab pickers leave out the soft and dull rows
 - **Other browsers and 2FA** — turning on two-factor authentication signs your account out in every other browser. Mail and calendar apps stay connected. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Text files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, in the app's light or dark colors. A save changes only what you typed, line endings included
+- **Text files in Drive** — **Edit** opens a `.md` file as plain text with highlighting, like other text files, in the app's light or dark colors. A save leaves the text you didn't touch as it was, and keeps the file's line endings
 
 ### Fixed
 
@@ -59,6 +59,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Undo after a side panel change in Docs** — Ctrl+Z (Mac: ⌘Z) right after a change in a side panel, such as an image's or a chart's, takes it back. It did nothing until you clicked in the page
 - **Undo with a menu or dialog open in Docs** — Ctrl+Z (Mac: ⌘Z) with a menu, a dialog or a panel's field in use could remove text you had typed. It now leaves the page alone
+- **Undo from the find bar in Docs** — Ctrl+Z (Mac: ⌘Z) in the find bar no longer makes the next edit of someone else in the document disappear for everyone
+- **Pasting into Docs** — paragraphs pasted from another app into a line land as text, not in a new text box
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before. **Bottom 10** colors every number in a range that holds fewer than ten, not only the lowest
 - **Find bar in Sheets** — an open search counts its matches again when a cell changes
@@ -70,9 +72,12 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost. Enter and Tab step over hidden rows and columns, where you can't type
 - **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its number, date or quoted text. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%. Dates typed in January and February 1900 no longer show the day before
 - **Filter by color in Sheets** — a color stays ticked when another column's filter, or you, hid a row with it, so **Apply** no longer hides the rest of that color
-- **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses
+- **Links and formulas in Sheets** — right-click → **Insert link** on a cell that has a link opens it to edit, where it did nothing. While you pick cells for a formula, a quick drag keeps the cell you started on, and a row or column header takes the merged cells it crosses. A formula typed with spaces, such as `=A1 + B2`, outlines every cell it names
+- **Selecting rows and columns in Sheets** — Shift-clicking back to the row or column you started at selects just that one. The selection used to disappear, and deleting the row or column did nothing
 - **The small toolbar over selected text** — in Mail, on cards and in text on a canvas, its buttons show what the text already has, such as bold, and work with Enter and Space
 - **Files with # or ? in the name** — a quick preview of a PDF, video or sound file such as `#1 plan.pdf` opens instead of showing an error
+- **Going back to another text file in Drive** — with the editor open, the browser's Back and Forward could leave one file's text under the other file's name, and a save could overwrite that file. Each file opens its own text
+- **Viewing and editing text files in Drive** — after a save, the page shows the new text, where the old one could stay on screen. A file that isn't UTF-8, such as an old Windows export, shows its text instead of an error. In a file indented with tabs, Enter keeps to tabs
 - **Quotes in a file's name** — a file such as `say "hi".txt` keeps its quotes when you upload it to Drive, where they became `%22`
 - **Uploading many files at once** — while someone uploads hundreds of files to Drive in one go, Eigen keeps working for everyone else. It could stand still for seconds
 - **Watching a folder in Drive** — when one file of an upload fails, people who watch the folder still hear of the files that did arrive
@@ -94,15 +99,16 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
 - **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
 - **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if the document was still shared with you and you kept it open. So is what you type next
-- **Large documents on a slow connection** — a large spreadsheet or other document opens on a slow connection, where it could keep loading forever. It gets five minutes to come in
+- **Large documents on a slow connection** — a large spreadsheet or other document opens on a slow connection, where it could keep loading forever. It gets five minutes to come in. Closing a tab that is still reconnecting warns you about edits that aren't saved yet
 - **Links to a section on the public site** — a link to a heading of an About page, article or blog post stops at that heading. Pictures and films that loaded late could leave you far above it
 
 ### Security
 
 - **Forged cursors** — someone with only read access can no longer use a broken cursor to delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies
+- **Forged styles in Docs** — someone who can edit a doc can no longer give its text a color, font or link that covers the whole app for everyone who opens it
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
-- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or very old repeating events no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
+- **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or a repeating event made to slow it down no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
 - **Uploads made to slow the server down** — someone with an account can no longer hold up Eigen for everyone with an upload built for that. Eigen now refuses it
 
 ## [0.5.2] - 2026-12-18
