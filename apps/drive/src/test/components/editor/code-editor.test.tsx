@@ -82,11 +82,23 @@ async function openEditor(content = 'first draft') {
     ({ unmount } = await renderInDocument(createElement(RouterProvider, { router })));
 
     const text = () => document.querySelector<HTMLElement>('.cm-content');
-    const type = async (insert = 'more ') => {
+    const codeMirror = () => {
         const dom = document.querySelector<HTMLElement>('.cm-editor');
         const view = dom && EditorView.findFromDOM(dom);
         if (!view) throw new Error('the editor drew no CodeMirror view');
-        await act(async () => view.dispatch({ changes: { from: 0, insert } }));
+        return view;
+    };
+    const type = async (insert = 'more ') => {
+        await act(async () => codeMirror().dispatch({ changes: { from: 0, insert } }));
+    };
+    const pressEnterAtEnd = async () => {
+        const view = codeMirror();
+        await act(async () => {
+            view.dispatch({ selection: { anchor: view.state.doc.length } });
+            view.contentDOM.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }),
+            );
+        });
     };
     const button = (name: string) => {
         const found = [...document.querySelectorAll('button')].find(
@@ -128,7 +140,7 @@ async function openEditor(content = 'first draft') {
         return event.defaultPrevented;
     };
     const at = () => router.state.location.pathname;
-    return { done, text, type, click, pressModS, leaveForRecent, unload, at };
+    return { done, text, type, pressEnterAtEnd, click, pressModS, leaveForRecent, unload, at };
 }
 
 const asking = () => document.body.textContent?.includes('Discard changes?') ?? false;
@@ -163,6 +175,25 @@ test.each([
 ])('%s when one typed character is saved', async (_, opened, saved) => {
     const editor = await openEditor(opened);
     await editor.type('x');
+    await editor.click('Save');
+    expect(server.sent.map(({ content }) => content)).toEqual([saved]);
+});
+
+test.each([
+    ['a tab-indented file continues with a tab', 'one\n\ttwo', 'one\n\ttwo\n\t'],
+    [
+        'a space-indented file stays on spaces, though one line starts with a tab',
+        '    one\n\ttwo\n    three',
+        '    one\n\ttwo\n    three\n    ',
+    ],
+    [
+        'a comment block whose lines start with one space leaves a tab-indented file on tabs',
+        '/*\n * one\n * two\n */\n\tthree',
+        '/*\n * one\n * two\n */\n\tthree\n\t',
+    ],
+])('Enter: %s', async (_, opened, saved) => {
+    const editor = await openEditor(opened);
+    await editor.pressEnterAtEnd();
     await editor.click('Save');
     expect(server.sent.map(({ content }) => content)).toEqual([saved]);
 });
