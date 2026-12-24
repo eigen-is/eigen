@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, write
 import * as fsPromises from 'node:fs/promises';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LocalFilesystem } from '../../lib/core';
+import { LocalFilesystem, unlessGone } from '../../lib/core';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 
@@ -53,6 +53,25 @@ async function syncProto(): Promise<{ sync: () => Promise<void> }> {
     await probe.close();
     return proto;
 }
+
+describe('unlessGone', () => {
+    test('a missing file is null, while an empty file is its empty text', async () => {
+        const store = nextStore();
+        await store.write('empty.txt', '');
+
+        expect(await unlessGone(store.file('missing.txt').text())).toBeNull();
+        expect(await unlessGone(store.file('empty.txt').text())).toBe('');
+    });
+
+    test('any other file system error is thrown', async () => {
+        const store = nextStore();
+        await store.write('file.txt', 'x');
+
+        const throughFile = await rejectionOf(unlessGone(store.stat('file.txt/child.txt')));
+
+        expect(throughFile.message).toContain('ENOTDIR');
+    });
+});
 
 describe('writeAtomic', () => {
     test('a failed write sweeps its own temp file and rethrows the original error', async () => {

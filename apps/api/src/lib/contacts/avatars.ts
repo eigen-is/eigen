@@ -4,7 +4,7 @@
 // cards, not a cache.
 
 import { PATHS } from '../config/paths';
-import { ApiError, isEnoent } from '../core';
+import { ApiError, unlessGone } from '../core';
 import { generateImagePreview } from '../shared/thumbnails';
 import type { ParsedCardPhoto } from '../vcard/types';
 import type { EmbedFormat } from './card-store';
@@ -67,13 +67,7 @@ export async function downloadAvatar(contacts: Contacts, filename: string): Prom
     if (!AVATAR_FILENAME.test(filename)) {
         return null;
     }
-    try {
-        return await contacts.storage.file(`${PATHS.CONTACTS.AVATARS}/${filename}`).arrayBuffer();
-    } catch (error) {
-        // Null means no photo, so a file the disk can't read is an error.
-        if (isEnoent(error)) return null;
-        throw error;
-    }
+    return unlessGone(contacts.storage.file(`${PATHS.CONTACTS.AVATARS}/${filename}`).arrayBuffer());
 }
 
 // A staged file that is gone is an error, so the user uploads it again instead of losing the photo they chose.
