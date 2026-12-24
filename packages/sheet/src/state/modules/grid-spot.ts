@@ -5,6 +5,7 @@
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import { round4 } from '@workspace/lib/vector';
 import { scrollToShow } from '@workspace/ui/components/collab';
 import { clamp } from 'es-toolkit';
 import type { Context } from '../context';
@@ -57,13 +58,10 @@ function axesOf(ctx: Context): { rows: Axis; columns: Axis } {
     };
 }
 
-// A place that didn't move reads the same each time, whatever the browser's rounding.
-const round = (part: number) => Math.round(part * 10_000) / 10_000;
-
 function placeAt({ edges }: Axis, pixel: number): LinePlace {
     const line = shownLineAt(pixel, edges);
     const start = edges[line - 1] ?? 0;
-    return { line, part: round((pixel - start) / (edges[line] - start || 1)) };
+    return { line, part: round4((pixel - start) / (edges[line] - start || 1)) };
 }
 
 // Undefined for a line past the ones laid out.
@@ -94,7 +92,7 @@ export function spotAt(
     const { viewX, viewY, x, y } = sheetPoint(ctx, pointer, cellArea);
     const { rows, columns } = axesOf(ctx);
     const at = (axis: Axis, view: number, pixel: number) =>
-        view < 0 ? { line: HEADER_LINE, part: round(1 + view / axis.header) } : placeAt(axis, pixel);
+        view < 0 ? { line: HEADER_LINE, part: round4(1 + view / axis.header) } : placeAt(axis, pixel);
     return spotOf(ctx, at(rows, viewY, y), at(columns, viewX, x));
 }
 

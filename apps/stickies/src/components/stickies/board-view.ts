@@ -6,6 +6,7 @@
 import { isRecord, readNumberIn } from '@workspace/lib/guards';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { BoardData } from '@workspace/lib/types/stickies';
+import { clamp, round4 } from '@workspace/lib/vector';
 import type { FollowView, LastMoved } from '@workspace/ui/components/collab';
 import { scrollToShow } from '@workspace/ui/components/collab';
 import type { RefObject } from 'react';
@@ -52,7 +53,6 @@ const ARROW_PX = 40;
 const FAR = 1e5;
 
 const columnKey = (id: string) => `column:${id}`;
-const round = (part: number) => Math.round(part * 1e4) / 1e4;
 
 export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: BoardViewArgs): {
     view: FollowView<BoardView>;
@@ -94,7 +94,7 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
         const { scroller, columns } = now;
         const offs = columns.map((column) => {
             const middle = middleOf(now, column);
-            const reached = held(middle, scroller.scrollWidth - scroller.clientWidth);
+            const reached = clamp(middle, 0, scroller.scrollWidth - scroller.clientWidth);
             return {
                 column,
                 snapped: Math.abs(reached - scroller.scrollLeft),
@@ -132,8 +132,8 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
         if (!found) return null;
         const { left, width } = extentOf(now, found.column);
         const { scrollLeft, clientWidth } = now.scroller;
-        const from = round(Math.max(0, (scrollLeft - left) / width));
-        const to = round(Math.min(1, (scrollLeft + clientWidth - left) / width));
+        const from = round4(Math.max(0, (scrollLeft - left) / width));
+        const to = round4(Math.min(1, (scrollLeft + clientWidth - left) / width));
         if (to <= from) return null;
         const under = found.column.list.getBoundingClientRect().bottom - found.y;
         return { moved, from, to, below: Math.floor(Math.min(ARROW_PX, under)) };
@@ -174,7 +174,7 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
                 const { top } = list.getBoundingClientRect();
                 const index = firstEndingAfter(items, top);
                 const rect = items[index].getBoundingClientRect();
-                const first = { card: cards[index].id, part: round((top - rect.top) / rect.height) };
+                const first = { card: cards[index].id, part: round4((top - rect.top) / rect.height) };
                 room -= JSON.stringify({ [id]: first }).length;
                 if (room < 0) break;
                 columns[id] = first;
@@ -208,7 +208,7 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
                     if (clientWidth < 2 * width) scroll = middleOf(now, found.column);
                     else scroll = scrollToReach(scroll, clientWidth, left + keep.from * width, left + keep.to * width);
                 }
-                at.board = held(scroll, scroller.scrollWidth - scroller.clientWidth);
+                at.board = clamp(scroll, 0, scroller.scrollWidth - scroller.clientWidth);
             }
             for (const column of columns) {
                 const { list } = column;
@@ -218,7 +218,7 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
                     const y = found.y - list.getBoundingClientRect().top + list.scrollTop;
                     scroll = scrollToReach(scroll, list.clientHeight, y, y + keep.below);
                 }
-                at[columnKey(column.id)] = held(scroll, list.scrollHeight - list.clientHeight);
+                at[columnKey(column.id)] = clamp(scroll, 0, list.scrollHeight - list.clientHeight);
             }
             return { at };
         },
@@ -263,16 +263,16 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
                 return { column, rect, off: Math.max(rect.left - clientX, clientX - rect.right) };
             });
             const { column, rect } = beside.sort((a, b) => a.off - b.off)[0];
-            const x = round((clientX - rect.left) / rect.width);
+            const x = round4((clientX - rect.left) / rect.width);
             const { list, items, cards } = column;
             if (cards.length === 0 || clientY < list.getBoundingClientRect().top) {
                 return { on: 'column', id: column.id, x, y: 0, past: Math.round(clientY - rect.top) };
             }
             const index = firstEndingAfter(items, clientY);
             const card = items[index].getBoundingClientRect();
-            const y = Math.min(1, Math.max(0, (clientY - card.top) / card.height));
+            const y = clamp((clientY - card.top) / card.height, 0, 1);
             const past = Math.round(clientY - card.top - y * card.height);
-            return { on: 'card', id: cards[index].id, x, y: round(y), past };
+            return { on: 'card', id: cards[index].id, x, y: round4(y), past };
         },
         arrowAt: (mouse) => {
             const now = live();
@@ -284,8 +284,6 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
         },
     };
 }
-
-const held = (scroll: number, max: number) => Math.max(0, Math.min(scroll, max));
 
 // As scrollToShow, and back too for what is before the start of the screen.
 const scrollToReach = (scroll: number, size: number, from: number, to: number) =>

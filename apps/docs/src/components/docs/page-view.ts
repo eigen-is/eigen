@@ -6,6 +6,7 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/react';
 import { isRecord, readNumberIn } from '@workspace/lib/guards';
+import { clamp, round4 } from '@workspace/lib/vector';
 import type { FollowView, LastMoved } from '@workspace/ui/components/collab';
 import { scrollToShow } from '@workspace/ui/components/collab';
 import type { RefObject } from 'react';
@@ -43,8 +44,6 @@ const ARROW_PX = 32;
 // More parts of a block, more page px and more tables than any screen shows, for what another client sends.
 const FAR = 1e6;
 const MAX_TABLES = 64;
-
-const round = (part: number) => Math.round(part * 1e4) / 1e4;
 
 function readSpot(value: unknown): Spot | null {
     if (!isRecord(value)) return null;
@@ -129,8 +128,8 @@ export function followedPage(
         const box = boxOf(block.element);
         return {
             block: block.id,
-            x: round((clientX - box.left) / box.width),
-            y: round((clientY - box.top) / box.height),
+            x: round4((clientX - box.left) / box.width),
+            y: round4((clientY - box.top) / box.height),
         };
     };
 
@@ -199,7 +198,7 @@ export function followedPage(
                 const spotY = (spot && placeOf(spot)?.y) ?? Number.NaN;
                 return {
                     block: block.id,
-                    part: round((top - box.top) / box.height),
+                    part: round4((top - box.top) / box.height),
                     tables: tablesOn(screen.scroller),
                     keep: spotY >= top && spotY <= bottom ? spot : null,
                 };
@@ -221,7 +220,7 @@ export function followedPage(
                 const toScroll = (clientY: number) =>
                     clientY - scroller.getBoundingClientRect().top + scroller.scrollTop;
                 const y = keepInView(toScroll(start.y), scroller.clientHeight, kept && toScroll(kept.y));
-                const at: Record<string, number> = { y: within(y, scroller.scrollHeight - scroller.clientHeight) };
+                const at: Record<string, number> = { y: clamp(y, 0, scroller.scrollHeight - scroller.clientHeight) };
                 shownTables = new Map();
                 for (const { block: id, left } of tables) {
                     const table = elementOf(id);
@@ -233,8 +232,9 @@ export function followedPage(
                             : (keptX - table.getBoundingClientRect().left) / pageScale(editor.view.dom) +
                               table.scrollLeft;
                     const key = `table ${id.client}-${id.clock}`;
-                    at[key] = within(
+                    at[key] = clamp(
                         keepInView(left, table.clientWidth, inTable),
+                        0,
                         table.scrollWidth - table.clientWidth,
                     );
                     shownTables.set(key, table);
@@ -260,12 +260,10 @@ export function followedPage(
             if (!place) return null;
             const { left, top } = screen.scroller.getBoundingClientRect();
             // A narrow screen has less beside the page, so a mouse out there stays at its edge.
-            return { x: within(place.x - left, screen.scroller.clientWidth - ARROW_PX), y: place.y - top };
+            return { x: clamp(place.x - left, 0, screen.scroller.clientWidth - ARROW_PX), y: place.y - top };
         },
     };
 }
-
-const within = (scroll: number, most: number) => Math.max(0, Math.min(scroll, most));
 
 // A view that starts at `start` moves on only when `kept` is past its end, so a screen as big as the person's shows
 // exactly theirs.
