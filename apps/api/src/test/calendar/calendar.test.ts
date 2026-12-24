@@ -865,6 +865,13 @@ describe('Calendar', () => {
             expect((await occurrencesIn(alice, calendarId, 1)).map((e) => e.title)).not.toContain(rrule);
         });
 
+        test('a create or an update with a rule longer than any real one', async () => {
+            const event = await newEvent(alice, calendarId, { title: 'Single' });
+            const rrule = `FREQ=DAILY;COUNT=${'5'.padStart(2048, '0')}`;
+            expect((await create({ rrule })).status).toBe(422);
+            expect((await update(event.id, { rrule })).status).toBe(422);
+        });
+
         test('an update to a sub-daily rule', async () => {
             const event = await newEvent(alice, calendarId, { title: 'Single' });
             expect((await update(event.id, { rrule: 'FREQ=SECONDLY' })).status).toBe(400);
