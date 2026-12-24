@@ -6,10 +6,12 @@ import type { JSONContent } from '@tiptap/core';
 import { readChartSpec } from '@workspace/lib/charts';
 import type { FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import { chartBox, readChartAttrs, readFigureAttrs, readFigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
+import type { ImageCrop } from '@workspace/lib/vector';
+import { parseCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import { anchorIndentPx, anchorPaddingPx, BODY, boxSide, cssPt, FIGURE_MARGIN, twips } from '../../../document/looks';
 import { proseValue } from '../../../document/prose-css';
-import { blipXml } from '../../../ooxml/drawingml';
+import { blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { EMU_PER_PX, PIC_NS, pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import { BORDER_SIDES, EMU_PER_TWIP, SINGLE_LINE, TWIPS_PER_PX } from '../../../ooxml/wordml';
@@ -30,8 +32,15 @@ type Image = OfficeImage & { kind: 'picture'; width: number; height: number; rId
 // A chart part of its own per chart node, related from the part that shows it.
 type WordChart = { kind: 'chart'; width: number; height: number; rId: string; alt: string };
 
-// What a drawing shows, at its extent in EMU.
-type Drawn = { image: Image | WordChart; cx: number; cy: number; alt: string };
+// What a drawing shows, at its extent in EMU, with a picture's crop and the flips of its a:xfrm.
+type Drawn = {
+    image: Image | WordChart;
+    cx: number;
+    cy: number;
+    alt: string;
+    crop: ImageCrop | null;
+    flips: string;
+};
 
 // Where an anchored drawing sits: in front of or behind the text, in EMU from the text column and from the top of its
 // paragraph's first line, or wrapped by the text on one side of the column, at its paragraph's top, with the gap the
@@ -134,8 +143,7 @@ export function anchoredFigure(node: JSONContent, textblock: JSONContent, contex
 
 // Where a frame in front of or behind the text sits, such as a figure or a text box: from the text column and from its
 // paragraph's first line. Eigen places it from the paragraph's padding box, so its indents go into X and the padding
-// above its text into Y. The line, not the paragraph: LibreOffice counts a paragraph's offset from the end of the space
-// after the block above, so the place would move with how a reader spaces the two paragraphs.
+// above its text into Y.
 export function positionedPlacement(frame: FigureFrameAttrs, textblock: JSONContent, context: Context): Placement {
     // A numbered paragraph's own indent isn't in the file, so it isn't in X either, as the reader reads it back.
     const x = (frame.offsetX ?? 0) + anchorIndentPx(context.indent, context.numbered ? undefined : textblock);
@@ -165,15 +173,17 @@ function drawnFigure(node: JSONContent, pkg: Package, cap: number, room: number)
     if (!image && node.type !== 'chart' && (attrs.mediaName || attrs.src)) pkg.lost('images-dropped');
     if (!image) return undefined;
     const cx = extent(image.width);
-    // A stretched picture draws at its stored box, which Word stretches it to as well. The ratio is the stored one, as
-    // a width typed in cm keeps a fraction of a px that the extent rounds.
+    // A stretched or cropped picture draws at its stored box, which Word stretches it to as well. The ratio is the
+    // stored one, as a width typed in cm keeps a fraction of a px that the extent rounds.
     const ratio = attrs.height && attrs.width ? attrs.height / attrs.width : image.height / image.width;
     return {
         image,
         cx,
-        // Observed in Word: a fractional-twip height refits the width (a 1204×4 px divider drew 466.5 pt wide), so the height is whole.
+        // In whole twips, as Word refits the width of a picture whose height is a fraction of one.
         cy: Math.max(EMU_PER_TWIP, Math.round((cx * ratio) / EMU_PER_TWIP) * EMU_PER_TWIP),
         alt: image.kind === 'chart' ? image.alt : (attrs.alt ?? ''),
+        crop: parseCrop(attrs.crop),
+        flips: xfrmAttributes(attrs),
     };
 }
 
@@ -223,7 +233,7 @@ function isPositive(value: number | undefined): value is number {
 
 // Word and LibreOffice draw the svgBlip; a reader without SVG draws the PNG. An anchor writes its children in the
 // schema's order, as Word reports one out of order as unreadable content.
-function drawingXml({ image, cx, cy, alt }: Drawn, pkg: Package, placement?: Placement): string {
+function drawingXml({ image, cx, cy, alt, crop, flips }: Drawn, pkg: Package, placement?: Placement): string {
     const n = ++pkg.lastDrawingId;
     const descr = escapeXml(alt);
     const { head, frame } = drawingHead(n, cx, cy, placement);
@@ -238,7 +248,7 @@ function drawingXml({ image, cx, cy, alt }: Drawn, pkg: Package, placement?: Pla
         `<w:r><w:drawing>${head}`,
         `<wp:docPr id="${n}" name="Picture ${n}" descr="${descr}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>`,
         `<a:graphic><a:graphicData uri="${PIC_NS}"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="${image.part}" descr="${descr}"/><pic:cNvPicPr/></pic:nvPicPr>`,
-        `<pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></${frame}></w:drawing></w:r>`,
+        `<pic:blipFill>${blip}${cropXml(crop)}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flips}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></${frame}></w:drawing></w:r>`,
     ].join('');
 }
 

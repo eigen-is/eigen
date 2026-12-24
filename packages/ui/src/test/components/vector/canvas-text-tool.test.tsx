@@ -78,6 +78,8 @@ async function render(tool: VectorTool, onTextEditingChange: (textEditing: boole
             setSelectedIds,
             toggle: () => {},
             aspectLocked: false,
+            croppingId: null,
+            setCroppingId: () => {},
             publishCursor: () => {},
             canvasRef: { current: null },
             onTextEditingChange,

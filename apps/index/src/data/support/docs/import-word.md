@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, import, word, docx]
 related: [docs/export, docs/create-and-edit, docs/page-setup]
 order: 100
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Bring a `.docx` file into a document you have open. Its text and formatting, headings, lists, tables, page breaks, images, charts, and equations come across.
@@ -36,6 +36,8 @@ Eigen creates a new document in the same folder, with the same name, and opens i
 ## What comes across
 
 Charts and equations stay charts and equations you can edit, a table of contents lists your document's headings, and endnotes become footnotes. Text boxes, the header and footer, page breaks, and the paper size and margins come across too. Tracked changes come in as if you had accepted them all.
+
+A cropped picture stays cropped, and the cut-off part is hidden, not removed. See [Crop an image](/support/docs/images-and-tables#crop-an-image).
 
 Text keeps its formatting, but fonts become Eigen's own: Calibri or Arial shows in Inter, Times New Roman in Source Serif 4, and Courier New in JetBrains Mono.
 

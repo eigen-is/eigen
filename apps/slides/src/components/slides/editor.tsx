@@ -80,6 +80,8 @@ export function SlideEditor({
         moveFrame: doc.moveFrame,
     });
     const { tool, setTool, toolLocked, setToolLocked } = useTool();
+    // The picture in crop mode lives here, so the panel's button and the canvas share it.
+    const [croppingId, setCroppingId] = useState<string | null>(null);
     // The canvas reports an open text editor, so the toolbar's Edit rows stand down as the canvas's keys do.
     const [textEditing, setTextEditing] = useState(false);
     const { user } = useAuth();
@@ -385,6 +387,8 @@ export function SlideEditor({
                     setSelectedIds={setSelectedIds}
                     undoManager={doc.undoManager}
                     aspectLocked={aspectLocked}
+                    croppingId={croppingId}
+                    setCroppingId={setCroppingId}
                     onAspectLockChange={setAspectLocked}
                     slideWidth={doc.meta.slideWidth}
                     emptyTitle="Slide"
@@ -441,6 +445,8 @@ export function SlideEditor({
                             setSelectedIds={setSelectedIds}
                             toggle={toggle}
                             aspectLocked={aspectLocked}
+                            croppingId={croppingId}
+                            setCroppingId={setCroppingId}
                             publishCursor={publishCursor}
                             canvasRef={canvasRef}
                             onTextEditingChange={setTextEditing}

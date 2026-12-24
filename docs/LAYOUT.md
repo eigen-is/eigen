@@ -209,6 +209,7 @@ Every right-click and ⋮ menu composes `MenuSections` (`packages/ui/src/compone
 | `clipboard` | Cut, Copy, Paste and Sheets' values paste, from `ClipboardMenuItems` |
 | `create` | New slide, Insert, Compress, Duplicate, Edit, Rename |
 | `organize` | Move to, Copy to, Archive, labels, color, assign, resolve, hide, sort, filter, Clear contents |
+| `image` | A picture's Crop image, Flip horizontally, Flip vertically and Reset image |
 | `arrange` | An object's `OrderMenuSub`, a sheet tab's Move left and right |
 | `convert` | Convert to shapes, Convert to Sheet, Document or Slides |
 | `output` | Download, Export, Print, Save to Drive, Import to… |

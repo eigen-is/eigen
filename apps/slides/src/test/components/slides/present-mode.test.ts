@@ -140,6 +140,9 @@ describe('the next slide loads ahead', () => {
         angle: 0,
         corners: 'straight',
         objectFit: 'contain',
+        crop: '',
+        flipH: false,
+        flipV: false,
     });
     const deck = [
         frame('a'),

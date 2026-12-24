@@ -5,10 +5,13 @@
 import { readChartLook, readChartSpec } from '@workspace/lib/charts';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { floatingOf, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT, sheetFloatingBox } from '@workspace/lib/sheets';
+import type { ImageRecord } from '@workspace/lib/sheets/ops';
+import { parseCrop } from '@workspace/lib/vector';
 import type { Book, Sheet } from '@workspace/sheet/engine';
 import { resolveRangeChartData } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
-import { anchoredBox, blipXml, drawingAngle } from '../../../ooxml/drawingml';
+import type { Box } from '../../../ooxml/drawingml';
+import { anchoredBox, blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, pxToEmu, R_NS, XDR_NS } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import type { PackagePart } from '../../../ooxml/opc';
@@ -31,10 +34,8 @@ type DrawingContext = {
     lost: Lost;
 };
 
-// Each chart and picture is a two-cell anchor over the cells its box covers, in paint order, so the import lands it on
-// the same pixels. `number` names the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written
-// upright; a picture keeps its turn. A picture whose media the transform has no raster for is left out and counted.
-// Undefined when the sheet floats nothing.
+// `number` names the sheet's drawing and chart parts. Excel turns no chart, so a turned one is written upright; a
+// picture keeps its turn. Undefined when the sheet floats nothing that can be written.
 export function drawingOf(
     sheet: Sheet,
     number: number,
@@ -56,7 +57,7 @@ export function drawingOf(
             const svg = image.svgPart && relate('image', `../media/${image.svgPart}`);
             const blip = blipXml(relate('image', `../media/${image.part}`), svg);
             const placed = placedBox(item.object);
-            anchors.push(anchorXml(sheet, placed, pictureXml(placed, id, blip)));
+            anchors.push(anchorXml(sheet, placed, pictureXml(placed, item.object, id, blip)));
             continue;
         }
         const chart = item.object;
@@ -89,7 +90,7 @@ export function drawingOf(
     };
 }
 
-type PlacedBox = { x: number; y: number; width: number; height: number; angle: number };
+type PlacedBox = Box & { angle: number };
 
 // Where Excel places a floating object: its box, and for a picture turned sideways the box turned a quarter, as Excel
 // and LibreOffice read it (anchoredBox), held to the grid.
@@ -119,13 +120,16 @@ function chartFrameXml(id: number, rId: string): string {
     ].join('');
 }
 
-// Stretched over its box, as the editor draws it, and turned clockwise as Eigen turns it, in 60,000ths of a degree. The
-// transform states the anchor's box, which LibreOffice sizes the picture by.
-function pictureXml({ x, y, width, height, angle }: PlacedBox, id: number, blip: string): string {
-    const rot = drawingAngle(angle);
+// The transform states the anchor's box, which LibreOffice sizes the picture by.
+function pictureXml(
+    { x, y, width, height, angle }: PlacedBox,
+    { crop, flipH, flipV }: Readonly<ImageRecord>,
+    id: number,
+    blip: string,
+): string {
     return [
         `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="Picture ${id - 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,
-        `<xdr:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`,
-        `<xdr:spPr><a:xfrm${rot ? ` rot="${rot}"` : ''}><a:off x="${pxToEmu(x)}" y="${pxToEmu(y)}"/><a:ext cx="${pxToEmu(width)}" cy="${pxToEmu(height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
+        `<xdr:blipFill>${blip}${cropXml(parseCrop(crop))}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`,
+        `<xdr:spPr><a:xfrm${xfrmAttributes({ angle, flipH, flipV })}><a:off x="${pxToEmu(x)}" y="${pxToEmu(y)}"/><a:ext cx="${pxToEmu(width)}" cy="${pxToEmu(height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
     ].join('');
 }

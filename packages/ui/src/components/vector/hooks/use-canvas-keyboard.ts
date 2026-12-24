@@ -6,11 +6,12 @@ import { useHotkeys } from '@tanstack/react-hotkeys';
 import { useYjsUndoHotkeys } from '@workspace/lib/collab';
 import { DUPLICATE_HOTKEY, SELECT_ALL_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { VectorElement, VectorElementPatch, ZOp } from '@workspace/lib/vector';
-import { NUDGE_STEP, NUDGE_STEP_LARGE } from '@workspace/lib/vector';
+import { ARROW_KEYS, NUDGE_STEP, NUDGE_STEP_LARGE } from '@workspace/lib/vector';
 import { holdCapture } from '@workspace/ui/components/properties-panel';
 import type { RefObject } from 'react';
-import { useEffect, useMemo } from 'react';
+import { useCallback } from 'react';
 import type * as Y from 'yjs';
+import { useNudgeBurst } from '../../../hooks/use-nudge-burst';
 import { useZOrderHotkeys } from '../../properties-panel/z-order';
 import { applyZOrder, deleteSelection, duplicateSelection, selectAllElements } from './selection-ops';
 import type { VectorTool } from './use-tool';
@@ -36,6 +37,8 @@ type CanvasKeyboardParams = {
     containerRef: RefObject<HTMLElement | null>;
     // What a double-click on the sole selected element does, and whether it did anything.
     onEdit: (el: VectorElement) => boolean;
+    // In crop mode an arrow key moves the picture under its frame: the fields that writes. Absent outside it.
+    nudgeCrop?: (dx: number, dy: number) => VectorElementPatch;
 };
 
 // Excalidraw's keys for its image tool and its tool lock; the toolbar shows them beside their rows.
@@ -49,23 +52,8 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
 
     useYjsUndoHotkeys(undoManager, params.enabled);
 
-    // The listeners sit in the capture phase, ahead of the hotkey handlers, so the op that ends a run is sealed off
-    // from it by the time it writes.
-    const burst = useMemo(() => createNudgeBurst(undoManager), [undoManager]);
-    useEffect(() => {
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (endsNudgeBurst(e.key)) burst.end();
-        };
-        document.addEventListener('keydown', onKeyDown, true);
-        document.addEventListener('pointerdown', burst.end, true);
-        window.addEventListener('blur', burst.end);
-        return () => {
-            document.removeEventListener('keydown', onKeyDown, true);
-            document.removeEventListener('pointerdown', burst.end, true);
-            window.removeEventListener('blur', burst.end);
-            burst.end();
-        };
-    }, [burst]);
+    const holdNudges = useCallback(() => holdCapture(undoManager), [undoManager]);
+    const beginNudge = useNudgeBurst(holdNudges);
 
     const deleteSelected = () => deleteSelection(selectedIds, params.deleteElements, setSelection, undoManager);
 
@@ -79,10 +67,10 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
         const byId = new Map(elements.map((el) => [el.id, el]));
         const patches = selectedIds.flatMap((id) => {
             const el = byId.get(id);
-            return el ? [{ id, fields: { x: el.x + dx, y: el.y + dy } }] : [];
+            return el ? [{ id, fields: params.nudgeCrop?.(dx, dy) ?? { x: el.x + dx, y: el.y + dy } }] : [];
         });
         if (!patches.length) return;
-        burst.begin();
+        beginNudge();
         params.updateElements(patches);
     };
 
@@ -122,11 +110,17 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
                 callback: edit,
                 options: { enabled: enabledOnSelection, preventDefault: false, stopPropagation: false },
             },
-            ...NUDGES.map(([hotkey, dx, dy]) => ({
-                hotkey,
-                callback: () => nudge(dx, dy),
-                options: { enabled: enabledOnSelection },
-            })),
+            ...ARROW_KEYS.flatMap(([key, x, y]) => {
+                const options = { enabled: enabledOnSelection };
+                return [
+                    { hotkey: key, callback: () => nudge(x * NUDGE_STEP, y * NUDGE_STEP), options },
+                    {
+                        hotkey: `Shift+${key}` as const,
+                        callback: () => nudge(x * NUDGE_STEP_LARGE, y * NUDGE_STEP_LARGE),
+                        options,
+                    },
+                ];
+            }),
         ],
         { enabled },
     );
@@ -134,34 +128,4 @@ export function useCanvasKeyboard(params: CanvasKeyboardParams) {
     useZOrderHotkeys(enabledOnSelection, (op) =>
         applyZOrder(op, elements, selectedIds, params.reorderElements, undoManager),
     );
-}
-
-const NUDGES = [
-    ['ArrowLeft', -NUDGE_STEP, 0],
-    ['ArrowRight', NUDGE_STEP, 0],
-    ['ArrowUp', 0, -NUDGE_STEP],
-    ['ArrowDown', 0, NUDGE_STEP],
-    ['Shift+ArrowLeft', -NUDGE_STEP_LARGE, 0],
-    ['Shift+ArrowRight', NUDGE_STEP_LARGE, 0],
-    ['Shift+ArrowUp', 0, -NUDGE_STEP_LARGE],
-    ['Shift+ArrowDown', 0, NUDGE_STEP_LARGE],
-] as const;
-
-const BURST_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Shift', 'Meta', 'Control', 'Alt']);
-
-export const endsNudgeBurst = (key: string): boolean => !BURST_KEYS.has(key);
-
-// A run of nudges is one undo step. Two taps often land further apart than the undo manager's 500 ms window, so the
-// run holds the window open as a gesture does.
-export function createNudgeBurst(undoManager: Y.UndoManager | null): { begin: () => void; end: () => void } {
-    let release: (() => void) | null = null;
-    return {
-        begin: () => {
-            release ??= holdCapture(undoManager);
-        },
-        end: () => {
-            release?.();
-            release = null;
-        },
-    };
 }

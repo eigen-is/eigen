@@ -36,8 +36,6 @@ The backlog for the Docs app: the editor, its docx and PDF round trip, and the p
 
 - **A View menu** (S): Docs has no View menu, so Show outline sits in Tools (`apps/docs/src/components/docs/tools-menu.tsx`). As Google ([LAYOUT.md](LAYOUT.md#the-bars-menus-come-in-googles-order)), View holds Show outline. The shared Help menu with keyboard shortcuts is a [ROADMAP.md](ROADMAP.md) row.
 
-- **Crop a picture** (M–L): A figure (`packages/lib/src/docs/eigendoc/nodes/figure.ts`) has no crop, so cutting a picture means editing it outside Eigen and uploading again. As in Google Docs, a double-click opens a crop mode, and the figure stores a crop rectangle as a new optional attribute while the picture itself stays whole. Every renderer draws it: the editor in CSS, the PDF and HTML exports, and docx as `a:srcRect`, which import reads back. An additive change to the stored doc: owner's yes first. Asked on the feedback board.
-
 - **A figure with only an external `src` vanishes from every export** (M): `restrictToDataRefs` (`apps/api/src/lib/export/sanitize.ts`) strips every non-`data:` source against SSRF, so a figure pasted from the web exports as its caption only. Import the image into the doc's `media/` on paste. That needs a server-side fetch route with SSRF guards: owner's yes first. The browser can't fetch it, since few sites allow CORS.
 
 ## Bugs and small fixes
@@ -46,7 +44,7 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **A Word file's suggested changes are accepted without a word** (S): The import keeps every insertion and drops every deletion, and the message after it says nothing. Count them and say so.
 
-- **A picture cropped in Word comes in squeezed** (S): The docx reader never reads the crop (`srcRect`), so it draws the whole picture in the cropped picture's box, the cut-off part included. 6 of the corpus's 44 real documents have one. Keep the picture's own proportions and count the lost crop, as the Slides import does (`crops-dropped`).
+- **A peer's new paragraph above a picture ends a drag on it** (S–M): The paragraph rebuilds the picture's node view, so a drag of a resize grip or a crop handle snaps back and writes nothing. The resize grips did this before crop mode came; dragging again works.
 
 - **The Equation panel stays open and empty when a peer's change takes the selection off its equation** (S): Seen in the browser on 2026-11-01, not traced. When a peer deletes the selected equation, or types right before it in text that runs up to it, the draft ends but the panel stays open with an empty preview and an empty LaTeX field; a click away from an equation in the same tab closes it. The panel's draft logic was changed on 2026-11-01, but not what decides whether the panel shows, so this is likely older ([DOCS.md](DOCS.md#the-properties-panels-follow-the-selection-on-desktop-only)). The panel should close as on a local click away.
 

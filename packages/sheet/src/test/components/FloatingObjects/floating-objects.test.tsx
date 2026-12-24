@@ -200,7 +200,11 @@ const KINDS: ((
         kind: 'image',
         id: 'i1',
         object: image,
-        rows: ['Cut', 'Copy', '—', 'Duplicate', '—', 'Order', '—', 'Download original image', '—', 'Delete'],
+        rows: [
+            ...['Cut', 'Copy', '—', 'Duplicate', '—'],
+            ...['Crop image', 'Flip horizontally', 'Flip vertically', 'Reset image', '—'],
+            ...['Order', '—', 'Download original image', '—', 'Delete'],
+        ],
         download: 'Download original image',
     },
     {
@@ -481,6 +485,49 @@ test('an insert the grid refuses answers false and draws nothing', async () => {
     });
     expect(landed).toBe(false);
     expect(order()).toEqual(['c1']);
+});
+
+// The frame turns and the picture inside it mirrors, so a crop is placed first, then mirrored, then turned, as Office.
+test('a crop shows its part of the picture over the frame, a flip mirrors that part, and the frame turns it', async () => {
+    const { frame, content } = await mount({
+        images: { i1: { ...image, crop: '0.25 0 0.25 -1', flipH: 1, angle: 30 } },
+    });
+    const picture = frame('i1')?.querySelector('img');
+    const { position, left, top, width, height, maxWidth } = picture?.style ?? {};
+    expect({ position, left, top, width, height, maxWidth }).toEqual({
+        position: 'absolute',
+        left: '-50%',
+        top: '0%',
+        width: '200%',
+        height: '50%',
+        maxWidth: 'none',
+    });
+    expect(picture?.parentElement?.style.transform).toBe('scale(-1, 1)');
+    expect(picture?.parentElement?.classList.contains('overflow-hidden')).toBe(true);
+    expect(content('i1').style.transform).toBe('rotate(30deg)');
+});
+
+test('an image with no crop and no flip fills its frame, and one flipped down is mirrored down', async () => {
+    const { frame } = await mount({ images: { i1: image, i2: { ...image, index: 'a2', flipV: 1 } } });
+    const [plain, flipped] = ['i1', 'i2'].map((id) => frame(id)?.querySelector('img'));
+    expect(plain?.classList.contains('size-full')).toBe(true);
+    expect(plain?.getAttribute('style')).toBeNull();
+    expect(plain?.parentElement?.style.transform).toBe('');
+    expect(flipped?.parentElement?.style.transform).toBe('scale(1, -1)');
+});
+
+test('a copied image carries its crop and its flips', async () => {
+    const written = fakeExecCommand();
+    try {
+        const { content } = await mount({ images: { i1: { ...image, crop: '0.1 0 0.25 0', flipV: 1 } } });
+        await rightClick(content('i1'));
+        await pick('Copy');
+        expect(readEigenClipboard(written[0])?.items).toMatchObject([
+            { crop: '0.1 0 0.25 0', flipH: false, flipV: true },
+        ]);
+    } finally {
+        Reflect.deleteProperty(document, 'execCommand');
+    }
 });
 
 test('images and charts draw in one paint order, by index', async () => {

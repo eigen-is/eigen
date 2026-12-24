@@ -32,6 +32,8 @@ const WorkbookContext = React.createContext<{
     refs: RefValues;
     handleUndo: () => void;
     handleRedo: () => void;
+    // The edits until the release it returns join one undo step.
+    beginGesture: () => () => void;
     pasteClipboard: (clipboardData: DataTransfer, valuesOnly: boolean) => void;
 }>({
     subscribe: () => () => {},
@@ -39,6 +41,7 @@ const WorkbookContext = React.createContext<{
     setContext: () => {},
     handleUndo: () => {},
     handleRedo: () => {},
+    beginGesture: () => () => {},
     pasteClipboard: () => {},
     refs: defaultRefs,
 });

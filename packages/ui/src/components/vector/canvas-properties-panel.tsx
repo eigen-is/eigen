@@ -45,6 +45,7 @@ import type { ReactNode } from 'react';
 import { useCallback } from 'react';
 import type * as Y from 'yjs';
 import { applyZOrder, convertElementToShapes } from './hooks/selection-ops';
+import type { KindPanelSectionProps } from './kinds';
 import { ELEMENT_KIND_UI, elementLabel } from './kinds';
 import { RichTextPanelSection } from './kinds/rich-text';
 
@@ -59,6 +60,9 @@ type CanvasPropertiesPanelProps = {
     replaceElement: (id: string, partials: NewVectorElement[]) => string[];
     setSelectedIds: (ids: string[]) => void;
     undoManager: Y.UndoManager | null;
+    // The picture in crop mode. The editor owns it, so the panel's button and the canvas share the mode.
+    croppingId: string | null;
+    setCroppingId: (id: string | null) => void;
     // The panel's title with nothing selected. Without one it is Canvas.
     emptyTitle?: string;
     // What the panel shows with nothing selected: the host's own rows about its surface, which the engine has no words
@@ -79,6 +83,8 @@ export function CanvasPropertiesPanel({
     replaceElement,
     setSelectedIds,
     undoManager,
+    croppingId,
+    setCroppingId,
     emptyTitle,
     emptySection,
     aspectLocked,
@@ -221,6 +227,17 @@ export function CanvasPropertiesPanel({
           ? elementLabel(selectedElements[0])
           : `${selectedElements.length} elements`;
 
+    const sectionProps: KindPanelSectionProps = {
+        elements: selectedElements,
+        scene: sceneById,
+        slideWidth,
+        onChange: applyToAll,
+        onChangeEach: applyToEach,
+        onReplace: applyReplace,
+        croppingId,
+        setCroppingId,
+    };
+
     // The sections come in the order every properties panel shares: geometry, content, paint, appearance, actions.
     return (
         <PropertyGestureContext.Provider value={beginGesture}>
@@ -239,27 +256,9 @@ export function CanvasPropertiesPanel({
                     />
                 )}
 
-                {showText && (
-                    <RichTextPanelSection
-                        elements={selectedElements}
-                        scene={sceneById}
-                        slideWidth={slideWidth}
-                        onChange={applyToAll}
-                        onChangeEach={applyToEach}
-                        onReplace={applyReplace}
-                    />
-                )}
+                {showText && <RichTextPanelSection {...sectionProps} />}
 
-                {KindSection && (
-                    <KindSection
-                        elements={selectedElements}
-                        scene={sceneById}
-                        slideWidth={slideWidth}
-                        onChange={applyToAll}
-                        onChangeEach={applyToEach}
-                        onReplace={applyReplace}
-                    />
-                )}
+                {KindSection && <KindSection {...sectionProps} />}
 
                 {has && (
                     <PaintSections

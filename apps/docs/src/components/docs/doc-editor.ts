@@ -61,8 +61,9 @@ import type { ChartOptions } from './extensions/chart';
 import { Chart } from './extensions/chart';
 import type { EquationOptions } from './extensions/equation';
 import { Equation } from './extensions/equation';
+import type { FigureOptions } from './extensions/figure';
 import { Figure } from './extensions/figure';
-import type { FigureFrameOptions } from './extensions/figure-frame';
+import { isCropping, setCropping } from './extensions/figure-frame';
 import type { FootnoteOptions } from './extensions/footnote';
 import { Footnote } from './extensions/footnote';
 import { PageNumber } from './extensions/page-number';
@@ -79,6 +80,10 @@ import { cleanPastedHTML, withFreshStoryIds } from './paste';
 const lowlight = createLowlight(common);
 
 const NO_CARDS: ReadonlySet<string> = new Set();
+
+// What Replace image clears: the new picture takes its own size and ratio on load, and a crop was of the old one. The
+// flips stay, as in Google Slides.
+const NEW_PICTURE = { width: null, height: null, crop: null };
 
 function swapFigureMediaName(editor: Editor, pendingName: string, newName: string | null) {
     const positions: number[] = [];
@@ -99,6 +104,8 @@ function swapFigureMediaName(editor: Editor, pendingName: string, newName: strin
                 tr.delete(pos, pos + node.nodeSize);
             } else {
                 tr.setNodeAttribute(pos, 'mediaName', newName);
+                // Crop mode knows its picture by name.
+                if (isCropping(editor.state) && pos === tr.selection.from) setCropping(tr, newName);
             }
         }
         // A story's image takes its name too, a change to a story the body otherwise never makes.
@@ -150,8 +157,11 @@ export function useDocMedia(path: DrivePath) {
             const target = editor();
             if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
             const { pendingName, promise } = startUpload(file);
-            // The new picture takes its own size and ratio on load, never the old one's stretched box.
-            target.chain().focus().updateFigure({ mediaName: pendingName, width: null, height: null }).run();
+            target
+                .chain()
+                .focus()
+                .updateFigure({ mediaName: pendingName, ...NEW_PICTURE })
+                .run();
             const result = await promise;
             const settled = settle();
             if (settled && !settled.isDestroyed) swapFigureMediaName(settled, pendingName, result?.name ?? null);
@@ -164,7 +174,11 @@ export function useDocMedia(path: DrivePath) {
             const settled = editor();
             // The selection may have left the figure during the copy. The copied file then stays in media/, unused.
             if (result?.[0] && settled && !settled.isDestroyed && settled.isActive('figure', { mediaName: replaced })) {
-                settled.chain().focus().updateFigure({ mediaName: result[0].name, width: null, height: null }).run();
+                settled
+                    .chain()
+                    .focus()
+                    .updateFigure({ mediaName: result[0].name, ...NEW_PICTURE })
+                    .run();
             }
         },
         // The name a pasted image item is stored under: another document's file is re-uploaded into this
@@ -248,7 +262,7 @@ type DocEditorOptions = {
     // A column's border drags with a mouse only: prosemirror-tables reads mouse events, so a finger
     // drags nothing, and a tap beside a border would start a drag that swallows the caret.
     coarsePointer: boolean;
-    figure?: Partial<FigureFrameOptions>;
+    figure?: Partial<FigureOptions>;
     chart?: Partial<ChartOptions>;
     equation?: Partial<EquationOptions>;
     // A right-click in a cell, at `pos`: true when the host opened the table menu.

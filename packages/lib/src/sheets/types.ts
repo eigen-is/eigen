@@ -101,8 +101,7 @@ export type BorderType =
     | 'border-vertical'
     | 'border-none';
 
-// The xlsx/OOXML border-style vocabulary (the `ST_BorderStyle` names), the `name`
-// side of each `BORDER_STYLES` ordinal.
+// OOXML's names (`ST_BorderStyle`), one for each `BORDER_STYLES` ordinal.
 export type BorderStyleName =
     | 'thin'
     | 'hair'
@@ -133,8 +132,9 @@ export type SheetFloatingObject = {
 };
 
 // `mediaName` names the file in the document's `media/` folder, which the editor and the server renderers resolve at
-// render time.
-export type SheetImage = SheetFloatingObject & { mediaName: string };
+// render time. `crop` is the text parseCrop reads, and a flip mirrors the cropped picture before it turns.
+export type SheetPicture = { mediaName: string; crop?: string; flipH?: 1; flipV?: 1 };
+export type SheetImage = SheetFloatingObject & SheetPicture;
 
 // The spec is stored a field per part and read only through readChartSpec, its range refs naming sheets by id. The
 // look is a canvas chart's own fields, each written apart and read through readChartLook.

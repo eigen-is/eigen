@@ -116,7 +116,6 @@ export type DocImportJob = {
     targetType: 'eigendoc';
     // Links into this instance come back root-relative with it; the transform reads no config.
     publicOrigin: string | undefined;
-    // The upload cap, which bounds the pictures' inflated bytes too; the transform reads no config.
     maxMediaBytes: number;
 };
 export type SlidesImportJob = {
@@ -126,7 +125,6 @@ export type SlidesImportJob = {
     // The open deck's page, which an inserting Import… fits a file of another size into, letterboxed. A Convert and a
     // replace pass none: the deck takes the slide size nearest the file's, and the file's width.
     deck?: SlidePage;
-    // The upload cap, which bounds the pictures' inflated bytes too; the transform reads no config.
     maxMediaBytes: number;
 };
 export type ImportTransformJob = SheetsImportJob | SheetsInsertJob | DocImportJob | SlidesImportJob;
@@ -169,7 +167,6 @@ export const COUNTED_WARNING_CODES = [
     'blocks-flattened',
     'images-unshown',
     'images-dropped',
-    'mirrors-dropped',
     'crops-dropped',
     'tables-dropped',
     'tables-simplified',

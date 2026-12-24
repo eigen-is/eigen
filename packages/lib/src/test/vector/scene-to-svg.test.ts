@@ -3,15 +3,9 @@ import { solidFill } from '../../vector/fill';
 import { eigenMediaHref } from '../../vector/media-refs';
 import { readElementFromFields } from '../../vector/read-vector';
 import { sceneToSvg } from '../../vector/scene-to-svg';
-import type {
-    VectorElement,
-    VectorImageElement,
-    VectorLinearElement,
-    VectorRectangleElement,
-    VectorScene,
-} from '../../vector/types';
+import type { VectorElement, VectorLinearElement, VectorRectangleElement, VectorScene } from '../../vector/types';
 import { DEFAULT_ELEMENT_PROPS } from '../../vector/types';
-import { elementSvg, path, scene, shape, textBox } from './element-factories';
+import { elementSvg, image, path, scene, shape, textBox } from './element-factories';
 
 // Freedraw/line/arrow rows carry the paint + roughjs fields the shared defaults no longer hold.
 const LINEAR_PAINT = { fill: solidFill('transparent'), roughness: 1 } as const;
@@ -520,20 +514,7 @@ describe('sceneToSvg', () => {
     });
 
     test('renders images through the media resolver, nothing when unresolvable', () => {
-        const img: VectorImageElement = {
-            ...DEFAULT_ELEMENT_PROPS,
-            id: 'img',
-            type: 'image',
-            x: 0,
-            y: 0,
-            width: 40,
-            height: 40,
-            angle: 0,
-            index: 'a0',
-            corners: 'straight',
-            objectFit: 'contain',
-            mediaName: 'pic.png',
-        };
+        const img = image({ id: 'img', mediaName: 'pic.png' });
         const resolved = sceneToSvg(scene([img]), { resolveMedia: () => 'data:image/png;base64,AAA' });
         expect(resolved).toContain('<image');
         expect(resolved).toContain('href="data:image/png;base64,AAA"');
@@ -541,20 +522,7 @@ describe('sceneToSvg', () => {
     });
 
     test('an eigen-media ref href survives escapeXml unchanged (R1)', () => {
-        const img: VectorImageElement = {
-            ...DEFAULT_ELEMENT_PROPS,
-            id: 'img',
-            type: 'image',
-            x: 0,
-            y: 0,
-            width: 40,
-            height: 40,
-            angle: 0,
-            index: 'a0',
-            corners: 'straight',
-            objectFit: 'contain',
-            mediaName: "Bob's photo.png",
-        };
+        const img = image({ id: 'img', mediaName: "Bob's photo.png" });
         const href = eigenMediaHref(img.mediaName);
         const out = sceneToSvg(scene([img]), { resolveMedia: (name) => eigenMediaHref(name) });
         // The stored token equals eigenMediaHref exactly — escapeXml is a no-op on it, so the copy

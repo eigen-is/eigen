@@ -1469,6 +1469,30 @@ test('a stretched picture comes back at its stored box, and one at its own ratio
     ]);
 });
 
+test('a cropped, mirrored picture comes back with its frame, crop and flips, in line and in front of the text', () => {
+    const media = [
+        { name: 'a.png', contentType: 'image/png', data: toTransferableText('png'), width: 400, height: 300 },
+    ];
+    const cropped = { mediaName: 'a.png', width: 320, height: 80, crop: '0.17307 0 0 0.05', flipH: true, flipV: null };
+    const mirrored = { ...cropped, crop: null, flipH: null, flipV: true };
+    const layouts = ['block', 'wrap-left', 'front'];
+    const figures = layouts.flatMap((layout) => [cropped, mirrored].map((attrs) => ({ ...attrs, layout })));
+    const paragraphs = figures.map((attrs) => ({ type: 'paragraph', content: [{ type: 'figure', attrs }] }));
+    const docx = writeDocx(
+        {
+            json: { type: 'doc', content: paragraphs },
+            bands: {},
+            page: DEFAULT_PAGE_SETUP,
+            style: DEFAULT_NORMAL_STYLE,
+        },
+        { title: 'Cropped', media, lost: () => {} },
+    );
+    const { json } = docxToPmJson(Buffer.from(docx));
+    expect(nodesOfType(json, 'figure').map((node) => node.attrs)).toMatchObject(
+        figures.map(({ mediaName, ...attrs }) => attrs),
+    );
+});
+
 describe('a figure in front of or behind the text', () => {
     const media = [
         { name: 'a.png', contentType: 'image/png', data: toTransferableText('png'), width: 400, height: 300 },

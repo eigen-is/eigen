@@ -8,7 +8,6 @@ import { truncateText } from '@workspace/lib/validation';
 import type {
     Arrowhead,
     NewVectorElement,
-    ObjectFit,
     StrokeStyle,
     StyleDefaults,
     VectorElementPatch,
@@ -35,7 +34,7 @@ import {
     diagramTextBodies,
     drawingLines,
     lineWidthEmu,
-    percent,
+    readCrop,
     strokeStyleOf,
 } from '../../ooxml/drawingml';
 import {
@@ -118,9 +117,6 @@ const GRAPHIC_KINDS = new Map<string, Dropped>([
 
 // The title's text, one line, for the frame's name.
 const TITLE_MAX_LENGTH = 100;
-
-// A tenth of a percent of the picture, a few pixels at most: crop sides closer than this read as equal.
-const CROP_SLACK = 0.001;
 
 export type SlideShapes = { elements: NewVectorElement[]; title: string };
 
@@ -391,38 +387,20 @@ function readPicture(
             droppedBox(walk, shape, 'picture', box);
         return;
     }
-    // An image can't mirror; a shape the canvas draws is symmetric, and its text PowerPoint never mirrors.
     const lost: Lost = (code) => walk.deck.lost(code, shape);
-    if (mirrored) lost('mirrors-dropped');
+    const crop = readCrop(blipFill && childOf(blipFill, A_NS, 'srcRect'));
+    if (crop === null) lost('crops-dropped');
     push(walk, {
         type: 'image',
         ...box,
         ...strokeOf(lines, walk, lost),
         mediaName,
-        objectFit: objectFitOf(blipFill, lost),
+        objectFit: 'fill',
+        crop: crop ?? '',
+        flipH: mirrored,
         // PowerPoint's crop to a rounded rectangle, as the pptx export writes a picture's curved corners.
         corners: chain.find((link) => link.geometry !== undefined)?.geometry === 'roundRect' ? 'curved' : 'straight',
     });
-}
-
-// The pptx export fits a picture with a crop centered on one axis, so any such crop reads as that fit; CROP_SLACK
-// absorbs Google Slides's rounding. Any other crop draws the picture uncropped and is counted.
-function objectFitOf(blipFill: XmlElement | undefined, lost: Lost): ObjectFit {
-    const rect = blipFill && childOf(blipFill, A_NS, 'srcRect');
-    if (!rect) return 'fill';
-    const [l, t, r, b] = ['l', 't', 'r', 'b'].map((side) => percent(xmlAttr(rect, '', side)) ?? 0);
-    const near = (a: number, z: number) => Math.abs(a - z) < CROP_SLACK;
-    if (near(l, 0) && near(t, 0) && near(r, 0) && near(b, 0)) return 'fill';
-    const inset =
-        near(t, 0) && near(b, 0) && near(l, r)
-            ? (l + r) / 2
-            : near(l, 0) && near(r, 0) && near(t, b)
-              ? (t + b) / 2
-              : undefined;
-    if (inset !== undefined && inset < 0) return 'contain';
-    if (inset !== undefined && inset < 0.5) return 'cover';
-    lost('crops-dropped');
-    return 'fill';
 }
 
 // A chart the reader draws becomes a chart, and a SmartArt graphic the shapes of the drawing PowerPoint cached of it.

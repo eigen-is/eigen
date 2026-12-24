@@ -13,13 +13,13 @@ import {
     buildTextClipboardItem,
     clipboardTextItemHasContent,
     pasteFromClipboard,
-    readClipboardBox,
     writeEigenClipboard,
 } from '@workspace/lib/clipboard';
 import { getFontName, readCssFontSize } from '@workspace/lib/constants/fonts';
 import type { FigureAttrs, TitleType } from '@workspace/lib/docs/eigendoc';
 import {
     chartBox,
+    fitFrame,
     ITALIC_HEADING_LEVELS,
     ITALIC_HEADING_SELECTOR,
     isStoryNode,
@@ -36,15 +36,16 @@ import type {
 } from '@workspace/lib/types/clipboard';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DEFAULT_IMAGE_BOX, oneOf, TEXT_ALIGNS } from '@workspace/lib/vector';
-import { pictureRatio } from './extensions/figure';
+import { pictureRatio } from './extensions/figure-crop';
 import { textOutsideStories } from './extensions/story';
 
 // A figure's box as drawn, in layout px: clientWidth, since a narrow viewport scales the page and the stored width
 // lives in layout px. With nothing drawn yet it is the stored size.
 function figureClipboardBox(view: EditorView, pos: number, { width, height }: FigureAttrs): ClipboardBox {
     const dom = view.nodeDOM(pos);
-    const img = dom instanceof HTMLElement ? dom.querySelector('img') : null;
-    const drawn = img && img.clientWidth > 0 && img.clientHeight > 0 ? img.clientWidth : null;
+    // A cropped picture is laid out past its frame, so the frame is what is drawn.
+    const box = dom instanceof HTMLElement ? dom.querySelector('.figure-crop, img') : null;
+    const drawn = box && box.clientWidth > 0 && box.clientHeight > 0 ? box.clientWidth : null;
     const ratio =
         (width && height ? width / height : drawn && pictureRatio(view, pos)) ||
         DEFAULT_IMAGE_BOX.width / DEFAULT_IMAGE_BOX.height;
@@ -113,14 +114,18 @@ function copiedClipboardItems(
         if (node.type.name !== 'figure' || !node.attrs.mediaName) return;
         const mediaPath = resolveMediaPath(node.attrs.mediaName);
         if (!mediaPath) return;
+        const attrs = readFigureAttrs(node.attrs);
         push(
             pos,
             node.nodeSize,
             buildImageClipboardItem({
                 mediaName: node.attrs.mediaName,
                 source: mediaPath,
-                box: figureClipboardBox(view, pos, readFigureAttrs(node.attrs)),
+                box: figureClipboardBox(view, pos, attrs),
                 caption: node.attrs.caption || undefined,
+                crop: attrs.crop ?? undefined,
+                flipH: attrs.flipH ?? undefined,
+                flipV: attrs.flipV ?? undefined,
             }),
         );
     });
@@ -204,8 +209,8 @@ export function writeDocsClipboard(
     return true;
 }
 
-// A text item lands as a paragraph per line at the caret, with the typography docs models; it has no
-// fontSize, letter-spacing or line-height.
+// A text item lands as a paragraph per line at the caret, with the typography Docs takes from another
+// app: its font, color, marks and alignment, never its size or spacing.
 function eigenTextItemContent({ text, typography }: EigenClipboardTextItem): JSONContent[] {
     if (!text.trim()) return [];
     const textStyleAttrs: Record<string, string> = {};
@@ -280,13 +285,11 @@ function atomContent(
     if (item.type === 'image') {
         const mediaName = storedNames.get(item.mediaName);
         if (!mediaName) return null;
-        const { width } = readClipboardBox(item);
-        return { type: 'figure', attrs: { mediaName, width, caption: item.caption } };
+        const flips = { flipH: item.flipH || null, flipV: item.flipV || null };
+        // A crop is drawn in the box, so it keeps the height; any other picture takes its own ratio.
+        const size = item.crop ? { ...fitFrame(item, columnWidth), crop: item.crop } : { width: item.width };
+        return { type: 'figure', attrs: { mediaName, caption: item.caption, ...size, ...flips } };
     }
     if (item.type !== 'chart') return null;
-    // Its parts as they came, an attribute each.
-    const parts = newChartSpecParts(item.parts);
-    const scale = Math.min(1, columnWidth / item.width);
-    const { look } = item;
-    return { type: 'chart', attrs: { ...parts, width: item.width * scale, height: item.height * scale, ...look } };
+    return { type: 'chart', attrs: { ...newChartSpecParts(item.parts), ...fitFrame(item, columnWidth), ...item.look } };
 }

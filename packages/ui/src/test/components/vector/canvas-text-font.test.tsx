@@ -139,6 +139,8 @@ async function render(canEdit = true): Promise<HTMLElement> {
             setSelectedIds,
             toggle: () => {},
             aspectLocked: false,
+            croppingId: null,
+            setCroppingId: () => {},
             publishCursor: () => {},
             canvasRef: { current: null },
             onTextEditingChange: () => {},

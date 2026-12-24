@@ -100,7 +100,8 @@ const MAX_BATCH_BYTES = 12 * 1024 * 1024;
 export const MAX_XLSX_ELEMENTS = 16_000_000;
 
 export type ReadBudget = {
-    // MAX_XLSX_ELEMENTS: charged by what is parsed, and spent by a chart, which past it is left out, not the workbook.
+    // MAX_XLSX_ELEMENTS: charged by what is parsed, and spent by placing a chart or a picture, which past it is left
+    // out, not the workbook.
     elements: Budget;
     // Called with a part about to be parsed whole outside openPackage's part(), such as a sheet past its grid, against
     // the package budget's values of its own across the parts. Throws past it.

@@ -147,7 +147,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             Session.load({ ...defaultContext(refs), commentCards, aspectLocked }, stored),
         );
         useEffect(() => session.run(setSession), [session]);
-        const { subscribe } = session;
+        const { subscribe, beginGesture } = session;
         const refusal = useSyncExternalStore(subscribe, () => session.context().refusal);
         const getContext = session.context;
 
@@ -232,10 +232,11 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 setContext,
                 handleUndo,
                 handleRedo,
+                beginGesture,
                 pasteClipboard,
                 refs,
             }),
-            [subscribe, getContext, handleUndo, handleRedo, pasteClipboard, refs, setContext],
+            [subscribe, getContext, handleUndo, handleRedo, beginGesture, pasteClipboard, refs, setContext],
         );
 
         const onKeyDown = useCallback(
@@ -319,13 +320,15 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                     const source = resolveMediaPath(image.mediaName);
                     if (source) {
                         e.preventDefault();
-                        // Drop any cell table the keyboard copy staged, so a later native-menu copy
-                        // with no image active can't emit this stale table.
+                        // A cell table the keyboard copy staged would go out with a later copy from the browser's menu.
                         consumePendingCopy();
                         const item = buildImageClipboardItem({
                             mediaName: image.mediaName,
                             source,
                             box: { width: image.width, height: image.height, angle: image.angle },
+                            crop: image.crop,
+                            flipH: image.flipH === 1,
+                            flipV: image.flipV === 1,
                         });
                         writeEigenClipboard(e, { version: 1, items: [item] });
                         if (e.type === 'cut') setContext(cutActiveObject);
@@ -351,9 +354,8 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
         const onPaste = useCallback(
             (e: ClipboardEvent) => {
-                // With more than one workbook on a page, only the focused one takes the paste. A selected image or
-                // chart holds the focus too. The open cell editor pastes into itself, as text, and a range pick on the
-                // grid only selects.
+                // With more than one workbook on a page, only the focused one takes the paste. The open cell editor
+                // pastes into itself, as text, and a range pick on the grid only selects.
                 const { activeElement } = document;
                 const { editingCellPosition, pickingRange } = getContext();
                 if (
@@ -383,11 +385,13 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
             };
         }, [onCopy, onPaste]);
 
-        useImperativeHandle(
-            ref,
-            () => generateAPIs(getContext, setContext, handleUndo, handleRedo, session.beginGesture),
-            [getContext, setContext, handleUndo, handleRedo, session],
-        );
+        useImperativeHandle(ref, () => generateAPIs(getContext, setContext, handleUndo, handleRedo, beginGesture), [
+            getContext,
+            setContext,
+            handleUndo,
+            handleRedo,
+            beginGesture,
+        ]);
 
         return (
             <WorkbookContext.Provider value={providerValue}>

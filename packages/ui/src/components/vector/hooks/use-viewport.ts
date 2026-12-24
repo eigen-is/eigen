@@ -67,7 +67,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
 
     const viewportRef = useRef<CanvasViewport>({ zoom: 1, scrollX: 0, scrollY: 0 });
     const [viewport, setViewport] = useState<CanvasViewport>(viewportRef.current);
-    // The viewport the chrome layer was last laid out at — the base chromeTransform corrects from.
+    // The viewport the chrome layer was last laid out at, which chromeTransform corrects from.
     const committedRef = useRef<CanvasViewport>(viewport);
     // Set while a drag runs, whose scale and pivot were captured at pointerdown, so the wheel and a pan start wait.
     const frozenRef = useRef(false);
@@ -262,8 +262,9 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '' }: UseView
         const el = containerRef.current;
         if (!el) return;
         const onWheel = (e: WheelEvent) => {
-            if (frozenRef.current) return;
+            // Also while frozen, or a pinch would zoom the whole page.
             e.preventDefault();
+            if (frozenRef.current) return;
             if (e.ctrlKey || e.metaKey) {
                 const rect = el.getBoundingClientRect();
                 const px = e.clientX - rect.left;

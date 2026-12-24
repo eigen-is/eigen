@@ -12,7 +12,9 @@ installHappyDom();
 const { buildTextClipboardItem, classifyPaste } = await import('@workspace/lib/clipboard');
 const { FLAT_CHART_LOOK } = await import('@workspace/lib/charts');
 const { DOCUMENT_FONT, EIGEN_FONTS } = await import('@workspace/lib/constants/fonts');
-const { DEFAULT_PAGE_SETUP, getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
+const { DEFAULT_PAGE_SETUP, getDocExtensions, MAX_PAPER_PX, readFigureAttrs } = await import(
+    '@workspace/lib/docs/eigendoc'
+);
 
 // An 800 px paper with 100 px margins: a 600 px text column.
 const PAGE = { ...DEFAULT_PAGE_SETUP, width: 800, margin: { top: 100, right: 100, bottom: 100, left: 100 } };
@@ -155,6 +157,65 @@ test("a copied figure's box is its stored width and height", () => {
         { type: 'image', width: 200, height: 50 },
         { type: 'image', width: 200, height: 150 },
     ]);
+});
+
+const cropped = (mediaName: string) => ({
+    type: 'figure',
+    attrs: { mediaName, width: 200, height: 50, crop: '0.5 0 0 0', flipH: true, flipV: true },
+});
+function figureAttrs(editor: Editor) {
+    const figures: Record<string, unknown>[] = [];
+    editor.state.doc.descendants((node) => {
+        if (node.type.name === 'figure') figures.push(node.attrs);
+    });
+    return readFigureAttrs(figures[0] ?? {});
+}
+const firstFigure = (editor: Editor) => editor.state.doc.firstChild?.firstChild?.attrs;
+
+test('a cropped, mirrored figure copies its frame, crop and flip, and pastes back whole within Docs', async () => {
+    const clipboard = copy([paragraph(cropped('chart.png'))]);
+    expect(clipboard.eigen?.items).toMatchObject([
+        { width: 200, height: 50, crop: '0.5 0 0 0', flipH: true, flipV: true },
+    ]);
+    expect(firstFigure(await paste(clipboard))).toMatchObject(cropped('chart.png').attrs);
+});
+
+// The picture is laid out larger than its frame, so the drawn width is the frame's, here in a narrower column.
+test("a cropped figure's copied box is the frame as drawn, not the whole picture", () => {
+    const editor = source([paragraph(cropped('chart.png'))]);
+    const drawn = (selector: string, width: number, height: number) => {
+        const element = editor.view.dom.querySelector(selector);
+        if (!element) throw new Error(`no ${selector}`);
+        Object.defineProperties(element, { clientWidth: { value: width }, clientHeight: { value: height } });
+    };
+    drawn('.figure-crop', 160, 40);
+    drawn('img', 320, 40);
+    expect(copyOrCut(editor, 'copy').eigen?.items).toMatchObject([{ width: 160, height: 40 }]);
+});
+
+// Without a docs copy's HTML, such as from Sheets, the items are placed. A crop needs the frame's height, which a picture
+// without one leaves to its ratio.
+test('an image item with a crop keeps its height, and one without keeps its own ratio', async () => {
+    const { eigen } = copy([paragraph(cropped('chart.png')), paragraph(figure('map.png'))]);
+    const target = await paste({ eigen, html: '', text: '', files: [], imageFiles: [] });
+    const figures: unknown[] = [];
+    target.state.doc.descendants((node) => {
+        if (node.type.name === 'figure') figures.push(node.attrs);
+    });
+    expect(figures).toMatchObject([cropped('chart.png').attrs, { width: 200, height: null, crop: null, flipH: null }]);
+});
+
+// The column is 600 px wide, and a side past the largest paper would be read as that paper alone.
+test.each([
+    ['wider than the column', { width: 3000, height: 1500 }, 600, 300],
+    ['taller than the largest paper', { width: 100, height: MAX_PAPER_PX * 2 }, 50, MAX_PAPER_PX],
+])('a cropped image item %s keeps its shape', async (_what, size, width, height) => {
+    const { eigen } = copy([paragraph(cropped('chart.png'))]);
+    const items = (eigen?.items ?? []).map((item) => ({ ...item, ...size }));
+    const target = await paste({ eigen: { version: 1, items }, html: '', text: '', files: [], imageFiles: [] });
+    const { width: w, height: h } = figureAttrs(target);
+    expect(w).toBeCloseTo(width, 6);
+    expect(h).toBeCloseTo(height, 6);
 });
 
 // A figure whose file does not resolve, as one still uploading, has no item; its paragraph stays in the text.

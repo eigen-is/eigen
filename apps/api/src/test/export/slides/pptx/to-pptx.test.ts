@@ -1201,6 +1201,29 @@ describe('pptx images and backgrounds', () => {
         expect(new Set(embeds.map((rel) => rel?.target))).toEqual(new Set(['../media/image1.png']));
     });
 
+    test('a stored crop is written as it is, whatever the fit, and the flips on the frame', () => {
+        const crop = '0.1073 -0.20036 0 0.00179';
+        const zip = pptx(
+            sceneOf([
+                element('image', { ...square, index: 'a0', crop, objectFit: 'contain', angle: 30, flipH: true }),
+                element('image', { ...square, index: 'a1', flipV: true, objectFit: 'fill' }),
+            ]),
+            [PNG_MEDIA],
+        );
+        const [cropped, flipped] = shapes(zip);
+        const rect = first(cropped, A, 'srcRect');
+        expect(['l', 't', 'r', 'b'].map((side) => attr(rect, side))).toEqual(['10730', '-20036', undefined, '179']);
+        const flips = [cropped, flipped].map((found) => {
+            const frame = first(found, A, 'xfrm');
+            return ['rot', 'flipH', 'flipV'].map((name) => attr(frame, name));
+        });
+        expect(flips).toEqual([
+            ['1800000', '1', undefined],
+            [undefined, undefined, '1'],
+        ]);
+        expect(descendants(flipped, A, 'srcRect')).toEqual([]);
+    });
+
     test("a bordered picture's border is its a:ln, a contained one's too", () => {
         const border = { strokeColor: '#c0504d', strokeWidth: 4, strokeStyle: 'solid' } as const;
         const zip = pptx(

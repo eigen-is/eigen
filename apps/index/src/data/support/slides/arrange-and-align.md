@@ -6,7 +6,7 @@ category: Editing
 tags: [slides, selection, align, arrange, layers]
 related: [slides/create-and-edit, slides/draw-shapes-and-arrows, slides/style-objects]
 order: 55
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Once a slide has a few objects on it, tidy them up: select several at once, line them up, and stack them in the right order. For placing and resizing a single object, see [Create and edit a presentation](/support/slides/create-and-edit).
@@ -45,9 +45,15 @@ Select two or more objects and the properties panel adds an **Align** section:
 - **Distribute horizontally** and **Distribute vertically** put an even gap between three or more objects.
 - **Match width** and **Match height** give every selected object the same width or height.
 
+## Flip or reset an image
+
+Right-click an image and choose **Flip horizontally** or **Flip vertically** to mirror it. With several images selected, each one flips in its own place.
+
+To see the whole picture again after a crop, choose **Reset image**. The image keeps its width, its height follows the picture, and its middle stays in place. The same buttons are in the **Image** section of the properties panel.
+
 ## The right-click menu
 
-Right-click an object for **Cut**, **Copy**, **Paste**, **Duplicate**, **Order**, **Add comment**, and **Delete**. **Download image** saves the selection as an SVG picture, and on an image, **Download original image** saves the image file itself.
+Right-click an object for **Cut**, **Copy**, **Paste**, **Duplicate**, **Order**, **Add comment**, and **Delete**, and on an image **Crop image**, the flips, and **Reset image**. **Download image** saves the selection as an SVG picture, and on an image, **Download original image** saves the image file itself.
 
 Right-click an empty spot on the slide for **Paste** and the slide commands, such as **New slide below** and **Duplicate slide**.
 

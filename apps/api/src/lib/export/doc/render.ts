@@ -24,7 +24,10 @@ import {
     chartSvg,
     FOOTNOTE_PARAGRAPH,
     figureLayoutStyle,
+    figurePictureData,
+    figurePictureStyle,
     flattenNestedStories,
+    inlineStyle,
     isFigureFrameNode,
     isPositioned,
     isStoryNode,
@@ -61,25 +64,25 @@ import { renderEquations } from './equations';
 // wins. Canvas documents resolve their media through MediaResolver (packages/lib) instead.
 type FigureImgSrcResolver = (mediaName: string | null, src: string | null) => string | null;
 
-// The export's and the preview's one render of a doc's body or band, unsanitized: the DOM the editor holds. On paper
-// (`print`) a heading that holds a note labels its own bookmark and a page number is a field the stylesheet fills in.
-// With `fittedTables` a table the export fitted to its column draws at its widths (renderFittedTable), where the
-// preview draws one as the editor does. `smallCapsFont` fakes small caps where the font has none, and the screen lists
-// the notes after the body unless `pageFootnotes` floats them to their pages. A `band` is a header or a footer, where
-// no figure is positioned. With `anchors` each outline heading carries the id `h-N` that a table of contents links to:
-// an export's body only, as the PDF places the bands before it, where a band's id would be taken twice. A `pageless`
-// doc's table of contents draws as Links.
+// The export's and the preview's one render of a doc's body or band, unsanitized. `anchors` is for an
+// export's body only: a band is drawn in the same PDF, so its headings would take the same ids.
 export function renderDocHtml(
     json: JSONContent,
     resolveImgSrc: FigureImgSrcResolver,
     options?: {
         lazy?: boolean;
+        // The doc's Normal font, given on paper, where small caps a font lacks are faked.
         smallCapsFont?: string;
+        // On paper: a heading that holds a note labels its own bookmark, and a page number is a field.
         print?: boolean;
+        // The export fitted the tables to their column.
         fittedTables?: boolean;
+        // Each note in place, for the PDF to float to its page's foot, where a screen lists them after the body.
         pageFootnotes?: boolean;
+        // A header or a footer, where no figure is positioned.
         band?: boolean;
         anchors?: boolean;
+        // A table of contents draws as links.
         pageless?: boolean;
         equations?: ({ node }: { node: Node }) => string;
     },
@@ -236,19 +239,33 @@ function renderFigureNode(
     const height = Math.round(attrs.height ?? 0);
     const lazy = options?.lazy ? ' loading="lazy"' : '';
     if (!imgSrc) return renderFigureFrame(attrs, '');
-    const source = `src="${escapeHtml(imgSrc)}" alt="${alt}"${lazy}`;
-    // A stretched picture draws at its stored box, and keeps that shape when a narrower column shrinks it. WeasyPrint
-    // ignores aspect-ratio on an image, so on paper the picture fills a box whose padding gives it the stored ratio.
+    const data = Object.entries(figurePictureData(attrs)).map(([name, value]) => ` ${name}="${value}"`);
+    const source = `src="${escapeHtml(imgSrc)}" alt="${alt}"${lazy}${data.join('')}`;
+    const { flip, place } = figurePictureStyle(attrs);
+    // A stretched or cropped picture draws in its stored box, and keeps that shape when a narrower column shrinks it.
+    // WeasyPrint ignores aspect-ratio on an image and an SVG's ratio in a narrow cell, so on paper the box's padding
+    // gives it the ratio.
     if (options?.print && width && height) {
-        const ratio = `padding-top: ${(height / width) * 100}%`;
+        const box = inlineStyle({ width: '100%', 'padding-top': `${(height / width) * 100}%`, ...flip });
         return renderFigureFrame(
             attrs,
-            `<span style="display: inline-block; width: ${width}px; max-width: 100%"><span style="display: block; position: relative; ${ratio}"><img ${source} style="position: absolute; top: 0; left: 0; width: 100%; height: 100%" /></span></span>`,
+            `<span style="display: inline-block; width: ${width}px; max-width: 100%"><span class="figure-crop" style="${box}"><img ${source} style="${inlineStyle(place)}" /></span></span>`,
         );
     }
-    const stretch = width && height ? `aspect-ratio: ${width} / ${height}; ` : '';
-    const imgStyle = width ? `width: ${width}px; ${stretch}` : '';
-    return renderFigureFrame(attrs, `<img ${source} style="${imgStyle}max-width: 100%" />`);
+    if (attrs.crop) {
+        const turn = flip.transform ? ` style="${inlineStyle(flip)}"` : '';
+        const sizer = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true"></svg>`;
+        // The width and the height are the frame's, which a paste of the download reads back.
+        const img = `<img ${source} width="${width}" height="${height}" style="${inlineStyle(place)}" />`;
+        return renderFigureFrame(attrs, `<span class="figure-crop"${turn}>${sizer}${img}</span>`);
+    }
+    const style = inlineStyle({
+        width: width ? `${width}px` : undefined,
+        'aspect-ratio': width && height ? `${width} / ${height}` : undefined,
+        'max-width': '100%',
+        ...flip,
+    });
+    return renderFigureFrame(attrs, `<img ${source} style="${style}" />`);
 }
 
 // Inline, so its labels draw in the page's fonts; an <img> of an SVG can't reach the page's @font-face.

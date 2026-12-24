@@ -434,6 +434,21 @@ describe('a picture', () => {
         expect(rels).toContain(`Id="rId2" Type="${R}/image" Target="../media/image1.png"`);
     });
 
+    test('its crop is an a:srcRect after both its blips, and its flips are on its a:xfrm beside its turn', () => {
+        const drawn: SheetImage = {
+            ...BELOW,
+            mediaName: 'drawing.svg',
+            crop: '0.21189 0 0 -0.5',
+            flipH: 1,
+            flipV: 1,
+            angle: 30,
+        };
+        const drawing = drawingIn([pictured([drawn])], 1, officeImages([SVG], 'xl/media'), () => {});
+        const part = drawing ? xml(drawing.parts[0]) : '';
+        expect(part).toContain('</a:extLst></a:blip><a:srcRect l="21189" b="-50000"/><a:stretch>');
+        expect(part).toContain('<a:xfrm rot="1800000" flipH="1" flipV="1">');
+    });
+
     // DrawingML writes a turn within one turn, so an angle that rounds up to a full turn is upright.
     test('a hair short of a full turn is upright, with no rot', () => {
         const drawing = drawingIn(
@@ -575,6 +590,25 @@ describe('the workbook', () => {
 });
 
 describe('pictures read back by the import', () => {
+    test('keep their crop and their flips, a sideways one too', () => {
+        const plain = { mediaName: 'photo.png', x: 300, y: 200, width: 120, height: 40 };
+        const looks: Pick<SheetImage, 'crop' | 'flipH' | 'flipV' | 'angle'>[] = [
+            { crop: '0.21189 0 0 0' },
+            { crop: '0.1 -0.2 0.33333 0', flipH: 1, angle: 30 },
+            { flipV: 1, angle: 90 },
+            {},
+        ];
+        const images = looks.map((look, i): SheetImage => ({ id: `i${i}`, index: `a${i}`, ...plain, ...look }));
+        const warnings: TransformWarning[] = [];
+        const bytes = exportXlsx(bookOf(pictured(images)), { media: [PNG], warnings });
+        const { image = {} } = importedSheets(bytes)[0].records;
+        const read = Object.values(image).sort((a, b) => a.index.localeCompare(b.index));
+        expect(read.map(({ index: _index, mediaName: _mediaName, ...rest }) => rest)).toEqual(
+            looks.map((look) => ({ x: 300, y: 200, width: 120, height: 40, ...look })),
+        );
+        expect(warnings).toEqual([]);
+    });
+
     test('keep their box, their turn, their bytes and their place among the charts', async () => {
         const sideways: SheetImage = {
             ...BELOW,

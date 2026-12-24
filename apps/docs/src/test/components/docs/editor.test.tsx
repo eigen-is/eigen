@@ -78,6 +78,8 @@ afterAll(() => {
 });
 
 const { CollaborativeEditor } = await import('../../../components/docs/editor');
+// happy-dom has no pointer capture.
+Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
 const { MediaResolverProvider } = await import('@workspace/lib/drive');
 
 const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
@@ -750,7 +752,7 @@ test('an image in the band being edited opens the Image panel, aligned only, wri
         header.commands.insertContent({ type: 'figure', attrs: { src: 'data:image/png;base64,', width: 100 } });
         header.commands.setNodeSelection(1);
     });
-    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed][aria-label]')];
     expect(toggles.map((t) => t.getAttribute('aria-label'))).toEqual(['Align left', 'Align center', 'Align right']);
 
     await act(async () => toggles[2]?.click());
@@ -759,20 +761,25 @@ test('an image in the band being edited opens the Image panel, aligned only, wri
 });
 
 // A loaded image selected in `root`'s editor, its grips drawn.
-async function selectedImage(root: BandRoot | 'default') {
-    const view = root === 'default' ? bodyView() : bandView(root);
+const selectedImage = (root: BandRoot | 'default') => selectImage(root === 'default' ? bodyView() : bandView(root));
+
+async function selectImage(view: TiptapEditorHTMLElement | null | undefined) {
     const editor = view?.editor;
-    if (!view || !editor) throw new Error(`no ${root} editor`);
+    if (!view || !editor) throw new Error('no editor');
     await act(async () => {
         editor.commands.insertContentAt(1, { type: 'figure', attrs: { src: 'data:image/png;base64,', width: 100 } });
         editor.commands.setNodeSelection(1);
     });
-    const img = view.querySelector('.figure img');
+    await loadImage(view);
+    expect(view.querySelectorAll('.eigen-selection-handle').length).toBeGreaterThan(0);
+    return view;
+}
+
+async function loadImage(view: Element | null) {
+    const img = view?.querySelector('.figure img');
     if (!img) throw new Error('no image');
     Object.defineProperties(img, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } });
     await act(async () => void img.dispatchEvent(new Event('load')));
-    expect(view.querySelectorAll('.eigen-selection-handle').length).toBeGreaterThan(0);
-    return view;
 }
 
 // The grips draw from the editable flag as the image renders, which nothing re-renders: the image is deselected.
@@ -1051,11 +1058,189 @@ test('a right-click on an image offers a writer Cut, Copy and Delete, and Delete
     const figure = bodyView()?.querySelector('.figure');
     if (!figure) throw new Error('no figure');
     await act(async () => figure.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(menuRows()).toEqual(['Cut', 'Copy', '—', 'Delete']);
+    expect(menuRows()).toEqual([
+        'Cut',
+        'Copy',
+        '—',
+        'Crop image',
+        'Flip horizontally',
+        'Flip vertically',
+        'Reset image',
+        '—',
+        'Delete',
+    ]);
     expect(document.querySelector('[role="menuitem"][data-variant="destructive"]')?.textContent?.trim()).toBe('Delete');
 
     await pick('Delete');
     expect(doc.getXmlFragment('default').toString()).not.toContain('figure');
+});
+
+test("an image's menu mirrors it, which one Undo takes back, and the image stays selected", async () => {
+    writeFigure();
+    await render(WRITER);
+    const editor = bodyEditor();
+    const figure = bodyView()?.querySelector('.figure');
+    for (const flip of ['Flip horizontally', 'Flip vertically']) {
+        await rightClick(figure);
+        await pick(flip);
+        endUndoStep();
+    }
+    const flips = () => {
+        const { flipH, flipV } = editor.state.doc.nodeAt(1)?.attrs ?? {};
+        return [flipH, flipV];
+    };
+    expect(flips()).toEqual([true, true]);
+    expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 1 });
+    await act(async () => void editor.commands.undo());
+    expect(flips()).toEqual([true, null]);
+});
+
+const cropping = () => document.querySelector('[data-crop-overlay]') !== null;
+const imageCrop = (view: TiptapEditorHTMLElement) => view.editor?.state.doc.nodeAt(1)?.attrs.crop;
+
+const endUndoStep = () => yUndoPluginKey.getState(bodyEditor().state)?.undoManager.stopCapturing();
+
+const cropImage = (view: TiptapEditorHTMLElement) =>
+    act(async () => {
+        // The image's own insert is a step before.
+        endUndoStep();
+        view.querySelector('.figure img')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+
+// A drop of the west handle: the handles run nw, ne, sw, se, n, s, w, e.
+async function dropWest(dx: number) {
+    const send = (type: string, target: EventTarget | undefined, clientX: number) =>
+        act(async () => {
+            target?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX }));
+        });
+    await send('pointerdown', document.querySelectorAll('.eigen-crop-handle')[6], 0);
+    await send('pointermove', document, dx);
+    await send('pointerup', document, dx);
+    endUndoStep();
+}
+
+const clickBeside = () =>
+    act(async () => {
+        const grey = bodyView()?.closest<HTMLElement>('.overflow-y-scroll');
+        grey?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        grey?.click();
+    });
+
+async function noteView() {
+    await act(async () => void bodyEditor().commands.setTextSelection(6));
+    await openMenu('Insert');
+    await openSubmenu('Page elements');
+    await pick(`Footnote${hotkeyLabel('Mod+Alt+F')}`);
+    return document.activeElement?.closest<TiptapEditorHTMLElement>('.ProseMirror');
+}
+
+// The picture draws 100 px wide.
+test.each([
+    ['the body', async () => bodyView()],
+    ['a note', noteView],
+])('two crops of an image in %s are two undo steps', async (_where, view) => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const image = await selectImage(await view());
+    await cropImage(image);
+    await dropWest(25);
+    await dropWest(25);
+    expect(imageCrop(image)).toBe('0.5 0 0 0');
+    await act(async () => void bodyEditor().commands.undo());
+    expect(imageCrop(image)).toBe('0.25 0 0 0');
+    await act(async () => void bodyEditor().commands.undo());
+    expect(imageCrop(image) ?? null).toBeNull();
+});
+
+test('Undo of a crop in the body stays in crop mode, and a click beside the page ends it', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const image = await selectedImage('default');
+    await cropImage(image);
+    await dropWest(25);
+    await act(async () => void image.editor?.commands.undo());
+    expect(imageCrop(image) ?? null).toBeNull();
+    expect(cropping()).toBe(true);
+
+    await clickBeside();
+    expect(cropping()).toBe(false);
+});
+
+// Safari sends the click to what holds both ends of a drag, which is the scroll box.
+test('a drag of a crop handle let go beside the page stays in crop mode', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    await dropWest(25);
+    await act(async () => bodyView()?.closest<HTMLElement>('.overflow-y-scroll')?.click());
+    expect(cropping()).toBe(true);
+});
+
+test("opening a band ends the body's crop", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    await openMenu('Insert');
+    await openSubmenu('Page elements');
+    await pick('Footer');
+    expect(editing()).toEqual(['footer']);
+    expect(cropping()).toBe(false);
+});
+
+test("opening a note ends the body's crop", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const note = await noteView();
+    await pressEscape(note ?? null);
+    await cropImage(await selectedImage('default'));
+    const mark = bodyView()?.querySelector('.footnote-ref');
+    await act(async () => void mark?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    expect(document.activeElement?.closest('.ProseMirror') === note).toBe(true);
+    expect(cropping()).toBe(false);
+});
+
+test('a phone crops no image', async () => {
+    write('default', 'Hello');
+    await render({ canWrite: true, isMobile: true, width: 390 });
+    await cropImage(await selectedImage('default'));
+    expect(cropping()).toBe(false);
+});
+
+test("a click beside the page ends a note's crop", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectImage(await noteView()));
+    expect(cropping()).toBe(true);
+    await clickBeside();
+    expect(cropping()).toBe(false);
+});
+
+// A change to the shared document that the editor didn't make arrives as a peer's.
+test("a peer's paragraph above keeps the crop going, and a peer's delete of the image ends it", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    const body = doc.getXmlFragment('default');
+    await act(async () => {
+        const above = new Y.XmlElement('paragraph');
+        above.insert(0, [new Y.XmlText('Above')]);
+        body.insert(0, [above]);
+    });
+    // Its node view is new, so its picture loads again.
+    await loadImage(bodyView());
+    expect(cropping()).toBe(true);
+    await act(async () => body.delete(1, 1));
+    expect(cropping()).toBe(false);
+});
+
+// Its grips lie over it once it is selected, in a sibling of its box.
+test('a right-click on a selected image in front of the text opens its menu', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const view = await selectedImage('default');
+    await act(async () => void view.editor?.commands.updateFigure({ layout: 'front' }));
+    await rightClick(view.querySelector('[data-figure-chrome]'));
+    expect(menuRows()).toContain('Flip horizontally');
 });
 
 test('a right-click on an image offers Add comment where comments are on, which comments on the image', async () => {
@@ -1064,7 +1249,7 @@ test('a right-click on an image offers Add comment where comments are on, which 
     const figure = bodyView()?.querySelector('.figure');
     if (!figure) throw new Error('no figure');
     await act(async () => figure.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(menuRows()).toEqual(['Cut', 'Copy', '—', 'Add comment', '—', 'Delete']);
+    expect(menuRows().slice(-4)).toEqual(['—', 'Add comment', '—', 'Delete']);
 
     await pick('Add comment');
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('New comment');

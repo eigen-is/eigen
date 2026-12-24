@@ -29,9 +29,29 @@ On a wide screen, selecting an image also opens the **Image** panel on the right
 - **Align**: for an image on its own line, choose left, center, or right.
 - **Alt**: add alternative text for screen readers.
 - **Cap**: add a caption beneath the image.
+- **Crop image**: choose which part of the image shows. See [Crop an image](#crop-an-image).
+- **Flip**: mirror the image horizontally or vertically.
+- **Reset image**: take a crop off and give the image its own proportions back.
 - **Replace image**: swap in a different file at the same place.
 
-**Format → Image** has **Replace image** and the same styles, on any screen.
+**Format → Image** has **Replace image**, the flips, **Reset image**, and the same styles, on any screen. On a computer it has **Crop image** too.
+
+## Crop an image
+
+On a computer, you can choose which part of an image shows. A phone shows the crop, and can only take it off with **Reset image**.
+
+1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
+2. Drag a black handle to choose what stays. The rest of the picture shows faded.
+3. Drag the picture to move it under the frame, or use the arrow keys.
+4. Press **Enter** or **Esc**, or click outside the picture.
+
+Double-click the image again to change the crop, or choose **Reset image** to see the whole picture.
+
+<div class="eigen-callout">
+
+A crop hides part of a picture and doesn't remove it. Anyone who can open the document, also through a public link, can still get the whole picture, and so can anyone you send a Word, PDF, or other copy of it. To keep something private, cut it out of the picture before you add it.
+
+</div>
 
 ## Put an image behind or in front of the text
 
@@ -43,7 +63,7 @@ The image belongs to the paragraph it sits on, so it moves down when you type ab
 
 ## Download an image
 
-Right-click an image and choose **Download original image** to get the file at its full size. The same menu has **Cut**, **Copy**, **Delete**, and **Add comment**.
+Right-click an image and choose **Download original image** to get the file at its full size. The same menu has **Cut**, **Copy**, **Crop image**, **Flip horizontally**, **Flip vertically**, **Reset image**, **Add comment**, and **Delete**.
 
 ## Add a chart
 

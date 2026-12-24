@@ -53,6 +53,18 @@ const ELEMENTS: NewVectorElement[] = [
         color: '#333333',
     },
     { type: 'image', x: 1300, y: 100, width: 300, height: 300, angle: 0, mediaName: 'pixel.png', objectFit: 'fill' },
+    {
+        type: 'image',
+        x: 1300,
+        y: 500,
+        width: 300,
+        height: 200,
+        angle: 30,
+        mediaName: 'pixel.png',
+        objectFit: 'fill',
+        crop: '0.1073 -0.20036 0.29942 0',
+        flipH: true,
+    },
 ];
 
 // A deck of one slide named Agenda, as the editor stores one, written by our writer.

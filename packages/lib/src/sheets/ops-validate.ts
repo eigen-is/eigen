@@ -10,6 +10,7 @@ import { isHexColor, parseRgb } from '../constants/colors';
 import { isRecord } from '../core/guards';
 import { isSafeFileName } from '../validation/text';
 import { isValidFractionalIndex } from '../vector/fractional-index';
+import { parseCrop } from '../vector/image-crop';
 import { CORNERS, SERIES_FILL_STYLES, STROKE_STYLES } from '../vector/types';
 import { BORDER_STYLES } from './borders';
 import {
@@ -65,6 +66,7 @@ import type {
     RuleLook,
     RunStyle,
     ScaleStop,
+    SheetPicture,
     SheetRef,
 } from './types';
 import { isValueCondition, VALUE_COUNT } from './types';
@@ -876,7 +878,7 @@ const CONDITION = table<NonNullable<Records['filterColumn']['condition']>>({
     values: [(value) => isListOf(value, isShort), true],
 });
 
-const FLOATING: Fields<Omit<ImageRecord, 'mediaName'>> = {
+const FLOATING: Fields<Omit<ImageRecord, keyof SheetPicture>> = {
     index: [isOrderKey, true],
     x: [isFiniteNumber, true],
     y: [isFiniteNumber, true],
@@ -925,7 +927,13 @@ const FIELDS: { readonly [T in Exclude<keyof Records, 'conditionalFormat' | 'cha
         order: [isOrderKey, true],
         rule: [isValidationRule, true],
     },
-    image: { ...FLOATING, mediaName: [isMediaName, true] },
+    image: {
+        ...FLOATING,
+        mediaName: [isMediaName, true],
+        crop: [(value) => parseCrop(value) !== null, false],
+        flipH: [isOne, false],
+        flipV: [isOne, false],
+    },
 };
 
 // How a record op's `set` is read for each type: as a whole record, or as a change of some of its fields.

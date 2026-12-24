@@ -21,7 +21,7 @@ export { EquationNode, equationMath, parseMathml, readEquation } from './nodes/e
 export type { Equation } from './nodes/equation-paste';
 export { mathAsText, unlessRefused, unwrapRenderedMath } from './nodes/equation-paste';
 export type { FigureAttrs } from './nodes/figure';
-export { FigureNode, readFigureAttrs } from './nodes/figure';
+export { FigureNode, figurePictureData, figurePictureStyle, inlineStyle, readFigureAttrs } from './nodes/figure';
 export type {
     FigureAlignment,
     FigureFrameAttrs,
@@ -34,6 +34,7 @@ export {
     FIGURE_FRAME_NODES,
     figureLayoutStyle,
     figurePlacement,
+    fitFrame,
     heightAtWidth,
     isFigureFrameNode,
     isPositioned,

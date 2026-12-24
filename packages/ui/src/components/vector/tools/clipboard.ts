@@ -18,16 +18,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { VectorElement, VectorMeta } from '@workspace/lib/vector';
 import { buildElementsClipboardItem, canvasPxToPt, eigenMediaHref, isTextBox, sceneToSvg } from '@workspace/lib/vector';
 
-// The whole payload for a selection: the `elements` item for a paste into a canvas, the typed items beside it for
-// other apps, and the SVG flavor unless selectionSvg leaves it out. `slideWidth` is a deck's, the scale its text items'
-// sizes convert at; a drawing has none.
-//
-// It also returns the ids it serialized, which are not always the selection. An image whose media path doesn't resolve
-// yet, such as a pending upload, has no reference anyone could fetch its bytes from, so it is left out. A cut deletes
-// only these ids: deleting an element the copy dropped would lose it, and undo is no substitute for not losing it.
-//
-// `pendingImages` counts the images left out, which the cut tells the user about. It is not the selection's length
-// minus the serialized ids: a selected id that a peer deleted is missing from the payload too, and is nothing to report.
+// `slideWidth` is a deck's, the scale its text sizes convert at. `serializedIds` leaves out an image that is still
+// uploading, whose bytes nobody could fetch, so a cut deletes only what it copied. `pendingImages` counts those.
 export function buildSelectionData(
     ordered: readonly VectorElement[],
     selectedIds: readonly string[],
@@ -71,9 +63,7 @@ export function selectionPlainText(
     return texts.length ? texts.join('\n') : undefined;
 }
 
-// The items another app reads. Each selected image gives an image item, which a paste into a canvas also uses to find
-// the image's bytes by `mediaName`. Each text box gives a text item with its plain text and typography, so it pastes
-// styled. Each chart gives a chart item with its data inline, so it pastes live.
+// What other apps read. A paste into a canvas also finds an image's bytes through its item.
 function foreignItems(
     selected: readonly VectorElement[],
     resolveMediaPath: (name: string) => DrivePath | undefined,
@@ -84,7 +74,17 @@ function foreignItems(
         const box = { width: el.width, height: el.height, angle: el.angle };
         if (el.type === 'image') {
             const source = resolveMediaPath(el.mediaName);
-            if (source) items.push(buildImageClipboardItem({ mediaName: el.mediaName, source, box }));
+            if (source)
+                items.push(
+                    buildImageClipboardItem({
+                        mediaName: el.mediaName,
+                        source,
+                        box,
+                        crop: el.crop || undefined,
+                        flipH: el.flipH || undefined,
+                        flipV: el.flipV || undefined,
+                    }),
+                );
         } else if (el.type === 'chart') {
             const item = buildChartClipboardItem({ chart: el, box, look: el });
             if (item) items.push(item);
@@ -114,18 +114,8 @@ function foreignItems(
     return items;
 }
 
-// The SVG flavor for a selection, or undefined when it must not be written.
-//
-// A selection of only text boxes, or only charts, writes none. Other apps read the SVG before the typed items, so such a
-// copy would land in a document as a flat picture of itself and its item would never be read. The SVG says nothing
-// about a text box or a chart that its item doesn't, so leaving it out makes a text box paste as editable text and a
-// chart as a live chart. A big selection writes none either, past the caps: the SVG is the expensive half of a copy,
-// and the typed items are the lossless half.
-//
-// Otherwise it is a self-contained render that carries the items in a `<metadata>` block, so it turns back into
-// elements when pasted into a canvas without our MIME. Images are referenced by name, `href="eigen-media:<name>"`, never
-// by their bytes, so the copy stays synchronous. The name resolves against the target's own media folder on paste. An
-// elbow arrow bound to a shape outside the selection draws straight here, because the render sees the selection alone.
+// Undefined for only text boxes, only charts and a big selection: other apps read the SVG before the items, so a text
+// would paste as a picture of itself. An image is named, as a copy can't wait for its bytes.
 function selectionSvg(
     selected: readonly VectorElement[],
     items: EigenClipboardItem[],

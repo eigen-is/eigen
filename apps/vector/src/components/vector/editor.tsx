@@ -50,6 +50,8 @@ export function VectorEditor({
     const doc = useCanvasDoc(ownerId, path.mountId, path.id, VECTOR_STYLE_DEFAULTS);
     const { tool, setTool, toolLocked, setToolLocked } = useTool();
     const { selectedIds, setSelectedIds, toggle } = useSelection();
+    // The picture in crop mode lives here, so the panel's button and the canvas share it.
+    const [croppingId, setCroppingId] = useState<string | null>(null);
     // The canvas reports an open text editor, so the toolbar's Edit rows stand down as the canvas's keys do.
     const [textEditing, setTextEditing] = useState(false);
     // Peers see this user's name and selection, and the canvas gets a throttled publisher for the cursor. The selection
@@ -158,6 +160,8 @@ export function VectorEditor({
                     setSelectedIds={setSelectedIds}
                     undoManager={doc.undoManager}
                     aspectLocked={aspectLocked}
+                    croppingId={croppingId}
+                    setCroppingId={setCroppingId}
                     onAspectLockChange={setAspectLocked}
                     emptySection={
                         <PropertySection title="Background">
@@ -191,6 +195,8 @@ export function VectorEditor({
                     setSelectedIds={setSelectedIds}
                     toggle={toggle}
                     aspectLocked={aspectLocked}
+                    croppingId={croppingId}
+                    setCroppingId={setCroppingId}
                     publishCursor={publishCursor}
                     canvasRef={canvasRef}
                     onTextEditingChange={setTextEditing}

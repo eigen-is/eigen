@@ -786,6 +786,30 @@ ul[data-type="taskList"] ul[data-type="taskList"] {
     }
 }
 
+/* ===== Cropped pictures ===== */
+
+/* The frame of a cropped picture clips the whole picture, which its inline style places. The frame's size comes from an
+   empty SVG in it, or from its padding on paper. Unnested, as the image panel draws one outside the prose. */
+.figure-crop {
+    display: block;
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.figure-crop > svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.figure-crop > img {
+    position: absolute;
+    max-width: none;
+    margin: 0;
+}
+
 /* ===== Equations ===== */
 
 /* Every <math> Eigen draws, in the editor, its panel and an export. */

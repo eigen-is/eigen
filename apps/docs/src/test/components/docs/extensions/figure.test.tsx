@@ -183,6 +183,24 @@ test('a grip held on a selected figure shows its size in cm', async () => {
     });
 });
 
+// Some browsers give an SVG without a width and a height none, so its own ratio is the one it draws at, which a stored
+// height stretches.
+test('Reset image on a stretched SVG with no size of its own gives it its own ratio', async () => {
+    const stretched = { type: 'figure', attrs: { ...figure.attrs, height: 200 } };
+    const { editor, box } = await mount([paragraph(text('a'), stretched)]);
+    const img = box.querySelector('img');
+    if (!img) throw new Error('no img');
+    let height = 200;
+    Object.defineProperties(img, { clientWidth: { value: 200 }, clientHeight: { get: () => height } });
+    await act(async () => {
+        editor.commands.setNodeSelection(2);
+        img.dispatchEvent(new Event('load'));
+    });
+    height = 50;
+    await act(async () => void editor.commands.updateFigure({ height: null }));
+    expect(img.style.aspectRatio).toBe('4 / 1');
+});
+
 // The page draws scaled below its width (DOCS.md), and a figure stores its width in the page's own pixels.
 test.each([
     [1, 250],
@@ -257,6 +275,65 @@ test('a stored height draws the picture stretched to its box', async () => {
     const { box } = await mount([paragraph(text('a'), stretched)]);
     const img = box.querySelector('img');
     expect([img?.style.width, img?.style.aspectRatio]).toEqual(['200px', '4 / 1']);
+});
+
+const croppedFigure = {
+    type: 'figure',
+    attrs: { src: 'data:image/png;base64,', alt: 'Half', width: 200, height: 100, crop: '0.5 0 0 0', flipH: true },
+};
+
+// Half is cut off on the left, so the whole picture is twice its frame's width and starts one frame to the left.
+test('a cropped figure draws its part of the picture in its frame, mirrored', async () => {
+    const { box } = await mount([paragraph(text('a'), croppedFigure)]);
+    const frame = box.querySelector<HTMLElement>('.figure-crop');
+    const { left, top, width, height } = box.querySelector('img')?.style ?? {};
+    expect([left, top, width, height]).toEqual(['-100%', '0%', '200%', '100%']);
+    expect(frame?.style.transform).toBe('scale(-1, 1)');
+    expect(frame?.querySelector('svg')?.getAttribute('width')).toBe('200');
+});
+
+test('a flipped figure with no crop mirrors its picture alone', async () => {
+    const flipped = { type: 'figure', attrs: { ...figure.attrs, flipV: true } };
+    const { box } = await mount([paragraph(text('a'), flipped)]);
+    expect(box.querySelector('img')?.style.transform).toBe('scale(1, -1)');
+    expect(box.querySelector('.figure-crop')).toBeNull();
+});
+
+// The alt text of a WMF would sit outside its frame, or read backwards.
+test('a cropped, mirrored picture that fails to load shows its alt text whole', async () => {
+    const { box } = await mount([paragraph(text('a'), croppedFigure)]);
+    await act(async () => {
+        box.querySelector('img')?.dispatchEvent(new Event('error'));
+    });
+    expect(box.querySelector('.figure-crop')).toBeNull();
+    expect(box.querySelector('img')?.style.transform).toBe('');
+});
+
+// The whole picture is square and its frame 2:1.
+test("a grip and Shift with an arrow keep a cropped figure in its frame's ratio, its crop as it was", async () => {
+    const { editor, box } = await mount([paragraph(text('a'), croppedFigure)]);
+    await act(async () => {
+        editor.commands.setNodeSelection(2);
+    });
+    const img = box.querySelector('img');
+    if (!img) throw new Error('no img');
+    Object.defineProperties(img, { naturalWidth: { value: 600 }, naturalHeight: { value: 600 } });
+    await act(async () => {
+        img.dispatchEvent(new Event('load'));
+    });
+    const grip = box.querySelectorAll('.eigen-selection-handle')[3];
+    if (!grip) throw new Error('no south-east grip');
+    Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
+    await act(async () => {
+        grip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 100 }));
+    });
+    await act(async () => {
+        document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 150 }));
+        document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 150 }));
+    });
+    expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 250, height: 125, crop: '0.5 0 0 0' });
+    await press(editor, 'ArrowLeft');
+    expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 240, height: 120, crop: '0.5 0 0 0' });
 });
 
 test('a figure deselected mid-drag draws at its stored width again', async () => {

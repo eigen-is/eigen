@@ -5,14 +5,19 @@ import { afterEach, expect, test } from 'bun:test';
 import { type as typeInto } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { answerUploads } from '../../fixtures/answered-upload';
 
 installHappyDom();
 
-const { act, createElement } = await import('react');
+const { act, createElement, useEffect } = await import('react');
 const { Editor, EditorContent } = await import('@tiptap/react');
 const { DEFAULT_PAGE_SETUP, getDocExtensions, mmToPx, setFigureAttributes } = await import(
     '@workspace/lib/docs/eigendoc'
 );
+const { AuthProvider } = await import('@workspace/lib/auth');
+const { MediaResolverProvider, useMediaResolver } = await import('@workspace/lib/drive');
+const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
+const { drivePath } = await import('@workspace/ui/test/drive-path');
 const { Figure } = await import('../../../components/docs/extensions/figure');
 const { PositionedFigures } = await import('../../../components/docs/extensions/positioned-figure');
 const { FigurePropertiesPanel } = await import('../../../components/docs/figure-properties-panel');
@@ -113,7 +118,7 @@ const styleToggles = () => [...document.querySelectorAll<HTMLButtonElement>('but
 // A band holds no float, as a docx import reads an anchored picture in a header as one on its own line.
 test('in a band the panel offers alignment alone, which puts a wrapped figure on its own line', async () => {
     const editor = await mount({ layout: 'wrap-left' }, { band: true });
-    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed][aria-label]')];
     expect(toggles.map((t) => t.getAttribute('aria-label'))).toEqual(['Align left', 'Align center', 'Align right']);
 
     await act(async () => toggles[0]?.click());
@@ -520,6 +525,98 @@ test.each([
     ['a table cell', { inCell: true }],
 ])("%s's panel offers no place in front of or behind the text", async (_where, options) => {
     await mount({}, options);
-    const labels = [...document.querySelectorAll('button[aria-pressed]')].map((t) => t.getAttribute('aria-label'));
+    const labels = [...document.querySelectorAll('button[aria-pressed][aria-label]')].map((t) =>
+        t.getAttribute('aria-label'),
+    );
     expect(labels).toEqual(['In line', 'Wrap left', 'Wrap right', 'Align left', 'Align center', 'Align right']);
+});
+
+// The frame's ratio is the crop's, not the picture's, so an edit of one side moves the other by it.
+test('a locked Width edit of a cropped image keeps its frame in ratio and its crop', async () => {
+    const editor = await mount({ height: 50, crop: '0.5 0 0 0' });
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Width"]');
+    if (!input) throw new Error('no Width field');
+    await type(input, '8');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({
+        width: mmToPx(80),
+        height: mmToPx(20),
+        crop: '0.5 0 0 0',
+    });
+});
+
+const button = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label);
+
+test.each([
+    ['the body', {}],
+    ['a band', { band: true }],
+    ['a note', { note: true }],
+])(
+    'in %s the panel flips an image and back, and Reset image takes its crop and height off',
+    async (_where, options) => {
+        const editor = await mount({ height: 50, crop: '0.5 0 0 0' }, options);
+        const attrs = () => editor.state.doc.nodeAt(2)?.attrs;
+        await click(toggle('Flip horizontally'));
+        await click(toggle('Flip vertically'));
+        expect(attrs()).toMatchObject({ flipH: true, flipV: true, crop: '0.5 0 0 0' });
+        await click(toggle('Flip vertically'));
+
+        const reset = button('Reset image');
+        if (!reset) throw new Error('no Reset image');
+        await click(reset);
+        expect(attrs()).toMatchObject({ width: 200, height: null, crop: null, flipH: true, flipV: null });
+        expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 2 });
+        expect(reset.disabled).toBe(true);
+    },
+);
+
+test('Crop image starts and ends the crop', async () => {
+    await mount();
+    const crop = button('Crop image');
+    for (const on of [true, false]) {
+        await act(async () => crop?.click());
+        expect(document.querySelector('[data-crop-overlay]') !== null).toBe(on);
+        expect(crop?.getAttribute('aria-pressed')).toBe(String(on));
+    }
+});
+
+// The crop's keys are the editor's, and a click leaves the focus on the panel's button.
+test.each(['Flip horizontally', 'Reset image'])('%s in the panel leaves the crop its keys', async (label) => {
+    const editor = await mount({ height: 100, crop: '0.5 0 0 0' });
+    await act(async () => button('Crop image')?.click());
+    const target = label === 'Reset image' ? button(label) : toggle(label);
+    await act(async () => {
+        target?.focus();
+        target?.click();
+    });
+    expect(document.activeElement === editor.view.dom).toBe(true);
+    expect(document.querySelector('[data-crop-overlay]')).not.toBeNull();
+});
+
+// A picture still uploading resolves in this tab, so the panel has a thumbnail of it.
+test("a cropped, mirrored image's thumbnail shows the part the page shows, at most 96 px tall", async () => {
+    const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
+    answerUploads(path);
+    const editor = await mount({ height: 100, crop: '0.5 0 0 0', flipH: true });
+    function Panel() {
+        const { startUpload } = useMediaResolver();
+        useEffect(() => {
+            const { pendingName } = startUpload(new File(['png'], 'a.png', { type: 'image/png' }));
+            editor.commands.updateFigure({ mediaName: pendingName });
+        }, [startUpload]);
+        return createElement(FigurePropertiesPanel, { editor, onReplaceImage: () => {} });
+    }
+    const media = { ownerId: path.ownerId, mountId: path.mountId, mediaFolderId: 'media', chatFolderId: null };
+    const provider = createElement(MediaResolverProvider, { ...media, children: createElement(Panel) });
+    const rendered = await renderInDocument(createElement(AuthProvider, null, provider));
+    const unmountEditor = unmount;
+    unmount = async () => {
+        await rendered.unmount();
+        await unmountEditor();
+    };
+    const frame = rendered.container.querySelector<HTMLElement>('.figure-crop');
+    expect(frame?.style.transform).toBe('scale(-1, 1)');
+    expect(['width', 'height'].map((side) => frame?.querySelector('svg')?.getAttribute(side))).toEqual(['192', '96']);
+    expect(frame?.querySelector('img')?.style.left).toBe('-100%');
 });

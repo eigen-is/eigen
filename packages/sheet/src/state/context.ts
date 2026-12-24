@@ -13,7 +13,7 @@ import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { Book } from '../engine/book/handle';
 import type { CellGlyph } from './modules/cell-glyph';
-import type { FloatingRef } from './modules/floating';
+import type { ActiveObject } from './modules/floating';
 import { RangePicker } from './modules/range-picker';
 import { RuleAnswers } from './rule-answers';
 import type { Hooks } from './settings';
@@ -63,7 +63,7 @@ export type Context = {
     // landed or were dropped, so a reader of rule colors renders again.
     rules: RuleAnswers;
     devicePixelRatio: number;
-    activeObject?: FloatingRef;
+    activeObject?: ActiveObject;
     presences?: Presence[];
     // The find highlights, which are this tab's own and never stored.
     searchHighlights?: SearchHighlight[];
