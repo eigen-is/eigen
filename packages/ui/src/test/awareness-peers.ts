@@ -31,4 +31,4 @@ export function receivePeers({ awareness }: WebsocketProvider, states: Record<nu
 }
 
 // What useFollow answers while nobody follows anybody, for a component that takes it.
-export const NO_FOLLOW: Follow = { watchedId: null, publishes: false, onFrame: () => () => {} };
+export const NO_FOLLOW: Follow = { follows: false, watchedId: null, publishes: false, onFrame: () => () => {} };

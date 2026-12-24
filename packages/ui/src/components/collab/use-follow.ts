@@ -28,6 +28,8 @@ export type DocumentPeople = {
 
 // What an editor draws the followed person's mouse with, and sends its own by.
 export type Follow = {
+    // From the click until it ends, also while it waits for the person.
+    follows: boolean;
     // The awareness id of the tab this one follows, at the end of a chain.
     watchedId: number | null;
     // While others follow this tab, which then sends its view and its mouse. A tab that follows someone sends neither.
@@ -163,5 +165,6 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
         };
     }, [provider, followedId, myId, frameSteps]);
 
-    return useMemo(() => ({ watchedId, publishes, onFrame }), [watchedId, publishes, onFrame]);
+    const follows = followed !== null;
+    return useMemo(() => ({ follows, watchedId, publishes, onFrame }), [follows, watchedId, publishes, onFrame]);
 }

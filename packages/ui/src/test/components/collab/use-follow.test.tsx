@@ -78,7 +78,7 @@ function Editor() {
     const follow = useFollow(provider, fakeView);
     const mouse = useFollowMouse(provider, follow.publishes, (x, y) => ({ x, y }));
     return (
-        <div data-testid="page" {...mouse}>
+        <div data-testid="page" data-follows={follow.follows} tabIndex={-1} {...mouse}>
             <FollowedPointer
                 provider={provider}
                 follow={follow}
@@ -322,11 +322,15 @@ describe('what stops it', () => {
 
 describe('a person who goes', () => {
     test('is waited for while the view stands still, and followed on when they are back', async () => {
-        const doc = await followAnna();
+        const doc = await openDocument();
+        expect(doc.follows()).toBe('false');
+        await doc.receive({ 1: tabOf('anna', sees('middle')) });
+        await doc.click('anna');
+        expect(doc.follows()).toBe('true');
         await doc.run(2_000);
         await doc.receive({ 1: null });
         await doc.run(5_000);
-        expect([doc.bar(), screen.y]).toEqual(['Waiting for anna Account', 400]);
+        expect([doc.bar(), screen.y, doc.follows()]).toEqual(['Waiting for anna Account', 400, 'true']);
         // A reload has a new awareness id.
         await doc.receive({ 9: tabOf('anna', sees('end')) });
         await doc.run(2_000);
@@ -342,7 +346,7 @@ describe('a person who goes', () => {
         await doc.run(29_000, 500);
         expect(doc.bar()).toBe('Waiting for anna Account');
         await doc.run(1_500, 500);
-        expect(doc.bar()).toBeNull();
+        expect([doc.bar(), doc.follows()]).toEqual([null, 'false']);
     });
 });
 
