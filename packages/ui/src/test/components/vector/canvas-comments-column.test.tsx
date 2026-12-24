@@ -13,6 +13,7 @@ import type { DocSearchController } from '@workspace/lib/types/doc-search';
 import { drivePath } from '../../drive-path';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { clickRow, openSubmenu } from '../../menu-rows';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -302,6 +303,49 @@ const pressEscape = async () => {
 test('the first card in the list starts one gutter under the bar, as an opened one does', async () => {
     await openCanvas(['/?panel=comments']);
     expect(listRow()?.parentElement?.classList.contains('app-gutter')).toBe(true);
+});
+
+test('the list opens filtered on Open, the button shows how many comments pass, and Clear filters shows them all', async () => {
+    const card = new Y.Map<unknown>();
+    card.set('title', 'Done');
+    card.set('description', '');
+    card.set('chatName', 'thread-2.eigenchat');
+    doc.getMap('comments').set('card-2', card);
+    const resolved: CommentEntry = {
+        chatName: 'thread-2.eigenchat',
+        status: 'resolved',
+        resolvedBy: null,
+        resolvedAt: null,
+        lastAuthor: null,
+        lastActivityAt: null,
+        messageCount: 0,
+        createdAt: new Date(0),
+        assignee: null,
+        title: null,
+    };
+    await openCanvas(['/?panel=comments'], { rows: [resolved] });
+    const filterButton = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Filter comments"]');
+    const pickStatus = async (row: string, status: string) => {
+        await act(async () => {
+            filterButton()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        });
+        await openSubmenu(row);
+        await clickRow(status);
+        await settle();
+    };
+    expect(filterButton()?.textContent).toBe('(1)');
+    expect(column()?.textContent).toContain('1 hidden');
+
+    await click(button('Clear filters'));
+    expect(filterButton()?.textContent).toBe('');
+    expect(column()?.textContent).toContain('The title');
+    expect(column()?.textContent).toContain('Done');
+    expect(column()?.textContent).not.toContain('hidden');
+
+    await pickStatus('Status', 'Resolved');
+    expect(filterButton()?.textContent).toBe('(1)');
+    expect(column()?.textContent).not.toContain('The title');
+    expect(column()?.textContent).toContain('1 hidden');
 });
 
 test("the toolbar's toggle pushes ?panel=comments, and closing goes back over that push", async () => {

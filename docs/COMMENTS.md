@@ -207,7 +207,7 @@ Accepted edges:
 
 ## The filter lives on the surface it filters
 
-The filter is session state, never persisted: `useCommentFilter` holds it in the host, so it survives closing the pane, and `matchesCommentFilter` (`packages/lib/src/core/comments/filter.ts`) applies it. In docs, sheets and the canvas it narrows only the pane or the column's list, so their `CommentFilterButton` is its only control. A toolbar menu would change state nobody can see while the pane is closed. Stickies filters the board itself, so its toolbar Filter menu (`CommentFilterMenuItems`) and its color-dot row drive one filter instance, and the board shows resolved cards by default.
+The filter is session state, never persisted: `useCommentFilter` holds it in the host, so it survives closing the pane, and `matchesCommentFilter` (`packages/lib/src/core/comments/filter.ts`) applies it. In docs, sheets and the canvas it narrows only the pane or the column's list, so their `CommentFilterButton` in the column's bar is its only control. A toolbar menu would change state nobody can see while the pane is closed. Stickies filters the board itself, so its toolbar Filter menu (`CommentFilterMenuItems`) and its color-dot row drive one filter instance, and the board starts with no filter. A comments list starts on Open, which is a filter like any other: it shows as on, and **Clear filters** brings the resolved comments in. Both open the same rows, and both say a filter is on in the same way: the trigger is tinted in the app's color and shows how many cards pass, zero included, and each row that hides something names its choice. No line of text repeats it, which on the board's bar would push the color dots off center. The list still ends in how many it hides.
 
 ## What we could add next
 

@@ -39,6 +39,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Opening Mail and Drive** — both build up in fewer steps, nothing moves aside as Mail loads, and Drive's **New** button has its full color at once. A loading sign shows only when a wait lasts
 - **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the photos before and after load ahead, so an arrow key shows them sooner
 - **Long chats, big drawings and long docs** — sending a message in a long chat, moving through a big folder in Drive, panning a big drawing, typing in a big drawing or a long deck, and pressing Enter in a long doc are smoother
+- **Filtering cards and comments** — the filter in Stickies, and on the comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by. **Clear filters** brings back resolved comments too
 - **Menus** — menus, submenus and dropdown lists open at once, without a fade
 - **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, and **Filter by condition** reads €5, 25% and 15 Jun 2024 too. Type the decimals with a point: €12,50 stays text. A cell that already holds such a text changes once you type it again
 - **Typing over a number format in Sheets** — another kind of number brings its own format: 7 typed over a date shows 7, $5 over euros shows dollars, and 5% in a cell with two decimals shows 5%

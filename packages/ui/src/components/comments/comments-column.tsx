@@ -3,13 +3,15 @@
 // under it, so back finds it scrolled where it was. The thread's actions sit in the bar, and Edit opens the
 // card's form in a dialog. useCommentsColumn holds what it shows; a shell puts it at the right, or over a phone.
 
+import { useMyReference } from '@workspace/lib/auth';
 import type { useCommentFilter } from '@workspace/lib/comments';
+import { matchesCommentFilter } from '@workspace/lib/comments';
 import type { ActiveComments } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { layoutPx } from '@workspace/ui/lib/layout-px';
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useDialogPending } from '../../hooks/use-dialog-pending';
 import { useDiscardChanges } from '../../hooks/use-discard-changes';
 import type { CardDetailParts } from '../cards/card-detail';
@@ -24,6 +26,7 @@ import { ActivityPanel } from './activity-panel';
 import { lifecycleCardDetailProps } from './comment-card-dialog';
 import { CommentFilterButton } from './comment-filter-button';
 import type { CommentContextMenuItem } from './comment-menu-items';
+import type { ListedComment } from './comment-panel';
 import { CommentPanel } from './comment-panel';
 import type { CommentLifecycleBundle } from './use-comment-host';
 import type { CommentsColumnState } from './use-comments-column';
@@ -58,23 +61,37 @@ export function CommentsColumn({
 }: CommentsColumnProps) {
     const showComments = column.listPanel === 'comments';
     const { threadOpen } = column;
+    const me = useMyReference();
+    const { cards, allComments } = lifecycle;
+    const { shown, hidden } = useMemo(() => {
+        const byChatName = new Map(allComments.map((entry) => [entry.chatName, entry]));
+        const shown: ListedComment[] = [];
+        let hidden = 0;
+        for (const cardId of activeComments.ids) {
+            const card = cards[cardId];
+            if (!card) continue;
+            const entry = byChatName.get(card.chatName);
+            if (matchesCommentFilter(card, entry, filter.filter, me)) shown.push({ card, entry });
+            else hidden++;
+        }
+        return { shown, hidden };
+    }, [cards, allComments, activeComments.ids, filter.filter, me]);
 
     const listActions = showComments && (
         <>
             {onAddComment && <TooltipButton icon={Plus} tooltipText="New comment" onClick={onAddComment} />}
-            <CommentFilterButton filter={filter} members={lifecycle.members} />
+            <CommentFilterButton filter={filter} shown={shown.length} members={lifecycle.members} />
         </>
     );
 
     const list = showComments ? (
         <CommentPanel
-            cards={lifecycle.cards}
-            entries={lifecycle.allComments}
-            activeCardIds={activeComments.ids}
+            comments={shown}
+            hidden={hidden}
             titlePrefixes={activeComments.titlePrefixes}
             isCardDeleted={lifecycle.isCardDeleted}
             pathId={path.id}
-            filter={filter}
+            onClearFilters={filter.clear}
             onCommentClick={column.openThread}
             onCommentContextMenu={(e, card, entry) => commentContextMenu.handleContextMenu(e, { card, entry })}
         />

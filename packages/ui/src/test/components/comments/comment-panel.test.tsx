@@ -16,29 +16,18 @@ afterAll(() => {
 const { createElement } = await import('react');
 const { CommentPanel } = await import('../../../components/comments/comment-panel');
 
-const filter = {
-    filter: { assignee: 'all', colors: null, status: 'open' } as const,
-    setAssignee: () => {},
-    toggleColor: () => {},
-    setStatus: () => {},
-    isActive: false,
-    clear: () => {},
-};
 const titled: CommentCard = { id: 'titled', title: 'Check this', description: '', chatName: 'titled.eigenchat' };
 const untitled: CommentCard = { id: 'untitled', title: '', description: '', chatName: 'untitled.eigenchat' };
-const cards = { titled, untitled };
-const ids = new Set(['titled']);
 
-function renderPanel(activeCardIds: ReadonlySet<string>, titlePrefixes?: ReadonlyMap<string, string>) {
+function renderPanel(card: CommentCard, titlePrefixes?: ReadonlyMap<string, string>) {
     return renderInDocument(
         createElement(CommentPanel, {
-            cards,
-            entries: [],
-            activeCardIds,
+            comments: [{ card, entry: undefined }],
+            hidden: 0,
             titlePrefixes,
             isCardDeleted: () => false,
             pathId: 'doc-1',
-            filter,
+            onClearFilters: () => {},
         }),
     );
 }
@@ -46,30 +35,30 @@ function renderPanel(activeCardIds: ReadonlySet<string>, titlePrefixes?: Readonl
 const rowTitle = () => document.querySelector('.line-clamp-2')?.textContent;
 
 test('a row reads the title of its card', async () => {
-    const { unmount } = await renderPanel(ids);
+    const { unmount } = await renderPanel(titled);
     expect(rowTitle()).toBe('Check this');
     await unmount();
 });
 
 test('a row without a title reads Comment', async () => {
-    const { unmount } = await renderPanel(new Set(['untitled']));
+    const { unmount } = await renderPanel(untitled);
     expect(rowTitle()).toBe('Comment');
     await unmount();
 });
 
 test('a prefix goes before the title, and only on the card it names', async () => {
     const prefixes = new Map([['titled', 'Sheet2']]);
-    const named = await renderPanel(ids, prefixes);
+    const named = await renderPanel(titled, prefixes);
     expect(rowTitle()).toBe('Sheet2 · Check this');
     await named.unmount();
 
-    const other = await renderPanel(new Set(['untitled']), prefixes);
+    const other = await renderPanel(untitled, prefixes);
     expect(rowTitle()).toBe('Comment');
     await other.unmount();
 });
 
 test('a prefix goes before the Comment of a card without a title', async () => {
-    const { unmount } = await renderPanel(new Set(['untitled']), new Map([['untitled', 'Sheet2']]));
+    const { unmount } = await renderPanel(untitled, new Map([['untitled', 'Sheet2']]));
     expect(rowTitle()).toBe('Sheet2 · Comment');
     await unmount();
 });

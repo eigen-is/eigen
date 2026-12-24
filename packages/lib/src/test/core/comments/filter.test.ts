@@ -152,12 +152,12 @@ describe('matchesCommentFilter — combined', () => {
 
 describe('useCommentFilter', () => {
     // The hook as a host holds it: `current()` is the latest render, and `change` runs a setter inside act.
-    async function mountFilter(defaults?: Partial<CommentFilter>) {
+    async function mountFilter(startStatus: CommentFilter['status']) {
         const { act, createElement } = await import('react');
         const { createRoot } = await import('react-dom/client');
         const renders: ReturnType<typeof useCommentFilter>[] = [];
         function Harness() {
-            renders.push(useCommentFilter(defaults));
+            renders.push(useCommentFilter(startStatus));
             return null;
         }
         const root = createRoot(document.createElement('div'));
@@ -174,64 +174,45 @@ describe('useCommentFilter', () => {
         };
     }
 
-    test('starts on open comments of every assignee and color, and is not active', async () => {
-        const { current, unmount } = await mountFilter();
+    test('a host that starts on every status starts without a filter', async () => {
+        const { current, unmount } = await mountFilter('all');
+        expect(current().filter).toEqual({ assignee: 'all', colors: null, status: 'all' });
+        expect(current().isActive).toBe(false);
+        await unmount();
+    });
+
+    test('the status a host starts on is a filter like any other, and clear shows everything', async () => {
+        const { current, change, unmount } = await mountFilter('open');
         expect(current().filter).toEqual({ assignee: 'all', colors: null, status: 'open' });
-        expect(current().isActive).toBe(false);
-        await unmount();
-    });
-
-    test("a host's own defaults are not an active filter", async () => {
-        const { current, unmount } = await mountFilter({ status: 'all' });
-        expect(current().filter.status).toBe('all');
-        expect(current().isActive).toBe(false);
-        await unmount();
-    });
-
-    test('is active after changing status', async () => {
-        const { current, change, unmount } = await mountFilter();
-        await change((filter) => filter.setStatus('all'));
-        expect(current().isActive).toBe(true);
-        await unmount();
-    });
-
-    test('is active after changing assignee (string and person cases)', async () => {
-        const { current, change, unmount } = await mountFilter();
-        await change((filter) => filter.setAssignee('me'));
-        expect(current().isActive).toBe(true);
-        await change((filter) => filter.setAssignee({ ref: ALICE }));
-        expect(current().isActive).toBe(true);
-        await unmount();
-    });
-
-    test('a person filter is equal by the reference it holds, not by object', async () => {
-        const { current, change, unmount } = await mountFilter({ assignee: { ref: ALICE } });
-        await change((filter) => filter.setAssignee({ ref: ALICE }));
-        expect(current().isActive).toBe(false);
-        await change((filter) => filter.setAssignee({ ref: BOB }));
-        expect(current().isActive).toBe(true);
-        await unmount();
-    });
-
-    test('is active after changing colors; color equality is by contents', async () => {
-        const { current, change, unmount } = await mountFilter({ colors: new Set(['#f00']) });
-        await change((filter) => filter.toggleColor('#0f0'));
-        expect(current().isActive).toBe(true);
-        await change((filter) => filter.toggleColor('#0f0'));
-        expect(current().filter.colors).toEqual(new Set(['#f00']));
-        expect(current().isActive).toBe(false);
-        await change((filter) => filter.toggleColor('#f00'));
-        expect(current().filter.colors).toBeNull();
-        expect(current().isActive).toBe(true);
-        await unmount();
-    });
-
-    test('clear goes back to the defaults and reads inactive again', async () => {
-        const { current, change, unmount } = await mountFilter({ status: 'all' });
-        await change((filter) => filter.setAssignee('me'));
         expect(current().isActive).toBe(true);
         await change((filter) => filter.clear());
         expect(current().filter).toEqual({ assignee: 'all', colors: null, status: 'all' });
+        expect(current().isActive).toBe(false);
+        await unmount();
+    });
+
+    test.each<[string, (filter: ReturnType<typeof useCommentFilter>) => void]>([
+        ['a status', (filter) => filter.setStatus('resolved')],
+        ['me', (filter) => filter.setAssignee('me')],
+        ['a person', (filter) => filter.setAssignee({ ref: ALICE })],
+        ['a color', (filter) => filter.toggleColor('#f00')],
+    ])('%s makes the filter active until it is cleared', async (_what, pick) => {
+        const { current, change, unmount } = await mountFilter('all');
+        await change(pick);
+        expect(current().isActive).toBe(true);
+        await change((filter) => filter.clear());
+        expect(current().isActive).toBe(false);
+        await unmount();
+    });
+
+    test('unticking the last color shows every color again', async () => {
+        const { current, change, unmount } = await mountFilter('all');
+        await change((filter) => filter.toggleColor('#f00'));
+        await change((filter) => filter.toggleColor('#0f0'));
+        expect(current().filter.colors).toEqual(new Set(['#f00', '#0f0']));
+        await change((filter) => filter.toggleColor('#f00'));
+        await change((filter) => filter.toggleColor('#0f0'));
+        expect(current().filter.colors).toBeNull();
         expect(current().isActive).toBe(false);
         await unmount();
     });

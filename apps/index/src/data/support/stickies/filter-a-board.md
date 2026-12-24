@@ -5,7 +5,7 @@ type: how-to
 tags: [stickies, kanban, cards, filter, assignee]
 related: [stickies/get-started, stickies/assign-and-resolve-cards]
 order: 90
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 The **Filter** menu in the toolbar narrows a busy board down to the cards you care about: the ones assigned to someone, the ones in a color, or the ones still open. Filtering changes only what you see, not the board, so nobody else's view changes.
@@ -29,7 +29,7 @@ Click a color swatch in the middle of the toolbar to show only the cards in that
 
 ## Clear the filter
 
-While a filter is on, a short summary sits next to the color swatches, such as "All · assigned to me · 2 colors". Click **Clear** beside it to see the whole board again. Closing the board also clears it.
+While a filter is on, **Filter** in the toolbar is colored and shows how many cards match, such as **Filter (3)**. Open the menu to see what you filter by, and choose **Clear filters** to see the whole board again. Closing the board also clears it.
 
 <div class="eigen-callout">
 

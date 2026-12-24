@@ -88,7 +88,7 @@ export function useCanvasCommentHost({
     const { allComments, cards: lifecycleCards, createCard, assignedCount } = lifecycle;
 
     const commentSearchHalf = useDocCommentSearchHalf(ownerId, path.mountId, path.id);
-    const commentFilter = useCommentFilter();
+    const commentFilter = useCommentFilter('open');
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
     const hover = useCommentHover();
 

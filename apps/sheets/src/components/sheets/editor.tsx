@@ -143,7 +143,7 @@ export function SheetEditor({
     });
     const { allComments, cards, createCard, members, assignedCount } = lifecycle;
     // The filter lives here, so it survives closing and opening the column.
-    const commentFilter = useCommentFilter();
+    const commentFilter = useCommentFilter('open');
     const commentContextMenu = useContextMenu<CommentContextMenuItem>();
     const commentHover = useCommentHover();
     const commentSearchHalf = useDocCommentSearchHalf(ownerId, path.mountId, path.id);

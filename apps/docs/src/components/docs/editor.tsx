@@ -530,7 +530,7 @@ const TiptapEditor = ({
     editEquationRef.current = editEquation;
 
     // The page owns the filter, so it survives when the comments column closes and opens again.
-    const commentFilter = useCommentFilter();
+    const commentFilter = useCommentFilter('open');
     const commentHover = useCommentHover();
     allCommentsRef.current = allComments;
     cardsRef.current = cards;
