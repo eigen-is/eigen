@@ -46,6 +46,8 @@ Elysia and better-auth read a body whole and parse it on the event loop before a
 
 The list only holds because `app.ts` sets `systemRouter: false`. Bun's own router matches the path as sent, while a hook reads it resolved, so `/editor/%2e%2e/dav/x/content` ran an editor route that the hook took for DAV. Caddy passes `%2e%2e` on. Accepted: a path param with a broken `%`, such as `/calendar/%zz/calendars`, reaches a route as `null` and mostly answers 500, where Bun's router made it text. Reopen if a real client sends one.
 
+Accepted: a raw `#` in the path ends it for the hook but not for the router, so `POST /drive/o/m/file/x#/import-from-drive` has its body, up to 1 GiB, parsed without a login, which can hold up the server. Caddy passes a `#` on as `%23`, so only a program that reaches the API's own port can do it, and the API has no host port by default. Reopen if that port is ever published beyond `127.0.0.1` ([SELF-HOSTING.md](SELF-HOSTING.md#docker-composeoverrideyml)).
+
 An app's PATCH always sends a body, `{}` if it has nothing to say: a browser names no length on an empty one, and over HTTP/3 a proxy may then send it chunked, which answers 411.
 
 Accepted: a signed-in user can still hold up the server for about a second with a 32 MiB body made for it. Accepted: an avatar over 32 MiB is refused even where `maxUploadSizeMB` is higher, since Elysia parses that form. Reopen if someone needs either.
