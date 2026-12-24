@@ -56,6 +56,10 @@ export function AppBarMenu({ label, value, count, contentClassName, onCloseAutoF
                     }
                     openedByHoverRef.current = false;
                 }}
+                // A right press opens no menu, so its origin would still be here when a key opens one.
+                onKeyDown={() => {
+                    origin.current = undefined;
+                }}
             >
                 {label}
                 {count !== undefined && <span className="text-(--app-current-color)">({count})</span>}
