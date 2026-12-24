@@ -9,7 +9,8 @@ installHappyDom();
 
 const { referenceRange } = await import('../../../state/modules/cell');
 const { holdsTickBox } = await import('../../../state/modules/data-validation');
-const { rangeSetValue } = await import('../../../state/modules/formula-range');
+const { functionHTMLGenerate } = await import('../../../state/modules/formula-editor');
+const { createRangeHighlight, rangeSetValue } = await import('../../../state/modules/formula-range');
 const { FUNCTIONS_BY_NAME } = await import('../../../state/modules/function-list');
 const { splitPieces } = await import('../../../state/modules/split-column');
 const { handleFormatPainter } = await import('../../../state/modules/toolbar');
@@ -42,11 +43,23 @@ describe('a range and the merges it meets', () => {
 });
 
 describe('the cells a reference covers', () => {
-    test('a whole column stops at the last row the sheet shows, and a reversed range reads in order', () => {
+    test('a whole column or row stops at the last line the sheet shows, and a reversed range reads in order', () => {
         const ctx = bookContext(workbookOf({ cells: { A1: 1 } }));
         const rows = ctx.visibledatarow.length;
+        const columns = ctx.visibledatacolumn.length;
         expect(referenceRange(ctx, 'A:A')).toEqual({ row: [0, rows - 1], column: [0, 0], sheetId: ctx.currentSheetId });
+        expect(referenceRange(ctx, '2:4')).toEqual({
+            row: [1, 3],
+            column: [0, columns - 1],
+            sheetId: ctx.currentSheetId,
+        });
         expect(referenceRange(ctx, 'C3:A1')).toEqual({ row: [0, 2], column: [0, 2], sheetId: ctx.currentSheetId });
+    });
+
+    test('a reference with spaces around it in a formula is highlighted too', () => {
+        const ctx = bookContext(workbookOf({}));
+        createRangeHighlight(ctx, functionHTMLGenerate('=SUM( A1 , B2:C3)'));
+        expect(ctx.formulaRangeHighlight).toHaveLength(2);
     });
 });
 

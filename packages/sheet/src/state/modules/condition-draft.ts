@@ -12,11 +12,10 @@ import type { ConditionalFormatRecord, DefaultRuleRecord, Rect } from '@workspac
 import { isEqual } from 'es-toolkit';
 import type { Book } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
-import { resolveCellRange } from '../../engine/formula-utils';
 import { isPlainNumber, isRealNum } from '../../engine/validation';
 import type { Context } from '../context';
 import { TOO_LONG } from '../writers/typing';
-import { NO_RANGE_MESSAGE, rangesText, ruleRanges } from './rule-ranges';
+import { NO_RANGE_MESSAGE, rangesText, ruleRanges, typedRef } from './rule-ranges';
 
 export type ConditionKind = 'highlight' | 'ranking' | 'scale' | 'bar' | 'formula';
 
@@ -422,8 +421,10 @@ function comparison(
 }
 
 function isOneCell(book: Book, reference: string): boolean {
-    const range = resolveCellRange(sheetFinder(sheetNames(book)), reference, '');
-    return range !== null && range.row[0] === range.row[1] && range.column[0] === range.column[1];
+    const ref = typedRef(book, reference, '');
+    if (!ref) return false;
+    const [top, left, bottom, right] = ref.rect;
+    return top === bottom && left === right;
 }
 
 // A typed formula as a condition, its key made at the rule's first cell, as Excel reads it.

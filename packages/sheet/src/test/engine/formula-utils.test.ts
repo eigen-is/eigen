@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { findSheetByName } from '@workspace/formula/text';
-import { formulaOperators, iscelldata, LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
+import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 
 // ─── formulaOperators ───────────────────────────────────────────────────────
 
@@ -114,26 +113,3 @@ describe('engine/formula-utils — iscelldata', () => {
         }
     });
 });
-
-describe('engine/formula-utils — resolveCellRange', () => {
-    const sheets = [
-        { id: 's1', name: 'Main' },
-        { id: 's2', name: 'Лист1' },
-    ];
-    const resolve = (text: string) => resolveCellRange((name) => findSheetByName(sheets, name), text, 's1');
-
-    test('a range on the formula sheet, reversed, a whole column and a whole row', () => {
-        expect(resolve('B3:A1')).toEqual({ row: [0, 2], column: [0, 1], sheetId: 's1' });
-        expect(resolve('C:A')).toEqual({ row: [0, LAST_ROW], column: [0, 2], sheetId: 's1' });
-        expect(resolve('$2:$4')).toEqual({ row: [1, 3], column: [0, LAST_COLUMN], sheetId: 's1' });
-    });
-
-    test('a sheet named bare or quoted, in any letter case; a missing sheet reads as none', () => {
-        expect(resolve('лист1!B2')).toEqual({ row: [1, 1], column: [1, 1], sheetId: 's2' });
-        expect(resolve("'Лист1'!A1:'Лист1'!B2")).toEqual({ row: [0, 1], column: [0, 1], sheetId: 's2' });
-        expect(resolve('Gone!A1')).toBeNull();
-        expect(resolve('A1:Лист1!B2')).toBeNull();
-    });
-});
-
-// ─── checkBracketNum ────────────────────────────────────────────────────────
