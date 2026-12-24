@@ -1,7 +1,3 @@
-// Edit on a text file swaps in the code editor with the focus in the text, so typing goes there at once, a .md as
-// raw text like a .txt, its frontmatter read as YAML rather than as a heading. A later read that fails leaves the open
-// file where it is. A file whose text can't be read, such as one that is not UTF-8, still shows its preview, without
-// Edit, and says why when the preview fails too.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { drivePath } from '@workspace/ui/test/drive-path';

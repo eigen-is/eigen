@@ -1,6 +1,3 @@
-// A dialog the Drive action runner opens for a set of items keeps those items while it closes: the delete dialog
-// still names how many it moves to trash, never "0 items", and Email collaborators fades out like the others
-// instead of vanishing at once. Share follows the item while it is open, and asks nothing once it closed.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { DrivePath } from '@workspace/lib/types/drive';
