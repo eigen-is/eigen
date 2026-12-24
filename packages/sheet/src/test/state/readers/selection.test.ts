@@ -5,13 +5,7 @@ import { countCalls } from '@workspace/lib/test/count-calls';
 import { Sheet } from '../../../engine/book/handle';
 import type { Context } from '../../../state/context';
 import { mergeMoveMain } from '../../../state/modules/cell';
-import {
-    calcSelectionInfo,
-    selectAll,
-    selectedRanges,
-    selectIsOverlap,
-    selectTitlesRange,
-} from '../../../state/modules/selection';
+import { calcSelectionInfo, selectAll, selectedRanges, selectIsOverlap } from '../../../state/modules/selection';
 import { extendFocusTo, moveHighlightCell, moveHighlightRange } from '../../../state/modules/selection-move';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -282,11 +276,6 @@ describe('the selection reads the book', () => {
         expect(selectIsOverlap(ctx)).toBe(true);
         ctx.selections = [at([2, 2], [0, 0]), at([0, 2], [0, 0])];
         expect(selectIsOverlap(ctx)).toBe(true);
-    });
-
-    test('the selected lines of a header come as runs of adjoining lines', () => {
-        expect(selectTitlesRange(new Set([4, 5, 6, 1, 2, 9]))).toEqual([[1, 2], [4, 5, 6], [9]]);
-        expect(selectTitlesRange(new Set())).toEqual([]);
     });
 
     test('a selection grows over every merge it meets, and over those they reach', () => {

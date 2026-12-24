@@ -1,7 +1,7 @@
 // The grid's cell selection: the active cell, normalizing a range around its merges into the pixel boxes the overlay
-// draws, the selection of one cell or merge, the selected ranges as rectangles, select all, the headers a selection
-// lights and the status bar's sum and count. The keyboard and mouse handlers call it on the context they are changing,
-// and the overlay places a peer's ring by it.
+// draws, the selection of one cell or merge, the selected ranges as rectangles, select all and the status bar's sum and
+// count. The keyboard and mouse handlers call it on the context they are changing, and the overlay places a peer's ring
+// by it.
 
 import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
@@ -115,17 +115,6 @@ export function selectAll(ctx: Context) {
             column_select: true,
         },
     ]);
-}
-
-// Lines, such as the rows a selection covers, as runs of adjoining lines, each run in order.
-export function selectTitlesRange(lines: ReadonlySet<number>) {
-    const runs: number[][] = [];
-    for (const line of [...lines].sort((a, b) => a - b)) {
-        const run = runs.at(-1);
-        if (run && run[run.length - 1] === line - 1) run.push(line);
-        else runs.push([line]);
-    }
-    return runs;
 }
 
 // Whether two of the selected ranges share a cell.
