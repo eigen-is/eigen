@@ -1,8 +1,8 @@
 // A rich-text cell keeps its text as runs: pieces of text, each with its own weight, slant,
-// decoration, color, size and font. While the cell is open, the in-cell editor shows the same runs as
-// spans. This module reads the editor's DOM back into runs, applies a format to the selected characters or the text
-// typed at the caret, writes the runs back as spans and puts the selection back, so a commit reads what the editor
-// shows.
+// decoration, color, size and font. While the cell is open, the in-cell editor shows the same runs as spans. This
+// module reads the editor's DOM back into runs, applies a format to the selected characters or the text typed at the
+// caret, takes over the text typed in the formula bar, writes the runs back as spans and puts the selection back, so a
+// commit reads what the editor shows.
 
 import { isHexColor } from '@workspace/lib/constants/colors';
 import { getFontFamily, readCssFontSize } from '@workspace/lib/constants/fonts';
@@ -42,9 +42,8 @@ const BLOCK_TAGS = new Set(['DIV', 'P']);
 const savedSelections = new WeakMap<HTMLElement, [number, number]>();
 const pendingStyles = new WeakMap<HTMLElement, PendingStyle>();
 
-// A run's style with every key filled in. The style comes from a stored cell, which a collaborator or an
-// xlsx wrote, and runsHtml writes it into a style attribute. So a flag or a legacy string size reads as
-// its number, and a color, size or font that is not a plain value falls back to the default.
+// A run's style with every key filled in. A collaborator or an xlsx wrote it and runsHtml puts it into a style
+// attribute, so a color, size or font that is not a plain value falls back to the default.
 export function runStyleOf(style: CellStyle | null | undefined): RunStyle {
     return {
         bl: Number(style?.bl) || 0,
@@ -57,9 +56,8 @@ export function runStyleOf(style: CellStyle | null | undefined): RunStyle {
     };
 }
 
-// The runs in the editor, as a cell stores them: each states only where it differs from the default, which a run
-// leaves out. Text outside any styled element has the cell's own look, which the editor box shows. A cell keeps a line
-// break as \r\n. A contenteditable keeps one trailing break to show an empty last line, and that one is not the user's.
+// The runs in the editor, as a cell stores them: each states only where it differs from the default. A contenteditable
+// keeps one trailing break to show an empty last line, and that one is not the user's.
 export function committedRuns(input: HTMLElement, look: CellStyle): Run[] {
     const runs = readRuns(input, runStyleOf(look));
     const last = runs.at(-1);
@@ -167,9 +165,8 @@ export function editorSelectionStyle(input: HTMLElement, look: CellStyle | null 
     return style;
 }
 
-// Types `text` where the browser can't keep the style Google Sheets and Docs give it: at a caret in the
-// pending style a format left there, and over selected characters in the style of the first one, which
-// the browser drops when the selection holds all of a styled span. False leaves the typing to the browser.
+// Types `text` where the browser can't keep the style Google Sheets gives it: at a caret in the pending style, and over
+// selected characters in the style of the first one. False leaves the typing to the browser.
 export function typeStyledText(input: HTMLElement, look: CellStyle | null | undefined, text: string): boolean {
     const pending = pendingStyles.get(input);
     pendingStyles.delete(input);
@@ -194,6 +191,25 @@ export function typeStyledText(input: HTMLElement, look: CellStyle | null | unde
     input.innerHTML = runsHtml(mergeRuns(runs), base);
     setSelectionOffsets(input, start + text.length, start + text.length);
     return true;
+}
+
+// Puts the formula bar's text, which has no styles, in the editor as Google Sheets does: what is new takes the style of
+// the first character it replaces, or of the one left of it. It ends at the bar's caret, so what follows is untouched.
+export function replaceEditorText(input: HTMLElement, look: CellStyle | null | undefined, text: string, caret: number) {
+    const base = runStyleOf(look);
+    const runs = readRuns(input, base);
+    const old = runs.map(({ v }) => v).join('');
+    const longestTail = Math.min(old.length, text.length - caret);
+    let tail = 0;
+    while (tail < longestTail && old.at(-1 - tail) === text.at(-1 - tail)) tail += 1;
+    const longestStart = Math.min(old.length, text.length) - tail;
+    let start = 0;
+    while (start < longestStart && old[start] === text[start]) start += 1;
+    const from = splitAt(runs, start);
+    const to = splitAt(runs, old.length - tail);
+    const style = (from < to ? runs[from] : (runs[from - 1] ?? runs[from])) ?? base;
+    runs.splice(from, to - from, { ...style, v: text.slice(start, text.length - tail) });
+    input.innerHTML = runsHtml(mergeRuns(runs), base);
 }
 
 function readRuns(root: Node, base: RunStyle): TextRun[] {
@@ -237,9 +253,8 @@ function elementStyle(element: HTMLElement, inherited: RunStyle): RunStyle {
     return style;
 }
 
-// The browser hands a color back as rgb(), and runs store the hex the color picker writes. Anything else
-// is no color a run can hold. A stored color comes from a collaborator or an xlsx, so it is checked here
-// before any CSS gets it, as the cell's fill and a rule's colors are.
+// The browser hands a color back as rgb(), and runs store the hex the color picker writes. A stored color comes from a
+// collaborator or an xlsx, so one that is neither never reaches CSS.
 export function hexColor(color: unknown): string | undefined {
     if (typeof color !== 'string') return undefined;
     const hex = color.startsWith('rgb') ? rgbToHex(color) : color.toLowerCase();
@@ -319,9 +334,8 @@ function setSelectionOffsets(input: HTMLElement, start: number, end: number) {
     selection?.addRange(range);
 }
 
-// The point `at` characters into the editor's text, counted the way readRuns reads, so a <br> or a block
-// is one character. A point between two spans is the end of the left one, so typing there continues the
-// run on the left.
+// The point `at` characters into the editor's text, counted the way readRuns reads. A point between two spans is the
+// end of the left one, so typing there continues the run on the left.
 function textPoint(input: HTMLElement, at: number): [Node, number] {
     let left = at;
     let read = false;

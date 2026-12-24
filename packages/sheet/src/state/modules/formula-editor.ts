@@ -6,12 +6,13 @@
 import { escapeHtml } from '@workspace/lib/html';
 import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
-import { endRangeSelect } from './cell';
+import { editedCellLook, endRangeSelect } from './cell';
 import { rangeColor } from './color';
 import { selectionTextOffsets, selectTextOffsets } from './cursor';
 import { createRangeHighlight } from './formula-range';
 import type { FormulaFunctionEntry } from './function-list';
 import { FUNCTION_LIST, FUNCTIONS_BY_NAME } from './function-list';
+import { replaceEditorText } from './inline-string';
 import {
     formulaHints,
     resetFunctionHTMLIndex,
@@ -483,9 +484,8 @@ export function handleFormulaInput(
     } else if (!value1txt.startsWith('=')) {
         if (!$copyTo) return;
         if ($copyTo.id === 'sheet-rich-text-editor') {
-            if (!$copyTo.innerHTML.startsWith('<span')) {
-                $copyTo.innerHTML = escapeHtml(value);
-            }
+            const caret = selectionTextOffsets($editor)?.end ?? value.length;
+            replaceEditorText($copyTo, editedCellLook(ctx), value, caret);
         } else {
             $copyTo.innerHTML = escapeHtml(value);
         }
