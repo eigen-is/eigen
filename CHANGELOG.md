@@ -56,7 +56,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Cropped and flipped pictures from Office** — Slides, Docs and Sheets show them as in the file, also phone photos in PowerPoint and Excel files, no longer squashed or the wrong way round
 - **Long tables in a PDF** — in a PDF or a printout from Docs, a table's header row repeats at the top of every page
 - **Typing in Sheets** — what you type in a cell is saved when you go to another tab before pressing Enter. It was lost
-- **The formula bar in Sheets** — text you type or paste there reaches the cell and keeps its styles, where it could be lost in a cell with bold or colored words. Drag over cells to put a range in a formula you type there
+- **The formula bar in Sheets** — text you type or paste there reaches the cell, where it could be lost in a cell with bold or colored words. Those words keep their styles. Drag over cells to put a range in a formula you type there
 - **Opening a cell in Sheets** — pressing Enter in a cell you opened but didn't change keeps its value. A date shown as 26/09/2008 turned into text, and 12.345% shown as 12% became 12%
 - **Links and lists in Sheets** — a link to a range, and a drop-down list that takes its options from cells, follow those cells when you move them, rename their sheet, or insert or delete rows and columns
 - **Number format colors in Sheets** — a color in a number format, such as `[Red]` for negative numbers, also shows in a PDF, an HTML export and Drive's preview. The grid shows the other colors too, such as `[Blue]`
@@ -85,7 +85,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Security
 
 - **Forged cursors** — someone with only read access can no longer use a broken cursor to delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies
-- **Forged content in Docs** — someone who can edit a doc can no longer give its text a color, font or link that covers the whole app, or store a table, code block or link that keeps others from opening it
+- **Forged content in Docs** — someone who can edit a doc can no longer give its text a color, font or link that covers the whole app, or store a broken table, code block or link that keeps others from opening it
 - **Access you took away** — saving the **Share** dialog in Drive, or a calendar's name or color, no longer gives access back to someone removed in another window after you opened it
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
