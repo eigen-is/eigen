@@ -18,7 +18,7 @@ import { MAX_SYNC_STEP_1_BYTES } from '../../lib/collab/collab-document';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home/get-home';
-import { syncFrame } from '../collab-test-helpers';
+import { awarenessFrame, syncFrame } from '../collab-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -164,19 +164,6 @@ function emptyStep1(): Uint8Array<ArrayBuffer> {
 }
 
 type AwarenessEntry = { clientId: number; state: unknown };
-
-// The layout y-protocols' encodeAwarenessUpdate produces: a count, then per entry a client id, a clock and a state.
-function awarenessFrame(clientId: number, clock: number, state: unknown): Uint8Array<ArrayBuffer> {
-    const update = encoding.createEncoder();
-    encoding.writeVarUint(update, 1);
-    encoding.writeVarUint(update, clientId);
-    encoding.writeVarUint(update, clock);
-    encoding.writeVarString(update, JSON.stringify(state));
-    const frame = encoding.createEncoder();
-    encoding.writeVarUint(frame, COLLAB_AWARENESS_MESSAGE);
-    encoding.writeVarUint8Array(frame, encoding.toUint8Array(update));
-    return frameOf(frame);
-}
 
 // A y-websocket client: it sends its step 1 when the socket opens, answers the server's step 1 with a step 2, applies
 // what the server sends and sends its own edits as updates. No user means no cookie.
@@ -393,7 +380,7 @@ describe('who is live: signed in, and reading by name or allowed to write', () =
         expect((await infoOf(guest, named.id)).live).toBe(true);
         const member = await open(alice, named.id);
         write(member, 'hello');
-        member.ws.send(awarenessFrame(501, 1, presence(alice)));
+        member.ws.send(awarenessFrame([{ clientId: 501, clock: 1, state: presence(alice) }]));
         await roundTrip(member);
 
         const reader = await open(guest, named.id);
@@ -403,7 +390,7 @@ describe('who is live: signed in, and reading by name or allowed to write', () =
             "the member's presence",
             5_000,
         );
-        reader.ws.send(awarenessFrame(502, 1, presence(guest)));
+        reader.ws.send(awarenessFrame([{ clientId: 502, clock: 1, state: presence(guest) }]));
         await eventually(
             () => member.awareness.some((entry) => entry.clientId === 502),
             "the reader's presence",
