@@ -3,7 +3,7 @@
 // goes out with the event, and one the field refuses keeps the dialog open with the reason. The guest row's buttons are
 // named and save nothing. A save the server refuses keeps the dialog open with no unhandled rejection, every opening
 // starts empty, and there is no form until the calendars have loaded. An emptied date keeps the form and its old date.
-// An all-day event starts out free and a timed one busy, until the user picks.
+// A new event is public until the user ticks Private, and only another app says whether it is free.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -324,62 +324,45 @@ const openAt = async (allDay: boolean) => {
     const initial = { start: day, end: day, allDay };
     ({ unmount } = await renderInDocument(createElement(CreateEventDialog, { open: true, onOpenChange, initial })));
 };
-const toggleAllDay = () => act(async () => field('All day').click());
-const marks = () => [field('Availability').textContent, field('Visibility').textContent];
 const pressEscape = () =>
     act(async () => {
         titleField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
 
 test.each([
-    ['timed', 'Busy', false, 'busy'],
-    ['all-day', 'Free', true, 'free'],
-] as const)('a new %s event starts out as %s, and that is no change', async (_, label, allDay, availability) => {
+    ['timed', false],
+    ['all-day', true],
+])('a new %s event goes out public and says nothing of free or busy', async (_, allDay) => {
     await openAt(allDay);
-    expect(marks()).toEqual([label, 'Default visibility']);
+    expect(field('Private').getAttribute('aria-checked')).toBe('false');
     await pressEscape();
     expect(titles()).not.toContain('Discard changes?');
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 
     await type(titleField(), 'Focus');
     await create();
-    expect(createEvent.mutateAsync.mock.calls[0]?.[0]).toMatchObject({ visibility: 'public', availability });
+    const sent = createEvent.mutateAsync.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ allDay, visibility: 'public' });
+    expect(sent).not.toHaveProperty('availability');
 });
 
-test('Free and Busy follow All day until the user picks one', async () => {
+test('Private says who still sees the details once it is ticked, and goes out with the event', async () => {
     await openAt(false);
-    await toggleAllDay();
-    expect(marks()[0]).toBe('Free');
-    await toggleAllDay();
-    expect(marks()[0]).toBe('Busy');
-
-    await toggleAllDay();
-    await pickOption(field('Availability'), 'Busy');
-    await toggleAllDay();
-    await toggleAllDay();
-    await type(titleField(), 'Course');
-    await create();
-    expect(createEvent.mutateAsync.mock.calls[0]?.[0]).toMatchObject({ allDay: true, availability: 'busy' });
-});
-
-test('Private says who still sees the details, and goes out with the event', async () => {
-    await openAt(false);
-    const explained = () => document.getElementById(field('Visibility').getAttribute('aria-describedby') ?? '');
-    expect(explained()).toBeNull();
-    await pickOption(field('Visibility'), 'Private');
-    expect(explained()?.textContent).toBe('Only guests and people who can edit this calendar see the details.');
+    const line = 'Only guests and people who can edit this calendar see the details.';
+    expect(field('Private').hasAttribute('aria-describedby')).toBe(false);
+    expect(document.body.textContent).not.toContain(line);
+    await act(async () => field('Private').click());
+    const explained = document.getElementById(field('Private').getAttribute('aria-describedby') ?? '');
+    expect(explained?.textContent).toBe(line);
 
     await type(titleField(), 'Doctor');
     await create();
-    expect(createEvent.mutateAsync.mock.calls[0]?.[0]).toMatchObject({ visibility: 'private', availability: 'busy' });
+    expect(createEvent.mutateAsync.mock.calls[0]?.[0]).toMatchObject({ visibility: 'private' });
 });
 
-test.each([
-    ['Availability', 'Free'],
-    ['Visibility', 'Private'],
-])('a picked %s is a change, so Esc asks before it drops it', async (label, option) => {
+test('a ticked Private is a change, so Esc asks before it drops it', async () => {
     await openAt(false);
-    await pickOption(field(label), option);
+    await act(async () => field('Private').click());
     await pressEscape();
     expect(titles()).toContain('Discard changes?');
 });

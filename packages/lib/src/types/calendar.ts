@@ -93,8 +93,7 @@ export type CalendarOption = {
 // the values Eigen acts on: the stored iCalendar text keeps any other, such as CONFIDENTIAL, which reads as private.
 export const EVENT_VISIBILITIES = ['public', 'private'] as const;
 export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
-export const EVENT_AVAILABILITIES = ['busy', 'free'] as const;
-export type EventAvailability = (typeof EVENT_AVAILABILITIES)[number];
+export type EventAvailability = 'busy' | 'free';
 
 export type CalendarEvent = {
     id: string;
@@ -164,7 +163,6 @@ export type CreateEventInput = {
     rrule?: string | null;
     timezone?: string | null;
     visibility?: EventVisibility;
-    availability?: EventAvailability;
     data?: EventData | null;
 };
 
@@ -182,7 +180,6 @@ export type UpdateEventInput = {
     timezone?: string | null;
     status?: 'confirmed' | 'tentative' | 'cancelled';
     visibility?: EventVisibility;
-    availability?: EventAvailability;
     data?: EventData | null;
 };
 

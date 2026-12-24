@@ -6,7 +6,7 @@ category: Basics
 tags: [calendar, export, download, ics]
 related: [calendar/import-events, calendar/show-hide-calendars, connect/calendar-client]
 order: 95
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Calendar can hand you an `.ics` file, the standard calendar format every calendar program reads. Use it to move a schedule into another app, to send one event to someone, or to keep a copy of your own.
@@ -17,7 +17,7 @@ Calendar can hand you an `.ics` file, the standard calendar format every calenda
 2. Hover over its name and click the **⋮** button on the right.
 3. Click **Export calendar**.
 
-Your browser downloads a file named after the calendar, for example `Work.ics`, with every event in it. On a team calendar you can view but not edit, the file leaves out [private events](/support/calendar/create-event#make-an-event-private-or-free) and every series with a private occurrence. You can export your own calendars and your team calendars.
+Your browser downloads a file named after the calendar, for example `Work.ics`, with every event in it. On a team calendar you can view but not edit, the file leaves out [private events](/support/calendar/create-event#make-an-event-private) and every series with a private occurrence. You can export your own calendars and your team calendars.
 
 ## Export one event
 

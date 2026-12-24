@@ -6,11 +6,12 @@ import type {
     CalendarEvent,
     CalendarShare,
     CreateEventInput,
+    EventAvailability,
+    EventChanges,
     EventData,
     SeriesScope,
 } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 
 // Who may import or export: a Free/busy share holds no event to put in a file.
@@ -58,6 +59,7 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     // exclusion.
     recurrenceDate?: string | null;
     status?: CalendarEvent['status'];
+    availability?: EventAvailability;
     sequence?: number;
     // Set only by an invitation receiver. The organizer's stamp replaces the local clock, so the next message can be
     // ordered against it, and a copy of one date keeps the organizer's RECURRENCE-ID.
@@ -73,7 +75,9 @@ export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: Attend
 
 // A create and a patch as they reach the store, before their people are stamped. A create is an event of its own,
 // never one date of a series.
-export type CreateEventRequest = Omit<CreateEventArgs, 'data' | 'recurrenceDate' | 'status'> & {
+export type CreateEventRequest = Omit<CreateEventArgs, 'data' | 'recurrenceDate' | 'status' | 'availability'> & {
     data?: EventDataInput | null;
 };
-export type EventPatchRequest = Omit<EventPatch, 'data'> & { data?: EventDataInput | null } & SeriesScope;
+export type EventPatchRequest = Omit<EventChanges, 'data'> & {
+    data?: EventDataInput | null;
+} & SeriesScope;

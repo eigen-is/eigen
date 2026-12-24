@@ -1,7 +1,7 @@
 // Edit event saves only what the user changed, and asks what a save of an event asks: which events of a series it
 // changes, whether to mail the guests, and what a move to another calendar does. With nothing changed it asks and
 // writes nothing, and a Cancel or a refused save brings the form back as it was typed. An invitation takes only what is
-// the guest's own: its calendar, and whether it is free and private.
+// the guest's own: its calendar, and whether it is private.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -911,6 +911,16 @@ test('a move whose edits mail guests asks first, and Cancel writes nothing and k
     ]);
 });
 
+test('a move alone, within one owner, is no news to guests, so it asks nothing', async () => {
+    calendars = twoCalendars;
+    await open({ ...dentist, data: guests });
+    await pick('Work', 'Personal');
+    await save();
+    await settle();
+    expect(dialogTitles()).not.toContain(SEND);
+    expect(moveEvent.mutateAsync).toHaveBeenCalledTimes(1);
+});
+
 test('a move of a series date with edits says they reach every date, and asks no scope', async () => {
     calendars = twoCalendars;
     await open(standup);
@@ -935,146 +945,87 @@ test('a move of a series date with edits says they reach every date, and asks no
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-const PRIVATE_FREE = { visibility: 'private', availability: 'free' } as const;
-const setVisibility = (option: string) => pickOption(field('Visibility'), option);
-const setAvailability = (option: string) => pickOption(field('Availability'), option);
+const togglePrivate = () => act(async () => field('Private').click());
 
-test('Edit event shows whether the event is private and free, and sends only the one that changed', async () => {
-    await open({ ...dentist, ...PRIVATE_FREE });
-    expect([field('Availability').textContent, field('Visibility').textContent]).toEqual(['Free', 'Private']);
-    await setVisibility('Default visibility');
+test('Private shows what the event is, and a save sends only that change', async () => {
+    const event = { calendarId: 'work', id: 'e1', etag: '1' };
+    await open();
+    expect(field('Private').getAttribute('aria-checked')).toBe('false');
+    await togglePrivate();
     await save();
     await settle();
     await unmount();
 
-    await open({ ...dentist, ...PRIVATE_FREE });
-    await setAvailability('Busy');
+    await open({ ...dentist, visibility: 'private' });
+    expect(field('Private').getAttribute('aria-checked')).toBe('true');
+    await togglePrivate();
     await save();
     await settle();
-    const event = { calendarId: 'work', id: 'e1', etag: '1' };
     expect(sentUpdates()).toEqual([
+        { ...event, visibility: 'private' },
         { ...event, visibility: 'public' },
-        { ...event, availability: 'busy' },
     ]);
 });
 
-test('a mark picked and put back is no edit, and one that stays is, so Escape asks', async () => {
+test('Private ticked and unticked is no edit, and one that stays is, so Escape asks', async () => {
     await open();
-    await setVisibility('Private');
-    await setAvailability('Free');
-    await setVisibility('Default visibility');
-    await setAvailability('Busy');
+    await togglePrivate();
+    await togglePrivate();
     await pressEscape();
     expect(onOpenChange.mock.calls).toEqual([[false]]);
     await unmount();
 
     onOpenChange.mockClear();
     await open();
-    await setVisibility('Private');
+    await togglePrivate();
     await pressEscape();
     expect(dialogTitles()).toContain('Discard changes?');
     expect(onOpenChange).not.toHaveBeenCalled();
 });
 
-test('All day turns a busy event free and back, and leaves what the user picked', async () => {
-    const toggleAllDay = () => act(async () => field('All day').click());
-    await open();
-    await toggleAllDay();
-    expect(field('Availability').textContent).toBe('Free');
-    await toggleAllDay();
-    expect(field('Availability').textContent).toBe('Busy');
-    await toggleAllDay();
-    await save();
-    await settle();
-    expect(sentUpdates()).toMatchObject([{ allDay: true, availability: 'free' }]);
-    await unmount();
-
+test('All day leaves an event another app made free alone', async () => {
     await open({ ...dentist, availability: 'free' });
-    await setAvailability('Busy');
-    await toggleAllDay();
+    await act(async () => field('All day').click());
     await save();
     await settle();
-    expect(sentUpdates()[1]).toMatchObject({ allDay: true, availability: 'busy' });
+    expect(sentUpdates()).toMatchObject([{ allDay: true }]);
+    expect(sentUpdates()[0]).not.toHaveProperty('availability');
 });
 
-test('an all-day event that is busy stays busy in a form nobody touches', async () => {
-    const [startTime, endTime] = [new Date(Date.UTC(2026, 9, 9)), new Date(Date.UTC(2026, 9, 10))];
-    await open({ ...dentist, allDay: true, startTime, endTime });
-    expect(field('Availability').textContent).toBe('Busy');
-    await pressEscape();
-    expect(onOpenChange.mock.calls).toEqual([[false]]);
-});
-
-test('Private asks between this and following and all, and Free offers this event too', async () => {
+test('Private asks between this and following and all', async () => {
     await open(standup);
-    await setVisibility('Private');
+    await togglePrivate();
     await save();
     expect(scopeOptions()).toEqual(['This and following events', 'All events in series']);
-    await unmount();
-
-    await open(standup);
-    await setAvailability('Free');
-    await save();
-    expect(scopeOptions()).toEqual(['This event', 'This and following events', 'All events in series']);
 });
 
-// Guests hear nothing of free alone, unless it starts a series of its own for them.
-test.each([
-    ['Free on one event', false, dentist, null, () => setAvailability('Free')],
-    ['Free on this event', false, standup, 'this', () => setAvailability('Free')],
-    ['Free on all events', false, standup, 'all', () => setAvailability('Free')],
-    ['Free on this and following', true, standup, 'this-and-following', () => setAvailability('Free')],
-    ['Private', true, dentist, null, () => setVisibility('Private')],
-])('%s asks whether to mail the guests: %p', async (_, asks, event, scope, change) => {
-    await open({ ...event, data: guests });
-    await change();
-    await save();
-    if (scope) await pickScope(scope);
-    await settle();
-    expect(dialogTitles().includes(SEND)).toBe(asks);
-    expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(asks ? 0 : 1);
-});
-
-test('a move with only Free changed mails nobody, so it asks nothing', async () => {
-    calendars = twoCalendars;
+test('Private asks whether to mail the guests', async () => {
     await open({ ...dentist, data: guests });
-    await setAvailability('Free');
-    await pick('Work', 'Personal');
+    await togglePrivate();
     await save();
     await settle();
-    expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toMatchObject([
-        { targetCalendarId: 'personal', availability: 'free' },
-    ]);
+    expect(dialogTitles()).toContain(SEND);
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
 });
 
-test('an invitation takes both marks and tells nobody, and has a Save once one changed', async () => {
+test('an invitation takes Private and tells nobody, and has a Save once it changed', async () => {
     await open(invitation);
     expect(document.querySelector('[role="dialog"] [type="submit"]')).toBeNull();
     expect(titleField().disabled).toBe(true);
-    await setVisibility('Private');
-    await setAvailability('Free');
+    await togglePrivate();
     await save();
     await settle();
-    expect(sentUpdates()).toEqual([{ calendarId: 'inbox', id: 'i1', etag: '1', ...PRIVATE_FREE }]);
+    expect(sentUpdates()).toEqual([{ calendarId: 'inbox', id: 'i1', etag: '1', visibility: 'private' }]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-test('a series I was invited to is private as a whole, and free on this event or all', async () => {
-    const series = { ...invitation, rrule: 'FREQ=WEEKLY' };
-    await open(series);
-    await setVisibility('Private');
+test('a series I was invited to turns private as a whole, without a question', async () => {
+    await open({ ...invitation, rrule: 'FREQ=WEEKLY' });
+    await togglePrivate();
     await save();
     await settle();
-    await unmount();
-
-    await open(series);
-    await setAvailability('Free');
-    await save();
-    expect(scopeOptions()).toEqual(['This event', 'All events in series']);
-    await pickScope('this');
     expect(sentUpdates()).toEqual([
         { calendarId: 'inbox', id: 'i1', etag: '1', scope: 'all', occurrence: '2026-10-09', visibility: 'private' },
-        { calendarId: 'inbox', id: 'i1', etag: '1', scope: 'this', occurrence: '2026-10-09', availability: 'free' },
     ]);
 });
 

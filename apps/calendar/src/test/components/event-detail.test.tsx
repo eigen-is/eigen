@@ -335,15 +335,14 @@ test("the event has no block, in its calendar's color or not, and the calendar i
     expect(title?.parentElement?.querySelector('section h3')?.textContent).toBe('Location');
 });
 
-test('a private and a free event say so under the calendar, each on its own line', async () => {
-    const lines = (text: string) =>
-        [...(column()?.querySelectorAll('span') ?? [])].filter((s) => s.textContent === text);
-    await open();
-    expect([lines('Private').length, lines('Free').length]).toEqual([0, 0]);
+test('a private event says so under the calendar, and a free one says nothing', async () => {
+    const header = () => column()?.querySelector('h2')?.parentElement?.textContent;
+    await open({ ...dentist, availability: 'free' });
+    expect(header()).toMatch(/Work$/);
     await unmount();
 
     await open({ ...dentist, visibility: 'private', availability: 'free' });
-    expect(column()?.querySelector('h2')?.parentElement?.textContent).toMatch(/WorkPrivateFree$/);
+    expect(header()).toMatch(/WorkPrivate$/);
     await unmount();
 
     // A calendar the lists don't hold yet has no name to show.
@@ -357,7 +356,7 @@ test('a private and a free event say so under the calendar, each on its own line
             onSaved: () => {},
         }),
     ));
-    expect([lines('Private').length, lines('Free').length]).toEqual([1, 0]);
+    expect(header()).toMatch(/Private$/);
 });
 
 test("an event on a shared calendar names its creator, and the creator's address shows only in their card", async () => {
