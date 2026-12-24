@@ -18,7 +18,7 @@ import type { Follow } from './use-follow';
 // canvas peer is on, live in its own type that extends this one.
 export type CursorPeerState = {
     user?: { name: string; color: string; userId?: string };
-    cursor?: { x: number; y: number } | null;
+    cursor?: Point | null;
     selection?: string[];
 };
 
@@ -29,7 +29,7 @@ type Peer = {
     clientId: number;
     name: string;
     color: string;
-    cursor: { x: number; y: number } | null;
+    cursor: Point | null;
     selection: string[];
 };
 
@@ -74,7 +74,7 @@ export function CursorLayer<S extends CursorPeerState = CursorPeerState>({
                 selection: s.selection ?? [],
             };
             const old = prevById.get(clientId);
-            next.push(old && peerEqual(old, built) ? old : built);
+            next.push(old && JSON.stringify(old) === JSON.stringify(built) ? old : built);
         }
         prevPeers.current = next;
         return next;
@@ -109,14 +109,12 @@ const PeerView = memo(function PeerView({
     // For the peer this tab follows.
     follow: Follow | null;
 }) {
-    const place = ({ x, y }: Point): Point => {
-        const { left, top } = boxToStyle({ x, y, width: 0, height: 0, angle: 0 });
-        return { x: left, y: top };
-    };
-    const placeFollowed = (mouse: Point) => {
+    const place = (mouse: Point): Point | null => {
         const x = readNumberIn(mouse.x, -FAR, FAR);
         const y = readNumberIn(mouse.y, -FAR, FAR);
-        return x === null || y === null ? null : place({ x, y });
+        if (x === null || y === null) return null;
+        const { left, top } = boxToStyle({ x, y, width: 0, height: 0, angle: 0 });
+        return { x: left, y: top };
     };
     const cursor = peer.cursor && !follow ? place(peer.cursor) : null;
     return (
@@ -127,13 +125,7 @@ const PeerView = memo(function PeerView({
                 return <RemoteSelectionRing key={id} box={box} boxToStyle={boxToStyle} color={peer.color} />;
             })}
             {follow && peer.cursor && (
-                <EasedPointer
-                    follow={follow}
-                    mouse={peer.cursor}
-                    place={placeFollowed}
-                    color={peer.color}
-                    name={peer.name}
-                />
+                <EasedPointer follow={follow} mouse={peer.cursor} place={place} color={peer.color} name={peer.name} />
             )}
             {cursor && (
                 <div className="absolute" style={{ left: cursor.x, top: cursor.y }}>
@@ -143,12 +135,3 @@ const PeerView = memo(function PeerView({
         </>
     );
 });
-
-function peerEqual(a: Peer, b: Peer): boolean {
-    if (a.name !== b.name || a.color !== b.color) return false;
-    if ((a.cursor?.x ?? null) !== (b.cursor?.x ?? null) || (a.cursor?.y ?? null) !== (b.cursor?.y ?? null))
-        return false;
-    if (a.selection.length !== b.selection.length) return false;
-    for (let i = 0; i < a.selection.length; i++) if (a.selection[i] !== b.selection[i]) return false;
-    return true;
-}

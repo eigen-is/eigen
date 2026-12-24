@@ -14,7 +14,8 @@ installHappyDom();
 const { DocumentLayout, MEMBERS, mockAccounts, tabOf } = await import('../../document-people');
 await mockAccounts();
 const { act, useState } = await import('react');
-const { PeopleRow, useFollow } = await import('../../../components/collab');
+const { useFollow } = await import('../../../components/collab');
+const { PeopleRow } = await import('../../../components/collab/people-row');
 
 let provider: WebsocketProvider;
 beforeEach(() => {

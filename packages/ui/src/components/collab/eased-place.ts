@@ -28,8 +28,8 @@ export class EasedPlace {
     // A new place to move to. A number that was not there before starts at its target.
     public aim(to: Numbers): void {
         this.target = to;
-        this.smooth = { ...to, ...pick(this.smooth, to) };
-        this.shown = { ...to, ...pick(this.shown, to) };
+        this.smooth = mapNumbers(to, (value, key) => this.smooth[key] ?? value);
+        this.shown = mapNumbers(to, (value, key) => this.shown[key] ?? value);
     }
 
     // The same place is elsewhere on this screen now, such as after a picture above it loaded, so everything goes along
@@ -71,8 +71,4 @@ export function farthest(from: Numbers, to: Numbers): number {
 
 function mapNumbers(numbers: Numbers, change: (value: number, key: string) => number): Numbers {
     return Object.fromEntries(Object.entries(numbers).map(([key, value]) => [key, change(value, key)]));
-}
-
-function pick(numbers: Numbers, keys: Numbers): Numbers {
-    return Object.fromEntries(Object.entries(numbers).filter(([key]) => key in keys));
 }

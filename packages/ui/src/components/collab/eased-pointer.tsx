@@ -3,19 +3,18 @@
 // person's own moves are eased. The canvas's CursorLayer draws it for the peer it follows, and FollowedPointer for the
 // editors that share no mouse otherwise.
 
+import type { Point } from '@workspace/lib/vector';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { CollabPointer } from './collab-pointer';
 import { EasedPlace } from './eased-place';
 import type { Follow } from './use-follow';
-
-type PointerPlace = { x: number; y: number };
 
 type EasedPointerProps<M> = {
     follow: Follow;
     // The mouse as the person sent it, the same object while it didn't move.
     mouse: M;
     // Where that is now in pixels of the layer the arrow is in. Null, such as for a card that is gone, hides it.
-    place: (mouse: M) => PointerPlace | null;
+    place: (mouse: M) => Point | null;
     color: string;
     name: string;
 };

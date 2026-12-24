@@ -7,18 +7,17 @@ import type { WebsocketProvider } from 'y-websocket';
 
 type Awareness = WebsocketProvider['awareness'];
 type Change = { added: readonly number[]; updated: readonly number[]; removed: readonly number[] };
-type Listener = (change: Change, origin: unknown) => void;
 
 // The part of the provider the caret extension uses.
 export type CaretPresence = {
     awareness: Pick<Awareness, 'states' | 'getStates' | 'getLocalState' | 'setLocalStateField'> & {
-        on: (event: string, listener: Listener) => void;
-        off: (event: string, listener: Listener) => void;
+        on: (event: string, listener: () => void) => void;
+        off: (event: string, listener: () => void) => void;
     };
 };
 
 export function caretPresence({ awareness }: WebsocketProvider): CaretPresence {
-    const heard = new Map<Listener, Listener>();
+    const heard = new Map<() => void, (change: Change) => void>();
     return {
         awareness: {
             states: awareness.states,
@@ -27,7 +26,7 @@ export function caretPresence({ awareness }: WebsocketProvider): CaretPresence {
             setLocalStateField: (field, value) => awareness.setLocalStateField(field, value),
             on: (event, listener) => {
                 const carets = new Map<number, string>();
-                const hear: Listener = (change, origin) => {
+                const hear = (change: Change) => {
                     for (const id of change.removed) carets.delete(id);
                     let moved = change.removed.length > 0;
                     for (const id of [...change.added, ...change.updated]) {
@@ -37,7 +36,7 @@ export function caretPresence({ awareness }: WebsocketProvider): CaretPresence {
                         carets.set(id, caret);
                         moved = true;
                     }
-                    if (moved) listener(change, origin);
+                    if (moved) listener();
                 };
                 heard.set(listener, hear);
                 awareness.on(event, hear);

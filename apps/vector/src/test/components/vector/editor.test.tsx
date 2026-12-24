@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { VectorElement } from '@workspace/lib/vector';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
 
@@ -22,7 +23,7 @@ const seen: {
     search?: Props;
     docArgs?: unknown[];
 } = {};
-const layout = { isMobile: false, setDocumentPeople: () => {} };
+const layout = { ...LAYOUT };
 const centerOn = mock((_el: VectorElement, _rightInsetPx?: number) => {});
 const updateMeta = mock((_meta: { background: string | null }) => {});
 // One object per hook, so the editor's memos and effects see stable values.
