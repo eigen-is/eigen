@@ -51,7 +51,7 @@ import {
     tocLevelCss,
     tocPreset,
 } from '@workspace/lib/docs/eigendoc';
-import { isRecord, readIntIn } from '@workspace/lib/guards';
+import { isRecord } from '@workspace/lib/guards';
 import { escapeHtml } from '@workspace/lib/html';
 import { docExtensions, inEditorMarkOrder } from '../../document/doc-schema';
 import { nodeLook, QUOTE_LOOK } from '../../document/looks';
@@ -89,7 +89,7 @@ export function renderDocHtml(
     },
 ): string {
     const content = inEditorMarkOrder(
-        withTrailingBreaks(withBodyOnlyPositions(withReadWidths(flattenNestedStories(json)), options?.band ?? false)),
+        withTrailingBreaks(withBodyOnlyPositions(flattenNestedStories(json), options?.band ?? false)),
     );
     const footnotes = options?.pageFootnotes ? undefined : footnoteList();
     const highlight = codeHighlighter();
@@ -160,25 +160,10 @@ function withBodyOnlyPositions(node: JSONContent, inFlow: boolean): JSONContent 
     return inner;
 }
 
-// A peer can store any JSON as a cell's widths, and TipTap's table writes them into its style, where a string would add
-// declarations of its own. A column whose width is no width gets 0, which TipTap draws as one with none.
-function withReadWidths(node: JSONContent): JSONContent {
-    const content = node.content?.map(withReadWidths);
-    const colwidth: unknown = node.attrs?.['colwidth'];
-    const widths = Array.isArray(colwidth) ? colwidth.map((width) => (isWidth(width) ? width : 0)) : null;
-    return {
-        ...node,
-        ...(content && { content }),
-        ...(colwidth !== undefined && { attrs: { ...node.attrs, colwidth: widths } }),
-    };
-}
-
-// A peer can store any JSON as the language.
 function renderCodeBlockNode(node: Node, highlight: CodeHighlighter): string {
-    const attr = node.attrs['language'];
-    const language = typeof attr === 'string' ? attr : '';
+    const language: string | null = node.attrs['language'];
     const code = node.textContent;
-    const highlighted = hastToHtml(highlight(language, code));
+    const highlighted = hastToHtml(highlight(language ?? '', code));
     const languageClass = codeLanguageClass(language);
     const classes = languageClass ? `hljs ${escapeHtml(languageClass)}` : 'hljs';
     // withTrailingBreaks' rule: a code block holds only text, so it ends open when empty or in a newline.
@@ -192,8 +177,8 @@ function renderCodeBlockNode(node: Node, highlight: CodeHighlighter): string {
 function renderFittedTable(node: Node, children: string | string[] | undefined): string {
     const widths: number[] = [];
     node.firstChild?.forEach((cell) => {
-        const colwidth: unknown = cell.attrs['colwidth'];
-        if (Array.isArray(colwidth)) widths.push(...colwidth.filter(isWidth));
+        const colwidth: number[] | null = cell.attrs['colwidth'];
+        if (colwidth) widths.push(...colwidth.filter(isWidth));
     });
     const { colgroup, tableWidth, tableMinWidth } = createColGroup(node, Math.min(MIN_TABLE_COLUMN_PX, ...widths));
     // A table left with no rows has no columns either.
@@ -214,9 +199,7 @@ function headerRowCount(table: Node): number {
     let end = 0;
     for (const [row, { children }] of table.children.entries()) {
         if (row >= end && !children.every((cell) => cell.type.name === 'tableHeader')) break;
-        for (const cell of children) {
-            end = Math.max(end, row + (readIntIn(cell.attrs['rowspan'], 1, table.childCount - row) ?? 1));
-        }
+        for (const cell of children) end = Math.max(end, row + cell.attrs['rowspan']);
     }
     return end < table.childCount ? end : 0;
 }

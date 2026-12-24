@@ -1,19 +1,19 @@
 import { expect, test } from 'bun:test';
-import { generateHTML } from '@tiptap/core';
-import { getDocExtensions } from '../../../../docs/eigendoc';
+import { getHTMLFromFragment, getSchema } from '@tiptap/core';
+import { getDocExtensions, keepAttributesSound } from '../../../../docs/eigendoc';
 import { installHappyDom } from '../../../happy-dom';
 
-// generateHTML serializes through `document`.
+// getHTMLFromFragment serializes through `document`.
 installHappyDom();
 
 // lowlight is the apps' dependency, not lib's: any highlighter gives the schema its code block.
-const extensions = getDocExtensions({ lowlight: {} });
+const schema = getSchema(getDocExtensions({ lowlight: {} }));
+keepAttributesSound(schema);
 
-const htmlOf = (language: unknown) =>
-    generateHTML(
-        { type: 'doc', content: [{ type: 'codeBlock', attrs: { language }, content: [{ type: 'text', text: 'x' }] }] },
-        extensions,
-    );
+const htmlOf = (language: unknown) => {
+    const code = { type: 'codeBlock', attrs: { language }, content: [{ type: 'text', text: 'x' }] };
+    return getHTMLFromFragment(schema.nodeFromJSON({ type: 'doc', content: [code] }).content, schema);
+};
 
 test.each(['javascript', 'c++', 'objective-c'])('a code block in %s names it in its class', (language) => {
     expect(htmlOf(language)).toBe(`<pre><code class="language-${language}">x</code></pre>`);

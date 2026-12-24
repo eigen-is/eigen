@@ -1,7 +1,8 @@
 // A doc's table cells: TipTap's cell and header with the look a cell keeps of its own, its fill and its four border
 // sides. The editor and every server renderer draw a cell through these nodes, and the docx reader and writer store
 // and read the same attributes. A peer or a paste can write any value, so every reader of a fill or a side goes through
-// readHexColor or readBorder, which keep only the stored form, and TipTap's alignment draws only a plain style value.
+// readHexColor or readBorder, which keep only the stored form, and TipTap's alignment draws only a plain style value. Its
+// spans and widths, which the table's libraries read, are sound from the moment the cell is made (keepAttributesSound).
 
 import type { Attributes } from '@tiptap/core';
 import { TableCell, TableHeader } from '@tiptap/extension-table';

@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import type { JSONContent } from '@tiptap/core';
+import { getSchema } from '@tiptap/core';
 import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import type { BandRoot, FigureAttrs } from '@workspace/lib/docs/eigendoc';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
@@ -26,7 +27,7 @@ import type { MathRow } from '@workspace/math';
 import { readOmml, writeMathml } from '@workspace/math';
 import * as Y from 'yjs';
 import { commitEigendocImport } from '../../lib/document/doc';
-import { docSchema } from '../../lib/document/doc-schema';
+import { docExtensions } from '../../lib/document/doc-schema';
 import { toTransferableText } from '../../lib/document/transform/protocol';
 import type { OfficeMedia } from '../../lib/export/export-image';
 import type { Mount } from '../../lib/mount';
@@ -643,8 +644,11 @@ export function buildAllFeaturesDocMedia(): OfficeMedia[] {
     ];
 }
 
+// The server's own schema reads a forged value into a sound one, so a doc is stored through one that reads none.
+const storedSchema = getSchema(docExtensions());
+
 export function seedEigendoc(doc: Y.Doc, json: JSONContent): void {
-    const tempDoc = prosemirrorJSONToYDoc(docSchema(), json, 'default');
+    const tempDoc = prosemirrorJSONToYDoc(storedSchema, json, 'default');
     commitEigendocImport(doc, {
         update: Y.encodeStateAsUpdate(tempDoc),
         page: DEFAULT_PAGE_SETUP,
@@ -655,7 +659,7 @@ export function seedEigendoc(doc: Y.Doc, json: JSONContent): void {
 
 // A band as a peer writes it, through the server's whole schema, so a test can write a node a band's schema lacks.
 export function seedBand(doc: Y.Doc, root: BandRoot, ...content: JSONContent[]): void {
-    const band = prosemirrorJSONToYDoc(docSchema(), { type: 'doc', content }, root);
+    const band = prosemirrorJSONToYDoc(storedSchema, { type: 'doc', content }, root);
     Y.applyUpdate(doc, Y.encodeStateAsUpdate(band));
     band.destroy();
 }
