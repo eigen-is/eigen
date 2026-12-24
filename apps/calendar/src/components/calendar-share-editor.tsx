@@ -1,6 +1,6 @@
 // The Sharing part of Edit calendar: add a person by email or pick a member, set each one's access or remove them, and
-// the footer's Share with team. Each change only edits the dialog's list of shares, which Save sends with the name and
-// color, a stored share as it came, so a former member's goes back unchanged. A picked member goes by reference and a
+// the footer's Share with team. Each change only edits the dialog's list of shares, which Save sends whole once it was
+// edited, a stored share as it came, so a former member's goes back unchanged. A picked member goes by reference and a
 // typed person by address, for the server to resolve. The dialog owns the field's text through useShareInput, so its
 // Save counts typed text as a change and adds it first.
 

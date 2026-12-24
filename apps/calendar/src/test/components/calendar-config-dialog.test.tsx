@@ -1,9 +1,3 @@
-// Edit calendar keeps the dialog contract, opening on its name rather than the color beside it. New calendar says
-// Create and Edit calendar Save, a name of only spaces says "Add a name" under the field, and the button creates or
-// updates the calendar with the name trimmed and closes. A person typed but not added is shared with on Save, and
-// your own address, or a listed member's, is refused with the reason. A save the server refuses stays open with no unhandled rejection.
-// Delete asks first, on top of the open dialog, so a cancelled delete keeps the user's edits. The default calendar has
-// no Delete. Share with team sits in the footer after the trash, as in the Share dialog.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
@@ -249,7 +243,7 @@ test("a listed member's address today is refused under the share field, as she i
     expect(message).toBe('ada@test.eigen.is is already in the list');
 });
 
-test('Edit calendar starts from the calendar and saves its name, color and shares', async () => {
+test('Edit calendar starts from the calendar, and a rename leaves out the shares it did not edit', async () => {
     await open(calendar({}));
     const dialog = dialogTitled('Edit calendar');
     expect(dialog?.querySelector('[data-slot="dialog-description"]')).toBeNull();
@@ -257,16 +251,7 @@ test('Edit calendar starts from the calendar and saves its name, color and share
     await type(nameField(), 'Office');
     await click(button(dialog, 'Save'));
     await settle();
-    expect(updateCalendar.mutateAsync.mock.calls).toEqual([
-        [
-            {
-                id: 'work',
-                name: 'Office',
-                color: '#3b82f6',
-                shares: [{ targetId: ADA, permission: 'read' }],
-            },
-        ],
-    ]);
+    expect(updateCalendar.mutateAsync.mock.calls).toEqual([[{ id: 'work', name: 'Office', color: '#3b82f6' }]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
@@ -336,7 +321,7 @@ test('the color swatch sits inside the name field', async () => {
     ).not.toBeNull();
 });
 
-test('a calendar shared with a former member shows her as deleted, and a rename sends her share back as stored', async () => {
+test('a calendar shared with a former member shows her as deleted, and another share sends hers back as stored', async () => {
     const shares = [
         { targetId: ADA, permission: 'read' as const },
         { targetId: OLD_ANNA, permission: 'write' as const },
@@ -347,10 +332,19 @@ test('a calendar shared with a former member shows her as deleted, and a rename 
     expect(text).toContain('Ada Lovelace');
     expect(text).toContain('Anna Jansen (deleted)');
     expect(field('Anna Jansen (deleted)').getAttribute('role')).toBe('combobox');
-    await type(nameField(), 'Office');
+    await type(shareField(), 'bea@example.org');
     await click(button(dialogTitled('Edit calendar'), 'Save'));
     await settle();
-    expect(updateCalendar.mutateAsync.mock.calls).toEqual([[{ id: 'work', name: 'Office', color: '#3b82f6', shares }]]);
+    expect(updateCalendar.mutateAsync.mock.calls).toEqual([
+        [
+            {
+                id: 'work',
+                name: 'Work',
+                color: '#3b82f6',
+                shares: [...shares, { targetId: 'bea@example.org', permission: 'read' }],
+            },
+        ],
+    ]);
 });
 
 test('a member picked in the share field is shared with by reference', async () => {

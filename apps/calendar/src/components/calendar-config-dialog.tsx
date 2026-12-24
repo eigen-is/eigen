@@ -1,6 +1,6 @@
 // The dialog that creates one of the user's own calendars or edits it: name, color and the people it is shared
-// with. It also deletes the calendar. Create or Save refuses a name of only spaces under the field, and saves the name
-// trimmed. The sidebar opens it.
+// with, which Save sends only when they were edited. It also deletes the calendar. Create or Save refuses a name of
+// only spaces under the field, and saves the name trimmed. The sidebar opens it.
 
 import { useAuth } from '@workspace/lib/auth';
 import { useCreateCalendar, useDeleteCalendar, useUpdateCalendar } from '@workspace/lib/calendar';
@@ -92,7 +92,8 @@ function CalendarConfigForm({
     const problem = !name.trim() && FIELD_MESSAGES.nameMissing;
 
     // Every edit of the shares makes a new list.
-    const changed = name !== opened.name || color !== opened.color || shares !== opened.shares || shareInput.hasText;
+    const sharesEdited = shares !== opened.shares;
+    const changed = name !== opened.name || color !== opened.color || sharesEdited || shareInput.hasText;
 
     return (
         <FormDialogForm
@@ -102,8 +103,9 @@ function CalendarConfigForm({
                 const typedShares = shareInput.commitShares();
                 if (problem || typedShares === false) return false;
                 const data = { name: name.trim(), color };
-                if (calendar)
-                    await updateCalendar.mutateAsync({ id: calendar.id, ...data, shares: typedShares ?? shares });
+                // The opened list may be old, so unedited it stays out, or someone removed since would get access again.
+                const editedShares = typedShares ?? (sharesEdited ? shares : undefined);
+                if (calendar) await updateCalendar.mutateAsync({ id: calendar.id, ...data, shares: editedShares });
                 else await createCalendar.mutateAsync(data);
             }}
             footerStart={
