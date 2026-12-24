@@ -2315,6 +2315,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EML_MIME` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `EMPTY_S3` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `EVENT_VISIBILITIES` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
+| `exactNameMatch` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `EXPORT_FORMAT_LABELS` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `EXPORT_SUMMARY_HEADER` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `exportFormatsFor` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -2339,7 +2340,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isDocumentType` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `isEmailDraft` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `isEmlFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
-| `isExactName` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `isExactTitle` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `isFolderType` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `isIcsFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |

@@ -301,6 +301,25 @@ describe('buildSections', () => {
     });
 
     test.each([
+        ['budget.txt', 'budget.txt.bak'],
+        ['zebra.txt', 'zebra.txt.bak'],
+        ['mango', 'mango.txt'],
+    ])('%s typed in full is the Top Hit before a recent %s', (name, longer) => {
+        const sections = buildSections({
+            action: [],
+            contact: [],
+            smart: [],
+            mail: [],
+            file: [fileResult('f.other', longer, 0), fileResult('f.exact', name, -1)],
+            help: [],
+            recent: [fileResult('f.recent', longer, 1)],
+            input: name,
+            scope: undefined,
+        });
+        expect(sections.topHit?.id).toBe('f.exact');
+    });
+
+    test.each([
         ['file:meeting', 'file'],
         ['mail:from:bob meeting', 'mail'],
     ] as const)('%s finds the exact name behind its prefix and filters', (input, scope) => {

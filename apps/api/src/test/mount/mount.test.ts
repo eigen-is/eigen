@@ -2992,7 +2992,7 @@ describe('content search (upsertPathContent / clearPathContent / searchPaths bod
 
         const hits = mount.searchPaths({ q: 'blorvex', limit: 3 });
         expect(hits.map((hit) => [hit.path.id, hit.match])).toEqual([
-            [exact, 'exact'],
+            [exact, 'exact-stem'],
             [others[1], 'name'],
             [others[3], 'name'],
         ]);
@@ -3005,7 +3005,24 @@ describe('content search (upsertPathContent / clearPathContent / searchPaths bod
         const exact = await mount.touchFile(rootId, name, 'application/octet-stream');
         await setRow(exact, { updatedAt: OLD });
         for (let i = 0; i < 8; i++) await mount.createFolder(rootId, `${newer} ${i}`);
-        expect(mount.searchPaths({ q, limit: 6 })[0]).toMatchObject({ path: { id: exact }, match: 'exact' });
+        expect(mount.searchPaths({ q, limit: 6 })[0]).toMatchObject({ path: { id: exact }, match: 'exact-stem' });
+    });
+
+    test.each([
+        ['budget.txt', 'budget.txt', 'budget.txt.bak'],
+        ['zebra.txt', 'zebra.txt', 'zebra.txt.bak'],
+        ['mango', 'mango', 'mango.txt'],
+        ['quince', 'quince.eigendoc', 'quince.txt'],
+    ])('%s finds %s before %s, whichever is newer', async (q, whole, longer) => {
+        await setRow(await mount.touchFile(rootId, whole, 'application/octet-stream'), {
+            updatedAt: new Date(2020, 0),
+        });
+        const other = await mount.touchFile(rootId, longer, 'application/octet-stream');
+        for (const year of [2010, 2030]) {
+            await setRow(other, { updatedAt: new Date(year, 0) });
+            expect(mount.searchPaths({ q, limit: 2 }).map((hit) => hit.path.name)).toEqual([whole, longer]);
+            expect(mount.searchPaths({ q, limit: 1 }).map((hit) => hit.path.name)).toEqual([whole]);
+        }
     });
 
     test('an old text that is all about the word makes the cut before newer ones that mention it once', async () => {
@@ -3023,7 +3040,7 @@ describe('content search (upsertPathContent / clearPathContent / searchPaths bod
         const id = await mount.touchFile(await mount.createFolder(rootId, form), 'Überblick.txt', 'text/plain');
         await setRow(id, { name: 'Überblick.txt'.normalize(form) });
         const found = mount.searchPaths({ q: 'überblick', limit: 20 }).find((hit) => hit.path.id === id);
-        expect(found?.match).toBe('exact');
+        expect(found?.match).toBe('exact-stem');
     });
 
     test('words typed in decomposed form find the name and the text that hold them', async () => {

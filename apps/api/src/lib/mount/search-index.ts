@@ -4,18 +4,22 @@
 // Mount reaches these functions for its search and reindex work, and a synced data.db marks its document as changed.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { isExactName } from '@workspace/lib/types/search';
+import { exactNameMatch } from '@workspace/lib/types/search';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { sanitizeFtsQuery } from '../core';
 import { CONTAINER_DATA_DB } from './container-dbs';
 import type { Mount } from './mount';
 import { paths } from './schema';
 
-// How a file matched, the best first.
-const FILE_MATCHES = ['exact', 'name', 'body'] as const;
+// How a file matched, the best first: its whole name, its name without the extension, a part of its name, only its text.
+const FILE_MATCHES = ['exact', 'exact-stem', 'name', 'body'] as const;
 type FileMatch = (typeof FILE_MATCHES)[number];
 
 export type FileHit = { path: DrivePath; match: FileMatch };
+
+function byMatch(a: FileMatch, b: FileMatch): number {
+    return FILE_MATCHES.indexOf(a) - FILE_MATCHES.indexOf(b);
+}
 
 export function upsertPathContent(mount: Mount, pathId: string, body: string): void {
     mount.db.run(sql`
@@ -82,8 +86,10 @@ export function searchPaths(mount: Mount, opts: { q: string; limit: number }): F
           AND p.inDocument = 0
         ORDER BY p.updatedAt DESC, p.id DESC
     `);
-    const names = new Set(named.map((row) => row.id));
-    const exact = new Set(named.filter((row) => isExactName(row.name, opts.q)).map((row) => row.id));
+    const matches = new Map(
+        named.map((row): [string, FileMatch] => [row.id, exactNameMatch(row.name, opts.q) ?? 'name']),
+    );
+    const names = [...matches].sort(([, a], [, b]) => byMatch(a, b)).map(([id]) => id);
 
     // bm25 picks the bodies, so a file that is all about the word isn't lost to newer ones that mention it once.
     const bodies = mount.db.all<{ id: string }>(sql`
@@ -99,25 +105,18 @@ export function searchPaths(mount: Mount, opts: { q: string; limit: number }): F
         LIMIT ${opts.limit}
     `);
 
-    const ids = [...new Set([...exact, ...names, ...bodies.map((row) => row.id)])].slice(0, opts.limit);
+    const ids = [...new Set([...names, ...bodies.map((row) => row.id)])].slice(0, opts.limit);
 
     // The rows are read again through Drizzle, so the timestamps come back as Date.
     const rows = mount.db.select().from(paths).where(inArray(paths.id, ids)).all();
-    const hits = rows.map((row): FileHit => {
-        const match = exact.has(row.id) ? 'exact' : names.has(row.id) ? 'name' : 'body';
-        return { path: mount.toDrivePath(row), match };
-    });
+    const hits = rows.map((row) => ({ path: mount.toDrivePath(row), match: matches.get(row.id) ?? 'body' }));
     return mergeHits(hits, opts.limit);
 }
 
 // The hits of several searches as one list, such as those of every mount: by match, then the newest first.
 export function mergeHits(hits: readonly FileHit[], limit: number): FileHit[] {
     return hits
-        .toSorted(
-            (a, b) =>
-                FILE_MATCHES.indexOf(a.match) - FILE_MATCHES.indexOf(b.match) ||
-                b.path.updatedAt.getTime() - a.path.updatedAt.getTime(),
-        )
+        .toSorted((a, b) => byMatch(a.match, b.match) || b.path.updatedAt.getTime() - a.path.updatedAt.getTime())
         .slice(0, limit);
 }
 

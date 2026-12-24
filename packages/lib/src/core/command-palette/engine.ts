@@ -25,8 +25,9 @@ type BuildInput = {
 
 const SECTION_CAP = 6;
 
-const QUALITY_RANK: Record<NonNullable<ReturnType<typeof structuralMatchQuality>>, number> = {
-    exact: 3,
+const QUALITY_RANK: Record<NonNullable<ReturnType<typeof fileMatchQuality>>, number> = {
+    exact: 4,
+    'exact-stem': 3,
     'title-prefix': 2,
     'all-tokens-in-title': 1,
 };
