@@ -34,7 +34,8 @@ With the image selected, the **Fit** dropdown in the properties panel sets how i
 1. Double-click the image, or select it and click **Crop image** in the properties panel.
 2. Drag a black handle to choose what stays. The rest of the picture shows faded.
 3. Drag the picture to move it under the frame, or use the arrow keys.
-4. Press **Enter** or **Esc**, or click outside the picture.
+4. Drag a blue corner to make the picture larger or smaller behind the frame.
+5. Press **Enter** or **Esc**, or click outside the picture.
 
 Double-click the image again to change the crop, or choose **Reset image** to [see the whole picture](/support/slides/arrange-and-align#flip-or-reset-an-image).
 

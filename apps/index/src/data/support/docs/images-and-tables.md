@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, images, charts, tables, formatting, editor]
 related: [docs/format-text, docs/get-started]
 order: 50
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Insert images, charts, and tables anywhere in a document. Images come from your device or from Drive. Charts start with sample data you then edit. Tables start as a 3×3 grid that you grow from there.
@@ -43,7 +43,8 @@ On a computer, you can choose which part of an image shows. A phone shows the cr
 1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
 2. Drag a black handle to choose what stays. The rest of the picture shows faded.
 3. Drag the picture to move it under the frame, or use the arrow keys.
-4. Press **Enter** or **Esc**, or click outside the picture.
+4. Drag a blue corner to make the picture larger or smaller behind the frame.
+5. Press **Enter** or **Esc**, or click outside the picture.
 
 Double-click the image again to change the crop, or choose **Reset image** to see the whole picture.
 

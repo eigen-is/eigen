@@ -39,7 +39,8 @@ On a computer, you can choose which part of an image shows. A phone shows the cr
 1. Double-click the image, or select it and click **Crop image** in the **Image** panel.
 2. Drag a black handle to choose what stays. The rest of the picture shows faded.
 3. Drag the picture to move it under the frame, or use the arrow keys.
-4. Press **Enter** or **Esc**, or click a cell.
+4. Drag a blue corner to make the picture larger or smaller behind the frame.
+5. Press **Enter** or **Esc**, or click a cell.
 
 Double-click the image again to change the crop, or choose **Reset image** to see the whole picture. The image keeps its width, and its height follows the picture.
 
