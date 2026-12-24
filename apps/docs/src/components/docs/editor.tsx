@@ -35,7 +35,7 @@ import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
 import { downloadChartImage } from '@workspace/ui/components/charts';
-import { useFollow } from '@workspace/ui/components/collab';
+import { FollowedPointer, useFollow, useFollowMouse } from '@workspace/ui/components/collab';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
     CommentHoverCard,
@@ -111,6 +111,7 @@ import type { PageNumberPreset } from './page-numbers';
 import { applyPageNumberPreset } from './page-numbers';
 import { createDocUndoManager, TEXT_WIDTHS, writePageSetup } from './page-setup';
 import { PageSetupDialog } from './page-setup-dialog';
+import { followedPage } from './page-view';
 import { useProseMirrorSearchController } from './prosemirror-search-controller';
 import { SearchHighlight } from './prosemirror-search-highlight';
 import { tableMenuSections } from './table-menu-sections';
@@ -220,7 +221,6 @@ const TiptapEditor = ({
     const [addOpen, setAddOpen] = useState(false);
     const [pendingMarkRange, setPendingMarkRange] = useState<{ from: number; to: number; text: string } | null>(null);
     const { isMobile } = useLayout();
-    useFollow(provider, null);
     const outline = useOutlineShown(isMobile);
     const outlinePaneOpen = isMobile && outline.shown;
     const outlineOverlayShown = !isMobile && outline.shown;
@@ -350,6 +350,9 @@ const TiptapEditor = ({
     // doc then.
     const editorRef = useRef<Editor | null>(null);
     editorRef.current = editor;
+    const followed = useMemo(() => followedPage(editor, provider, scrollContainerRef), [editor, provider]);
+    const follow = useFollow(provider, followed.view);
+    const followMouse = useFollowMouse(provider, follow.publishes, followed.mouseAt);
 
     // The band being edited in place, kept in state rather than read from the focused editor, because a menu takes the
     // focus when it opens. When Different first page goes off, the first page's band hands over to the other pages'.
@@ -866,6 +869,7 @@ const TiptapEditor = ({
                                         pageless ? 'eigen-paper bg-white' : 'bg-muted',
                                         needsScale && 'overflow-x-hidden',
                                     )}
+                                    {...followMouse}
                                     onPointerDownCapture={(e) => {
                                         pressedRef.current = e.target;
                                     }}
@@ -1002,6 +1006,9 @@ const TiptapEditor = ({
                                             />
                                         )}
                                     </div>
+                                </div>
+                                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                                    <FollowedPointer provider={provider} follow={follow} place={followed.placeMouse} />
                                 </div>
                                 <div aria-hidden className="invisible absolute inset-x-0 top-0 h-0">
                                     <div ref={setPanelProbe} className="app-panel" />

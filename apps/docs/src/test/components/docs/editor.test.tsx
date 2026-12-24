@@ -8,6 +8,7 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import type { BandRoot } from '@workspace/lib/docs/eigendoc';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { receivePeers } from '@workspace/ui/test/awareness-peers';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { messageBox, pressInBox, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -2696,4 +2697,27 @@ test('⌘Z right after Insert › Equation takes the equation back, and leaves a
     await pressMod('z');
     expect(content()).toBe(before);
     expect(document.activeElement === bodyView()).toBe(true);
+});
+
+test('someone who follows you gets the place you look at and your mouse, on the grey beside the page too', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const scroller = document.querySelector('[data-document]')?.parentElement;
+    if (!scroller) throw new Error('no page');
+    const shared = () => provider.awareness.getLocalState() ?? {};
+    const moveOnGrey = () =>
+        act(async () => void scroller.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 9 })));
+    const tom = { name: 'Tom', color: '#aa3300', userId: 'tom' };
+
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 900 });
+    await moveOnGrey();
+    expect([shared().view, shared().mouse]).toEqual([undefined, undefined]);
+
+    await act(async () => receivePeers(provider, { 7: { user: tom, following: WRITER_ID } }));
+    await moveOnGrey();
+    expect(shared().view).toMatchObject({ block: { client: doc.clientID }, tables: [] });
+    expect(shared().mouse).toMatchObject({ block: shared().view.block });
+
+    await act(async () => receivePeers(provider, { 7: { user: tom, following: null } }));
+    expect([shared().view, shared().mouse]).toEqual([null, null]);
 });
