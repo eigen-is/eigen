@@ -27,7 +27,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mail apps that set themselves up** — Thunderbird finds your mail server by your email address, also when your mail domain differs from your web address, and offers your calendars and contacts when the two share a domain. For that, `autoconfig.` before the mail domain must point at your server
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 - **Crop and flip pictures in Docs, Sheets, Slides and Vector** — double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
-- **Private and free events in Calendar** — in the last row of an event's form, pick **Private** to show people who can only view the calendar "Busy" instead of the details, or **Free** to keep the time open. New all-day events start as **Free**
+- **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
 
 ### Changed
 

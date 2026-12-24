@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, rsvp, invitations, attendees]
 related: [calendar/invite-people, calendar/external-invitations, calendar/create-event]
 order: 50
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 When someone invites you to an event, it appears in your calendar straight away. Answer it from the event in Calendar.
@@ -24,17 +24,17 @@ For a repeating event, Calendar then asks whether your answer is for **This even
 
 **Decline** keeps the event in your calendar, faded. To remove it, click **Delete event** (the trash icon) instead: the organizer sees you decline what you deleted. For a repeating event, choose **This event**, **This and following events** or **All events in series**. With **This event**, the organizer sees you decline that occurrence only.
 
-## Make it private or free in your calendar
+## Make it private in your calendar
 
-People you share your calendar with can see your invitations too. To hide the details of one, or to show that it leaves your time open:
+People you share your calendar with can see your invitations too. To hide the details of one:
 
 1. Open the event and click **Edit event** (the pencil icon).
-2. In the last row, pick **Private**, or **Free**.
+2. Tick **Private**.
 3. Click **Save**.
 
-This changes only the event in your own calendar, and the organizer isn't told. For a repeating event, **Private** covers the whole series, and for **Free** Calendar asks whether you mean **This event** or **All events in series**.
+This changes only the event in your own calendar, and the organizer isn't told. For a repeating event, **Private** covers the whole series.
 
-An invitation the organizer made private is private in your calendar from the start. If you set it back to **Default visibility**, their next update can make it private again.
+An invitation the organizer made private is private in your calendar from the start. If you untick **Private**, their next update can make it private again.
 
 ## Invitations from outside Eigen
 

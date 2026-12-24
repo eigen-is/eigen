@@ -90,7 +90,7 @@ Calendar does what people do in Google Calendar every day.
 - **More drags in the calendar views** (S–M): Drag between the all-day lane and the hours, and over days in the month to create an event.
 - **Drag events on a touch screen** (S–M): A long press starts the drag; today a finger only scrolls and taps.
 - **A video meeting link on an event** ([proposal](proposals/PROPOSAL_VIDEO_CALLS.md#meetings-in-the-calendar)) (S–M): Invitations from Google and Outlook get a Join button, and an admin can set a Jitsi or BigBlueButton address for new ones.
-- **See colleagues' free time when planning** (M, route): Show it in the guest picker. First question: does everyone see everyone's, as with Google, or only what is shared?
+- **See colleagues' free time when planning** (M, route): Show it in the guest picker. First question: does everyone see everyone's, as with Google, or only what is shared? A Busy/Free choice in the event form comes back with it.
 - **Working hours and a week-start setting** (S–M): Weeks always start on Monday, and nothing warns about an invitation at night.
 - **Calendar subscriptions** ([proposal](proposals/PROPOSAL_CALENDAR_IMPORT.md)) (M, migration): Follow an outside calendar by its link, read-only, refreshed when you look. A refresh must never mail anyone.
 - **A read-only feed of one calendar** (M, route, migration): A secret link so Google, Proton or Nextcloud can follow an Eigen calendar, with Copy link and Revoke in the share dialog.
