@@ -744,6 +744,42 @@ describe('edge cases', () => {
         }
     });
 
+    test.each([
+        ['plain ticks', 'none', undefined],
+        ['ticks in a source format', 'none', 'General'],
+        ['a 100% stack', 'percent', undefined],
+    ] as const)('a huge pinned bound draws a finite axis on either side: %s', (_, stacking, format) => {
+        for (const [type, yAxis, anchor] of [
+            ['column', 'y', 'end'],
+            ['bar', 'y', 'middle'],
+            ['line', 'y', 'end'],
+            ['area', 'y', 'end'],
+            ['column', 'y2', 'start'],
+            ['line', 'y2', 'start'],
+            ['area', 'y2', 'start'],
+        ] as const) {
+            for (const [min, max] of [
+                [-9e307, 9e307],
+                [null, 9e307],
+                [-9e307, null],
+                [1e200, 9e307],
+            ]) {
+                const patch: SpecPatch = {
+                    title: { text: '' },
+                    legend: { position: 'none' },
+                    axes: { x: { visible: false }, [yAxis]: { scale: { min, max } } },
+                    plots: plots(stacking),
+                    series: { S: style({ yAxis }) },
+                };
+                const out = layout(type, patch, { data: one([1, 2]), sourceFormats: { [yAxis]: format } });
+                expect(numbersIn(out).filter((n) => !Number.isFinite(n))).toEqual([]);
+                const texts = out.labels.filter((label) => label.anchor === anchor).map(({ text }) => text);
+                expect(texts.length).toBeGreaterThan(1);
+                expect(texts.filter((text) => !/^-?\d[\d,.]*(E[+-]?\d+)?%?$/.test(text))).toEqual([]);
+            }
+        }
+    });
+
     test('a 100% stack holds at the edges: denormals, no data and the tick cap', () => {
         for (const type of ['column', 'bar'] as const) {
             const tiny = layout(type, { plots: plots('percent') }, { ...small, data: one([1e-310, 2e-310]) });

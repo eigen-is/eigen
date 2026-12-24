@@ -1,6 +1,6 @@
 // The axes of a column, bar, line or area chart as numbers. A value axis gets its domain from the data on it, its nice
 // ends and its ticks; the category axis gets one band per category. The cartesian layout asks for these and turns them
-// into pixels, labels and marks.
+// into pixels, labels and marks. It also holds every value and pinned bound to a size that can be added up.
 
 import type { ChartAxis } from '../types/chart';
 import type { Context } from './context';
@@ -16,6 +16,8 @@ export const BAR_GROUP_WIDTH = 0.618;
 // d3 ticks a step under one by its inverse, which overflows near the smallest double. So a span under this lays out
 // as a zero span.
 const MIN_SPAN = 1e-300;
+// Keeps sums and spans finite whatever a cell or a pinned bound holds; nothing plots past it anyway.
+const MAX_VALUE = 1e100;
 // A line's axis takes in zero when its smallest magnitude is under this share of its largest, so when the spread is
 // over a sixth of the largest magnitude. That is Excel's rule, which LibreOffice's ScaleAutomatism mirrors.
 const WIDE_SPREAD = 5 / 6;
@@ -32,6 +34,10 @@ export type Band = {
     start: (i: number) => number;
     center: (i: number) => number;
 };
+
+export function holdValue(value: number): number {
+    return Math.min(MAX_VALUE, Math.max(-MAX_VALUE, value));
+}
 
 // The range an axis shows, from the reach of each layer on it. Bars and areas grow from zero, so with one on it the
 // axis takes in zero. With lines alone it does when they are flat or spread wide, and otherwise fits the data.
@@ -59,8 +65,8 @@ export function valueAxis(
 ): ValueAxis {
     for (let n = count; ; n--) {
         let [lo, hi] = nice(low, high, n);
-        if (min !== null) lo = min;
-        if (max !== null) hi = max;
+        if (min !== null) lo = holdValue(min);
+        if (max !== null) hi = holdValue(max);
         if (lo >= hi) {
             const span = high - low;
             if (min !== null) hi = lo + span;
