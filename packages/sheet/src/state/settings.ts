@@ -8,9 +8,8 @@ import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { CommentLifecycleBundle } from '@workspace/ui/components/comments';
 import type { RefObject } from 'react';
-import type { RuleKind } from '../engine/book/records';
 import type { BookDocument } from './session';
-import type { Selection } from './types';
+import type { RuleKind, Selection } from './types';
 
 type CommentInfo = {
     card: CommentCard;
@@ -27,9 +26,6 @@ export type ChartPanelState = {
     seriesNames: string[];
     sketchCapped: boolean;
 };
-
-// The book's own type, under the name the host imports.
-export type RulesKind = RuleKind;
 
 export type Hooks = {
     afterSelectionChange?: (sheetId: string, selection: Selection) => void;
@@ -50,7 +46,7 @@ export type Hooks = {
     onActiveObjectChange?: (item: FloatingRecordItem | null) => void;
     onChartPanelChange?: (panel: ChartPanelState | null) => void;
     // A menu asks for the rules panel, which the host mounts in the right slot. A host without one gets no such row.
-    onOpenRules?: (kind: RulesKind) => void;
+    onOpenRules?: (kind: RuleKind) => void;
 };
 
 export type Settings = {

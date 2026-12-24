@@ -18,7 +18,7 @@ import { isImageMime } from '@workspace/lib/types/file-kinds';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ImageSize } from '@workspace/lib/vector';
 import { fitImageSize } from '@workspace/lib/vector';
-import type { ChartPanelState, RulesKind, WorkbookInstance } from '@workspace/sheet';
+import type { ChartPanelState, RuleKind, WorkbookInstance } from '@workspace/sheet';
 import { ChartPanelSections, ImagePanelSection, RulesPanel, Workbook } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { CardFormDialog } from '@workspace/ui/components/cards';
@@ -82,7 +82,7 @@ export function SheetEditor({
         activeObject?.kind === 'image',
     );
     const [chartPanel, setChartPanel] = useState<ChartPanelState | null>(null);
-    const [rulesPanel, setRulesPanel] = useState<RulesKind | null>(null);
+    const [rulesPanel, setRulesPanel] = useState<RuleKind | null>(null);
     // Closed for good, so it does not come back by itself with the access.
     if (rulesPanel && !canWrite) setRulesPanel(null);
 
@@ -301,7 +301,7 @@ export function SheetEditor({
     const beginObjectGesture = useCallback(() => workbookRef.current?.beginGesture() ?? (() => {}), []);
 
     // Open comments cover the rules panel, so they close for it to be seen.
-    const openRules = (kind: RulesKind) => {
+    const openRules = (kind: RuleKind) => {
         setRulesPanel(kind);
         if (column.open) column.close();
     };

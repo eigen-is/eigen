@@ -24,7 +24,7 @@ const { byCell } = await import('../../cell-styles');
 const { conditionalStyles } = await import('../../../state/modules/condition-format');
 const { nextRuleOrder } = await import('@workspace/lib/sheets');
 
-type RulesKind = import('../../../state').RulesKind;
+type RuleKind = import('../../../state').RuleKind;
 type Context = import('../../../state').Context;
 type SheetSpec = import('../../book').SheetSpec;
 
@@ -66,9 +66,9 @@ const sheetWith = (conditionalFormat: Record<string, ConditionalFormatRecord>): 
     { id: 's2', name: 'Two' },
 ];
 
-type HostState = { kind: RulesKind; hidden: boolean; isMobile: boolean; mounted: boolean };
+type HostState = { kind: RuleKind; hidden: boolean; isMobile: boolean; mounted: boolean };
 type HostProps = {
-    asked: (RulesKind | null)[];
+    asked: (RuleKind | null)[];
     host: { set?: (next: Partial<HostState>) => void };
     // Every version the app drew, with the rules of the first sheet then, as a book reads later edits too.
     versions: { draftRule: Context['draftRule']; rules: number }[];
@@ -90,7 +90,7 @@ function Host({ asked, host, versions }: HostProps) {
     const set = (next: Partial<HostState>) => setState((held) => ({ ...held, ...next }));
     host.set = set;
     if (context.loading || !mounted) return null;
-    const onKindChange = (next: RulesKind | null) => {
+    const onKindChange = (next: RuleKind | null) => {
         asked.push(next);
         set(next ? { kind: next } : { mounted: false });
     };
