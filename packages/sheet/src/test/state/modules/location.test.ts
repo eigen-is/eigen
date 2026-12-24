@@ -178,6 +178,15 @@ describe('a formula range drag', () => {
         expect(selected()?.column).toEqual([0, 0]);
     });
 
+    test('inside one cell keeps the box it drew, so nothing renders again', () => {
+        const boxes = [5, 9].map((offset) => {
+            dragPick(ctx, at(COLUMN + offset, ROW + offset), noInput(), cellAreaAt());
+            return ctx.formulaRangeSelect;
+        });
+        expect(boxes[0]).toEqual({ left: 0, top: 0, width: 2 * COLUMN - 1, height: 2 * ROW - 1 });
+        expect(boxes[1]).toBe(boxes[0]);
+    });
+
     // E5 is pressed, and a fast pointer passes it with no move event on its own row or column.
     test('that jumps past the pressed cell and back keeps that cell as its anchor', () => {
         ctx.picker.picked = { row: [4, 4], column: [4, 4], row_focus: 4, column_focus: 4 };

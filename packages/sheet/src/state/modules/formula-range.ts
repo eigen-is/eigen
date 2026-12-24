@@ -2,6 +2,7 @@
 // (pickFormulaRange) writes its reference into the editor at the caret and draws the colored boxes over the formula's
 // ranges (createRangeHighlight), and dragPick moves that pick with the pointer. A pick stretches as a selection does.
 
+import { isEqual } from 'es-toolkit';
 import type { Context } from '../context';
 import type { RangeOrWholeAxis, Selection } from '../types';
 import { endPick, namedRange, rangeLabel, referenceRange } from './cell';
@@ -60,7 +61,7 @@ export function pickFormulaRange(
         }
         if (fxInput) fxInput.innerHTML = html;
         updateFunctionHint(ctx, cellInput);
-        // Notes the span the next range goes after, which rangeSetValue reads.
+        // Notes the span the next range goes after, which writeReference reads.
         caretTakesRange(ctx);
     }
     writePick(ctx, cellInput, fxInput, from, picking, row, column);
@@ -82,7 +83,10 @@ export function dragPick(
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const row = rowLocation(y, ctx.visibledatarow)[2];
     const column = colLocation(x, ctx.visibledatacolumn)[2];
+    const before = ctx.formulaRangeSelect;
     writePick(ctx, cellInput, fxInput, picked, picking, row, column);
+    // A move inside the cell the pointer was on changes nothing, and is then no new version.
+    if (isEqual(ctx.formulaRangeSelect, before)) ctx.formulaRangeSelect = before;
     e.preventDefault();
 }
 
@@ -111,49 +115,34 @@ function writePick(
         picked = { ...from, ...stretched(ctx, from, { row, column }) };
         reference = namedRange(ctx, picked);
     }
-    rangeSetValue(ctx, cellInput, reference, fxInput);
+    writeReference(ctx, cellInput, fxInput, reference);
     ctx.picker.picked = picked;
     ctx.picker.picking = picking;
     ctx.formulaRangeSelect =
         rangeBox(ctx, picked.row[0], picked.row[1], picked.column[0], picked.column[1]) ?? undefined;
 }
 
-export function createRangeHighlight(ctx: Context, inputInnerHtmlStr: string, ignoreRangeIndex = -1) {
-    const $span = new DOMParser().parseFromString(inputInnerHtmlStr, 'text/html').body;
-    const formulaRanges: {
-        rangeIndex: number;
-        left: number;
-        top: number;
-        width: number;
-        height: number;
-        backgroundColor: string;
-    }[] = [];
-    for (const ele of $span.querySelectorAll('span.sheet-formula-functionrange-cell')) {
-        const rangeIndex = parseInt(ele.getAttribute('rangeindex') || '0', 10);
+export function createRangeHighlight(ctx: Context, html: string, ignoreRangeIndex = -1) {
+    const { body } = new DOMParser().parseFromString(html, 'text/html');
+    const boxes: Context['formulaRangeHighlight'] = [];
+    for (const span of body.querySelectorAll('span.sheet-formula-functionrange-cell')) {
+        const rangeIndex = parseInt(span.getAttribute('rangeindex') || '0', 10);
         if (rangeIndex === ignoreRangeIndex) continue;
-        const cellrange = referenceRange(ctx, ele.textContent || '');
-        if (cellrange == null) continue;
-        if (cellrange.sheetId === ctx.currentSheetId) {
-            const rect = rangeBox(ctx, cellrange.row[0], cellrange.row[1], cellrange.column[0], cellrange.column[1]);
-            if (rect) {
-                formulaRanges.push({
-                    rangeIndex,
-                    ...rect,
-                    backgroundColor: rangeColor(rangeIndex),
-                });
-            }
-        }
+        const range = referenceRange(ctx, span.textContent || '');
+        if (range?.sheetId !== ctx.currentSheetId) continue;
+        const box = rangeBox(ctx, range.row[0], range.row[1], range.column[0], range.column[1]);
+        if (box) boxes.push({ rangeIndex, ...box, backgroundColor: rangeColor(rangeIndex) });
     }
-    ctx.formulaRangeHighlight = formulaRanges;
+    ctx.formulaRangeHighlight = boxes;
 }
 
-// Writes a reference over the one being picked, or behind the caret when that takes a new one, in the editor that has the
-// focus, and copies it into the other.
-function rangeSetValue(
+// Writes a reference over the one being picked, or behind the caret when that takes a new one, in the editor that has
+// the focus, and copies it into the other.
+function writeReference(
     ctx: Context,
     cellInput: HTMLDivElement,
-    selected: RangeOrWholeAxis,
-    fxInput?: HTMLDivElement | null,
+    fxInput: HTMLDivElement | null | undefined,
+    reference: RangeOrWholeAxis,
 ) {
     let $editor = cellInput;
     let $copyTo = fxInput;
@@ -161,13 +150,13 @@ function rangeSetValue(
         $editor = fxInput;
         $copyTo = cellInput;
     }
-    const range = rangeLabel(ctx, ctx.currentSheetId, selected);
+    const text = rangeLabel(ctx, ctx.currentSheetId, reference);
 
     if (!caretTakesRange(ctx) && ctx.picker.picking) {
         const span = $editor.querySelector(`span[rangeindex='${ctx.picker.changeIndex}']`);
         if (span instanceof HTMLElement) {
-            span.textContent = range;
-            selectTextOffsets(span, range.length, range.length);
+            span.textContent = text;
+            selectTextOffsets(span, text.length, text.length);
         }
     } else {
         const index = formulaHints.functionHTMLIndex;
@@ -176,7 +165,7 @@ function rangeSetValue(
         span.setAttribute('rangeindex', String(index));
         span.dir = 'auto';
         span.style.color = rangeColor(index);
-        span.textContent = range;
+        span.textContent = text;
         const refEle = ctx.picker.valueTo;
         if (refEle?.parentNode) {
             // A function picked from the suggestions puts its bracket inside the span the caret was in, and the
@@ -191,7 +180,7 @@ function rangeSetValue(
             $editor.appendChild(span);
         }
         ctx.picker.changeIndex = index;
-        selectTextOffsets(span, range.length, range.length);
+        selectTextOffsets(span, text.length, text.length);
         setFunctionHTMLIndex(index + 1);
     }
 

@@ -1,5 +1,5 @@
 // The formula editor's reference picker: while a formula is open, a press or a drag on the grid writes the range it
-// covers into the formula. RangePicker holds which range the picker writes and how the press started, and
+// covers into the formula. RangePicker holds the range the picker writes and what its press took, and
 // formulaHints the hint and range indexes the formula editor's modules share.
 
 import type { Selection } from '../types';

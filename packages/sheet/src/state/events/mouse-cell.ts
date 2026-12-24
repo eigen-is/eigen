@@ -77,10 +77,8 @@ export function handleCellAreaMouseDown(
     const [rowStart, rowEnd, rowAt] = rowLocation(y, ctx.visibledatarow);
     const [columnStart, columnEnd, columnAt] = colLocation(x, ctx.visibledatacolumn);
     const merge = mergeBorder(ctx, rowAt, columnAt);
-    const rows = merge?.row ?? [rowStart, rowEnd, rowAt, rowAt];
-    const columns = merge?.column ?? [columnStart, columnEnd, columnAt, columnAt];
-    const [top, , row, lastRow] = rows;
-    const [left, , column, lastColumn] = columns;
+    const [top, , row, lastRow] = merge?.row ?? [rowStart, rowEnd, rowAt, rowAt];
+    const [left, , column, lastColumn] = merge?.column ?? [columnStart, columnEnd, columnAt, columnAt];
 
     if (ctx.pickingRange) ctx.linkCard = undefined;
     else showLinkCard(ctx, row, column, false, true);
