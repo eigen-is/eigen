@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import type { CellContent } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import type { Context } from '../../../state/context';
 
 installHappyDom();
 
@@ -229,11 +230,41 @@ test('a reference taken out with Delete takes its box off the grid', async () =>
     expect(grid.context().formulaRangeHighlight.length).toBe(1);
 });
 
-test('an Option character on a closed cell leaves its formula in the formula bar', async () => {
+const EURO: InputEventInit = { inputType: 'insertText', data: '€' };
+
+test('a character typed with Option on a closed cell opens it with that character alone', async () => {
     const grid = await mount({ f: '=1+1' });
     await grid.key(CELL_EDITOR, { key: '€', keyCode: 50, altKey: true });
-    await grid.input(CELL_EDITOR, '€');
-    expect(grid.text(FORMULA_BAR)).toBe('=1+1');
+    await grid.change(CELL_EDITOR, (field) => field.append('€'), EURO);
+    expect([grid.text(CELL_EDITOR), grid.text(FORMULA_BAR)]).toEqual(['€', '€']);
+    await grid.enter(CELL_EDITOR);
+    expect(grid.stored()).toEqual({ v: '€' });
+});
+
+// After Enter the focus stays in the bar, which shows the next cell.
+test('an emoji picked in the formula bar after Enter opens the next cell with it', async () => {
+    const grid = await mount();
+    await grid.pressCell(6, 5);
+    await grid.type(FORMULA_BAR, 'x');
+    await grid.enter(FORMULA_BAR);
+    await grid.change(FORMULA_BAR, (field) => field.append('😀'), { inputType: 'insertText', data: '😀' });
+    expect([grid.text(CELL_EDITOR), grid.text(FORMULA_BAR)]).toEqual(['😀', '😀']);
+    expect(`#${document.activeElement?.id}`).toBe(CELL_EDITOR);
+});
+
+test.each<[string, (ctx: Context) => void, InputEventInit]>([
+    [
+        'the last input of a composition the press on it ended',
+        () => {},
+        { inputType: 'insertCompositionText', data: 'に' },
+    ],
+    ['a character typed while a field picks a range', (ctx) => void (ctx.pickingRange = true), EURO],
+    ['a character typed with the keys released to the page', (ctx) => void (ctx.sheetFocused = false), EURO],
+])('%s opens no cell', async (_, setUp, init) => {
+    const grid = await mount();
+    await grid.step(setUp);
+    await grid.change(CELL_EDITOR, (field) => field.append('x'), init);
+    expect(grid.context().editingCellPosition).toEqual([]);
 });
 
 test.each(EDITORS)('typing goes on behind a cell pressed after a pasted reference in the %s', async (_, selector) => {

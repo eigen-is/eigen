@@ -447,8 +447,6 @@ export function handleFormulaInput(
     $editor: HTMLDivElement,
     { finished = true, refreshRangeSelect = true }: { finished?: boolean; refreshRangeSelect?: boolean } = {},
 ) {
-    // A character typed with Option lands in a closed cell without opening it, and is then no edit.
-    if (ctx.editingCellPosition.length === 0) return;
     const text = $editor.innerText;
     const caret = selectionTextOffsets($editor)?.end ?? text.length;
     if (text.startsWith('=') && !finished) {
