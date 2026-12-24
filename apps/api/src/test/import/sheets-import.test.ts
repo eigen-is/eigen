@@ -8,7 +8,7 @@ import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { listedBook } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_SHEETS } from '@workspace/lib/types/drive';
-import type { ImportResult } from '@workspace/lib/types/drive-convert';
+import type { ConvertResult, ImportResult } from '@workspace/lib/types/drive-convert';
 import { escapeXml } from '@workspace/lib/xml';
 import * as engine from '@workspace/sheet/engine';
 import JSZip from 'jszip';
@@ -191,7 +191,7 @@ describe('Sheets xlsx import/convert', () => {
         rootId = root.id;
     });
 
-    async function uploadAndConvert(buffer: ArrayBuffer, filename: string): Promise<DrivePath> {
+    async function convertUpload(buffer: ArrayBuffer, filename: string): Promise<ConvertResult> {
         const xlsxFile = new File([buffer], filename, { type: XLSX_MIME });
         const uploaded = await driveUpload<DrivePath>(
             ctx.alice.user.sessionToken,
@@ -205,12 +205,16 @@ describe('Sheets xlsx import/convert', () => {
             `/drive/${ctx.alice.user.id}/${mountId}/file/${uploaded.id}/convert/eigensheets`,
             { method: 'POST' },
         );
-        return assertJson<DrivePath>(res);
+        return assertJson<ConvertResult>(res);
+    }
+
+    async function uploadAndConvert(buffer: ArrayBuffer, filename: string): Promise<DrivePath> {
+        return (await convertUpload(buffer, filename)).path;
     }
 
     test('convert completes even when the client has disconnected (aborted request signal)', async () => {
         // A page reload aborts every in-flight fetch, and a large workbook needs
-        // 40-70s of Worker time — the conversion must detach from the connection
+        // 40-70s of transform time — the conversion must detach from the connection
         // and finish anyway (the new sheet surfaces via the drive SSE refresh).
         const buffer = buildXlsxBuffer([{ a1: 'A1', value: 'survives' }]);
         const xlsxFile = new File([buffer], 'detached.xlsx', { type: XLSX_MIME });
@@ -231,7 +235,7 @@ describe('Sheets xlsx import/convert', () => {
         );
 
         expect(res.status).toBe(200);
-        const converted = await assertJson<DrivePath>(res);
+        const { path: converted } = await assertJson<ConvertResult>(res);
         expect(converted.name).toBe('detached.eigensheets');
     });
 
@@ -388,21 +392,35 @@ describe('Sheets xlsx import/convert', () => {
         expect(names(await readLive(sheetsDoc.id))).toEqual(['Data', 'Totals', 'Data (2)', 'Summary']);
     });
 
-    test('an import answers with what the file held that did not come over', async () => {
-        const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }]), 'summary-target.xlsx');
+    // A rule Eigen has no kind for, and a total over a span of sheets, which stays as the file saved it.
+    function lossyWorkbook(): ArrayBuffer {
         const iconSet = '<cfRule type="iconSet" priority="1"><iconSet iconSet="3Arrows"/></cfRule>';
-        const bytes = xlsxFixture({
-            sheets: [
-                {
-                    data: rowsXml([['A1', 5]]),
-                    after: `<conditionalFormatting sqref="A1">${iconSet}</conditionalFormatting>`,
-                },
-            ],
-        });
-        const result = await assertJson<ImportResult>(
-            await importRequest(sheetsDoc.id, toTransferableBuffer(bytes), 'replace'),
-        );
-        expect(result).toEqual({ success: true, summary: '1 conditional format was not imported.' });
+        const data = rowsXml([
+            ['A1', 5],
+            ['B1', { formula: 'SUM(Jan:Mar!A1)', result: 60 }],
+        ]);
+        const after = `<conditionalFormatting sqref="A1">${iconSet}</conditionalFormatting>`;
+        return toTransferableBuffer(xlsxFixture({ sheets: [{ data, after }] }));
+    }
+    const LOSSES = "1 conditional format was not imported; 1 formula result is a saved value and won't update.";
+
+    test.each(['insert', 'replace'] as const)(
+        'an %s answers with what the file held that did not come over',
+        async (mode) => {
+            const target = await uploadAndConvert(
+                buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }]),
+                `${mode}-summary.xlsx`,
+            );
+            const result = await assertJson<ImportResult>(await importRequest(target.id, lossyWorkbook(), mode));
+            expect(result).toEqual({ success: true, summary: LOSSES });
+        },
+    );
+
+    test('a convert answers with what did not come over beside its path, and with none for a file that lost nothing', async () => {
+        const lossy = await convertUpload(lossyWorkbook(), 'lossy.xlsx');
+        expect([lossy.path.name, lossy.summary]).toEqual(['lossy.eigensheets', LOSSES]);
+        const whole = await convertUpload(buildXlsxBuffer([{ a1: 'A1', value: 1 }]), 'whole.xlsx');
+        expect([whole.path.name, whole.summary]).toEqual(['whole.eigensheets', null]);
     });
 
     test('a replace saves a version first, which a restore brings back', async () => {
@@ -774,7 +792,7 @@ describe('Sheets xlsx import/convert', () => {
     test('import into a plain file wearing an eigen mime is refused before the transform', async () => {
         // mimeType is caller-controlled on upload (the multipart part's Content-Type lands in the row
         // verbatim), so the container TYPE gates the dispatch, exactly as it does for export and
-        // extraction: without it the xlsx Worker runs over the caller's bytes before the collab
+        // extraction: without it the xlsx transform runs over the caller's bytes before the collab
         // lookup can 404 on the missing data.db.
         const spoofed = await driveUpload<DrivePath>(
             ctx.alice.user.sessionToken,
@@ -926,7 +944,7 @@ describe('Sheets xlsx import/convert', () => {
         });
         let converted: DrivePath;
         try {
-            converted = await convertToDocument(home.drive, mount, path, 'eigensheets', user, Infinity);
+            ({ path: converted } = await convertToDocument(home.drive, mount, path, 'eigensheets', user, Infinity));
         } finally {
             createSpy.mockRestore();
         }

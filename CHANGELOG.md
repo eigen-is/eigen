@@ -16,6 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Cells that don't fit a rule** — while you edit a data validation rule in Sheets, the panel counts the cells that break it. **Show** takes you to the next one
 - **Combo charts** — in Docs, Sheets, Slides and Vector, pick **Combo** as a chart's type to mix columns, lines and areas. A series can have its own axis on the right. Excel, Word and PowerPoint charts of this kind come in and go out
 - **Points and smooth lines in charts** — a line in a chart can show a dot on each value and be drawn as a curve
+- **What an Office file left out** — when you convert an Excel, Word or PowerPoint file in Drive, a message counts what didn't come across, as it does after an import. In Excel files it also counts the formula results that no longer update
 - **Quick preview of a board** — select a Stickies board in Drive and press Space to see its columns and cards. Drive's details show them too
 - **Your own folders in Mail** — **+** beside **Folders** makes one, and a folder's pencil renames or deletes it. A deleted folder's mail moves to Trash. **Move to folder → New folder** makes one and moves the mail into it
 - **An expiry date on shared links in Drive** — under **General access** in the **Share** dialog, **Add expiry** closes a link after the day you pick. People you added by name keep their access

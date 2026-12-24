@@ -1,14 +1,25 @@
 // The one sentence a user reads about what a transform left out or drew simpler, built from the counted warnings a
-// reader or a writer returns. An Import… answers with it for its toast, and the export route sends it in a header for
-// the toast after a download or a print. Each kind of loss has one noun and one outcome here, so it reads alike in
-// every format and both ways. The sentence holds counts and fixed words only, never a name from the document.
+// reader or a writer returns. An Import… answers with it for its toast, a Convert for its dialog, and the export
+// route sends it in a header for the toast after a download or a print. Each kind of loss has one noun and one outcome
+// here, so it reads alike in every format and both ways. The sentence holds counts and fixed words only, never a name
+// from the document.
 
 import type { CountedWarningCode, TransformWarning } from './protocol';
 
 type OneAndMany = readonly [one: string, many: string];
 
 // What happened to a kind, one clause each, in this order: what is missing first.
-const OUTCOMES = ['unread', 'dropped', 'cut', 'simplified', 'renamed', 'flattened', 'unshown', 'updated'] as const;
+const OUTCOMES = [
+    'unread',
+    'dropped',
+    'cut',
+    'simplified',
+    'fixed',
+    'renamed',
+    'flattened',
+    'unshown',
+    'updated',
+] as const;
 type Outcome = (typeof OUTCOMES)[number];
 
 // Each outcome said of one and of more. Only a kind left out depends on the way the document went.
@@ -16,6 +27,7 @@ const SAID_EITHER_WAY: Record<Exclude<Outcome, 'dropped'>, OneAndMany> = {
     unread: ["couldn't be read and is missing", "couldn't be read and are missing"],
     cut: ['was cut to fit', 'were cut to fit'],
     simplified: ['was simplified', 'were simplified'],
+    fixed: ["is a saved value and won't update", "are saved values and won't update"],
     renamed: ['was renamed', 'were renamed'],
     flattened: ['lost its layout', 'lost their layout'],
     unshown: ["can't be shown", "can't be shown"],
@@ -46,6 +58,8 @@ const LOSSES: Record<CountedWarningCode, { noun: OneAndMany; what: Outcome }> = 
     'cells-dropped': { noun: ['cell', 'cells'], what: 'dropped' },
     'texts-cut': { noun: ['long text', 'long texts'], what: 'cut' },
     'formulas-dropped': { noun: ['formula', 'formulas'], what: 'dropped' },
+    // Counted per cell, not per formula: one that fills a range leaves a saved value in each cell of it.
+    'results-fixed': { noun: ['formula result', 'formula results'], what: 'fixed' },
     'number-formats-dropped': { noun: ['number format', 'number formats'], what: 'dropped' },
     'cell-formats-dropped': { noun: ['cell format', 'cell formats'], what: 'dropped' },
     'links-dropped': { noun: ['link', 'links'], what: 'dropped' },

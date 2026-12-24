@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2829 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2832 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -777,7 +777,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (552)
+## Types (553)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -928,6 +928,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CommentEntry` | `@workspace/lib/types` | packages/lib/src/types/chat.ts |
 | `Contact` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `ContactSuggestion` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
+| `ConvertResult` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `ConvertTarget` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `CreateContactInput` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `CreateEventInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
@@ -1334,7 +1335,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1531)
+## Utilities & constants (1533)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1352,6 +1353,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NUM` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `REF` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `SPILL` | `@workspace/formula` | packages/formula/src/values/errors.ts |
+| `staysFixed` | `@workspace/formula` | packages/formula/src/eval/facts.ts |
 | `VALUE` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
@@ -2324,6 +2326,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isUserTheme` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `isVCardFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `keepsSavedSecret` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `LOSS_TOAST_MS` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `mailAttachmentName` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `mapStorageType` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `mimeTypeOfSlug` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |

@@ -6,7 +6,7 @@ category: Files
 tags: [drive, preview, files]
 related: [drive/get-started, drive/download-files]
 order: 60
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 Drive shows you what is in a file without opening another app. Images, PDFs, videos, audio, text files, contact files, saved emails, and calendar files all have a preview. So do Eigen's own documents, spreadsheets, presentations, boards, and drawings.
@@ -34,7 +34,7 @@ The bar at the bottom of the preview has a **Download** button. A text or code f
 
 Some files get an extra button in the same bar:
 
-- **Convert to sheet** for an Excel file (`.xlsx`), **Convert to document** for a Word file (`.docx`), and **Convert to Slides** for a PowerPoint file (`.pptx`). Eigen makes a copy in its own format and opens it.
+- **Convert to sheet** for an Excel file (`.xlsx`), **Convert to document** for a Word file (`.docx`), and **Convert to Slides** for a PowerPoint file (`.pptx`). Eigen makes a copy in its own format and opens it. If something didn't come across, a message says so first.
 - **Import to Contacts** for a contact file. It adds the cards in the file to your contacts. See [Import contacts from a vCard file](/support/contacts/import-contacts).
 - **Import to Mail** for a saved email. It puts the message back in your inbox. See [Import an email from a file](/support/mail/import-an-email).
 - **Import to Calendar** for a calendar file. Eigen asks which calendar the events go into. See [Import events from a calendar file](/support/calendar/import-events).

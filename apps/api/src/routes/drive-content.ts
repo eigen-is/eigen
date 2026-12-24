@@ -4,8 +4,12 @@
 // without a login. The long jobs among them switch off the server's idle timeout, because they send nothing while
 // they wait and run.
 
-import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DocumentImportOptions, DriveImportSource, ImportResult } from '@workspace/lib/types/drive-convert';
+import type {
+    ConvertResult,
+    DocumentImportOptions,
+    DriveImportSource,
+    ImportResult,
+} from '@workspace/lib/types/drive-convert';
 import { EXPORT_SUMMARY_HEADER, isConvertTarget } from '@workspace/lib/types/drive-convert';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import type { BunFile } from 'bun';
@@ -81,7 +85,7 @@ export const driveContentRouter = new Elysia({ name: 'drive-content' })
             const { mount, path } = await drive.resolveFile(params.mountId, params.pathId);
             const { priority } = await drive.readerAccess(params.mountId, params.pathId, user);
             // An export nobody waits for is worth nothing, so the signal lets the runner drop the job or stop
-            // its Worker.
+            // its child process.
             const result = await drive.withHomeHeld(() =>
                 exportDocument(mount, path, params.format, priority, request.signal),
             );
@@ -95,7 +99,7 @@ export const driveContentRouter = new Elysia({ name: 'drive-content' })
     )
     .post(
         '/drive/:ownerId/:mountId/file/:pathId/convert/:targetType',
-        async ({ params, request, user, server }): Promise<DrivePath> => {
+        async ({ params, request, user, server }): Promise<ConvertResult> => {
             // It sends nothing while the job waits and runs, which can outlast the idle timeout.
             server?.timeout(request, 0);
             const { targetType } = params;

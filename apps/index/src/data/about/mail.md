@@ -12,7 +12,7 @@ eigen|mail⟩ is [email](/support/mail/get-started) on your own server, at your 
 
 The generator hire mailed his quote as an Excel file. Saar opened it as a sheet in the team drive, and from then on the crew works in that one sheet instead of mailing versions around.
 
-Any attachment opens in a preview, and you [save it to a folder in Drive](/support/mail/save-attachments) from there. An `.xlsx` can become a sheet, a `.docx` a document and a `.pptx` a deck, and the copy opens straight away.
+Any attachment opens in a preview, and you [save it to a folder in Drive](/support/mail/save-attachments) from there. An `.xlsx` can become a sheet, a `.docx` a document and a `.pptx` a deck.
 
 ## Links instead of copies
 

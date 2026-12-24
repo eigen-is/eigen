@@ -213,7 +213,7 @@ Save to Drive declines a Drive file that isn't an attachment, because Drive's ow
 
 The subject may be `null` for a host whose subject is state, like the right-clicked chip. What a picker acts on is snapshotted when the row runs, because the menu that drew the row is closed by the time the picker is confirmed.
 
-A convert on an attachment opens the Save to Drive picker first, titled with the row's label and confirmed with **Save and convert**. `useConvertDocument` then runs on each file the save created. Import to Calendar opens a target picker before it imports ([CALENDAR.md](CALENDAR.md)). The overlay disables its footer while `runner.isPending`.
+A convert on an attachment opens the Save to Drive picker first, titled with the row's label and confirmed with **Save and convert**. `useConvertDocument` then runs on the file the save created: a convert row acts on one file, so there is one result to open or to tell about. Import to Calendar opens a target picker before it imports ([CALENDAR.md](CALENDAR.md)). The overlay disables its footer while `runner.isPending`, and `run` does nothing then, because the command palette opens over the progress box.
 
 ## Save to Drive copies on the server
 

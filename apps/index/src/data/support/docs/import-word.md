@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, import, word, docx]
 related: [docs/export, docs/create-and-edit, docs/page-setup]
 order: 100
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Bring a `.docx` file into a document you have open. Its text and formatting, headings, lists, tables, page breaks, images, charts, and equations come across.
@@ -31,7 +31,7 @@ To turn a `.docx` file in Drive into a new document instead:
 1. Right-click the `.docx` file in Drive (or open its **⋮** menu).
 2. Click **Convert to document**.
 
-Eigen creates a new document in the same folder, with the same name. The Word file stays in place.
+Eigen creates a new document in the same folder, with the same name, and opens it. If something didn't come across, a message counts it first; click **Open** to go to the document. The Word file stays in place.
 
 ## What comes across
 
