@@ -51,7 +51,17 @@ Presence is per tab, and people think in persons. So `useDocumentPeople` turns t
 
 ## A view is shared as a place in the document, never as pixels
 
-A click on a picture follows that person: your view goes where theirs goes until you do something yourself. Two people have other windows and zooms, so what travels is a place both screens can find, and each screen works out where that is for itself. The shared half is `useFollow` in `packages/ui/src/components/collab/`. It takes a `FollowView`, the part only an editor knows: read my view, check one from another client, turn it into a place on this screen, and go there. Slides sends the id of its slide, although every tab already shares that as `frameId` for the cursors, because a hidden tab shares it too and must not lead. Vector sends the box of the drawing it shows with its zoom, and a follower fits that whole box, never zoomed in more than the other person. Docs sends the block at the top of the screen and how far down it that is ([DOCS.md](DOCS.md#a-followers-screen-starts-at-the-same-place-in-the-same-block)).
+A click on a picture follows that person: your view goes where theirs goes until you do something yourself. Two people have other windows and zooms, so what travels is a place both screens can find, and each screen works out where that is for itself. The shared half is `useFollow` in `packages/ui/src/components/collab/`. It takes a `FollowView`, the part only an editor knows: read my view, check one from another client, turn it into a place on this screen, and go there.
+
+| Editor | The view | The mouse |
+|---|---|---|
+| Docs | The block at the top of the screen and how far down it that is, and each table's sideways scroll ([DOCS.md](DOCS.md#a-followers-screen-starts-at-the-same-place-in-the-same-block)) | The nearest block, and the spot in or beside it |
+| Sheets | The sheet, and the cell in the corner past the frozen panes ([SHEETS.md](SHEETS.md#a-followed-view-is-the-cell-in-the-corner-past-the-frozen-panes)) | The cell or the header, and the spot on it |
+| Slides | The id of the slide | A point on the slide, in present mode too |
+| Stickies | The column in the middle, and the first card in view of each column that is scrolled ([STICKIES.md](STICKIES.md#a-follower-scrolls-every-column-and-snaps-again-only-from-their-own-scroll)) | The nearest card or the column, and the spot on it |
+| Vector | The box of the drawing on the screen, and the zoom | A point of the drawing |
+
+Slides already shares its slide with everyone, as `frameId`, to show a cursor only on the right one. It sends the id as its view too, because a hidden tab shares `frameId` as well and must not lead. In Vector a follower fits the whole box, never zoomed in more than the other person. Docs, Sheets and Stickies have no zoom to fit a bigger screen. There the view also says what the person moved last, their mouse or their text cursor, cell or card, and a smaller screen goes on from the shared place just far enough to show it. A screen of the same size shows exactly the same.
 
 Follow uses three awareness fields and no server code:
 
@@ -59,11 +69,12 @@ Follow uses three awareness fields and no server code:
 |---|---|---|
 | `following` | The user id of the person this tab follows | While it follows |
 | `view` | Where this tab looks, in the editor's own shape | While someone follows its user, at most every 100 ms and only a change |
-| `mouse` | The thing under the mouse, in an editor that has no mouse in `cursor` | While someone follows its user |
+| `mouse` | The thing under the mouse, in Docs, Sheets and Stickies. Slides and Vector send theirs to everyone, in `cursor` | While someone follows its user |
 
-Everyone in the document gets every awareness message, so a view that nobody watches is not sent. A hidden tab sends none, and neither does a tab that follows someone itself.
+Everyone in the document gets every awareness message, so a view that nobody watches is not sent. A hidden tab sends none, and neither does a tab that follows someone itself. Docs would draw every peer's caret again at each message, so its caret plugin hears only the ones that change a caret, a name or a color, through `caretPresence` ([DOCS.md](DOCS.md#everyones-carets-are-drawn-again-only-when-a-caret-changed)).
 
-- **Follow is on a person.** A reload gives a tab a new awareness id, and someone can have two tabs, so a follower watches the tab of that person whose view changed last.
+- **The person who is followed isn't told** (the owner's ruling). Their screen shows nothing of it, though `following` does reach the browser of everyone in the document.
+- **Follow is on a person.** A reload gives a tab a new awareness id, and someone can have two tabs, so a follower watches the tab of that person whose view changed last. While the person is gone the screen stands still, for at most half a minute.
 - **A chain ends at its last person.** Whoever follows Anna while she follows Tom watches Tom. A chain that comes back to someone in it has no leader, so both screens stand still until one of them scrolls.
 - **Input ends it, not a scroll event,** since the browser sends the same scroll event for the wheel and for Follow's own movement. `onOwnInput` listens on the window before anything else does, and only the pictures and the bar, which carry `FOLLOW_UI`, don't count.
 - **The view is resolved again in each frame.** What only the layout moved, such as a picture that loads above it, moves the screen at once, and what the person moved is eased. So no editor needs code for a late load, a resize or a panel that opens.
@@ -273,6 +284,7 @@ Nothing persists in the browser, so a reload loses whatever the server has not a
 
 ## What we could add next
 
+- Everyone in a call could follow the person who shares a document in it ([ROADMAP.md](ROADMAP.md#documents-and-drive)).
 - A document could move to a new content layout on open, with a handshake that keeps a stale tab from writing the old one ([ROADMAP-POST-1.md § Format-change work](ROADMAP-POST-1.md#format-change-work)).
 - A document could go back to a version together with the documents it embeds, such as a chart's sheet ([proposal](proposals/PROPOSAL_CHART_SHEETS.md#a-version-of-the-document-holds-its-sheets)).
 

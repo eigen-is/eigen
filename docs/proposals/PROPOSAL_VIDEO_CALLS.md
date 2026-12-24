@@ -369,7 +369,7 @@ The small teams that built media moved off it. The ones that kept it are funded 
 | 3 | Ringing and missed calls, Call in Contacts and Mail, Talk for a team, default devices in Space | M |
 | 4 | Show a document, and the floating window | S–M |
 | 5 | The calendar: Add call, the live guest check and Join | M |
-| 6 | Follow and jump to a cursor, in Slides and Vector first, then Docs, Sheets and Stickies | M |
+| 6 | [Follow in a shared document](PROPOSAL_FOLLOW.md#in-a-call), and jump to a cursor | S–M |
 
 Step 1 serves colleagues and the guests they already share with, and is a useful release by itself. Step 2 brings in visitors. Each gets a cold security review of its own, since a waiting room is where MiroTalk had its worst hole, and every step brings its help articles.
 

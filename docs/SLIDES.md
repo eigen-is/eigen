@@ -63,6 +63,8 @@ Present mode asks for fullscreen but works without it, as on iOS Safari, which l
 
 A click moves forward and a right-click back, and a clicker's arrow, Page and space keys do the same. A click past the last slide leaves present mode. A right-click on the first slide stays put, because leaving on a backward mis-click would be a surprise. Links in a text box or a shape work, because present mode is the one place the layers take pointer events. `deckOwnsClick` keeps a press on a link from also moving the deck.
 
+The presenter's mouse goes out as it does in the editor, so whoever is on that slide sees the named arrow, a follower among them ([COLLAB.md](COLLAB.md#a-view-is-shared-as-a-place-in-the-document-never-as-pixels)). It goes away when the presenter's own cursor hides, or a mouse at rest would lie on the slide for as long as they talk. Only a move sends it, so a click that steps on doesn't make it flash.
+
 While a slide shows, the pictures of the next slide, its image elements and its background, load at low priority, so a step forward draws them at once. Only that one slide loads ahead, not the deck, so presenting a large deck on a phone doesn't download all of it. The load asks for the same preview URL the slide draws, so the step finds it in the browser's cache.
 
 ## A background reaches other slides only through a button
