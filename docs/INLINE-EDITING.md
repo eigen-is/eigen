@@ -20,7 +20,7 @@ Closing goes to the file's folder, unless the file heads its own chain: then the
 
 ## One list decides what is editable
 
-A file is editable when the preview has a text mode for its bytes: `isInlineEditable` (`packages/lib/src/constants/preview.ts`) asks `getBytesTextPreviewMode`, so the editor opens exactly what previews as text. That is a Markdown, plain-text or code extension, or any `text/*` mime, so a `Makefile` or a `.tsv` opens in the editor too. A vCard, a calendar and a saved message (`.vcf`, `.ics`, `.eml`) are refused whatever their mime, because those preview as cards, events and a message in their own viewers. The client asks it to choose the edit route, and the server asks it on read and on save, answering 400 for a file it refuses. The save checks too, because otherwise a write collaborator could overwrite a binary, such as a container's `data.db`, with text.
+A file is editable when the preview has a text mode for its bytes: `isInlineEditable` (`packages/lib/src/constants/preview.ts`) asks `getBytesTextPreviewMode`, so the editor opens exactly what previews as text. That is a Markdown, plain-text or code extension, or any `text/*` mime, so a `.tsv` opens in the editor too. A vCard, a calendar and a saved message (`.vcf`, `.ics`, `.eml`) are refused whatever their mime, because those preview as cards, events and a message in their own viewers. The client asks it to choose the edit route, and the server asks it on read and on save, answering 400 for a file it refuses. The save checks too, because otherwise a write collaborator could overwrite a binary, such as a container's `data.db`, with text.
 
 ## A read refuses bytes it can't round-trip
 
