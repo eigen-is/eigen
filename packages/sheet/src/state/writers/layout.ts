@@ -119,8 +119,9 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
 }
 
-// Types the open edit, if any, before another tab takes the screen. A refused text gets the focus back, to be fixed.
-function saveEdit(ctx: Context, apply: Apply): boolean {
+// Types the open edit, if any, before another tab takes the screen. False when the text is refused: the edit stays open
+// with the focus, to be fixed.
+export function saveEdit(ctx: Context, apply: Apply): boolean {
     if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
     ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
     return false;
@@ -135,11 +136,10 @@ export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
     return ctx.currentSheetId === id;
 }
 
-// A new blank tab after the last one, named Sheet with the next number past the count of tabs and every Sheet name in
-// any case, which goes on screen at once, as in Excel. One past the most is refused before it shows.
+// A new blank tab after the last one, on screen at once, as in Excel, named past the count of tabs and every SheetN in
+// any case. The caller saves the open edit in a step before it, so one still open was refused, and no tab is added.
 export function addSheet(ctx: Context, apply: Apply): void {
-    if (!ctx.allowEdit) return;
-    if (!saveEdit(ctx, apply)) return;
+    if (!ctx.allowEdit || ctx.editingCellPosition.length > 0) return;
     const sheets = ctx.book.sheets();
     if (sheets.length >= MAX_SHEETS) {
         ctx.warning = REFUSED['too-many-sheets'];
