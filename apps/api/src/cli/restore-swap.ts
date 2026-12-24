@@ -92,6 +92,25 @@ export async function swap(): Promise<void> {
         );
     }
     const stagedData = join(restoring, RESTORING_DATA_DIR);
+    // Before the marker, as a run that finishes a cut-off swap may find the replaced data/ already moved aside, and
+    // before the copies, as a refusal would leave the mail keys in them.
+    let settled: number;
+    try {
+        settled = dropSettledUploads(stagedData, DATA);
+    } catch (error) {
+        return ui.fail(
+            `${record.archive} cannot be swapped in, as its pending uploads cannot be checked: ${describeError(error)}.`,
+            'Fix what it says, then run ./eigen restore again.',
+        );
+    }
+    if (settled) {
+        console.log(
+            glyphLine(
+                'warn',
+                `${settled} pending upload(s) in the archive are not replayed: data/ here already uploaded them`,
+            ),
+        );
+    }
 
     const asideOf = (path: string, at: Date) => buildSafetyCopyName(path, 'pre-restore', buildBackupStamp(at));
     const at = nextFreeTime(
@@ -114,24 +133,6 @@ export async function swap(): Promise<void> {
         leftover: join(dataAside, RESTORING_DIR),
         env,
     };
-    // Before the marker: a run that finishes a cut-off swap may find the replaced data/ already moved aside.
-    let settled: number;
-    try {
-        settled = dropSettledUploads(stagedData, DATA);
-    } catch (error) {
-        return ui.fail(
-            `${record.archive} cannot be swapped in, as its pending uploads cannot be checked: ${describeError(error)}.`,
-            'Fix what it says, then run ./eigen restore again.',
-        );
-    }
-    if (settled) {
-        console.log(
-            glyphLine(
-                'warn',
-                `${settled} pending upload(s) in the archive are not replayed: data/ here already uploaded them`,
-            ),
-        );
-    }
     writeMarker(marker);
     runSwap(ui, marker);
 }

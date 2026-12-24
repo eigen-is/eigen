@@ -104,9 +104,10 @@ export function dropSettledUploads(stagedDataDir: string, liveDataDir: string): 
     for (const homesDir of HOMES_DIRS) {
         const stagedHomes = path.join(stagedDataDir, homesDir);
         if (!fs.existsSync(stagedHomes)) continue;
-        for (const home of fs.readdirSync(stagedHomes)) {
-            for (const mountId of mountIdsIn(path.join(stagedHomes, home))) {
-                const mountDir = path.join(homesDir, home, PATHS.DRIVE.ROOT, mountId);
+        for (const entry of fs.readdirSync(stagedHomes, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue;
+            for (const mountId of mountIdsIn(path.join(stagedHomes, entry.name))) {
+                const mountDir = path.join(homesDir, entry.name, PATHS.DRIVE.ROOT, mountId);
                 dropped += dropSettledIn(path.join(stagedDataDir, mountDir), path.join(liveDataDir, mountDir));
             }
         }
