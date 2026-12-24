@@ -406,7 +406,7 @@ describe('a release of a line drag', () => {
         (axis, _, start, point, set) => {
             const ctx = grid(start);
             ctx[`${axis}FreezeDragging`] = true;
-            ctx.scrolling = true;
+            ctx.dragging = true;
             const area = cellAreaAt(10 * COLUMN, 10 * ROW);
             handleOverlayMouseMove(ctx, ctx.getRefs().globalCache, point, noInput(), area, noElements());
             expect(released(ctx, point, area)).toEqual(frozen(set));
@@ -613,7 +613,7 @@ describe('a resize', () => {
     test('moves its line under the pointer on the main pane, and its handle in the frozen pane', () => {
         const ctx = grid(FROZEN);
         ctx.colsResizing = true;
-        ctx.scrolling = true;
+        ctx.dragging = true;
         ctx.colsResizeStart = [0, 0];
         const container = noElements();
         const line = container.ownerDocument.createElement('div');
@@ -698,7 +698,7 @@ describe('a freeze line drag', () => {
     const drag = (axis: 'cols' | 'rows', event: MouseEvent) => {
         const ctx = grid(FROZEN);
         ctx[`${axis}FreezeDragging`] = true;
-        ctx.scrolling = true;
+        ctx.dragging = true;
         const container = noElements();
         const element = (className: string) => {
             const el = container.ownerDocument.createElement('div');
@@ -736,7 +736,7 @@ describe('a drag past an edge', () => {
     const dragged = () => {
         const ctx = grid();
         ctx.selectionActive = true;
-        ctx.scrolling = true;
+        ctx.dragging = true;
         ctx.selections = [];
         return ctx;
     };

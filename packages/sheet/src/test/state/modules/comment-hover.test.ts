@@ -147,7 +147,7 @@ describe('no comment', () => {
 
     test('while a press drags, such as a column resize or a fill', () => {
         const ctx = grid([[0, 0]]);
-        ctx.scrolling = true;
+        ctx.dragging = true;
         expect(hoverAt(ctx, 5, 5)).toBeNull();
     });
 

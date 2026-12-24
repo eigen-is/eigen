@@ -46,7 +46,7 @@ export function handleHeaderMouseDown(
         return;
     }
 
-    ctx.scrolling = true;
+    ctx.dragging = true;
 
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {

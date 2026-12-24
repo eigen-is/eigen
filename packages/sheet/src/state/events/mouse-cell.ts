@@ -107,7 +107,7 @@ export function handleCellAreaMouseDown(
     // A right-click inside the selection keeps it for the menu.
     if (e.button === 2 && inSelection(ctx, row, column)) return;
 
-    ctx.scrolling = true;
+    ctx.dragging = true;
 
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {

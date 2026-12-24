@@ -177,7 +177,7 @@ export const SheetOverlay: React.FC = () => {
                         !held &&
                         !draftCtx.pickingRange &&
                         !draftCtx.selectionActive &&
-                        !draftCtx.scrolling &&
+                        !draftCtx.dragging &&
                         move.target instanceof Node &&
                         cellArea.contains(move.target);
                     const cell = hovered ? getCellRowColumn(draftCtx, move, cellArea) : null;
@@ -225,7 +225,7 @@ export const SheetOverlay: React.FC = () => {
     const onMouseUp = useCallback(
         (nativeEvent: MouseEvent) => {
             // A click or a text selection in an open editor ends no drag, and the caret there stays put.
-            if (!getContext().scrolling) return;
+            if (!getContext().dragging) return;
             setContext((draftCtx, apply) => {
                 const cellArea = cellAreaRef.current;
                 const container = containerRef.current;

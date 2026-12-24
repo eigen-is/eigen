@@ -37,12 +37,12 @@ export function handleOverlayMouseMove(
 ) {
     onCellsMove(ctx, globalCache, e, cellArea, container);
 
-    if (!ctx.selectionActive && !ctx.scrolling) {
+    if (!ctx.selectionActive && !ctx.dragging) {
         updateCanvasHover(ctx, e, cellArea);
     }
 
     if (
-        ctx.scrolling ||
+        ctx.dragging ||
         ctx.selectionActive ||
         ctx.cellSelectMoving ||
         ctx.cellSelectExtending ||
@@ -79,7 +79,7 @@ export function handleOverlayMouseUp(
     }
 
     ctx.selectionActive = false;
-    ctx.scrolling = false;
+    ctx.dragging = false;
 
     if (ctx.rowsResizing) {
         ctx.rowsResizing = false;
@@ -152,7 +152,7 @@ function mouseRender(
     // A drag past an edge of the grid, headers included, scrolls it by half the distance past the edge, unless it drags
     // a resize or freeze line.
     const draggingLine = ctx.colsResizing || ctx.rowsResizing || ctx.colsFreezeDragging || ctx.rowsFreezeDragging;
-    if (ctx.scrolling && !draggingLine) {
+    if (ctx.dragging && !draggingLine) {
         const { viewX, viewY, width, height } = sheetPoint(ctx, e, cellArea);
         const x = viewX + SHEET_ROW_HEADER_WIDTH;
         const y = viewY + SHEET_COLUMN_HEADER_HEIGHT;
