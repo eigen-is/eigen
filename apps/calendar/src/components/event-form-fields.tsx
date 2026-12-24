@@ -1,22 +1,21 @@
 // The fields the New event and Edit event dialogs share: title, dates and times, all day, repeat, calendar, place,
-// notes, and whether the event is free and private. The dialogs own the state; this file moves an end along with its
+// notes, and whether the event is private. The dialogs own the state; this file moves an end along with its
 // start date, keeps it after a new start time, hands them only whole dates, and turns the fields into the start and end
 // a save sends.
 
 import { addDays, MAX_LOCAL_DATE, occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
 import { softMark } from '@workspace/lib/constants/colors';
-import type { CalendarOption, EventAvailability, EventVisibility } from '@workspace/lib/types/calendar';
+import type { CalendarOption, EventVisibility } from '@workspace/lib/types/calendar';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
 import { cn } from '@workspace/ui/lib/utils';
-import { AlignLeft, Briefcase, Calendar, Clock, MapPin, UsersRound } from 'lucide-react';
+import { AlignLeft, Calendar, Clock, Lock, MapPin, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
 import { calendarKey } from './calendar-utils';
@@ -61,23 +60,7 @@ export type EventFieldDetails = {
     location: string;
     calendarKey: string;
     visibility: EventVisibility;
-    availability: EventAvailability;
 };
-
-// What an event is until the user picks: a whole day, such as a holiday, leaves the time in it free.
-export function defaultAvailability(allDay: boolean): EventAvailability {
-    return allDay ? 'free' : 'busy';
-}
-
-const AVAILABILITY_OPTIONS = [
-    { value: 'busy', label: 'Busy' },
-    { value: 'free', label: 'Free' },
-] as const;
-
-const VISIBILITY_OPTIONS = [
-    { value: 'public', label: 'Default visibility' },
-    { value: 'private', label: 'Private' },
-] as const;
 
 type EventFormFieldsProps = {
     details: EventFieldDetails;
@@ -87,7 +70,7 @@ type EventFormFieldsProps = {
     calendarOptions: CalendarOption[];
     timezone: string;
     guests: ReactNode;
-    // An invitation's details belong to the organizer, but its copy is free and private as the guest says.
+    // An invitation's details belong to the organizer, but whether its copy is private is the guest's to say.
     detailsDisabled?: boolean;
 };
 
@@ -103,7 +86,6 @@ export function EventFormFields({
 }: EventFormFieldsProps) {
     const id = useId();
     const { allDay, startDate, startTime, endDate, endTime } = times;
-    const isPrivate = details.visibility === 'private';
 
     // The end moves along, so an event past midnight or over several days keeps its length.
     const handleStartDateChange = (newStart: string) => {
@@ -285,28 +267,22 @@ export function EventFormFields({
             )}
 
             <div className="flex items-start gap-3">
-                <Briefcase className="h-4 w-4 mt-2.5 text-muted-foreground shrink-0" />
-                <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap gap-2">
-                        <OptionSelect
-                            aria-label="Availability"
-                            value={details.availability}
-                            onChange={(availability) => onDetailsChange({ availability })}
-                            options={AVAILABILITY_OPTIONS}
+                <Lock className="h-4 w-4 text-muted-foreground shrink-0" />
+                <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                        <Checkbox
+                            id={`${id}-private`}
+                            aria-describedby={`${id}-private-description`}
+                            checked={details.visibility === 'private'}
+                            onCheckedChange={(checked) =>
+                                onDetailsChange({ visibility: checked ? 'private' : 'public' })
+                            }
                         />
-                        <OptionSelect
-                            aria-label="Visibility"
-                            aria-describedby={isPrivate ? `${id}-private` : undefined}
-                            value={details.visibility}
-                            onChange={(visibility) => onDetailsChange({ visibility })}
-                            options={VISIBILITY_OPTIONS}
-                        />
+                        <Label htmlFor={`${id}-private`}>Private</Label>
                     </div>
-                    {isPrivate && (
-                        <p id={`${id}-private`} className="text-xs text-muted-foreground">
-                            Only guests and people who can edit this calendar see the details.
-                        </p>
-                    )}
+                    <p id={`${id}-private-description`} className="text-xs text-muted-foreground">
+                        Only guests and people who can edit this calendar see the details.
+                    </p>
                 </div>
             </div>
         </div>

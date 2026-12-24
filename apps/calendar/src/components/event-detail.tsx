@@ -31,7 +31,7 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserNameCard } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import type { LucideIcon } from 'lucide-react';
-import { Briefcase, Calendar, Check, Download, HelpCircle, Lock, Pencil, Trash2, X as XIcon } from 'lucide-react';
+import { Calendar, Check, Download, HelpCircle, Lock, Pencil, Trash2, X as XIcon } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { useImperativeHandle, useMemo, useState } from 'react';
 import { EditEventDialog } from './edit-event-dialog';
@@ -82,7 +82,6 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
     const isPrivate = event.visibility === 'private';
-    const isFree = event.availability === 'free';
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
     const edit = () => {
         if (!canEdit) return;
@@ -184,7 +183,7 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                     attendees={attendees}
                     remainingAttendees={event.remainingAttendees}
                     meta={
-                        (calendarName || isPrivate || isFree) && (
+                        (calendarName || isPrivate) && (
                             <div className="min-w-0 space-y-1">
                                 {calendarName && (
                                     <MetaLine icon={Calendar}>
@@ -198,7 +197,6 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                                     </MetaLine>
                                 )}
                                 {isPrivate && <MetaLine icon={Lock}>Private</MetaLine>}
-                                {isFree && <MetaLine icon={Briefcase}>Free</MetaLine>}
                             </div>
                         )
                     }

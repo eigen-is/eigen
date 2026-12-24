@@ -1,6 +1,6 @@
 // The Edit event dialog: every field of an existing event and its guests. Its save sends only what the user changed,
 // after what a save of an event asks, such as which dates of a repeating event it changes, and a Save with nothing
-// changed just closes. An invitation from someone else only lets you pick its calendar and whether your copy is free and
+// changed just closes. An invitation from someone else only lets you pick its calendar and whether your copy is
 // private. The event's detail column mounts it anew for each opening. A field shows what the user changed, else the
 // event as it is now.
 
@@ -22,7 +22,7 @@ import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
 import { calendarKey } from './calendar-utils';
 import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
-import { buildEventTimes, defaultAvailability, EventFormFields, timesDiffer } from './event-form-fields';
+import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { useEventSaveSteps } from './hooks/use-event-save-steps';
 import { toTimeString } from './time-select';
@@ -74,8 +74,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
     };
     const { title, description, location } = { ...stored, ...typed };
     const { visibility } = { ...event, ...typed };
-    const availability =
-        typed.availability ?? (times.allDay === opened.allDay ? event.availability : defaultAvailability(times.allDay));
     // Each guest goes out as the server's stored line for them, with its reply and stamp.
     const serverAttendees = event.data?.attendees ?? [];
     const withReplies = (guests: readonly Attendee[] | undefined) =>
@@ -103,7 +101,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                 timezone: allDay ? null : (event.timezone ?? viewerTimeZone()),
             }),
             ...(visibility !== event.visibility && { visibility }),
-            ...(availability !== event.availability && { availability }),
             ...(guestsDiffer && { data: { attendees: guests } }),
         };
     };
@@ -143,7 +140,6 @@ export function EditEventDialog({ open, onOpenChange, event, ownerId, onSaved }:
                             location,
                             calendarKey: selectedCalKey,
                             visibility,
-                            availability,
                         }}
                         onDetailsChange={edit}
                         times={times}

@@ -14,18 +14,15 @@ import {
     viewerTimeZone,
 } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
-import type { Attendee, EventAvailability } from '@workspace/lib/types/calendar';
+import type { Attendee } from '@workspace/lib/types/calendar';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { useState } from 'react';
 import { AttendeeEditor, useGuestInput } from './attendee-editor';
 import { calendarKey } from './calendar-utils';
 import type { EventFieldDetails, EventFieldTimes } from './event-form-fields';
-import { buildEventTimes, defaultAvailability, EventFormFields, timesDiffer } from './event-form-fields';
+import { buildEventTimes, EventFormFields, timesDiffer } from './event-form-fields';
 import { roundToNext15Minutes, toTimeString } from './time-select';
-
-// Until the user picks one, the availability follows All day.
-type NewEventDetails = Omit<EventFieldDetails, 'availability'> & { availability?: EventAvailability };
 
 // The form's start and end fields: an all-day event's end is its last day, as the end date field shows it.
 export type NewEventTimes = { start: Date; end: Date; allDay: boolean };
@@ -70,7 +67,7 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
             endTime: toTimeString(end),
         };
     });
-    const [details, setDetails] = useState<NewEventDetails>({
+    const [details, setDetails] = useState<EventFieldDetails>({
         title: '',
         description: '',
         location: '',
@@ -80,7 +77,6 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
     const [times, setTimes] = useState(seed);
     const [attendees, setAttendees] = useState<Attendee[]>([]);
     const guestInput = useGuestInput({ attendees, onChange: setAttendees });
-    const availability = details.availability ?? defaultAvailability(times.allDay);
 
     // Until the user picks one, the default calendar follows the list.
     const defaultCal = calendarOptions.find((c) => c.id === defaultCalendar(calendars ?? [])?.id);
@@ -96,7 +92,6 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
         selectedCalKey !== defaultCalKey ||
         timesDiffer(times, seed) ||
         details.visibility !== 'public' ||
-        availability !== defaultAvailability(seed.allDay) ||
         attendees.length > 0 ||
         guestInput.hasText;
 
@@ -120,13 +115,12 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
                     rrule: times.rrule,
                     timezone: times.allDay ? null : viewerTimeZone(),
                     visibility: details.visibility,
-                    availability,
                     data: guests.length > 0 ? { attendees: guests } : undefined,
                 });
             }}
         >
             <EventFormFields
-                details={{ ...details, calendarKey: selectedCalKey, availability }}
+                details={{ ...details, calendarKey: selectedCalKey }}
                 onDetailsChange={(change) => setDetails({ ...details, ...change })}
                 times={times}
                 onTimesChange={(change) => setTimes({ ...times, ...change })}
