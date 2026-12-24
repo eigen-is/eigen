@@ -70,6 +70,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. A click on it opens the team or person in Admin, and one about a backup opens the page for that backup
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
 - **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
+- **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if the document was still shared with you and you kept it open. So is what you type next
 - **Large documents on a slow connection** — a large spreadsheet or other document opens on a slow connection, where it could keep loading forever. It gets five minutes to come in
 - **Links to a section on the public site** — a link to a heading of an About page, article or blog post stops at that heading. Pictures and films that loaded late could leave you far above it
 

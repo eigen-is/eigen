@@ -41,11 +41,13 @@ import {
 } from '../setup';
 import { eventually } from '../wait-test-helpers';
 
-// Read is checked when a collab socket opens and again on its 15 s keepalive, along with its session. So a socket that
-// lost read or whose session ended closes at the next tick, whichever way the row went. Needs a real listening server.
-// The tests run a tick by hand: the callback each socket gave setInterval, the real one, with no wait.
+// A collab socket closes at its next 15 s tick when its reader lost read or got write, or their session ended,
+// whichever way the row changed. The tests run a tick by hand: the callback each socket gave setInterval, the real one,
+// with no wait. Needs a real listening server.
 
 const REVOKED = { code: COLLAB_ACCESS_LOST_CLOSE, reason: COLLAB_ACCESS_LOST_REASON };
+// What a close without a code reads as in the tab, which then reconnects by itself.
+const RECONNECT = { code: 1000, reason: '' };
 
 let ctx: TestContext;
 let orgId: string;
@@ -111,12 +113,16 @@ async function docSharedWith(owner: TestUser, teamId: string, ...direct: TestUse
     return { mountId, docId };
 }
 
-// A doc in the owner's Home that names each user in its ACL, with write.
-async function docNaming(owner: TestUser, ...direct: TestUser[]) {
+// A doc in the owner's Home that names each user in its ACL, as one who may edit it or only view it.
+async function docNaming(owner: TestUser, access: 'read' | 'write', ...direct: TestUser[]) {
     const { mountId, docId } = await newDoc(owner);
-    const acl = direct.map((user) => ({ id: user.email, read: true, write: true }));
+    const acl = direct.map((user) => ({ id: user.email, read: true, write: access === 'write' }));
     await (await getHome(owner.id)).drive.updateACLDelta(mountId, docId, { add: acl });
     return { mountId, docId };
+}
+
+function giveWrite(drive: Drive, { mountId, docId }: Doc, user: TestUser): Promise<void> {
+    return drive.updateACLDelta(mountId, docId, { add: [{ id: user.id, read: true, write: true }] });
 }
 
 function connect(user: TestUser, ownerId: string, mountId: string, docId: string) {
@@ -130,16 +136,20 @@ function connect(user: TestUser, ownerId: string, mountId: string, docId: string
     let frames = 0;
     // The kind of each sync frame: only a step 2 or an update carries document content.
     const syncFrames: number[] = [];
+    const received = new Y.Doc();
     ws.onmessage = ({ data }) => {
         if (!(data instanceof ArrayBuffer)) return;
         frames++;
         const decoder = decoding.createDecoder(new Uint8Array(data));
-        if (decoding.readVarUint(decoder) === COLLAB_SYNC_MESSAGE) syncFrames.push(decoding.readVarUint(decoder));
+        if (decoding.readVarUint(decoder) !== COLLAB_SYNC_MESSAGE) return;
+        const kind = decoding.readVarUint(decoder);
+        syncFrames.push(kind);
+        if (kind !== syncProtocol.messageYjsSyncStep1) Y.applyUpdate(received, decoding.readVarUint8Array(decoder));
     };
     const closed = new Promise<{ code: number; reason: string }>((resolve) => {
         ws.onclose = ({ code, reason }) => resolve({ code, reason });
     });
-    return { ws, closed, syncFrames, frames: () => frames };
+    return { ws, closed, syncFrames, received, frames: () => frames };
 }
 
 type Socket = ReturnType<typeof connect>;
@@ -159,6 +169,18 @@ async function expectStillReceiving(socket: Socket, ownerId: string, mountId: st
     const document = await (await getHome(ownerId)).drive.getCollabDocument(mountId, docId);
     document.doc.getMap('probe').set('edit', crypto.randomUUID());
     await eventually(() => socket.frames() > before, 'the edit to reach the socket', 5_000);
+}
+
+// Resolves once the document has handled the frame, its write check included.
+async function sendHandled(document: CollabDocument, socket: Socket, frame: Uint8Array<ArrayBuffer>): Promise<void> {
+    const handled = spyOn(document, 'handleMessage');
+    try {
+        socket.ws.send(frame);
+        await eventually(() => handled.mock.calls.length === 1, 'the frame to reach the document');
+        await handled.mock.results[0]?.value;
+    } finally {
+        handled.mockRestore();
+    }
 }
 
 describe('a membership that goes closes the sockets that lost read at the next tick', () => {
@@ -254,7 +276,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
     test('deletion of a user the ACL names, whose entry stays', async () => {
         const [removed, sibling] = await Promise.all([newUser('removed'), newUser('sibling')]);
         const owner = ctx.alice.user;
-        const { mountId, docId } = await docNaming(owner, removed, sibling);
+        const { mountId, docId } = await docNaming(owner, 'write', removed, sibling);
         const removedSocket = await openSocket(removed, owner.id, mountId, docId);
         const siblingSocket = await openSocket(sibling, owner.id, mountId, docId);
 
@@ -269,7 +291,7 @@ describe('a membership that goes closes the sockets that lost read at the next t
     test('deletion of a guest the ACL names, and the guest beside them stays', async () => {
         const [removed, stays] = await Promise.all([createTestGuest('Removed'), createTestGuest('Stays')]);
         const owner = ctx.alice.user;
-        const { mountId, docId } = await docNaming(owner, removed, stays);
+        const { mountId, docId } = await docNaming(owner, 'write', removed, stays);
         const removedSocket = await openSocket(removed, owner.id, mountId, docId);
         const staysSocket = await openSocket(stays, owner.id, mountId, docId);
 
@@ -336,7 +358,7 @@ describe('a session that ends closes the sockets it opened at the next tick', ()
     test("an admin's password reset closes them whether or not the user may still read, and no one else's", async () => {
         const [locked, stays] = await Promise.all([newUser('locked'), newUser('stays')]);
         const owner = ctx.alice.user;
-        const shared = await docNaming(owner, locked, stays);
+        const shared = await docNaming(owner, 'write', locked, stays);
         const own = await newDoc(locked);
         const sharedSocket = await openSocket(locked, owner.id, shared.mountId, shared.docId);
         const ownSocket = await openSocket(locked, locked.id, own.mountId, own.docId);
@@ -452,7 +474,7 @@ describe('a share that goes', () => {
     ])('%s: the edit in between is refused and closes the socket at once', async (_label, left) => {
         const sharee = await newUser('sharee');
         const owner = ctx.alice.user;
-        const { mountId, docId } = await docNaming(owner, sharee);
+        const { mountId, docId } = await docNaming(owner, 'write', sharee);
         const shareeSocket = await openSocket(sharee, owner.id, mountId, docId);
         const ownerSocket = await openSocket(owner, owner.id, mountId, docId);
         const drive = (await getHome(owner.id)).drive;
@@ -466,15 +488,8 @@ describe('a share that goes', () => {
             docId,
             left ? { add: [{ id: sharee.id, ...left }] } : { remove: [sharee.id] },
         );
-        const handled = spyOn(document, 'handleMessage');
-        try {
-            shareeSocket.ws.send(editFrame('refused'));
-            await eventually(async () => handled.mock.calls.length === 1, 'the edit to reach the document');
-            await handled.mock.results[0]?.value;
-        } finally {
-            handled.mockRestore();
-        }
-        await drive.updateACLDelta(mountId, docId, { add: [{ id: sharee.id, read: true, write: true }] });
+        await sendHandled(document, shareeSocket, editFrame('refused'));
+        await giveWrite(drive, { mountId, docId }, sharee);
 
         expect(await shareeSocket.closed).toEqual(REVOKED);
         expect(probe.has('refused')).toBe(false);
@@ -484,8 +499,8 @@ describe('a share that goes', () => {
     test('the tick leaves the readers of another document, and a writer who keeps read', async () => {
         const [revoked, demoted] = await Promise.all([newUser('revoked'), newUser('demoted')]);
         const owner = ctx.alice.user;
-        const untouched = await docNaming(owner, revoked);
-        const changed = await docNaming(owner, revoked, demoted);
+        const untouched = await docNaming(owner, 'write', revoked);
+        const changed = await docNaming(owner, 'write', revoked, demoted);
         const drive = (await getHome(owner.id)).drive;
         const untouchedSocket = await openSocket(revoked, owner.id, untouched.mountId, untouched.docId);
         const revokedSocket = await openSocket(revoked, owner.id, changed.mountId, changed.docId);
@@ -539,7 +554,7 @@ describe('a share that goes', () => {
     test('a new email keeps the socket, as the ACL names the person by id', async () => {
         const sharee = await newUser('sharee');
         const owner = ctx.alice.user;
-        const { mountId, docId } = await docNaming(owner, sharee);
+        const { mountId, docId } = await docNaming(owner, 'write', sharee);
         const socket = await openSocket(sharee, owner.id, mountId, docId);
 
         await getAuthDrizzleDb()
@@ -552,14 +567,85 @@ describe('a share that goes', () => {
     });
 });
 
+// Yjs parks a tab's later edits behind a refused one, so the tab has to send it again. Its reconnect does.
+describe('a reader who gets write', () => {
+    // A reader's tab on a doc that holds "base", with the frame of each edit it makes.
+    async function readerTab() {
+        const reader = await newUser('reader');
+        const owner = ctx.alice.user;
+        const doc = await docNaming(owner, 'read', reader);
+        const drive = (await getHome(owner.id)).drive;
+        const document = await drive.getCollabDocument(doc.mountId, doc.docId);
+        document.doc.getText('text').insert(0, 'base');
+        const socket = await openSocket(reader, owner.id, doc.mountId, doc.docId);
+        const tab = new Y.Doc();
+        Y.applyUpdate(tab, Y.encodeStateAsUpdate(document.doc));
+        let frame = syncUpdateMessage(tab);
+        tab.on('update', (update: Uint8Array) => {
+            frame = syncFrame((encoder) => syncProtocol.writeUpdate(encoder, update));
+        });
+        const type = (edit: (text: Y.Text) => void) => {
+            edit(tab.getText('text'));
+            return sendHandled(document, socket, frame);
+        };
+        return { reader, owner, doc, drive, document, socket, tab, type };
+    }
+
+    const insertion = (text: Y.Text) => text.insert(text.length, ' refused');
+
+    test.each([
+        ['insertion', insertion, 'base refused later'],
+        ['deletion', (text: Y.Text) => text.delete(0, 4), ' later'],
+    ])('a refused %s and the edit after it are stored once the tab reconnects', async (_label, refused, whole) => {
+        const { reader, owner, doc, drive, document, socket, tab, type } = await readerTab();
+        const { mountId, docId } = doc;
+        const watcher = await openSocket(owner, owner.id, mountId, docId);
+        Y.applyUpdate(watcher.received, Y.encodeStateAsUpdate(document.doc));
+        await type(refused);
+        expect(document.doc.getText('text').toString()).toBe('base');
+
+        await giveWrite(drive, doc, reader);
+        await type((text) => text.insert(text.length, ' later'));
+        expect(await socket.closed).toEqual(RECONNECT);
+
+        const reconnected = await openSocket(reader, owner.id, mountId, docId);
+        reconnected.ws.send(syncFrame((encoder) => syncProtocol.writeSyncStep2(encoder, tab)));
+        const watched = watcher.received.getText('text');
+        await eventually(() => watched.toString() === whole, 'both edits at the watcher', 5_000);
+        const res = await authedRequest(owner.sessionToken, `/collab/${owner.id}/${mountId}/${docId}/state`);
+        const stored = new Y.Doc();
+        Y.applyUpdate(stored, new Uint8Array(await res.arrayBuffer()));
+        expect(stored.getText('text').toString()).toBe(whole);
+    });
+
+    test('and types nothing more reconnects at the next tick', async () => {
+        const { reader, doc, drive, socket, type } = await readerTab();
+        await type(insertion);
+
+        await giveWrite(drive, doc, reader);
+        await tick();
+
+        expect(await socket.closed).toEqual(RECONNECT);
+    });
+
+    test('a reader who gets no write keeps the socket after a refused edit and a tick', async () => {
+        const { owner, doc, socket, type } = await readerTab();
+        await type(insertion);
+
+        await tick();
+
+        await expectStillReceiving(socket, owner.id, doc.mountId, doc.docId);
+    });
+});
+
 describe('an open that is still loading the document', () => {
     // A removal or an ACL change finds no connection on a document that still loads. The socket sends its frame, which
-    // waits for the open, then `revoke` runs, then the load ends.
-    async function revokeDuringLoad(
+    // waits for the open, then `change` runs, then the load ends, and the socket closes.
+    async function changeDuringLoad(
         user: TestUser,
         { mountId, docId }: Doc,
         frame: Uint8Array,
-        revoke: () => Promise<unknown>,
+        change: () => Promise<unknown>,
     ): Promise<Socket> {
         const owner = ctx.alice.user;
         const loading = Promise.withResolvers<void>();
@@ -575,9 +661,9 @@ describe('an open that is still loading the document', () => {
             });
             await eventually(() => inits.mock.calls.length === 1, 'one document init', 10_000);
             socket.ws.send(new Uint8Array(frame));
-            await revoke();
+            await change();
             loading.resolve();
-            expect(await socket.closed).toEqual(REVOKED);
+            await socket.closed;
             return socket;
         } finally {
             inits.mockRestore();
@@ -598,29 +684,31 @@ describe('an open that is still loading the document', () => {
         const teamId = await newTeamWith(removed);
         const doc = await docSharedWith(ctx.alice.user, teamId);
 
-        const socket = await revokeDuringLoad(removed, doc, syncStep1Frame(), async () => {
+        const socket = await changeDuringLoad(removed, doc, syncStep1Frame(), async () => {
             await removeMember(ctx, teamId, removed.id);
         });
 
+        expect(await socket.closed).toEqual(REVOKED);
         expect(contentFrames(socket)).toEqual([]);
     });
 
     test('an ACL change closes it with no content', async () => {
         const removed = await newUser('removed');
-        const doc = await docNaming(ctx.alice.user, removed);
+        const doc = await docNaming(ctx.alice.user, 'write', removed);
         const drive = (await getHome(ctx.alice.user.id)).drive;
 
-        const socket = await revokeDuringLoad(removed, doc, syncStep1Frame(), () =>
+        const socket = await changeDuringLoad(removed, doc, syncStep1Frame(), () =>
             drive.updateACLDelta(doc.mountId, doc.docId, { remove: [removed.id] }),
         );
 
+        expect(await socket.closed).toEqual(REVOKED);
         expect(contentFrames(socket)).toEqual([]);
     });
 
     test("a deleted writer's edit that waited for the open changes nothing", async () => {
         const removed = await newUser('removed');
         const owner = ctx.alice.user;
-        const doc = await docNaming(owner, removed);
+        const doc = await docNaming(owner, 'write', removed);
         const edit = new Y.Doc();
         edit.getMap('probe').set('edit', 'from the deleted user');
 
@@ -628,10 +716,11 @@ describe('an open that is still loading the document', () => {
         // the frame was dropped or has gone on to the write check.
         const writeChecks = spyOn(SharedDrive.prototype, 'canWrite');
         try {
-            await revokeDuringLoad(removed, doc, syncUpdateMessage(edit), async () => {
+            const socket = await changeDuringLoad(removed, doc, syncUpdateMessage(edit), async () => {
                 const res = await deleteUser(removed.id);
                 expect(res.status).toBe(200);
             });
+            expect(await socket.closed).toEqual(REVOKED);
             expect(writeChecks).not.toHaveBeenCalled();
         } finally {
             writeChecks.mockRestore();
@@ -639,6 +728,17 @@ describe('an open that is still loading the document', () => {
 
         const document = await (await getHome(owner.id)).drive.getCollabDocument(doc.mountId, doc.docId);
         expect(document.doc.getMap('probe').size).toBe(0);
+    });
+
+    test('a reader who gets write meanwhile reconnects to open with it', async () => {
+        const reader = await newUser('reader');
+        const doc = await docNaming(ctx.alice.user, 'read', reader);
+        const drive = (await getHome(ctx.alice.user.id)).drive;
+
+        const socket = await changeDuringLoad(reader, doc, syncStep1Frame(), () => giveWrite(drive, doc, reader));
+
+        expect(await socket.closed).toEqual(RECONNECT);
+        expect(contentFrames(socket)).toEqual([]);
     });
 });
 
@@ -665,7 +765,7 @@ describe('the tick', () => {
     test('a check that fails keeps the socket, and the next tick asks again', async () => {
         const sharee = await newUser('sharee');
         const owner = ctx.alice.user;
-        const { mountId, docId } = await docNaming(owner, sharee);
+        const { mountId, docId } = await docNaming(owner, 'write', sharee);
         const socket = await openSocket(sharee, owner.id, mountId, docId);
         await (await getHome(owner.id)).drive.updateACLDelta(mountId, docId, { remove: [sharee.id] });
         const canRead = spyOn(Drive.prototype, 'readerAccess').mockImplementationOnce(() => {

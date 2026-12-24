@@ -86,7 +86,7 @@ The caps count units, and one enormous block passes all of them. So `applyPrevie
 
 ## A board previews what its own document holds
 
-A board's preview reads the columns and cards with the readers the Stickies app uses, `readBoard` and `readCard` ([STICKIES.md](STICKIES.md#roots-are-read-through-typed-accessors)), so a card the board hides is hidden in the preview too. A card from an old board that has no thread yet is hidden in the preview until someone who may edit opens the board, which gives it one ([STICKIES.md](STICKIES.md#a-writers-open-gives-a-card-without-a-thread-its-own)). The browser does not load the board and draw it itself: reading its stored state counts as an open, so every glance would land on Recent.
+A board's preview reads the columns and cards with the readers the Stickies app uses, `readBoard` and `readCard` ([STICKIES.md](STICKIES.md#roots-are-read-through-typed-accessors)), so a card the board hides is hidden in the preview too. A card from an old board that has no thread yet is hidden in the preview until someone who may edit opens the board, or gets write while it is open, which gives it one ([STICKIES.md](STICKIES.md#a-writers-tab-gives-a-card-without-a-thread-its-own)). The browser does not load the board and draw it itself: reading its stored state counts as an open, so every glance would land on Recent.
 
 A card's cover is its first attached image that has a thumbnail, as on the board. The other documents get a map of large preview URLs for every media file, with no file type in it, so a PDF could end up in an `<img>`. A board gets a map of its own (`buildCoverUrlMap`, `document/media.ts`), which lists only images with a thumbnail, by the thumbnail's URL, so a cover never costs a full-size preview.
 
