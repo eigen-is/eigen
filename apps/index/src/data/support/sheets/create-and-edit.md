@@ -30,7 +30,7 @@ Hold **Ctrl** (Mac: **⌘**) while you click to add another range. Press **Ctrl+
 
 Press **Ctrl+C** to copy, **Ctrl+X** to cut, and **Ctrl+V** to paste (Mac: **⌘C**, **⌘X**, and **⌘V**). The **Edit** menu has the same commands.
 
-When you paste in the same browser tab, the cells bring their formatting, links, drop-down lists, and conditional formatting, and replace what the cells they land on had.
+When you paste into the same spreadsheet, in the same browser tab, the cells bring their formatting, links, drop-down lists, and conditional formatting, and replace what the cells they land on had.
 
 To paste only the values, without formulas or formatting, press **Ctrl+Shift+V** (Mac: **⇧⌘V**, in Safari **⌥⇧⌘V**), or choose **Paste values only** in the **Edit** menu or the right-click menu. The cells you paste into keep their own formatting. Text from another app pastes as plain text this way.
 
