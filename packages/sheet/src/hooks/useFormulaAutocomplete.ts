@@ -1,6 +1,6 @@
-// The keys and the insert of the function-name list under a formula being typed, for both formula editors, such as
-// the cell editor and the formula bar. Both read the workbook's function candidates; a pick goes into the
-// one being typed in, with a copy in the other, and closes the list. Arrows and Escape go through useSuggestions.
+// The keys and the insert of the function-name list under a formula being typed, for both formula editors,
+// the cell editor and the formula bar. Both read the workbook's function candidates; a pick goes into the one being
+// typed in, with a copy in the other, and closes the list. Arrows and Escape go through useSuggestions.
 
 import { useSuggestions } from '@workspace/ui/hooks/use-suggestions';
 import type React from 'react';
@@ -10,7 +10,6 @@ import { insertFormulaFunctionDom } from '../state';
 
 type UseFormulaAutocompleteOptions = {
     targetRef: { readonly current: HTMLElement | null };
-    // The other editor, which shows the same edit.
     copyToRef: { readonly current: HTMLElement | null };
     enabled: boolean;
 };
