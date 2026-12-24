@@ -1,5 +1,5 @@
-// A label in the sidebar has an Edit label pencil. A mouse user sees it on hover only, at 80% and at 100% under the
-// pointer, and Tab reaches and shows it.
+// A label in the sidebar has a pencil that names it, such as Edit label Urgent. A mouse user sees it on hover only, at
+// 80% and at 100% under the pointer, and Tab reaches and shows it.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
@@ -33,7 +33,7 @@ async function renderLabels() {
     });
     await router.load();
     const { unmount } = await renderInDocument(createElement(RouterProvider, { router }));
-    const button = document.querySelector<HTMLButtonElement>('button[aria-label="Edit label"]');
+    const button = document.querySelector<HTMLButtonElement>('button[aria-label="Edit label Urgent"]');
     if (!button?.parentElement) throw new Error('the label has no pencil');
     return { router, button, wrapper: button.parentElement, unmount };
 }

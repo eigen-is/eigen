@@ -63,7 +63,7 @@ export function LabelManager({
                     return (
                         <EditableSidebarItem
                             key={label.id}
-                            editLabel="Edit label"
+                            editLabel={`Edit label ${label.name}`}
                             onEdit={() => handleEditClick(label)}
                             condensed={condensed}
                         >

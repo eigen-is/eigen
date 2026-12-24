@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, folders, organize]
 related: [mail/move-email-between-folders, mail/get-started, mail/team-mailbox]
 order: 55
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 Make your own folders to file mail by client, project, or anything else you like. They sit in the sidebar under **Folders**, below the six standard mailboxes, and your other mail apps show them too.
@@ -23,7 +23,7 @@ Mail refuses a name that is empty, holds a dot or a slash or a control character
 
 ## Rename a folder
 
-1. Point at the folder in the sidebar and click the pencil (**Edit folder**).
+1. Point at the folder in the sidebar and click the pencil icon.
 2. Change the **Folder name**.
 3. Click **Save**.
 
@@ -31,7 +31,7 @@ A folder inside it stays inside it, under the new name.
 
 ## Delete a folder
 
-1. Point at the folder in the sidebar and click the pencil (**Edit folder**).
+1. Point at the folder in the sidebar and click the pencil icon.
 2. Click the trash button (**Delete folder**).
 3. Click **Delete**.
 

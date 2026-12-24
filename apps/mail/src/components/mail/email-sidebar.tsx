@@ -123,7 +123,7 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                 {customMailboxList.map(({ mailbox, item }) => (
                     <EditableSidebarItem
                         key={item.path}
-                        editLabel="Edit folder"
+                        editLabel={`Edit folder ${item.name}`}
                         onEdit={() => folderDialog.openDialog(mailbox)}
                         condensed={condensed}
                     >
