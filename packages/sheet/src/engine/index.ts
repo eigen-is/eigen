@@ -16,4 +16,4 @@ export type {
     DataBar,
 } from './conditional-format';
 export { evaluateConditionalFormat, rangeWithout, withRuleLook } from './conditional-format';
-export { breaksLineAfter, horizontalAlign, verticalAlign, wrapsText } from './format';
+export { breaksLineAfter, horizontalAlign, textColor, verticalAlign, wrapsText } from './format';

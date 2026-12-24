@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { format, formatColor } from 'numfmt';
-import { formatKind, numberDisplay, numberFormatError } from '../../format';
+import { formatKind, numberColor, numberDisplay, numberFormatError } from '../../format';
 import { valueAsText } from '../../format/number-display';
+import { NA } from '../../values/errors';
 import { grouped, seeded, typedDecimal } from './typed-decimal';
 
 // A day before day 0 has its own weekday, with or without a time: 15 March 1512 was a Friday, and -0.25 is the
@@ -167,6 +168,34 @@ describe('numberDisplay', () => {
     test('a mask renders exponent-form values through the mask', () => {
         expect(numberDisplay(1.5e-10, '0.00E+00')).toBe('1.50E-10');
         expect(numberDisplay(2e-7, '0.00%')).toBe('0.00%');
+    });
+});
+
+// numfmt names a color in lowercase, and gives the hex of a numbered one.
+describe('numberColor', () => {
+    test.each([
+        [-5, '0;[Red]-0', '#ff0000'],
+        [5, '0;[Red]-0', undefined],
+        [-5, '[Red]0;-0', undefined],
+        [5, '[Black]0', '#000000'],
+        [5, '[BLUE]0', '#0000ff'],
+        [5, '[Cyan]0', '#00ffff'],
+        [5, '[green]0', '#00ff00'],
+        [5, '[Magenta]0', '#ff00ff'],
+        [5, '[White]0', '#ffffff'],
+        [5, '[Yellow]0', '#ffff00'],
+        [5, '[Color 10]0', '#008000'],
+        [20, '[Red][>10]0;[Blue]0', '#ff0000'],
+        [2, '[Red][>10]0;[Blue]0', '#0000ff'],
+        ['a', '[Blue]0', undefined],
+        ['a', '0;0;0;[Red]@', '#ff0000'],
+        [true, '0;0;0;[Red]@', '#ff0000'],
+        [NA, '0;0;0;[Red]@', '#ff0000'],
+        [5, '[$€-2] 0', undefined],
+        [5, '[Red]0;;;;;', undefined],
+        [5, undefined, undefined],
+    ] as const)('%p under %s is %p', (value, fa, color) => {
+        expect(numberColor(value, fa)).toBe(color);
     });
 });
 

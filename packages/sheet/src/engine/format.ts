@@ -1,9 +1,9 @@
-// Between a cell's value and its text, both ways. How the grid, a copy and the export show a value: its alignment, where
-// wrapped text breaks, a number on the clipboard. And what a typed text is: 25% is 0.25 in a percent format, and that
-// format and the cell's own decide which one the cell then has. The writers of typed cells and the filter menu read text
-// here; showing a number in its format is the formula package's numberDisplay.
+// Between a cell's value and its text, both ways. How the grid, a copy and the export show a value: its alignment, its
+// color, where wrapped text breaks, a number on the clipboard. And what a typed text is: 25% is 0.25 in a percent
+// format, and that format and the cell's own decide which one the cell then has. The writers of typed cells and the
+// filter menu read text here; showing a number in its format is the formula package's numberDisplay.
 
-import { formatKind, isError } from '@workspace/formula/format';
+import { formatKind, isError, numberColor } from '@workspace/formula/format';
 import { parseDateTime, parseNumber, serialDate } from '@workspace/formula/text';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { Literal } from './book/handle';
@@ -32,6 +32,13 @@ export function horizontalAlign(look: Readonly<Pick<CellAttrs, 'ht'>>, value: Li
 // Google Sheets. A cell stores none for the bottom it was never given, so every reader asks here.
 export function verticalAlign(look: Readonly<Pick<CellAttrs, 'vt'>>): '0' | '1' | '2' {
     return look.vt === 0 ? '0' : look.vt === 1 ? '1' : '2';
+}
+
+// The color of a cell's text: the one its number format gives the value, else the look's own. An empty cell
+// has no text for its format to color.
+export function textColor(look: Readonly<Pick<CellAttrs, 'fa' | 'fc'>>, value: Literal | null): CellAttrs['fc'] {
+    if (value === null) return look.fc;
+    return numberColor(value, look.fa) ?? look.fc;
 }
 
 // A number as text, in a formula and on the clipboard: Excel's 15 significant digits, so 0.1+0.2 is "0.3", and

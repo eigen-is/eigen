@@ -9,7 +9,7 @@ import type { CellBorderSides } from '@workspace/lib/sheets';
 import { borderSidesToCss, cellFontName, cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CellFormatStyle, DataBar, Literal } from '@workspace/sheet/engine';
-import { horizontalAlign, verticalAlign, withRuleLook, wrapsText } from '@workspace/sheet/engine';
+import { horizontalAlign, textColor, verticalAlign, withRuleLook, wrapsText } from '@workspace/sheet/engine';
 import { cssColorToHex, isTransparentCssColor } from '../../document/colors';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from './cell-style';
 
@@ -82,8 +82,8 @@ export function buildCellStyle(
     if (look.bl === 1) parts.push('font-weight:bold');
     if (look.it === 1) parts.push('font-style:italic');
     if (look.fs !== undefined) parts.push(`font-size:${cellFontSize(look.fs)}pt`);
-    const textColor = cssColor(look.fc);
-    if (textColor) parts.push(`color:${textColor}`);
+    const fontColor = cssColor(textColor(look, value));
+    if (fontColor) parts.push(`color:${fontColor}`);
     const cellColor = cssColor(look.bg);
     if (cellColor) parts.push(`background:${cellColor}`);
     // A rotated cell's span is placed absolutely, so no alignment acts on it. Any other writes its own or Excel's
