@@ -78,6 +78,17 @@ The hold belongs to the drag, so a card has no long-press of its own: a 500 ms `
 
 On a phone a column fills the screen and the board snaps to whole columns, so a drag reaches another column by paging (`useEdgePaging`, `hooks/use-edge-paging.ts`): a finger held at the board's left or right edge for `EDGE_HOLD_MS` slides it one column that way, and one more for each further hold. dnd-kit's edge scroll skips the board there (`canScroll`), since it moves a few pixels at a time and the snap pulls each step back, so the board did not move at all. It still scrolls a column's own list. The hook reads the finger from `pointermove` on the window, which a touch drag keeps firing because dnd-kit stops the browser's panning.
 
+## A follower scrolls every column, and snaps again only from their own scroll
+
+A click on someone's picture follows them ([COLLAB.md § A view is shared as a place](COLLAB.md#a-view-is-shared-as-a-place-in-the-document-never-as-pixels)). On a board what they see is the column in the middle of their screen and, for every column that isn't at its top, the first card in view and how much of it is scrolled away. So everyone has the same card at the top of a column, also of one off their screen and with cards of another height on a phone. `boardView` (`apps/stickies/src/components/stickies/board-view.ts`) reads that off the page and finds it back, and `useBoardFollow` wires it.
+
+- **At the start of a board "the middle" is the column the snap would rest at.** Several columns are as near to the middle as they can get there, and naming the one that happens to lie in the middle would push a follower with the same window a bit off the start.
+- **A smaller screen shifts to the thing the person moved last,** their mouse or the card they have open or drag. The leader sends how much of that column they see and how much room is under the spot, so a window of the same size never shifts. A phone shows the whole column with that thing.
+- **The snap and the smooth scrolling are off while you follow, and come back with your own next sideways scroll.** A shifted board stands between two columns, so a snap at the moment Follow ends would slide it under the click that ended it.
+- **A mouse is a spot on a card, or on a column where no card is.** It is the nearest card between, beside and under cards, so the arrow has a place everywhere. It hides when that card is scrolled away or filtered out for the follower.
+- **`boardView` counts on the shape of a `Column`:** the header first, the scrolling list last, and in the list's first child one element per card in order. It finds a card by its place in that row, which keeps a frame under a millisecond on 20 columns of 100 cards. `board-view.test.tsx` renders the real `Column`, so another shape fails there.
+- **A card or column that is gone leaves that scroll alone,** and the view leaves out the columns farthest from the middle when it would pass the size the server takes ([COLLAB.md](COLLAB.md#awareness-frames-are-validated-before-apply)).
+
 ## The board reuses the comment UI
 
 Most of `board.tsx` wires shared comment modules rather than board code:
