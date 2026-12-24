@@ -27,7 +27,7 @@ import {
 
 export function isClickableNotification(type: string, tag: string | null): boolean {
     if (type === 'admin-alert') return !!tag && adminAlertLink(tag) !== null;
-    // An answer that came from deleting an invitation has no event left to open.
+    // An answer that came from deleting an invitation, or one date of it, is about something that is gone.
     if (type === 'calendar-invite-unsent') return !!tag;
     return [
         ...CHAT_NOTIFICATION_TYPES,

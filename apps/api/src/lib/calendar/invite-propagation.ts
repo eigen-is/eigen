@@ -45,7 +45,7 @@ type Telling = {
 export async function tellGuests(calendar: Calendar, user: User, changes: readonly SeriesChange[]): Promise<void> {
     const tellings = await Promise.all(changes.map((change) => addressMessages(calendar.home, user, change)));
     const told = tellings.filter((telling) => telling !== null);
-    const mails = told.flatMap((telling) => queueMails(calendar, telling));
+    const mails = told.flatMap((telling) => queueMails(calendar, user, telling));
     for (const telling of told) await pushCopies(calendar, user, telling);
     const unsent = (await Promise.all(mails)).filter((message) => message !== null);
     await noticeUnsent(calendar, user, unsent);
@@ -66,22 +66,32 @@ async function addressMessages(organizerHome: Home, user: User, change: SeriesCh
     return { change, messages, organizer, named: withTodaysAddress(organizerHome, organizer, accounts), accounts };
 }
 
-// One promise for each guest outside this server: the message when its mail did not leave, else null.
+// The message of each guest outside this server whose mail did not leave, else null. A member's mail comes beside the
+// copy in their Home, so its loss is no news.
 function queueMails(
     calendar: Calendar,
+    user: User,
     { change, messages, named, accounts }: Telling,
 ): Promise<GuestMessage | null>[] {
     // Nothing in a mailed file differs per guest, and its size is guests × dates, so each item's is built once.
     const files = new Map<CalendarEvent | null, OutboundICalEvent>();
     return messages.flatMap((message) => {
         const { guest, method, isNew, date, master } = message;
-        if (reachOf(guest, accounts)?.by !== 'mail') return [];
+        const reach = reachOf(guest, accounts);
+        const event = date ?? master;
+        if (reach?.by === 'home') {
+            const mailed = isNew && reach.member.id !== user.id;
+            if (!mailed || !getServerSettings().notifications.email.userOnCalendarInvite) return [];
+            // Without an iMIP attachment, which would update the copy twice.
+            const to = { ...guest, email: reach.member.email };
+            return [mailInTurn(calendar, () => composeInviteEmail(event, named, [to])).then(() => null)];
+        }
+        if (!reach) return [];
         if (!named.email) {
             const what = method === 'CANCEL' ? 'cancel' : 'invitation';
             console.warn(`Skipped the iMIP ${what} to ${guest.email}: the organizer has no address`);
             return [Promise.resolve(message)];
         }
-        const event = date ?? master;
         const series = date ? master : undefined;
         const sent = mailInTurn(calendar, () => {
             if (method === 'CANCEL') return composeCancelEmail(event, named, [guest], series);
@@ -100,7 +110,7 @@ async function pushCopies(
 ): Promise<void> {
     // A guest on this server gets each date they aren't on as cancelled, so who each date lists is read once.
     const listedOn = new Map(change.after.dates.map((date) => [date, new Set(date.data?.attendees?.map(guestKey))]));
-    for (const { guest, method, isNew, date, master } of messages) {
+    for (const { guest, method, date, master } of messages) {
         const reach = reachOf(guest, accounts);
         if (reach?.by !== 'home') continue;
         const event = date ?? master;
@@ -126,12 +136,6 @@ async function pushCopies(
                 events,
                 link: { ...link, splitFrom: change.splitFrom },
             });
-            if (isNew && reach.member.id !== user.id && getServerSettings().notifications.email.userOnCalendarInvite) {
-                // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
-                const to = { ...guest, email: reach.member.email };
-                const mailed = mailInTurn(calendar, () => composeInviteEmail(event, named, [to]));
-                trackDelivery(mailed.then(() => undefined)).catch(console.error);
-            }
         } catch (error) {
             console.error(`Failed to send the ${method} to a guest:`, error);
         }
