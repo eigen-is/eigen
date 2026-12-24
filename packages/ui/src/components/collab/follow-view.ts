@@ -40,9 +40,8 @@ export class ViewMover<V> {
 
     public constructor(private readonly screenNow: () => FollowView<V>) {}
 
-    // One frame. A view is resolved again in each, so a picture that loads late or a panel that opens needs no code of
-    // its own: what only the layout moved goes along at once, and what the person moved is eased. False when the
-    // screen can't go there.
+    // One frame, false when the screen can't go there. A view is resolved again in each, since a picture that loads late
+    // moves its place too: that goes along at once, and only what the person moved is eased.
     public step(view: V | null, dtMs: number): boolean {
         const { eased } = this;
         const screen = this.screenNow();
@@ -78,10 +77,4 @@ export class ViewMover<V> {
         const near = JUMP_SCREENS * window.innerHeight;
         if (distance > near) eased.skip(1 - near / distance);
     }
-}
-
-// How far a smaller screen scrolls along one axis to show what the person moved last, which takes `from` to `to` in the
-// same pixels. `scroll` puts the corner of the view at the corner of the screen, and it stays when that shows it.
-export function scrollToShow(scroll: number, size: number, from: number, to: number): number {
-    return Math.max(scroll, Math.min(from, to - size));
 }

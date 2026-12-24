@@ -165,7 +165,10 @@ export function generateAPIs(
         // In pixels of the grid's layer. It follows the scroll the canvas shows, which a frame of its own draws.
         spotPoint: (spot: GridSpot): { x: number; y: number } | null => {
             const ctx = getContext();
-            return spot.sheetId === ctx.currentSheetId ? spotPoint(ctx, spot, ctx.getRefs().globalCache) : null;
+            const area = cellArea();
+            return area && spot.sheetId === ctx.currentSheetId
+                ? spotPoint(ctx, spot, ctx.getRefs().globalCache, area)
+                : null;
         },
         // Where this grid stands with a corner in its own, after laying out the lines up to it. A sheet that isn't on
         // screen has no pixels yet, and one that is hidden or gone is null.

@@ -74,8 +74,7 @@ type AdditionalProps = {
     toolbarRightItems?: React.ReactNode;
     // A host's pane, such as its comments, under the menu bar and beside the grid. Its keys are its own.
     rightSlot?: React.ReactNode;
-    // A host's layer over the cells and their headers that takes no press, such as another person's mouse, and the
-    // pointer's moves over them.
+    // What a host lays over the cells and their headers, such as another person's mouse, and the pointer's moves there.
     gridLayer?: React.ReactNode;
     gridHandlers?: Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerMove' | 'onPointerLeave'>;
 };
@@ -452,9 +451,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                                 <FxEditor />
                                 <div className="relative flex min-h-0 flex-1 flex-col" {...gridHandlers}>
                                     <Sheet />
-                                    <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
-                                        {gridLayer}
-                                    </div>
+                                    {gridLayer}
                                 </div>
                                 <SheetTab />
                                 <ComputingChip />

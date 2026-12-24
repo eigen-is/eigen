@@ -16,16 +16,16 @@ type BoardFollow = {
     // Whether the board snaps to its columns and scrolls smoothly.
     snaps: boolean;
     mouseHandlers: ReturnType<typeof useFollowMouse>;
-    arrowAt: ReturnType<typeof boardView>['arrowAt'];
+    placeMouse: ReturnType<typeof boardView>['placeMouse'];
 };
 
 export function useBoardFollow({ provider, ...args }: BoardFollowArgs): BoardFollow {
     const myState = () => provider?.awareness.getLocalState();
-    const { view, mouseAt, arrowAt } = boardView({ ...args, myState });
+    const { view, mouseAt, placeMouse } = boardView({ ...args, myState });
     const follow = useFollow(provider, view);
     const mouseHandlers = useFollowMouse(provider, follow.publishes, mouseAt);
     const snaps = useSnapAfterFollow(args.scrollerRef, follow);
-    return { follow, snaps, mouseHandlers, arrowAt };
+    return { follow, snaps, mouseHandlers, placeMouse };
 }
 
 // A smaller screen can stand between two columns when Follow ends. The snap would then slide the board under the click

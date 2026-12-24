@@ -352,7 +352,7 @@ const TiptapEditor = ({
     editorRef.current = editor;
     const followed = useMemo(() => followedPage(editor, provider, scrollContainerRef), [editor, provider]);
     const follow = useFollow(provider, followed.view);
-    const followMouse = useFollowMouse(provider, follow.publishes, followed.mouseAt);
+    const mouseHandlers = useFollowMouse(provider, follow.publishes, followed.mouseAt);
 
     // The band being edited in place, kept in state rather than read from the focused editor, because a menu takes the
     // focus when it opens. When Different first page goes off, the first page's band hands over to the other pages'.
@@ -869,7 +869,7 @@ const TiptapEditor = ({
                                         pageless ? 'eigen-paper bg-white' : 'bg-muted',
                                         needsScale && 'overflow-x-hidden',
                                     )}
-                                    {...followMouse}
+                                    {...mouseHandlers}
                                     onPointerDownCapture={(e) => {
                                         pressedRef.current = e.target;
                                     }}
@@ -1007,9 +1007,7 @@ const TiptapEditor = ({
                                         )}
                                     </div>
                                 </div>
-                                <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                                    <FollowedPointer provider={provider} follow={follow} place={followed.placeMouse} />
-                                </div>
+                                <FollowedPointer provider={provider} follow={follow} place={followed.placeMouse} />
                                 <div aria-hidden className="invisible absolute inset-x-0 top-0 h-0">
                                     <div ref={setPanelProbe} className="app-panel" />
                                     <div ref={setDetailProbe} className="app-detail" />

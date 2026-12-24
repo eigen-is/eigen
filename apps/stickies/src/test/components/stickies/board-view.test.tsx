@@ -306,9 +306,8 @@ describe('a smaller screen keeps what they moved last in view', () => {
         expect(tom.scroller.scrollLeft).toBe(0);
         const atTheRight = await annaAt(1_300, 300);
         follow(tom, sent(atTheRight, 'mouse'));
-        // As much of c4 as Anna sees of it, whose right end is just off her own screen.
-        expect(tom.scroller.scrollLeft).toBeCloseTo(DESKTOP.width - LAPTOP.width, 0);
-        expect(tom.arrowAt(sent(atTheRight, 'mouse').mouse)?.x).toBeCloseTo(1_300 - 440, 0);
+        // The whole of c4, whose right end is off Anna's screen.
+        expect(tom.scroller.scrollLeft).toBe(5 * tom.pitch - LAPTOP.width);
     });
 
     test('a phone goes to the whole column with the mouse, also when they see a part of it', async () => {
@@ -325,19 +324,30 @@ describe('a smaller screen keeps what they moved last in view', () => {
         const tom = await openBoard(LAPTOP);
         const low = await annaAt(400, 750);
         follow(tom, sent(low, 'mouse'));
-        const arrow = tom.arrowAt(sent(low, 'mouse').mouse);
-        expect(arrow?.y).toBeCloseTo(LAPTOP.height - 40, 0);
+        const arrow = tom.placeMouse(sent(low, 'mouse').mouse);
+        expect(arrow?.y).toBeCloseTo(LAPTOP.height - 32, 0);
         expect(tom.listOf('c0').scrollTop).toBe(0);
         follow(tom, sent(await annaAt(400, 20), 'mouse'));
         expect(tom.listOf('c1').scrollTop).toBe(0);
     });
 
-    test('a window of the same size never moves for a mouse at its edge', async () => {
-        const tom = await openBoard({ ...DESKTOP, width: 1_300 });
-        const anna = await annaAt(1_295, 899, { ...DESKTOP, width: 1_300 });
-        follow(tom, sent(anna, 'mouse'));
-        expect(tom.scroller.scrollLeft).toBeCloseTo(0, 1);
-        expect(tom.listOf('c4').scrollTop).toBeCloseTo(0, 1);
+    test.each([
+        ['the start', 0],
+        ['the middle', 664],
+        // Beyond what any column in the middle asks for.
+        ['the end', 8 * 292 - 1_300],
+    ])('a window of the same size never moves for a mouse at its edge, at %s of the board', async (_, scrollLeft) => {
+        const size = { ...DESKTOP, width: 1_300 };
+        for (const clientX of [0, 1_299]) {
+            const tom = await openBoard(size);
+            const state: Record<string, unknown> = {};
+            const anna = await openBoard({ ...size, state });
+            anna.scroller.scrollLeft = scrollLeft;
+            state.mouse = anna.mouseAt(clientX, 899);
+            follow(tom, sent(anna, 'mouse'));
+            expect(tom.scroller.scrollLeft).toBeCloseTo(scrollLeft, 1);
+            expect(tom.listOf('c4').scrollTop).toBeCloseTo(0, 1);
+        }
     });
 
     test('the card they opened counts too, and one they scrolled away from does not', async () => {
@@ -351,7 +361,7 @@ describe('a smaller screen keeps what they moved last in view', () => {
         expect(tom.listOf('c0').scrollTop).toBeGreaterThan(0);
         anna.listOf('c0').scrollTop = 1_000;
         anna.scroller.scrollLeft = 594;
-        expect(sent(anna, 'cursor').view.keep).toBeNull();
+        expect(sent(anna, 'cursor').view.keep).toBeUndefined();
     });
 
     test('a broken mouse leaves the view as it is without one', async () => {
@@ -369,7 +379,7 @@ describe('the mouse on a board', () => {
         const tom = await openBoard(size);
         anna.listOf('c1').scrollTop = scrollTop;
         follow(tom, sent(anna));
-        return tom.arrowAt(JSON.parse(JSON.stringify(anna.mouseAt(clientX, clientY))));
+        return tom.placeMouse(JSON.parse(JSON.stringify(anna.mouseAt(clientX, clientY))));
     }
 
     test.each([
@@ -389,7 +399,7 @@ describe('the mouse on a board', () => {
         const few = { columns: ['c0', 'c1'], held: (_: string, index: number) => index < 2 };
         const anna = await openBoard({ ...DESKTOP, ...few });
         const tom = await openBoard({ ...LAPTOP, ...few });
-        const arrow = tom.arrowAt(anna.mouseAt(900, 500) ?? {});
+        const arrow = tom.placeMouse(anna.mouseAt(900, 500) ?? {});
         expect(arrow?.x).toBeCloseTo(900, 0);
         expect(arrow?.y).toBeCloseTo(500, 1);
     });
@@ -397,7 +407,7 @@ describe('the mouse on a board', () => {
     test('in a column without cards it is as far under the title', async () => {
         const anna = await openBoard({ ...DESKTOP, held: () => false });
         const tom = await openBoard({ ...LAPTOP, held: () => false });
-        expect(tom.arrowAt(anna.mouseAt(400, 300) ?? {})?.y).toBe(300);
+        expect(tom.placeMouse(anna.mouseAt(400, 300) ?? {})?.y).toBe(300);
     });
 
     test('on a phone it is at the same part of the card', async () => {
@@ -411,11 +421,11 @@ describe('the mouse on a board', () => {
         const anna = await openBoard(DESKTOP);
         const mouse = anna.mouseAt(400, 100) ?? {};
         const tom = await openBoard(LAPTOP);
-        expect(tom.arrowAt(mouse)).not.toBeNull();
+        expect(tom.placeMouse(mouse)).not.toBeNull();
         tom.listOf('c1').scrollTop = 200;
-        expect(tom.arrowAt(mouse)).toBeNull();
-        expect((await openBoard({ ...LAPTOP, shown: (id) => id !== 'c1-0' })).arrowAt(mouse)).toBeNull();
-        expect((await openBoard({ ...LAPTOP, columns: ['c0'] })).arrowAt(mouse)).toBeNull();
+        expect(tom.placeMouse(mouse)).toBeNull();
+        expect((await openBoard({ ...LAPTOP, shown: (id) => id !== 'c1-0' })).placeMouse(mouse)).toBeNull();
+        expect((await openBoard({ ...LAPTOP, columns: ['c0'] })).placeMouse(mouse)).toBeNull();
     });
 
     test.each([
@@ -425,6 +435,6 @@ describe('the mouse on a board', () => {
         ['a number that is not finite', { on: 'card', id: 'c1-0', x: 0, y: Number.POSITIVE_INFINITY, past: 0 }],
         ['a number that is missing', { on: 'card', id: 'c1-0', x: 0, y: 0 }],
     ])('%s is no mouse', async (_, mouse) => {
-        expect((await openBoard(LAPTOP)).arrowAt(mouse)).toBeNull();
+        expect((await openBoard(LAPTOP)).placeMouse(mouse)).toBeNull();
     });
 });

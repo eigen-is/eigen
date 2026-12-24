@@ -245,7 +245,7 @@ export function StickiesBoard({
         prevColumnCardsRef.current = next;
         return next;
     }, [board, cards, isCardVisible]);
-    const { follow, snaps, mouseHandlers, arrowAt } = useBoardFollow({
+    const { follow, snaps, mouseHandlers, placeMouse } = useBoardFollow({
         provider,
         scrollerRef: boardScrollRef,
         rowRef: columnRowRef,
@@ -462,9 +462,7 @@ export function StickiesBoard({
                                                 noun="card"
                                             />
                                         </div>
-                                        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                                            <FollowedPointer provider={provider} follow={follow} place={arrowAt} />
-                                        </div>
+                                        <FollowedPointer provider={provider} follow={follow} place={placeMouse} />
                                     </div>
                                     {!isMobile && activityColumn}
                                 </div>

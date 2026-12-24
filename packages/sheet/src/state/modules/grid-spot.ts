@@ -5,9 +5,7 @@
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { round4 } from '@workspace/lib/vector';
-import { scrollToShow } from '@workspace/ui/components/collab';
-import { clamp } from 'es-toolkit';
+import { clamp, round4, scrollToShow } from '@workspace/lib/vector';
 import type { Context } from '../context';
 import type { GlobalCache } from '../types';
 import { freezeOf } from './freeze';
@@ -20,8 +18,11 @@ export type GridSpot = { sheetId: string; row: number; rowPart: number; column: 
 export type Kept = GridSpot | { r: number; c: number };
 
 type Scroll = Pick<GlobalCache, 'scrollLeft' | 'scrollTop'>;
+// Of the cell area, without its scrollbars.
+type Size = Pick<HTMLElement, 'clientWidth' | 'clientHeight'>;
 type LinePlace = { line: number; part: number };
-type Extent = { line: number; from: number; to: number };
+// What to keep in view along an axis: the spot itself, and the cell around it.
+type Extent = { line: number; at: number; from?: number; to?: number };
 type Axis = {
     edges: readonly number[];
     // The count of frozen lines, and the pixels they take.
@@ -32,8 +33,6 @@ type Axis = {
 
 // The line a header counts as, which a mouse can be on and a corner can't.
 export const HEADER_LINE = -1;
-// The arrow's size, so more of it shows than its tip.
-const ARROW_PX = 16;
 // The overlay lays its headers out this much smaller than the canvas draws them.
 const HEADER_INSET = 1.5;
 const UNFROZEN = { boundary: 0, pos: 0 };
@@ -98,7 +97,12 @@ export function spotAt(
 
 // Where a spot of the open sheet shows, in pixels from the corner of the headers. Null while it is off this screen, such
 // as scrolled away under a frozen pane.
-export function spotPoint(ctx: Context, spot: GridSpot, scroll: Scroll): { x: number; y: number } | null {
+export function spotPoint(
+    ctx: Context,
+    spot: GridSpot,
+    scroll: Scroll,
+    { clientWidth, clientHeight }: Size,
+): { x: number; y: number } | null {
     const { rows, columns } = axesOf(ctx);
     const at = (axis: Axis, line: number, part: number, scrolled: number, size: number) => {
         if (line === HEADER_LINE) return part * axis.header;
@@ -107,8 +111,8 @@ export function spotPoint(ctx: Context, spot: GridSpot, scroll: Scroll): { x: nu
         const view = line < axis.frozen ? pixel : pixel - scrolled;
         return view > size || (line >= axis.frozen && view < axis.band) ? null : axis.header + view;
     };
-    const x = at(columns, spot.column, spot.columnPart, scroll.scrollLeft, ctx.cellmainWidth);
-    const y = at(rows, spot.row, spot.rowPart, scroll.scrollTop, ctx.cellmainHeight);
+    const x = at(columns, spot.column, spot.columnPart, scroll.scrollLeft, clientWidth);
+    const y = at(rows, spot.row, spot.rowPart, scroll.scrollTop, clientHeight);
     return x === null || y === null ? null : { x, y };
 }
 
@@ -132,16 +136,17 @@ export function cornerScroll(
     ctx: Context,
     corner: GridSpot,
     kept: Kept | null,
-    { clientWidth, clientHeight }: Pick<HTMLElement, 'clientWidth' | 'clientHeight'>,
+    { clientWidth, clientHeight }: Size,
 ): { left: number; top: number } {
     const { rows, columns } = axesOf(ctx);
     const shown = kept && extentOf(ctx, rows, columns, kept);
     const scroll = (axis: Axis, line: number, part: number, keep: Extent | undefined, size: number, length: number) => {
-        const at = (pixelOf(axis, line, part) ?? 0) - axis.band;
+        const start = pixelOf(axis, line, part) ?? 0;
         // A header and a frozen line show wherever the area is scrolled.
-        const to = keep && keep.line >= axis.frozen ? scrollToShow(at, size, keep.from - axis.band, keep.to) : at;
+        const moves = keep && keep.line >= axis.frozen;
+        const to = moves ? scrollToShow(start, size - axis.band, keep.at, keep.from, keep.to) : start;
         // The browser drops the part of a screen's pixel, and the rounded part of a line can lie just short of one.
-        const whole = Math.round(to * ctx.devicePixelRatio) / ctx.devicePixelRatio;
+        const whole = Math.round((to - axis.band) * ctx.devicePixelRatio) / ctx.devicePixelRatio;
         return clamp(whole, 0, Math.max(length - size, 0));
     };
     return {
@@ -151,13 +156,16 @@ export function cornerScroll(
 }
 
 function extentOf(ctx: Context, rows: Axis, columns: Axis, kept: Kept): { row: Extent; column: Extent } {
-    if ('r' in kept) {
-        const { top, bottom, left, right } = cellRectAt(ctx, kept.r, kept.c);
-        return { row: { line: kept.r, from: top, to: bottom }, column: { line: kept.c, from: left, to: right } };
-    }
-    const arrow = (axis: Axis, line: number, part: number) => {
-        const from = pixelOf(axis, line, part) ?? 0;
-        return { line, from, to: from + ARROW_PX };
+    const cell = 'r' in kept ? cellRectAt(ctx, kept.r, kept.c) : undefined;
+    const spot = 'r' in kept ? { row: kept.r, rowPart: 0, column: kept.c, columnPart: 0 } : kept;
+    const extent = (axis: Axis, line: number, part: number, from?: number, to?: number) => ({
+        line,
+        at: pixelOf(axis, line, part) ?? 0,
+        from,
+        to,
+    });
+    return {
+        row: extent(rows, spot.row, spot.rowPart, cell?.top, cell?.bottom),
+        column: extent(columns, spot.column, spot.columnPart, cell?.left, cell?.right),
     };
-    return { row: arrow(rows, kept.row, kept.rowPart), column: arrow(columns, kept.column, kept.columnPart) };
 }

@@ -377,6 +377,22 @@ describe('a table wider than the text', () => {
         expect(toms.scrollLeft).toBeGreaterThan(250);
     });
 
+    // The column runs from 400 to 1,000 in both windows.
+    test.each([
+        ['at the edge of the table', 999],
+        ['beside the page', 1_390],
+        ['left of the page', 100],
+    ])('stands as theirs in a window of the same size, with their mouse %s', async (_, clientX) => {
+        const { anna, tom } = await openTwo(DESKTOP, DESKTOP);
+        anna.root.scrollTop = 1_000;
+        const [annas, toms] = [tableOf(anna), tableOf(tom)];
+        if (!annas || !toms) throw new Error('no table');
+        annas.scrollLeft = 250;
+        anna.provider.awareness.setLocalStateField('mouse', anna.mouseAt(clientX, 500));
+        follow(tom, sent(anna, 'mouse'));
+        expect(toms.scrollLeft).toBe(250);
+    });
+
     test('that is not on their screen stays where it is here', async () => {
         const { anna, tom } = await openTwo(DESKTOP, DESKTOP);
         const toms = tableOf(tom);

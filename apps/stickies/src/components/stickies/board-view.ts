@@ -6,9 +6,8 @@
 import { isRecord, readNumberIn } from '@workspace/lib/guards';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { BoardData } from '@workspace/lib/types/stickies';
-import { clamp, round4 } from '@workspace/lib/vector';
+import { clamp, round4, scrollToShow } from '@workspace/lib/vector';
 import type { FollowView, LastMoved } from '@workspace/ui/components/collab';
-import { scrollToShow } from '@workspace/ui/components/collab';
 import type { RefObject } from 'react';
 
 // A spot on a card, or on a column where no card is: `x` and `y` are parts of its width and height, and `past` is how
@@ -20,9 +19,10 @@ type BoardView = {
     column: string;
     // For each column that isn't at its top, the first card in view and the part of it that is scrolled away.
     columns: Record<string, { card: string; part: number }>;
-    // What a smaller screen keeps in view: the part of its column they see, and the pixels they see under the spot.
-    // The spot itself is in the same presence state, so a mouse that moves doesn't send the whole view again.
-    keep: { moved: LastMoved; from: number; to: number; below: number; spot?: Spot } | null;
+    // What a smaller screen keeps in view, while it shows on theirs. A follower reads where it is from the same presence
+    // state as `kept`, so a mouse that moves doesn't send the whole view again.
+    keep?: LastMoved;
+    kept?: Spot | null;
 };
 
 type BoardViewArgs = {
@@ -47,8 +47,6 @@ type ColumnNow = {
 
 // The server drops a state over 16 KiB, which also has the person, their mouse and their card.
 const MAX_VIEW_LENGTH = 12_000;
-// Room for the arrow with the name under it.
-const ARROW_PX = 40;
 // Further than any board goes, for the numbers another client sends.
 const FAR = 1e5;
 
@@ -57,7 +55,7 @@ const columnKey = (id: string) => `column:${id}`;
 export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: BoardViewArgs): {
     view: FollowView<BoardView>;
     mouseAt: (clientX: number, clientY: number) => Spot | null;
-    arrowAt: (mouse: Record<string, unknown>) => { x: number; y: number } | null;
+    placeMouse: (mouse: Record<string, unknown>) => { x: number; y: number } | null;
 } {
     // Null while the board has no size, such as under a phone's activity column.
     const live = () => {
@@ -83,7 +81,7 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
         return { left: rect.left - left - margin, width: rect.width + 2 * margin };
     };
 
-    // The scroll that puts a column in the middle, which a board that ends there can't reach.
+    // The scroll that puts a column in the middle, which can be past either end of the board.
     const middleOf = (now: Live, column: ColumnNow) => {
         const { left, width } = extentOf(now, column);
         return left + (width - now.scroller.clientWidth) / 2;
@@ -126,17 +124,11 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
         return found.y >= top && found.y <= bottom ? found : null;
     };
 
-    const readKeep = (now: Live, moved: LastMoved): BoardView['keep'] => {
+    const shows = (now: Live, moved: LastMoved) => {
         const spot = readSpot(myState() ?? {}, moved);
         const found = spot && findShown(now, spot);
-        if (!found) return null;
-        const { left, width } = extentOf(now, found.column);
-        const { scrollLeft, clientWidth } = now.scroller;
-        const from = round4(Math.max(0, (scrollLeft - left) / width));
-        const to = round4(Math.min(1, (scrollLeft + clientWidth - left) / width));
-        if (to <= from) return null;
-        const under = found.column.list.getBoundingClientRect().bottom - found.y;
-        return { moved, from, to, below: Math.floor(Math.min(ARROW_PX, under)) };
+        const { left, right } = now.scroller.getBoundingClientRect();
+        return found ? found.x >= left && found.x <= right : false;
     };
 
     // The scroll of a column with the right card at its top. Null when that card is gone from it, which leaves it alone.
@@ -179,7 +171,7 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
                 if (room < 0) break;
                 columns[id] = first;
             }
-            return { column: middle.id, columns, keep: readKeep(now, moved) };
+            return { column: middle.id, columns, ...(shows(now, moved) && { keep: moved }) };
         },
         parse: (state) => {
             const { view } = state;
@@ -190,33 +182,32 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
                 if (!isRecord(entry) || typeof entry.card !== 'string' || part === null) return null;
                 columns[id] = { card: entry.card, part };
             }
-            return { column: view.column, columns, keep: parseKeep(view.keep, state) };
+            const kept = view.keep === 'mouse' || view.keep === 'cursor' ? readSpot(state, view.keep) : null;
+            return { column: view.column, columns, kept };
         },
-        resolve: ({ column: middleId, columns: scrolled, keep }) => {
+        resolve: ({ column: middleId, columns: scrolled, kept }) => {
             const now = live();
             if (!now) return null;
-            const { scroller, columns } = now;
-            const found = keep?.spot ? find(now, keep.spot) : null;
+            const { scroller, row, columns } = now;
+            const found = kept ? find(now, kept) : null;
             const at: Record<string, number> = {};
             const middle = columns.find(({ id }) => id === middleId);
             if (middle) {
-                let scroll = middleOf(now, middle);
-                if (keep && found) {
+                const end = scroller.scrollWidth - scroller.clientWidth;
+                at.board = clamp(middleOf(now, middle), 0, end);
+                if (found) {
                     const { left, width } = extentOf(now, found.column);
-                    const { clientWidth } = scroller;
-                    // A phone shows one column, so there it is that one, and whole.
-                    if (clientWidth < 2 * width) scroll = middleOf(now, found.column);
-                    else scroll = scrollToReach(scroll, clientWidth, left + keep.from * width, left + keep.to * width);
+                    const x = found.x - row.getBoundingClientRect().left;
+                    at.board = clamp(scrollToShow(at.board, scroller.clientWidth, x, left, left + width), 0, end);
                 }
-                at.board = clamp(scroll, 0, scroller.scrollWidth - scroller.clientWidth);
             }
             for (const column of columns) {
                 const { list } = column;
                 let scroll = scrollFor(column, scrolled[column.id]);
                 if (scroll === null) continue;
-                if (keep?.spot?.on === 'card' && found?.column === column) {
+                if (kept?.on === 'card' && found?.column === column) {
                     const y = found.y - list.getBoundingClientRect().top + list.scrollTop;
-                    scroll = scrollToReach(scroll, list.clientHeight, y, y + keep.below);
+                    scroll = scrollToShow(scroll, list.clientHeight, y);
                 }
                 at[columnKey(column.id)] = clamp(scroll, 0, list.scrollHeight - list.clientHeight);
             }
@@ -274,7 +265,7 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
             const past = Math.round(clientY - card.top - y * card.height);
             return { on: 'card', id: cards[index].id, x, y: round4(y), past };
         },
-        arrowAt: (mouse) => {
+        placeMouse: (mouse) => {
             const now = live();
             const spot = parseSpot(mouse);
             const found = now && spot && findShown(now, spot);
@@ -284,10 +275,6 @@ export function boardView({ scrollerRef, rowRef, board, columnCards, myState }: 
         },
     };
 }
-
-// As scrollToShow, and back too for what is before the start of the screen.
-const scrollToReach = (scroll: number, size: number, from: number, to: number) =>
-    Math.min(from, scrollToShow(scroll, size, from, to));
 
 // The first card that ends below a height of the window, or the last card. A column can have hundreds.
 function firstEndingAfter(items: HTMLCollection, clientY: number): number {
@@ -316,14 +303,4 @@ function parseSpot(value: unknown): Spot | null {
     const y = readNumberIn(value.y, 0, 1);
     const past = readNumberIn(value.past, -FAR, FAR);
     return x === null || y === null || past === null ? null : { on, id, x, y, past };
-}
-
-function parseKeep(value: unknown, state: Record<string, unknown>): BoardView['keep'] {
-    if (!isRecord(value) || (value.moved !== 'mouse' && value.moved !== 'cursor')) return null;
-    const { moved } = value;
-    const spot = readSpot(state, moved);
-    const from = readNumberIn(value.from, 0, 1);
-    const to = readNumberIn(value.to, 0, 1);
-    const below = readNumberIn(value.below, 0, ARROW_PX);
-    return spot && from !== null && to !== null && below !== null ? { moved, from, to, below, spot } : null;
 }

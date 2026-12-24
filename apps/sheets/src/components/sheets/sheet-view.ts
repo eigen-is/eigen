@@ -1,7 +1,7 @@
 // What following someone means in a workbook: you go to their sheet, with the same cell in the corner past the frozen
 // panes. A smaller window shifts from there to what they moved last, their mouse or their selected cell. The grid turns
-// a cell into pixels; this is what travels between two windows, checked as it comes in. The sheet editor hands
-// sheetView to useFollow and placeMouse to the arrow.
+// a cell into pixels; this is what travels between two windows, checked as it comes in. The sheet editor hands it to
+// useFollow, useFollowMouse and FollowedPointer.
 
 import { isRecord, readIntIn, readNumberIn } from '@workspace/lib/guards';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
@@ -38,8 +38,13 @@ function readCell(value: unknown): { sheetId: string; r: number; c: number } | n
 export function sheetView(
     workbookRef: RefObject<WorkbookInstance | null>,
     provider: WebsocketProvider | null,
-): FollowView<SheetView> {
-    return {
+): {
+    view: FollowView<SheetView>;
+    mouseAt: (clientX: number, clientY: number) => GridSpot | null;
+    // Where a mouse another tab sent is, in pixels of the grid's layer.
+    placeMouse: (mouse: Record<string, unknown>) => { x: number; y: number } | null;
+} {
+    const view: FollowView<SheetView> = {
         read: (moved) => {
             const grid = workbookRef.current;
             const corner = grid?.cornerSpot();
@@ -68,12 +73,12 @@ export function sheetView(
         show: (place) => workbookRef.current?.showPlace(place) ?? true,
         cursorField: 'selection',
     };
-}
-
-// Where the arrow of the person you follow stands in the grid's layer.
-export const placeMouse =
-    (workbookRef: RefObject<WorkbookInstance | null>) =>
-    (mouse: Record<string, unknown>): { x: number; y: number } | null => {
-        const spot = readSpot(mouse, HEADER_LINE);
-        return spot && (workbookRef.current?.spotPoint(spot) ?? null);
+    return {
+        view,
+        mouseAt: (clientX, clientY) => workbookRef.current?.spotAt(clientX, clientY) ?? null,
+        placeMouse: (mouse) => {
+            const spot = readSpot(mouse, HEADER_LINE);
+            return spot && (workbookRef.current?.spotPoint(spot) ?? null);
+        },
     };
+}

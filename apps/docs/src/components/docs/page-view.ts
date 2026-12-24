@@ -6,9 +6,8 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/react';
 import { isRecord, readNumberIn } from '@workspace/lib/guards';
-import { clamp, round4 } from '@workspace/lib/vector';
+import { clamp, POINTER_PX, round4, scrollToShow } from '@workspace/lib/vector';
 import type { FollowView, LastMoved } from '@workspace/ui/components/collab';
-import { scrollToShow } from '@workspace/ui/components/collab';
 import type { RefObject } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 import type { BlockId } from './extensions/block-position';
@@ -23,8 +22,8 @@ type PageView = {
     // The block at the top of the screen, and how far down it that is, in parts of its height.
     block: BlockId;
     part: number;
-    // The body's tables on the screen, which each scroll sideways, in page px.
-    tables: { block: BlockId; left: number }[];
+    // The body's tables on the screen, which each scroll sideways, and the part they show in page px.
+    tables: { block: BlockId; left: number; width: number }[];
     // What the person moved last, for a screen that shows less than theirs. Null when they don't see it themselves.
     keep: Spot | null;
 };
@@ -39,8 +38,6 @@ type FollowedPage = {
 
 // A block with no height, such as a page break in a page-less doc, still has a part to be at.
 const MIN_BLOCK_PX = 16;
-// Room for the arrow and the name under a spot that a smaller screen scrolls to, and beside one at its edge.
-const ARROW_PX = 32;
 // More parts of a block, more page px and more tables than any screen shows, for what another client sends.
 const FAR = 1e6;
 const MAX_TABLES = 64;
@@ -57,12 +54,12 @@ function readTable(value: unknown): PageView['tables'] {
     if (!isRecord(value)) return [];
     const block = readBlockId(value.block);
     const left = readNumberIn(value.left, 0, FAR);
-    return block && left !== null ? [{ block, left }] : [];
+    const width = readNumberIn(value.width, 0, FAR);
+    return block && left !== null && width !== null ? [{ block, left, width }] : [];
 }
 
-// The last of these blocks that starts at or above `y`, or the first. They stand under each other, since a picture that
-// floats beside the text is inside a paragraph, so half of them drop out at each step. What ProseMirror draws between
-// blocks, such as a peer's caret, isn't one and counts with the block before it.
+// The last of these blocks that starts at or above `y`, or the first. What ProseMirror draws between them, such as a
+// peer's caret, counts with the block before it.
 function lastAbove(children: HTMLCollection, y: number): Element | null {
     const blockAt = (index: number, next: 'previousElementSibling' | 'nextElementSibling') => {
         let element: Element | null = children[index] ?? null;
@@ -168,7 +165,7 @@ export function followedPage(
         for (; element && element.getBoundingClientRect().top < bottom; element = element.nextElementSibling) {
             if (!binding || !element.matches('.tableWrapper')) continue;
             const block = blockIdAt(binding, [state.doc.resolve(view.posAtDOM(element, 0)).index(0)]);
-            if (block) tables.push({ block, left: Math.round(element.scrollLeft) });
+            if (block) tables.push({ block, left: Math.round(element.scrollLeft), width: element.clientWidth });
         }
         return tables;
     };
@@ -219,24 +216,20 @@ export function followedPage(
                 const kept = keep && placeOf(keep);
                 const toScroll = (clientY: number) =>
                     clientY - scroller.getBoundingClientRect().top + scroller.scrollTop;
-                const y = keepInView(toScroll(start.y), scroller.clientHeight, kept && toScroll(kept.y));
+                const top = toScroll(start.y);
+                const y = kept ? scrollToShow(top, scroller.clientHeight, toScroll(kept.y)) : top;
                 const at: Record<string, number> = { y: clamp(y, 0, scroller.scrollHeight - scroller.clientHeight) };
                 shownTables = new Map();
-                for (const { block: id, left } of tables) {
+                for (const { block: id, left, width } of tables) {
                     const table = elementOf(id);
                     if (!table) continue;
-                    const keptX = kept && table.contains(kept.element) ? kept.x : null;
-                    const inTable =
-                        keptX === null
-                            ? null
-                            : (keptX - table.getBoundingClientRect().left) / pageScale(editor.view.dom) +
-                              table.scrollLeft;
+                    const tableX = (clientX: number) =>
+                        (clientX - table.getBoundingClientRect().left) / pageScale(editor.view.dom) + table.scrollLeft;
+                    const x = kept && table.contains(kept.element) ? tableX(kept.x) : left;
+                    // A mouse beside the table is on a row of it too, and no scroll of the table brings that closer.
+                    const scroll = x >= left && x <= left + width ? scrollToShow(left, table.clientWidth, x) : left;
                     const key = `table ${id.client}-${id.clock}`;
-                    at[key] = clamp(
-                        keepInView(left, table.clientWidth, inTable),
-                        0,
-                        table.scrollWidth - table.clientWidth,
-                    );
+                    at[key] = clamp(scroll, 0, table.scrollWidth - table.clientWidth);
                     shownTables.set(key, table);
                 }
                 return { at };
@@ -260,12 +253,7 @@ export function followedPage(
             if (!place) return null;
             const { left, top } = screen.scroller.getBoundingClientRect();
             // A narrow screen has less beside the page, so a mouse out there stays at its edge.
-            return { x: clamp(place.x - left, 0, screen.scroller.clientWidth - ARROW_PX), y: place.y - top };
+            return { x: clamp(place.x - left, 0, screen.scroller.clientWidth - POINTER_PX), y: place.y - top };
         },
     };
 }
-
-// A view that starts at `start` moves on only when `kept` is past its end, so a screen as big as the person's shows
-// exactly theirs.
-const keepInView = (start: number, size: number, kept: number | null) =>
-    kept === null || kept <= start + size ? start : scrollToShow(start, size, kept, kept + ARROW_PX);

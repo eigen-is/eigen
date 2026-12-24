@@ -18,7 +18,7 @@ await import('../../../../../../packages/sheet/src/test/workers');
 const { stored } = await import('../../../../../../packages/sheet/src/test/document');
 const { act, createRef } = await import('react');
 const { Workbook } = await import('@workspace/sheet');
-const { placeMouse, sheetView } = await import('../../../components/sheets/sheet-view');
+const { sheetView } = await import('../../../components/sheets/sheet-view');
 
 const HEADERS = { width: 44.5, height: 18.5 };
 const LARGE = { width: 1_200, height: 800 };
@@ -57,7 +57,7 @@ async function open(size: { width: number; height: number }, specs = SHEETS) {
         clientWidth: { get: () => box.width },
         clientHeight: { get: () => box.height },
     });
-    const view = sheetView(grid, provider);
+    const { view, mouseAt, placeMouse } = sheetView(grid, provider);
     // The browser's tick comes a frame after the scroll.
     const show = async (place: Place) => {
         let shows = true;
@@ -78,9 +78,10 @@ async function open(size: { width: number; height: number }, specs = SHEETS) {
     const input = find('#sheet-rich-text-editor');
     return {
         view,
+        mouseAt,
+        placeMouse,
         resolve,
         provider,
-        grid,
         find,
         show,
         hide: () => Object.assign(box, { width: 0, height: 0 }),
@@ -134,17 +135,29 @@ describe('sheetView', () => {
         const anna = await open(LARGE);
         const tom = await open(SMALL);
         anna.publish('selection', { sheetId: 's1', r: 30, c: 9 });
-        anna.publish('mouse', anna.grid.current?.spotAt(HEADERS.width + 650, HEADERS.height + 10));
+        anna.publish('mouse', anna.mouseAt(HEADERS.width + 650, HEADERS.height + 10));
         await follow(tom, sent(anna, 'cursor'));
         expect(tom.view.current().at).toEqual({ left: 660, top: 120 });
         await follow(tom, sent(anna, 'mouse'));
-        expect(tom.view.current().at).toEqual({ left: 326, top: 0 });
+        expect(tom.view.current().at).toEqual({ left: 342, top: 0 });
         // Scrolled away on her own screen, neither moves his.
         await anna.scrollTo(0, 1_000);
         await follow(tom, sent(anna, 'cursor'));
         expect(tom.view.current().at).toEqual({ left: 0, top: 1_000 });
         await follow(tom, sent(anna, 'mouse'));
         expect(tom.view.current().at).toEqual({ left: 0, top: 1_000 });
+    });
+
+    test('a window of the same size does not move for a mouse near its edge or a cell that is cut off', async () => {
+        const anna = await open(LARGE);
+        const tom = await open(LARGE);
+        await anna.scrollTo(350, 307);
+        anna.publish('selection', { sheetId: 's1', r: 20, c: 15 });
+        anna.publish('mouse', anna.mouseAt(HEADERS.width + 1_195, HEADERS.height + 795));
+        for (const moved of ['mouse', 'cursor'] as const) {
+            await follow(tom, sent(anna, moved));
+            expect(tom.view.current().at).toEqual({ left: 350, top: 307 });
+        }
     });
 
     test('goes to the other sheet and saves the text being typed', async () => {
@@ -213,10 +226,9 @@ describe('sheetView', () => {
 
 describe('placeMouse', () => {
     test("puts the arrow on the same cell, and nowhere for another sheet's or a broken one", async () => {
-        const { grid } = await open(SMALL);
-        const mouse = grid.current?.spotAt(HEADERS.width + 130, HEADERS.height - 3.7);
+        const { mouseAt, placeMouse: place } = await open(SMALL);
+        const mouse = mouseAt(HEADERS.width + 130, HEADERS.height - 3.7);
         if (!mouse) throw new Error('no mouse');
-        const place = placeMouse(grid);
         expect(place({ ...mouse })).toEqual({ x: HEADERS.width + 130, y: HEADERS.height - 3.7 });
         expect(place({ ...mouse, sheetId: 's2' })).toBeNull();
         expect(place({ ...mouse, rowPart: 'x' })).toBeNull();

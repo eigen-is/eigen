@@ -1,7 +1,9 @@
-// The mouse of the person you follow, in an editor whose peers show no mouse otherwise, such as a sheet. The editor
-// puts it in a layer over its content and says where a mouse it was sent is there. useFollowMouse is the other end.
+// The mouse of the person you follow, in an editor whose peers show no mouse otherwise, such as a sheet. It is a layer
+// that fills the positioned element the editor puts it in, over what floats in the content, and the editor says where
+// a mouse it was sent is there. useFollowMouse is the other end.
 
 import { isRecord } from '@workspace/lib/guards';
+import type { Point } from '@workspace/lib/vector';
 import { useCallback } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 import { EasedPointer } from './eased-pointer';
@@ -14,7 +16,7 @@ type FollowedPointerProps = {
     follow: Follow;
     // Where the mouse is in pixels of that layer. Any client can send anything, so a mouse that isn't right is null,
     // as is one on a thing that is gone.
-    place: (mouse: Record<string, unknown>) => { x: number; y: number } | null;
+    place: (mouse: Record<string, unknown>) => Point | null;
 };
 
 export function FollowedPointer({ provider, follow, place }: FollowedPointerProps) {
@@ -30,5 +32,9 @@ export function FollowedPointer({ provider, follow, place }: FollowedPointerProp
     );
     const peer = useAwarenessValue(provider, read);
     if (!peer) return null;
-    return <EasedPointer key={watchedId} follow={follow} place={place} {...peer} />;
+    return (
+        <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+            <EasedPointer key={watchedId} follow={follow} place={place} {...peer} />
+        </div>
+    );
 }

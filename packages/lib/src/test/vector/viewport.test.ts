@@ -9,7 +9,9 @@ import {
     groupTransform,
     MAX_ZOOM,
     MIN_ZOOM,
+    POINTER_PX,
     sceneTransform,
+    scrollToShow,
 } from '../../vector/viewport';
 
 const FRAME = { width: 1920, height: 1080 };
@@ -67,6 +69,26 @@ describe('fitBoxViewport, the view a follower gets', () => {
         expect(fitBoxViewport({ width: 400, height: 400 }, { ...VIEW, width: 1e-7, height: 1e-7 }, 1e9).zoom).toBe(
             MAX_ZOOM,
         );
+    });
+});
+
+describe('scrollToShow, what a follower keeps in view', () => {
+    // A window of 500 px whose view starts at 100, and a spot with 50 px of its cell or card on both sides.
+    test.each([
+        ['stays for a spot that shows, whatever of the thing around it is cut off', 590, 100],
+        ['stays for one on its very end, though that was rounded on the way', 600.4, 100],
+        ['scrolls just far enough for one past the end', 700, 250],
+        ['goes back to the start of the thing around one before it', 90, 40],
+    ])('%s', (_, at, expected) => {
+        expect(scrollToShow(100, 500, at, at - 50, at + 50)).toBe(expected);
+    });
+
+    test('shows the start of a thing that is bigger than the window', () => {
+        expect(scrollToShow(100, 500, 700, 690, 2_000)).toBe(690);
+    });
+
+    test('of a mouse shows the arrow and the name', () => {
+        expect(scrollToShow(100, 500, 700)).toBe(700 + POINTER_PX - 500);
     });
 });
 

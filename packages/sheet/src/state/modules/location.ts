@@ -3,7 +3,7 @@
 // visibledatacolumn hold each row's and column's far edge, so rowLocation and colLocation turn the point's sheet
 // position into a row or a column, and cellRectAt gives a cell's rectangle, a merge's included.
 
-import { sortedIndex, sortedLastIndex } from 'es-toolkit/compat';
+import { sortedIndex } from 'es-toolkit/compat';
 import type { Context, GridView } from '../context';
 import type { CellRect } from '../types';
 import { mergeBorder } from './cell';
@@ -72,7 +72,10 @@ export function colLocation(x: number, visibleCol: number[]): LineSpan {
 // The line on screen that a sheet pixel lies on, never a hidden one, and past the end the last one that shows.
 export function shownLineAt(pixel: number, edges: readonly number[]): number {
     const end = edges.at(-1) ?? 0;
-    return pixel < end ? sortedLastIndex(edges, pixel) : sortedIndex(edges, end);
+    let line = sortedIndex(edges, Math.min(pixel, end));
+    // A hidden line ends where the one before it does.
+    while (pixel < end && edges[line] <= pixel) line++;
+    return line;
 }
 
 export function cellRectAt(ctx: GridView, r: number, c: number): CellRect {

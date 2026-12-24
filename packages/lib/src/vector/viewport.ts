@@ -1,7 +1,8 @@
 // The viewport of the shared canvas as pure math: the fit and the clamp of a bounded one, such as a slide, which opens
-// fitted and which no pan may push off the screen, the fit of another person's view while you follow them, and the CSS
-// and SVG transforms that place its layers. The infinite canvas scrolls forever and opens at its origin. Scroll is in
-// scene units, and a scene point is at (scene + scroll) * zoom px, everywhere on the canvas.
+// fitted and which no pan may push off the screen, and the CSS and SVG transforms that place its layers. The infinite
+// canvas scrolls forever and opens at its origin. Scroll is in scene units, and a scene point is at
+// (scene + scroll) * zoom px. It also holds what following someone asks of any window: the fit of their view on a
+// canvas, and how far a window that scrolls goes on to show what they moved last.
 
 import type { Box } from './geometry';
 import { clamp } from './outline';
@@ -58,6 +59,16 @@ export function fitBoxViewport(container: Extent, box: Omit<Box, 'angle'>, zoom:
     };
 }
 
+// The room another person's arrow takes with the name under it.
+export const POINTER_PX = 32;
+
+// How far a smaller window scrolls on along one axis to show the spot `at` with what is around it, `from` to `to`. A
+// spot that shows, give or take a rounded pixel, moves nothing, so a window as big as theirs shows exactly the same.
+export function scrollToShow(scroll: number, size: number, at: number, from = at, to = at + POINTER_PX): number {
+    if (at >= scroll - 1 && at <= scroll + size + 1) return scroll;
+    return at < scroll ? from : Math.min(from, to - size);
+}
+
 // The scene layer's CSS transform and the overlay group's SVG transform, one mapping in two syntaxes. Both callers
 // apply it with transform-origin 0 0.
 export function sceneTransform(v: CanvasViewport): string {
@@ -68,9 +79,8 @@ export function groupTransform(v: CanvasViewport): string {
     return `translate(${v.scrollX * v.zoom} ${v.scrollY * v.zoom}) scale(${v.zoom})`;
 }
 
-// Chrome in screen px, such as a selection ring, is laid out at the viewport React last rendered, and a live gesture
-// runs ahead of that. This carries the layout onto `live`: places land exactly, and a detail with a size in px, such
-// as a grip, scales until the gesture ends.
+// Chrome in screen px, such as a selection ring, is laid out at the viewport React last rendered, which a live gesture
+// runs ahead of. This carries it onto `live`, where a grip's size scales until the gesture ends.
 export function chromeTransform(rendered: CanvasViewport, live: CanvasViewport): string {
     if (live.zoom === rendered.zoom && live.scrollX === rendered.scrollX && live.scrollY === rendered.scrollY)
         return '';

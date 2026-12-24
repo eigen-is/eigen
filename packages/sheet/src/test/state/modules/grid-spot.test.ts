@@ -42,7 +42,7 @@ function screen(spec: SheetSpec, { width, height }: Size, left = 0, top = 0) {
     return {
         corner: () => cornerSpot(ctx, area),
         mouse: (clientX: number, clientY: number) => spotAt(ctx, { clientX, clientY }, area),
-        point: (spot: Parameters<typeof spotPoint>[1]) => spotPoint(ctx, spot, area),
+        point: (spot: Parameters<typeof spotPoint>[1]) => spotPoint(ctx, spot, area, area),
         goTo: (spot: Parameters<typeof cornerScroll>[1], kept: Kept | null = null) => {
             const to = cornerScroll(ctx, spot, kept, area);
             area.scrollLeft = to.left;
@@ -131,12 +131,25 @@ describe('a smaller window', () => {
             'shows the arrow at the mouse',
             {},
             { ...corner, row: 50, column: 7, columnPart: 0.5 },
-            { left: 426, top: 516 },
+            { left: 442, top: 532 },
         ],
-        ['moves no axis for a mouse on its header', {}, { ...corner, row: -1, column: 7 }, { left: 376, top: 240 }],
+        ['moves no axis for a mouse on its header', {}, { ...corner, row: -1, column: 7 }, { left: 392, top: 240 }],
         ['moves no axis for a frozen line', FROZEN, { r: 0, c: 7 }, { left: 460, top: 200 }],
-        ['keeps the start of a cell that is wider', { merges: ['D13:K13'] }, { r: 12, c: 3 }, { left: 300, top: 240 }],
+        ['shows the start of a cell that is wider', { merges: ['F13:M13'] }, { r: 12, c: 5 }, { left: 500, top: 240 }],
     ])('%s', (_, spec, kept, to) => {
         expect(screen(spec, SMALL).goTo(corner, kept)).toEqual(to);
+    });
+});
+
+describe('a window of the same size shows exactly the same', () => {
+    test.each<[string, SheetSpec, (leader: ReturnType<typeof screen>) => Kept]>([
+        ['with the mouse 5 px from its edges', {}, ({ mouse }) => mouse(LARGE.width - 5, LARGE.height - 5)],
+        ['with the mouse in its corner', FROZEN, ({ mouse }) => mouse(LARGE.width - 1, 60)],
+        // Column P goes from 1500 to 1600 and the window ends at 1550, row 55 from 1080 to 1100 and it ends at 1097.
+        ['with a selected cell that is partly cut off', {}, () => ({ r: 54, c: 15 })],
+        ['with a merge that starts above it', { merges: ['D10:E20'] }, () => ({ r: 16, c: 4 })],
+    ])('%s', (_, spec, keptOf) => {
+        const leader = screen(spec, LARGE, 350, 297);
+        expect(screen(spec, LARGE).goTo(leader.corner(), keptOf(leader))).toEqual({ left: 350, top: 297 });
     });
 });

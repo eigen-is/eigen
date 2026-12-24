@@ -49,7 +49,7 @@ import { usePresence } from './hooks/use-presence';
 import { useSheet } from './hooks/use-sheet';
 import type { SheetSearchHandle } from './sheet-search';
 import { SheetSearch } from './sheet-search';
-import { placeMouse, sheetView } from './sheet-view';
+import { sheetView } from './sheet-view';
 import { ToolbarLeftItems } from './toolbar';
 
 const NO_COMMENTS = anchoredComments([], '');
@@ -102,12 +102,9 @@ export function SheetEditor({
     } = useSheet(ownerId, path.mountId, path.id);
 
     const auth = useAuth();
-    const follow = useFollow(provider, sheetView(workbookRef, provider));
-    const followMouse = useFollowMouse(
-        provider,
-        follow.publishes,
-        (clientX, clientY) => workbookRef.current?.spotAt(clientX, clientY) ?? null,
-    );
+    const { view, mouseAt, placeMouse } = sheetView(workbookRef, provider);
+    const follow = useFollow(provider, view);
+    const mouseHandlers = useFollowMouse(provider, follow.publishes, mouseAt);
     const publishSelection = usePresence(provider, workbookRef, auth.user, synced, follow.follows);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
     const uploadFile = useUploadFile(ownerId, path.mountId);
@@ -420,12 +417,12 @@ export function SheetEditor({
                                             toolbarLeftItems={leftItems}
                                             toolbarRightItems={rightItems}
                                             rightSlot={rightSlot}
-                                            gridHandlers={followMouse}
+                                            gridHandlers={mouseHandlers}
                                             gridLayer={
                                                 <FollowedPointer
                                                     provider={provider}
                                                     follow={follow}
-                                                    place={placeMouse(workbookRef)}
+                                                    place={placeMouse}
                                                 />
                                             }
                                             aspectLocked={aspectLocked}
