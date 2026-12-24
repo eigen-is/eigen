@@ -33,8 +33,8 @@ import { isAwarenessState } from './awareness-state';
 import { COLLAB_DB_CONFIG } from './db-config';
 import { DbProvider } from './db-provider';
 
-// A tab that reconnects gets a new awareness client id, so a socket may own a few. The cap stops a flood that would
-// grow the map every peer receives.
+// A tab names one client id while its socket is open, and may pass on those of the same browser's other tabs. Awareness
+// never forgets an id, so the cap bounds what one connection adds to the memory here and in every peer.
 const MAX_AWARENESS_CLIENT_IDS = 8;
 // A real awareness state is a name, a color, a user id and a cursor. That is a few hundred bytes, or a
 // few KiB for a large canvas selection. The cap bounds what one state costs every peer.
@@ -61,8 +61,8 @@ const EDIT_RECORD_THROTTLE_MS = 10 * 60_000;
 export class CollabDocument {
     private readonly awareness: awarenessProtocol.Awareness;
     private readonly connections = new Map<ServerWebSocket<unknown>, User>();
-    // The awareness client ids each connection declared, and the connection that owns each id. Only the
-    // owner may write or remove an id, so no peer can evict or overwrite another's cursor.
+    // The awareness client ids each connection declared, and the connection that owns each id until it closes. Only
+    // the owner may write or remove an id, so no peer can evict or overwrite another's cursor.
     private readonly connectionClientIds = new Map<ServerWebSocket<unknown>, Set<number>>();
     private readonly clientIdOwners = new Map<number, ServerWebSocket<unknown>>();
     private closed = false;
@@ -251,23 +251,24 @@ export class CollabDocument {
             // A reader may send awareness too, so the update is checked before it is applied. Any entry
             // that breaks a rule drops the whole frame.
             const owned = new Set(this.connectionClientIds.get(conn));
-            const removed: number[] = [];
             try {
                 const entries = decoding.createDecoder(awarenessUpdate);
                 const count = decoding.readVarUint(entries);
                 for (let i = 0; i < count; i++) {
                     const clientId = decoding.readVarUint(entries);
-                    decoding.readVarUint(entries); // the clock
+                    const clock = decoding.readVarUint(entries);
                     const stateJson = decoding.readVarString(entries);
-                    const ownerConn = this.clientIdOwners.get(clientId);
-                    if (ownerConn !== undefined && ownerConn !== conn) return;
                     if (stateJson === 'null') {
-                        removed.push(clientId);
+                        if (!owned.has(clientId)) return;
                         continue;
                     }
+                    const ownerConn = this.clientIdOwners.get(clientId);
+                    if (ownerConn !== undefined && ownerConn !== conn) return;
                     if (Buffer.byteLength(stateJson) > MAX_AWARENESS_STATE_BYTES) return;
                     if (!isAwarenessState(JSON.parse(stateJson), this.path.type, user.id)) return;
-                    owned.add(clientId);
+                    // y-websocket sends back every state it gets, so without the clock a person's one tab would own the
+                    // id of their other when that drops. Awareness ignores such a state itself.
+                    if (clock > (this.awareness.meta.get(clientId)?.clock ?? 0)) owned.add(clientId);
                     if (owned.size > MAX_AWARENESS_CLIENT_IDS) return;
                 }
             } catch {
@@ -276,13 +277,6 @@ export class CollabDocument {
 
             // Applying fires the awareness 'update' handler, which sends the change to the other peers.
             awarenessProtocol.applyAwarenessUpdate(this.awareness, awarenessUpdate, conn);
-            // A removed id is freed, so a client that recycles its ids never gets stuck at the cap. An id whose state is
-            // still there keeps its owner: the removal had an old clock, or the frame set the id again after it.
-            for (const id of removed) {
-                if (this.awareness.getStates().has(id)) continue;
-                owned.delete(id);
-                this.clientIdOwners.delete(id);
-            }
             for (const id of owned) this.clientIdOwners.set(id, conn);
             this.connectionClientIds.set(conn, owned);
         } else {
