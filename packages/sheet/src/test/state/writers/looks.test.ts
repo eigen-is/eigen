@@ -745,8 +745,14 @@ describe('links', () => {
 
     test('an empty address saves nothing', () => {
         const { ctx, apply, batches } = grid({ id: 'S' });
-        saveLink(ctx, apply, target, 'a', 'webpage', '   ');
+        expect(saveLink(ctx, apply, target, 'a', 'webpage', '   ')).toBe(false);
         expect(batches).toEqual([]);
+    });
+
+    test('a save says whether the workbook took it', () => {
+        const { ctx, apply } = grid({ id: 'S' });
+        expect(saveLink(ctx, () => false, target, 'a', LINK.type, LINK.address)).toBe(false);
+        expect(saveLink(ctx, apply, target, 'a', LINK.type, LINK.address)).toBe(true);
     });
 
     test('a removal takes only the link and its look', () => {
