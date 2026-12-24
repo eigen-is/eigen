@@ -4,7 +4,7 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { handleHeaderMouseDown } from '../../../state/events/mouse-header';
 import { handleSizeHandleMouseDown } from '../../../state/events/mouse-resize';
-import { normalizeSelection, selectedRanges } from '../../../state/modules/selection';
+import { cellSelection, normalizeSelection, selectedRanges } from '../../../state/modules/selection';
 import type { GlobalCache } from '../../../state/types';
 import { workbookContextFactory } from '../factories/context';
 import { stubMeasuringCanvas } from '../factories/measuring-canvas';
@@ -20,6 +20,7 @@ function composingFormula(): Context {
 }
 
 type Press = {
+    line?: number;
     pressClosedMenu?: boolean;
     cellInput?: HTMLDivElement;
     ctrlKey?: boolean;
@@ -39,8 +40,9 @@ function press(axis: 'row' | 'column', ctx: Context, options: Press = {}) {
     const container = document.createElement('div');
     container.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
     let prevented = false;
-    const { ctrlKey = false, shiftKey = false } = options;
-    const event = new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 30, ctrlKey, shiftKey });
+    const { line = 1, ctrlKey = false, shiftKey = false } = options;
+    const [clientX, clientY] = [line * 74 + 26, line * 20 + 10];
+    const event = new MouseEvent('mousedown', { button: 0, clientX, clientY, ctrlKey, shiftKey });
     event.preventDefault = () => {
         prevented = true;
     };
@@ -170,4 +172,40 @@ test.each(['column', 'row'] as const)('a Shift press on a %s header keeps whole 
     // Across it, the press leaves a part of each line.
     press(axis === 'column' ? 'row' : 'column', ctx, { shiftKey: true });
     expect(selectedRanges(ctx)).toEqual([axis === 'column' ? [0, 1, 1, 1] : [1, 0, 1, 1]]);
+});
+
+describe.each([
+    { axis: 'row', focus: 'row_focus', start: 'top_move', size: 'height_move', line: 20 },
+    { axis: 'column', focus: 'column_focus', start: 'left_move', size: 'width_move', line: 74 },
+] as const)('Shift presses on the $axis headers keep the first line pressed', ({ axis, focus, start, size, line }) => {
+    test('back on it, as the whole selection', () => {
+        const ctx = workbookContextFactory();
+        press(axis, ctx, { line: 3 });
+        press(axis, ctx, { line: 1, shiftKey: true });
+        const box = { [start]: line, [size]: 3 * line - 1 };
+        expect(ctx.selections).toMatchObject([{ [axis]: [1, 3], [focus]: 3, ...box }]);
+        press(axis, ctx, { line: 3, shiftKey: true });
+        const lineBox = { [start]: 3 * line, [size]: line - 1 };
+        expect(ctx.selections).toMatchObject([{ [axis]: [3, 3], [focus]: 3, ...lineBox }]);
+    });
+
+    test('once it is hidden, up to the line shown in its place', () => {
+        const ctx = workbookContextFactory();
+        press(axis, ctx, { line: 3 });
+        const edges = [line, 2 * line, 3 * line, 3 * line, 4 * line];
+        if (axis === 'row') ctx.visibledatarow = edges;
+        else ctx.visibledatacolumn = edges;
+        ctx.selections = normalizeSelection(ctx, ctx.selections);
+        press(axis, ctx, { line: 3, shiftKey: true });
+        const box = { [start]: 3 * line, [size]: line - 1 };
+        expect(ctx.selections).toMatchObject([{ [axis]: [3, 4], [focus]: 3, ...box }]);
+    });
+
+    test('and box only the selected lines when that line is in a merge', () => {
+        const ctx = workbookContextFactory({ config: { merge: { '2_2': { r: 2, c: 2, rs: 2, cs: 2 } } } });
+        ctx.selections = [cellSelection(ctx, 2, 2)];
+        press(axis, ctx, { line: 1, shiftKey: true });
+        const box = { [start]: line, [size]: 2 * line - 1 };
+        expect(ctx.selections).toMatchObject([{ [axis]: [1, 2], [focus]: 2, ...box }]);
+    });
 });

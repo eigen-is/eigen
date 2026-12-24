@@ -44,20 +44,12 @@ export function pickFormulaRange(
         if (!from) return;
         if (press.row) {
             const [start, end, index] = press.row;
-            const to = extendSelectionGeometry(from.top, from.height, from.row, from.row_focus, start, end, index);
+            const to = extendSelectionGeometry(from.top, from.height, from.row_focus, start, end, index);
             [rows, top, height] = [to.selected, to.start, to.span];
         }
         if (press.column) {
             const [start, end, index] = press.column;
-            const to = extendSelectionGeometry(
-                from.left,
-                from.width,
-                from.column,
-                from.column_focus,
-                start,
-                end,
-                index,
-            );
+            const to = extendSelectionGeometry(from.left, from.width, from.column_focus, start, end, index);
             [columns, left, width] = [to.selected, to.start, to.span];
         }
         const grown = mergeMoveMain(ctx, columns, rows, top, height, left, width);
@@ -240,24 +232,8 @@ export function rangeDrag(
     const { x, y } = sheetPoint(ctx, e, cellArea);
     const [rowStart, rowEnd, row] = rowLocation(y, ctx.visibledatarow);
     const [colStart, colEnd, col] = colLocation(x, ctx.visibledatacolumn);
-    const rows = extendSelectionGeometry(
-        picked.top,
-        picked.height,
-        picked.row,
-        picked.row_focus,
-        rowStart,
-        rowEnd,
-        row,
-    );
-    const columns = extendSelectionGeometry(
-        picked.left,
-        picked.width,
-        picked.column,
-        picked.column_focus,
-        colStart,
-        colEnd,
-        col,
-    );
+    const rows = extendSelectionGeometry(picked.top, picked.height, picked.row_focus, rowStart, rowEnd, row);
+    const columns = extendSelectionGeometry(picked.left, picked.width, picked.column_focus, colStart, colEnd, col);
 
     let rowSpan = rows.selected;
     let columnSpan = columns.selected;
@@ -294,15 +270,7 @@ export function rangeDragColumn(
     const lastRow = ctx.visibledatarow.length - 1;
     const bottom = ctx.visibledatarow[lastRow];
     const [colStart, colEnd, col] = colLocation(x, ctx.visibledatacolumn);
-    const columns = extendSelectionGeometry(
-        picked.left,
-        picked.width,
-        picked.column,
-        picked.column_focus,
-        colStart,
-        colEnd,
-        col,
-    );
+    const columns = extendSelectionGeometry(picked.left, picked.width, picked.column_focus, colStart, colEnd, col);
 
     let columnSpan = columns.selected;
     let left = columns.start;
@@ -332,15 +300,7 @@ export function rangeDragRow(
     const [rowStart, rowEnd, row] = rowLocation(y, ctx.visibledatarow);
     const lastColumn = ctx.visibledatacolumn.length - 1;
     const right = ctx.visibledatacolumn[lastColumn];
-    const rows = extendSelectionGeometry(
-        picked.top,
-        picked.height,
-        picked.row,
-        picked.row_focus,
-        rowStart,
-        rowEnd,
-        row,
-    );
+    const rows = extendSelectionGeometry(picked.top, picked.height, picked.row_focus, rowStart, rowEnd, row);
 
     let rowSpan = rows.selected;
     let top = rows.start;

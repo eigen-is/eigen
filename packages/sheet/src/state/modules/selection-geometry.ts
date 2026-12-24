@@ -96,18 +96,17 @@ export function wholeLineRange(
     };
 }
 
-// Extends a selection along one axis from the anchor's start and span to the hit cell's edges and index, returning the
-// new start, span and [start, end] indexes, the anchor's index `range` clamped toward its `focus`.
+// The range along one axis from the anchor's line `focus` to the line `index` a press or a drag is on, in order. The
+// anchor covers `anchorSpan` pixels from `anchorStart`, and the line at `index` runs from pixel `start` to `end`.
 export function extendSelectionGeometry(
-    pos: number,
-    span: number,
-    range: readonly number[],
+    anchorStart: number,
+    anchorSpan: number,
     focus: number,
-    pre: number,
+    start: number,
     end: number,
     index: number,
 ): { start: number; span: number; selected: number[] } {
-    if (pos > pre) return { start: pre, span: pos + span - pre, selected: [index, Math.min(range[1], focus)] };
-    if (pos === pre) return { start: pre, span: pos + span - pre, selected: [index, range[0]] };
-    return { start: pos, span: end - pos - 1, selected: [Math.max(range[0], focus), index] };
+    // By line, not by pixel: a merged anchor starts at the merge's edge, a hidden one where the next line does.
+    if (index < focus) return { start, span: anchorStart + anchorSpan - start, selected: [index, focus] };
+    return { start: anchorStart, span: end - anchorStart - 1, selected: [focus, index] };
 }

@@ -88,8 +88,8 @@ export function mergeMoveMain(
     if (!sheet) return null;
 
     // The lines given are a selection's own, which the version before still reads: the grown ones are new lists.
-    let rowSelected = [rows[0], Math.max(rows[0], rows[1])];
-    let columnSelected = [columns[0], Math.max(columns[0], columns[1])];
+    let rowSelected = [...rows];
+    let columnSelected = [...columns];
 
     // The book hands out the rects it holds, so a merge is the same object on every pass.
     const moved = new Set<Rect>();
