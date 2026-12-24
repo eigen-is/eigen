@@ -11,7 +11,7 @@ import { RRule } from 'rrule';
 import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
 import { clampStamp } from '../ical/ical-component';
-import { isOutOfRangeRecurrenceStart, isSubDailyRrule } from '../ical/recurrence-limits';
+import { isOutOfRangeRecurrenceStart, isTooCostlyRrule } from '../ical/recurrence-limits';
 import { acceptStamp, stampForGuest } from '../user/references';
 import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 
@@ -26,8 +26,10 @@ export function validateEventInput(input: { rrule?: string | null; startTime: Da
         } catch {
             throw new ApiError(400, 'Invalid RRULE');
         }
-        // Sub-daily recurrence is never a real event and lets one range query block the event loop.
-        if (isSubDailyRrule(rruleStr)) throw new ApiError(400, 'Sub-daily recurrence is not supported');
+        // Such a rule is never a real event and lets one range query block the event loop.
+        if (isTooCostlyRrule(rruleStr)) {
+            throw new ApiError(400, 'Sub-daily recurrence or more than 31 BYSETPOS values is not supported');
+        }
         if (isOutOfRangeRecurrenceStart(input.startTime)) {
             throw new ApiError(400, 'Recurring event start time is out of range');
         }

@@ -5,7 +5,7 @@ import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import { RRule } from 'rrule';
 import { expandRecurrence } from '../../lib/calendar/recurrence';
 import { parseIcs, parseResource, projectResource } from '../../lib/ical';
-import { isExpandableRrule, isSubDailyRrule, MAX_DATES_IN_RANGE } from '../../lib/ical/recurrence-limits';
+import { isExpandableRrule, isTooCostlyRrule, MAX_DATES_IN_RANGE } from '../../lib/ical/recurrence-limits';
 import { computeOccurrenceTimes, DAY_MS } from '../../lib/ical/wall-clock';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { cpuClock } from '../cpu-time';
@@ -85,8 +85,11 @@ const REAL_RULES: [string, string, string][] = [
     ],
 ];
 
+const NO_SUCH_DATE: [string, string] = ['a date no year holds', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'];
+const NEGATIVE_COUNT: [string, string] = ['a negative count of months', 'FREQ=MONTHLY;COUNT=-1'];
 const COSTLY_RULES: [string, string][] = [
-    ['a date no year holds', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'],
+    NO_SUCH_DATE,
+    NEGATIVE_COUNT,
     ['a week number no month holds', 'FREQ=DAILY;BYWEEKNO=1;BYMONTH=6'],
     ['a position past the last Monday', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=6'],
     ...['SU', 'TU', 'WE', 'TH', 'FR', 'SA'].map((day): [string, string] => [
@@ -141,7 +144,7 @@ describe('isExpandableRrule', () => {
     });
 });
 
-describe('isSubDailyRrule', () => {
+describe('isTooCostlyRrule', () => {
     test.each([
         ['FREQ=HOURLY', true],
         [`FREQ=DAILY;BYHOUR=${hours};BYMINUTE=0,30`, true],
@@ -151,12 +154,12 @@ describe('isSubDailyRrule', () => {
         [`FREQ=DAILY;BYSETPOS=${positions(31)}`, false],
         [`FREQ=DAILY;BYSETPOS=${positions(32)}`, true],
     ])('%s: %p', (rrule, expected) => {
-        expect(isSubDailyRrule(rrule)).toBe(expected);
+        expect(isTooCostlyRrule(rrule)).toBe(expected);
     });
 });
 
 describe('a stored rule that does not expand', () => {
-    test.each(COSTLY_RULES.slice(0, 2))(
+    test.each([NO_SUCH_DATE, NEGATIVE_COUNT])(
         '%s: the event stays, without its repeats, and the bytes keep the rule',
         async (_name, rrule) => {
             const harness = await makeCalendar();
@@ -316,6 +319,7 @@ const OLD_RULES = [
     'FREQ=YEARLY;BYDAY=20MO',
     'FREQ=DAILY;INTERVAL=3;UNTIL=20261210T090000Z',
     'FREQ=WEEKLY;INTERVAL=3;COUNT=2190',
+    'FREQ=MONTHLY;INTERVAL=5;COUNT=-1',
 ];
 
 describe('a series that began long ago', () => {
@@ -342,6 +346,7 @@ describe('a series that began long ago', () => {
         ['weekly', 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
         ['monthly', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
         ['yearly', 'FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
+        ['negatively counted', 'FREQ=MONTHLY;COUNT=-1;BYDAY=MO,TU,WE,TH,FR,SA,SU'],
     ])('a %s one costs what a new one does', async (_name, rrule) => {
         const yearFrom = (start: string) => ({
             run: () => {

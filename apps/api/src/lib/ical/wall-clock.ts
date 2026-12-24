@@ -66,7 +66,7 @@ export function expandWallClock(
 // A later start that yields the same dates from `from` on, so an old series costs no more than a new one. It moves by
 // whole intervals and stays a full period before `from`, because BYSETPOS counts wrong in a period cut by its start.
 function startNear({ freq, interval, count }: Partial<Options>, start: Date, from: Date): Date {
-    if (count) return start;
+    if (count && count > 0) return start;
     const step = interval || 1;
     if (freq === RRule.DAILY || freq === RRule.WEEKLY) {
         const period = (freq === RRule.DAILY ? 1 : 7) * step * DAY_MS;
