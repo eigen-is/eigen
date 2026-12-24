@@ -111,15 +111,13 @@ export function CropOverlay({
                 onPointerDown={onPhotoPointerDown}
             >
                 <div className="absolute inset-0" style={{ transform: flipCss(flips) }}>
-                    <div style={cropCss(crop)}>
-                        <img
-                            src={src}
-                            alt=""
-                            draggable={false}
-                            className="size-full max-w-none opacity-40"
-                            style={{ clipPath: outsideFrame(crop) }}
-                        />
-                    </div>
+                    <img
+                        src={src}
+                        alt=""
+                        draggable={false}
+                        className="opacity-40"
+                        style={{ ...cropCss(crop), clipPath: outsideFrame(crop) }}
+                    />
                 </div>
             </div>
             <ObjectTransform

@@ -170,16 +170,18 @@ test('a right-click is left to the host', async () => {
     expect(heard).toEqual([]);
 });
 
-test('the picture lies around the frame, mirrored about its middle', async () => {
+// The size is the picture's own inline style: a page's `img { height: auto }`, as a doc has, beats a class, and would
+// draw a stretched picture beside the part in the frame.
+test('the picture lies around the frame at its stretched size, mirrored about its middle', async () => {
     await render({ flipH: true, flipV: false });
-    const box = document.querySelector('img')?.parentElement;
-    expect([box?.style.left, box?.style.top, box?.style.width, box?.style.height]).toEqual([
+    const img = document.querySelector('img');
+    expect([img?.style.left, img?.style.top, img?.style.width, img?.style.height]).toEqual([
         '-50%',
         '0%',
         '200%',
         '100%',
     ]);
-    expect(box?.parentElement?.style.transform).toBe('scale(-1, 1)');
+    expect(img?.parentElement?.style.transform).toBe('scale(-1, 1)');
 });
 
 test('the faded picture leaves the frame open, for the host to draw', async () => {
