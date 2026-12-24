@@ -66,10 +66,8 @@ export function planElementsPaste(
     return plan;
 }
 
-// A payload with no elements item of ours: another app's images, charts and text. Each lands centered on `anchor`,
-// cascading so a paste of several stays visible. An image takes the size its item gives. Text is measured here,
-// because the size another app gives is never written onto text. `slideWidth` is a deck's, which a text item's size in
-// pt converts at; a drawing has none.
+// What another app copied, each item one step on from the last. A text is measured here, as its box came from another
+// app's font. `slideWidth` is a deck's, which a text size in pt converts at.
 export function planForeignPaste(
     items: readonly EigenClipboardItem[],
     anchor: Point,
@@ -102,6 +100,11 @@ export function planForeignPaste(
                 angle,
                 // Added at once under a pending name. The hook swaps the real name in once the upload lands.
                 mediaName: crossMount ? `${PENDING_PREFIX}${crypto.randomUUID()}` : item.mediaName,
+                // The item's box is what shows, stretched or cropped, so the picture fills it.
+                objectFit: 'fill',
+                ...(item.crop && { crop: item.crop }),
+                ...(item.flipH && { flipH: true }),
+                ...(item.flipV && { flipV: true }),
             });
             if (crossMount) plan.crossMount.push({ index, item });
             continue;
@@ -195,10 +198,8 @@ export function textBoxWidth(measured: number): number {
     return Math.ceil(measured);
 }
 
-// The whole stored record minus what the writer allocates: the id, the index and the seed. A copy takes its own jitter
-// and starts with no comments, as a duplicate does. Any web page can write our MIME, so the `html` of a text box or a
-// shape passes the LightEditor allowlist before it reaches the doc. It is the sanitizer the layer runs, so nothing
-// hostile is ever stored.
+// A copy takes its own seed and no comments, as a duplicate does. Any web page can write our MIME, so the `html` is
+// sanitized before it is stored.
 function pastePartial(el: VectorElement): NewVectorElement {
     const { id, index, seed, ...rest } = el;
     const partial: NewVectorElement = { ...rest, commentCardIds: '' };

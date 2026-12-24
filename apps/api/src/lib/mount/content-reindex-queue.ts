@@ -6,7 +6,7 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { settlesWithin } from '../../utils/timing';
-import { ApiError } from '../core';
+import { ApiError, eventLoopTurn } from '../core';
 import { BUSY_MESSAGE } from '../document/transform/runner';
 import type { Mount } from './mount';
 import {
@@ -22,7 +22,7 @@ import {
 // or a long edit session sets the dirty bit again and again, and a big body must not be read each time.
 export const CONTENT_REINDEX_CAP_SECONDS = 120;
 
-// The rows one turn of the loop reads. A backfill marks every container and text file dirty at once, and
+// The rows one pass of the loop reads. A backfill marks every container and text file dirty at once, and
 // it then runs in steady batches instead of one huge query.
 const REINDEX_BATCH = 100;
 
@@ -96,6 +96,8 @@ export class ContentReindexQueue {
             const batch = getContentDirtyPaths(this.mount, CONTENT_REINDEX_CAP_SECONDS, REINDEX_BATCH);
             if (batch.length === 0) break;
             for (const path of batch) {
+                // A small file on a local disk is read without a wait, so thousands would hold the event loop.
+                await eventLoopTurn();
                 if (this.stopped) return;
                 // Cleared before the extract, so a write that lands while it runs sets the bit again, and
                 // the body this extract misses is read on a later pass.
@@ -113,8 +115,9 @@ export class ContentReindexQueue {
                     this.mount.markContentDirty(path.id);
                     // An aborted read says nothing about the body: leave the row due.
                     if (this.stopped) return;
-                    // A row trashed since the batch read has no live data.db. Its restore drains it again.
-                    if ((await this.mount.getPath(path.id))?.trashedAt) continue;
+                    // A row trashed or deleted since the batch read has no body to read. A restore drains it again.
+                    const row = await this.mount.getPath(path.id);
+                    if (!row || row.trashedAt) continue;
                     // A busy runner would refuse the rest of the batch too, and has logged its refusal, so the
                     // pass ends and the queue drains again once this row is due.
                     if (err instanceof ApiError && err.message === BUSY_MESSAGE) {

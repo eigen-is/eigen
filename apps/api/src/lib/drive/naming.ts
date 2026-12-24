@@ -56,26 +56,30 @@ export async function withFreeName<T>(
     }
 }
 
-// How many numbers are tried, so a folder with thousands of copies of one name never holds the server.
-const MAX_TRIES = 10_000;
-
-// The first numbered name that is not taken, such as `photo (2).jpg`.
+// The name with a free number, such as `photo (2).jpg`. Where the taken numbers have a gap, it may skip that gap.
 export function getUniqueFileName(name: string, isTaken: (candidate: string) => boolean): string {
     // A leading dot starts a dotfile, not an extension, the same as in buildStorageKey.
     const dotIndex = name.lastIndexOf('.');
     const ext = dotIndex > 0 ? name.slice(dotIndex) : '';
     const stem = dotIndex > 0 ? name.slice(0, dotIndex) : name;
 
-    // A number of more digits is part of the name, as adding one to it can give the same number.
+    // A number of more digits, such as a time stamp down to the microsecond, is part of the name and not a count.
     const numbered = stem.match(/ \((\d{1,15})\)$/);
     const base = numbered ? stem.slice(0, numbered.index) : stem;
-    const first = numbered ? Number(numbered[1]) + 1 : 2;
+    const withNumber = (number: bigint) => fitName(base, ` (${number})${ext}`);
 
-    for (let counter = first; counter < first + MAX_TRIES; counter++) {
-        const candidate = fitName(base, ` (${counter})${ext}`);
-        if (!isTaken(candidate)) return candidate;
+    // A bigint stays exact however far the steps go, so every number gives a new name and the search ends.
+    let free = numbered ? BigInt(numbered[1]) + 1n : 2n;
+    let step = 1n;
+    while (isTaken(withNumber(free))) {
+        free += step;
+        step *= 2n;
     }
-    return fitName(base, ` (${Date.now()})${ext}`);
+    // The last taken number is half a step below the free one, so the first check back is a quarter below it.
+    for (step /= 4n; step > 0n; step /= 2n) {
+        if (!isTaken(withNumber(free - step))) free -= step;
+    }
+    return withNumber(free);
 }
 
 // Hands out each name as it is, or numbered when one given before folds alike. The name given last is kept per name, so

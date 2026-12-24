@@ -115,7 +115,7 @@ export function DriveDetail({ path, siblings, actions, onClose }: DriveDetailPro
                     <h3 className="eigen-section-label mt-6 mb-2">Shared with</h3>
                     <DriveAccessList
                         path={path}
-                        ancestorBreadcrumb={chain}
+                        isAnswered={isAnswered}
                         onShareClick={share && (() => actions.run(share.id, [path]))}
                     />
                 </>

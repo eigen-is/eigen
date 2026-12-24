@@ -9,7 +9,7 @@ import { Selection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { EditorContent } from '@tiptap/react';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
-import { useCollabDoc, useYjsUndoState } from '@workspace/lib/collab';
+import { useCollabDoc, useYjsUndoHotkeys, useYjsUndoState } from '@workspace/lib/collab';
 import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
 import { useDocsTextWidth } from '@workspace/lib/docs';
 import type { BandEdge, BandRoot, PageSetup, StoryNode } from '@workspace/lib/docs/eigendoc';
@@ -56,9 +56,12 @@ import {
 import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { CollabDocumentGate, Column, UnsyncedEditsGuard, useLayout } from '@workspace/ui/components/layout/app';
+import { PropertyHistoryContext } from '@workspace/ui/components/properties-panel';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
 import { prefersReducedMotion } from '@workspace/ui/hooks/prefers-reduced-motion';
+import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useElementSize } from '@workspace/ui/hooks/use-element-size';
+import { useFocusInDetail } from '@workspace/ui/hooks/use-focus-in-detail';
 import { cn } from '@workspace/ui/lib/utils';
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -83,6 +86,7 @@ import {
     updateCommentDecorations,
 } from './extensions/comment-mark';
 import type { EquationOptions } from './extensions/equation';
+import { endCropping } from './extensions/figure-crop';
 import type { FigureFrameOptions } from './extensions/figure-frame';
 import { insertNote } from './extensions/footnote';
 import { TextBoxContext } from './extensions/text-box';
@@ -94,6 +98,7 @@ import { useOutlineShown } from './hooks/use-outline-shown';
 import { useSelectionPanel } from './hooks/use-selection-panel';
 import { cellBackground, selectCellCommands } from './hooks/use-toolbar-state';
 import { useYMapRead } from './hooks/use-y-map-read';
+import { FigureImageMenuItems } from './image-actions';
 import type { DocLink } from './link-at';
 import type { LinkDialogTarget } from './link-dialog';
 import { LinkDialog, linkDialogTarget } from './link-dialog';
@@ -226,6 +231,7 @@ const TiptapEditor = ({
     const needsScaleRef = useRef(false);
     const documentRef = useRef<HTMLDivElement | null>(null);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+    const pressedRef = useRef<EventTarget | null>(null);
     const handleAddCommentRef = useRef<(() => void) | null>(null);
     const openCommentRef = useRef((_cardId: string) => {});
     const toggleCommentsRef = useRef(() => {});
@@ -315,7 +321,7 @@ const TiptapEditor = ({
             provider,
             editable: canWrite,
             target: { undoManager, cardIds: () => new Set(Object.keys(cardsRef.current)) },
-            figure: figureFrame,
+            figure: { ...figureFrame, crop: !isMobile },
             chart: { ...figureFrame, onEditData: () => setChartDataOpen(true) },
             equation: { ...equation, onOpenComment: openComment },
             table: { onContextMenu: (...args) => tableContextMenuRef.current(...args) },
@@ -384,6 +390,7 @@ const TiptapEditor = ({
     const story = useOpenStory(editor, storyEditors, bandsAllowed);
     leaveStoryRef.current = story.leave;
     const openStory = (pos: number, at: { left: number; top: number } | null) => {
+        endCropping(activeEditor);
         setEditingBand(null);
         story.open(pos, { focus: true, at, selection: null });
     };
@@ -434,6 +441,7 @@ const TiptapEditor = ({
     jumpToHeadingRef.current = jumpToHeading;
     // A double-click puts the caret where it was, a menu at the band's end.
     const enterBand = (root: BandRoot, at?: { left: number; top: number }) => {
+        endCropping(activeEditor);
         story.close();
         setEditingBand(root);
         const band = bands[root];
@@ -455,13 +463,23 @@ const TiptapEditor = ({
           : () => editorRef.current;
     const settleTarget = storyEditor ? () => editorRef.current : insertTarget;
 
+    // A note's and a text box's history is the body's.
+    const history = editingBand
+        ? (yUndoPluginKey.getState(bands[editingBand].state)?.undoManager ?? null)
+        : undoManager;
     // From the undo manager's own events: it moves an undone step onto the redo stack after the transaction that undid
     // it, so an editor transaction reads the stacks too early.
-    const { canUndo, canRedo } = useYjsUndoState(
-        // A note's history is the body's.
-        editingBand ? (yUndoPluginKey.getState(bands[editingBand].state)?.undoManager ?? null) : undoManager,
-        canWrite,
-    );
+    const { canUndo, canRedo } = useYjsUndoState(history, canWrite);
+    const dialogOpen = useDialogOpen();
+    const menuOpen = useMenuOpen();
+    const focusInDetail = useFocusInDetail();
+    // For the focus beside the page, such as on a panel's button. The page, comment boxes and text fields have an undo of
+    // their own, which ignoreInputs leaves them. The find bar undoes for its buttons too, and marks the key as taken. An
+    // open menu may belong to a field with unsaved text, such as an equation's, which an undo would drop.
+    useYjsUndoHotkeys(history, canWrite && !dialogOpen && !menuOpen && !focusInDetail, {
+        ignoreInputs: true,
+        ignoreDefaultPrevented: true,
+    });
 
     const handleAddComment = () => {
         if (!chatFolderId) return;
@@ -531,6 +549,7 @@ const TiptapEditor = ({
     const menuLink = selectionItem?.link;
     const [linkDialog, setLinkDialog] = useState<(LinkDialogTarget & { open: boolean }) | null>(null);
     const figureContextMenu = useContextMenu<{
+        picture: boolean;
         imagePath: DrivePath | undefined;
         chart: EigenClipboardChartItem | null;
         comment: CommentContextMenuItem | null;
@@ -543,7 +562,8 @@ const TiptapEditor = ({
         if (!canWrite && !imagePath && !chart && !comment) return;
         // Selected first, so Add comment anchors to it.
         editor.commands.setNodeSelection(pos);
-        figureContextMenu.handleContextMenu(event, { imagePath, chart, comment });
+        const picture = node.type.name === 'figure';
+        figureContextMenu.handleContextMenu(event, { picture, imagePath, chart, comment });
     };
     const menuChart = figureContextMenu.item?.chart;
     // Only the body's images, charts and text boxes open this menu, and a comment anchors on each.
@@ -844,8 +864,18 @@ const TiptapEditor = ({
                                         pageless ? 'eigen-paper bg-white' : 'bg-muted',
                                         needsScale && 'overflow-x-hidden',
                                     )}
+                                    onPointerDownCapture={(e) => {
+                                        pressedRef.current = e.target;
+                                    }}
                                     onClick={(e) => {
-                                        if (e.target === scrollContainerRef.current && !editingBand) {
+                                        // Safari gives a drag from the page to the grey a click here, which began there.
+                                        const pressed = pressedRef.current ?? e.target;
+                                        pressedRef.current = null;
+                                        // A press in the text changes the selection, which ends a crop too.
+                                        if (pressed instanceof Element && !activeEditor.view.dom.contains(pressed)) {
+                                            endCropping(activeEditor);
+                                        }
+                                        if (pressed === scrollContainerRef.current && !editingBand) {
                                             editor.commands.blur();
                                         }
                                     }}
@@ -993,31 +1023,35 @@ const TiptapEditor = ({
                                             <div className="pointer-events-auto absolute inset-y-0 right-0">
                                                 {column.open ? (
                                                     commentsColumn
-                                                ) : selectionPanel === 'figure' ? (
-                                                    <FigurePropertiesPanel
-                                                        editor={activeEditor}
-                                                        onReplaceImage={() => setReplacePickerOpen(true)}
-                                                    />
-                                                ) : selectionPanel === 'chart' ? (
-                                                    <ChartPropertiesPanel
-                                                        editor={editor}
-                                                        undoManager={undoManager}
-                                                        onEditData={() => setChartDataOpen(true)}
-                                                    />
-                                                ) : selectionPanel === 'textBox' ? (
-                                                    <TextBoxPropertiesPanel editor={activeEditor} />
-                                                ) : selectionPanel === 'equation' ? (
-                                                    <EquationPropertiesPanel
-                                                        editor={activeEditor}
-                                                        fieldRef={equationFieldRef}
-                                                    />
-                                                ) : selectionPanel === 'tableOfContents' ? (
-                                                    <TableOfContentsPropertiesPanel
-                                                        editor={activeEditor}
-                                                        pageless={pageless}
-                                                    />
                                                 ) : (
-                                                    <TablePropertiesPanel editor={activeEditor} />
+                                                    <PropertyHistoryContext.Provider value={history}>
+                                                        {selectionPanel === 'figure' ? (
+                                                            <FigurePropertiesPanel
+                                                                editor={activeEditor}
+                                                                onReplaceImage={() => setReplacePickerOpen(true)}
+                                                            />
+                                                        ) : selectionPanel === 'chart' ? (
+                                                            <ChartPropertiesPanel
+                                                                editor={editor}
+                                                                undoManager={undoManager}
+                                                                onEditData={() => setChartDataOpen(true)}
+                                                            />
+                                                        ) : selectionPanel === 'textBox' ? (
+                                                            <TextBoxPropertiesPanel editor={activeEditor} />
+                                                        ) : selectionPanel === 'equation' ? (
+                                                            <EquationPropertiesPanel
+                                                                editor={activeEditor}
+                                                                fieldRef={equationFieldRef}
+                                                            />
+                                                        ) : selectionPanel === 'tableOfContents' ? (
+                                                            <TableOfContentsPropertiesPanel
+                                                                editor={activeEditor}
+                                                                pageless={pageless}
+                                                            />
+                                                        ) : (
+                                                            <TablePropertiesPanel editor={activeEditor} />
+                                                        )}
+                                                    </PropertyHistoryContext.Provider>
                                                 )}
                                             </div>
                                         )}
@@ -1082,6 +1116,7 @@ const TiptapEditor = ({
                             onCopy={() => runClipboardCommand(editor, 'copy')}
                         />
                     }
+                    image={canWrite && figureContextMenu.item?.picture && <FigureImageMenuItems editor={editor} />}
                     output={
                         (figureContextMenu.item?.imagePath || menuChart) && (
                             <>

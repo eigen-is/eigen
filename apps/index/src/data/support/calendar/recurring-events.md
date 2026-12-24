@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, repeat]
 related: [calendar/create-event]
 order: 80
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 Set up an event once and Calendar repeats it on a schedule. Later you can change or delete one occurrence, all of them from a given date, or the whole series.
@@ -46,7 +46,7 @@ The first occurrence falls on the first day your schedule names. When you pick o
    - **All events in series**: every occurrence.
 4. Click **OK**. If the event has guests who will hear of the change, Calendar then asks **Send update emails to guests?**. Click **Send** to save and tell them, or **Cancel** to change nothing.
 
-You get all three choices on every occurrence, also on one you already changed on its own. When you change how the event repeats, **This event** is left out, since the choice is for the series. Only the changes you make are copied to the other occurrences, so an occurrence keeps its own title or time unless you change that too.
+You get all three choices on every occurrence, also on one you already changed on its own. When you change how the event repeats or change whether it is private, **This event** is left out, since the choice is for the series. Only the changes you make are copied to the other occurrences, so an occurrence keeps its own title or time unless you change that too.
 
 To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A schedule with several weekdays keeps its days: to change them, choose **Custom…** again.
 

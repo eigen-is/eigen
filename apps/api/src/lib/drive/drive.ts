@@ -44,13 +44,14 @@ import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
+import { Semaphore } from '../../utils/semaphore';
 import { describeError } from '../backup/errors';
 import { ChatRoom } from '../chat';
 import { CollabDocument } from '../collab/collab-document';
 import { enforceMaxUploadSize, getMountRoom } from '../config/enforcement';
 import { arePublicLinksEnabled } from '../config/server-settings';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, cleanMediaType, computeEtag, insufficientStorage, storageGone } from '../core';
+import { ApiError, cleanMediaType, computeEtag, eventLoopTurn, insufficientStorage, storageGone } from '../core';
 import type { Home } from '../home';
 import type { DatabaseHold, RemovedFile } from '../mount';
 import { createMountConfig, DEFAULT_MOUNT_ID, Mount, REMOVE_OBJECTS_BATCH } from '../mount';
@@ -58,6 +59,8 @@ import type { CheckCopy, CopyTree } from '../mount/copy';
 import { copySize } from '../mount/copy';
 import { nameTakenError } from '../mount/helpers';
 import { cleanName, validateName } from '../mount/names';
+import type { FileHit } from '../mount/search-index';
+import { mergeHits } from '../mount/search-index';
 import { extractText } from '../search/extract-text';
 import type { FileBytes, StorageFile } from '../storage';
 import { writeTempWithHash } from '../storage';
@@ -74,6 +77,7 @@ import {
     canReadFromAncestors,
     canWriteFromAncestors,
     findContainerFromAncestors,
+    grantsPublicRead,
     isInsideDocument,
     isTrashedChain,
     mergeACLDelta,
@@ -126,6 +130,9 @@ export type CopyBudget = { room?: number; spent: number };
 type ChangedPath = { path: DrivePath; chain: readonly DrivePath[] };
 
 const UNKNOWN_TYPE = 'application/octet-stream';
+
+// The files of one upload that land at once. On S3 each waits for the network, so fewer would slow down a big upload.
+const COMMITS_AT_ONCE = 32;
 
 // The UTC day the owner last heard of each drive that can't open, by the alert's tag. A home reopens many times a day.
 const alertedOn = new Map<string, string>();
@@ -345,12 +352,11 @@ export class Drive {
     }
 
     // Owner-only, so SharedDrive has no wrapper.
-    public search(opts: { q: string; limit: number }): DrivePath[] {
-        const merged = this.getMounts().flatMap((mount) => mount.searchPaths(opts));
-        // Each mount ranks its own results, and the scores of two mounts can't be compared. So across
-        // mounts, the most recent wins.
-        merged.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-        return merged.slice(0, opts.limit);
+    public search(opts: { q: string; limit: number }): FileHit[] {
+        return mergeHits(
+            this.getMounts().flatMap((mount) => mount.searchPaths(opts)),
+            opts.limit,
+        );
     }
 
     // ---- Changing the tree ----
@@ -440,33 +446,35 @@ export class Drive {
         await this.personParent(mount, parentId, DRIVE_TYPE_FILE);
 
         const streamed = await streamFilesToTemp(mount, request, maxSize);
-        // All files land at once, each under a free name of its own.
+        // Without the turn, a storage that answers at once would let every file run in one go, and nobody else gets
+        // an answer meanwhile.
+        const slots = new Semaphore(COMMITS_AT_ONCE);
         const settled = await Promise.allSettled(
             streamed.map((file) =>
-                commitFromTemp(this, mount, file.tempId, () =>
-                    finalizeUpload(this, mount, {
-                        parentId,
-                        name: file.fileName,
-                        mimeType: file.mimeType,
-                        size: file.size,
-                        hash: file.hash,
-                        tempId: file.tempId,
-                        user,
-                    }),
+                slots.run(() =>
+                    commitFromTemp(this, mount, file.tempId, () =>
+                        finalizeUpload(this, mount, {
+                            parentId,
+                            name: file.fileName,
+                            mimeType: file.mimeType,
+                            size: file.size,
+                            hash: file.hash,
+                            tempId: file.tempId,
+                            user,
+                        }),
+                    ).finally(eventLoopTurn),
                 ),
             ),
         );
-        const uploaded: DrivePath[] = [];
-        for (const result of settled) {
-            if (result.status === 'rejected') throw result.reason;
-            uploaded.push(result.value);
-        }
-
+        const landed = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
         // Watchers hear about the batch once. The notification is tagged on the folder, so the
         // last file stands for all of them.
-        const last = uploaded.at(-1);
+        const last = landed.at(-1);
         if (last) await this.fanOutUpload(mount, user, last);
-        return uploaded;
+
+        const failed = settled.find((result) => result.status === 'rejected');
+        if (failed) throw failed.reason;
+        return landed;
     }
 
     public async createFileFromData(
@@ -1097,21 +1105,16 @@ export class Drive {
     // included, because a restore pushes nothing: a pointer to one stays out of Shared with me until then.
     public async getAllSharedWith(user: User): Promise<DrivePath[]> {
         const caller = callerOf(user, await getMemberships(user.id));
-        return (await this.pathsWithACL()).filter((path) => aclGrants(path.acl, caller, 'read'));
+        const shared = await Promise.all(this.getMounts().map((mount) => mount.getPathsWithACL()));
+        return shared.flat().filter((path) => aclGrants(path.acl, caller, 'read'));
     }
 
-    // Every live path of this owner that has an ACL. Only the owner may see this list, so SharedDrive has
-    // no wrapper for it.
+    // What a person or a General access in force shares now. Only the owner may see this list, so SharedDrive has no
+    // wrapper for it.
     public async getSharedPathsByMe(): Promise<DrivePath[]> {
-        return (await this.pathsWithACL()).filter((path) => !path.trashedAt);
-    }
-
-    private async pathsWithACL(): Promise<DrivePath[]> {
-        const shared: DrivePath[] = [];
-        for (const mount of this.mounts.values()) {
-            shared.push(...(await mount.getPathsWithACL()));
-        }
-        return shared;
+        const shared = await Promise.all(this.getMounts().map((mount) => mount.getSharedPaths()));
+        const { publicLinks } = this;
+        return shared.flat().filter((path) => path.acl?.length || grantsPublicRead(path.visibility, publicLinks));
     }
 
     // What other owners shared with this one, each path read from its owner. The list is this owner's own state, so

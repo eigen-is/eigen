@@ -101,6 +101,8 @@ async function render(selected: string[]) {
                 setSelectedIds,
                 toggle: () => {},
                 aspectLocked: false,
+                croppingId: null,
+                setCroppingId: () => {},
                 publishCursor: () => {},
                 canvasRef: { current: null },
                 onTextEditingChange: () => {},

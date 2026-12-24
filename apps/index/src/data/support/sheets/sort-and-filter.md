@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, sort, filter, data]
 related: [sheets/get-started, sheets/rows-and-columns]
 order: 130
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 Sort rows by the values in a column, or filter them to show only the rows you care about. Both work on the same sheet at the same time.
@@ -39,7 +39,11 @@ The filter covers the whole table around that cell, and each header cell gets a 
 2. Untick the values you want to hide. The search box narrows the list, and **Check all**, **Clear**, and **Inverse** change all values at once.
 3. Click **Apply**.
 
-The hidden rows are still in your sheet, and come back when you change or remove the filter. To filter by the color of the cells or their text, point to **Filter by color** in the same dropdown. **Ascending sort** and **Descending sort** at its top sort the rows the filter shows.
+The hidden rows are still in your sheet, and come back when you change or remove the filter. To filter by the color of the cells or their text, point to **Filter by color** in the same dropdown.
+
+To filter by a rule instead, click **Filter by condition**, pick one such as **Greater than** or **Date is after**, enter a value such as `€5`, `25%`, or `15 Jun 2024`, and click **Apply**.
+
+**Ascending sort** and **Descending sort** at the top of the dropdown sort the rows the filter shows.
 
 ## Remove a filter
 

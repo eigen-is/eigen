@@ -18,6 +18,7 @@ import type {
     EigenClipboardTypography,
 } from '../../types/clipboard';
 import type { DrivePath } from '../../types/drive';
+import { parseCrop } from '../../vector/image-crop';
 import {
     listEigenMediaRefs,
     replaceEigenMediaHrefs,
@@ -46,6 +47,9 @@ export function buildImageClipboardItem(args: {
     source: DrivePath;
     box: ClipboardBox;
     caption?: string;
+    crop?: string;
+    flipH?: boolean;
+    flipV?: boolean;
 }): EigenClipboardImageItem {
     return {
         type: 'image',
@@ -58,6 +62,9 @@ export function buildImageClipboardItem(args: {
         width: args.box.width,
         height: args.box.height,
         angle: args.box.angle,
+        crop: args.crop,
+        flipH: args.flipH,
+        flipV: args.flipV,
     };
 }
 
@@ -131,7 +138,10 @@ function isValidItem(item: unknown): item is EigenClipboardItem {
                 typeof item.sourcePathId === 'string' &&
                 (item.sourceParentId === null || typeof item.sourceParentId === 'string') &&
                 typeof item.sourceOwnerId === 'string' &&
-                typeof item.sourceMountId === 'string'
+                typeof item.sourceMountId === 'string' &&
+                (item.crop === undefined || parseCrop(item.crop) !== null) &&
+                (item.flipH === undefined || typeof item.flipH === 'boolean') &&
+                (item.flipV === undefined || typeof item.flipV === 'boolean')
             );
         case 'elements':
             // The canvas reads each record through its own element reader, which holds hostile values to their ranges.
@@ -164,6 +174,15 @@ function parseEigenJson(raw: string): EigenClipboardData | null {
     };
 }
 
+// The marker's payload, as the HTML's span and the SVG's metadata carry it.
+function parseEncodedJson(encoded: string): EigenClipboardData | null {
+    try {
+        return parseEigenJson(decodeURIComponent(encoded));
+    } catch {
+        return null; /* invalid encoding */
+    }
+}
+
 // The items ride in the SVG's `<metadata>` block, which renderers ignore, so an SVG that travels alone pastes back
 // as elements. The `svg` field stays out, or the SVG would nest a copy of itself.
 export function embedClipboardSvgMetadata(svg: string, data: EigenClipboardData): string {
@@ -176,13 +195,7 @@ export function embedClipboardSvgMetadata(svg: string, data: EigenClipboardData)
 // Null for an SVG without the marker, which a paste inserts as an image.
 export function extractClipboardSvgMetadata(svg: string): EigenClipboardData | null {
     const match = svg.match(new RegExp(`<metadata[^>]*${HTML_MARKER}="([^"]*?)"`));
-    if (!match?.[1]) return null;
-    try {
-        return parseEigenJson(decodeURIComponent(match[1]));
-    } catch {
-        /* invalid encoding */
-    }
-    return null;
+    return match?.[1] ? parseEncodedJson(match[1]) : null;
 }
 
 export function svgToImageFile(svg: string, name = 'drawing.svg'): File {
@@ -275,18 +288,8 @@ export function readEigenClipboard(clipboardData: DataTransfer): EigenClipboardD
     const raw = clipboardData.getData(EIGEN_CLIPBOARD_MIME);
     if (raw) return parseEigenJson(raw);
 
-    const html = clipboardData.getData('text/html');
-    if (html) {
-        const match = html.match(new RegExp(`${HTML_MARKER}="([^"]*?)"`));
-        if (match?.[1]) {
-            try {
-                return parseEigenJson(decodeURIComponent(match[1]));
-            } catch {
-                /* invalid encoding */
-            }
-        }
-    }
-    return null;
+    const match = clipboardData.getData('text/html').match(new RegExp(`${HTML_MARKER}="([^"]*?)"`));
+    return match?.[1] ? parseEncodedJson(match[1]) : null;
 }
 
 // A menu's Paste gets no ClipboardEvent, so this reads the clipboard and hands `paste` what a ⌘V would have had, or
@@ -317,7 +320,12 @@ function markerHtml(data: EigenClipboardData): string {
     return `<span ${HTML_MARKER}="${encodeURIComponent(JSON.stringify(data))}"></span>`;
 }
 
-export function writeEigenClipboard(e: ClipboardEvent, data: EigenClipboardData, plainText?: string, html?: string) {
+export function writeEigenClipboard(
+    e: ClipboardEvent,
+    data: EigenClipboardData,
+    plainText?: string,
+    html?: string,
+): void {
     e.clipboardData?.setData(EIGEN_CLIPBOARD_MIME, JSON.stringify(data));
     const marker = markerHtml(data);
     e.clipboardData?.setData('text/html', html ? marker + html : marker);
@@ -330,7 +338,7 @@ export async function writeEigenClipboardAsync(
     data: EigenClipboardData,
     plainText?: string,
     html?: string | Promise<string | null | undefined>,
-) {
+): Promise<void> {
     const marker = markerHtml(data);
     // The write must start inside the user's gesture, which Safari and Firefox let expire during a fetch, so html
     // that resolves later goes in as a promise. One that rejects still writes the marker and the plain text.

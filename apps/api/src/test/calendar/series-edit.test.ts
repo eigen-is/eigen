@@ -1101,3 +1101,14 @@ describe('What a scoped write refuses', () => {
         },
     );
 });
+
+// A range read stops at 500 dates of one event, and an edit may not.
+test('an edit past the 500th date of a daily series splits it there, and its count adds up', async () => {
+    const o = await organizer();
+    const { id } = await series(o, { rrule: 'FREQ=DAILY;COUNT=1000' });
+    await update(o, id, { scope: 'this-and-following', occurrence: '2028-08-26', title: 'Later' });
+    expect(await files(o, 'RRULE:FREQ=DAILY')).toEqual([
+        ['RRULE:FREQ=DAILY;COUNT=400'],
+        ['RRULE:FREQ=DAILY;UNTIL=20280825T215959Z'],
+    ]);
+});

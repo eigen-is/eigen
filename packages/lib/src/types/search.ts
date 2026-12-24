@@ -1,7 +1,9 @@
 // The search shapes the API and the apps share: what one search asks, such as its words, sources and mail filters,
-// what it answers, and a hit from the help center's static index that the command palette also shows.
+// what it answers, how a name and the typed words are compared, and a hit from the help center's static index that the
+// command palette also shows.
 
 import type { DrivePath } from './drive';
+import { stripEigenExtension } from './drive';
 import type { EmailSummary } from './mail';
 
 export const SEARCH_SOURCES = ['mail', 'file'] as const;
@@ -10,6 +12,30 @@ export type SearchSource = (typeof SEARCH_SOURCES)[number];
 
 // The most hits of one source a search answers.
 export const SEARCH_MAX_RESULTS = 50;
+
+// Whether a search asks for this very file: by its whole name, as stored or as a document shows it, or by its name
+// without the extension. Digits alone are no extension, as in "Plan 1.2".
+export function exactNameMatch(name: string, query: string): 'exact' | 'exact-stem' | null {
+    if (isExactTitle(name, query) || isExactTitle(stripEigenExtension(name), query)) return 'exact';
+    return isExactTitle(name.replace(/\.(?!\d+$)[^.\s]+$/, ''), query) ? 'exact-stem' : null;
+}
+
+// Whether the title holds the typed words and nothing else. Case, punctuation and accents on Latin letters don't count,
+// but a mark on another letter does, since it makes another word: バス is a bus and パス a pass.
+export function isExactTitle(title: string, query: string): boolean {
+    const wanted = foldWords(query);
+    return wanted !== '' && foldWords(title) === wanted;
+}
+
+function foldWords(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/(\p{Script=Latin})[\u0300-\u036f]+/gu, '$1')
+        .normalize('NFC')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
+        .trim();
+}
 
 export type SearchResponse = {
     mail: EmailSummary[];

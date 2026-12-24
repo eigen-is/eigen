@@ -6,7 +6,7 @@ category: Sharing
 tags: [sharing, permissions, collaboration, getting-started, guests]
 related: [drive/share-a-file, drive/get-started, admin/guests]
 order: 4
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 Sharing works the same way everywhere in Eigen: for your files in Drive, and for the documents, spreadsheets, presentations, boards, and chats you create. This page explains the ideas, so you know what you give away before you share. For the steps, see [Share a file or folder](/support/drive/share-a-file).
@@ -32,7 +32,7 @@ New people start as **Editors**, so switch them to **Viewer** if you only want t
 
 - **People**: type a name or email address. This is the right choice most of the time.
 - **A team**: everyone in the team gets access, and people who join the team later get it too.
-- **A link**: under **General access**, a file starts as **Restricted**: only the people you added can open it. **Anyone signed in with the link** lets in whoever has the link and signs in to Eigen, as a viewer or an editor. **Anyone with the link** lets anyone who has the link view it, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
+- **A link**: under **General access**, a file starts as **Restricted**: only the people you added can open it, unless a folder above it is open. **Anyone signed in with the link** lets in whoever has the link and signs in to Eigen, as a viewer or an editor. **Anyone with the link** lets anyone who has the link view it, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
 
 Both link choices reach further than naming people one by one. Share with people by name when you want to keep the circle tight.
 

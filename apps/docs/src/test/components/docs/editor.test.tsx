@@ -78,6 +78,8 @@ afterAll(() => {
 });
 
 const { CollaborativeEditor } = await import('../../../components/docs/editor');
+// happy-dom has no pointer capture.
+Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
 const { MediaResolverProvider } = await import('@workspace/lib/drive');
 
 const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
@@ -750,7 +752,7 @@ test('an image in the band being edited opens the Image panel, aligned only, wri
         header.commands.insertContent({ type: 'figure', attrs: { src: 'data:image/png;base64,', width: 100 } });
         header.commands.setNodeSelection(1);
     });
-    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    const toggles = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed][aria-label]')];
     expect(toggles.map((t) => t.getAttribute('aria-label'))).toEqual(['Align left', 'Align center', 'Align right']);
 
     await act(async () => toggles[2]?.click());
@@ -759,20 +761,25 @@ test('an image in the band being edited opens the Image panel, aligned only, wri
 });
 
 // A loaded image selected in `root`'s editor, its grips drawn.
-async function selectedImage(root: BandRoot | 'default') {
-    const view = root === 'default' ? bodyView() : bandView(root);
+const selectedImage = (root: BandRoot | 'default') => selectImage(root === 'default' ? bodyView() : bandView(root));
+
+async function selectImage(view: TiptapEditorHTMLElement | null | undefined) {
     const editor = view?.editor;
-    if (!view || !editor) throw new Error(`no ${root} editor`);
+    if (!view || !editor) throw new Error('no editor');
     await act(async () => {
         editor.commands.insertContentAt(1, { type: 'figure', attrs: { src: 'data:image/png;base64,', width: 100 } });
         editor.commands.setNodeSelection(1);
     });
-    const img = view.querySelector('.figure img');
+    await loadImage(view);
+    expect(view.querySelectorAll('.eigen-selection-handle').length).toBeGreaterThan(0);
+    return view;
+}
+
+async function loadImage(view: Element | null) {
+    const img = view?.querySelector('.figure img');
     if (!img) throw new Error('no image');
     Object.defineProperties(img, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } });
     await act(async () => void img.dispatchEvent(new Event('load')));
-    expect(view.querySelectorAll('.eigen-selection-handle').length).toBeGreaterThan(0);
-    return view;
 }
 
 // The grips draw from the editable flag as the image renders, which nothing re-renders: the image is deselected.
@@ -1051,11 +1058,189 @@ test('a right-click on an image offers a writer Cut, Copy and Delete, and Delete
     const figure = bodyView()?.querySelector('.figure');
     if (!figure) throw new Error('no figure');
     await act(async () => figure.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(menuRows()).toEqual(['Cut', 'Copy', '—', 'Delete']);
+    expect(menuRows()).toEqual([
+        'Cut',
+        'Copy',
+        '—',
+        'Crop image',
+        'Flip horizontally',
+        'Flip vertically',
+        'Reset image',
+        '—',
+        'Delete',
+    ]);
     expect(document.querySelector('[role="menuitem"][data-variant="destructive"]')?.textContent?.trim()).toBe('Delete');
 
     await pick('Delete');
     expect(doc.getXmlFragment('default').toString()).not.toContain('figure');
+});
+
+test("an image's menu mirrors it, which one Undo takes back, and the image stays selected", async () => {
+    writeFigure();
+    await render(WRITER);
+    const editor = bodyEditor();
+    const figure = bodyView()?.querySelector('.figure');
+    for (const flip of ['Flip horizontally', 'Flip vertically']) {
+        await rightClick(figure);
+        await pick(flip);
+        endUndoStep();
+    }
+    const flips = () => {
+        const { flipH, flipV } = editor.state.doc.nodeAt(1)?.attrs ?? {};
+        return [flipH, flipV];
+    };
+    expect(flips()).toEqual([true, true]);
+    expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 1 });
+    await act(async () => void editor.commands.undo());
+    expect(flips()).toEqual([true, null]);
+});
+
+const cropping = () => document.querySelector('[data-crop-overlay]') !== null;
+const imageCrop = (view: TiptapEditorHTMLElement) => view.editor?.state.doc.nodeAt(1)?.attrs.crop;
+
+const endUndoStep = () => yUndoPluginKey.getState(bodyEditor().state)?.undoManager.stopCapturing();
+
+const cropImage = (view: TiptapEditorHTMLElement) =>
+    act(async () => {
+        // The image's own insert is a step before.
+        endUndoStep();
+        view.querySelector('.figure img')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+
+// A drop of the west handle: the handles run nw, ne, sw, se, n, s, w, e.
+async function dropWest(dx: number) {
+    const send = (type: string, target: EventTarget | undefined, clientX: number) =>
+        act(async () => {
+            target?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX }));
+        });
+    await send('pointerdown', document.querySelectorAll('.eigen-crop-handle')[6], 0);
+    await send('pointermove', document, dx);
+    await send('pointerup', document, dx);
+    endUndoStep();
+}
+
+const clickBeside = () =>
+    act(async () => {
+        const grey = bodyView()?.closest<HTMLElement>('.overflow-y-scroll');
+        grey?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        grey?.click();
+    });
+
+async function noteView() {
+    await act(async () => void bodyEditor().commands.setTextSelection(6));
+    await openMenu('Insert');
+    await openSubmenu('Page elements');
+    await pick(`Footnote${hotkeyLabel('Mod+Alt+F')}`);
+    return document.activeElement?.closest<TiptapEditorHTMLElement>('.ProseMirror');
+}
+
+// The picture draws 100 px wide.
+test.each([
+    ['the body', async () => bodyView()],
+    ['a note', noteView],
+])('two crops of an image in %s are two undo steps', async (_where, view) => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const image = await selectImage(await view());
+    await cropImage(image);
+    await dropWest(25);
+    await dropWest(25);
+    expect(imageCrop(image)).toBe('0.5 0 0 0');
+    await act(async () => void bodyEditor().commands.undo());
+    expect(imageCrop(image)).toBe('0.25 0 0 0');
+    await act(async () => void bodyEditor().commands.undo());
+    expect(imageCrop(image) ?? null).toBeNull();
+});
+
+test('Undo of a crop in the body stays in crop mode, and a click beside the page ends it', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const image = await selectedImage('default');
+    await cropImage(image);
+    await dropWest(25);
+    await act(async () => void image.editor?.commands.undo());
+    expect(imageCrop(image) ?? null).toBeNull();
+    expect(cropping()).toBe(true);
+
+    await clickBeside();
+    expect(cropping()).toBe(false);
+});
+
+// Safari sends the click to what holds both ends of a drag, which is the scroll box.
+test('a drag of a crop handle let go beside the page stays in crop mode', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    await dropWest(25);
+    await act(async () => bodyView()?.closest<HTMLElement>('.overflow-y-scroll')?.click());
+    expect(cropping()).toBe(true);
+});
+
+test("opening a band ends the body's crop", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    await openMenu('Insert');
+    await openSubmenu('Page elements');
+    await pick('Footer');
+    expect(editing()).toEqual(['footer']);
+    expect(cropping()).toBe(false);
+});
+
+test("opening a note ends the body's crop", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const note = await noteView();
+    await pressEscape(note ?? null);
+    await cropImage(await selectedImage('default'));
+    const mark = bodyView()?.querySelector('.footnote-ref');
+    await act(async () => void mark?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    expect(document.activeElement?.closest('.ProseMirror') === note).toBe(true);
+    expect(cropping()).toBe(false);
+});
+
+test('a phone crops no image', async () => {
+    write('default', 'Hello');
+    await render({ canWrite: true, isMobile: true, width: 390 });
+    await cropImage(await selectedImage('default'));
+    expect(cropping()).toBe(false);
+});
+
+test("a click beside the page ends a note's crop", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectImage(await noteView()));
+    expect(cropping()).toBe(true);
+    await clickBeside();
+    expect(cropping()).toBe(false);
+});
+
+// A change to the shared document that the editor didn't make arrives as a peer's.
+test("a peer's paragraph above keeps the crop going, and a peer's delete of the image ends it", async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await cropImage(await selectedImage('default'));
+    const body = doc.getXmlFragment('default');
+    await act(async () => {
+        const above = new Y.XmlElement('paragraph');
+        above.insert(0, [new Y.XmlText('Above')]);
+        body.insert(0, [above]);
+    });
+    // Its node view is new, so its picture loads again.
+    await loadImage(bodyView());
+    expect(cropping()).toBe(true);
+    await act(async () => body.delete(1, 1));
+    expect(cropping()).toBe(false);
+});
+
+// Its grips lie over it once it is selected, in a sibling of its box.
+test('a right-click on a selected image in front of the text opens its menu', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const view = await selectedImage('default');
+    await act(async () => void view.editor?.commands.updateFigure({ layout: 'front' }));
+    await rightClick(view.querySelector('[data-figure-chrome]'));
+    expect(menuRows()).toContain('Flip horizontally');
 });
 
 test('a right-click on an image offers Add comment where comments are on, which comments on the image', async () => {
@@ -1064,7 +1249,7 @@ test('a right-click on an image offers Add comment where comments are on, which 
     const figure = bodyView()?.querySelector('.figure');
     if (!figure) throw new Error('no figure');
     await act(async () => figure.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(menuRows()).toEqual(['Cut', 'Copy', '—', 'Add comment', '—', 'Delete']);
+    expect(menuRows().slice(-4)).toEqual(['—', 'Add comment', '—', 'Delete']);
 
     await pick('Add comment');
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('New comment');
@@ -2151,7 +2336,7 @@ test("the find bar keeps clear of the right slot: none empty, a panel's or the l
     expect(bar()?.className).toContain('right-[calc(var(--app-panel-w)+1rem)]');
 });
 
-// The editor's undo is its own keymap, so a ⌘Z in the thread's reply box never reaches the document.
+// The page's own ⌘Z stands down in the comments column, so one in the thread's reply box never reaches the document.
 test('⌘Z in the reply box leaves the document as it is', async () => {
     write('default', 'Hello', { comment: { cardId: 'c1' } });
     writeCard();
@@ -2166,4 +2351,361 @@ test('⌘Z in the reply box leaves the document as it is', async () => {
     await waitUntil(() => document.activeElement === box.view.dom, 'the focus in the reply box');
     for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) await pressInBox(box, 'z', modifier);
     expect(bodyEditor().getText()).toBe('Hello world');
+});
+
+// ⌘Z and redo beside the page. A panel's control keeps the focus, or drops it on the page, where the editor's own keymap
+// hears nothing.
+
+const isMac = /mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
+const pressMod = async (key: string, init: KeyboardEventInit = {}) => {
+    const target = document.activeElement ?? document.body;
+    await act(async () => {
+        target.dispatchEvent(
+            new KeyboardEvent('keydown', {
+                bubbles: true,
+                cancelable: true,
+                key,
+                metaKey: isMac,
+                ctrlKey: !isMac,
+                ...init,
+            }),
+        );
+    });
+};
+
+const sealStep = (editor: ReturnType<typeof bodyEditor>) =>
+    yUndoPluginKey.getState(editor.state)?.undoManager.stopCapturing();
+
+// Selects the first `type` node of `editor` as a click does, which opens its panel.
+const selectNode = (editor: ReturnType<typeof bodyEditor>, type: string) =>
+    act(async () => {
+        const { doc: content, tr } = editor.state;
+        let at: number | null = null;
+        content.descendants((node, pos) => {
+            if (at === null && node.type.name === type) at = pos;
+        });
+        if (at === null) throw new Error(`no ${type}`);
+        editor.view.dispatch(tr.setSelection(NodeSelection.create(content, at)).setMeta('pointer', true));
+    });
+
+// A click on a panel's button, which takes the focus as in Chrome.
+const clickPanelButton = async (label: string) => {
+    const target = button(label);
+    if (!target) throw new Error(`no ${label} button`);
+    await act(async () => {
+        target.focus();
+        target.click();
+    });
+    expect(document.activeElement === target).toBe(true);
+};
+
+const content = (root = 'default') => doc.getXmlFragment(root).toString();
+
+// The body with `writeNode`'s node selected, its panel open, and a typed word as an undo step of its own before it.
+async function openPanel(writeNode: () => void, type: string) {
+    writeNode();
+    write('default', 'Hello');
+    await render(WRITER);
+    const editor = bodyEditor();
+    await act(async () => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' world'));
+    sealStep(editor);
+    await selectNode(editor, type);
+}
+
+const writeTableOfContents = () => doc.getXmlFragment('default').insert(0, [new Y.XmlElement('tableOfContents')]);
+
+test.each([
+    ['Image', writeFigure, 'figure', 'Wrap left'],
+    ['Chart', writeChart, 'chart', 'Wrap left'],
+    ['Text box', writeTextBox, 'textBox', 'Wrap left'],
+    ['Equation', writeEquation, 'equation', 'On its own line'],
+    ['Table of contents', writeTableOfContents, 'tableOfContents', 'Bold'],
+])(
+    '⌘Z after a button in the %s panel takes that change back alone, from the button and from the page',
+    async (_, writeNode, type, label) => {
+        await openPanel(writeNode, type);
+        const before = content();
+        expect(before).toContain('Hello world');
+
+        await clickPanelButton(label);
+        expect(content()).not.toBe(before);
+        await pressMod('z');
+        expect(content()).toBe(before);
+
+        // Safari gives a clicked button no focus.
+        await clickPanelButton(label);
+        await act(async () => button(label)?.blur());
+        expect(document.activeElement === document.body).toBe(true);
+        expect(content()).not.toBe(before);
+        await pressMod('z');
+        expect(content()).toBe(before);
+    },
+);
+
+// The control beside a panel row's label.
+const panelRow = (label: string) => {
+    const span = [...document.querySelectorAll('span.w-14')].find((s) => s.textContent?.trim() === label);
+    const control = span?.nextElementSibling;
+    if (!control) throw new Error(`no "${label}" row`);
+    return control;
+};
+
+test.each([
+    [
+        'a font size typed',
+        writeTableOfContents,
+        'tableOfContents',
+        async () => {
+            const size = panelRow('Size').querySelector('input');
+            if (!size) throw new Error('no size box');
+            await act(async () => size.focus());
+            await type(size, '30');
+            await act(
+                async () => void size.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+            );
+        },
+    ],
+    [
+        'a font picked',
+        writeTableOfContents,
+        'tableOfContents',
+        async () => {
+            await act(async () => {
+                panelRow('Font')
+                    .querySelector('button')
+                    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+            });
+            await pick('Source Serif 4');
+        },
+    ],
+    [
+        'an option picked in a dropdown',
+        writeTableOfContents,
+        'tableOfContents',
+        async () => {
+            await act(async () => {
+                const trigger = panelRow('Format').querySelector<HTMLElement>('[data-slot="select-trigger"]');
+                trigger?.focus();
+                trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+                trigger?.click();
+            });
+            await act(async () => {
+                const links = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+                    (option) => option.textContent?.trim() === 'Links',
+                );
+                links?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+                links?.click();
+            });
+        },
+    ],
+    [
+        'a color picked',
+        writeTextBox,
+        'textBox',
+        async () => {
+            await act(async () => panelRow('Fill').querySelector('button')?.click());
+            await act(async () => document.querySelector<HTMLElement>('[role="dialog"] button[title^="#"]')?.click());
+        },
+    ],
+])('⌘Z after %s in a panel takes it back', async (_, writeNode, type, change) => {
+    await openPanel(writeNode, type);
+    const attributes = () => bodyEditor().getAttributes(type);
+    const before = attributes();
+    await change();
+    expect(attributes()).not.toEqual(before);
+    await pressMod('z');
+    expect(attributes()).toEqual(before);
+});
+
+test('⌘Z beside a header being edited takes back the header’s change, not the body’s', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await act(async () => void bodyEditor().commands.insertContentAt(6, ' world'));
+    await doubleClick('header');
+    const header = headerEditor();
+    await act(async () => void header.commands.insertContent({ type: 'figure', attrs: { mediaName: 'a.png' } }));
+    sealStep(header);
+    await selectNode(header, 'figure');
+    const before = content('header');
+
+    await clickPanelButton('Align right');
+    expect(content('header')).not.toBe(before);
+    await pressMod('z');
+    expect(content('header')).toBe(before);
+
+    const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]');
+    if (!width) throw new Error('no Width field');
+    await act(async () => width.focus());
+    await type(width, '5');
+    await act(async () => void width.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(content('header')).not.toBe(before);
+    await pressMod('z');
+    expect(content('header')).toBe(before);
+    expect(content()).toContain('Hello world');
+    expect(editing()).toEqual(['header']);
+});
+
+test.each(['Footnote', 'Text box'])('⌘Z beside an open %s takes back the change in it', async (item) => {
+    write('default', 'Hello');
+    await render(WRITER);
+    await act(async () => void bodyEditor().commands.setTextSelection(6));
+    await openMenu('Insert');
+    if (item === 'Footnote') {
+        await openSubmenu('Page elements');
+        await pick(`Footnote${hotkeyLabel('Mod+Alt+F')}`);
+    } else await pick(item);
+    const story = [...document.querySelectorAll<TiptapEditorHTMLElement>('.ProseMirror')].find(
+        (view) => view === document.activeElement,
+    )?.editor;
+    if (!story || story === bodyEditor()) throw new Error('no open story');
+    await act(async () => void story.commands.insertContent({ type: 'figure', attrs: { mediaName: 'a.png' } }));
+    sealStep(bodyEditor());
+    await selectNode(story, 'figure');
+    const before = content();
+
+    await clickPanelButton('Wrap left');
+    expect(content()).not.toBe(before);
+    await pressMod('z');
+    expect(content()).toBe(before);
+});
+
+// A German keyboard has Z where a US one has Y.
+test.each([
+    ['⌘Z', '⇧⌘Z', { key: 'z', code: 'KeyZ' }, { key: 'Z', code: 'KeyZ', shiftKey: true }],
+    ['⌘Z', '⌘Y', { key: 'z', code: 'KeyZ' }, { key: 'y', code: 'KeyY' }],
+    ['a German ⌘Z', '⌘Y', { key: 'z', code: 'KeyY' }, { key: 'y', code: 'KeyZ' }],
+])('beside the page %s undoes and %s redoes', async (_, __, undo, redo) => {
+    await openPanel(writeFigure, 'figure');
+    const before = content();
+    await clickPanelButton('Wrap left');
+    const changed = content();
+    await pressMod(undo.key, undo);
+    expect(content()).toBe(before);
+    await pressMod(redo.key, redo);
+    expect(content()).toBe(changed);
+});
+
+// Chrome sends its own undo to the last text typed on the page, wherever the focus is.
+test('the browser’s own undo never rewrites the page, and runs the document’s with the focus there', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const editor = bodyEditor();
+    await act(async () => void editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' world'));
+    const browserUndo = async (inputType: string) => {
+        const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true });
+        await act(async () => void editor.view.dom.dispatchEvent(event));
+        expect(event.defaultPrevented).toBe(true);
+    };
+
+    await act(async () => button('Comments')?.focus());
+    await browserUndo('historyUndo');
+    expect(editor.getText()).toBe('Hello world');
+
+    await act(async () => void editor.commands.focus());
+    await waitUntil(() => document.activeElement === editor.view.dom, 'the focus in the page');
+    await browserUndo('historyUndo');
+    expect(editor.getText()).toBe('Hello');
+    await browserUndo('historyRedo');
+    expect(editor.getText()).toBe('Hello world');
+});
+
+test.each([
+    ['for a reader', () => act(async () => setCanWrite(false))],
+    [
+        'in an open dialog',
+        async () => {
+            await openMenu('File');
+            await pick('Page setup…');
+            await act(async () => button('Cancel')?.focus());
+            expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
+        },
+    ],
+    [
+        'in an open menu',
+        async () => {
+            await openMenu('Edit');
+            expect(document.querySelector('[role="menu"]')).not.toBeNull();
+        },
+    ],
+    [
+        'in the comments column',
+        async () => {
+            await act(async () => button('Comments')?.click());
+            await act(async () => columnButton('Close')?.focus());
+            expect(document.activeElement?.closest('[data-slot="detail-column"]')).not.toBeNull();
+        },
+    ],
+])('⌘Z %s leaves the document as it is', async (_, enter) => {
+    await openPanel(writeFigure, 'figure');
+    await clickPanelButton('Wrap left');
+    const changed = content();
+    await enter();
+    await pressMod('z');
+    expect(content()).toBe(changed);
+});
+
+test.each([
+    ['in the page', () => act(async () => void bodyView()?.focus())],
+    [
+        'on a button of the find bar',
+        async () => {
+            await inBrowserFrames(() => button(`Find in document (${hotkeyLabel('Mod+F')})`)?.click());
+            await act(async () => button('Show replace')?.focus());
+        },
+    ],
+])('⌘Z %s takes back one step, not two', async (where, enter) => {
+    await openPanel(writeFigure, 'figure');
+    const before = content();
+    await clickPanelButton('Wrap left');
+    expect(content()).not.toBe(before);
+    await enter();
+    expect(document.activeElement === bodyView()).toBe(where === 'in the page');
+    expect(document.activeElement === document.body).toBe(false);
+    await pressMod('z');
+    expect(content()).toBe(before);
+});
+
+// The caret stays in the field after Enter, as in Google's Column width.
+test('⌘Z in the Width field takes the document back once Enter wrote it, and leaves a draft to the browser', async () => {
+    await openPanel(writeFigure, 'figure');
+    const before = content();
+    const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]');
+    if (!width) throw new Error('no Width field');
+    await act(async () => width.focus());
+    await type(width, '5');
+    await act(async () => void width.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    const written = content();
+    expect(written).not.toBe(before);
+
+    await type(width, '7');
+    await pressMod('z');
+    expect(content()).toBe(written);
+    expect(width.value).toBe('7');
+
+    await act(async () => void width.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await pressMod('z');
+    expect(content()).toBe(before);
+    await pressMod('Z', { shiftKey: true });
+    expect(content()).toBe(written);
+});
+
+test('⌘Z right after Insert › Equation takes the equation back, and leaves a LaTeX draft to the browser', async () => {
+    write('default', 'Hello');
+    await render(WRITER);
+    const before = content();
+    await openMenu('Insert');
+    await pick('Equation');
+    const inserted = content();
+    expect(inserted).not.toBe(before);
+    const latex = document.activeElement;
+    if (!(latex instanceof HTMLTextAreaElement)) throw new Error('no LaTeX field');
+
+    await type(latex, 'x');
+    await pressMod('z');
+    expect(content()).toBe(inserted);
+
+    await act(async () => void latex.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await pressMod('z');
+    expect(content()).toBe(before);
+    expect(document.activeElement === bodyView()).toBe(true);
 });

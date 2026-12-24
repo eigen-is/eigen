@@ -19,6 +19,7 @@ import {
     nodesOfType,
     unprefixed,
 } from '../../fixtures/golden-docx';
+import { markedJpeg } from '../../fixtures/marked-jpeg';
 
 // Pictures: one media file per image part, named from its content type, placed as Word places it.
 
@@ -74,6 +75,24 @@ describe('media', () => {
             ['image-1.gif', 'image/gif'],
             ['image-2.jpeg', 'image/jpeg'],
         ]);
+    });
+
+    // Docs reads Word's half turn and its flips but holds no quarter turn, so there the mark is all that stands it up.
+    test('a photo Word turns half round loses the mark that would turn it again; a quarter turn keeps it', async () => {
+        const photo = async (mark: number, rot: string) => {
+            const { json, media } = await importDocxBody(
+                paragraph(picture('rId9').replace('<a:xfrm>', `<a:xfrm rot="${rot}">`)),
+                {
+                    rels: `<Relationship Id="rId9" Type="${IMAGE_REL}" Target="media/a.jpeg"/>`,
+                    contentTypes: '<Default Extension="jpeg" ContentType="image/jpeg"/>',
+                    media: { 'word/media/a.jpeg': markedJpeg(mark) },
+                },
+            );
+            const [figure] = nodesOfType(json, 'figure');
+            return { flips: [figure.attrs?.['flipH'], figure.attrs?.['flipV']], bytes: media[0].data };
+        };
+        expect(await photo(3, '10800000')).toEqual({ flips: [true, true], bytes: markedJpeg(1) });
+        expect(await photo(6, '5400000')).toEqual({ flips: [null, null], bytes: markedJpeg(6) });
     });
 
     test('a part shown twice is stored once', async () => {
@@ -210,6 +229,65 @@ describe('media', () => {
             media.map(({ name }) => name),
         );
         expect([bands.header && lines(bands.header), warnings]).toEqual([[], []]);
+    });
+});
+
+describe('a crop and flips', () => {
+    // The numbers Word on the web saved for a picture cropped on its left and flipped: a frame of 387 x 403 px.
+    const FRAME = 'cx="3686206" cy="3838575"';
+    const cropped = (srcRect: string, xfrm = '', run = GOLDEN_DOCX_IMAGE_RUN) =>
+        run
+            .replaceAll('cx="381000" cy="381000"', FRAME)
+            .replace('<a:stretch>', `${srcRect}<a:stretch>`)
+            .replace('<a:xfrm>', `<a:xfrm${xfrm}>`);
+    const figureOf = async (run: string) => {
+        const { json, warnings } = await importDocxBody(paragraph(run));
+        return { attrs: nodesOfType(json, 'figure')[0]?.attrs, warnings };
+    };
+    const WORD_CROP = '<a:srcRect l="17307" t="0" r="0" b="0" />';
+
+    test("Word's cropped, flipped picture keeps its frame, its crop and its flip", async () => {
+        const { attrs, warnings } = await figureOf(cropped(WORD_CROP, ' rot="0" flipH="1"'));
+        expect(attrs).toMatchObject({ width: 387, height: 403, crop: '0.17307 0 0 0', flipH: true, flipV: null });
+        expect(warnings).toEqual([]);
+    });
+
+    test('an anchored picture keeps its crop and flip', async () => {
+        const anchored = GOLDEN_DOCX_IMAGE_RUN.replace('<wp:inline>', '<wp:anchor><wp:wrapNone/>').replace(
+            '</wp:inline>',
+            '</wp:anchor>',
+        );
+        const { attrs } = await figureOf(cropped(WORD_CROP, ' flipV="true"', anchored));
+        expect(attrs).toMatchObject({ layout: 'front', crop: '0.17307 0 0 0', flipH: null, flipV: true });
+    });
+
+    // LibreOffice Writer saves a vertical flip as a horizontal one and half a turn, and both flips as the half turn
+    // alone. It leaves the crop's sides as they were, so none of them swaps.
+    test.each([
+        ['a horizontal flip and half a turn is a vertical flip', ' flipH="1" rot="10800000"', null, true],
+        ['half a turn is both flips', ' rot="10800000"', true, true],
+        ['a vertical flip and half a turn is a horizontal flip', ' flipV="1" rot="-10800000"', true, null],
+        ['any other turn is not read', ' flipH="1" rot="5400000"', true, null],
+    ])('%s, and the crop keeps its sides', async (_, xfrm, flipH, flipV) => {
+        const { attrs, warnings } = await figureOf(cropped('<a:srcRect l="29997" t="0" r="0" b="9997"/>', xfrm));
+        expect(attrs).toMatchObject({ width: 387, height: 403, crop: '0.29997 0 0 0.09997', flipH, flipV });
+        expect(warnings).toEqual([]);
+    });
+
+    test('an empty crop, as Word writes on a picture nobody cropped, is none and loses nothing', async () => {
+        const { attrs, warnings } = await figureOf(cropped('<a:srcRect/>'));
+        expect(attrs).toMatchObject({ crop: null, flipH: null, flipV: null });
+        expect(warnings).toEqual([]);
+    });
+
+    // The frame's two sides place the picture inside a crop, so one with no height can't draw it.
+    test.each([
+        ['that leaves nothing', cropped('<a:srcRect l="60000" r="40000"/>')],
+        ['with no height for its frame', cropped(WORD_CROP).replaceAll('cy="3838575"', 'cy="0"')],
+    ])('a crop %s draws the whole picture and is counted', async (_, run) => {
+        const { attrs, warnings } = await figureOf(run);
+        expect(attrs).toMatchObject({ width: 387, crop: null });
+        expect(warnings).toEqual([{ code: 'crops-dropped', count: 1 }]);
     });
 });
 
@@ -595,6 +673,13 @@ describe('size', () => {
         ]);
     });
 
+    test('a picture taller than the largest paper fits it in its own shape', async () => {
+        const { json } = await importDocxBody(paragraph(sized(400, 4000)));
+        expect(nodesOfType(json, 'figure').map((node) => [node.attrs?.['width'], node.attrs?.['height']])).toEqual([
+            [Math.round(LARGEST_PAPER / 10), Math.round(LARGEST_PAPER)],
+        ]);
+    });
+
     test('an extent that is not positive gives no size on that side', async () => {
         const { json } = await importDocxBody([sized(-40, 40), sized(40, -40), sized(0, 40)].map(paragraph).join(''));
         expect(nodesOfType(json, 'figure').map((node) => [node.attrs?.['width'], node.attrs?.['height']])).toEqual([
@@ -716,7 +801,7 @@ describe('VML', () => {
             paragraph(vml(`style="width:10px;height:${'9'.repeat(60)}px"`, '<v:imagedata r:id="rId4"/>')),
         );
         expect(nodesOfType(json, 'figure').map((node) => [node.attrs?.['width'], node.attrs?.['height']])).toEqual([
-            [10, LARGEST_PAPER],
+            [1, LARGEST_PAPER],
         ]);
     });
 

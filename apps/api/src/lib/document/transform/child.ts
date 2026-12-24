@@ -184,8 +184,9 @@ async function renderCollabRequest(
             return { result: { text }, warnings };
         }
         case 'collab-state': {
-            const { encodeStateAsUpdate } = await import('yjs');
-            return { result: { data: toTransferableBuffer(encodeStateAsUpdate(doc)) }, warnings: [] };
+            const { encodeCollabState } = await import('../collab-state');
+            const state = await encodeCollabState(request.documentType, doc);
+            return { result: { data: toTransferableBuffer(state) }, warnings: [] };
         }
     }
 }

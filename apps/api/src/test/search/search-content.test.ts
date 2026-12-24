@@ -65,11 +65,11 @@ describe('Drive content-index', () => {
         // Drain the dirty bit off the request path.
         await flushContentReindex(home.drive);
 
-        expect(home.drive.search({ q: 'zarquon', limit: 20 }).some((h) => h.id === sheetsPath.id)).toBe(true);
+        expect(home.drive.search({ q: 'zarquon', limit: 20 }).some((h) => h.path.id === sheetsPath.id)).toBe(true);
 
         // Second immediate reindex is a no-op (within the 2-min cap) — content stays indexed.
         await flushContentReindex(home.drive);
-        expect(home.drive.search({ q: 'zarquon', limit: 20 }).some((h) => h.id === sheetsPath.id)).toBe(true);
+        expect(home.drive.search({ q: 'zarquon', limit: 20 }).some((h) => h.path.id === sheetsPath.id)).toBe(true);
     });
 
     test('DOC body is searchable', async () => {

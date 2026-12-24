@@ -75,5 +75,9 @@ function endsInReach(options: Partial<Options>, dtstart: Date): boolean {
     return new RRule({ ...options, dtstart, until: new Date(end) }, true).all().length === options.count;
 }
 
-// Far above any real calendar view.
+// The most dates an edit works out of a rule, above the most a COUNT gives.
 export const MAX_OCCURRENCES = 10000;
+
+// The most dates one event gives a range read. The widest view has 42 days, so a short event needs 12
+// dates a day to pass this.
+export const MAX_DATES_IN_RANGE = 500;

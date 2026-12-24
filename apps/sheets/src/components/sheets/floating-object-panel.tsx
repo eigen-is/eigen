@@ -1,5 +1,5 @@
 // The right-side panel for the selected image or chart, in the canvas panel's order: X/Y/W/H/° and Keep aspect ratio
-// (the checkbox the corner grips follow), a chart's own sections, then Arrange. It shows the record the workbook hands
+// (the checkbox the corner grips follow), the kind's own sections, then Arrange. It shows the record the workbook hands
 // the editor, and every edit is one op through the workbook's writers, a field typed or a slider dragged one undo step.
 // Delete is the menu's and the keyboard's, as on a canvas, and a viewer gets a disabled read-out.
 
@@ -27,7 +27,7 @@ type FloatingObjectPanelProps = {
     history: PropertyHistory;
     // Holds the workbook's join of the edits a control makes until the release it returns, so they undo as one step.
     beginGesture: () => () => void;
-    // A chart's own sections, between its Transform and Arrange.
+    // The kind's own sections, between Transform and Arrange.
     children?: ReactNode;
 };
 

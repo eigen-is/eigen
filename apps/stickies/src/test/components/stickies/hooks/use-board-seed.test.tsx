@@ -14,13 +14,14 @@ const { isCommentCard } = await import('@workspace/lib/comments');
 const { readBoard } = await import('@workspace/lib/collab');
 let doc = new Y.Doc();
 
-const { act, createElement, useEffect, useRef } = await import('react');
+const { act, createElement, useEffect, useState } = await import('react');
 const realCollab = { ...(await import('@workspace/lib/collab')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
+// What the open board's doc runs on a sync, which here comes only when a test asks for one.
+let onDocSync = (_synced: boolean) => {};
 mock.module('@workspace/lib/collab', () => ({
     ...realCollab,
-    // The doc has synced and is empty, as a board nobody has opened yet.
     useCollabDoc: ({
         onInit,
         onSync,
@@ -28,11 +29,10 @@ mock.module('@workspace/lib/collab', () => ({
         onInit: (state: { doc: Y.Doc }) => () => void;
         onSync: (state: { doc: Y.Doc }, synced: boolean) => void;
     }) => {
-        // The hook's onInit is a new function each render, and the real doc runs it once.
-        const init = useRef(onInit);
-        useEffect(() => init.current({ doc }), []);
-        useEffect(() => onSync({ doc }, true), [onSync]);
-        return { docRef: { current: doc }, doc, synced: true, loaded: true };
+        onDocSync = (synced) => onSync({ doc }, synced);
+        useEffect(() => onInit({ doc }), []);
+        // It stays true while the socket is down, so it doesn't say the tab is up to date.
+        return { doc, loaded: true };
     },
 }));
 mock.module('@workspace/lib/drive', () => ({ ...realDrive, useCreateDriveItem: () => ({ mutateAsync: createChat }) }));
@@ -56,29 +56,46 @@ afterEach(async () => {
     createChat.mockClear();
 });
 
-async function openBoard(canWrite: boolean) {
+// One sync of the open board's doc, or the word that its socket dropped, with the threads it creates.
+async function sync(synced = true) {
+    await act(async () => {
+        onDocSync(synced);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+}
+
+// Opens the board up to its first sync. Returns what gives its person write, with no sync after it.
+async function openBoard(opensWithWrite: boolean) {
+    let setCanWrite = (_canWrite: boolean) => {};
     function Board() {
+        const [canWrite, setWrite] = useState(opensWithWrite);
+        setCanWrite = setWrite;
         useBoard('owner-1', 'default', 'board-1', 'chats-1', canWrite);
         return null;
     }
     ({ unmount } = await renderInDocument(createElement(Board)));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    await sync();
+    return () => act(async () => setCanWrite(true));
+}
+
+function addColumn(id: string) {
+    const column = new Y.Map<unknown>();
+    column.set('title', 'To Do');
+    column.set('taskIds', new Y.Array<string>());
+    doc.getMap('columns').set(id, column);
+    doc.getArray<string>('columnOrder').push([id]);
 }
 
 // One column, and a card no column lists, which the repair puts in the first column.
 function boardWithStrayCard() {
     doc = new Y.Doc();
-    const column = new Y.Map<unknown>();
-    column.set('title', 'To Do');
-    column.set('taskIds', new Y.Array<string>());
-    doc.getMap('columns').set('c1', column);
-    doc.getArray<string>('columnOrder').push(['c1']);
+    addColumn('c1');
     doc.getMap('tasks').set('t1', new Y.Map());
 }
 
 async function openEmptyBoard(canWrite: boolean) {
     doc = new Y.Doc();
-    await openBoard(canWrite);
+    return openBoard(canWrite);
 }
 
 // A board whose one card was stored without a thread, under the undo manager the real doc builds.
@@ -172,4 +189,40 @@ test("a card a peer gives a thread while ours is created keeps the peer's", asyn
     });
     await openBoard(true);
     expect(card.get('chatName')).toBe('peer-chat');
+});
+
+test('a reader who gets write seeds the empty board on the next sync, and never again', async () => {
+    const giveWrite = await openEmptyBoard(false);
+    await giveWrite();
+    await sync();
+    expect(createChat).toHaveBeenCalledTimes(1);
+    expect(doc.getMap('columns').size).toBe(3);
+
+    // Columns someone deleted stay deleted when the tab reconnects.
+    await act(async () => doc.getMap('columns').clear());
+    await sync();
+    expect(createChat).toHaveBeenCalledTimes(1);
+    expect(doc.getMap('columns').size).toBe(0);
+});
+
+test('a reader who gets write files a stray card and gives it its thread on the next sync', async () => {
+    boardWithStrayCard();
+    const giveWrite = await openBoard(false);
+    await giveWrite();
+    await sync();
+    expect(readBoard(doc).columns.c1.taskIds).toEqual(['t1']);
+    expect(createChat).toHaveBeenCalledTimes(1);
+});
+
+test('write that arrives in a tab that is behind adds no default columns to a board a peer filled', async () => {
+    const giveWrite = await openEmptyBoard(false);
+    await giveWrite();
+    await sync(false);
+    expect(createChat).not.toHaveBeenCalled();
+    expect(doc.getMap('columns').size).toBe(0);
+
+    await act(async () => addColumn('c1'));
+    await sync();
+    expect(createChat).not.toHaveBeenCalled();
+    expect([...doc.getMap('columns').keys()]).toEqual(['c1']);
 });

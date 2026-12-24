@@ -1,3 +1,6 @@
+// Converts an office file in Drive, such as an .xlsx, into a new document beside it. The file action runner calls it for
+// a Convert row, and shows what the answer says the file held that did not come over before it opens the document.
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { driveApi } from '@workspace/lib/api';
 import { EIGEN_DOC_TYPE_INFO } from '@workspace/lib/types/drive';

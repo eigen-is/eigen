@@ -48,6 +48,8 @@ const MOCK_EVENT: CalendarEvent = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence: 0,
     etag: 'abc',
     data: {
@@ -349,6 +351,12 @@ describe('iMIP Outbound Email Composition', () => {
     test('composeRsvpReply for the whole series sends no RECURRENCE-ID (RFC 5546)', () => {
         const mail = composeRsvpReply(RECURRING_EVENT, 'bob@external.com', 'Bob', 'accepted');
         expect(mail.icalEvent?.content).not.toContain('RECURRENCE-ID');
+    });
+
+    test("a reply keeps the guest's own private and free to themselves", () => {
+        const marked: CalendarEvent = { ...MOCK_EVENT, visibility: 'private', availability: 'free' };
+        const mail = composeRsvpReply(marked, 'bob@external.com', 'Bob', 'accepted');
+        expect(mail.icalEvent?.content).not.toMatch(/^(CLASS|TRANSP)/m);
     });
 
     // An organizer moving ONE occurrence mails a message about that instance: RECURRENCE-ID names the
@@ -706,6 +714,8 @@ describe('A zone name Intl rejects', () => {
                     rrule: 'FREQ=WEEKLY;COUNT=3',
                     timezone: BAD_ZONE,
                     status: 'confirmed',
+                    visibility: 'public',
+                    availability: 'busy',
                     sequence: 0,
                     dtstamp: null,
                     recurrenceDate: null,

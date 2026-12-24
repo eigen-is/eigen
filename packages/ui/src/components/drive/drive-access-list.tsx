@@ -1,12 +1,12 @@
-// The read-only view of who can open a Drive item: the people with access, each with their role, and the link's
-// general access with the day it expires. A long list collapses under a header that counts the roles. It shows where
-// someone may look but not edit, such as an item's details pane. The Share dialog's form draws its general access
-// with the same parts, so every place says the same thing.
+// The read-only view of who can open a Drive item: the people with access, each with their role, and each general
+// access that opens it, its own or a folder's, with the day it expires. A long list collapses under a header that
+// counts the roles. It shows where someone may look but not edit, such as an item's details pane. The Share dialog's
+// form draws its general access with the same parts, so every place says the same thing.
 
 import { formatDate } from '@workspace/lib/date';
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DriveAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
+import type { DriveAccessItem, DriveVisibility, OpenAccess } from '@workspace/lib/types/drive-access';
 import { GENERAL_ACCESS_LABELS } from '@workspace/lib/types/drive-access';
 import { referenceKind } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
@@ -28,10 +28,12 @@ export const GENERAL_ACCESS: Record<DriveVisibility, { label: string; descriptio
     link: { label: GENERAL_ACCESS_LABELS.link, description: 'No sign-in needed', icon: Globe },
 };
 
+export const FOLDERS_FAILED_NOTE = "Couldn't load what the folders above give";
+
 export type DriveAccessListProps = {
     path: DrivePath;
-    // The folders above the item, for a host that has them. An empty list shows only what the item itself gives.
-    ancestorBreadcrumb?: readonly DrivePath[];
+    // False while the item's own answer is awaited: the folders above then show only if another view has loaded them.
+    isAnswered?: boolean;
     className?: string;
     onShareClick?: (path: DrivePath) => void;
     scrollable?: boolean;
@@ -39,14 +41,13 @@ export type DriveAccessListProps = {
 
 export function DriveAccessList({
     path,
-    ancestorBreadcrumb,
+    isAnswered = true,
     className,
     onShareClick,
     scrollable,
 }: DriveAccessListProps) {
-    const { allEntries } = useDriveAccess(path, undefined, ancestorBreadcrumb);
+    const { allEntries, openAccess, foldersFailed } = useDriveAccess(path, undefined, undefined, isAnswered);
 
-    const { visibility } = path;
     const count = allEntries.length;
     const title = count === 1 ? '1 person with access' : `${count} people with access`;
     const summary = buildSummary(allEntries);
@@ -82,19 +83,17 @@ export function DriveAccessList({
             </div>
             <div className="shrink-0 pt-4">
                 <h4 className="text-sm font-medium mb-2">General access</h4>
-                <GeneralAccess
-                    visibility={visibility}
-                    note={
-                        visibility !== 'private' &&
-                        path.visibilityExpiresAt && <AccessExpiry end={path.visibilityExpiresAt} />
-                    }
-                >
-                    {visibility !== 'private' && (
-                        <span className="text-xs text-muted-foreground">
-                            {visibility === 'public-write' ? 'Can edit' : 'Can view'}
-                        </span>
+                <div className="space-y-2">
+                    {openAccess?.map((access) => (
+                        <OpenAccessRow key={access.visibility} access={access} />
+                    ))}
+                    {openAccess?.length === 0 && <GeneralAccess visibility="private" />}
+                    {!openAccess && foldersFailed && (
+                        <GeneralAccess visibility="private" description={FOLDERS_FAILED_NOTE} />
                     )}
-                </GeneralAccess>
+                    {/* As tall as the row it holds the place of. */}
+                    {!openAccess && !foldersFailed && <div className="h-9" />}
+                </div>
             </div>
         </div>
     );
@@ -105,13 +104,23 @@ type GeneralAccessProps = {
     // A control in place of the name, and words in place of the short line under it.
     choice?: ReactNode;
     description?: ReactNode;
+    descriptionId?: string;
+    inheritedFrom?: string;
     // Words at the end of the short line, such as the day it expires.
     note?: ReactNode;
     // What the general access lets someone do, on the right: as text, or the picker that changes it.
     children?: ReactNode;
 };
 
-export function GeneralAccess({ visibility, choice, description, note, children }: GeneralAccessProps) {
+export function GeneralAccess({
+    visibility,
+    choice,
+    description,
+    descriptionId,
+    inheritedFrom,
+    note,
+    children,
+}: GeneralAccessProps) {
     const { label, description: shortDescription, icon: Icon } = GENERAL_ACCESS[visibility];
     return (
         <div className="flex items-start justify-between gap-3">
@@ -121,14 +130,36 @@ export function GeneralAccess({ visibility, choice, description, note, children 
                 </AvatarIcon>
                 <div className="ml-3 min-w-0">
                     {choice ?? <p className="text-sm font-medium">{label}</p>}
-                    <p className="text-xs text-muted-foreground">
+                    <p id={descriptionId} className="text-xs text-muted-foreground">
                         {description ?? shortDescription}
+                        {inheritedFrom && <> · (inherited from /{inheritedFrom})</>}
                         {note && <> · {note}</>}
                     </p>
                 </div>
             </div>
             {children}
         </div>
+    );
+}
+
+export function OpenAccessRow({ access }: { access: OpenAccess }) {
+    const { visibility, visibilityExpiresAt, sourceFolderName } = access;
+    return (
+        <GeneralAccess
+            visibility={visibility}
+            inheritedFrom={sourceFolderName}
+            note={visibilityExpiresAt && <AccessExpiry end={visibilityExpiresAt} />}
+        >
+            <GeneralAccessRole visibility={visibility} />
+        </GeneralAccess>
+    );
+}
+
+export function GeneralAccessRole({ visibility }: Pick<OpenAccess, 'visibility'>) {
+    return (
+        <span className="shrink-0 text-xs text-muted-foreground">
+            {visibility === 'public-write' ? 'Can edit' : 'Can view'}
+        </span>
     );
 }
 

@@ -41,6 +41,7 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const RELS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const CONTENT_TYPES = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 
 // U+FFFE, which XML can't hold; the formatter would unescape it into an invisible literal.
 const NONCHARACTER = String.fromCharCode(0xfffe);
@@ -2374,6 +2375,15 @@ describe('docx writer — figures', () => {
         expect(await extents(doc(p(figure({ ...CHART, width: 1284, height: 200 }))))).toEqual([[COLUMN_PX, 100]]);
         // 8 x 4 cm, typed in the panel, is 302.36 x 151.18 px, which keeps its ratio at the whole px Word draws.
         expect(await extents(doc(p(figure({ ...CHART, width: 302.3622, height: 151.1811 }))))).toEqual([[302, 151]]);
+    });
+
+    // Word's order: the crop after the blip and before the stretch, the flips on the picture's own frame.
+    test.each(['block', 'front'])('a cropped, mirrored %s figure writes its crop and flips', async (layout) => {
+        const attrs = { ...CHART, width: 320, height: 80, crop: '0.17307 0 -0.1 0', flipH: true, flipV: true, layout };
+        const pic = xmlOf(only(descendants(await bodyOf(doc(p(figure(attrs)))), PIC, 'pic')));
+        expect(pic).toContain('/><a:srcRect l="17307" r="-10000"/><a:stretch>');
+        expect(pic).toContain('<a:xfrm flipH="1" flipV="1">');
+        expect(pic).toContain(`<a:ext cx="${320 * 9525}" cy="${80 * 9525}"/>`);
     });
 
     test('a caption follows in the Caption style, both aligned as the figure, and takes the margin below', async () => {

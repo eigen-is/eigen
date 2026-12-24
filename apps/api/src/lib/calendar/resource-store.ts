@@ -121,6 +121,8 @@ export function prepareResource(
         parentEventId: event.recurrenceDate === null ? null : (masterIdByUid.get(event.uid) ?? null),
         recurrenceDate: event.recurrenceDate,
         status: event.status,
+        visibility: event.visibility,
+        availability: event.availability,
         data: event.data,
         organizerEventId: event.data?.organizerEventId ?? null,
         organizerUserId: event.data?.organizer?.userId ?? null,

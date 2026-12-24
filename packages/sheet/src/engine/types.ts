@@ -3,7 +3,7 @@
 // the formula reference reader, import them from here.
 
 // The cell shapes live in lib, which can't import this package.
-export type { Cell, CellStyle, CellType, InlineStringSegment, SingleRange } from '@workspace/lib/sheets';
+export type { Cell, CellStyle, InlineStringSegment, SingleRange } from '@workspace/lib/sheets';
 
 // A filter-by-condition rule. A name it shares with conditional formatting, such as greaterThan, means the same there.
 export type FilterConditionName =

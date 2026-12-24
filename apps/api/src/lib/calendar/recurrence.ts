@@ -17,7 +17,7 @@ import { RRule, Weekday } from 'rrule';
 import { ApiError } from '../core';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent } from '../ical/ical-parse';
-import { MAX_RECURRENCE_START } from '../ical/recurrence-limits';
+import { MAX_DATES_IN_RANGE, MAX_RECURRENCE_START } from '../ical/recurrence-limits';
 import {
     computeOccurrenceTimes,
     DAY_MS,
@@ -42,7 +42,7 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
     const from = tz ? wallClockDate(new Date(rangeStart.getTime() - DAY_MS), tz) : rangeStart;
     const to = tz ? wallClockDate(new Date(rangeEnd.getTime() + DAY_MS), tz) : rangeEnd;
 
-    return expandWallClock(event.rrule, event.startTime, tz, from, to).filter(
+    return expandWallClock(event.rrule, event.startTime, tz, from, to, MAX_DATES_IN_RANGE).filter(
         ({ startTime }) => startTime >= rangeStart && startTime <= rangeEnd,
     );
 }

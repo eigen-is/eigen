@@ -72,6 +72,7 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
         description: '',
         location: '',
         calendarKey: '',
+        visibility: 'public',
     });
     const [times, setTimes] = useState(seed);
     const [attendees, setAttendees] = useState<Attendee[]>([]);
@@ -90,6 +91,7 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
         [details.title, details.description, details.location].some((text) => text !== '') ||
         selectedCalKey !== defaultCalKey ||
         timesDiffer(times, seed) ||
+        details.visibility !== 'public' ||
         attendees.length > 0 ||
         guestInput.hasText;
 
@@ -112,6 +114,7 @@ function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 
                     location: details.location.trim() || null,
                     rrule: times.rrule,
                     timezone: times.allDay ? null : viewerTimeZone(),
+                    visibility: details.visibility,
                     data: guests.length > 0 ? { attendees: guests } : undefined,
                 });
             }}

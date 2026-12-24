@@ -2,12 +2,14 @@
 // the rows projected from them, and the calendars other owners share with this home. Calendar opens the file through
 // the managed database, which runs the migrations it lacks.
 
+import type { Database } from 'bun:sqlite';
 import type { DatabaseConfig } from '../core/managed-database';
+import { parseResource, projectResource } from '../ical';
 import * as schema from './schema';
 
 export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'calendar',
-    currentVersion: 4,
+    currentVersion: 5,
     schema,
     // FULL: a calendar's bytes live here, so an acknowledged PUT must survive a power loss.
     synchronous: 'FULL',
@@ -174,5 +176,48 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
                     WHERE rrule IS NOT NULL AND parentEventId IS NULL;
             `),
         },
+        {
+            // Whether an event is private and whether it takes up time, which only its file told until now.
+            version: 5,
+            up: (db) => {
+                db.exec(`
+                ALTER TABLE events ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public';
+                ALTER TABLE events ADD COLUMN availability TEXT NOT NULL DEFAULT 'busy';
+            `);
+                fillMarks(db);
+            },
+        },
     ],
 };
+
+// One file at a time, so memory stays bounded by the largest. A file is parsed only when it can hold a mark: Outlook
+// writes a CLASS:PUBLIC in every event, and that line says nothing.
+function fillMarks(db: Database): void {
+    const fileOf = db.query<{ ics: Uint8Array }, [string]>('SELECT ics FROM resources WHERE id = ?');
+    const rowsOf = db.query<{ id: string }, [string]>('SELECT id FROM events WHERE resourceId = ?');
+    const mark = db.query('UPDATE events SET visibility = ?, availability = ? WHERE id = ?');
+    for (const { id } of db.query<{ id: string }, []>('SELECT id FROM resources').all()) {
+        const ics = new TextDecoder().decode(fileOf.get(id)?.ics);
+        const text = ics.replaceAll('\r\n ', '').replaceAll('\r\nCLASS:PUBLIC\r\n', '\r\n');
+        const hasClass = text.includes('CLASS');
+        if (!hasClass && !/TRANSPARENT/i.test(text)) continue;
+        // Of two events with one id the first has the row, so it is set last.
+        const events = new Map(storedEvents(ics).map((event) => [event.eventId, event]));
+        for (const row of rowsOf.all(id)) {
+            const { visibility, availability } = events.get(row.id) ?? {
+                visibility: hasClass ? 'private' : 'public',
+                availability: 'busy',
+            };
+            if (visibility === 'private' || availability === 'free') mark.run(visibility, availability, row.id);
+        }
+    }
+}
+
+// The events of a file, the last one first, or none for a file nobody can read.
+function storedEvents(ics: string): ReturnType<typeof projectResource>['events'] {
+    try {
+        return projectResource(parseResource(ics)).events.reverse();
+    } catch {
+        return [];
+    }
+}

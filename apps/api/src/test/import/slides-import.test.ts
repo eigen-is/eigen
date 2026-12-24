@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { PPTX_MIME } from '@workspace/lib/constants/mime';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
+import type { ConvertResult, DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
 import type { VectorScene } from '@workspace/lib/vector';
 import { readVectorFromDoc, SLIDES_STYLE_DEFAULTS, writeElementInDoc, writeFrameInDoc } from '@workspace/lib/vector';
 import { ApiError } from '../../lib/core';
@@ -33,7 +33,7 @@ import { present } from '../wait-test-helpers';
 const INSERT: DocumentImportOptions = { mode: 'insert' };
 
 // Route contract of Convert to Slides and Import… into a deck: what a deck holds after each, what its media folder
-// gets, the summary Import… answers with, and what is refused before anything is written.
+// gets, the summary both answer with, and what is refused before anything is written.
 
 const TABLE_URI = 'http://schemas.openxmlformats.org/drawingml/2006/table';
 
@@ -172,13 +172,13 @@ async function seededDeck(fileName: string, meta: Record<string, string> = { own
 }
 
 describe('Convert to Slides', () => {
-    test('makes a deck beside the .pptx with its slides, shapes and pictures, and answers only its path', async () => {
+    test('makes a deck beside the .pptx with its slides, shapes and pictures, and answers what did not come over', async () => {
         const uploaded = await upload(PPTX, 'pitch.pptx');
-        const result = await assertJson<DrivePath>(await convertRequest(uploaded.id));
+        const { path: result, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
         expect(result.type).toBe('slides');
         expect(result.name).toBe('pitch.eigenslides');
         expect(result.parentId).toBe(rootId);
-        expect(result).not.toHaveProperty('summary');
+        expect(summary).toBe('1 table was not imported.');
 
         const deck = await readDeck(result.id);
         expect(deck.frames.map((frame) => frame.name)).toEqual(['Welcome', '']);
@@ -197,8 +197,8 @@ describe('Convert to Slides', () => {
 
     test('a 4:3 .pptx makes a 4:3 deck, its slides filling the frame', async () => {
         const uploaded = await upload(STANDARD_PPTX, 'standard.pptx');
-        const result = await assertJson<DrivePath>(await convertRequest(uploaded.id));
-        const deck = await readDeck(result.id);
+        const { path } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        const deck = await readDeck(path.id);
         expect(deck.meta.slideSize).toBe('4:3');
         expect(deck.frames.map((frame) => [frame.width, frame.height])).toEqual([[1920, 1440]]);
         expect(deck.elements[0]).toMatchObject({ x: 0, y: 0, width: 1920, height: 1440 });
@@ -206,8 +206,9 @@ describe('Convert to Slides', () => {
 
     test('a .pptx with no slides makes a deck with no slides, which the editor seeds as it does a new one', async () => {
         const uploaded = await upload(EMPTY_PPTX, 'empty.pptx');
-        const result = await assertJson<DrivePath>(await convertRequest(uploaded.id));
-        const deck = await readDeck(result.id);
+        const { path, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        expect(summary).toBeNull();
+        const deck = await readDeck(path.id);
         expect(deck.frames).toEqual([]);
         expect(deck.elements).toEqual([]);
     });

@@ -62,6 +62,7 @@ export function WorkbookStore({
             refs: getContext().getRefs(),
             handleUndo: () => {},
             handleRedo: () => {},
+            beginGesture: () => () => {},
             pasteClipboard: () => {},
         }),
         [subscribe, getContext, setContext],

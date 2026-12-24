@@ -1,11 +1,12 @@
-// The fields the New event and Edit event dialogs share: title, dates and times, all day, repeat, calendar, place
-// and notes. The dialogs own the state; this file moves an end along with its start date, keeps it after a new start
-// time, hands them only whole dates, and turns the fields into the start and end a save sends.
+// The fields the New event and Edit event dialogs share: title, dates and times, all day, repeat, calendar, place,
+// notes, and whether the event is private. The dialogs own the state; this file moves an end along with its
+// start date, keeps it after a new start time, hands them only whole dates, and turns the fields into the start and end
+// a save sends.
 
 import { addDays, MAX_LOCAL_DATE, occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
 import { softMark } from '@workspace/lib/constants/colors';
-import type { CalendarOption } from '@workspace/lib/types/calendar';
+import type { CalendarOption, EventVisibility } from '@workspace/lib/types/calendar';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Input } from '@workspace/ui/components/input';
@@ -14,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
 import { cn } from '@workspace/ui/lib/utils';
-import { AlignLeft, Calendar, Clock, MapPin, UsersRound } from 'lucide-react';
+import { AlignLeft, Calendar, Clock, Lock, MapPin, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
 import { calendarKey } from './calendar-utils';
@@ -53,7 +54,13 @@ export function buildEventTimes({ allDay, startDate, startTime, endDate, endTime
 }
 
 // What the user types or picks beside the times.
-export type EventFieldDetails = { title: string; description: string; location: string; calendarKey: string };
+export type EventFieldDetails = {
+    title: string;
+    description: string;
+    location: string;
+    calendarKey: string;
+    visibility: EventVisibility;
+};
 
 type EventFormFieldsProps = {
     details: EventFieldDetails;
@@ -63,7 +70,7 @@ type EventFormFieldsProps = {
     calendarOptions: CalendarOption[];
     timezone: string;
     guests: ReactNode;
-    // An invitation's details belong to the organizer.
+    // An invitation's details belong to the organizer, but whether its copy is private is the guest's to say.
     detailsDisabled?: boolean;
 };
 
@@ -79,6 +86,7 @@ export function EventFormFields({
 }: EventFormFieldsProps) {
     const id = useId();
     const { allDay, startDate, startTime, endDate, endTime } = times;
+    const isPrivate = details.visibility === 'private';
 
     // The end moves along, so an event past midnight or over several days keeps its length.
     const handleStartDateChange = (newStart: string) => {
@@ -202,7 +210,7 @@ export function EventFormFields({
                     <UsersRound
                         className={cn('h-4 w-4 text-muted-foreground shrink-0', detailsDisabled ? 'mt-0.5' : 'mt-2.5')}
                     />
-                    <div className="flex-1">{guests}</div>
+                    <div className="min-w-0 flex-1">{guests}</div>
                 </div>
             )}
 
@@ -258,6 +266,28 @@ export function EventFormFields({
                     </Select>
                 </div>
             )}
+
+            <div className="flex items-start gap-3">
+                <Lock className="h-4 w-4 text-muted-foreground shrink-0" />
+                <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                        <Checkbox
+                            id={`${id}-private`}
+                            aria-describedby={isPrivate ? `${id}-private-description` : undefined}
+                            checked={isPrivate}
+                            onCheckedChange={(checked) =>
+                                onDetailsChange({ visibility: checked ? 'private' : 'public' })
+                            }
+                        />
+                        <Label htmlFor={`${id}-private`}>Private</Label>
+                    </div>
+                    {isPrivate && (
+                        <p id={`${id}-private-description`} className="text-xs text-muted-foreground">
+                            Only guests and people who can edit this calendar see the details.
+                        </p>
+                    )}
+                </div>
+            </div>
         </div>
     );
 }

@@ -7,7 +7,7 @@
 import type { Registry } from '../functions/registry';
 import { CellKind } from '../store/column';
 import { Token } from '../text/lexer';
-import { keeps } from '../text/shapes';
+import { keeps, referencesOf } from '../text/shapes';
 import type { FormulaNode } from '../text/tree';
 import { NodeKind, RefFlag, RefKind } from '../text/tree';
 import type { Param } from './signature';
@@ -106,6 +106,15 @@ export function shapeFacts(node: FormulaNode, functions: Registry): number {
         flags |= Fact.Sized;
     }
     return flags | (depth << FACT_BITS);
+}
+
+// Whether a cell loaded with this formula and a value keeps that value whatever cell is edited: this build cannot
+// evaluate the formula, and nothing it reads can change.
+export function staysFixed(node: FormulaNode, functions: Registry): boolean {
+    const facts = shapeFacts(node, functions);
+    if ((facts & Fact.Kept) !== 0) return true;
+    const flagged = Fact.Clock | Fact.ReadsUnnamed | Fact.Resolves;
+    return (facts & (Fact.Lacking | flagged)) === Fact.Lacking && referencesOf(node).length === 0;
 }
 
 // Whether a range's top row is the same in every cell that holds it: a whole column, or a corner row that is absolute.

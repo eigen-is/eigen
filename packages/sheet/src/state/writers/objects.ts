@@ -1,7 +1,7 @@
 // The writers of a sheet's floating images and charts and of its comment anchors, each one batch of `record` ops, such
-// as an insert, a move from the grips, a restack, a chart's spec or a card put on a cell. A new object takes a new id
-// and an index above every image and chart, and lands at the selected cell. The door writes records ahead, so the
-// edit shows, and a new object can be selected, before the worker answers.
+// as an insert, a move from the grips, a crop, a restack, a chart's spec or a card put on a cell. A new object takes a
+// new id and an index above every image and chart, and lands at the selected cell. The door writes records ahead, so
+// the edit shows, and a new object can be selected, before the worker answers.
 
 import {
     CHART_DEFAULT_SIZE,
@@ -13,11 +13,19 @@ import {
     readChartSpec,
 } from '@workspace/lib/charts';
 import { floatingOf, sheetFloatingBox } from '@workspace/lib/sheets';
-import type { ChartRecord, RecordOp } from '@workspace/lib/sheets/ops';
+import type { ChartRecord, FieldsOf, ImageRecord, RecordOp } from '@workspace/lib/sheets/ops';
 import type { CellRangeRef, ChartLook, ChartSpecChange } from '@workspace/lib/types/chart';
-import type { EigenClipboardChartItem } from '@workspace/lib/types/clipboard';
-import type { Box, ZOp } from '@workspace/lib/vector';
-import { DUPLICATE_OFFSET, generateNKeysBetween, randomSeed, zOrderKeys } from '@workspace/lib/vector';
+import type { EigenClipboardChartItem, EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
+import type { Box, CropChange, CropDraft, FlipAxis, ImageSize, ZOp } from '@workspace/lib/vector';
+import {
+    cropWrites,
+    DUPLICATE_OFFSET,
+    flipImage,
+    generateNKeysBetween,
+    randomSeed,
+    uncroppedFrame,
+    zOrderKeys,
+} from '@workspace/lib/vector';
 import { isEqual, pickBy } from 'es-toolkit';
 import type { Sheet } from '../../engine/book/handle';
 import {
@@ -29,6 +37,7 @@ import {
 } from '../../engine/chart-range';
 import type { Context } from '../context';
 import type { FloatingRef } from '../modules/floating';
+import { changedCrop, imageCropDraft } from '../modules/floating';
 import { activeCell } from '../modules/selection';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
@@ -37,7 +46,10 @@ import { clipToUsedExtent } from '../utils';
 const BOX_FIELDS = ['x', 'y', 'width', 'height', 'angle'] as const;
 
 // An image whose upload has settled, at the size it goes in at.
-export type ImageInsert = { mediaName: string; width: number; height: number; angle?: number };
+export type ImageInsert = Pick<
+    EigenClipboardImageItem,
+    'mediaName' | 'width' | 'height' | 'angle' | 'crop' | 'flipH' | 'flipV'
+>;
 
 // Images land on the selected cell, each scaled down whole to the largest side an object may have, in one batch. It
 // answers whether they landed, so the host can say an uploaded image did not.
@@ -47,27 +59,61 @@ export function insertImages(ctx: Context, apply: Apply, images: readonly ImageI
     const origin = cellOrigin(ctx, sheet);
     const keys = keysAbove(sheet, images.length);
     return apply(
-        images.map(({ mediaName, width, height, angle = 0 }, at) => {
+        images.map(({ mediaName, width, height, angle = 0, crop, flipH, flipV }, at) => {
             const scale = Math.min(1, CHART_MAX_SIDE / width, CHART_MAX_SIDE / height);
             const box = sheetFloatingBox({ ...origin, width: width * scale, height: height * scale, angle });
-            const set = { index: keys[at], mediaName, ...box };
+            const set: ImageRecord = {
+                index: keys[at],
+                mediaName,
+                ...box,
+                ...(crop && { crop }),
+                ...(flipH && { flipH: 1 }),
+                ...(flipV && { flipV: 1 }),
+            };
             return { kind: 'record', sheet: sheet.id, type: 'image', id: crypto.randomUUID(), set, whole: 1 } as const;
         }),
     );
 }
 
-// Writes only the fields given that change the box as every painter draws it, each clamped as the whole box is.
 export function updateFloatingBox(ctx: Context, apply: Apply, ref: FloatingRef, fields: Partial<Box>): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const object = sheet && floatingRecord(sheet, ref);
     if (!sheet || !object) return;
-    const before = sheetFloatingBox(object);
-    const after = sheetFloatingBox({ ...object, ...fields });
-    const set: Partial<Box> = {};
-    for (const field of BOX_FIELDS) {
-        if (field in fields && after[field] !== before[field]) set[field] = after[field];
-    }
+    const set = boxWrites(object, fields);
     if (Object.keys(set).length > 0) apply([floatingOp(sheet.id, ref, set)]);
+}
+
+export function flipFloatingImage(ctx: Context, apply: Apply, id: string, axis: FlipAxis): void {
+    writeImage(ctx, apply, id, (image) => {
+        const { angle } = sheetFloatingBox(image);
+        const flipped = flipImage({ angle, flipH: image.flipH === 1, flipV: image.flipV === 1 }, axis);
+        return {
+            ...(flipped.flipH !== undefined && { flipH: flipped.flipH ? 1 : null }),
+            ...(flipped.flipV !== undefined && { flipV: flipped.flipV ? 1 : null }),
+            ...boxWrites(image, { angle: flipped.angle }),
+        };
+    });
+}
+
+// `picture` is the image's own size, which no record holds. One too tall for its width at the largest side an object
+// may have gets narrower, never squashed.
+export function resetFloatingImage(ctx: Context, apply: Apply, id: string, picture: ImageSize): void {
+    writeImage(ctx, apply, id, (image) => {
+        if (!image.crop) return {};
+        const frame = sheetFloatingBox(image);
+        const width = Math.min(frame.width, (CHART_MAX_SIDE * picture.width) / picture.height);
+        return { crop: null, ...boxWrites(image, { width, ...uncroppedFrame({ ...frame, width }, picture) }) };
+    });
+}
+
+// A drop or a nudge of crop mode. A handle counts from `start`, the image as the drag began, and a move of the picture
+// from the image as it is now, so a peer's resize during the drag stays.
+export function cropFloatingImage(ctx: Context, apply: Apply, id: string, change: CropChange, start?: CropDraft): void {
+    writeImage(ctx, apply, id, (image) => {
+        const from = (change.kind === 'frame' && start) || imageCropDraft(image);
+        const writes = cropWrites(change, from, changedCrop(image, from, change));
+        return writes ? { ...writes, crop: writes.crop || null } : {};
+    });
 }
 
 // One z-order move over images and charts together, writing the moved object's index and any tied key it repairs.
@@ -211,6 +257,30 @@ export function unanchorComment(ctx: Context, apply: Apply, cardId: string): voi
 
 function floatingRecord(sheet: Sheet, { kind, id }: FloatingRef) {
     return kind === 'image' ? sheet.records('image').get(id) : sheet.records('chart').get(id);
+}
+
+// The fields given that change the box as every painter draws it, each clamped as the whole box is.
+function boxWrites(object: Readonly<ImageRecord | ChartRecord>, fields: Partial<Box>): Partial<Box> {
+    const before = sheetFloatingBox(object);
+    const after = sheetFloatingBox({ ...object, ...fields });
+    const set: Partial<Box> = {};
+    for (const field of BOX_FIELDS) {
+        if (field in fields && after[field] !== before[field]) set[field] = after[field];
+    }
+    return set;
+}
+
+// One batch of the fields `writes` answers for an image of the current sheet, and none when it answers none.
+function writeImage(
+    ctx: Context,
+    apply: Apply,
+    id: string,
+    writes: (image: Readonly<ImageRecord>) => FieldsOf<ImageRecord>,
+): void {
+    const image = ctx.book.sheet(ctx.currentSheetId)?.records('image').get(id);
+    if (!image) return;
+    const set = writes(image);
+    if (Object.keys(set).length > 0) apply([{ kind: 'record', sheet: ctx.currentSheetId, type: 'image', id, set }]);
 }
 
 // A change of an image's or chart's fields, or its delete with none.

@@ -9,7 +9,7 @@ ooxml is the Office Open XML core that Eigen's docx, xlsx and pptx readers and w
 | Zip | Stored and deflated entries, ZIP64, one disk | Stored and deflated entries, no ZIP64 |
 | Package | `[Content_Types].xml`, relationships, parts, media | `[Content_Types].xml`, `_rels/.rels`, `docProps/core.xml`, a part's relationships |
 | XML | Transitional and Strict OOXML, `mc:AlternateContent` | Nothing: writers build their XML as strings |
-| DrawingML | Colors with their transforms, themes, color maps, blips, text bodies, a SmartArt graphic's drawing and text | Colors, fills, a plain theme, blips |
+| DrawingML | Colors with their transforms, themes, color maps, blips, picture crops, text bodies, a SmartArt graphic's drawing and text | Colors, fills, a plain theme, blips, picture crops |
 | Charts | A `c:chartSpace` as a `ChartSpec` and its look | A `ChartSpec` as a `c:chartSpace`, and the sheet of its embedded workbook |
 
 ## Layering
@@ -184,6 +184,8 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - `percent(value)`, `DEGREE`, `HUNDRED_PERCENT`, `drawingAngle(degrees)`, `drawingShare(value)`.
 - `colorXml(color, opacity = 1)`, `solidFillXml(color, opacity = 1)`, `themeXml(font)`, `THEME_TYPE`.
 - `blipXml(rId, svgRId, effects = '')`, `blipEmbeds(blip)`, `IMAGE_EXTENSION_BY_MIME`, `MIME_ALIASES`.
+- `readCrop(srcRect): string | null`: a picture's `a:srcRect` as the text a picture stores, `''` for none and `null` for one that can't be stored. `cropXml(crop)` writes one, and `insetAttributes(insets)` the sides a crop and a fill rectangle share.
+- `xfrmAttributes({ angle, flipH, flipV })`: the `rot`, `flipH` and `flipV` of an `a:xfrm`, each left out where it is off.
 - `ALGN_BY_ALIGN`, `ALIGN_BY_ALGN`, `ANCHOR_BY_ALIGN`, `ALIGN_BY_ANCHOR`, `LINE_END_BY_ARROWHEAD`, `ARROWHEAD_BY_LINE_END`, `PRESET_DASH_BY_STYLE` for a canvas stroke and `BORDER_DASH_BY_STYLE` for a CSS border, `strokeStyleOf(dash)`.
 - `drawingLines(body: XmlElement): string[]`: a text body's plain text, a line per paragraph and break.
 - `clampTextSize(hundredths)`: a run's `sz`, held to the 1 to 4000 pt `ST_TextFontSize` allows.

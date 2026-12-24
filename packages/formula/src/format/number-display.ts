@@ -4,7 +4,7 @@
 // Excel. It is the package's one use of numfmt, behind an entry of its own that holds no engine, so a document or a
 // slide formats a tick as the sheet does.
 
-import { format } from 'numfmt';
+import { format, getFormatInfo } from 'numfmt';
 import type { FormulaError } from '../values/errors';
 
 export { isDateFormat } from 'numfmt';
@@ -65,6 +65,14 @@ export function numberDisplay(value: Shown, fa = 'General'): string {
     }
     const fraction = digits.slice(digits.length - decimals, end);
     return `${value < 0 && units > 0 ? '-' : ''}${integer}${fraction ? `.${fraction}` : ''}${percent ? '%' : ''}`;
+}
+
+// What a number format shows: a day, a month or a year (a time beside it or not), a time alone, elapsed time included, a
+// percent, or any other number.
+export function formatKind(fa: string): 'date' | 'time' | 'percent' | 'amount' {
+    const { type } = getFormatInfo(fa);
+    if (type === 'datetime') return 'date';
+    return type === 'date' || type === 'time' || type === 'percent' ? type : 'amount';
 }
 
 // What TEXT makes of a number or a text, and null where Excel answers #VALUE!: a format that does not parse, and a

@@ -1,6 +1,7 @@
 // Edit event saves only what the user changed, and asks what a save of an event asks: which events of a series it
 // changes, whether to mail the guests, and what a move to another calendar does. With nothing changed it asks and
-// writes nothing, and a Cancel or a refused save brings the form back as it was typed.
+// writes nothing, and a Cancel or a refused save brings the form back as it was typed. An invitation takes only what is
+// the guest's own: its calendar, and whether it is private.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -51,6 +52,8 @@ const dentist: CalendarEventOccurrence = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence: 0,
     etag: '1',
     data: null,
@@ -908,6 +911,16 @@ test('a move whose edits mail guests asks first, and Cancel writes nothing and k
     ]);
 });
 
+test('a move alone, within one owner, is no news to guests, so it asks nothing', async () => {
+    calendars = twoCalendars;
+    await open({ ...dentist, data: guests });
+    await pick('Work', 'Personal');
+    await save();
+    await settle();
+    expect(dialogTitles()).not.toContain(SEND);
+    expect(moveEvent.mutateAsync).toHaveBeenCalledTimes(1);
+});
+
 test('a move of a series date with edits says they reach every date, and asks no scope', async () => {
     calendars = twoCalendars;
     await open(standup);
@@ -930,6 +943,90 @@ test('a move of a series date with edits says they reach every date, and asks no
         },
     ]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+const togglePrivate = () => act(async () => field('Private').click());
+
+test('Private shows what the event is, and a save sends only that change', async () => {
+    const event = { calendarId: 'work', id: 'e1', etag: '1' };
+    await open();
+    expect(field('Private').getAttribute('aria-checked')).toBe('false');
+    await togglePrivate();
+    await save();
+    await settle();
+    await unmount();
+
+    await open({ ...dentist, visibility: 'private' });
+    expect(field('Private').getAttribute('aria-checked')).toBe('true');
+    await togglePrivate();
+    await save();
+    await settle();
+    expect(sentUpdates()).toEqual([
+        { ...event, visibility: 'private' },
+        { ...event, visibility: 'public' },
+    ]);
+});
+
+test('Private ticked and unticked is no edit, and one that stays is, so Escape asks', async () => {
+    await open();
+    await togglePrivate();
+    await togglePrivate();
+    await pressEscape();
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+    await unmount();
+
+    onOpenChange.mockClear();
+    await open();
+    await togglePrivate();
+    await pressEscape();
+    expect(dialogTitles()).toContain('Discard changes?');
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test('All day leaves an event another app made free alone', async () => {
+    await open({ ...dentist, availability: 'free' });
+    await act(async () => field('All day').click());
+    await save();
+    await settle();
+    expect(sentUpdates()).toMatchObject([{ allDay: true }]);
+    expect(sentUpdates()[0]).not.toHaveProperty('availability');
+});
+
+test('Private asks between this and following and all', async () => {
+    await open(standup);
+    await togglePrivate();
+    await save();
+    expect(scopeOptions()).toEqual(['This and following events', 'All events in series']);
+});
+
+test('Private asks whether to mail the guests', async () => {
+    await open({ ...dentist, data: guests });
+    await togglePrivate();
+    await save();
+    await settle();
+    expect(dialogTitles()).toContain(SEND);
+    expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+test('an invitation takes Private and tells nobody, and has a Save once it changed', async () => {
+    await open(invitation);
+    expect(document.querySelector('[role="dialog"] [type="submit"]')).toBeNull();
+    expect(titleField().disabled).toBe(true);
+    await togglePrivate();
+    await save();
+    await settle();
+    expect(sentUpdates()).toEqual([{ calendarId: 'inbox', id: 'i1', etag: '1', visibility: 'private' }]);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test('a series I was invited to turns private as a whole, without a question', async () => {
+    await open({ ...invitation, rrule: 'FREQ=WEEKLY' });
+    await togglePrivate();
+    await save();
+    await settle();
+    expect(sentUpdates()).toEqual([
+        { calendarId: 'inbox', id: 'i1', etag: '1', scope: 'all', occurrence: '2026-10-09', visibility: 'private' },
+    ]);
 });
 
 test("copying an invitation's guests saves nothing", async () => {

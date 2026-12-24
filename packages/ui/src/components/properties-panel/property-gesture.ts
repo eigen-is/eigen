@@ -16,8 +16,8 @@ const NO_GESTURE: BeginGesture = () => () => {};
 
 export const PropertyGestureContext = createContext<BeginGesture>(NO_GESTURE);
 
-// ⌘Z in a field that writes as the user types runs the host's undo, not the browser's, which would write the text back
-// a character at a time. A host whose undo hotkey already fires in fields gives none.
+// ⌘Z in a field with nothing unwritten runs the host's undo, not the browser's, which in a field that writes as the user
+// types would write the text back a character at a time. A host whose undo hotkey already fires in fields gives none.
 export type PropertyHistory = { undo: () => void; redo: () => void };
 
 export const PropertyHistoryContext = createContext<PropertyHistory | null>(null);

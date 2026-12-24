@@ -1,7 +1,7 @@
 // A Stickies board's Yjs doc as the state its components read: the hook opens the doc, keeps its columns and their
-// card ids live, and adds a column. For someone who may write the board it also runs the shared ref repair on sync,
-// seeds a new board and gives each card stored without a thread its own. The board component calls it; the cards
-// themselves go through the shared comment-card code.
+// card ids live, and adds a column. On the first sync with write it also runs the shared ref repair, seeds a new board
+// and gives each card stored without a thread its own. The board component calls it; the cards themselves go through
+// the shared comment-card code.
 
 import { useMyReference } from '@workspace/lib/auth';
 import type { CollabDoc } from '@workspace/lib/collab';
@@ -68,7 +68,7 @@ export const useBoard = (
     const [board, setBoard] = useState<BoardData>({ columns: {}, columnOrder: [] });
     const [isAddColumnDialogOpen, setIsAddColumnDialogOpen] = useState(false);
 
-    // The sync-time repairs and the seed run once per doc, not on every reconnect's 'sync'.
+    // The repairs and the seed run once per doc, not on every reconnect's 'sync'.
     const initializedRef = useRef(false);
 
     const me = useMyReference();
@@ -125,7 +125,7 @@ export const useBoard = (
         });
     };
 
-    // A card without a thread shows nowhere, so a writer's open gives it one.
+    // A card without a thread shows nowhere, so a writer's tab gives it one.
     const repairCardThreads = async (doc: Y.Doc) => {
         const tasksMap = getItemMapRoot(doc, 'tasks');
         const threadless = [...tasksMap]
@@ -188,11 +188,10 @@ export const useBoard = (
             };
         },
         onSync: ({ doc }, synced) => {
-            if (!synced || initializedRef.current) return;
-            initializedRef.current = true;
             // The server drops a reader's writes, so a reader repairs nothing, seeds nothing and creates no thread in
-            // the sharer's drive.
-            if (!canWrite) return;
+            // the sharer's drive. One who gets write does so on the reconnect's sync, when the tab knows the board.
+            if (!synced || !canWrite || initializedRef.current) return;
+            initializedRef.current = true;
             normalizeBoard(doc);
             repairCardThreads(doc).catch(console.error);
             if (doc.getMap('columns').size === 0) {

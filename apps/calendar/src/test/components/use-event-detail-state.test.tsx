@@ -39,6 +39,8 @@ const dentist: CalendarEventOccurrence = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence: 0,
     etag: 'v1',
     data: null,
@@ -141,6 +143,18 @@ test('the last copy shows only while the URL names it', async () => {
 test('a link with no date opens the occurrence of the series nearest the view day', async () => {
     await openIn([weekly, nextWeek], { eventId: 's1' });
     expect(selected?.occurrenceDate).toBe('2026-10-16');
+});
+
+test("a link with no date opens the day's own occurrence of a daily series in the afternoon", async () => {
+    const daily = [14, 15, 16].map((day) => ({
+        ...weekly,
+        rrule: 'FREQ=DAILY',
+        startTime: new Date(2026, 9, day, 14, 0),
+        endTime: new Date(2026, 9, day, 14, 30),
+        occurrenceDate: `2026-10-${day}`,
+    }));
+    await openIn(daily, { eventId: 's1' });
+    expect(selected?.occurrenceDate).toBe('2026-10-15');
 });
 
 test("a link may name the event by its uid or its organizer's id", async () => {

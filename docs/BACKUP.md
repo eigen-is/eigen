@@ -409,7 +409,7 @@ When the check finds a database damaged or newer than that build (exit `CANNOT_O
 
 The second check ends the same ways, with Eigen already stopped. Exit 4 puts the update's backup back, with Eigen stopped through the stage, and a no to the stage's question starts Eigen again on the new build (`stage_archive` keeps what `AT_EXIT` held). Any other code stops the rollback, and Eigen starts again on the new build.
 
-The check reads database schema stamps alone, so it misses a document format a release converts when the document opens. A workbook opened once on a build that writes `eigensheets/4` is stored in a form the build before refuses, so after the rollback that build shows it as unreadable. Such a release marks its changelog line `(breaking)`, and `./eigen update` asks first.
+The check reads database schema stamps alone, so it misses a document format a release converts when the document opens. A workbook opened once on a build that writes `eigensheets/4` is stored in a form the build before refuses, so after the rollback that build shows it as unreadable. A workbook whose log was never folded still opens there, but that build drops each whole batch that holds something it doesn't know, such as a rule, a link or a picture's crop ([SHEETS.md](SHEETS.md#an-eigensheets3-snapshot-converts-as-it-opens-and-an-old-batch-is-refused)). Such a release marks its changelog line `(breaking)`, and `./eigen update` asks first.
 
 ## An archive holds what the API can read
 

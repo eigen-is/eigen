@@ -2,8 +2,11 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SearchResponse } from '@workspace/lib/types/search';
+import { eq } from 'drizzle-orm';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
+import { paths } from '../../lib/mount';
+import { upsertPathContent } from '../../lib/mount/search-index';
 import { flushContentReindex } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -186,5 +189,90 @@ describe('Search team fan-out', () => {
         expect(withoutTeams.mail.some((h) => h.subject === 'Zaphodmail fanout probe')).toBe(true);
         // The teams param touches only the file source — the mail array must be identical.
         expect(withTeams.mail).toEqual(withoutTeams.mail);
+    });
+});
+
+describe('The order of file hits across drives', () => {
+    let ctx: TestContext;
+    // A team with two drives, and one with a single drive.
+    let twoDrives: string;
+    let oneDrive: string;
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
+        twoDrives = await newTeam(['First', 'Second']);
+        oneDrive = await newTeam(['Only']);
+    });
+
+    async function newTeam(drives: string[]): Promise<string> {
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Order ${crypto.randomUUID()}`);
+        await addMember(ctx, teamId, ctx.alice.user.id);
+        for (const name of drives) await addTeamMount(ctx, teamId, name);
+        return teamOwnerId(teamId);
+    }
+
+    // A binary type, so the content reindex leaves the body written here alone.
+    async function seed(ownerId: string, drive: number, name: string, year: number, body = ''): Promise<void> {
+        const mount = (await getHome(ownerId)).drive.getMounts()[drive];
+        const id = await mount.touchFile((await mount.getRootFolder()).id, name, 'application/octet-stream');
+        upsertPathContent(mount, id, body);
+        await mount.db
+            .update(paths)
+            .set({ updatedAt: new Date(`${year}-01-01T00:00:00Z`) })
+            .where(eq(paths.id, id));
+    }
+
+    test('an old exact name in one drive makes the cut before newer files of another that hold the word', async () => {
+        await seed(twoDrives, 0, 'Quorlimat.bin', 2020);
+        for (const year of [2023, 2024, 2025]) await seed(twoDrives, 1, `body-${year}.bin`, year, 'quorlimat');
+        const { drive } = await getHome(twoDrives);
+        const hits = drive.search({ q: 'quorlimat', limit: 2 });
+        expect(hits.map((hit) => [hit.path.name, hit.match])).toEqual([
+            ['Quorlimat.bin', 'exact-stem'],
+            ['body-2025.bin', 'body'],
+        ]);
+    });
+
+    test.each([
+        ['budget.txt', 'budget.txt.bak', 2030],
+        ['zebra.txt', 'zebra.txt.bak', 2010],
+        ['mango', 'mango.txt', 2030],
+    ])('%s in one drive comes before %s of %p in another, for one home and for teams', async (name, longer, year) => {
+        await seed(twoDrives, 0, name, 2020);
+        await seed(twoDrives, 1, longer, year);
+        const { drive } = await getHome(twoDrives);
+        expect(drive.search({ q: name, limit: 1 })[0]?.path.name).toBe(name);
+
+        await seed(ctx.alice.user.id, 0, longer, year);
+        const { sessionToken, id } = ctx.alice.user;
+        const res = await searchFiles(sessionToken, id, name, { teams: true, limit: 1 });
+        const { file } = await assertJson<SearchResponse>(res);
+        expect(file.map((path) => path.name)).toEqual([name]);
+    });
+
+    test('names come before bodies, and the newest first within each', async () => {
+        await seed(twoDrives, 0, 'fremdol plan.bin', 2021);
+        await seed(twoDrives, 1, 'fremdol notes.bin', 2022);
+        await seed(twoDrives, 0, 'fremdol list.bin', 2023);
+        await seed(twoDrives, 1, 'later.bin', 2025, 'fremdol');
+        await seed(twoDrives, 0, 'latest.bin', 2026, 'fremdol');
+        const { drive } = await getHome(twoDrives);
+        expect(drive.search({ q: 'fremdol', limit: 10 }).map((hit) => hit.path.name)).toEqual([
+            'fremdol list.bin',
+            'fremdol notes.bin',
+            'fremdol plan.bin',
+            'latest.bin',
+            'later.bin',
+        ]);
+    });
+
+    test('an old exact name in a team drive comes first of the hits of every home', async () => {
+        await seed(oneDrive, 0, 'Vexalorn.bin', 2020);
+        await seed(twoDrives, 0, 'team.bin', 2024, 'vexalorn');
+        await seed(ctx.alice.user.id, 0, 'own.bin', 2025, 'vexalorn');
+        const { sessionToken, id } = ctx.alice.user;
+        const res = await searchFiles(sessionToken, id, 'vexalorn', { teams: true, limit: 2 });
+        const { file } = await assertJson<SearchResponse>(res);
+        expect(file.map((path) => path.name)).toEqual(['Vexalorn.bin', 'own.bin']);
     });
 });

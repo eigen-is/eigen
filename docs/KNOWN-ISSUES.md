@@ -21,15 +21,20 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **`from:` and `to:` miss a capital outside ASCII** (S, a product choice): `from:Özlem` and `from:Иван` find nothing, though the plain word does, since `searchMail` compares with SQLite's `lower()`, which folds ASCII only. Asking the word index for the sender instead would fix it and end the slow scan of a rare sender, but it matches the start of a word, so `from:bank` no longer finds rabobank.
 - **A mail can be starred only with the S key** (S, a UI choice): No button or menu row stars a mail, and the key works only once keyboard shortcuts are turned on (`use-mail-shortcuts.ts` in `apps/mail`).
 
+## Contacts
+
+- **An import of a big `.vcf` file holds up the server** (S): A file of a thousand cards holds it for about a second, since `importCards` (`apps/api/src/lib/contacts/transfer.ts`) handles every card with no turn for other requests. Give it one between chunks with `inChunks`, as a delete of many contacts has.
+
 ## Storage, versions and collaboration
 
 - **A slow download reads as slow storage** (S, copy): After 10 s the loading screen of an editor says "Storage is responding slowly, still connecting…", also while a slow connection is still bringing a large document. The words are the owner's choice, and the help article `working-offline.md` quotes them.
-- **An upload to S3 cannot be aborted** (S–M): Eigen sets no time limit on a direct PUT, and an overwrite holds the path's lock until it ends ([STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline)). It isn't tried again when the bucket refuses. `signedS3Request` already takes a signal and may be the way; unchecked on MinIO and Hetzner. A `test.failing` in `storage/upload-queue-stall.test.ts` pins it.
+- **An upload to S3 cannot be aborted** (S–M): Eigen sets no time limit on a direct PUT, and an overwrite holds the path's lock until it ends ([STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline)). At most 32 files of one upload are on their way at once, so PUTs that hang keep the files after them waiting ([STREAMING_UPLOADS.md](STREAMING_UPLOADS.md#each-file-part-streams-to-a-temp-file)). It isn't tried again when the bucket refuses. `signedS3Request` already takes a signal and may be the way; unchecked on MinIO and Hetzner. A `test.failing` in `storage/upload-queue-stall.test.ts` pins it.
 - **A drive that lost its `metadata.db` opens empty** (S, a design choice): When the file is missing or 0 bytes, `Mount.open` makes a new one, so the drive opens with no files and nobody is told, while the files are still in its `data/`. Refusing to open when `data/` holds files would raise the alert a damaged one raises, but says nothing about an S3 drive.
 - **A home that can't open as a whole alerts nobody** (S, a small design): When a team's `shared.db`, `calendar.db` or `mail.db` is damaged, its drives and calendars vanish from everyone's lists with only a log line (`getFromHomes`), where one damaged drive alerts the owner.
 
 ## Sharing, teams and accounts
 
+- **Sharing with many people at once can lose some of the emails** (S): Each recipient's mail opens a connection of its own, all at the same moment, and a mail server that takes 50 or fewer refuses the rest (`emailCollaborators` in `apps/api/src/lib/drive/sharing.ts` and the share mails in `acl-propagation.ts`). Send them one after another, as Calendar's `mailQueue` does.
 - **Admin can make an account that can't sign in** (S): On a sign-in provider's domain that is not the mail domain, **Create** with a password takes an address such as `jürgen@acme.com`, but better-auth's password sign-in checks the address with `z.email()` and refuses it, and SSO refuses it too. `createMember` (`apps/api/src/lib/user/member.ts`) and the dialog's `addressProblem` should refuse what neither way in takes.
 - **Members on an international mail domain see `xn--` in their own address** (S): On a server whose mail domain or SSO member domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
 

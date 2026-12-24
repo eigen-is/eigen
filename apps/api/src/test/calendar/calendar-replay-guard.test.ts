@@ -105,6 +105,8 @@ const relayed = (title: string, sequence: number, dtstamp: string): ParsedEvent 
     rrule: 'FREQ=DAILY;COUNT=5',
     timezone: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence,
     dtstamp: new Date(dtstamp),
     recurrenceDate: null,

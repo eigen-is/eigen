@@ -3,7 +3,8 @@
 
 import type { PaletteResult, PaletteScope, Sections } from '@workspace/lib/types/command-palette';
 import { uniqBy } from 'es-toolkit';
-import { structuralMatchQuality } from './rank';
+import { parseQuery } from './parse-query';
+import { fileMatchQuality, structuralMatchQuality } from './rank';
 
 type BuildInput = {
     action: PaletteResult[];
@@ -24,8 +25,9 @@ type BuildInput = {
 
 const SECTION_CAP = 6;
 
-const QUALITY_RANK: Record<NonNullable<ReturnType<typeof structuralMatchQuality>>, number> = {
-    exact: 3,
+const QUALITY_RANK: Record<NonNullable<ReturnType<typeof fileMatchQuality>>, number> = {
+    exact: 4,
+    'exact-stem': 3,
     'title-prefix': 2,
     'all-tokens-in-title': 1,
 };
@@ -92,9 +94,11 @@ export function buildSections(input: BuildInput): Sections {
             ...helpList,
             ...scopedActions,
         ];
+        const { q: words } = parseQuery(input.input);
         let bestQuality = 0;
         for (const r of candidates) {
-            const q = structuralMatchQuality(input.input, r.title);
+            const q =
+                r.kind === 'file' ? fileMatchQuality(words, r.payload.name) : structuralMatchQuality(words, r.title);
             if (q && QUALITY_RANK[q] > bestQuality) {
                 bestQuality = QUALITY_RANK[q];
                 topHit = { ...r, group: 'top-hit' };

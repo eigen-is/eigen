@@ -1,12 +1,13 @@
 // An event's guests, read-only: the organizer first, then everyone else with their reply, under a tally of the replies,
-// or their count when the tally is unknown, with a button that copies the addresses. It also owns how a guest and a
-// reply read, for other views of the guests such as the editor that collects them: a stamped line is the person its
-// stamp names, a former member included, and a bare one as any address reads, never as who holds it now. It shows
-// wherever someone reads an event's guests, such as its detail card.
+// or their count when the payload left guests out, with a button that copies the addresses. It shows wherever someone
+// reads an event's guests, such as its detail card. It also owns how a guest and a reply read, for other views of the
+// guests such as the editor that collects them: a stamped line is the person its stamp names, a former member included,
+// and a bare one as any address reads, never as who holds it now.
 
-import { isAttendee } from '@workspace/lib/calendar';
+import { guestMatcher } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { usePeople } from '@workspace/lib/public';
+import { remainingLine } from '@workspace/lib/transfer';
 import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
 import { emailReference, referenceKind } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
@@ -33,22 +34,21 @@ export const ATTENDEE_STATUS_LABEL: Record<Attendee['status'], string> = {
 type AttendeeListProps = {
     attendees: readonly Attendee[];
     organizer?: Organizer | null;
-    // Guests a capped payload did not carry: they count in the header, but there is no reply to show.
+    // Guests a capped payload did not carry.
     remaining?: number;
 };
 
 export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeListProps) {
-    const isOrganizer = (attendee: Attendee) => !!organizer && isAttendee(attendee, organizer);
+    const isOrganizer = guestMatcher(organizer ?? {});
     const filteredAttendees = attendees.filter((a) => !isOrganizer(a));
     // An organizer the file lists only as organizer has no reply of their own, and organizing is accepting.
     const organizerReply = attendees.find(isOrganizer)?.status ?? 'accepted';
 
     const count = filteredAttendees.length + (organizer ? 1 : 0) + remaining;
-    // The host names the list, with a caption or an icon, so the header is the tally, whose parts add up to the count.
     // The replies of the listed guests are the whole event's only when the payload carried them all.
     const statuses = filteredAttendees.map((a) => a.status);
     if (organizer) statuses.push(organizerReply);
-    const title = remaining === 0 ? buildAttendeeSummary(statuses) : `${count} guests`;
+    const title = remaining === 0 ? buildAttendeeSummary(statuses) : `${count.toLocaleString('en')} guests`;
 
     // A person copies at their address today, as the line's may be someone else's now, and a deleted account copies
     // none. A team's lookup names no address, so the line's own is copied.
@@ -63,7 +63,8 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
                     : cleanAddress(line.email);
             return email ? [email] : [];
         });
-        copyToClipboard(emails.join(', '), 'Emails copied to clipboard');
+        const copied = remaining > 0 ? `${emails.length} of ${count.toLocaleString('en')} emails` : 'Emails';
+        copyToClipboard(emails.join(', '), `${copied} copied to clipboard`);
     };
 
     return (
@@ -102,6 +103,7 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
                     </div>
                 );
             })}
+            {remaining > 0 && <p className="text-xs text-muted-foreground">{remainingLine(remaining, 'guest')}</p>}
         </CollapsibleUserList>
     );
 }

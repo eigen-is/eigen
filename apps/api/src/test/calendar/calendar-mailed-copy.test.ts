@@ -1,6 +1,7 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import type { CalendarItem } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
+import type { Notification } from '@workspace/lib/types/notification';
 import { processInboundImip } from '../../lib/calendar/imip';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
@@ -9,7 +10,7 @@ import * as mailer from '../../lib/mailer/mailer';
 import { testRef } from '../reference-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, ensureServer, freshUser } from '../setup';
+import { assertJson, authedRequest, call, ensureServer, freshUser } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
 
 const VERIFIED = { verified: true, reason: 'dkim=pass' };
@@ -70,10 +71,16 @@ const calendarMail = (
     };
 };
 
-async function mailedCopy(sender: string) {
+// The request waits for every mail still going out, so the notice of an answer is in the list.
+async function unsentNotices(title: string) {
+    const all = await assertJson<Notification[]>(await call(mira, 'GET', `/notifications/${mira.id}?limit=100`));
+    return all.filter((notice) => notice.title.endsWith(`: ${title}`)).map((n) => [n.type, n.title, n.body, n.tag]);
+}
+
+async function mailedCopy(sender: string, title = 'Mailed meeting') {
     const uid = `mailed-${crypto.randomUUID()}@other.org`;
     const home = await getHome(mira.id);
-    await processInboundImip(home, calendarMail('REQUEST', uid, sender), VERIFIED);
+    await processInboundImip(home, calendarMail('REQUEST', uid, sender, [`SUMMARY:${title}`, 'SEQUENCE:0']), VERIFIED);
     const [copy] = await home.calendar.getEventsByUid(uid);
     return { home, uid, copy };
 }
@@ -118,6 +125,51 @@ describe('a copy that came by mail', () => {
         const { home, uid } = await mailedCopy('jan@other.org');
         await processInboundImip(home, calendarMail('CANCEL', uid, 'jan@other.org'), VERIFIED);
         expect(await home.calendar.getEventsByUid(uid)).toEqual([]);
+    });
+});
+
+describe('an answer whose mail does not leave', () => {
+    const mailedToday = () => mailedCopy('jan@other.org', `Meeting ${crypto.randomUUID()}`);
+    const urlOf = (copy: CalendarEvent) => `/calendar/${mira.id}/calendars/${calendarId}/events/${copy.id}`;
+
+    const unsent = ({ title }: CalendarEvent, tag: string | null) => [
+        'calendar-invite-unsent',
+        `Answer not sent: ${title}`,
+        'Sender',
+        tag,
+    ];
+
+    test('is told to the guest, once for each answer, in a row that opens their own copy', async () => {
+        const { copy } = await mailedToday();
+        expect((await call(mira, 'PUT', `${urlOf(copy)}/rsvp`, { status: 'accepted' })).status).toBe(200);
+        expect(await unsentNotices(copy.title)).toEqual([]);
+
+        sent.mockResolvedValue(false);
+        for (const status of ['tentative', 'declined']) {
+            expect((await call(mira, 'PUT', `${urlOf(copy)}/rsvp`, { status })).status).toBe(200);
+        }
+        const tag = expect.stringContaining(`calendar-unsent:${copy.id}:${copy.startTime.getTime()}:`);
+        expect(await unsentNotices(copy.title)).toEqual([unsent(copy, tag), unsent(copy, tag)]);
+    });
+
+    test('opens nothing when the answer came from deleting the event', async () => {
+        const { copy } = await mailedToday();
+        sent.mockResolvedValue(false);
+        expect((await call(mira, 'DELETE', urlOf(copy))).status).toBe(200);
+        expect(await unsentNotices(copy.title)).toEqual([unsent(copy, null)]);
+    });
+
+    test('holds up the next answer, so the organizer keeps the last one', async () => {
+        const { home, copy } = await mailedToday();
+        const first = Promise.withResolvers<boolean>();
+        sent.mockReturnValueOnce(first.promise);
+        await home.calendar.rsvp(copy.id, home.user, { status: 'accepted' });
+        await home.calendar.rsvp(copy.id, home.user, { status: 'declined' });
+        const subjects = () => sent.mock.calls.map(([mail]) => mail.subject);
+        expect(subjects()).toEqual([`Accepted: ${copy.title}`]);
+        first.resolve(true);
+        await relay.drainHomeDeliveries();
+        expect(subjects()).toEqual([`Accepted: ${copy.title}`, `Declined: ${copy.title}`]);
     });
 });
 
@@ -205,6 +257,20 @@ describe('a reply for one date of a mailed series', () => {
         expect(ics).toContain(`DTSTART:${day}T${hour}0000Z`);
         expect(ics).toContain(`SEQUENCE:${sequence}\r\n`);
         expect(ics).toContain(`RECURRENCE-ID:${day}T090000Z`);
+    });
+
+    test('a reply that does not leave gives a notice that opens the date as the guest sees it', async () => {
+        sent.mockResolvedValue(false);
+        await replyFor('2027-08-09');
+        const at = Date.parse('2027-08-09T14:00:00.000Z');
+        expect(await unsentNotices('Weekly sync moved')).toEqual([
+            [
+                'calendar-invite-unsent',
+                'Answer not sent: Weekly sync moved',
+                ORGANIZER,
+                expect.stringMatching(new RegExp(`^calendar-unsent:[^:]+:${at}:`)),
+            ],
+        ]);
     });
 
     test('a guest who removes a moved date declines it as they saw it', async () => {

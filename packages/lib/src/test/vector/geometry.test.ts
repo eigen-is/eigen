@@ -182,7 +182,8 @@ describe('hitTestElement', () => {
                 lineHeight: 1.2,
                 padding: 0,
             };
-        if (type === 'image') return { ...base, type, mediaName: 'x.png', objectFit: 'contain' };
+        if (type === 'image')
+            return { ...base, type, mediaName: 'x.png', objectFit: 'contain', crop: '', flipH: false, flipV: false };
         return { ...base, type, roughness: 1, seed: 1 };
     };
 

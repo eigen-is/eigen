@@ -7,6 +7,8 @@
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath, RecentPath } from '@workspace/lib/types/drive';
 import { getFromHomes } from '../home/home-relay';
+import type { FileHit } from '../mount/search-index';
+import { mergeHits } from '../mount/search-index';
 import type { User } from '../user';
 import { getMemberships } from '../user';
 import { getDrive } from './get-drive';
@@ -36,15 +38,13 @@ export async function aggregateWatches(user: User): Promise<DrivePath[]> {
     return mergeById([own, ...others.values()]);
 }
 
-// Each home keeps the full limit, so the newest files of all homes compete before the cut.
-export async function aggregateFileSearch(user: User, q: string, limit: number): Promise<DrivePath[]> {
+// Each home keeps the full limit, so the best hits of all homes compete before the cut.
+export async function aggregateFileSearch(user: User, q: string, limit: number): Promise<FileHit[]> {
     const drive = await getDrive(user);
     const personal = drive.search({ q, limit });
     const { teamIds } = await getMemberships(user.id);
     const teamResults = await getFromHomes(teamIds.map(teamOwnerId), 'drive:search', { q, limit });
-    return mergeById([personal, ...teamResults.values()])
-        .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-        .slice(0, limit);
+    return mergeHits([personal, ...teamResults.values()].flat(), limit);
 }
 
 // The newest rows are asked first, and the older ones only when too few of those are still visible.

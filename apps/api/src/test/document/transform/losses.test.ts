@@ -82,17 +82,7 @@ describe('an import summary', () => {
         ).toBe('1 data validation rule and 2 named ranges were not imported.');
     });
 
-    // A flipped picture comes in, unflipped.
-    test("a picture's flip is said to be what was not imported", () => {
-        expect(lossSummary([{ code: 'mirrors-dropped', count: 1 }], 'import')).toBe(
-            "1 picture's flip was not imported.",
-        );
-        expect(lossSummary([{ code: 'mirrors-dropped', count: 2 }], 'import')).toBe(
-            "2 pictures' flips were not imported.",
-        );
-    });
-
-    // A cropped picture comes in uncropped, unless its crop is a centered fit.
+    // A crop that leaves nothing comes in as the whole picture.
     test("a picture's crop is said to be what was not imported", () => {
         expect(lossSummary([{ code: 'crops-dropped', count: 1 }], 'import')).toBe("1 picture's crop was not imported.");
         expect(lossSummary([{ code: 'crops-dropped', count: 2 }], 'import')).toBe(
@@ -129,6 +119,25 @@ describe('an import summary', () => {
                 'import',
             ),
         ).toBe("1 part of the document lost its layout; 1 picture can't be shown.");
+    });
+
+    // The numbers are right as the file saved them, so the sentence says only that they no longer follow their cells.
+    test('results that stay fixed are said to be saved values, after what was left out', () => {
+        expect(lossSummary([{ code: 'results-fixed', count: 7 }], 'import')).toBe(
+            "7 formula results are saved values and won't update.",
+        );
+        expect(
+            lossSummary(
+                [
+                    { code: 'results-fixed', count: 1 },
+                    { code: 'charts-simplified', count: 1 },
+                    { code: 'formulas-dropped', count: 2 },
+                ],
+                'import',
+            ),
+        ).toBe(
+            "2 formulas were not imported; 1 chart was simplified; 1 formula result is a saved value and won't update.",
+        );
     });
 
     test("an xlsx's dropped conditional formats and validations have their nouns", () => {

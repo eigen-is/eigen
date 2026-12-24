@@ -4,7 +4,8 @@
 // has, its add-person icon shows to a mouse user on hover only, and when Tab reaches the button. The lock on a shared
 // link says who the link lets in, in the Share dialog's words, for a signed-in link and a public one alike.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
-import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_DOC, DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
@@ -28,7 +29,10 @@ const realDrive = { ...(await import('@workspace/lib/drive')) };
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    useDriveAccess: () => ({ allEntries: entries }),
+    useDriveAccess: (...asked: Parameters<typeof realDrive.useDriveAccess>) => ({
+        ...realDrive.useDriveAccess(...asked),
+        allEntries: entries,
+    }),
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
@@ -56,6 +60,7 @@ async function renderSummary(props: {
     showIconOnHover?: boolean;
     visibility?: DriveVisibility;
     tabIndex?: number;
+    ancestorBreadcrumb?: DrivePath[];
 }) {
     const onRowClick = mock(() => {});
     const path = { ...notes, visibility: props.visibility ?? 'private' };
@@ -68,6 +73,7 @@ async function renderSummary(props: {
                 onClick: props.onClick,
                 showIconOnHover: props.showIconOnHover,
                 tabIndex: props.tabIndex,
+                ancestorBreadcrumb: props.ancestorBreadcrumb,
             }),
         ),
     );
@@ -120,17 +126,21 @@ test('on an item nobody else has, the add-person icon shows on hover only, and w
     expectKeyboardReveal(icon);
 });
 
+// The words of the icon before the people, which a mouse reads after a moment.
+async function accessTooltip(container: HTMLElement) {
+    const icon = container.querySelector('[data-slot="tooltip-trigger"]');
+    await act(async () => {
+        icon?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+        await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    return document.querySelector('[role="tooltip"]')?.textContent ?? undefined;
+}
+
 test('the lock on a shared link says who the link lets in, as the Share dialog does', async () => {
     const said: Record<string, string | undefined> = {};
     for (const visibility of ['public-read', 'public-write', 'link'] as const) {
         const { container } = await renderSummary({ visibility });
-        // The lock comes before the people.
-        const lock = container.querySelector('[data-slot="tooltip-trigger"]');
-        await act(async () => {
-            lock?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
-            await new Promise((resolve) => setTimeout(resolve, 350));
-        });
-        said[visibility] = document.querySelector('[role="tooltip"]')?.textContent ?? undefined;
+        said[visibility] = await accessTooltip(container);
         await unmount();
     }
     expect(said).toEqual({
@@ -149,4 +159,17 @@ test('the icon of a shared link stands clear of the people, so it reads whole', 
         expect(second?.className).toContain('-ml-4');
         await unmount();
     }
+});
+
+test('an item nobody else has in a folder with a link shows the icon of that link', async () => {
+    entries = [OWNER];
+    const folder = drivePath({
+        id: 'projects',
+        name: 'Projects',
+        type: 'folder',
+        mimeType: DRIVE_MIME_FOLDER,
+        visibility: 'link',
+    });
+    const { container } = await renderSummary({ ancestorBreadcrumb: [folder] });
+    expect(await accessTooltip(container)).toBe('Anyone with the link');
 });

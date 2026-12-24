@@ -98,6 +98,8 @@ async function render(tool: VectorTool, selected: string[] = []) {
             setSelectedIds,
             toggle: () => {},
             aspectLocked: false,
+            croppingId: null,
+            setCroppingId: () => {},
             publishCursor: () => {},
             canvasRef: { current: null },
             onTextEditingChange: () => {},
@@ -111,6 +113,8 @@ async function render(tool: VectorTool, selected: string[] = []) {
             setSelectedIds,
             undoManager: null,
             aspectLocked: false,
+            croppingId: null,
+            setCroppingId: () => {},
             onAspectLockChange: () => {},
         });
         return createElement(Fragment, null, editor, panel);

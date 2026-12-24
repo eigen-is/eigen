@@ -32,6 +32,8 @@ const master = (over: Partial<CalendarEvent> = {}): CalendarEvent => ({
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence: 1,
     etag: 'etag',
     data: { attendees: [ANN, BOB] },
@@ -114,6 +116,13 @@ describe('guestMessages', () => {
             'CANCEL bob@example.org 2027-02-08',
             'REQUEST ann@example.org 2027-02-08',
             'REQUEST carol@example.org 2027-02-08 new',
+        ]);
+    });
+
+    test('an event made private reaches every guest, so their copies hide too', () => {
+        expect(told(guestMessages(series(master()), series(master({ visibility: 'private' }))))).toEqual([
+            'REQUEST ann@example.org series',
+            'REQUEST bob@example.org series',
         ]);
     });
 

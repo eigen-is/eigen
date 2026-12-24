@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { format, formatColor } from 'numfmt';
-import { numberDisplay, numberFormatError } from '../../format';
+import { formatKind, numberDisplay, numberFormatError } from '../../format';
 import { valueAsText } from '../../format/number-display';
 import { grouped, seeded, typedDecimal } from './typed-decimal';
 
@@ -167,6 +167,17 @@ describe('numberDisplay', () => {
     test('a mask renders exponent-form values through the mask', () => {
         expect(numberDisplay(1.5e-10, '0.00E+00')).toBe('1.50E-10');
         expect(numberDisplay(2e-7, '0.00%')).toBe('0.00%');
+    });
+});
+
+describe('formatKind', () => {
+    test.each([
+        ['date', ['yyyy-MM-dd', 'dd/MM/yyyy HH:mm:ss', 'MMM yyyy', 'dddd']],
+        ['time', ['h:mm', 'h:mm:ss AM/PM', '[h]:mm:ss', 'mm:ss', '[m]:ss']],
+        ['percent', ['0%', '#,##0.00%']],
+        ['amount', ['General', '0.00', '€#,##0.00', '0.00E+00', '# ?/?', ';;;', 'a [broken']],
+    ] as const)('%s', (kind, formats) => {
+        expect(formats.map((fa) => [fa, formatKind(fa)])).toEqual(formats.map((fa) => [fa, kind]));
     });
 });
 

@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, attendees]
 related: [calendar/get-started, calendar/invite-people, calendar/recurring-events]
 order: 30
-updated: 2026-12-18
+updated: 2026-12-24
 ---
 
 Add an event to your calendar, fill in when it is and who comes, and change or delete it later.
@@ -18,8 +18,9 @@ Add an event to your calendar, fill in when it is and who comes, and change or d
 4. To make it repeat, open the dropdown that shows **Does not repeat** and pick how often. See [Create a recurring event](/support/calendar/recurring-events).
 5. To invite people, type a name or email address into **Add guests** and click **+**. See [Invite people and manage attendees](/support/calendar/invite-people).
 6. Add a room or address in **Add location** and notes in **Add description**, if you want. A web address you add there, such as a meeting link, opens with a click from the event's details.
-7. If you have more than one calendar, choose the one the event belongs to in the picker at the bottom. It also lists calendars others shared with you that you can edit.
-8. Click **Create**.
+7. If you have more than one calendar, choose the one the event belongs to in the picker next to the calendar icon. It also lists calendars others shared with you that you can edit.
+8. Tick **Private** if others shouldn't see the details. See [Make an event private](#make-an-event-private).
+9. Click **Create**.
 
 ## Edit an event
 
@@ -31,13 +32,19 @@ On a repeating event, Calendar asks which occurrences to change: **This event**,
 
 If the event has guests who will hear of the change, Calendar then asks **Send update emails to guests?**. Click **Send** to save and tell them, or **Cancel** to keep the event as it was.
 
-On an event someone else invited you to, only the organizer can change the details. You can still move it to another calendar, and you can [respond to the invitation](/support/calendar/respond-to-invitation).
+On an event someone else invited you to, only the organizer can change the details. You can still move it to another calendar, make it private in your own calendar, and [respond to the invitation](/support/calendar/respond-to-invitation).
 
 ### Move an event by dragging
 
 With a mouse or a pen, drag an event to another time or day, or drag its bottom edge to change when it ends. Press Escape while dragging to put it back.
 
 On a repeating event, Calendar first asks which occurrences to move. If the event has guests, Calendar then asks **Send update emails to guests?**. Click **Send** to move it and tell them, or **Cancel** to put it back.
+
+## Make an event private
+
+When you [share the calendar](/support/calendar/share-calendar), tick **Private** at the bottom of the **New event** or **Edit event** dialog to keep the details of one event to yourself. Only the guests and people who can edit the calendar see them. Someone with **Can view** sees "Busy" and the time.
+
+The event's details then show **Private**. An event marked private in another calendar app, such as an invitation from Outlook or an event from your phone, counts the same way.
 
 ## Delete an event
 

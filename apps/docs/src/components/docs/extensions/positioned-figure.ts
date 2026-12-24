@@ -36,9 +36,9 @@ declare module '@tiptap/core' {
             // The positioned figure at `pos` moved by `dx` and `dy` page px from where it draws now, on the paragraph
             // under it.
             moveFigure: (pos: number, travel: { dx: number; dy: number }) => ReturnType;
-            // The figure or chart at `pos` resized, with the offsets a west or north grip moved. One in front of or
-            // behind the text that grows past the paper's edge moves back onto it, as a drag keeps it there.
-            resizeFigure: (pos: number, attributes: FigureResize) => ReturnType;
+            // The figure or chart at `pos` resized or cropped, with the offsets a west or north grip moved. One in
+            // front of or behind the text that grows past the paper's edge moves back onto it, as a drag keeps it there.
+            resizeFigure: (pos: number, attributes: ResizedFigure) => ReturnType;
         };
     }
 
@@ -47,7 +47,7 @@ declare module '@tiptap/core' {
     }
 }
 
-type FigureResize = { width?: number; height?: number; offsetX?: number; offsetY?: number };
+type ResizedFigure = { width?: number; height?: number; crop?: string | null; offsetX?: number; offsetY?: number };
 
 // How far a positioned figure's west, east and north edges are from the paper's, in page px.
 export type PaperRoom = { west: number; east: number; north: number };

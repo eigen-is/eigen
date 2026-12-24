@@ -1,12 +1,7 @@
-// Shared selection/resize/rotate chrome — the one primitive slides, docs, sheets, and vector
-// converge on. It owns the selection ring, the eight square resize grips, the
-// round rotate grip, the whole pointer lifecycle, and live Shift/Alt tracking. The host owns
-// only its coordinate space (`boxToStyle` + `screenDeltaToScene`) and the single commit.
-//
-// The math runs in scene units (degrees); the grip px offsets live inside the ring and are
-// scale-independent in every host, so the seam stays tiny. Single-box only: multi-select is a
-// plain ring the host draws itself, so this component is simply not mounted for it (no
-// `showResize` prop — an ObjectTransform that can't transform isn't rendered).
+// The selection ring of one object with its resize and rotate grips, such as a picture on a slide or a chart on a
+// sheet. It owns the look, the pointer from press to release, and Shift, Alt and Escape meanwhile. The host says where
+// its units are on screen, draws each preview and stores the result once. It works on one box, so a host draws a plain
+// ring around several objects itself.
 
 import type { Box } from '@workspace/lib/vector';
 import { normalizeAngle, resizeRotatedRect, snapAngle } from '@workspace/lib/vector';
@@ -14,13 +9,10 @@ import { cn } from '@workspace/ui/lib/utils';
 import { RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-// Base cursor by handle orientation; a rotated box advances the index one step per 45°.
+// By a handle's direction, one step per 45° of turn.
 const RESIZE_CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'] as const;
 
-// 4 corners (always shown) + 4 side midpoints (`side`, gated by the 40px screen threshold).
-// `cursorIndex` is the unrotated base index into RESIZE_CURSORS.
-// Grips sit ON the floated selection ring (outline-offset 4px, globals.css): the corner/side
-// offsets are the 6px half-grip plus that 4px ring gap.
+// The grips sit on the ring, which floats 4 px off the box, so each offset is half a grip plus that gap.
 const RESIZE_HANDLES = [
     { mode: 'resize-nw', position: '-top-2.5 -left-2.5', cursorIndex: 3, side: false },
     { mode: 'resize-ne', position: '-top-2.5 -right-2.5', cursorIndex: 1, side: false },
@@ -32,8 +24,20 @@ const RESIZE_HANDLES = [
     { mode: 'resize-e', position: 'top-1/2 -right-2.5 -translate-y-1/2', cursorIndex: 2, side: true },
 ] as const;
 
-// Below this on-screen size the 12px grips swallow the element, so the 4 side grips hide and
-// only the corners remain.
+// The same handles on the frame of a crop, on its own edge. A corner takes at most a third of a small frame, so the
+// picture between them can still be dragged.
+const CROP_HANDLES = {
+    'resize-nw': '-top-px -left-px size-1/3 max-h-5 max-w-5 border-t-3 border-l-3',
+    'resize-ne': '-top-px -right-px size-1/3 max-h-5 max-w-5 border-t-3 border-r-3',
+    'resize-sw': '-bottom-px -left-px size-1/3 max-h-5 max-w-5 border-b-3 border-l-3',
+    'resize-se': '-bottom-px -right-px size-1/3 max-h-5 max-w-5 border-r-3 border-b-3',
+    'resize-n': '-top-px left-1/2 h-3 w-6 -translate-x-1/2 border-t-3',
+    'resize-s': '-bottom-px left-1/2 h-3 w-6 -translate-x-1/2 border-b-3',
+    'resize-w': 'top-1/2 -left-px h-6 w-3 -translate-y-1/2 border-l-3',
+    'resize-e': 'top-1/2 -right-px h-6 w-3 -translate-y-1/2 border-r-3',
+} as const;
+
+// On a box smaller than this on screen the grips would cover it, so the four side grips hide.
 const SIDE_GRIP_MIN_SCREEN_PX = 40;
 const DEFAULT_MIN_SIZE = 1;
 
@@ -49,45 +53,32 @@ function sameBox(a: Box, b: Box): boolean {
 }
 
 export type ObjectTransformProps = {
-    // Element bounds in scene units, degrees. Single box only — multi-select never mounts this.
+    // In scene units and degrees.
     box: Box;
-    // Host positioning of the ring: px-from-zoom on the canvas. Position/size
-    // ONLY — the component owns `transform: rotate(angle)` + center origin itself.
+    // The ring's place and size in CSS. The turn is added here.
     boxToStyle: (box: Box) => React.CSSProperties;
-    // Convert a screen-px pointer delta to scene units. MUST be a uniform x/y scale — that is
-    // what makes the screen-space rotate math and the self-measured pivot exact in both hosts.
+    // It must scale both ways alike, or a turn on screen isn't the same turn in the scene.
     screenDeltaToScene: (dxPx: number, dyPx: number) => { dx: number; dy: number };
-    // Rotate grip visibility (hosts hide it for multi-select, which never mounts this anyway).
     showRotate: boolean;
-    // 'aspect' mounts corner grips only (side grips never, independent of the 40px threshold) and
-    // forces aspect-lock regardless of Shift — for derived-dims hosts like text elements (no wrap,
-    // so one-axis resize is meaningless). 'aspect-default' keeps all 8 grips but INVERTS the corner
-    // Shift meaning (aspect-locked by default, Shift frees it) — Excalidraw's image feel; sides stay
-    // single-axis. Default 'free' leaves every existing host unchanged.
+    // 'aspect' always keeps the ratio and has corner grips only. 'aspect-default' keeps it at a corner unless Shift is
+    // held, and 'free' only while Shift is held.
     resizeMode?: 'free' | 'aspect' | 'aspect-default';
-    // Scene-unit resize floor (the canvas passes ~1). Defaults to 1.
+    // 'crop' draws the frame of a picture being cropped: black handles on its edge instead of the ring and its grips.
+    look?: 'object' | 'crop';
+    // In scene units.
     minSize?: number;
-    // Optional resize-time box snapping (the canvas' edge/center guides). Applied on the RESIZE path
-    // ONLY — never rotate, never the pointerdown start echo — before `latest`, so the committed
-    // box is the snapped one; minSize is re-clamped after it. Skipped while a modifier is shaping
-    // the box (aspect-lock / from-center), so it can't fight those. A host that doesn't snap omits
-    // it (vector), which is a full no-op — zero behavior change.
+    // Snaps a resized box, such as to the canvas's guides. It is skipped while the ratio is kept or Alt resizes from
+    // the center, which a snap would break.
     snapBox?: (b: Box) => Box;
-    // The resize readout's text. Defaults to the box's width × height in scene units, rounded.
+    // The text shown during a resize.
     formatSize?: (box: Box) => string;
-    // Per-move LOCAL preview — never a Yjs write. The host feeds the result back in as `box`.
+    // A preview, never a write, which the host hands back as `box`. The first comes at the press, so a host can hold
+    // its viewport still from there: a pan or a zoom during the drag would put the box in the wrong place.
     onTransform: (next: Box) => void;
-    // Fires exactly once per gesture at pointerup / window-blur / pointercancel, with angle
-    // normalized to [0, 360). A no-op gesture (no movement) does not fire it. This is the host's
-    // single write; `start` is the pointerdown snapshot so the host can write only the fields the
-    // gesture changed (field-level merge with concurrent peer edits). The host MUST freeze its
-    // viewport (pan/zoom) while a drag is active: the rotate pivot and the `screenDeltaToScene`
-    // closure are captured at pointerdown, and a viewport change mid-drag would silently
-    // invalidate both.
+    // Once per gesture that changed the box. `start` is the box at the press, so the host can write only the fields
+    // that changed and a peer's edit of the others stays.
     onCommit: (next: Box, start: Box) => void;
-    // Fires once per gesture, however it ends: after the commit, after an Escape's reset, after a press
-    // that never moved, or when this chrome unmounts mid-drag. A host that keeps its preview in state
-    // clears it here, as no other callback marks the end of a gesture that commits nothing.
+    // Once per gesture, however it ends, an unmount among them. A host clears its preview here.
     onGestureEnd?: () => void;
 };
 
@@ -97,6 +88,7 @@ export function ObjectTransform({
     screenDeltaToScene,
     showRotate,
     resizeMode = 'free',
+    look = 'object',
     minSize = DEFAULT_MIN_SIZE,
     snapBox,
     formatSize = defaultFormatSize,
@@ -105,13 +97,10 @@ export function ObjectTransform({
     onGestureEnd,
 }: ObjectTransformProps) {
     const [rotating, setRotating] = useState(false);
-    // Frozen while any grip drag is active so a resize that shrinks the on-screen box below the side
-    // threshold can't unmount the very grip holding pointer capture (the side grips would vanish).
+    // The side grips stay during a drag, or a box made small would take away the one that holds the pointer.
     const [dragging, setDragging] = useState(false);
     const ringRef = useRef<HTMLDivElement>(null);
-    // Live drag listeners live on document/window, not React — a remote peer deleting the element
-    // mid-drag would unmount us before teardown runs and leak them. One AbortController per gesture,
-    // also aborted on unmount, guarantees removal.
+    // The listeners are the document's, so an unmount during a drag, such as on a peer's delete, has to remove them.
     const dragAbort = useRef<AbortController | null>(null);
     const gestureEnd = useRef(onGestureEnd);
     gestureEnd.current = onGestureEnd;
@@ -127,8 +116,7 @@ export function ObjectTransform({
     const startResize = (e: React.PointerEvent, mode: string) => {
         e.preventDefault();
         e.stopPropagation();
-        // One gesture at a time: a second pointer landing on another grip mid-drag must not
-        // start a parallel gesture (both would commit on the first pointerup).
+        // A second finger on another grip starts nothing.
         if (dragAbort.current && !dragAbort.current.signal.aborted) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         const controller = new AbortController();
@@ -145,18 +133,14 @@ export function ObjectTransform({
 
         const update = () => {
             const { dx, dy } = screenDeltaToScene(cursor.clientX - startX, cursor.clientY - startY);
-            // 'aspect' always locks; 'aspect-default' locks unless Shift; 'free' locks on Shift.
             const keepAspect =
                 resizeMode === 'aspect' || (resizeMode === 'aspect-default' ? !cursor.shiftKey : cursor.shiftKey);
             let next = resizeRotatedRect(mode, dx, dy, snapshot, { fromCenter: cursor.altKey, keepAspect }, minSize);
-            // Host snapping, before the latch. Skipped when a modifier is shaping the box (aspect /
-            // from-center) so it can't break the ratio or the centered mirror; minSize re-clamped after.
             if (snapBox && !cursor.altKey && !keepAspect) {
                 const snapped = snapBox(next);
                 const width = Math.max(minSize, snapped.width);
                 const height = Math.max(minSize, snapped.height);
-                // Re-pin the gesture's anchored edge: a west/north snap clamped up to minSize must
-                // grow back leftward/upward, not shove the fixed right/bottom edge outward.
+                // A side held to the smallest size grows back at the dragged edge, so the opposite one holds still.
                 const x = dir.includes('w') ? snapped.x + snapped.width - width : snapped.x;
                 const y = dir.includes('n') ? snapped.y + snapped.height - height : snapped.y;
                 next = { x, y, width, height, angle: snapped.angle };
@@ -173,9 +157,7 @@ export function ObjectTransform({
             cursor.shiftKey = me.shiftKey;
             update();
         };
-        // Live re-derivation from the snapshot when Alt/Shift toggle mid-drag; Escape cancels.
-        // Capture phase + stopPropagation so the host's layered Escape can't also fire (deselect)
-        // and unmount us mid-drag (the slides layered-Escape discipline).
+        // In the capture phase, so the host's own Escape doesn't also deselect the object.
         const onKey = (ke: KeyboardEvent) => {
             if (ke.key === 'Escape') {
                 ke.preventDefault();
@@ -212,19 +194,14 @@ export function ObjectTransform({
         document.addEventListener('pointercancel', onEnd, { signal });
         document.addEventListener('keydown', onKey, { signal, capture: true });
         document.addEventListener('keyup', onKey, { signal });
-        // Browsers can drop pointerup on alt-tab / devtools — commit and tear down on focus loss.
+        // Browsers can drop the pointerup of a window that loses the focus, such as on Alt+Tab.
         window.addEventListener('blur', commit, { signal });
-        // Signal gesture start now (the seam has no onStart): the host's first-onTransform latch
-        // must freeze the viewport at POINTERDOWN, not first move — a wheel zoom in that gap would
-        // silently invalidate the screenDeltaToScene closure. `latest` stays null, so a no-move
-        // click still commits nothing.
         onTransform(snapshot);
     };
 
     const startRotate = (e: React.PointerEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        // Same one-gesture-at-a-time guard as startResize.
         if (dragAbort.current && !dragAbort.current.signal.aborted) return;
         const ring = ringRef.current;
         if (!ring) return;
@@ -232,10 +209,7 @@ export function ObjectTransform({
         const controller = new AbortController();
         dragAbort.current = controller;
         const { signal } = controller;
-        // Rotation preserves the center, so the ring's own bounding-box center IS the exact pivot
-        // in screen space — no client↔scene mapping needed. Captured once at pointerdown: exact only
-        // while the viewport is scroll-stable during the drag (both hosts freeze it; neither scrolls
-        // the page), which is why onCommit documents that the host must freeze pan/zoom.
+        // A turn keeps the center, so the middle of the ring on screen is the pivot.
         const rect = ring.getBoundingClientRect();
         const pivotX = rect.left + rect.width / 2;
         const pivotY = rect.top + rect.height / 2;
@@ -264,7 +238,6 @@ export function ObjectTransform({
             cursor.shiftKey = me.shiftKey;
             update();
         };
-        // Capture phase + stopPropagation on Escape — same layering discipline as startResize.
         const onKey = (ke: KeyboardEvent) => {
             if (ke.key === 'Escape') {
                 ke.preventDefault();
@@ -302,14 +275,10 @@ export function ObjectTransform({
         document.addEventListener('keydown', onKey, { signal, capture: true });
         document.addEventListener('keyup', onKey, { signal });
         window.addEventListener('blur', commit, { signal });
-        // Freeze-at-pointerdown signal — same reasoning as startResize (the rotate pivot above is
-        // only exact while the viewport holds still).
         onTransform(snapshot);
     };
 
-    // Side grips gate on the on-screen box size. screenDeltaToScene is a uniform scale, so a
-    // (1,1) probe gives scene-units-per-screen-px; dividing the scene size back out yields px.
-    // Frozen open while dragging so a resize past the threshold can't unmount the active grip.
+    // The scene units one pixel on screen stands for.
     const perPx = screenDeltaToScene(1, 1);
     const screenW = perPx.dx !== 0 ? box.width / perPx.dx : Number.POSITIVE_INFINITY;
     const screenH = perPx.dy !== 0 ? box.height / perPx.dy : Number.POSITIVE_INFINITY;
@@ -318,7 +287,10 @@ export function ObjectTransform({
     return (
         <div
             ref={ringRef}
-            className="absolute pointer-events-none eigen-selection-ring"
+            className={cn(
+                'absolute pointer-events-none',
+                look === 'crop' ? 'eigen-crop-frame' : 'eigen-selection-ring',
+            )}
             style={{
                 ...boxToStyle(box),
                 transform: box.angle ? `rotate(${box.angle}deg)` : undefined,
@@ -329,7 +301,12 @@ export function ObjectTransform({
                 side && (resizeMode === 'aspect' || !showSides) ? null : (
                     <div
                         key={mode}
-                        className={cn('eigen-selection-handle pointer-events-auto touch-none', position)}
+                        className={cn(
+                            'pointer-events-auto touch-none',
+                            look === 'crop'
+                                ? cn('eigen-crop-handle', CROP_HANDLES[mode])
+                                : cn('eigen-selection-handle', position),
+                        )}
                         style={{ cursor: cursorFor(cursorIndex, box.angle) }}
                         onPointerDown={(e) => startResize(e, mode)}
                     />
@@ -347,9 +324,7 @@ export function ObjectTransform({
                 </>
             )}
             {rotating && (
-                // Counter-rotate so the pill stays upright while it orbits with the rotate grip.
-                // The -box.angle cancels the ring's rotate() because both share the ring's default
-                // transformOrigin (center) — keep them in sync if that origin ever changes.
+                // Turned back, so the text stays upright.
                 <div
                     className="absolute left-1/2 -top-16 pointer-events-none whitespace-nowrap rounded bg-foreground px-1.5 py-0.5 text-xs text-background"
                     style={{ transform: `translateX(-50%) rotate(${-box.angle}deg)` }}
@@ -358,11 +333,6 @@ export function ObjectTransform({
                 </div>
             )}
             {dragging && !rotating && (
-                // Live W×H readout during a RESIZE gesture — the angle pill's twin (unit-transform
-                // checklist item 3). `dragging && !rotating` is exactly a resize in flight (rotate
-                // sets both, resize only `dragging`); move is host-side, so it never mounts this.
-                // Sits below the box, counter-rotated like the angle pill so it stays upright on a
-                // rotated element. Values are the live box, worded by the host's formatSize.
                 <div
                     className="absolute left-1/2 top-full mt-2 pointer-events-none whitespace-nowrap rounded bg-foreground px-1.5 py-0.5 text-xs text-background"
                     style={{ transform: `translateX(-50%) rotate(${-box.angle}deg)` }}

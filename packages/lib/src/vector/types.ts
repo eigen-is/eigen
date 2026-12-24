@@ -141,7 +141,13 @@ export type VectorImageElement = VectorElementBase & {
     // A file name in the container's media folder, never a data URL.
     mediaName: string;
     corners: Corners;
+    // Unused while there is a crop, which already says what fills the box.
     objectFit: ObjectFit;
+    // The text serializeCrop writes, or empty for the whole picture.
+    crop: string;
+    // They mirror the picture inside its box, before the turn, and never its border.
+    flipH: boolean;
+    flipV: boolean;
 };
 
 // The kinds that hold text. The runtime answer is the `text` capability (isTextual); the registry test pins the two.

@@ -105,8 +105,7 @@ test('an event without a title reads (No title)', async () => {
     expect(text).toContain('(No title)');
 });
 
-// A payload lists only the first ICS_PREVIEW_MAX_ATTENDEES guests, so the card says how many it is not showing.
-test('the guests an event holds beyond the ones listed are counted', async () => {
+test('the guests a payload left out count in the guest list', async () => {
     const text = await render({
         title: 'Autumn market',
         start: new Date('2026-09-20T09:00:00Z'),
@@ -116,28 +115,7 @@ test('the guests an event holds beyond the ones listed are counted', async () =>
         remainingAttendees: 150,
     });
 
-    // With no breakdown to show, the header counts every guest the event has, not the ones the payload carried.
     expect(text).toContain('151 guests');
-    expect(text).toContain('and 150 more guests');
-});
-
-test('a truncated guest list says nothing about how the event replied', async () => {
-    const text = await render({
-        title: 'Autumn market',
-        start: new Date('2026-09-20T09:00:00Z'),
-        end: new Date('2026-09-20T10:00:00Z'),
-        allDay: false,
-        attendees: [
-            { email: 'ada@example.com', name: 'Ada', status: 'accepted', role: 'required' },
-            { email: 'bob@example.com', name: 'Bob', status: 'declined', role: 'required' },
-        ],
-        remainingAttendees: 149,
-    });
-
-    expect(text).toContain('151 guests');
-    expect(text).toContain('and 149 more guests');
-    expect(text).not.toContain('accepted');
-    expect(text).not.toContain('declined');
 });
 
 test('a guest list the payload carried whole keeps its breakdown', async () => {

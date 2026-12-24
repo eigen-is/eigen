@@ -15,7 +15,7 @@ import {
 } from '@workspace/lib/vector';
 import { Window } from 'happy-dom';
 import * as Y from 'yjs';
-import { planElementsPaste } from '../../../../components/vector/tools/paste-elements';
+import { planElementsPaste, planForeignPaste } from '../../../../components/vector/tools/paste-elements';
 
 // A pasted rich-text partial goes through the LightEditor sanitizer, which needs a DOM.
 const window = new Window();
@@ -173,5 +173,28 @@ describe('a forged shape record', () => {
         };
         const { partials } = planElementsPaste([forged], [], null);
         expect(partials[0]).toMatchObject({ type: 'rectangle', html: '<p>label</p>' });
+    });
+});
+
+describe('planForeignPaste', () => {
+    const planned = (item: EigenClipboardImageItem) =>
+        planForeignPaste([item], { x: 0, y: 0 }, 'media-1', VECTOR_STYLE_DEFAULTS, undefined).partials[0];
+
+    // An item's box is what shows, so a picture its app drew stretched lands stretched and is not letterboxed.
+    test('a cropped, mirrored picture from another app lands cropped and mirrored in its box', () => {
+        const item = { ...imageItem('pic.png', 'media-1'), crop: '0.5 0 0 0', flipH: true };
+        expect(planned(item)).toMatchObject({
+            width: 100,
+            height: 60,
+            objectFit: 'fill',
+            crop: '0.5 0 0 0',
+            flipH: true,
+        });
+    });
+
+    test('a picture that is only mirrored fills its box too', () => {
+        const partial = planned({ ...imageItem('pic.png', 'media-1'), flipV: true });
+        expect(partial).toMatchObject({ flipV: true, objectFit: 'fill' });
+        expect(partial).not.toHaveProperty('crop');
     });
 });

@@ -59,7 +59,7 @@ import { propagateCalendarShare } from './share-propagation';
 import * as shares from './shares';
 import { buildCalendarEvent } from './sse-events';
 import { exportEvents, importEvents } from './transfer';
-import type { CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef } from './types';
+import type { CreateEventRequest, EventPatchRequest, InvitationLink, OccurrenceRef, TransferPermission } from './types';
 
 export class Calendar {
     private managedDb!: ManagedDatabase<typeof schema>;
@@ -69,6 +69,9 @@ export class Calendar {
     // For the async gaps between a write's check and its commit, such as the quota check, so a racing If-Match
     // PUT loses inside the lock.
     public writeLock = new Semaphore(1);
+
+    // One at a time, so a cancellation never leaves before the invitation it cancels, nor an answer before an older one.
+    public mailQueue = new Semaphore(1);
 
     // A running total, since a SUM per metered write makes an N-event device sync O(N²). Each delta is applied
     // after its commit, so a rollback moves nothing.
@@ -509,9 +512,9 @@ export class Calendar {
         return importEvents(this, calendarId, bytes);
     }
 
-    // One calendar, or the series `ids` name, as one `.ics`.
-    public async exportEvents(calendarId: string, ids?: string[]): Promise<string> {
-        return exportEvents(this, calendarId, ids);
+    // One calendar, or the series `ids` name, as one `.ics`, without what `permission` doesn't let the caller see.
+    public async exportEvents(calendarId: string, permission: TransferPermission, ids?: string[]): Promise<string> {
+        return exportEvents(this, calendarId, permission, ids);
     }
 
     // --- Shared calendars ---

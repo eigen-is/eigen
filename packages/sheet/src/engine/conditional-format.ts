@@ -358,7 +358,7 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             return where((v) => typeof v === 'number' && (v >= low && v <= high) === inside);
         }
         case 'occurrenceDate': {
-            const day = Number(parseCellInput(String(first))[2]);
+            const { value: day } = parseCellInput(String(first));
             return where((_v, read, r, c) => {
                 const date = read.date(r, c);
                 return date !== null && Math.floor(date) === day;

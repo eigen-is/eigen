@@ -1,97 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
-import { numberText, parseCellInput, wrapsText } from '../../engine/format';
-import type { CellType } from '../../engine/types';
-
-describe('engine/format — date serials', () => {
-    test('converts a date string to an Excel serial number', () => {
-        const [m, ct, v] = parseCellInput('2023-01-01');
-        expect(m).toBe('2023-01-01');
-        expect(ct.t).toBe('d');
-        expect(v).toBe(44927);
-    });
-
-    test("a typed date shows as the grid shows its serial, on Google's day line", () => {
-        const [m, ct, v] = parseCellInput('1900-01-15');
-        expect(v).toBe(15);
-        expect(m).toBe(numberDisplay(v, ct.fa));
-        expect(m).toBe('1900-01-14');
-    });
-
-    test('serial for 1900-01-01 is 1', () => {
-        const [, ct, v] = parseCellInput('1900-01-01');
-        expect(ct.t).toBe('d');
-        expect(v).toBe(1);
-    });
-});
-
-describe('engine/format — parseCellInput', () => {
-    test('infers plain integer as numeric General format', () => {
-        expect(parseCellInput(42)).toEqual(['42', { fa: 'General', t: 'n' }, 42]);
-    });
-
-    test('infers decimal number with correct fixed-point format', () => {
-        expect(parseCellInput(3.14)).toEqual(['3.14', { fa: '0.00', t: 'n' }, 3.14]);
-    });
-
-    test('infers monetary string (comma-formatted) as numeric', () => {
-        expect(parseCellInput('1,234.56')).toEqual(['1,234.56', { fa: '#,##0.00', t: 'n' }, 1234.56]);
-    });
-
-    test('keeps the decimals of a one-group monetary string', () => {
-        expect(parseCellInput('1,000.50')).toEqual(['1,000.50', { fa: '#,##0.00', t: 'n' }, 1000.5]);
-        expect(parseCellInput('-1,000.50')).toEqual(['-1,000.50', { fa: '#,##0.00', t: 'n' }, -1000.5]);
-        expect(parseCellInput('1,000.5')).toEqual(['1,000.5', { fa: '#,##0.0', t: 'n' }, 1000.5]);
-    });
-
-    test('two-group monetary strings keep their decimals as well', () => {
-        expect(parseCellInput('1,000,000.50')).toEqual(['1,000,000.50', { fa: '#,##0.00', t: 'n' }, 1000000.5]);
-    });
-
-    test('monetary string without decimals stays an integer', () => {
-        expect(parseCellInput('1,000')).toEqual(['1,000', { fa: '#,##0', t: 'n' }, 1000]);
-        expect(parseCellInput('12,345')).toEqual(['12,345', { fa: '#,##0', t: 'n' }, 12345]);
-    });
-
-    test('a thousands group followed by junk stays text', () => {
-        expect(parseCellInput('1,000x50')).toEqual(['1,000x50', { fa: 'General', t: 'g' }, '1,000x50']);
-    });
-
-    test('Infinity stays text — Excel has no infinite number literal', () => {
-        expect(parseCellInput('Infinity')).toEqual(['Infinity', { fa: 'General', t: 'g' }, 'Infinity']);
-    });
-
-    test('a hex literal stays text instead of being parsed down to its prefix', () => {
-        expect(parseCellInput('0x10')).toEqual(['0x10', { fa: 'General', t: 'g' }, '0x10']);
-    });
-
-    test('infers TRUE boolean string', () => {
-        expect(parseCellInput('TRUE')).toEqual(['TRUE', { fa: 'General', t: 'b' }, true]);
-    });
-
-    test('infers FALSE boolean string', () => {
-        expect(parseCellInput('FALSE')).toEqual(['FALSE', { fa: 'General', t: 'b' }, false]);
-    });
-
-    test('infers string prefixed with apostrophe as text', () => {
-        const [m, ct] = parseCellInput("'hello");
-        expect(m).toBe('hello');
-        expect(ct.fa).toBe('@');
-        expect(ct.t).toBe('s');
-    });
-
-    test('infers percentage string', () => {
-        expect(parseCellInput('25%')).toEqual(['25%', { fa: '0%', t: 'n' }, 0.25]);
-    });
-
-    test('infers error value as error type', () => {
-        expect(parseCellInput('#DIV/0!')).toEqual(['#DIV/0!', { fa: 'General', t: 'e' }, '#DIV/0!']);
-    });
-
-    test('plain text string becomes general/string type', () => {
-        expect(parseCellInput('hello world')).toEqual(['hello world', { fa: 'General', t: 'g' }, 'hello world']);
-    });
-});
+import { parseDateTime, parseNumber } from '@workspace/formula/text';
+import { formatAfter, numberText, parseCellInput, wrapsText } from '../../engine/format';
 
 describe('engine/format — numberText', () => {
     test('15 significant digits, so float noise stays hidden', () => {
@@ -122,69 +32,172 @@ describe('engine/format — wrapsText', () => {
     });
 });
 
-// Rows of the differential that read typed input against the code before its cleanup, and the cases it found: an
-// impossible date or time and a decimal with junk stay text, as in Excel, and no input gives a non-finite number.
-describe('engine/format — parseCellInput, typed input as Excel reads it', () => {
-    const rows: [string, string, CellType, string | number | boolean][] = [
-        ['2020-00-00', '2020-00-00', { fa: 'General', t: 'g' }, '2020-00-00'],
-        ['2020-01-01 13:00 PM', '2020-01-01 13:00 PM', { fa: 'General', t: 'g' }, '2020-01-01 13:00 PM'],
-        ['2020-00-05', '2020-00-05', { fa: 'General', t: 'g' }, '2020-00-05'],
-        ['2020-04-31', '2020-04-31', { fa: 'General', t: 'g' }, '2020-04-31'],
-        ['2020-01-01 24:00', '2020-01-01 24:00', { fa: 'General', t: 'g' }, '2020-01-01 24:00'],
-        ['2020-01-01 1:60', '2020-01-01 1:60', { fa: 'General', t: 'g' }, '2020-01-01 1:60'],
-        ['2019-02-29', '2019-02-29', { fa: 'General', t: 'g' }, '2019-02-29'],
-        ['2020-02-29', '2020-02-29', { fa: 'yyyy-MM-dd', t: 'd' }, 43890],
-        ['2020-01-05 1:30 PM', '2020-01-05 1:30 PM', { fa: 'yyyy-MM-dd h:mm AM/PM', t: 'd' }, 43835.5625],
-        ['2020-1-5 1:30:05', '2020-01-05 1:30:05', { fa: 'yyyy-MM-dd h:mm:ss', t: 'd' }, 43835.06255787037],
-        [
-            '2020-01-05 1:30:05 PM',
-            '2020-01-05 1:30:05 PM',
-            { fa: 'yyyy-MM-dd h:mm:ss AM/PM', t: 'd' },
-            43835.56255787037,
-        ],
-        ['2020-01-05 1:30PM', '2020-01-05 1:30 PM', { fa: 'yyyy-MM-dd h:mm AM/PM', t: 'd' }, 43835.5625],
-        ['2020/1/5 13:30', '2020-01-05 13:30', { fa: 'yyyy-MM-dd h:mm', t: 'd' }, 43835.5625],
-        ['2020-01-02 9:05', '2020-01-02 9:05', { fa: 'yyyy-MM-dd h:mm', t: 'd' }, 43832.37847222222],
-        ['2020-01-01 AM', '2020-01-01 AM', { fa: 'General', t: 'g' }, '2020-01-01 AM'],
-        ['2020/1/1PM', '2020/1/1PM', { fa: 'General', t: 'g' }, '2020/1/1PM'],
-        ['13:45', '13:45', { fa: 'h:mm', t: 'd' }, 0.5729166666666666],
-        ['9:30', '9:30', { fa: 'h:mm', t: 'd' }, 0.3958333333333333],
-        ['9:30:05', '9:30:05', { fa: 'h:mm:ss', t: 'd' }, 0.39589120370370373],
-        ['1:45:30 pm', '1:45:30 PM', { fa: 'h:mm:ss AM/PM', t: 'd' }, 0.5732638888888889],
-        ['12:15 AM', '12:15 AM', { fa: 'h:mm AM/PM', t: 'd' }, 0.010416666666666666],
-        ['24:00', '24:00', { fa: 'General', t: 'g' }, '24:00'],
-        ['13:00 PM', '13:00 PM', { fa: 'General', t: 'g' }, '13:00 PM'],
-        ['1:60', '1:60', { fa: 'General', t: 'g' }, '1:60'],
-        ['a,000.5', 'a,000.5', { fa: 'General', t: 'g' }, 'a,000.5'],
-        ['1,000.abc', '1,000.abc', { fa: 'General', t: 'g' }, '1,000.abc'],
-        ['1.-5', '1.-5', { fa: 'General', t: 'g' }, '1.-5'],
-        ['0x1.5', '0x1.5', { fa: 'General', t: 'g' }, '0x1.5'],
-        ['1e3.5', '1e3.5', { fa: 'General', t: 'g' }, '1e3.5'],
-        ['1.2.3', '1.2.3', { fa: 'General', t: 'g' }, '1.2.3'],
-        ['.', '.', { fa: 'General', t: 'g' }, '.'],
-        ['.5', '0.5', { fa: '0.0', t: 'n' }, 0.5],
-        ['-.5', '-0.5', { fa: '0.0', t: 'n' }, -0.5],
-        ['1.', '1', { fa: '0', t: 'n' }, 1],
-        ['1.5 ', '1.5', { fa: '0.0', t: 'n' }, 1.5],
-        ['1,000,000', '1,000,000', { fa: '#,##0', t: 'n' }, 1000000],
-        ['1,000.555', '1,000.555', { fa: '#,##0.000', t: 'n' }, 1000.555],
-        ['1,0000', '1,0000', { fa: 'General', t: 'g' }, '1,0000'],
-        ['1,000x50', '1,000x50', { fa: 'General', t: 'g' }, '1,000x50'],
-        ['1,234%', '1,234%', { fa: '#,##0%', t: 'n' }, 12.34],
-        ['1,23%', '1,23%', { fa: '@', t: 's' }, '1,23%'],
-        ['1,2345%', '1,2345%', { fa: '@', t: 's' }, '1,2345%'],
-        ['1.%', '1%', { fa: '0%', t: 'n' }, 0.01],
-        ['12.5%', '12.5%', { fa: '0.0%', t: 'n' }, 0.125],
-        ['1.5e3', '1500', { fa: 'General', t: 'n' }, 1500],
-        ['1.23456789e12', '1.23457E+12', { fa: '#0.00000E+00', t: 'n' }, 1234567890000],
-        ['1.5e12', '1.5E+12', { fa: '#0.0E+00', t: 'n' }, 1500000000000],
-        ['1e12', '1.E+12', { fa: '#0.E+00', t: 'n' }, 1000000000000],
-        ['#FIELD!', '#FIELD!', { fa: 'General', t: 'e' }, '#FIELD!'],
-        ['#SPILL!', '#SPILL!', { fa: 'General', t: 'e' }, '#SPILL!'],
-        ['110101199003078888', '110101199003078888', { fa: '@', t: 's' }, '110101199003078888'],
-        ["'00123", '00123', { fa: '@', t: 's' }, "'00123"],
-    ];
-    test.each(rows)('%p', (typed, shown, type, value) => {
-        expect(parseCellInput(typed)).toEqual([shown, type, value]);
+// A typed text, the value it is, the number format it brings and what a General cell then shows.
+describe('engine/format — parseCellInput', () => {
+    test.each([
+        ['42', 42, undefined, '42'],
+        ['007', 7, undefined, '7'],
+        ['.5', 0.5, undefined, '0.5'],
+        ['1.5 ', 1.5, undefined, '1.5'],
+        ['1.5e3', 1500, undefined, '1500'],
+        ['1234567890.123457', 1234567890.123457, undefined, '1234567890'],
+        ['1e12', 1000000000000, undefined, '1E+12'],
+        ['1,000', 1000, '#,##0', '1,000'],
+        ['1,000,000.50', 1000000.5, '#,##0.00', '1,000,000.50'],
+        ['-1,000.5', -1000.5, '#,##0.0', '-1,000.5'],
+        ['1,000.12345678901', 1000.12345678901, '#,##0.000000000', '1,000.123456789'],
+        ['25%', 0.25, '0%', '25%'],
+        ['12.5%', 0.125, '0.0%', '12.5%'],
+        ['1.%', 0.01, '0%', '1%'],
+        ['€5', 5, '€#,##0.00', '€5.00'],
+        ['$1,234.5', 1234.5, '$#,##0.00', '$1,234.50'],
+        ['£5.123', 5.123, '£#,##0.00', '£5.12'],
+        ['€.5', 0.5, '€#,##0.00', '€0.50'],
+        ['5€', 5, '#,##0.00€', '5.00€'],
+        ['5 €', 5, '#,##0.00 €', '5.00 €'],
+        ['-€5', -5, '€#,##0.00', '-€5.00'],
+        ['(5)', -5, undefined, '-5'],
+        ['(1,234.50)', -1234.5, '#,##0.00', '-1,234.50'],
+        ['(€5)', -5, '€#,##0.00', '-€5.00'],
+        ['(5 €)', -5, '#,##0.00 €', '-5.00 €'],
+        ['€5%', 0.05, '0%', '5%'],
+        ['true', true, undefined, 'TRUE'],
+        ['FALSE', false, undefined, 'FALSE'],
+    ] as const)('%p is %p in the format %p, shown as %p', (typed, value, fa, shown) => {
+        const read = parseCellInput(typed);
+        expect(read).toEqual({ value, fa });
+        expect(numberDisplay(read.value, fa)).toBe(shown);
+    });
+
+    test.each([
+        ['words', ['', 'hello world', 'Infinity', '0x10', '1e999', "'00123", '#DIV/0!', '.', '5k']],
+        ['broken numbers', ['1,0000', '1.2.3', '1 2', '(-5)', '٥']],
+        ['a comma for decimals', ['1,5', '€1.234,56']],
+        ['a currency by its letters, or twice', ['5 EUR', '$5$']],
+        ['ratios, fractions and codes', ['16:9', '9:5', '1/2', '1 1/2', '1/2024', '1-2-3', '5/1/2026', '4 PM']],
+        ['no day of the calendar', ['2020-04-31', '31 Jun 2024']],
+        ['no day of this year', ['Feb 30', 'Jun 45', '29 Feb', 'Feb 29']],
+        ['a month with no day apart from it', ['MAR1', '1MAR', 'JUN24', 'SEP-12', 'Jun-24', 'Jun/24', 'Jun', '12Dec3']],
+        ['a day or a month in other words', ['15 juni 2024', 'Sat 15 Jun 2024', '15th June 2024', '15 Jun. 2024']],
+        ['a year of one or three digits', ['12 Dec 3', '15 Jun 024', '2024 Jun 015 x']],
+        ['a year before 1900', ['15 Jun 1850', '1850-06-15', '1899-12-31', '0024-01-05', 'June 1024']],
+        ['a code that ends or starts as a date', ['1234-5-6', '0815-1-2', 'DEC1000', '12DEC1000']],
+        ['no time of a day', ['1:60', '13:00 PM', '25:00 PM', '2020-01-01 24:00', '2020-01-01 1:60', '4:5:6']],
+        ['half of a time', ['2020-01-01 AM', '2020/1/1PM', '15 Jun 2024 14']],
+        ['a resident ID', ['110101199003078888']],
+    ])('stays text: %s', (_what, texts) => {
+        expect(texts.map((typed) => parseCellInput(typed, 2026))).toEqual(texts.map((value) => ({ value })));
+    });
+
+    // The format mirrors the text, so what is shown reads back as the same date.
+    test.each([
+        ['2020-02-29', 43890, 'yyyy-MM-dd', '2020-02-29'],
+        ['2020/1/5', 43835, 'yyyy-MM-dd', '2020-01-05'],
+        ['1900-01-15', 16, 'yyyy-MM-dd', '1900-01-15'],
+        ['1900-01-01', 2, 'yyyy-MM-dd', '1900-01-01'],
+        ['15 Jun 2024', 45458, 'd MMM yyyy', '15 Jun 2024'],
+        ['5 JUNE 2024', 45448, 'd MMMM yyyy', '5 June 2024'],
+        ['05-jun-24', 45448, 'dd-MMM-yy', '05-Jun-24'],
+        ['15/Jun/2024', 45458, 'd/MMM/yyyy', '15/Jun/2024'],
+        ['15Jun2024', 45458, 'dMMMyyyy', '15Jun2024'],
+        ['Jun 15, 2024', 45458, 'MMM d, yyyy', 'Jun 15, 2024'],
+        ['June 15 2024', 45458, 'MMMM d yyyy', 'June 15 2024'],
+        ['2024 Jun 05', 45448, 'yyyy MMM dd', '2024 Jun 05'],
+        ['2024-Jun-15', 45458, 'yyyy-MMM-d', '2024-Jun-15'],
+        ['June 2024', 45444, 'MMMM yyyy', 'June 2024'],
+        ['DEC-2024', 45627, 'MMM-yyyy', 'Dec-2024'],
+        ['15 June', 46188, 'd MMMM', '15 June'],
+        ['15-Jun', 46188, 'd-MMM', '15-Jun'],
+        ['May 5', 46147, 'MMM d', 'May 5'],
+        ['2020-01-05 1:30PM', 43835.5625, 'yyyy-MM-dd h:mm AM/PM', '2020-01-05 1:30 PM'],
+        ['2020-1-5 1:30:05', 43835.06255787037, 'yyyy-MM-dd h:mm:ss', '2020-01-05 1:30:05'],
+        ['15 Jun 2024 14:30', 45458 + 14.5 / 24, 'd MMM yyyy h:mm', '15 Jun 2024 14:30'],
+        ['15 Jun 14:30', 46188 + 14.5 / 24, 'd MMM h:mm', '15 Jun 14:30'],
+        ['13:45', 0.5729166666666666, 'h:mm', '13:45'],
+        ['1:45:30 pm', 0.5732638888888889, 'h:mm:ss AM/PM', '1:45:30 PM'],
+        ['12:15 AM', 0.010416666666666666, 'h:mm AM/PM', '12:15 AM'],
+        ['24:00', 1, '[h]:mm', '24:00'],
+        ['100:30', 100.5 / 24, '[h]:mm', '100:30'],
+        ['40:00:00', 40 / 24, '[h]:mm:ss', '40:00:00'],
+    ] as const)('%p is the date or time %p in the format %p, shown as %p', (typed, value, fa, shown) => {
+        const read = parseCellInput(typed, 2026);
+        expect(read).toEqual({ value, fa });
+        expect(numberDisplay(read.value, fa)).toBe(shown);
+        expect(parseCellInput(shown, 2026).value).toBe(value);
+    });
+
+    test('a day February has not in a year is text in any year', () => {
+        expect(parseCellInput('Feb 29', 2028)).toEqual({ value: 46812, fa: 'MMM d' });
+        // The engine reads both as the first of the month, in 2029 and in 1930.
+        expect([parseCellInput('Feb 29', 2029), parseCellInput('Feb 30', 1930)]).toEqual([
+            { value: 'Feb 29' },
+            { value: 'Feb 30' },
+        ]);
+    });
+
+    test('a date without a year is text where no year is given', () => {
+        expect([parseCellInput('15 June'), parseCellInput('15 June 14:30')]).toEqual([
+            { value: '15 June' },
+            { value: '15 June 14:30' },
+        ]);
+    });
+
+    test('an amount, a date and a time are the number a formula reads in the same text', () => {
+        const amounts = ['€1,234.56', '(£5)', '5 ₺', '12.5%', '1,000'];
+        const dates = ['15 Jun 24', 'June 2024', '2024-06-15 9:05', '100:30', '1900-01-01'];
+        expect(amounts.map((typed): unknown => parseCellInput(typed).value)).toEqual(amounts.map(parseNumber));
+        expect(dates.map((typed): unknown => parseCellInput(typed).value)).toEqual(
+            dates.map((typed) => parseDateTime(typed)),
+        );
+    });
+
+    test('a no-break space, as copied web text has it, is a space', () => {
+        const spaced = [0xa0, 0x202f].map((code) => String.fromCharCode(code));
+        expect(spaced.map((space) => parseCellInput(`5${space}€`))).toEqual([
+            { value: 5, fa: '#,##0.00 €' },
+            { value: 5, fa: '#,##0.00 €' },
+        ]);
+        expect(spaced.map((space) => parseCellInput(`15${space}Jun${space}2024`).fa)).toEqual([
+            'd MMM yyyy',
+            'd MMM yyyy',
+        ]);
+        expect(spaced.map((space) => parseCellInput(`5${space}EUR`).value)).toEqual(spaced.map((s) => `5${s}EUR`));
+    });
+});
+
+describe('engine/format — formatAfter, the format a cell has once a number is typed into it', () => {
+    test.each([
+        ['General', '€#,##0.00', '€#,##0.00'],
+        ['General', undefined, 'General'],
+        // Of one kind the cell's own format stays, but for another currency.
+        ['0.00', '€#,##0.00', '0.00'],
+        ['0.00', '#,##0', '0.00'],
+        ['€#,##0', '€#,##0.00', '€#,##0'],
+        ['€#,##0', undefined, '€#,##0'],
+        ['£#,##0.00', '€#,##0.00', '€#,##0.00'],
+        ['[$€-2] #,##0', '€#,##0.00', '[$€-2] #,##0'],
+        ['[$€-2] #,##0', '$#,##0.00', '$#,##0.00'],
+        ['[$-409]0.00', '$#,##0.00', '[$-409]0.00'],
+        ['0.00%', '0%', '0.00%'],
+        ['dd/MM/yyyy', 'yyyy-MM-dd h:mm', 'dd/MM/yyyy'],
+        ['HH:mm:ss', 'h:mm AM/PM', 'HH:mm:ss'],
+        // Hours past a day do not show in a time of day.
+        ['h:mm', '[h]:mm', '[h]:mm'],
+        ['[h]:mm:ss', '[h]:mm', '[h]:mm:ss'],
+        ['[mm]:ss', '[h]:mm', '[mm]:ss'],
+        ['[h]:mm', 'h:mm', '[h]:mm'],
+        // Another kind takes the cell, but a plain amount in a percent.
+        ['0.00', '0%', '0%'],
+        ['€#,##0.00', 'yyyy-MM-dd', 'yyyy-MM-dd'],
+        ['dd/MM/yyyy', 'h:mm', 'h:mm'],
+        ['h:mm', 'yyyy-MM-dd', 'yyyy-MM-dd'],
+        ['dd/MM/yyyy', '#,##0', '#,##0'],
+        ['0%', '€#,##0.00', '€#,##0.00'],
+        ['0%', '#,##0', '0%'],
+        ['0%', undefined, '0%'],
+        ['dd/MM/yyyy', undefined, 'General'],
+        ['[h]:mm', undefined, 'General'],
+    ])('%p, typed over with %p, is %p', (held, brought, after) => {
+        expect(formatAfter(held, brought)).toBe(after);
     });
 });

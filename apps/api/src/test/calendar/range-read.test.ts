@@ -3,7 +3,9 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { sql } from 'drizzle-orm';
+import { RRule } from 'rrule';
 import type { Calendar } from '../../lib/calendar/calendar';
+import { DAY_MS } from '../../lib/ical/wall-clock';
 import { defaultCalendarId, makeCalendar, putResource } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
 
@@ -279,6 +281,46 @@ describe('a range read', () => {
         expect(occurrencesOf(answer)).toHaveLength(240);
         const written = JSON.stringify(answer);
         expect(said.map((text) => written.split(text).length - 1)).toEqual([1, 1, 1, 1]);
+    });
+
+    // Anyone can mail an event that starts 24 times a day and lasts for years, so that every date overlaps every view.
+    describe('the dates one event gives', () => {
+        const DAILY = `RRULE:FREQ=DAILY;BYHOUR=${Array.from({ length: 24 }, (_, hour) => hour).join(',')}`;
+        const HOURLY = ['DTSTART:20260301T000000Z', 'DTEND:20260301T001000Z', DAILY];
+        const read = async (lines: string[], days: number) => {
+            const harness = await makeCalendar();
+            const calendarId = await defaultCalendarId(harness);
+            expect((await putResource(harness.instance, calendarId, 'busy.ics', vcal(ev('busy', lines)))).ok).toBe(
+                true,
+            );
+            const from = new Date('2026-04-01T00:00:00Z');
+            using walk = spyOn(RRule.prototype, 'between');
+            const [event] = await harness.instance.getEventsInRange(from, new Date(from.getTime() + days * DAY_MS - 1));
+            return { event, walked: walk.mock.results.map(({ value }) => [value].flat().length) };
+        };
+
+        test('all of them in a week of 24 a day', async () => {
+            expect((await read(HOURLY, 7)).event.dates).toHaveLength(168);
+        });
+
+        test('the first 500 in a month of 24 a day, and no date past them is worked out', async () => {
+            const { event, walked } = await read(HOURLY, 42);
+
+            const hours = Array.from({ length: 500 }, (_, hour) => new Date(Date.UTC(2026, 3, 1, hour)));
+            expect(event.dates.map(({ startTime }) => startTime)).toEqual(hours);
+            expect(walked).toEqual([500]);
+        });
+
+        test.each([
+            // The walk starts a day before the window, for the offset.
+            ['in a time zone', ['DTSTART;TZID=Europe/Amsterdam:20260301T000000', 'DURATION:PT10M', DAILY], 476],
+            ['each years long', ['DTSTART:20200101T000000Z', 'DTEND:20250101T000000Z', DAILY], 500],
+        ])('at most 500 of 24 a day %s', async (_name, lines, dates) => {
+            const { event, walked } = await read(lines, 42);
+
+            expect(event.dates).toHaveLength(dates);
+            expect(walked).toEqual([500]);
+        });
     });
 
     // A date is judged by its series' organizer, whose guest list may be long and whose dates may be many.

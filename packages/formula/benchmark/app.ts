@@ -688,7 +688,8 @@ async function eigenApp(files: Readonly<Record<Workbook, string>>, token: string
         const form = new FormData();
         form.append('file', new File([await Bun.file(files[file]).arrayBuffer()], `${file}-${Date.now()}.xlsx`));
         const [uploaded] = await json(`/drive/${owner}/default/file/${root}`, { method: 'POST', body: form });
-        return (await json(`/drive/${owner}/default/file/${uploaded.id}/convert/eigensheets`, { method: 'POST' })).id;
+        const convert = `/drive/${owner}/default/file/${uploaded.id}/convert/eigensheets`;
+        return (await json(convert, { method: 'POST' })).path.id;
     };
     const kept: Readonly<Record<Workbook, string>> = {
         plain100k: await upload('plain100k'),

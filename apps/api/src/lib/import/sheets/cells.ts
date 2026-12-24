@@ -1,8 +1,9 @@
 // A worksheet's grid, read a batch of rows at a time: each cell's value, formula, look and rich text, the row heights,
-// the hidden rows and the rows' own looks. Only what the file holds is walked, never the row or column numbers. The
-// xlsx reader calls it for each worksheet, after the links, which land on a cell the grid may not hold.
+// the hidden rows and the rows' own looks, with a count of the results that no edit of a value can change. Only what the
+// file holds is walked, never the row or column numbers. The xlsx reader calls it for each worksheet, after the links,
+// which land on a cell the grid may not hold.
 
-import { ERROR_LITERALS } from '@workspace/formula/text';
+import { ERROR_LITERALS, parseA1Range } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { columnLabelToIndex, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
@@ -10,6 +11,7 @@ import type { CellContent, Run, RunStyle, Scalar, Span } from '@workspace/lib/sh
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
+import type { Lost } from '../../document/transform/protocol';
 import { isOn, SML_NS } from '../../ooxml/ooxml';
 import { DAY_MS, DAYS_1904, EXCEL_EPOCH_MS, MAX_ROW_HEIGHT_PT } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS } from '../messages';
@@ -33,6 +35,9 @@ type GridContext = {
     // The stored key of a file's formula at its cell, its defined names written in, or none for one too long to store.
     // A plain formula is no array formula, so Excel read it as one without dynamic arrays did.
     stored(formula: string, row: number, column: number, plain: boolean): string | undefined;
+    // Whether a cell holding this stored key keeps the value it came with, whatever cell is edited.
+    fixed(key: string): boolean;
+    lost: Lost;
     // The links, by cellKey: the grid's cell at one takes it, and the rest are cells of their own. Emptied by the read.
     links: Map<number, CellLink>;
 };
@@ -91,6 +96,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
     // A shared formula's copies name it by its si, after the anchor that holds its key. The key holds its references as
     // offsets from its cell, so every copy stores the anchor's.
     const shared = new Map<string, string | undefined>();
+    // Per column, the last row an array formula or a data table fills.
+    const filled = new Map<number, number>();
     // A date cell whose format shows no date wears the look with the date format in place of its own.
     const dated = new Map<Look, Look>();
     let r = -1;
@@ -115,6 +122,8 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
         const rowLook = isOn(xmlAttr(row, '', 'customFormat')) === true ? styleOf(row) : undefined;
         if (rowLook && !grid.looks.has(r)) grid.looks.set(r, rowLook);
         let c = -1;
+        // The last cell of the range that starts in this row, whose columns the row's next cells mark.
+        let end: { row: number; column: number } | undefined;
         for (const element of xmlChildren(row, SML_NS, 'c')) {
             const cellReference = xmlAttr(element, '', 'r');
             c = trackIndex(columnNumber(cellReference), c, REFERENCE_COLUMN_COUNT);
@@ -129,17 +138,23 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
             // look, else the column's, is what the cells the file leaves out wear.
             const under = rowLook ?? columnLook(c);
             const look = styleOf(element);
-            const read = readCell(
-                element,
-                look,
-                context,
-                formulaOf(xmlChild(element, SML_NS, 'f'), r, c, shared, context),
-            );
+            const f = xmlChild(element, SML_NS, 'f');
+            const type = f && xmlAttr(f, '', 't');
+            if (f && (type === 'array' || type === 'dataTable')) end = parseA1Range(xmlAttr(f, '', 'ref') ?? '')?.end;
+            if (end && c <= end.column) filled.set(c, end.row);
+            const read = readCell(element, look, context, formulaOf(f, r, c, shared, context));
             const link = context.links.get(key);
             // An empty cell is kept only where it shows otherwise than the bands below it.
             if (!read && !link && (look === under || (!showsEmpty(look) && !showsEmpty(under)))) continue;
             context.charge(link ? 0 : 1, read ? textLength(read.cell.v) + textLength(read.cell.f) : 0);
-            if (read) context.chargeValue(valueLength(read.cell));
+            if (read) {
+                context.chargeValue(valueLength(read.cell));
+                // An array formula too long to store leaves its own cell a value, which is counted as dropped.
+                const { f: formula } = read.cell;
+                const fixed =
+                    formula === undefined ? type !== 'array' && r <= (filled.get(c) ?? -1) : context.fixed(formula);
+                if (fixed && holdsResult(read.cell)) context.lost('results-fixed');
+            }
             context.links.delete(key);
             const cell = read || link ? { ...read?.cell, ...(link && { link }) } : undefined;
             let worn = look;
@@ -234,7 +249,12 @@ function runsOf(runs: readonly (string | Run)[], font: RunStyle, context: GridCo
     return shown.map((run) => (typeof run === 'string' ? { ...font, v: run } : run));
 }
 
-// A shared formula's anchor holds its text and range, and a copy the anchor's key. A data table's cells hold values
+// Whether a cell shows a value a reader would take for an answer: an error or an empty text already looks wrong.
+function holdsResult({ v, s, e }: CellContent): boolean {
+    return s !== undefined || (v !== undefined && v !== '' && e === undefined);
+}
+
+// A shared formula's anchor holds its text, and a copy the anchor's key. A data table's cells hold values
 // Excel computed, with no formula of their own.
 function formulaOf(
     f: XmlElement | undefined,
@@ -247,9 +267,14 @@ function formulaOf(
     const type = xmlAttr(f, '', 't');
     if (type === 'dataTable') return undefined;
     const si = xmlAttr(f, '', 'si') ?? '';
-    if (type === 'shared' && !xmlAttr(f, '', 'ref')) return shared.get(si);
     const text = xmlText(f);
+    if (type === 'shared' && !text.trim()) {
+        const key = shared.get(si);
+        if (key === undefined) context.lost('formulas-dropped');
+        return key;
+    }
     const key = text ? context.stored(text, r, c, type !== 'array') : undefined;
+    if (text && key === undefined) context.lost('formulas-dropped');
     if (type === 'shared') shared.set(si, key);
     return key;
 }

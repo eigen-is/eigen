@@ -1,6 +1,6 @@
-// A workbook's Yjs doc on the server, in the transform process. Every reader, such as an export, the preview and the
-// search extract, reads the book through `readBook`. `compactBook` folds the head of the log into a new snapshot when
-// the document closes, and `replaceBook` builds the book a restore or an import writes over a document.
+// A workbook's Yjs doc on the server, in the transform process. A reader of its values, such as an export or the
+// preview, reads the book through `readBook`. `compactBook` folds the head of the log into a new snapshot when the
+// document closes, and `replaceBook` builds the book a restore or an import writes over a document.
 
 import { batchLog, readEntry, readSheetsSnapshotJson } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -16,13 +16,18 @@ const READ_RECALC_MS = 10_000;
 // recalc cannot halt inside up to this size. The transform's kill bounds a longer one, such as wildcards on long texts.
 const FOLD_MARGIN_MS = 5_000;
 
-// A stored workbook as every server reader takes it: the book, its log landed and its formulas computed, or the key
-// of why no book loads from it. A recalc past the read's time leaves `engine.settled()` false.
+// A stored workbook as a reader of its values takes it: the book, its log landed and its formulas computed, or the
+// key of why no book loads from it. A recalc past the read's time leaves `engine.settled()` false.
 export function readBook(doc: Y.Doc): Workbook | RefusalKey {
-    // Each entry is read as the load asks for it, so one batch's parse is held at a time.
-    const book = loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().values().map(readEntry));
+    const book = openBook(doc);
     if (typeof book !== 'string') settle(book, performance.now() + READ_RECALC_MS);
     return book;
+}
+
+// The book with its log landed and nothing computed, for a reader that asks for no value.
+export function openBook(doc: Y.Doc): Workbook | RefusalKey {
+    // Each entry is read as the load asks for it, so one batch's parse is held at a time.
+    return loadBook(readSheetsSnapshotJson(doc), batchLog(doc).toArray().values().map(readEntry));
 }
 
 // What a reader adds when the read ran out of time: the formulas it did not finish show the values they last held.

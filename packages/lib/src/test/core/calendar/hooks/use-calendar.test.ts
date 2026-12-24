@@ -132,6 +132,35 @@ describe('the guests of a repeating event', () => {
     });
 });
 
+// A reader's range holds a public event whole, and a private one as its block of time alone.
+describe('a shared range with a whole event and a block', () => {
+    afterEach(() => {
+        mock.restore();
+    });
+
+    test('shows the event as it is, and the block as a busy event nobody can open', async () => {
+        const times = { startTime: '2026-10-09T14:00:00.000Z', endTime: '2026-10-09T15:00:00.000Z', allDay: true };
+        const dates = [{ startTime: times.startTime, occurrenceDate: '2026-10-09' }];
+        spyOn(globalThis, 'fetch').mockResolvedValue(
+            Response.json([
+                { ...times, id: 's1', etag: 'v1', title: 'Open', dates },
+                { ...times, status: 'confirmed' },
+            ]),
+        );
+        let shown: readonly CalendarEventOccurrence[] = [];
+        const { unmount } = await renderHook(() => {
+            shown = useAllSharedCalendarEvents([shared], 1, 2).data ?? [];
+        }, new QueryClient());
+        await waitUntil(() => shown.length > 0, 'the events of the range');
+        await unmount();
+
+        expect(shown.map(({ id, title }) => ({ id, title })).toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
+            { id: '', title: 'Busy' },
+            { id: 's1', title: 'Open' },
+        ]);
+    });
+});
+
 describe('a range before 1970', () => {
     afterEach(() => {
         mock.restore();

@@ -93,8 +93,8 @@ export type ExtractTextJob = {
     documentType: 'eigensheets' | 'eigendoc' | 'eigenslides' | 'eigenvector';
 };
 
-// The stored document as one garbage-collected update, what a live reader's first sync carries, for a reader who is not
-// live: the rows still hold what an author deleted.
+// The stored document as one garbage-collected update, for a reader who is not live. It leaves out what an author
+// deleted: the text the rows still hold, and the cards of deleted comments.
 export type CollabStateJob = { kind: 'collab-state'; documentType: DriveCollabType };
 
 // A conversion of uploaded bytes, which learns of its destination only what an insert fits into. There is one arm per
@@ -116,7 +116,6 @@ export type DocImportJob = {
     targetType: 'eigendoc';
     // Links into this instance come back root-relative with it; the transform reads no config.
     publicOrigin: string | undefined;
-    // The upload cap, which bounds the pictures' inflated bytes too; the transform reads no config.
     maxMediaBytes: number;
 };
 export type SlidesImportJob = {
@@ -126,7 +125,6 @@ export type SlidesImportJob = {
     // The open deck's page, which an inserting Import… fits a file of another size into, letterboxed. A Convert and a
     // replace pass none: the deck takes the slide size nearest the file's, and the file's width.
     deck?: SlidePage;
-    // The upload cap, which bounds the pictures' inflated bytes too; the transform reads no config.
     maxMediaBytes: number;
 };
 export type ImportTransformJob = SheetsImportJob | SheetsInsertJob | DocImportJob | SlidesImportJob;
@@ -163,13 +161,12 @@ export type DocumentTransformRequest =
     | ReferencesJob
     | MailBodyJob;
 
-// The warnings that count what a read skipped, an import left out or an export cut.
+// The warnings that count what a read skipped, an import left out or left as a fixed value, or an export cut.
 export const COUNTED_WARNING_CODES = [
     'corrupt-blobs-skipped',
     'blocks-flattened',
     'images-unshown',
     'images-dropped',
-    'mirrors-dropped',
     'crops-dropped',
     'tables-dropped',
     'tables-simplified',
@@ -196,6 +193,7 @@ export const COUNTED_WARNING_CODES = [
     'cells-dropped',
     'texts-cut',
     'formulas-dropped',
+    'results-fixed',
     'number-formats-dropped',
     'cell-formats-dropped',
     'links-dropped',

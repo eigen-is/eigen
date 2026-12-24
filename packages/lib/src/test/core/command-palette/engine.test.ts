@@ -30,7 +30,7 @@ function mailResult(id: string, title: string, rank: number): PaletteResult {
     };
 }
 
-function fileResult(id: string, title: string, rank: number): PaletteResult {
+function fileResult(id: string, title: string, rank: number, name = title): PaletteResult {
     return {
         kind: 'file',
         id,
@@ -38,7 +38,7 @@ function fileResult(id: string, title: string, rank: number): PaletteResult {
         icon: File,
         group: 'file',
         rank,
-        payload: {} as DrivePath,
+        payload: { name } as DrivePath,
         run: () => {},
     };
 }
@@ -268,6 +268,88 @@ describe('buildSections', () => {
             scope: undefined,
         });
         expect(sections.topHit?.id).toBe('f.q4');
+    });
+
+    test('a recent file whose name only starts with the word leaves the Top Hit to the exact file', () => {
+        const sections = buildSections({
+            action: [],
+            contact: [],
+            smart: [],
+            mail: [],
+            file: [fileResult('f.exact', 'Meeting.txt', 0)],
+            help: [],
+            recent: [fileResult('f.recent', 'Meeting notes', 1)],
+            input: 'meeting',
+            scope: undefined,
+        });
+        expect(sections.topHit?.id).toBe('f.exact');
+    });
+
+    test('a document whose name goes on after a dot leaves the Top Hit to the exact one', () => {
+        const sections = buildSections({
+            action: [],
+            contact: [],
+            smart: [],
+            mail: [],
+            file: [fileResult('f.exact', 'Report v1', 0, 'Report v1.eigendoc')],
+            help: [],
+            recent: [fileResult('f.recent', 'Report v1.2', 1, 'Report v1.2.eigendoc')],
+            input: 'report v1',
+            scope: undefined,
+        });
+        expect(sections.topHit?.id).toBe('f.exact');
+    });
+
+    test.each([
+        ['budget.txt', 'budget.txt.bak'],
+        ['zebra.txt', 'zebra.txt.bak'],
+        ['mango', 'mango.txt'],
+    ])('%s typed in full is the Top Hit before a recent %s', (name, longer) => {
+        const sections = buildSections({
+            action: [],
+            contact: [],
+            smart: [],
+            mail: [],
+            file: [fileResult('f.other', longer, 0), fileResult('f.exact', name, -1)],
+            help: [],
+            recent: [fileResult('f.recent', longer, 1)],
+            input: name,
+            scope: undefined,
+        });
+        expect(sections.topHit?.id).toBe('f.exact');
+    });
+
+    test.each([
+        ['file:meeting', 'file'],
+        ['mail:from:bob meeting', 'mail'],
+    ] as const)('%s finds the exact name behind its prefix and filters', (input, scope) => {
+        const sections = buildSections({
+            action: [],
+            contact: [],
+            smart: [],
+            mail: [mailResult('mail.start', 'Meeting notes', 1), mailResult('mail.exact', 'Meeting', 0)],
+            file: [fileResult('file.start', 'Meeting notes', 1), fileResult('file.exact', 'Meeting.txt', 0)],
+            help: [],
+            recent: [],
+            input,
+            scope,
+        });
+        expect(sections.topHit?.id).toBe(`${scope}.exact`);
+    });
+
+    test('a title that is no file keeps what follows its last dot', () => {
+        const sections = buildSections({
+            action: [],
+            contact: [],
+            smart: [],
+            mail: [mailResult('m.dot', 'Report v1.2', 1), mailResult('m.exact', 'Report v1', 0)],
+            file: [],
+            help: [],
+            recent: [],
+            input: 'report v1',
+            scope: undefined,
+        });
+        expect(sections.topHit?.id).toBe('m.exact');
     });
 
     test('doc-content group renders the in-document hits', () => {

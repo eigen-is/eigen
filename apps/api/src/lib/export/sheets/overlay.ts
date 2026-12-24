@@ -1,8 +1,10 @@
 // A sheet's images and charts as the HTML export and the preview draw them: an overlay over the table at their stored
-// boxes, turned as the editor turns them, with the export's caps on how many pictures and how many bytes of them.
+// boxes, cropped, mirrored and turned as the editor draws them, with the export's caps on how many pictures and how
+// many bytes of them.
 
 import { escapeHtml } from '@workspace/lib/html';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { cropCss, flipCss, parseCrop } from '@workspace/lib/vector';
 import type { Book } from '@workspace/sheet/engine';
 import { readSheetChart, renderSheetChartSvg } from '@workspace/sheet/engine';
 import type { CssClasses } from './cell-html';
@@ -84,8 +86,8 @@ export function withFloatingOverlay(
     return `<div ${styleAttr(styles, box)}>${table}${overlay}</div>`;
 }
 
-// Images and charts at their stored boxes, rotated about their centers, in the editor's stacking order. An image whose
-// name resolves to nothing, such as a deleted file, renders nothing.
+// In the editor's stacking order. CSS applies the last transform first, so a flip mirrors a box before it turns. An
+// image whose name resolves to nothing, such as a deleted file, renders nothing.
 function renderFloatingObjects(
     floating: readonly FloatingObject[],
     mediaUrls: MediaUrls,
@@ -95,15 +97,27 @@ function renderFloatingObjects(
 ): string {
     const parts: string[] = [];
     for (const { item, box } of floating) {
-        const rotate = box.angle ? `;transform:rotate(${box.angle}deg);transform-origin:center center` : '';
+        const turn = box.angle && `rotate(${box.angle}deg)`;
+        const mirror = item.kind === 'image' && flipCss(item.object);
+        const transforms = [turn, mirror].filter(Boolean).join(' ');
+        const transform = transforms && `;transform:${transforms};transform-origin:center center`;
         const place = (extra = '') =>
             styleAttr(
                 styles,
-                `position:absolute;left:${box.x - offset.left}px;top:${box.y - offset.top}px;width:${box.width}px;height:${box.height}px${extra}${rotate}`,
+                `position:absolute;left:${box.x - offset.left}px;top:${box.y - offset.top}px;width:${box.width}px;height:${box.height}px${extra}${transform}`,
             );
         if (item.kind === 'image') {
             const src = mediaUrls.get(item.object.mediaName);
-            if (src !== undefined) parts.push(`<img ${place()} src="${escapeHtml(src)}" alt="">`);
+            if (src === undefined) continue;
+            const picture = (style: string) => `<img ${style} src="${escapeHtml(src)}" alt="">`;
+            const crop = parseCrop(item.object.crop);
+            if (crop) {
+                const { position, left, top, width, height, maxWidth } = cropCss(crop);
+                const whole = `position:${position};left:${left};top:${top};width:${width};height:${height};max-width:${maxWidth}`;
+                parts.push(`<div ${place(';overflow:hidden')}>${picture(styleAttr(styles, whole))}</div>`);
+            } else {
+                parts.push(picture(place()));
+            }
         } else {
             const chart = { ...item.object, width: box.width, height: box.height };
             const svg = renderSheetChartSvg(item.id, chart, readSheetChart(chart, book));

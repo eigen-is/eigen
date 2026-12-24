@@ -1,15 +1,47 @@
-// A host whose subject is state (a right-clicked chip, a right-clicked row) has none left by the time the
-// picker the row opened is confirmed: choosing the row closes the menu, which nulls the item. What is
-// pinned here is that the runner acts on the subject the row was run for, not on whatever the host holds
-// when the dialog is confirmed.
-import { expect, mock, test } from 'bun:test';
+import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { getMailAttachmentUrl } from '@workspace/lib/api';
 import { fileActionsFor } from '@workspace/lib/file-actions';
 import { subjectFromMailAttachment } from '@workspace/lib/file-subject';
-import type { FileSubject } from '@workspace/lib/types/file-subject';
+import { waitUntil } from '@workspace/lib/test/wait-until';
+import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
+import type { FileActionId, FileSubject } from '@workspace/lib/types/file-subject';
+import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
+
+// The ids of the documents opened, each of which leaves the page in a browser.
+const opened: string[] = [];
+const realApi = { ...(await import('@workspace/lib/api')) };
+mock.module('@workspace/lib/api', () => ({ ...realApi, openDocument: (path: { id: string }) => opened.push(path.id) }));
+
+// What the server says a convert left out, the converts it was asked for, and what holds its answer.
+let summary: string | null = null;
+let converts = 0;
+let held: Promise<void> | undefined;
+const root = drivePath({ id: 'root', name: 'Drive', mimeType: DRIVE_MIME_FOLDER, type: 'folder' });
+beforeEach(() => {
+    opened.length = 0;
+    summary = null;
+    converts = 0;
+    held = undefined;
+    globalThis.fetch = Object.assign(
+        async (input: string | URL | Request) => {
+            const url = input instanceof Request ? input.url : String(input);
+            if (url.includes('/convert/')) {
+                converts += 1;
+                await held;
+                const path = drivePath({ id: `converted-${url.split('/').at(-3)}`, name: 'Made', mimeType: 'made' });
+                return Response.json({ path, summary });
+            }
+            if (url.endsWith('/save-to-drive'))
+                return Response.json([drivePath({ id: 'saved', name: 'a.xlsx', mimeType: 'xlsx', parentId: 'root' })]);
+            return Response.json(url.endsWith('/default/root') ? root : []);
+        },
+        { preconnect: () => {} },
+    );
+});
 
 type ImportCall = { ownerId: string; calendarId: string; url?: string };
 
@@ -37,9 +69,7 @@ mock.module('@workspace/lib/auth', () => ({
     useIsGuest: () => false,
 }));
 
-const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { act, createElement, useState } = await import('react');
-const { createRoot } = await import('react-dom/client');
 const { PreviewContext } = await import('../../../components/preview-provider/preview-context');
 const { useFileActionRunner } = await import('../../../components/file-actions/use-file-action-runner');
 
@@ -51,65 +81,58 @@ const subject = subjectFromMailAttachment('owner-1', 'message-1', 0, {
 
 const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: false };
 
+type HostProps = { subject: FileSubject; action: FileActionId; onDropSubject: (drop: () => void) => void };
+
 // A chip host in miniature: its subject is state, and running the row is what a menu click does.
-function Host({ onDropSubject }: { onDropSubject: (drop: () => void) => void }) {
+function Host({ subject, action, onDropSubject }: HostProps) {
     const [held, setHeld] = useState<FileSubject | null>(subject);
     const runner = useFileActionRunner(held);
     onDropSubject(() => setHeld(null));
-    const importRow = fileActionsFor(subject).find((action) => action.id === 'import-calendar');
+    const row = fileActionsFor(subject).find(({ id }) => id === action);
     return createElement(
         'div',
         null,
-        createElement(
-            'button',
-            { type: 'button', onClick: () => importRow && runner.run(importRow) },
-            'Import to Calendar',
-        ),
+        createElement('button', { type: 'button', onClick: () => row && runner.run(row) }, 'Run the row'),
         runner.dialogs,
     );
 }
 
-async function mount() {
+async function mount(subject: FileSubject, action: FileActionId) {
     calls.imported = [];
     let drop = () => {};
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-    await act(async () => {
-        root.render(
-            createElement(
-                QueryClientProvider,
-                { client: new QueryClient() },
-                createElement(
-                    PreviewContext.Provider,
-                    { value: preview },
-                    createElement(Host, {
-                        onDropSubject: (next: () => void) => {
-                            drop = next;
-                        },
-                    }),
-                ),
-            ),
-        );
-    });
+    const onDropSubject = (next: () => void) => {
+        drop = next;
+    };
+    await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: preview },
+            createElement(Host, { subject, action, onDropSubject }),
+        ),
+    );
 
+    const button = (label: string) =>
+        [...document.querySelectorAll('button')].find((el) => el.textContent?.trim() === label && !el.disabled);
     const click = async (label: string) => {
-        const target = [...document.querySelectorAll('button')].find((el) => el.textContent?.trim() === label);
-        if (!target) throw new Error(`no "${label}" button; saw ${document.body.textContent}`);
+        await waitUntil(() => button(label) !== undefined, `the "${label}" button`);
+        const target = button(label);
+        if (!target) throw new Error(`the "${label}" button went away`);
         await act(async () => {
             target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
     };
-    const cleanup = async () => {
-        await act(async () => root.unmount());
-        container.remove();
+    // What the open dialog says, its title first, or null with none open.
+    const dialog = () => {
+        const open = document.querySelector('[role="dialog"]');
+        return open && [open.querySelector('h2')?.textContent, open.querySelector('p')?.textContent];
     };
-    return { click, cleanup, dropSubject: () => act(async () => drop()) };
+    const shows = (title: string) => waitUntil(() => dialog()?.[0] === title, `the "${title}" dialog`);
+    return { click, dialog, shows, dropSubject: () => act(async () => drop()) };
 }
 
 test('the calendar picker imports the subject its row was run for, not the hostâ€™s current one', async () => {
-    const { click, cleanup, dropSubject } = await mount();
-    await click('Import to Calendar');
+    const { click, dropSubject } = await mount(subject, 'import-calendar');
+    await click('Run the row');
     // The menu closes as the row is chosen, which nulls the host's subject.
     await dropSubject();
 
@@ -121,5 +144,75 @@ test('the calendar picker imports the subject its row was run for, not the hostâ
             url: getMailAttachmentUrl('owner-1', 'message-1', 0, 'Autumn market.ics'),
         },
     ]);
-    await cleanup();
+});
+
+describe('a convert', () => {
+    const SUMMARY = "7 formula results are saved values and won't update.";
+    const fileOf = (name: string): FileSubject => ({
+        drive: drivePath({ id: 'file-1', name, mimeType: 'application/octet-stream', parentId: 'folder-1' }),
+    });
+
+    test('of a file that lost nothing opens the document at once', async () => {
+        const { click, dialog } = await mount(fileOf('budget.xlsx'), 'convert-to-sheet');
+        await click('Run the row');
+        await waitUntil(() => opened.length > 0, 'the document to open');
+        expect(opened).toEqual(['converted-file-1']);
+        await waitUntil(() => dialog() === null, 'the progress box to close');
+    });
+
+    test.each([
+        ['budget.xlsx', 'convert-to-sheet', 'Converted to sheet'],
+        ['report.docx', 'convert-to-document', 'Converted to document'],
+        ['pitch.pptx', 'convert-to-slides', 'Converted to slides'],
+    ] as const)('of %s says what it left out before the document opens', async (name, action, title) => {
+        summary = SUMMARY;
+        const { click, dialog, shows } = await mount(fileOf(name), action);
+        await click('Run the row');
+        await shows(title);
+        expect(dialog()).toEqual([title, SUMMARY]);
+        expect(opened).toEqual([]);
+        await click('Open');
+        expect(opened).toEqual(['converted-file-1']);
+    });
+
+    test('whose message is closed leaves the document unopened', async () => {
+        summary = SUMMARY;
+        const { click, dialog, shows } = await mount(fileOf('budget.xlsx'), 'convert-to-sheet');
+        await click('Run the row');
+        await shows('Converted to sheet');
+        await click('Close');
+        expect(dialog()).toBeNull();
+        expect(opened).toEqual([]);
+    });
+
+    // The command palette opens over the progress box, so its rows can still be run.
+    test('is not started again while it runs, and still says what it left out', async () => {
+        summary = SUMMARY;
+        const answer = Promise.withResolvers<void>();
+        held = answer.promise;
+        const { click, dialog, shows } = await mount(fileOf('budget.xlsx'), 'convert-to-sheet');
+        await click('Run the row');
+        await shows('Converting to sheet');
+        await click('Run the row');
+        answer.resolve();
+        await shows('Converted to sheet');
+        expect(dialog()).toEqual(['Converted to sheet', SUMMARY]);
+        expect(converts).toBe(1);
+    });
+
+    test('of an attachment saves it to Drive first and says what it left out too', async () => {
+        summary = SUMMARY;
+        const attachment = subjectFromMailAttachment('owner-1', 'message-1', 0, {
+            contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            filename: 'budget.xlsx',
+            size: 2048,
+        });
+        const { click, dialog, shows } = await mount(attachment, 'convert-to-sheet');
+        await click('Run the row');
+        await click('Save and convert');
+        await shows('Converted to sheet');
+        expect(dialog()).toEqual(['Converted to sheet', SUMMARY]);
+        await click('Open');
+        expect(opened).toEqual(['converted-saved']);
+    });
 });

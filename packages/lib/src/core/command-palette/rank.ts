@@ -1,21 +1,29 @@
-export type MatchQuality = 'exact' | 'title-prefix' | 'all-tokens-in-title';
+// How well a command palette result fits the typed text. The engine picks the Top hit by how its title matches, recent
+// files keep only the titles that match, and the catalog commands are listed by the boost their title and keywords give.
+
+import { stripEigenExtension } from '@workspace/lib/types/drive';
+import { exactNameMatch, isExactTitle } from '@workspace/lib/types/search';
+
+type MatchQuality = 'exact' | 'exact-stem' | 'title-prefix' | 'all-tokens-in-title';
 
 export function structuralMatchQuality(query: string, title: string): MatchQuality | null {
     const q = query.trim().toLowerCase();
     if (q.length === 0) return null;
-    const t = title.toLowerCase();
+    if (isExactTitle(title, q)) return 'exact';
 
-    if (q === t) return 'exact';
+    const t = title.toLowerCase();
     if (t.startsWith(q)) return 'title-prefix';
 
-    const tokens = q.split(/\s+/).filter((tok) => tok.length > 0);
-    if (tokens.length > 0 && tokens.every((tok) => t.includes(tok))) {
-        return 'all-tokens-in-title';
-    }
-    return null;
+    const tokens = q.split(/\s+/);
+    return tokens.every((tok) => t.includes(tok)) ? 'all-tokens-in-title' : null;
 }
 
-export function actionBoosts(query: string, action: { title: string; keywords?: string[] }): number {
+// Judged by the stored name: what follows a dot in the title a document shows is part of its name, not an extension.
+export function fileMatchQuality(query: string, name: string): MatchQuality | null {
+    return exactNameMatch(name, query) ?? structuralMatchQuality(query, stripEigenExtension(name));
+}
+
+export function actionBoosts(query: string, action: { title: string; keywords?: readonly string[] }): number {
     const q = query.trim().toLowerCase();
     if (q.length === 0) return 0;
 

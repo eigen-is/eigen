@@ -1653,6 +1653,99 @@ describe("the reader's formulas", () => {
     });
 });
 
+// A result no edit can change comes in as a number like any other, so the import counts the cells that hold one.
+describe("the reader's count of results that stay fixed", () => {
+    const v = (ref: string, value: number) => `<c r="${ref}"><v>${value}</v></c>`;
+    const f = (ref: string, formula: string, value: number) => `<c r="${ref}"><f>${formula}</f><v>${value}</v></c>`;
+    const array = (ref: string, range: string, formula = 'A1:A4*2') =>
+        `<c r="${ref}"><f t="array" ref="${range}">${formula}</f><v>2</v></c>`;
+    const row = (r: number, ...cells: string[]) => `<row r="${r}">${cells.join('')}</row>`;
+    const TOO_LONG = `SUM(A1:A2)${'+0'.repeat(MAX_FORMULA_LENGTH / 2)}`;
+    const FIXED = 'results-fixed';
+    const DROPPED = 'formulas-dropped';
+    // An empty text and a rich one.
+    const STRINGS = ['<t></t>', '<r><rPr><b/></rPr><t>ri</t></r><r><t>ch</t></r>'];
+
+    test.each<[string, string, [code: string, count: number][]]>([
+        [
+            'the cells an array formula fills past its first, over two columns',
+            row(1, array('B1', 'B1:C3'), v('C1', 4), v('D1', 1)) +
+                row(2, v('A2', 1), v('B2', 6), v('C2', 8)) +
+                row(3, '<c r="B3" t="s"><v>1</v></c>') +
+                row(4, v('B4', 1), v('C4', 1)),
+            [[FIXED, 4]],
+        ],
+        [
+            "every result cell of a data table, its first and a lone one's too",
+            row(1, '<c r="E1"><f t="dataTable" ref="E1:E3" dt2D="0" dtr="0" r1="A1"/><v>10</v></c>') +
+                row(2, v('D2', 1), v('E2', 20)) +
+                row(3, v('E3', 30), '<c r="G3"><f t="dataTable" ref="G3" r1="A1"/><v>1</v></c>'),
+            [[FIXED, 4]],
+        ],
+        [
+            'a formula over a span of sheets or another workbook, each copy of a shared one too',
+            row(1, f('B1', 'SUM(Jan:Mar!A1)', 60), f('C1', '[1]Sheet1!A1*2', 8)) +
+                row(2, '<c r="B2"><f t="shared" ref="B2:B3" si="0">SUM(Jan:Mar!A2)</f><v>1</v></c>') +
+                row(3, '<c r="B3"><f t="shared" si="0"/><v>2</v></c>'),
+            [[FIXED, 4]],
+        ],
+        [
+            'a function only Google Sheets has, the first cell of what it fills and the cells below',
+            row(1, f('B1', 'IFERROR(__xludf.DUMMYFUNCTION("QUERY(A1:A3)"),2.0)', 2)) +
+                row(2, f('B2', 'IFERROR(__xludf.DUMMYFUNCTION("""COMPUTED_VALUE"""),3.0)', 3)),
+            [[FIXED, 2]],
+        ],
+        [
+            'a dropped array formula says so once, and its other cells stay fixed',
+            row(1, array('B1', 'B1:B2', TOO_LONG)) + row(2, v('B2', 4)),
+            [
+                [DROPPED, 1],
+                [FIXED, 1],
+            ],
+        ],
+        [
+            'a copy of a shared formula that was dropped, or that the file does not hold, is dropped too',
+            row(1, `<c r="B1"><f t="shared" ref="B1:B3" si="0">${TOO_LONG}</f><v>3</v></c>`) +
+                row(2, '<c r="B2"><f t="shared" si="0"/><v>4</v></c>') +
+                row(3, '<c r="B3"><f t="shared" si="0"/><v>5</v></c>', '<c r="C3"><f t="shared" si="7"/><v>6</v></c>'),
+            [[DROPPED, 4]],
+        ],
+        [
+            'a cell of a range that the file writes out of order',
+            row(1, array('B1', 'B1:B4')) + row(4, v('B4', 1)) + row(3, v('B3', 1)) + row(5, v('B5', 1)),
+            [[FIXED, 2]],
+        ],
+    ])('%s', (_name, data, expected) => {
+        const { warnings } = importedBook(xlsxFixture({ sheets: [{ data }], strings: STRINGS }));
+        expect(warnings).toEqual(expected.map(([code, count]) => expect.objectContaining({ code, count })));
+    });
+
+    test.each([
+        ['values and formulas this build computes', row(1, v('A1', 1), f('B1', 'A1*2', 2))],
+        ['an array formula of one cell', row(1, array('C1', 'C1', 'SUM(A1:A2*2)'), v('D1', 1)) + row(2, v('C2', 1))],
+        ['a formula element without text', row(1, '<c r="A1"><f/><v>1</v></c>')],
+        ['a lacking function that reads a cell', row(1, f('B1', 'NOSUCHFN(A1)', 9))],
+        ['text that does not parse', row(1, f('B1', 'A1 A2 )(', 7))],
+        [
+            'an error, an empty text and a cell without a value',
+            row(1, array('B1', 'B1:B4'), '<c r="C1" t="e"><f>[1]Sheet1!A1</f><v>#REF!</v></c>') +
+                row(2, '<c r="B2" t="e"><v>#N/A</v></c>', '<c r="C2" t="str"><f>[1]Sheet1!A2</f><v></v></c>') +
+                row(3, '<c r="B3" t="str"><v></v></c>', '<c r="C3"><f>[1]Sheet1!A3</f></c>') +
+                row(4, '<c r="B4" t="s"><v>0</v></c>'),
+        ],
+        ['a range past the grid', row(1, array('B1', 'B1:B1048577')) + row(2, v('B2', 1))],
+        ['a range that is none', row(1, array('B1', 'B1:'), array('C1', '')) + row(2, v('B2', 1), v('C2', 1))],
+    ])('counts none for %s', (_name, data) => {
+        expect(importedBook(xlsxFixture({ sheets: [{ data }], strings: STRINGS })).warnings).toEqual([]);
+    });
+
+    test("a range is its own sheet's, and one sheet's count adds to the next", () => {
+        const filled = { data: row(1, array('B1', 'B1:B9')) + row(2, v('B2', 1)) };
+        const { warnings } = importedBook(xlsxFixture({ sheets: [filled, { data: row(3, v('B3', 1)) }, filled] }));
+        expect(warnings).toEqual([{ code: FIXED, count: 2 }]);
+    });
+});
+
 describe("the reader's output budget", () => {
     const refused = (bytes: Uint8Array) => {
         try {

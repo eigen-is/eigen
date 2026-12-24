@@ -1,14 +1,15 @@
-// Streaming multipart/form-data parser, derived from @mjackson/multipart-parser (MIT
-// © Michael Jackson) but reshaped to yield part bodies incrementally as events instead
-// of buffering each part in memory. Supports exactly what our upload routes need:
-// browser/fetch-generated multipart bodies read from a web ReadableStream on Bun.
+// Reads a multipart/form-data request, such as a Drive upload or a mail attachment, and yields its parts as
+// events while the bytes come in, so a large file is never held in memory. It supports what a browser, fetch
+// or curl sends, and answers a body or header it can't read with a 400. Derived from
+// @mjackson/multipart-parser (MIT © Michael Jackson), which buffers each part whole.
 
+import { ApiError } from '../core/errors';
 import type { PartialTailSearchFunction, SearchFunction } from './buffer-search';
 import { createPartialTailSearch, createSearch } from './buffer-search';
 
-export class MultipartParseError extends Error {
+export class MultipartParseError extends ApiError {
     public constructor(message: string) {
-        super(message);
+        super(400, message);
         this.name = 'MultipartParseError';
     }
 }
@@ -26,6 +27,8 @@ export type MultipartEvent =
     | { type: 'end'; size: number };
 
 const MAX_HEADER_SIZE = 8 * 1024;
+// The RFC 2046 limit. The search for a boundary can cost its length for every byte of the body.
+const MAX_BOUNDARY_LENGTH = 70;
 
 const StateStart = 0;
 const StateAfterBoundary = 1;
@@ -36,15 +39,19 @@ const StateDone = 4;
 const findDoubleNewline = createSearch('\r\n\r\n');
 const decoder = new TextDecoder();
 
-// Extract a parameter from a Content-Disposition value, honoring quoted strings
-// with backslash escapes (`filename="we \"love\" quotes.txt"`).
-const NAME_PARAM = /(?:^|;)\s*name\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]*))/i;
-const FILENAME_PARAM = /(?:^|;)\s*filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]*))/i;
+// A browser writes a quote or line break in a name as %22, %0D or %0A and leaves a backslash as it is. An older curl
+// writes a quote as \", so that counts as one only where a closing quote still follows.
+const NAME_PARAM = /(?:^|;)\s*name\s*=\s*(?:"((?:\\"|[^"])*)"|([^;\s]*))/i;
+const FILENAME_PARAM = /(?:^|;)\s*filename\s*=\s*(?:"((?:\\"|[^"])*)"|([^;\s]*))/i;
 
 function dispositionParam(value: string, param: RegExp): string | undefined {
     const match = param.exec(value);
-    if (!match) return undefined;
-    return match[1] !== undefined ? match[1].replace(/\\(.)/g, '$1') : match[2];
+    const quoted = match?.[1];
+    if (quoted === undefined) return match?.[2];
+    return quoted
+        .replace(/\\"|%22/g, '"')
+        .replaceAll('%0D', '\r')
+        .replaceAll('%0A', '\n');
 }
 
 function parsePartHeader(header: Uint8Array): Extract<MultipartEvent, { type: 'part' }> {
@@ -216,6 +223,9 @@ export async function* parseMultipartRequest(
     const boundary = getMultipartBoundary(contentType);
     if (!boundary) {
         throw new MultipartParseError('Invalid Content-Type header: missing boundary');
+    }
+    if (boundary.length > MAX_BOUNDARY_LENGTH) {
+        throw new MultipartParseError('Invalid Content-Type header: boundary too long');
     }
     if (!request.body) {
         throw new MultipartParseError('Request body is empty');

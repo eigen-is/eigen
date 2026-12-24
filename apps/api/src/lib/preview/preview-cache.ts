@@ -53,8 +53,8 @@ export const VCARD_FORMAT = 'vcard-f1';
 // Bumped on every DOMPurify upgrade too: a cached message is HTML the previous sanitizer filtered.
 export const EML_FORMAT = 'eml-f7';
 export const ICS_FORMAT = 'ics-f2';
-// A collab document's whole state as one Yjs update.
-export const COLLAB_STATE_FORMAT = 'state-f1';
+// A collab document's state as one Yjs update. Bumped too when the rule for what it leaves out changes.
+export const COLLAB_STATE_FORMAT = 'state-f2';
 
 const TOO_LARGE_TO_SHOW = 'Document too large to show';
 
@@ -357,7 +357,7 @@ export async function getScreenPreview(mount: Mount, drivePath: DrivePath): Prom
     return null;
 }
 
-// A collab document's whole state for a reader who is not live, garbage-collected so it holds nothing an author deleted.
+// A collab document's state for a reader who is not live, without the text and the comments its authors deleted.
 // A build that ran out of time or memory is a document too large, as for an export, and is not tried again for a while.
 export async function getCollabState(
     mount: Mount,

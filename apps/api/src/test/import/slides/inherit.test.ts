@@ -18,6 +18,7 @@ import {
     NS,
     PIXEL_PNG,
     para,
+    pic,
     pptxParts,
     rel,
     scheme,
@@ -162,7 +163,7 @@ describe('placeholders', () => {
         }
     });
 
-    test("what a shared part's elements hold is looked into once: text style levels, run defaults, theme styles, fills, backgrounds and attributes", async () => {
+    test("what a shared part's elements hold is looked into once: text style levels, run defaults, theme styles, fills, backgrounds, pictures and attributes", async () => {
         // Junk where a lookup scans, under 2,000 paragraphs, runs or shapes, or 500 slides: scanned again by each, they
         // took seconds to minutes.
         const junk = (count: number, tag = 'a:x') => `<${tag}/>`.repeat(count);
@@ -301,6 +302,23 @@ describe('placeholders', () => {
                 }),
                 500,
                 0,
+            ],
+            [
+                buildPptx({
+                    masters: [
+                        {
+                            shapes: pic({ xfrm: box(0, 0, 1, 1), embed: 'rId9' }).replace(
+                                '<a:stretch>',
+                                `${junk(300_000)}<a:stretch>`,
+                            ),
+                            rels: rel('rId9', 'image', '../media/image1.png'),
+                        },
+                    ],
+                    slides: slides(500, override),
+                    files: { 'ppt/media/image1.png': PIXEL_PNG },
+                }),
+                500,
+                1,
             ],
         ];
         for (const [pptx, slides, elements] of decks) {

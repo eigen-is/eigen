@@ -1,10 +1,21 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type { Attendee, CalendarEvent, CreateEventInput, EventData, SeriesScope } from '@workspace/lib/types/calendar';
+import type {
+    Attendee,
+    CalendarEvent,
+    CalendarShare,
+    CreateEventInput,
+    EventAvailability,
+    EventChanges,
+    EventData,
+    SeriesScope,
+} from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
+
+// Who may import or export: a Free/busy share holds no event to put in a file.
+export type TransferPermission = Exclude<CalendarShare['permission'], 'free-busy'>;
 
 // What the relay envelope or a verified mail sender vouches for about an inbound REQUEST, never its body. The answer
 // goes to `organizerUserId`, a Home or the sender's mailbox, and `createByUserId` is who wrote the event.
@@ -14,6 +25,8 @@ export type InvitationLink = {
     organizerEventId: string;
     organizerUserId: Reference;
     createByUserId: Reference;
+    // The organizer's id of the series this one was split from. A relayed message alone names it.
+    splitFrom?: string;
 };
 
 // A REQUEST from one Home to another: one series' events, or one occurrence's, and the link its envelope vouches for.
@@ -25,6 +38,10 @@ export type OccurrenceRef = { recurrenceDate: string; recurrenceId: RecurrenceId
 
 // A master and its exceptions, cancelled ones included. An event that doesn't repeat is a master with no dates.
 export type Series = { master: CalendarEvent; dates: readonly CalendarEvent[] };
+
+// One series an organizer's write changed, `before` null when it is new. `splitFrom` is the organizer's id of the series
+// a new one was split from.
+export type SeriesChange = { before: Series | null; after: Series; splitFrom?: string };
 
 // What one guest hears after an organizer's write: `date` null is the whole series, and `master` is the series the
 // message names its date through, as the guest last saw it for a CANCEL and as it is now for a REQUEST.
@@ -42,6 +59,7 @@ export type CreateEventArgs = Omit<CreateEventInput, 'calendarId'> & {
     // exclusion.
     recurrenceDate?: string | null;
     status?: CalendarEvent['status'];
+    availability?: EventAvailability;
     sequence?: number;
     // Set only by an invitation receiver. The organizer's stamp replaces the local clock, so the next message can be
     // ordered against it, and a copy of one date keeps the organizer's RECURRENCE-ID.
@@ -57,7 +75,9 @@ export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: Attend
 
 // A create and a patch as they reach the store, before their people are stamped. A create is an event of its own,
 // never one date of a series.
-export type CreateEventRequest = Omit<CreateEventArgs, 'data' | 'recurrenceDate' | 'status'> & {
+export type CreateEventRequest = Omit<CreateEventArgs, 'data' | 'recurrenceDate' | 'status' | 'availability'> & {
     data?: EventDataInput | null;
 };
-export type EventPatchRequest = Omit<EventPatch, 'data'> & { data?: EventDataInput | null } & SeriesScope;
+export type EventPatchRequest = Omit<EventChanges, 'data'> & {
+    data?: EventDataInput | null;
+} & SeriesScope;

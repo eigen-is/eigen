@@ -1,8 +1,8 @@
 // The collab routes: a document's access info, stored state and comment index over HTTP, and the WebSocket a live
-// reader's editor syncs a document over. The socket checks its session and live reading when it opens and on its
-// keepalive, and write on every edit, where a refusal closes a writer's socket. The CollabDocument the Drive keeps open
-// handles its frames. Any other reader, such as a visitor on a public link, gets the info and the stored state, and no
-// socket. A socket that opens, or a stored state a signed-in reader loads, counts on Recent.
+// reader's editor syncs a document over. The socket checks its session and access when it opens and on its keepalive,
+// and write on every edit. Each check can close it, as one does for a reader who got write. The CollabDocument the
+// Drive keeps open handles its frames. Any other reader, such as a visitor on a public link, gets the info and the
+// stored state, and no socket. An opened socket, or a state a signed-in reader loads, counts on Recent.
 
 import { collabStateVersion } from '@workspace/lib/collab/collab-state';
 import {
@@ -44,8 +44,8 @@ type CollabAccess = { user: User; drive: DriveLike };
 type CollabSession = {
     opened: Promise<void>;
     access?: CollabAccess;
-    // Whether an access check ever found write, so the tab may show edits of its own.
-    writer: boolean;
+    // Whether the socket opened with write, set by the first access check.
+    writer?: boolean;
     collabDocument?: CollabDocument;
     keepalive?: ReturnType<typeof setInterval>;
     releaseHome?: () => void;
@@ -80,8 +80,8 @@ export const collabRouter = new Elysia({
         { linkAuth: true },
     )
 
-    // The document's whole state, read without opening the document. Its version is the ETag, read off the row ids
-    // alone, so a 304 and a cached state read no blob.
+    // The document's stored state less its deleted comments, read without opening the document. Its version is the ETag,
+    // read off the row ids alone, so a 304 and a cached state read no blob.
     .get(
         '/collab/:ownerId/:mountId/:pathId/state',
         async ({ params, request, user, set }): Promise<Response | ElysiaCustomStatusResponse<304>> => {
@@ -172,7 +172,7 @@ export const collabRouter = new Elysia({
 
         async open(ws) {
             const { promise, resolve } = Promise.withResolvers<void>();
-            const session: CollabSession = { opened: promise, writer: false };
+            const session: CollabSession = { opened: promise };
             sessions.set(ws.raw, session);
 
             let stopHeartbeat: (() => void) | undefined;
@@ -194,14 +194,13 @@ export const collabRouter = new Elysia({
                     ws.close(COLLAB_HOME_REPLACED_CLOSE, COLLAB_HOME_REPLACED_REASON);
                     return;
                 }
-                // Answers whether the socket keeps its access, and closes it when it doesn't.
+                // Answers whether the socket may stay, and closes it when it may not.
                 const checkAccess = async (current: User | null): Promise<boolean> => {
-                    if (current !== null) {
-                        const { live, canWrite } = await drive.readerAccess(mountId, pathId, current);
-                        session.writer ||= canWrite;
-                        if (live) return true;
-                    }
-                    rawWs.close(COLLAB_ACCESS_LOST_CLOSE, COLLAB_ACCESS_LOST_REASON);
+                    const access = current && (await drive.readerAccess(mountId, pathId, current));
+                    session.writer ??= access?.canWrite;
+                    if (!access?.live) rawWs.close(COLLAB_ACCESS_LOST_CLOSE, COLLAB_ACCESS_LOST_REASON);
+                    else if (access.canWrite && !session.writer) rawWs.close();
+                    else return true;
                     cleanupSession(session, rawWs);
                     return false;
                 };
@@ -288,10 +287,12 @@ export const collabRouter = new Elysia({
             try {
                 const { mountId, pathId } = ws.data.params;
                 await collabDocument.handleMessage(ws.raw, message, async () => {
-                    if (await access.drive.canWrite(mountId, pathId, access.user)) return true;
-                    // Yjs parks a tab's later edits behind a refused one, also once write is back, so the tab reloads.
-                    // A reader's tab stays: its handshake is refused too, and a reload would only send it again.
-                    if (session.writer) ws.close(COLLAB_ACCESS_LOST_CLOSE, COLLAB_ACCESS_LOST_REASON);
+                    const canWrite = await access.drive.canWrite(mountId, pathId, access.user);
+                    if (canWrite && session.writer) return true;
+                    // Yjs parks an edit behind a refused one. So a reader who got write reconnects and sends both, and a
+                    // writer who lost it reloads. Who stays a reader keeps the socket: each handshake is refused too.
+                    if (canWrite) ws.close();
+                    else if (session.writer) ws.close(COLLAB_ACCESS_LOST_CLOSE, COLLAB_ACCESS_LOST_REASON);
                     return false;
                 });
             } catch (err) {

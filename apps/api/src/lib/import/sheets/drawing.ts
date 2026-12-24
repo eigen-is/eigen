@@ -16,13 +16,14 @@ import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlTrimmedText } from '../../core/xml';
 import type { Lost } from '../../document/transform/protocol';
 import type { Box, DrawingTheme } from '../../ooxml/drawingml';
-import { anchoredBox, blipEmbeds, DEGREE } from '../../ooxml/drawingml';
+import { anchoredBox, blipEmbeds, DEGREE, readCrop } from '../../ooxml/drawingml';
 import {
     A_NS,
     alternativeFor,
     C_NS,
     EMU_PER_PX,
     emu,
+    isOn,
     ooxmlChild,
     ooxmlElements,
     R_NS,
@@ -41,8 +42,8 @@ export type Drawing = {
     sheet: SheetContent;
     // A chart sheet holds its one chart at its top left.
     chartSheet: boolean;
-    anchors: XmlElement[];
-    rels: ReadonlyMap<string, Relationship>;
+    // The drawing part, which several sheets may name.
+    path: string;
 };
 
 // Excel's chart sheet at its default page, for one whose anchor names no size.
@@ -54,22 +55,10 @@ const drawingAlternative = alternativeFor(new Set(['xdr', 'a', 'r', 'c']));
 
 const ANCHORS = new Set(['twoCellAnchor', 'oneCellAnchor', 'absoluteAnchor']);
 
-// The anchors of the drawing a sheet's part names; none when the part is missing, damaged or no drawing.
-export function readSheetDrawing(
-    pkg: OoxmlPackage,
-    rest: XmlElement | undefined,
-    rels: ReadonlyMap<string, Relationship>,
-): Pick<Drawing, 'anchors' | 'rels'> | undefined {
+// The drawing part a sheet's part names.
+export function drawingPath(rest: XmlElement | undefined, rels: ReadonlyMap<string, Relationship>): string | undefined {
     const reference = rest && xmlChild(rest, SML_NS, 'drawing');
-    const path = relTarget(rels, reference && xmlAttr(reference, R_NS, 'id'), 'drawing');
-    const root = path === undefined ? undefined : optional(() => pkg.part(path));
-    if (!path || !root || !hasXmlName(root, XDR_NS, 'wsDr')) return undefined;
-    return {
-        anchors: ooxmlElements(root, drawingAlternative).filter(
-            (element) => element.ns === XDR_NS && ANCHORS.has(element.local),
-        ),
-        rels: optional(() => pkg.relationships(path)) ?? new Map(),
-    };
+    return relTarget(rels, reference && xmlAttr(reference, R_NS, 'id'), 'drawing');
 }
 
 type DrawingContext = {
@@ -87,48 +76,42 @@ type DrawingContext = {
 };
 
 // Each drawing's charts and pictures onto its sheet, in file order. One the reader can't place or draw is left out
-// and counted, and a chart part is read once however many anchors name it.
+// and counted. A drawing part is read once however many sheets name it, and a chart part however many anchors do.
 export function placeDrawings(drawings: readonly Drawing[], context: DrawingContext): void {
+    const parts = new Map<string, DrawingPart | undefined>();
     const costs = new Map<XmlElement, number>();
     const charts = new Map<XmlElement, ChartPartRead | undefined>();
     let placed = 0;
-    for (const { sheet, chartSheet, anchors, rels } of drawings) {
-        for (const rel of rels.values()) if (rel.type.endsWith('/chartEx')) context.lost('charts-dropped');
+    for (const { sheet, chartSheet, path } of drawings) {
+        if (!parts.has(path)) parts.set(path, readDrawingPart(path, context.pkg));
+        const part = parts.get(path);
+        if (!part) continue;
+        for (let i = 0; i < part.chartExes; i++) context.lost('charts-dropped');
         let index: string | null = null;
         const paint = () => {
             index = generateKeyBetween(index, null);
             return index;
         };
-        for (const anchor of anchors) {
-            const from = markerOf(xmlChild(anchor, XDR_NS, 'from'));
-            const to = markerOf(xmlChild(anchor, XDR_NS, 'to'));
-            const tracks = chartSheet ? 0 : [from, to].reduce((sum, at) => sum + (at ? at.col + at.row : 0), 0);
-            const picture = chartSheet
-                ? undefined
-                : ooxmlElements(anchor, drawingAlternative).find((element) => hasXmlName(element, XDR_NS, 'pic'));
-            if (picture) {
-                const image = pictureOf(picture, rels, context, () => anchorBox(anchor, from, to, sheet), tracks);
+        for (const { place, picture, chart: root } of part.anchors) {
+            const tracks = chartSheet
+                ? 0
+                : [place.from, place.to].reduce((sum, at) => sum + (at ? at.col + at.row : 0), 0);
+            if (picture !== undefined && !chartSheet) {
+                const image =
+                    picture && context.spend(tracks + 1) ? imageOf(picture, place, sheet, context) : undefined;
                 if (image) (sheet.records.image ??= {})[crypto.randomUUID()] = { ...image, index: paint() };
                 else context.lost('images-dropped');
                 continue;
             }
-            // The c:chart the anchor's graphic frame shows.
-            const frame = ooxmlElements(anchor, drawingAlternative).find((element) =>
-                hasXmlName(element, XDR_NS, 'graphicFrame'),
-            );
-            const graphic = frame && xmlChild(frame, A_NS, 'graphic');
-            const data = graphic && xmlChild(graphic, A_NS, 'graphicData');
-            const reference = data && xmlChild(data, C_NS, 'chart');
-            if (!reference) continue;
-            const root = chartPart(context.pkg, rels, xmlAttr(reference, R_NS, 'id'), 'xl/charts/');
+            if (root === undefined) continue;
             if (root && !costs.has(root)) costs.set(root, chartCost(root));
             const cost = root && costs.get(root);
-            const chart = root && cost !== undefined && context.spend(cost + tracks) ? chartOf(root) : undefined;
+            const chart = root && cost && context.spend(cost + tracks) ? chartOf(root) : undefined;
             const box =
                 chart &&
                 (chartSheet
-                    ? floatingBox({ x: 0, y: 0, ...(sizeOf(anchor) ?? CHART_SHEET_SIZE) })
-                    : anchorBox(anchor, from, to, sheet));
+                    ? floatingBox({ x: 0, y: 0, ...(place.size ?? CHART_SHEET_SIZE) })
+                    : anchorBox(place, sheet));
             if (!root || !chart || !box) {
                 context.lost('charts-dropped');
                 continue;
@@ -160,27 +143,109 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
     }
 }
 
-// Excel and LibreOffice anchor a picture turned sideways over its box turned a quarter, so its own box is that one
-// turned back. Its part is its svgBlip's, else its blip's.
-function pictureOf(
-    picture: XmlElement,
-    rels: ReadonlyMap<string, Relationship>,
-    context: DrawingContext,
-    place: () => Box | undefined,
-    tracks: number,
-): Omit<ImageRecord, 'index'> | undefined {
+// What every sheet that names a drawing part places: its anchors that hold a picture or a chart, in file order, and
+// how many Excel 2016 charts it names. None when the part is missing, damaged or no drawing.
+type DrawingPart = { anchors: Anchor[]; chartExes: number };
+
+// A picture or chart is null when its part can't come in. A chart is its part's root.
+type Anchor = { place: Place; picture?: Picture | null; chart?: XmlElement | null };
+
+function readDrawingPart(path: string, pkg: OoxmlPackage): DrawingPart | undefined {
+    const root = optional(() => pkg.part(path));
+    if (!root || !hasXmlName(root, XDR_NS, 'wsDr')) return undefined;
+    const rels = optional(() => pkg.relationships(path)) ?? new Map<string, Relationship>();
+    const anchors = ooxmlElements(root, drawingAlternative).flatMap((element): Anchor[] => {
+        if (element.ns !== XDR_NS || !ANCHORS.has(element.local)) return [];
+        const held = ooxmlElements(element, drawingAlternative);
+        const pic = held.find((child) => hasXmlName(child, XDR_NS, 'pic'));
+        // The c:chart the anchor's graphic frame shows.
+        const frame = held.find((child) => hasXmlName(child, XDR_NS, 'graphicFrame'));
+        const graphic = frame && xmlChild(frame, A_NS, 'graphic');
+        const data = graphic && xmlChild(graphic, A_NS, 'graphicData');
+        const reference = data && xmlChild(data, C_NS, 'chart');
+        if (!pic && !reference) return [];
+        return [
+            {
+                place: placeOf(element),
+                picture: pic && readPicture(pic, rels, pkg),
+                chart: reference && (chartPart(pkg, rels, xmlAttr(reference, R_NS, 'id'), 'xl/charts/') ?? null),
+            },
+        ];
+    });
+    return { anchors, chartExes: [...rels.values()].filter((rel) => rel.type.endsWith('/chartEx')).length };
+}
+
+// Its crop is null when it can't be stored.
+type Picture = { part: MediaPart; angle: number; crop: string | null; flipH: boolean; flipV: boolean };
+
+// Its part is its svgBlip's, else its blip's.
+function readPicture(picture: XmlElement, rels: ReadonlyMap<string, Relationship>, pkg: OoxmlPackage): Picture | null {
     const fill = ooxmlChild(picture, XDR_NS, 'blipFill', drawingAlternative);
     const [svg, raster] = blipEmbeds(fill && xmlChild(fill, A_NS, 'blip'));
-    const part = pictureMediaPart(context.pkg, rels, svg, 'xl/') ?? pictureMediaPart(context.pkg, rels, raster, 'xl/');
-    if (!part || !context.spend(tracks + 1)) return undefined;
-    const anchored = place();
-    const mediaName = anchored && context.mediaName(part);
-    if (!anchored || !mediaName) return undefined;
+    const part = pictureMediaPart(pkg, rels, svg, 'xl/') ?? pictureMediaPart(pkg, rels, raster, 'xl/');
+    if (!part) return null;
     const properties = xmlChild(picture, XDR_NS, 'spPr');
     const xfrm = properties && xmlChild(properties, A_NS, 'xfrm');
-    const angle = normalizeAngle(Number(xfrm && xmlAttr(xfrm, '', 'rot')) / DEGREE || 0);
+    const attribute = (name: string) => xfrm && xmlAttr(xfrm, '', name);
+    return {
+        part,
+        angle: normalizeAngle(Number(attribute('rot')) / DEGREE || 0),
+        crop: readCrop(fill && xmlChild(fill, A_NS, 'srcRect')),
+        flipH: isOn(attribute('flipH')) === true,
+        flipV: isOn(attribute('flipV')) === true,
+    };
+}
+
+function imageOf(
+    { part, angle, crop, flipH, flipV }: Picture,
+    place: Place,
+    sheet: SheetContent,
+    context: DrawingContext,
+): Omit<ImageRecord, 'index'> | undefined {
+    const anchored = anchorBox(place, sheet);
+    const mediaName = anchored && context.mediaName(part);
+    if (!anchored || !mediaName) return undefined;
+    if (crop === null) context.lost('crops-dropped');
     const { x, y, width, height } = floatingBox(anchoredBox(anchored, angle));
-    return { x, y, width, height, ...(angle !== 0 && { angle }), mediaName };
+    return {
+        x,
+        y,
+        width,
+        height,
+        ...(angle !== 0 && { angle }),
+        mediaName,
+        ...(crop && { crop }),
+        ...(flipH && { flipH: 1 }),
+        ...(flipV && { flipV: 1 }),
+    };
+}
+
+// An anchor as the file states it, before a sheet's own lines give it a box: its corners in cells, or its size and,
+// for an absolute one, its position in px.
+type Place = {
+    kind: string;
+    from?: Marker;
+    to?: Marker;
+    size?: Pick<Box, 'width' | 'height'>;
+    position?: Pick<Box, 'x' | 'y'>;
+};
+
+function placeOf(anchor: XmlElement): Place {
+    const pair = (local: string, first: string, second: string) => {
+        const element = xmlChild(anchor, XDR_NS, local);
+        const a = emu(element && xmlAttr(element, '', first));
+        const b = emu(element && xmlAttr(element, '', second));
+        return a === undefined || b === undefined ? undefined : [a / EMU_PER_PX, b / EMU_PER_PX];
+    };
+    const size = pair('ext', 'cx', 'cy');
+    const position = pair('pos', 'x', 'y');
+    return {
+        kind: anchor.local,
+        from: markerOf(xmlChild(anchor, XDR_NS, 'from')),
+        to: markerOf(xmlChild(anchor, XDR_NS, 'to')),
+        size: size && { width: size[0], height: size[1] },
+        position: position && { x: position[0], y: position[1] },
+    };
 }
 
 type Marker = { col: number; colOff: number; row: number; rowOff: number };
@@ -201,17 +266,14 @@ function markerOf(element: XmlElement | undefined): Marker | undefined {
 // In grid px from A1, through the sheet's own widths and heights. A two-cell anchor spans its corners, whichever
 // comes first.
 function anchorBox(
-    anchor: XmlElement,
-    from: Marker | undefined,
-    to: Marker | undefined,
+    { kind, from, to, size, position }: Place,
     { fields, rows, columns }: SheetContent,
 ): Box | undefined {
     const point = ({ col, colOff, row, rowOff }: Marker) => ({
         x: linesLength(columns, fields.defaultColWidth ?? SHEET_DEFAULT_COL_WIDTH, col) + colOff / EMU_PER_PX,
         y: linesLength(rows, fields.defaultRowHeight ?? SHEET_DEFAULT_ROW_HEIGHT, row) + rowOff / EMU_PER_PX,
     });
-    const size = sizeOf(anchor);
-    if (anchor.local === 'twoCellAnchor') {
+    if (kind === 'twoCellAnchor') {
         if (!from || !to) return undefined;
         const [start, end] = [point(from), point(to)];
         return floatingBox({
@@ -221,13 +283,8 @@ function anchorBox(
             height: Math.abs(end.y - start.y),
         });
     }
-    if (anchor.local === 'oneCellAnchor') return from && size && floatingBox({ ...point(from), ...size });
-    const position = xmlChild(anchor, XDR_NS, 'pos');
-    const x = emu(position && xmlAttr(position, '', 'x'));
-    const y = emu(position && xmlAttr(position, '', 'y'));
-    return x !== undefined && y !== undefined && size
-        ? floatingBox({ x: x / EMU_PER_PX, y: y / EMU_PER_PX, ...size })
-        : undefined;
+    if (kind === 'oneCellAnchor') return from && size && floatingBox({ ...point(from), ...size });
+    return position && size && floatingBox({ ...position, ...size });
 }
 
 // The laid-out pixels of the first `count` lines, a hidden one none and one without a size the default.
@@ -238,13 +295,6 @@ function linesLength(lines: SheetContent['rows'], fallback: number, count: numbe
         length += (Math.min(last, count - 1) - first + 1) * ((hidden ? 0 : (size ?? fallback)) - fallback);
     }
     return length;
-}
-
-function sizeOf(anchor: XmlElement): Pick<Box, 'width' | 'height'> | undefined {
-    const ext = xmlChild(anchor, XDR_NS, 'ext');
-    const cx = emu(ext && xmlAttr(ext, '', 'cx'));
-    const cy = emu(ext && xmlAttr(ext, '', 'cy'));
-    return cx === undefined || cy === undefined ? undefined : { width: cx / EMU_PER_PX, height: cy / EMU_PER_PX };
 }
 
 // Rounded to whole px and held on the grid by sheetFloatingBox, the clamp every sheet writer uses.

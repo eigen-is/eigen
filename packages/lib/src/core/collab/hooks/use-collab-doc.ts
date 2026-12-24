@@ -54,8 +54,8 @@ type UseCollabDocOptions = {
     // Runs once per doc creation, to attach observers and seed React state. Its cleanup runs before the UndoManager,
     // the provider and the doc are destroyed.
     onInit?: (ctx: CollabDocContext) => (() => void) | undefined;
-    // Runs on every provider 'sync' event, and once when a reader without a socket has loaded, for sync-gated work
-    // such as a seed-if-empty or a snapshot load.
+    // Runs on every provider 'sync' event, and once when a reader without a socket has loaded. Writes made
+    // once, such as a seed-if-empty, must not latch before the person may write.
     onSync?: (ctx: CollabDocContext, synced: boolean) => void;
 };
 
