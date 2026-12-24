@@ -1,29 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
-import * as encoding from 'lib0/encoding';
-
 import { getHome } from '../../lib/home/get-home';
-import { makeSpyConn } from '../collab-test-helpers';
+import { awarenessFrame, makeSpyConn } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
-
-// A ServerWebSocket stand-in the CollabDocument can subscribe/broadcast on, mirroring collab.test.ts.
-
-// Encode an awareness frame with full control over the entries on the wire — the layout
-// y-protocols' encodeAwarenessUpdate produces: len, then per entry clientId, clock, JSON state.
-function awarenessFrame(entries: { clientId: number; clock: number; state: unknown }[]): Uint8Array {
-    const inner = encoding.createEncoder();
-    encoding.writeVarUint(inner, entries.length);
-    for (const e of entries) {
-        encoding.writeVarUint(inner, e.clientId);
-        encoding.writeVarUint(inner, e.clock);
-        encoding.writeVarString(inner, JSON.stringify(e.state));
-    }
-    const outer = encoding.createEncoder();
-    encoding.writeVarUint(outer, COLLAB_AWARENESS_MESSAGE);
-    encoding.writeVarUint8Array(outer, encoding.toUint8Array(inner));
-    return encoding.toUint8Array(outer);
-}
 
 describe('Collab awareness limits', () => {
     let ctx: TestContext;
@@ -228,6 +207,39 @@ describe('Collab awareness limits', () => {
         } finally {
             collab.unsubscribe(owner);
             collab.unsubscribe(attacker);
+            collab.unsubscribe(peer);
+        }
+    });
+
+    // The document keeps the state after both, as a later clock in a frame wins and an older one is ignored.
+    test.each([
+        ['before its state in one frame', [{ clock: 1, state: null }, { clock: 2 }], []],
+        ['with a clock older than its state', [{ clock: 2 }], [{ clock: 1, state: null }]],
+    ])('a removal of a client id %s leaves the id with its connection', async (_label, first, second) => {
+        const home = await getHome(ctx.alice.user.id);
+        const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+        const send = makeSpyConn();
+        const peer = makeSpyConn();
+        collab.subscribe(home.user, send);
+        collab.subscribe(home.user, peer);
+        const frame = (clientId: number, entries: { clock: number; state?: null }[]) =>
+            awarenessFrame(entries.map((entry) => ({ clientId, state: { user: { userId: home.user.id } }, ...entry })));
+        try {
+            const start = peer.sent.length;
+            // The connection may hold eight ids, so the ninth and tenth are dropped.
+            for (let i = 0; i < 10; i++) {
+                const clientId = clientIdSeq++;
+                for (const entries of [first, second]) {
+                    if (entries.length > 0)
+                        await collab.handleMessage(send, frame(clientId, entries), async () => true);
+                }
+            }
+            expect(peer.sent.length).toBe(start + 8);
+            collab.unsubscribe(send);
+            // The eight leave with their connection, in one removal.
+            expect(peer.sent.length).toBe(start + 9);
+        } finally {
+            collab.unsubscribe(send);
             collab.unsubscribe(peer);
         }
     });

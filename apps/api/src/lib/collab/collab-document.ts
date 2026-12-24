@@ -6,7 +6,6 @@
 
 import { restoreYjsDoc } from '@workspace/lib/collab/yjs-utils';
 import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
-import { isRecord } from '@workspace/lib/guards';
 import { writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_STICKIES, EIGEN_DOC_TYPE_INFO, isCollabType } from '@workspace/lib/types/drive';
@@ -30,6 +29,7 @@ import {
     CONTAINER_MEDIA_FOLDER,
 } from '../mount/container-dbs';
 import type { User } from '../user';
+import { isAwarenessState } from './awareness-state';
 import { COLLAB_DB_CONFIG } from './db-config';
 import { DbProvider } from './db-provider';
 
@@ -266,7 +266,7 @@ export class CollabDocument {
                         continue;
                     }
                     if (Buffer.byteLength(stateJson) > MAX_AWARENESS_STATE_BYTES) return;
-                    if (!awarenessIdentityMatches(JSON.parse(stateJson), user.id)) return;
+                    if (!isAwarenessState(JSON.parse(stateJson), this.path.type, user.id)) return;
                     owned.add(clientId);
                     if (owned.size > MAX_AWARENESS_CLIENT_IDS) return;
                 }
@@ -276,8 +276,10 @@ export class CollabDocument {
 
             // Applying fires the awareness 'update' handler, which sends the change to the other peers.
             awarenessProtocol.applyAwarenessUpdate(this.awareness, awarenessUpdate, conn);
-            // A removed id is freed, so a client that recycles its ids never gets stuck at the cap.
+            // A removed id is freed, so a client that recycles its ids never gets stuck at the cap. An id whose state is
+            // still there keeps its owner: the removal had an old clock, or the frame set the id again after it.
             for (const id of removed) {
+                if (this.awareness.getStates().has(id)) continue;
                 owned.delete(id);
                 this.clientIdOwners.delete(id);
             }
@@ -447,13 +449,4 @@ function sendFrame(conn: ServerWebSocket<unknown>, message: Uint8Array): void {
 // it, anything else means the server did.
 function isConnection(origin: unknown): origin is ServerWebSocket<unknown> {
     return origin !== null && typeof origin === 'object' && 'readyState' in origin;
-}
-
-// A client may publish presence for itself only. A state without a `user`, such as the handshake's, claims no identity,
-// and the display name is the client's choice.
-function awarenessIdentityMatches(state: unknown, userId: string): boolean {
-    if (!isRecord(state)) return true;
-    const identity = state['user'];
-    if (identity === undefined || identity === null) return true;
-    return isRecord(identity) && identity['userId'] === userId;
 }
