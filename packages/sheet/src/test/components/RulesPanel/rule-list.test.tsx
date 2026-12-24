@@ -151,6 +151,36 @@ test('a validation rule says its type and its condition, and has no order to cha
     expect(panel.find('p').textContent).toBe('Marked rules are on the selected cells.');
 });
 
+test.each<[RulesKind, boolean[]]>([
+    ['conditionalFormat', [true, true, true]],
+    ['validation', [false]],
+])('the swatches of %s rules are on paper: %p', async (kind, expected) => {
+    const ranges: Rect[] = [[0, 0, 3, 0]];
+    const sheet: SheetSpec = {
+        id: 's1',
+        name: 'One',
+        records: {
+            conditionalFormat: {
+                highlight: greaterThan('1', 'a0', ...ranges),
+                scale: {
+                    ranges,
+                    type: 'colorGradation',
+                    order: 'a1',
+                    stops: [
+                        { color: '#ffffff', at: 'min' },
+                        { color: '#ff0000', at: 'max' },
+                    ],
+                },
+                bar: { ranges, type: 'dataBar', order: 'a2', color: '#ff0000' },
+            },
+            validation: { v: { ranges, order: 'a0', rule: tickBox() } },
+        },
+    };
+    const panel = await mount([sheet], kind);
+    const swatches = panel.rows().map((row) => row.querySelector('button')?.firstElementChild);
+    expect(swatches.map((swatch) => swatch?.matches('.eigen-paper.bg-background'))).toEqual(expected);
+});
+
 test('only the rows on the selection are marked, and a new selection scrolls the first into view', async () => {
     const panel = await mount([FORMATS], 'conditionalFormat');
     const marked = () => panel.rows().map((row) => row.querySelector('button')?.getAttribute('aria-current'));
