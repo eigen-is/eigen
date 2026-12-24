@@ -114,6 +114,7 @@ export function ObjectTransform({
     );
 
     const startResize = (e: React.PointerEvent, mode: string) => {
+        if (e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
         // A second finger on another grip starts nothing.
@@ -200,6 +201,7 @@ export function ObjectTransform({
     };
 
     const startRotate = (e: React.PointerEvent) => {
+        if (e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
         if (dragAbort.current && !dragAbort.current.signal.aborted) return;
