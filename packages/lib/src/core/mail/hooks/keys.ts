@@ -145,9 +145,6 @@ export function patchEmails(
     if (patch !== 'remove' && !('moveTo' in patch)) patchDetailFlags(queryClient, ownerId, ids, patch);
 }
 
-// A message as it is after a change elsewhere, from the stream. It leaves every other list and takes its place in its
-// own; a search hit takes it in place, and the cached message its flags. One that became a draft, or stopped being one,
-// is asked for again instead: only the server knows whether its body may open in the composer.
 export function upsertEmail(queryClient: QueryClient, ownerId: string, row: EmailSummary): void {
     const own = hashKey(emailKeys.list(ownerId, row.mailbox));
     patchCached<InfiniteData<MailboxPage>>(queryClient, { queryKey: emailKeys.lists(ownerId) }, (data, query) =>
@@ -160,6 +157,8 @@ export function upsertEmail(queryClient: QueryClient, ownerId: string, row: Emai
     });
     patchDetailFlags(queryClient, ownerId, [row.id], pick(row, ['isRead', 'isFlagged', 'isReplied']));
     const open = queryClient.getQueryData<Email>(emailKeys.detail(ownerId, row.id));
+    // A message that became a draft, or stopped being one, is asked for again: only the server knows whether its body
+    // may open in the composer.
     if (open && open.isDraft !== row.isDraft) invalidateEmailDetails(queryClient, ownerId, [row.id]);
 }
 

@@ -75,9 +75,7 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
         return SIDEBAR_MAILBOXES.flatMap((box) => bySpecialPath.get(box.path) ?? []);
     }, [mailboxes]);
 
-    // Every other folder in the Maildir is one the user made, here or in a mail app. Its label is the full hierarchy
-    // with `/` for the Maildir++ `.`, so a nested folder reads as the path it is. A folder whose delete runs empties
-    // before it goes, so it is hidden meanwhile, its subfolders with it.
+    // A folder whose delete runs empties before it goes, so it is hidden meanwhile, its subfolders with it.
     const customMailboxList = useMemo(() => {
         if (!mailboxes) return [];
         return mailboxes
