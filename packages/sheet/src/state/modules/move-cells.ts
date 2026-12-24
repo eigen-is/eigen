@@ -101,11 +101,13 @@ export function onCellsMoveEnd(
     if (row[0] === last.row[0] && column[0] === last.column[0]) return;
     const from: Rect = [last.row[0], last.column[0], last.row[1], last.column[1]];
     if (!moveCells(ctx, apply, ctx.currentSheetId, from, row[0], column[0])) return;
-    const focus = {
-        row_focus: last.row_focus === last.row[0] ? row[0] : row[1],
-        column_focus: last.column_focus === last.column[0] ? column[0] : column[1],
+    const moved = {
+        row,
+        column,
+        row_focus: row[0] + (last.row_focus ?? last.row[0]) - last.row[0],
+        column_focus: column[0] + (last.column_focus ?? last.column[0]) - last.column[0],
     };
-    ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), { row, column, ...focus }]);
+    ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), moved]);
 }
 
 // Where a dragged range lands: the cell under the pointer, the pointer held inside the view and the range on the sheet.

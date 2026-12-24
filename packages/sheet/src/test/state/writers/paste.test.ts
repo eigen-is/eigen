@@ -622,6 +622,16 @@ describe("a paste of this tab's cut", () => {
         expect(sheet().value(4, 0)).toBe(1);
     });
 
+    test('lands at the first cell of the selection, wherever its active cell is', () => {
+        const { ctx, sheet, apply, derive, copy } = pasting({ cells: { A1: 1 } });
+        const html = copy(true, 'A1');
+        select(ctx, 'C3:D4');
+        ctx.selections = ctx.selections?.map((held) => ({ ...held, row_focus: 3, column_focus: 3 }));
+        const clipboard = { getData: (type: string) => (type === 'text/html' ? html : ''), files: [] };
+        pasteCells(ctx, apply, derive, clipboard, false);
+        expect(sheet().value(2, 2)).toBe(1);
+    });
+
     test('a cut a merge refused stays, so it can land elsewhere', () => {
         const { ctx, sheet, paste, copy } = pasting({ cells: { A1: 1 }, merges: ['C1:D1'] });
         const html = copy(true, 'A1:A2');

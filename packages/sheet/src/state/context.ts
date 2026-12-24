@@ -143,8 +143,6 @@ export type Context = {
     // On from the press that starts any drag on the grid until its release.
     scrolling: boolean;
 
-    rowsSelected: boolean;
-    colsSelected: boolean;
     rowsResizing: boolean;
     rowsResizeStart: number[];
     colsResizing: boolean;
@@ -219,8 +217,6 @@ export function defaultContext(refs: RefValues): Context {
 
         scrolling: false,
 
-        rowsSelected: false,
-        colsSelected: false,
         rowsResizing: false,
         rowsResizeStart: [],
         colsResizing: false,

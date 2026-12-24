@@ -6,11 +6,10 @@
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
-import type { Selection } from '../types';
 import { reachView } from '../view';
 import { mergeBorder, mergeMoveMain } from './cell';
 import { freezeOf } from './freeze';
-import { cellSelection, normalizeSelection, reshaped } from './selection';
+import { cellSelection, extendSelection, replaceLast, reshaped } from './selection';
 
 type Axis = 'row' | 'column';
 
@@ -82,19 +81,9 @@ function lineOnScreen(sheet: Sheet, axis: Axis, line: number, index: number): nu
     return walk(index > 0) ?? walk(index < 0) ?? to;
 }
 
-// Spans the last range from its focus to row `to.row` or column `to.column`, then grows it over every merge it meets,
-// a merged focus's own included; an axis left out keeps its span. The view follows the range's far end.
+// Extends the last range to row `to.row` or column `to.column`, and the view follows its far end.
 export function extendFocusTo(ctx: Context, to: { row?: number; column?: number }) {
-    const last = ctx.selections?.at(-1);
-    const rf = last?.row_focus;
-    const cf = last?.column_focus;
-    if (!last || rf == null || cf == null) return;
-    let rows = to.row == null ? last.row : [Math.min(rf, to.row), Math.max(rf, to.row)];
-    let columns = to.column == null ? last.column : [Math.min(cf, to.column), Math.max(cf, to.column)];
-    // Only the lines matter here: normalizeSelection sets the pixels again.
-    const grown = mergeMoveMain(ctx, columns, rows, 0, 0, 0, 0);
-    if (grown) [columns, rows] = grown;
-    replaceLast(ctx, reshaped(last, rows, columns));
+    extendSelection(ctx, to);
     scrollToHighlightCell(ctx, to.row ?? -1, to.column ?? -1);
 }
 
@@ -204,8 +193,4 @@ function scrollToHighlightCell(ctx: Context, r: number, c: number) {
     if (request.left != null || request.top != null) {
         ctx.scrollRequest = request;
     }
-}
-
-function replaceLast(ctx: Context, selection: Selection) {
-    ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), selection]);
 }

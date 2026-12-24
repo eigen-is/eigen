@@ -7,7 +7,7 @@
 import { pressClosesMenu } from '@workspace/ui/components/menubar';
 import type { Context } from '../context';
 import { caretTakesRange, cellFocus, deselectFloatingObject, getCellDataValidation } from '../modules';
-import { mergeBorder, mergeMoveMain } from '../modules/cell';
+import { mergeBorder } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
 import type { CellGlyph } from '../modules/cell-glyph';
 import { cellGlyphAt } from '../modules/cell-glyph';
@@ -15,7 +15,7 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { activeCell, cellSelection, normalizeSelection, reshaped, selectAll } from '../modules/selection';
+import { cellSelection, extendSelection, normalizeSelection, selectAll } from '../modules/selection';
 import { cellRange, wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
@@ -127,18 +127,10 @@ export function handleCellAreaMouseDown(
     }
     ctx.selectionActive = true;
 
-    // Each arm sets only lines and a focus: normalizeSelection below sets every selection's pixels.
+    // Shift aside, each arm sets only lines and a focus: normalizeSelection below sets every selection's pixels.
     const pressed = { row: [row, lastRow], column: [column, lastColumn], row_focus: row, column_focus: column };
     if (e.shiftKey) {
-        const from = ctx.selections?.at(-1);
-        const focus = activeCell(ctx.selections);
-        if (from && focus) {
-            let toRows = [Math.min(focus.row, row), Math.max(focus.row, row)];
-            let toColumns = [Math.min(focus.column, column), Math.max(focus.column, column)];
-            const grown = mergeMoveMain(ctx, toColumns, toRows, 0, 0, 0, 0);
-            if (grown) [toColumns, toRows] = grown;
-            ctx.selections = [...(ctx.selections ?? []).slice(0, -1), reshaped(from, toRows, toColumns)];
-        }
+        extendSelection(ctx, { row, column });
     } else if (e.ctrlKey || e.metaKey) {
         // Cmd/Ctrl+click on a selected cell deselects it. A duplicate range would collide on the overlay's React key
         // and leave a stuck highlight until reload.

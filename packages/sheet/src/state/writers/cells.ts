@@ -218,12 +218,14 @@ export function autosum(ctx: Context, apply: Apply, name: string): void {
         const numbers = Array.from({ length: last - first + 1 }, (_, at) => number(...cell(first + at)));
         const blank = numbers.every((isNumber, at) => !isNumber && !held(...cell(first + at)));
         if (blank && blanksSum) {
-            if (numbersStart(focus, fix, down) === undefined) {
+            // From an end of the line, though the active cell can be anywhere in it.
+            const from = focus === last ? last : first;
+            if (numbersStart(from, fix, down) === undefined) {
                 open(...(down ? ([focus, fix] as const) : ([fix, focus] as const)));
                 return;
             }
             for (let step = 0; step <= last - first; step += 1) {
-                const at = focus === first ? first + step : last - step;
+                const at = from === first ? first + step : last - step;
                 const start = numbersStart(at, fix, down);
                 if (start === undefined) break;
                 const [r, c] = cell(at);
