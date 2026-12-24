@@ -1,11 +1,12 @@
-// The pictures an Office import brings in: which parts, by type, each read raw and never parsed, and each one media
-// file named per import, so an import beside an earlier one's pictures overwrites none. Every Office reader shares these
-// rules, the caps on how many and how many bytes, and the words a picture left out leaves.
+// The pictures an Office import brings in: which parts, by type, each stored as it is but for the mark that turns a
+// photo, and each one media file named per import, so an import beside an earlier one's pictures overwrites none. Every
+// Office reader shares these rules, the caps on how many and how many bytes, and the words a picture left out leaves.
 
 import type { ZipReader } from '../core/zip';
 import { IMAGE_EXTENSION_BY_MIME, MIME_ALIASES } from '../ooxml/drawingml';
 import type { OoxmlPackage, Relationship } from '../ooxml/opc';
 import { relTarget } from '../ooxml/opc';
+import { uprightJpeg } from './upright-jpeg';
 
 // What an import stores a picture part as. A docx keeps every type it has an extension for, as Word keeps a figure it
 // can't draw. A slide and a sheet keep only the types they draw, and leave any other out and count it.
@@ -80,6 +81,8 @@ export function importMedia(
 ): MediaFiles {
     const prefix = `${format}-${crypto.randomUUID()}`;
     const media: ImportedMedia[] = [];
+    // A doc reads no quarter turn, so a photo Word turned a quarter needs its mark to stand up.
+    const lastMark = format === 'docx' ? 4 : 8;
     const names = new Map<string, string | undefined>();
     let bytes = 0;
     return {
@@ -90,13 +93,15 @@ export function importMedia(
             bytes += part.size;
             const data = read(part.path);
             const name = data && `${prefix}-image-${media.length + 1}.${part.extension}`;
-            // A view of the bytes read, not a copy of them.
-            if (name)
+            if (name) {
+                // A view of the bytes read, not a copy of them.
+                const stored = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
                 media.push({
                     name,
                     contentType: part.contentType,
-                    data: Buffer.from(data.buffer, data.byteOffset, data.byteLength),
+                    data: uprightJpeg(stored, lastMark),
                 });
+            }
             names.set(part.path, name);
             return name;
         },
