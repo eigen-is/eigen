@@ -2,6 +2,7 @@
 // open, close and open again. A desktop shows the main alone, since its host puts the detail in its own right slot.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
+import { LAYOUT } from '../../../layout-value';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
@@ -31,22 +32,7 @@ function Page() {
 
 async function render(isMobile: boolean) {
     mounts = 0;
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        documentPeople: null,
-        setDocumentPeople: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet: false,
-    };
+    const layout = { ...LAYOUT, isMobile };
     const rendered = await renderInDocument(
         createElement(LayoutContext.Provider, { value: layout }, createElement(Page)),
     );

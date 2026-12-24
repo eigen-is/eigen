@@ -13,6 +13,7 @@ import type { DocSearchController } from '@workspace/lib/types/doc-search';
 import { drivePath } from '../../drive-path';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { LAYOUT } from '../../layout-value';
 import { clickRow, openSubmenu } from '../../menu-rows';
 import { renderInDocument } from '../../render-in-document';
 
@@ -233,22 +234,7 @@ async function openCanvas(
     history = browser ? router.createBrowserHistory() : router.createMemoryHistory({ initialEntries: entries });
     const memory = router.createRouter({ routeTree: root.addChildren([page]), history });
     await memory.load();
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        documentPeople: null,
-        setDocumentPeople: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet,
-    };
+    const layout = { ...LAYOUT, isMobile, isTablet };
     ({ unmount } = await renderInDocument(
         createElement(
             LayoutContext.Provider,

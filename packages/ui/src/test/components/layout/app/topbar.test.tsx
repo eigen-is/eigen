@@ -10,6 +10,7 @@ import { getDemoEnterUrl, getSpaceAppUrl } from '@workspace/lib/api';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { ReactNode } from 'react';
 import { installHappyDom } from '../../../happy-dom';
+import { LAYOUT } from '../../../layout-value';
 import { rowLabel } from '../../../menu-rows';
 import { renderInDocument } from '../../../render-in-document';
 
@@ -60,22 +61,7 @@ const { act } = await import('react');
 const { LayoutContext } = await import('../../../../components/layout/app/layout-context');
 const { Topbar } = await import('../../../../components/layout/app/topbar');
 
-const layout = {
-    appName: 'blog',
-    setAppName: () => {},
-    documentTitle: '',
-    setDocumentTitle: () => {},
-    documentPeople: null,
-    setDocumentPeople: () => {},
-    sidebarOpen: false,
-    setSidebarOpen: () => {},
-    sidebarColumnShown: false,
-    sidebarMode: 'none' as const,
-    sidebarHidden: false,
-    setSidebarHidden: () => {},
-    isMobile: false,
-    isTablet: false,
-};
+const layout = { ...LAYOUT, appName: 'blog', sidebarMode: 'none' as const };
 
 async function renderBar(appName = 'blog', documentTitle = ''): Promise<HTMLElement> {
     const { container } = await renderInDocument(

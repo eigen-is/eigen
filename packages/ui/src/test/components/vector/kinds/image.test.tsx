@@ -2,7 +2,7 @@
 // doc: one picture, several, a selection with something else in it, and each command one undo step. Crop mode's ways in
 // and out, its drags and its arrow keys are here too. Reset, and a crop of a fitted picture, wait for the picture's size.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import { NO_FOLLOW } from '../../../awareness-peers';
+import { CANVAS_PROPS } from '../../../canvas-props';
 import { cropHandle, cropOverlay, drag, loadPictures, pointer } from '../../../crop-gestures';
 import { installHappyDom } from '../../../happy-dom';
 import { clickRow, menuRows } from '../../../menu-rows';
@@ -120,28 +120,15 @@ async function select(ids: string[], mayEdit = true) {
             Fragment,
             null,
             createElement(CanvasEditor, {
-                onCommentHover: () => {},
+                ...CANVAS_PROPS,
                 doc: canvas,
-                viewport: 'infinite',
-                styleDefaults: VECTOR_STYLE_DEFAULTS,
                 tool,
                 setTool,
-                toolLocked: false,
-                setToolLocked: () => {},
                 canEdit,
-                ownerId: 'owner',
-                mountId: 'mount',
-                fileName: 'Plan',
                 selectedIds,
                 setSelectedIds,
-                toggle: () => {},
-                aspectLocked: false,
                 croppingId,
                 setCroppingId,
-                publishCursor: () => {},
-                follow: NO_FOLLOW,
-                canvasRef: { current: null },
-                onTextEditingChange: () => {},
             }),
             canEdit &&
                 createElement(CanvasPropertiesPanel, {

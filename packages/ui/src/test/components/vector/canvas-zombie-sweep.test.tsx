@@ -1,7 +1,7 @@
 // An image a closed tab left with its upload's pending name is swept from the canvas a minute after it opens, by a
 // tab that may edit. A reader's sweep would be dropped by the server and leave their copy unlike everyone else's.
 import { afterAll, afterEach, expect, jest, mock, test } from 'bun:test';
-import { NO_FOLLOW } from '../../awareness-peers';
+import { CANVAS_PROPS } from '../../canvas-props';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -73,28 +73,11 @@ async function openAMinute(canEdit: boolean): Promise<number> {
         // A host mounts the canvas once the doc has been read, as Slides does once it has a frame.
         if (canvas.elements.length === 0) return null;
         return createElement(CanvasEditor, {
-            onCommentHover: () => {},
+            ...CANVAS_PROPS,
             doc: canvas,
-            viewport: 'infinite',
-            styleDefaults: VECTOR_STYLE_DEFAULTS,
-            tool: 'select',
-            setTool: () => {},
-            toolLocked: false,
-            setToolLocked: () => {},
             canEdit,
-            ownerId: 'owner',
-            mountId: 'mount',
-            fileName: 'Plan',
             selectedIds: [],
             setSelectedIds: () => {},
-            toggle: () => {},
-            aspectLocked: false,
-            croppingId: null,
-            setCroppingId: () => {},
-            publishCursor: () => {},
-            follow: NO_FOLLOW,
-            canvasRef: { current: null },
-            onTextEditingChange: () => {},
         });
     }
     ({ unmount } = await renderInDocument(

@@ -3,7 +3,7 @@
 // place a box. The keys belong to the menu. Once a menu or a select of the properties panel the mouse opened has closed,
 // the keys are the canvas's again.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import { NO_FOLLOW } from '../../awareness-peers';
+import { CANVAS_PROPS } from '../../canvas-props';
 import { installHappyDom } from '../../happy-dom';
 import { clickRow } from '../../menu-rows';
 import { nextTask, pickOption, pressKeyAtFocus } from '../../pointer-press';
@@ -83,28 +83,12 @@ async function render(tool: VectorTool, selected: string[] = []) {
         const [selectedIds, setSelectedIds] = useState(selected);
         selection = selectedIds;
         const editor = createElement(CanvasEditor, {
-            onCommentHover: () => {},
+            ...CANVAS_PROPS,
             doc: canvas,
-            viewport: 'infinite',
-            styleDefaults: VECTOR_STYLE_DEFAULTS,
             tool,
             setTool: (picked: VectorTool) => toolPicks.push(picked),
-            toolLocked: false,
-            setToolLocked: () => {},
-            canEdit: true,
-            ownerId: 'owner',
-            mountId: 'mount',
-            fileName: 'Plan',
             selectedIds,
             setSelectedIds,
-            toggle: () => {},
-            aspectLocked: false,
-            croppingId: null,
-            setCroppingId: () => {},
-            publishCursor: () => {},
-            follow: NO_FOLLOW,
-            canvasRef: { current: null },
-            onTextEditingChange: () => {},
         });
         const panel = createElement(CanvasPropertiesPanel, {
             elements: canvas.elements,

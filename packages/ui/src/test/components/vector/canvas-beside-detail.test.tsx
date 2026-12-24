@@ -3,7 +3,7 @@
 // and Esc closes the column at once. Otherwise Esc goes to the canvas first: one it uses to deselect leaves the column
 // open for the next, and with nothing to cancel the column closes at once.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import { NO_FOLLOW } from '../../awareness-peers';
+import { CANVAS_PROPS } from '../../canvas-props';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -86,28 +86,10 @@ async function render(selected: string[]) {
             Fragment,
             null,
             createElement(CanvasEditor, {
-                onCommentHover: () => {},
+                ...CANVAS_PROPS,
                 doc: canvas,
-                viewport: 'infinite',
-                styleDefaults: VECTOR_STYLE_DEFAULTS,
-                tool: 'select',
-                setTool: () => {},
-                toolLocked: false,
-                setToolLocked: () => {},
-                canEdit: true,
-                ownerId: 'owner',
-                mountId: 'mount',
-                fileName: 'Plan',
                 selectedIds,
                 setSelectedIds,
-                toggle: () => {},
-                aspectLocked: false,
-                croppingId: null,
-                setCroppingId: () => {},
-                publishCursor: () => {},
-                follow: NO_FOLLOW,
-                canvasRef: { current: null },
-                onTextEditingChange: () => {},
             }),
             createElement(DetailColumn, {
                 width: 'detail',

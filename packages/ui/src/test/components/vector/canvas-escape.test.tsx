@@ -1,7 +1,7 @@
 // An Escape the canvas uses, to deselect or to drop back to the select tool, is marked as used, so a detail column
 // beside it stays open until the next one. An Escape with nothing to cancel is left for the column.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import { NO_FOLLOW } from '../../awareness-peers';
+import { CANVAS_PROPS } from '../../canvas-props';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -72,28 +72,12 @@ async function render(tool: VectorTool, selected: string[]) {
         const [selectedIds, setSelectedIds] = useState(selected);
         selection = selectedIds;
         return createElement(CanvasEditor, {
-            onCommentHover: () => {},
+            ...CANVAS_PROPS,
             doc: canvas,
-            viewport: 'infinite',
-            styleDefaults: VECTOR_STYLE_DEFAULTS,
             tool,
             setTool: (picked: VectorTool) => toolPicks.push(picked),
-            toolLocked: false,
-            setToolLocked: () => {},
-            canEdit: true,
-            ownerId: 'owner',
-            mountId: 'mount',
-            fileName: 'Plan',
             selectedIds,
             setSelectedIds,
-            toggle: () => {},
-            aspectLocked: false,
-            croppingId: null,
-            setCroppingId: () => {},
-            publishCursor: () => {},
-            follow: NO_FOLLOW,
-            canvasRef: { current: null },
-            onTextEditingChange: () => {},
         });
     }
     const rendered = await renderInDocument(

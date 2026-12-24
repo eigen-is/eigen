@@ -11,6 +11,7 @@ import type { FileEvent } from '@workspace/lib/types/file-history';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
@@ -231,22 +232,7 @@ async function openBoard(entries: string[], { browser = false, isMobile = false,
     history = browser ? router.createBrowserHistory() : router.createMemoryHistory({ initialEntries: entries });
     const memory = router.createRouter({ routeTree: root.addChildren([page]), history });
     await memory.load();
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        documentPeople: null,
-        setDocumentPeople: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet: false,
-    };
+    const layout = { ...LAYOUT, isMobile };
     ({ unmount } = await renderInDocument(
         createElement(
             LayoutContext.Provider,

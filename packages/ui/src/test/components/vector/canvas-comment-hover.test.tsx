@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DocSearchController } from '@workspace/lib/types/doc-search';
-import { NO_FOLLOW } from '../../awareness-peers';
+import { CANVAS_PROPS } from '../../canvas-props';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
@@ -124,26 +124,9 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 const canvasProps = {
-    viewport: 'infinite' as const,
-    styleDefaults: VECTOR_STYLE_DEFAULTS,
-    tool: 'select' as const,
-    setTool: () => {},
-    toolLocked: false,
-    setToolLocked: () => {},
-    canEdit: true,
-    ownerId: 'owner',
-    mountId: 'mount',
-    fileName: 'Plan',
+    ...CANVAS_PROPS,
     selectedIds: [],
     setSelectedIds: () => {},
-    toggle: () => {},
-    aspectLocked: false,
-    croppingId: null,
-    setCroppingId: () => {},
-    publishCursor: () => {},
-    follow: NO_FOLLOW,
-    canvasRef: { current: null },
-    onTextEditingChange: () => {},
     commentCards: cards,
 };
 

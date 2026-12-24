@@ -11,6 +11,7 @@ import { waitUntil } from '@workspace/lib/test/wait-until';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { messageBox, pressInBox, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { answerUploads } from '../../fixtures/answered-upload';
@@ -175,7 +176,7 @@ async function render({
             component: () =>
                 createElement(
                     LayoutContext,
-                    { value: { ...LAYOUT, isMobile, isTablet } },
+                    { value: { ...layout, isMobile, isTablet } },
                     createElement(
                         PreviewProvider,
                         null,
@@ -191,22 +192,7 @@ async function render({
     ({ unmount } = await renderInDocument(createElement(RouterProvider, { router })));
 }
 
-const LAYOUT = {
-    appName: 'Docs',
-    setAppName: () => {},
-    documentTitle: '',
-    setDocumentTitle: () => {},
-    documentPeople: null,
-    setDocumentPeople: () => {},
-    sidebarOpen: false,
-    setSidebarOpen: () => {},
-    sidebarColumnShown: false,
-    sidebarMode: 'none' as const,
-    sidebarHidden: true,
-    setSidebarHidden: () => {},
-    isMobile: false,
-    isTablet: false,
-};
+const layout = { ...LAYOUT, appName: 'Docs', sidebarMode: 'none' as const, sidebarHidden: true };
 
 // An action, with Tiptap's frame run as a browser runs it: after React has drawn what the action changed. happy-dom runs
 // a frame before act lets React draw, when the band the caret goes to is not editable yet.

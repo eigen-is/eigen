@@ -16,6 +16,7 @@ import type { RulesKind } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactElement, ReactNode } from 'react';
 import { cellsOf } from '../../../../../../packages/sheet/src/engine/book/handle';
@@ -363,22 +364,7 @@ async function renderEditor(
     history = router.createMemoryHistory({ initialEntries: entries });
     const memory = router.createRouter({ routeTree: root.addChildren([page]), history });
     await memory.load();
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        documentPeople: null,
-        setDocumentPeople: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet,
-    };
+    const layout = { ...LAYOUT, isMobile, isTablet };
     ({ unmount } = await renderInDocument(
         createElement(
             LayoutContext.Provider,

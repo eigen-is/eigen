@@ -2,6 +2,7 @@
 // alike, so on a phone they sit away from the column's back arrow. Its keys work again after the mouse picked a view.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { pickOption, pressKeyAtFocus, selectTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -36,22 +37,7 @@ async function renderToolbar(isMobile: boolean): Promise<string[]> {
     });
     await router.load();
     pathname = () => router.state.location.pathname;
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        documentPeople: null,
-        setDocumentPeople: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet: false,
-    };
+    const layout = { ...LAYOUT, isMobile };
     const rendered = await renderInDocument(
         createElement(LayoutContext.Provider, { value: layout }, createElement(RouterProvider, { router })),
     );

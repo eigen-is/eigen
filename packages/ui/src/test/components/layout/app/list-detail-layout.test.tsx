@@ -5,6 +5,7 @@
 // fills the body and scrolls itself.
 import { afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
+import { LAYOUT } from '../../../layout-value';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
@@ -21,22 +22,7 @@ const onClose = mock(() => {});
 async function render(selected: boolean, isMobile = false, fillDetail = false) {
     await unmount();
     onClose.mockClear();
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        documentPeople: null,
-        setDocumentPeople: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet: false,
-    };
+    const layout = { ...LAYOUT, isMobile };
     const page = createElement(ListDetailLayout, {
         listToolbar: 'List toolbar',
         detail: selected ? 'The detail' : undefined,

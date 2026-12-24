@@ -3,6 +3,7 @@
 // it too, unless a handler before it used the key, the focus is in a field or a dialog is open.
 import { afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
+import { LAYOUT } from '../../../layout-value';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
@@ -22,22 +23,7 @@ type Options = { isMobile?: boolean; title?: string; withBack?: boolean; extra?:
 async function render({ isMobile = false, title, withBack = false, extra }: Options = {}) {
     onClose.mockClear();
     onBack.mockClear();
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        documentPeople: null,
-        setDocumentPeople: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet: false,
-    };
+    const layout = { ...LAYOUT, isMobile };
     const column = createElement(DetailColumn, {
         width: 'detail',
         title,

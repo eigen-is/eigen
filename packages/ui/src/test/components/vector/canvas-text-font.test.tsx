@@ -3,8 +3,8 @@
 // measured whenever its text or font changes, once the slices of its text have loaded, and a box pasted before its
 // slices arrive is measured again once they have.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import { NO_FOLLOW } from '../../awareness-peers';
 import { stubCanvasMeasure } from '../../canvas-measure';
+import { CANVAS_PROPS } from '../../canvas-props';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -124,28 +124,11 @@ async function render(canEdit = true): Promise<HTMLElement> {
         const [editable, setEditable] = useState(canEdit);
         setCanEdit = setEditable;
         return createElement(CanvasEditor, {
-            onCommentHover: () => {},
+            ...CANVAS_PROPS,
             doc: canvas,
-            viewport: 'infinite',
-            styleDefaults: VECTOR_STYLE_DEFAULTS,
-            tool: 'select',
-            setTool: () => {},
-            toolLocked: false,
-            setToolLocked: () => {},
             canEdit: editable,
-            ownerId: 'owner',
-            mountId: 'mount',
-            fileName: 'Plan',
             selectedIds,
             setSelectedIds,
-            toggle: () => {},
-            aspectLocked: false,
-            croppingId: null,
-            setCroppingId: () => {},
-            publishCursor: () => {},
-            follow: NO_FOLLOW,
-            canvasRef: { current: null },
-            onTextEditingChange: () => {},
         });
     }
     const rendered = await renderInDocument(

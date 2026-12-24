@@ -88,6 +88,7 @@
     "./test/form-contract": "./src/test/form-contract.ts",
     "./test/happy-dom": "./src/test/happy-dom.ts",
     "./test/hover-reveal": "./src/test/hover-reveal.ts",
+    "./test/layout-value": "./src/test/layout-value.ts",
     "./test/menu-rows": "./src/test/menu-rows.ts",
     "./test/pointer-press": "./src/test/pointer-press.ts",
     "./test/press-enter": "./src/test/press-enter.ts",

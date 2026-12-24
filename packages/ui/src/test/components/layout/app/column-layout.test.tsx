@@ -2,6 +2,7 @@
 // layout.test.ts pins. A phone's column has a back, a lone chevron named "Back", and a desktop's has none.
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '../../../happy-dom';
+import { LAYOUT } from '../../../layout-value';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
@@ -13,22 +14,7 @@ const { Column } = await import('../../../../components/layout/app/column-layout
 type Width = 'flex' | 'sidebar' | 'list' | 'detail' | 'panel';
 
 async function render(width: Width, isMobile = false) {
-    const layout = {
-        appName: '',
-        setAppName: () => {},
-        documentTitle: '',
-        setDocumentTitle: () => {},
-        documentPeople: null,
-        setDocumentPeople: () => {},
-        sidebarOpen: false,
-        setSidebarOpen: () => {},
-        sidebarColumnShown: false,
-        sidebarMode: 'collapsible' as const,
-        sidebarHidden: false,
-        setSidebarHidden: () => {},
-        isMobile,
-        isTablet: false,
-    };
+    const layout = { ...LAYOUT, isMobile };
     const column = createElement(Column, { id: 'c', width, onBack: () => {}, children: 'Body' });
     const { container, unmount } = await renderInDocument(
         createElement(LayoutContext.Provider, { value: layout }, column),
