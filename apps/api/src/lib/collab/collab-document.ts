@@ -276,8 +276,10 @@ export class CollabDocument {
 
             // Applying fires the awareness 'update' handler, which sends the change to the other peers.
             awarenessProtocol.applyAwarenessUpdate(this.awareness, awarenessUpdate, conn);
-            // A removed id is freed, so a client that recycles its ids never gets stuck at the cap.
+            // A removed id is freed, so a client that recycles its ids never gets stuck at the cap. An id whose state is
+            // still there keeps its owner: the removal had an old clock, or the frame set the id again after it.
             for (const id of removed) {
+                if (this.awareness.getStates().has(id)) continue;
                 owned.delete(id);
                 this.clientIdOwners.delete(id);
             }

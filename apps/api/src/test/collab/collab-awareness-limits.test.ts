@@ -211,6 +211,39 @@ describe('Collab awareness limits', () => {
         }
     });
 
+    // The document keeps the state after both, as a later clock in a frame wins and an older one is ignored.
+    test.each([
+        ['before its state in one frame', [{ clock: 1, state: null }, { clock: 2 }], []],
+        ['with a clock older than its state', [{ clock: 2 }], [{ clock: 1, state: null }]],
+    ])('a removal of a client id %s leaves the id with its connection', async (_label, first, second) => {
+        const home = await getHome(ctx.alice.user.id);
+        const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+        const send = makeSpyConn();
+        const peer = makeSpyConn();
+        collab.subscribe(home.user, send);
+        collab.subscribe(home.user, peer);
+        const frame = (clientId: number, entries: { clock: number; state?: null }[]) =>
+            awarenessFrame(entries.map((entry) => ({ clientId, state: { user: { userId: home.user.id } }, ...entry })));
+        try {
+            const start = peer.sent.length;
+            // The connection may hold eight ids, so the ninth and tenth are dropped.
+            for (let i = 0; i < 10; i++) {
+                const clientId = clientIdSeq++;
+                for (const entries of [first, second]) {
+                    if (entries.length > 0)
+                        await collab.handleMessage(send, frame(clientId, entries), async () => true);
+                }
+            }
+            expect(peer.sent.length).toBe(start + 8);
+            collab.unsubscribe(send);
+            // The eight leave with their connection, in one removal.
+            expect(peer.sent.length).toBe(start + 9);
+        } finally {
+            collab.unsubscribe(send);
+            collab.unsubscribe(peer);
+        }
+    });
+
     test('a client id is free again after its owning connection disconnects', async () => {
         const home = await getHome(ctx.alice.user.id);
         const collab = await home.drive.getCollabDocument(aliceMountId, docId);
