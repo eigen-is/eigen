@@ -99,6 +99,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Security
 
+- **Forged cursors** — someone with only read access can no longer use a broken cursor to delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
 - **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
 - **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or very old repeating events no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB

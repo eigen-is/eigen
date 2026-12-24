@@ -1,8 +1,8 @@
 // What tests share to drive a CollabDocument: a stand-in for a browser tab's WebSocket that records every frame the
-// document sends it and how it was closed, and the frames a tab sends, such as an edit. Collab, backup and drive tests
-// hand both to a document they opened through the Home, and send the same frames over a real socket.
+// document sends it and how it was closed, and the frames a tab sends, such as an edit or a cursor. Collab, backup and
+// drive tests hand both to a document they opened through the Home, and send the same frames over a real socket.
 
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
+import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
@@ -67,4 +67,22 @@ export function syncFrame(write: (encoder: encoding.Encoder) => void): Uint8Arra
 // The frame a tab sends for an edit: the whole of `doc` as one sync update.
 export function syncUpdateMessage(doc: Y.Doc): Uint8Array<ArrayBuffer> {
     return syncFrame((encoder) => syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc)));
+}
+
+// One awareness frame in the layout y-protocols' encodeAwarenessUpdate produces: a count, then per entry a client id, a
+// clock and a state. So a test decides every value on the wire.
+export function awarenessFrame(
+    entries: { clientId: number; clock: number; state: unknown }[],
+): Uint8Array<ArrayBuffer> {
+    const update = encoding.createEncoder();
+    encoding.writeVarUint(update, entries.length);
+    for (const { clientId, clock, state } of entries) {
+        encoding.writeVarUint(update, clientId);
+        encoding.writeVarUint(update, clock);
+        encoding.writeVarString(update, JSON.stringify(state));
+    }
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, COLLAB_AWARENESS_MESSAGE);
+    encoding.writeVarUint8Array(encoder, encoding.toUint8Array(update));
+    return new Uint8Array(encoding.toUint8Array(encoder));
 }
