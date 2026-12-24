@@ -183,6 +183,9 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
                 if (!socket.synced && Date.now() < syncDeadline) socket.wsLastMessageReceived = Date.now();
             }, SYNC_WAIT_TICK_MS);
 
+            // y-protocols numbers each presence state and refuses a number it has seen, so after a drop everyone would
+            // stay gone until their state renews, up to 18 s. So this tab forgets the others' numbers and renews its own.
+            const { awareness } = socket;
             let offlineTimer: ReturnType<typeof setTimeout> | undefined;
             const handleStatus: Parameters<typeof socket.on<'status'>>[1] = ({ status }) => {
                 if (status === 'connected') {
@@ -190,9 +193,11 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
                     clearTimeout(offlineTimer);
                     offlineTimer = undefined;
                     setConnected(true);
+                    awareness.setLocalState(awareness.getLocalState());
                     return;
                 }
                 if (status !== 'disconnected') return;
+                for (const id of [...awareness.meta.keys()]) if (id !== awareness.clientID) awareness.meta.delete(id);
                 // A silently dead socket keeps `wsconnected` true until y-websocket's 30s silence check
                 // fires, so updates made meanwhile looked sent. The close is the first honest signal.
                 if (pendingUpdateRef.current) setUnsyncedEdits(true);
