@@ -156,6 +156,20 @@ describe('Editor', () => {
             expect((await editorGet(uploaded.id)).content).toBe('original');
         });
 
+        test('a save that sends the frontmatter apart, as a 0.5.2 tab does, is refused', async () => {
+            const original = '---\ntitle: Kept\n---\n# Body';
+            const uploaded = await uploadTextFile('old-tab.md', original, 'text/markdown');
+            const initial = await editorGet(uploaded.id);
+
+            const { status } = await editorPut(uploaded.id, {
+                content: '# Changed',
+                frontmatter: 'title: Kept',
+                expectedEtag: initial.etag,
+            });
+            expect(status).toBe(422);
+            expect((await editorGet(uploaded.id)).content).toBe(original);
+        });
+
         // Another writer, such as a WebDAV PUT without If-Match, lands after the save lets go of the
         // file's lock and before it answers. The save still answers its own etag, so its next save is a
         // conflict and doesn't overwrite the other change.
