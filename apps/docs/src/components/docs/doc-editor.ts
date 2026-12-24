@@ -63,6 +63,7 @@ import type { EquationOptions } from './extensions/equation';
 import { Equation } from './extensions/equation';
 import type { FigureOptions } from './extensions/figure';
 import { Figure } from './extensions/figure';
+import { isCropping, setCropping } from './extensions/figure-frame';
 import type { FootnoteOptions } from './extensions/footnote';
 import { Footnote } from './extensions/footnote';
 import { PageNumber } from './extensions/page-number';
@@ -103,6 +104,8 @@ function swapFigureMediaName(editor: Editor, pendingName: string, newName: strin
                 tr.delete(pos, pos + node.nodeSize);
             } else {
                 tr.setNodeAttribute(pos, 'mediaName', newName);
+                // Crop mode knows its picture by name.
+                if (isCropping(editor.state) && pos === tr.selection.from) setCropping(tr, newName);
             }
         }
         // A story's image takes its name too, a change to a story the body otherwise never makes.
