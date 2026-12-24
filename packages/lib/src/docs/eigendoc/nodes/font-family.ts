@@ -7,6 +7,7 @@
 import { FontFamily } from '@tiptap/extension-text-style';
 import { fontLineHeight, fontNameToCss, getFontName } from '../../../constants/fonts';
 import { LINE_SPACING_PROPERTY } from '../paragraph-format';
+import { isStyleValue } from './style-value';
 
 export const EigenFontFamily = FontFamily.extend({
     addGlobalAttributes() {
@@ -22,7 +23,7 @@ export const EigenFontFamily = FontFamily.extend({
                         },
                         renderHTML: (attributes) => {
                             const value = attributes['fontFamily'];
-                            if (!value || typeof value !== 'string') return {};
+                            if (!value || !isStyleValue(value)) return {};
                             const fontLine = fontLineHeight(getFontName(value));
                             return {
                                 style: `font-family: ${fontNameToCss(value)}; line-height: calc(var(${LINE_SPACING_PROPERTY}) * ${fontLine})`,

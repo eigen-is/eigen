@@ -22,6 +22,7 @@ import type {
 import {
     BLOCK_ONLY_FIGURE_PARENTS,
     chartSvg,
+    codeLanguageClass,
     FOOTNOTE_PARAGRAPH,
     figureLayoutStyle,
     figurePictureData,
@@ -88,7 +89,7 @@ export function renderDocHtml(
     },
 ): string {
     const content = inEditorMarkOrder(
-        withTrailingBreaks(withBodyOnlyPositions(flattenNestedStories(json), options?.band ?? false)),
+        withTrailingBreaks(withBodyOnlyPositions(withReadWidths(flattenNestedStories(json)), options?.band ?? false)),
     );
     const footnotes = options?.pageFootnotes ? undefined : footnoteList();
     const highlight = codeHighlighter();
@@ -159,16 +160,30 @@ function withBodyOnlyPositions(node: JSONContent, inFlow: boolean): JSONContent 
     return inner;
 }
 
+// A peer can store any JSON as a cell's widths, and TipTap's table writes them into its style, where a string would add
+// declarations of its own. A column whose width is no width gets 0, which TipTap draws as one with none.
+function withReadWidths(node: JSONContent): JSONContent {
+    const content = node.content?.map(withReadWidths);
+    const colwidth: unknown = node.attrs?.['colwidth'];
+    const widths = Array.isArray(colwidth) ? colwidth.map((width) => (isWidth(width) ? width : 0)) : null;
+    return {
+        ...node,
+        ...(content && { content }),
+        ...(colwidth !== undefined && { attrs: { ...node.attrs, colwidth: widths } }),
+    };
+}
+
 // A peer can store any JSON as the language.
 function renderCodeBlockNode(node: Node, highlight: CodeHighlighter): string {
     const attr = node.attrs['language'];
     const language = typeof attr === 'string' ? attr : '';
     const code = node.textContent;
     const highlighted = hastToHtml(highlight(language, code));
-    const langClass = language ? ` language-${escapeHtml(language)}` : '';
+    const languageClass = codeLanguageClass(language);
+    const classes = languageClass ? `hljs ${escapeHtml(languageClass)}` : 'hljs';
     // withTrailingBreaks' rule: a code block holds only text, so it ends open when empty or in a newline.
     const trailingBreak = code === '' || code.endsWith('\n') ? '<br>' : '';
-    return `<pre><code class="hljs${langClass}">${highlighted}${trailingBreak}</code></pre>`;
+    return `<pre><code class="${classes}">${highlighted}${trailingBreak}</code></pre>`;
 }
 
 // TipTap's table as the export draws it, at the widths withTablesFitted fitted, which may be under TipTap's 25 px

@@ -4,7 +4,7 @@
 
 import { getItemMapRoot, readBoard } from '@workspace/lib/collab/yjs-utils';
 import { isCommentCard, readCard } from '@workspace/lib/comments/read-card';
-import { COLOR_SURFACE_CLASS, colorSurfaceStyle, readHexColor } from '@workspace/lib/constants/colors';
+import { COLOR_SURFACE_CLASS, colorSurfaceStyle } from '@workspace/lib/constants/colors';
 import { countTaskItems, escapeHtml } from '@workspace/lib/html';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type * as Y from 'yjs';
@@ -61,10 +61,9 @@ function renderCard(
     { title, description, color, attachments = [] }: CommentCard,
     mediaUrls: Map<string, string>,
 ): string {
-    const hex = readHexColor(color);
     const surface =
-        hex &&
-        Object.entries(colorSurfaceStyle(hex))
+        color &&
+        Object.entries(colorSurfaceStyle(color))
             .map(([name, value]) => `${name}:${value}`)
             .join(';');
     const cover = attachments.flatMap((a) => (typeof a === 'string' && mediaUrls.get(a)) || [])[0];

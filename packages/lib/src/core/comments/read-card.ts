@@ -1,9 +1,10 @@
 // One comment card out of a document's Y.Doc as a plain CommentCard. The hooks read every card of an open document
 // through it, and the API the cards a board's preview shows, so it loads no React and no DOM. A collaborator can write
-// any value into the doc, so this read is the boundary: a field of the wrong type reads as empty or absent, and the
-// caller hands in the sanitizer for the description, which everyone renders as HTML.
+// any value into the doc, so this read is the boundary: a field of the wrong type, or a color that is no #rrggbb, reads
+// as empty or absent, and the caller hands in the sanitizer for the description, which everyone renders as HTML.
 
 import * as Y from 'yjs';
+import { readHexColor } from '../../constants/colors';
 import type { ChatAttachment } from '../../types/chat';
 import type { CommentCard } from '../../types/comments';
 import { parseReference } from '../../types/owner';
@@ -28,7 +29,7 @@ export function readCard(id: string, yCard: YCommentCard, sanitize: (html: strin
         id,
         title: typeof title === 'string' ? title : '',
         description: typeof description === 'string' ? sanitize(description) : '',
-        color: typeof color === 'string' ? color : undefined,
+        color: readHexColor(color) ?? undefined,
         chatName: yCard.get('chatName'),
         creator: typeof creator === 'string' ? parseReference(creator)?.ref : undefined,
         createdAt: typeof createdAt === 'number' ? createdAt : undefined,
