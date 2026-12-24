@@ -8,7 +8,18 @@ import {
     MAX_STYLE_RUNS,
     MAX_VALUE_SLOTS,
 } from '@workspace/lib/sheets/limits';
-import type { Batch, CellContent, FormatOp, InputOp, Op, Placed, RecordOp, Rect, Run } from '@workspace/lib/sheets/ops';
+import type {
+    Batch,
+    CellContent,
+    FormatOp,
+    InputOp,
+    Op,
+    Placed,
+    RecordOp,
+    Rect,
+    Run,
+    Span,
+} from '@workspace/lib/sheets/ops';
 import { isStructural, LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -132,6 +143,22 @@ const comment = (id: string, row: number, column: number): RecordOp => ({
     set: { row, column },
     whole: 1,
 });
+const filter = (id: string, rect: Rect, sheet = 'a'): RecordOp => ({
+    kind: 'record',
+    sheet,
+    type: 'filter',
+    id,
+    set: { rect },
+    whole: 1,
+});
+const filterColumn = (id: string, column: number, rows: Span[]): RecordOp => ({
+    kind: 'record',
+    sheet: 'a',
+    type: 'filterColumn',
+    id,
+    set: { filter: 'f', column, rows },
+    whole: 1,
+});
 const fields = (sheet: string, set: Extract<RecordOp, { type: 'sheet' }>['set']): RecordOp => ({
     kind: 'record',
     sheet,
@@ -182,7 +209,7 @@ function clash(book: Workbook, a: Op, b: Op): boolean {
         if (a.sheet !== b.sheet) return false;
         if (a.type === 'merge' && b.type === 'merge') return true;
         const filters = (op: RecordOp) => op.type === 'filter' || op.type === 'filterColumn';
-        return filters(a) && filters(b) && (a.type === 'filter' || b.type === 'filter');
+        return filters(a) && filters(b);
     }
     return true;
 }
@@ -339,29 +366,27 @@ describe('engine/book/commutes — commutes', () => {
             ],
             [
                 'a new filter and a column of the live one',
-                { kind: 'record', sheet: 'a', type: 'filter', id: 'g', set: { rect: [0, 0, 9, 3] }, whole: 1 },
-                {
-                    kind: 'record',
-                    sheet: 'a',
-                    type: 'filterColumn',
-                    id: 'k2',
-                    set: { filter: 'f', column: 2, rows: [] },
-                    whole: 1,
-                },
-                {
-                    kind: 'record',
-                    sheet: 'a',
-                    type: 'filterColumn',
-                    id: 'k3',
-                    set: { filter: 'f', column: 3, rows: [] },
-                    whole: 1,
-                },
+                filter('g', [0, 0, 9, 3]),
+                filterColumn('k2', 2, []),
+                filter('g', [0, 0, 9, 3], 'b'),
             ],
             [
                 'two filters on one sheet',
-                { kind: 'record', sheet: 'a', type: 'filter', id: 'g', set: { rect: [0, 0, 9, 3] }, whole: 1 },
-                { kind: 'record', sheet: 'a', type: 'filter', id: 'h', set: { rect: [0, 0, 5, 3] }, whole: 1 },
-                { kind: 'record', sheet: 'b', type: 'filter', id: 'g', set: { rect: [0, 0, 9, 3] }, whole: 1 },
+                filter('g', [0, 0, 9, 3]),
+                filter('h', [0, 0, 5, 3]),
+                filter('g', [0, 0, 9, 3], 'b'),
+            ],
+            [
+                'two filters of one column',
+                filterColumn('k2', 2, [[31, 33]]),
+                filterColumn('k3', 2, [[35, 36]]),
+                filter('g', [0, 0, 9, 3], 'b'),
+            ],
+            [
+                'the rows of a column filter and a new filter of that column',
+                { kind: 'record', sheet: 'a', type: 'filterColumn', id: 'k', set: { rows: [[31, 33]] } },
+                filterColumn('k2', 1, [[35, 36]]),
+                comment('d', 31, 1),
             ],
             [
                 'a sheet hidden while another is',

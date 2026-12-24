@@ -98,7 +98,6 @@ type Side = {
     ids: Set<string>;
     merges: Set<string>;
     filters: Set<string>;
-    filterParts: Set<string>;
 };
 
 function sideOf(ops: readonly Op[]): Side {
@@ -111,7 +110,6 @@ function sideOf(ops: readonly Op[]): Side {
         ids: new Set(),
         merges: new Set(),
         filters: new Set(),
-        filterParts: new Set(),
     };
     const on = (sheet: string) => {
         let writes = side.sheets.get(sheet);
@@ -159,20 +157,20 @@ function sideOf(ops: readonly Op[]): Side {
             }
             side.ids.add(`${op.type} ${op.id}`);
             if (op.type === 'merge') side.merges.add(op.sheet);
-            if (op.type === 'filter') side.filters.add(op.sheet);
-            if (op.type === 'filter' || op.type === 'filterColumn') side.filterParts.add(op.sheet);
+            // A sheet has one filter and a column of it one record, so making either may remove another.
+            if (op.type === 'filter' || op.type === 'filterColumn') side.filters.add(op.sheet);
         }
     }
     return side;
 }
 
-// Whether an op of each side writes one thing, so their order shows in the bytes, a refusal or an inverse. A record op
-// also reads others: merges, the live filter and its columns, the names in use, and whether another sheet is shown.
+// Whether an op of each side may write one thing, so their order could show in the bytes, a refusal or an inverse. A
+// record op also reads others: merges, the live filter and its columns, names in use, and whether another sheet shows.
 function meet(book: Workbook, a: Side, b: Side): boolean {
     if ((a.renames && (b.renames || b.inputs)) || (b.renames && a.inputs)) return true;
     if ((a.hides && b.showsOrHides) || (b.hides && a.showsOrHides)) return true;
-    if (!a.ids.isDisjointFrom(b.ids) || !a.merges.isDisjointFrom(b.merges)) return true;
-    if (!a.filters.isDisjointFrom(b.filterParts) || !b.filters.isDisjointFrom(a.filterParts)) return true;
+    if (!a.ids.isDisjointFrom(b.ids)) return true;
+    if (!a.merges.isDisjointFrom(b.merges) || !a.filters.isDisjointFrom(b.filters)) return true;
     for (const [sheet, mine] of a.sheets) {
         const theirs = b.sheets.get(sheet);
         if (theirs && writesMeet(book.sheets.get(sheet)?.extras, mine, theirs)) return true;
