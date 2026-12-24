@@ -86,14 +86,16 @@ export function useFollow<V>(provider: WebsocketProvider | null, view: FollowVie
         const nothing = JSON.stringify(null);
         let sent = nothing;
         let mouse: unknown;
-        let cursor: unknown;
+        let cursor: string | undefined;
         let moved: LastMoved = 'cursor';
         const publish = () => {
             const { cursorField, read } = viewNow();
             const state = awareness.getLocalState() ?? {};
-            const nextCursor = cursorField && state[cursorField];
+            // An editor sends the same caret again when someone else types.
+            const nextCursor = JSON.stringify(cursorField && state[cursorField]);
             if (nextCursor !== cursor) moved = 'cursor';
-            if (state.mouse !== mouse) moved = state.mouse ? 'mouse' : 'cursor';
+            // A mouse that is new here may be one at rest when the follower came.
+            if (state.mouse !== mouse) moved = mouse && state.mouse ? 'mouse' : 'cursor';
             cursor = nextCursor;
             mouse = state.mouse;
             const next = document.hidden ? null : read(moved);

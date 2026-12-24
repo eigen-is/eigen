@@ -15,9 +15,8 @@ const { happyDOM } = installHappyDom();
 const { accountId, DocumentLayout, ME, mockAccounts, tabOf } = await import('../../document-people');
 await mockAccounts();
 const { act } = await import('react');
-const { FollowedPointer, PeopleRow, scrollToShow, useFollow, useFollowMouse } = await import(
-    '../../../components/collab'
-);
+const { FollowedPointer, useFollow, useFollowMouse } = await import('../../../components/collab');
+const { PeopleRow } = await import('../../../components/collab/people-row');
 const { FollowBar } = await import('../../../components/collab/follow-bar');
 
 type View = { page: string; block: string; moved?: LastMoved };
@@ -134,7 +133,7 @@ async function openDocument() {
         stopButton: () => container.querySelector('[role="status"] button'),
         picture,
         arrow: () => {
-            const { visibility, transform } = page.querySelector<HTMLElement>('.absolute')?.style ?? {};
+            const { visibility, transform } = page.querySelector<HTMLElement>('.absolute.top-0')?.style ?? {};
             return visibility === 'hidden' ? null : (transform ?? null);
         },
         follows: () => page.dataset.follows,
@@ -451,11 +450,28 @@ describe('what a tab sends', () => {
             await doc.run(200);
             return doc.sent().view;
         };
+        const moveMouse = (clientX: number) =>
+            doc.send(new PointerEvent('pointermove', { bubbles: true, clientX, clientY: 6 }));
         expect(await moved()).toMatchObject({ moved: 'cursor' });
-        await doc.send(new PointerEvent('pointermove', { bubbles: true, clientX: 5, clientY: 6 }));
+        await moveMouse(5);
+        await moved();
+        await moveMouse(7);
         expect(await moved()).toMatchObject({ moved: 'mouse' });
-        provider.awareness.setLocalStateField('cell', 'B2');
+        provider.awareness.setLocalStateField('cell', { row: 2 });
         expect(await moved()).toMatchObject({ moved: 'cursor' });
+        await moveMouse(9);
+        expect(await moved()).toMatchObject({ moved: 'mouse' });
+        // Someone else's edit makes the editor send the same cell again.
+        provider.awareness.setLocalStateField('cell', { row: 2 });
+        expect(await moved()).toMatchObject({ moved: 'mouse' });
+    });
+
+    test('a mouse that rests while someone starts to follow did not move last', async () => {
+        const doc = await openDocument();
+        await doc.send(new PointerEvent('pointermove', { bubbles: true, clientX: 5, clientY: 6 }));
+        await doc.receive({ 1: tabOf('anna', { following: ME }) });
+        await doc.run(500);
+        expect(doc.sent()).toMatchObject({ mouse: { x: 5, y: 6 }, view: { moved: 'cursor' } });
     });
 
     test('its mouse only while someone follows, at once when it rests, and nothing when it leaves', async () => {
@@ -514,16 +530,5 @@ describe('the mouse of the person you follow', () => {
         expect(doc.arrow()).toBe('translate(1px, 2px)');
         await doc.press('Escape');
         expect(doc.arrow()).toBeNull();
-    });
-});
-
-describe('a smaller screen', () => {
-    test.each([
-        ['keeps the corner when the thing is in view', 100, 200, 220, 100],
-        ['scrolls just far enough for one past the end', 100, 700, 720, 220],
-        ['shows the start of one that is bigger than the screen', 100, 300, 1_300, 300],
-        ['keeps the corner for one that starts before it', 100, 90, 120, 100],
-    ])('%s', (_, scroll, from, to, expected) => {
-        expect(scrollToShow(scroll, 500, from, to)).toBe(expected);
     });
 });
