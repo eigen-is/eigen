@@ -865,7 +865,7 @@ describe('a combo in the chart editor', () => {
         expect(editor.row('Type', 'Series').textContent).toBe('Line');
         expect(editor.row('Axis').textContent).toBe('Left axis');
         expect(editor.boxLabels()).toContain('Data labels');
-        // Only a line has a width of its own.
+        // A column draws no line, so it has no width of its own.
         await editor.choose('Series', 'Sun');
         expect(editor.rowsIn('Series')).toEqual(['Series', 'Type', 'Axis', 'Color']);
         expect(editor.changes).toEqual([]);
@@ -965,22 +965,22 @@ describe('a combo in the chart editor', () => {
         expect(editor.box('Gridlines').dataset.state).toBe('checked');
     });
 
-    test("a picked line's Width is its own, and the chart's width again when it is typed back", async () => {
-        const editor = await mount(sampleChartSpec('combo'), undefined, {
-            look: { ...FLAT_CHART_LOOK, seriesStrokeWidth: 2 },
-        });
-        await editor.choose('Series', HOT_STAR);
-        const width = editor.row('Width').querySelector('input');
-        if (!width) throw new Error('no Width field');
-        expect(width.value).toBe('2');
-        await act(async () => width.focus());
-        await type(width, '6');
-        expect(editor.changes).toEqual([
-            styled(sampleChartSpec('combo'), { 's-3': { line: { smooth: false, widthPx: 6 } } }),
-        ]);
-        await type(width, '2');
-        expect(editor.last()).toEqual(sampleChartSpec('combo'));
-    });
+    test.each(['line', 'area'] as const)(
+        "a picked %s's Width is its own, and the chart's width again when it is typed back",
+        async (seriesType) => {
+            const spec = styled(sampleChartSpec('combo'), { 's-3': { type: seriesType } });
+            const editor = await mount(spec, undefined, { look: { ...FLAT_CHART_LOOK, seriesStrokeWidth: 2 } });
+            await editor.choose('Series', HOT_STAR);
+            const width = editor.row('Width').querySelector('input');
+            if (!width) throw new Error('no Width field');
+            expect(width.value).toBe('2');
+            await act(async () => width.focus());
+            await type(width, '6');
+            expect(editor.changes).toEqual([styled(spec, { 's-3': { line: { smooth: false, widthPx: 6 } } })]);
+            await type(width, '2');
+            expect(editor.last()).toEqual(spec);
+        },
+    );
 
     test('Data labels and Color write the picked series alone', async () => {
         const editor = await mount(sampleChartSpec('combo'));
