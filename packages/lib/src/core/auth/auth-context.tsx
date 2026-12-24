@@ -21,6 +21,7 @@ export function AuthProvider({
     loadingFallback?: ReactNode;
 }): ReactNode {
     const [user, setUser] = useState<AuthUser | null>(null);
+    const [mustSetUpTwoFactor, setMustSetUpTwoFactor] = useState(false);
     // isLoading is true until the session check answers, on the server and the first client render too, so what waits
     // for it matches the prerender. Only a loadingFallback blocks the children on it, as the SPA shell's does.
     const [isLoading, setIsLoading] = useState(true);
@@ -28,18 +29,16 @@ export function AuthProvider({
 
     const readSession = async () => {
         const { data, error } = await authClient.getSession();
+        const setupDue = error?.code === TWO_FACTOR_SETUP_REQUIRED;
         const setup = new URL(getSpaceSetup2faUrl(window.location.href), window.location.href);
         // The public site has no loadingFallback and stays open, so its article on 2FA can be read during the setup.
-        if (
-            error?.code === TWO_FACTOR_SETUP_REQUIRED &&
-            loadingFallback != null &&
-            window.location.pathname !== setup.pathname
-        ) {
+        if (setupDue && loadingFallback != null && window.location.pathname !== setup.pathname) {
             window.location.replace(setup);
             // Never settles, so the loading screen or the sign-in's spinner stays until the page goes.
             return new Promise<void>(() => {});
         }
-        if (error) throw error;
+        if (error && !setupDue) throw error;
+        setMustSetUpTwoFactor(setupDue);
         setUser(data?.user ?? null);
     };
 
@@ -83,6 +82,7 @@ export function AuthProvider({
         try {
             await authClient.signOut();
             setUser(null);
+            setMustSetUpTwoFactor(false);
             queryClient.removeQueries();
         } catch {}
     };
@@ -95,6 +95,7 @@ export function AuthProvider({
                 isAuthenticated: !!user,
                 isLoading,
                 user,
+                mustSetUpTwoFactor,
                 login,
                 logout,
             }}

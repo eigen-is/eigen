@@ -1,10 +1,10 @@
 // Where every app sends an account that must set up 2FA before this server lets it in: the setup steps, or signing
-// out. Once the recovery codes are saved, the page that sent the person here loads again. Someone who is signed in has
-// nothing to set up, and the login route sends them on.
+// out. Once the recovery codes are saved, the page that sent the person here loads again. Anyone else has nothing
+// to set up: the login route signs a visitor in, and sends on who is signed in already.
 
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { getSpaceAppUrl, readRedirect } from '@workspace/lib/api';
-import { loadIntoSession, useAuth } from '@workspace/lib/auth';
+import { useAuth } from '@workspace/lib/auth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { useEffect, useState } from 'react';
 import { TwoFactorPasswordStep } from '../components/space/fa2';
@@ -17,7 +17,7 @@ export const Route = createFileRoute('/setup-2fa')({
         redirect: readRedirect(target),
     }),
     beforeLoad: ({ context, search }) => {
-        if (context.auth.isAuthenticated) throw redirect({ to: '/login', search });
+        if (!context.auth.mustSetUpTwoFactor) throw redirect({ to: '/login', search });
     },
 });
 
@@ -27,9 +27,10 @@ function SetupFa2Route() {
     const { logout } = useAuth();
     const [saved, setSaved] = useState(false);
 
-    // After the codes step is gone, so its guard doesn't ask about a page load the person chose.
+    // After the codes step is gone, so its guard doesn't ask about a page load the person chose. It replaces the page,
+    // since Back would find nothing left to set up.
     useEffect(() => {
-        if (saved) void loadIntoSession(back || getSpaceAppUrl());
+        if (saved) window.location.replace(back || getSpaceAppUrl());
     }, [saved, back]);
 
     const signOut = async () => {

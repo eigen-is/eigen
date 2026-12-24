@@ -1,6 +1,7 @@
 // The server refuses a session that must set up 2FA first, with its own code. Every app then loads Space's setup page
 // in place of the page, at its start and after a password sign-in alike, and keeps its loading screen or the form's
-// spinner until then. The setup page itself and the public site, which has no loading screen, stay where they are.
+// spinner until then. The setup page itself and the public site, which has no loading screen, stay where they are. Any
+// other session signs its user in, at the start and after a sign-in.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { TWO_FACTOR_SETUP_REQUIRED } from '@workspace/lib/constants/auth';
@@ -26,7 +27,7 @@ afterAll(() => {
     mock.module('../../../core/auth/hooks/use-auth-client', () => realClient);
 });
 
-const { createElement } = await import('react');
+const { act, createElement } = await import('react');
 const { AuthProvider, useAuth } = await import('../../../core/auth/auth-context');
 
 const start = window.location.href;
@@ -93,7 +94,25 @@ test.each([
     session = SETUP_DUE;
     const seen = await open(path, loadingFallback);
     await waitUntil(() => seen.at(-1)?.isLoading === false, 'the session check to answer');
-    expect(seen.at(-1)?.isAuthenticated).toBe(false);
+    expect(seen.at(-1)).toMatchObject({ isAuthenticated: false, mustSetUpTwoFactor: true });
+    expect(loaded).toEqual([]);
+});
+
+test('a session signs its user in, at the start of a page and after a password sign-in', async () => {
+    const signedIn = { data: { user: { id: 'u1' } }, error: null };
+    session = signedIn;
+    const atStart = await open('/mail');
+    expect(atStart.at(-1)).toMatchObject({ isAuthenticated: true, user: { id: 'u1' } });
+    await unmount();
+
+    session = SIGNED_OUT;
+    const afterLogin = await open('/login');
+    expect(afterLogin.at(-1)).toMatchObject({ isAuthenticated: false, mustSetUpTwoFactor: false });
+    session = signedIn;
+    await act(async () => {
+        expect(await afterLogin.at(-1)?.login('anouk@tuimel.example', 'secret')).toEqual({ success: true });
+    });
+    expect(afterLogin.at(-1)).toMatchObject({ isAuthenticated: true, user: { id: 'u1' } });
     expect(loaded).toEqual([]);
 });
 

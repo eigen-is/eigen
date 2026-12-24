@@ -16,6 +16,8 @@ export type AuthContextType = {
     isAuthenticated: boolean;
     isLoading: boolean;
     user: AuthUser | null;
+    // Signed in, but no user until they set up the 2FA this server requires. Only Space's setup page stays open then.
+    mustSetUpTwoFactor?: boolean;
     login: (email: string, password: string) => Promise<{ success: boolean; error?: unknown }>;
     logout: () => Promise<void>;
 };
