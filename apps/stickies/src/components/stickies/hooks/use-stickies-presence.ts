@@ -8,7 +8,6 @@ import { useAwarenessIdentity, useAwarenessValue } from '@workspace/ui/component
 import { useEffect, useMemo, useRef } from 'react';
 import type { WebsocketProvider } from 'y-websocket';
 
-// No cursor: each person scrolls the board their own way, so a pointer has no shared place on it.
 type StickiesPeerState = CursorPeerState;
 
 // A remote peer's presence on one card: the identity to tint its outline and label with.

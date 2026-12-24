@@ -18,7 +18,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_STICKIES } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
 import { CardFormDialog } from '@workspace/ui/components/cards';
-import { useFollow } from '@workspace/ui/components/collab';
+import { FollowedPointer } from '@workspace/ui/components/collab';
 import type { CommentContextMenuItem } from '@workspace/ui/components/comments';
 import {
     ActivityPanel,
@@ -47,6 +47,7 @@ import { AddColumnDialog } from './add-column-dialog';
 import { Column } from './column';
 import { ColumnSettingsDialog } from './column-settings-dialog';
 import { useBoard } from './hooks/use-board';
+import { useBoardFollow } from './hooks/use-board-follow';
 import { useDragAndDrop } from './hooks/use-drag-and-drop';
 import { useEdgePaging } from './hooks/use-edge-paging';
 import { useStickiesDocSearch } from './hooks/use-stickies-doc-search';
@@ -147,7 +148,6 @@ export function StickiesBoard({
     const presenceCardIds = useMemo(() => (workingCardId ? [workingCardId] : []), [workingCardId]);
     useStickiesPresence(provider, user, presenceCardIds);
     const cardPresence = useCardPresence(provider);
-    useFollow(provider, null);
 
     // The undo keys are off while a dialog, such as the card editor, or the activity column has the focus, so ⌘Z
     // there never undoes the board.
@@ -174,6 +174,7 @@ export function StickiesBoard({
     const cardContextMenu = useContextMenu<CommentContextMenuItem>();
 
     const boardScrollRef = useRef<HTMLDivElement>(null);
+    const columnRowRef = useRef<HTMLDivElement>(null);
     // On a phone a drag pages the board a column at a time, so dnd-kit's edge scroll keeps to the columns' own lists.
     useEdgePaging(boardScrollRef, isMobile && dragState.activeId !== null);
     const {
@@ -244,6 +245,13 @@ export function StickiesBoard({
         prevColumnCardsRef.current = next;
         return next;
     }, [board, cards, isCardVisible]);
+    const { follow, snaps, mouseHandlers, arrowAt } = useBoardFollow({
+        provider,
+        scrollerRef: boardScrollRef,
+        rowRef: columnRowRef,
+        board,
+        columnCards,
+    });
     const shownCards = Object.values(columnCards).reduce((sum, column) => sum + column.length, 0);
 
     const sensors = useSensors(useSensor(MouseSensor, MOUSE_DRAG), useSensor(TouchSensor, TOUCH_DRAG));
@@ -326,122 +334,137 @@ export function StickiesBoard({
                                 }
                             >
                                 <div className="h-full w-full flex overflow-hidden">
-                                    <div
-                                        ref={boardScrollRef}
-                                        className="overflow-x-auto overflow-y-hidden flex-1"
-                                        style={
-                                            board.columnOrder.length > 0
-                                                ? {
-                                                      padding: 0,
-                                                      scrollSnapType: 'x mandatory',
-                                                      scrollBehavior: 'smooth',
-                                                  }
-                                                : {
-                                                      visibility: 'hidden',
-                                                  }
-                                        }
-                                    >
-                                        <DndContext
-                                            sensors={canWrite ? sensors : NO_SENSORS}
-                                            onDragStart={handleDragStart}
-                                            onDragEnd={handleDragEnd}
-                                            onDragCancel={handleDragCancel}
-                                            autoScroll={{
-                                                enabled: true,
-                                                canScroll: (element) => !isMobile || element !== boardScrollRef.current,
-                                                threshold: { x: 0.2, y: 0.2 },
-                                                acceleration: 10,
-                                                interval: 10,
-                                                layoutShiftCompensation: false,
-                                            }}
+                                    <div className="relative min-w-0 flex-1">
+                                        <div
+                                            ref={boardScrollRef}
+                                            className="h-full overflow-x-auto overflow-y-hidden"
+                                            style={
+                                                board.columnOrder.length > 0
+                                                    ? {
+                                                          padding: 0,
+                                                          ...(snaps && {
+                                                              scrollSnapType: 'x mandatory',
+                                                              scrollBehavior: 'smooth',
+                                                          }),
+                                                      }
+                                                    : {
+                                                          visibility: 'hidden',
+                                                      }
+                                            }
                                         >
-                                            <div className="flex gap-0 h-full w-max min-w-full bg-muted">
-                                                <SortableContext
-                                                    items={board.columnOrder}
-                                                    strategy={horizontalListSortingStrategy}
-                                                >
-                                                    {board.columnOrder.map((columnId) => {
-                                                        const column = board.columns[columnId];
-                                                        return (
-                                                            <Column
-                                                                key={column.id}
-                                                                column={column}
-                                                                cards={columnCards[columnId]}
-                                                                entryByChatName={entryByChatName}
-                                                                unreadChatNames={unreadChatNames}
-                                                                canWrite={canWrite}
-                                                                onAddCard={handleAddCard}
-                                                                onEditColumn={columnSettings.openDialog}
-                                                                onCardOpen={setOpenCardId}
-                                                                onCardContextMenu={
-                                                                    canWrite ? handleCardContextMenu : undefined
-                                                                }
-                                                                highlighted={highlightedColumnIds.has(column.id)}
-                                                                highlightedCardIds={highlightedCardIds}
-                                                                cardPresence={cardPresence}
-                                                                isMobile={isMobile}
-                                                                scrollToTopSignal={
-                                                                    scrollToTopOf?.columnId === column.id
-                                                                        ? scrollToTopOf.n
-                                                                        : undefined
-                                                                }
-                                                            />
-                                                        );
-                                                    })}
-                                                </SortableContext>
-                                            </div>
+                                            <DndContext
+                                                sensors={canWrite ? sensors : NO_SENSORS}
+                                                onDragStart={handleDragStart}
+                                                onDragEnd={handleDragEnd}
+                                                onDragCancel={handleDragCancel}
+                                                autoScroll={{
+                                                    enabled: true,
+                                                    canScroll: (element) =>
+                                                        !isMobile || element !== boardScrollRef.current,
+                                                    threshold: { x: 0.2, y: 0.2 },
+                                                    acceleration: 10,
+                                                    interval: 10,
+                                                    layoutShiftCompensation: false,
+                                                }}
+                                            >
+                                                {/* The dialogs below stay out of it, since a mouse on a dialog isn't on the board. */}
+                                                <div className="h-full w-max min-w-full bg-muted" {...mouseHandlers}>
+                                                    <div ref={columnRowRef} className="flex gap-0 h-full">
+                                                        <SortableContext
+                                                            items={board.columnOrder}
+                                                            strategy={horizontalListSortingStrategy}
+                                                        >
+                                                            {board.columnOrder.map((columnId) => {
+                                                                const column = board.columns[columnId];
+                                                                return (
+                                                                    <Column
+                                                                        key={column.id}
+                                                                        column={column}
+                                                                        cards={columnCards[columnId]}
+                                                                        entryByChatName={entryByChatName}
+                                                                        unreadChatNames={unreadChatNames}
+                                                                        canWrite={canWrite}
+                                                                        onAddCard={handleAddCard}
+                                                                        onEditColumn={columnSettings.openDialog}
+                                                                        onCardOpen={setOpenCardId}
+                                                                        onCardContextMenu={
+                                                                            canWrite ? handleCardContextMenu : undefined
+                                                                        }
+                                                                        highlighted={highlightedColumnIds.has(
+                                                                            column.id,
+                                                                        )}
+                                                                        highlightedCardIds={highlightedCardIds}
+                                                                        cardPresence={cardPresence}
+                                                                        isMobile={isMobile}
+                                                                        scrollToTopSignal={
+                                                                            scrollToTopOf?.columnId === column.id
+                                                                                ? scrollToTopOf.n
+                                                                                : undefined
+                                                                        }
+                                                                    />
+                                                                );
+                                                            })}
+                                                        </SortableContext>
+                                                    </div>
 
-                                            <DragOverlay adjustScale={false}>{getActiveComponent()}</DragOverlay>
-                                        </DndContext>
+                                                    <DragOverlay adjustScale={false}>
+                                                        {getActiveComponent()}
+                                                    </DragOverlay>
+                                                </div>
+                                            </DndContext>
 
-                                        <CardFormDialog
-                                            open={addOpen}
-                                            onOpenChange={(open) => {
-                                                setAddOpen(open);
-                                                if (!open) setAddTargetColumn(null);
-                                            }}
-                                            onSave={onSaveNew}
-                                            allowAttachments={!!mediaFolderId}
-                                            members={members}
-                                            dialogTitle="Add card"
-                                            submitLabel="Add card"
-                                        />
-
-                                        <AddColumnDialog
-                                            open={isAddColumnDialogOpen}
-                                            onOpenChange={setIsAddColumnDialogOpen}
-                                            onAddColumn={handleAddColumn}
-                                        />
-
-                                        {editColumnId && (
-                                            <ColumnSettingsDialog
-                                                key={editColumnId}
-                                                open={columnSettings.open}
-                                                onOpenChange={columnSettings.setOpen}
-                                                columnId={editColumnId}
-                                                columnTitle={board.columns[editColumnId]?.title ?? ''}
-                                                cardCount={board.columns[editColumnId]?.taskIds.length ?? 0}
-                                                yjsDoc={yjsDoc}
-                                                undoManager={undoManager}
+                                            <CardFormDialog
+                                                open={addOpen}
+                                                onOpenChange={(open) => {
+                                                    setAddOpen(open);
+                                                    if (!open) setAddTargetColumn(null);
+                                                }}
+                                                onSave={onSaveNew}
+                                                allowAttachments={!!mediaFolderId}
+                                                members={members}
+                                                dialogTitle="Add card"
+                                                submitLabel="Add card"
                                             />
-                                        )}
 
-                                        <CommentCardDialog lifecycle={lifecycle} path={path} canWrite={canWrite} />
+                                            <AddColumnDialog
+                                                open={isAddColumnDialogOpen}
+                                                onOpenChange={setIsAddColumnDialogOpen}
+                                                onAddColumn={handleAddColumn}
+                                            />
 
-                                        <CommentLifecycleDialogs
-                                            lifecycle={lifecycle}
-                                            canWrite={canWrite}
-                                            commentContextMenu={cardContextMenu}
-                                            onDelete={(cardId) => {
-                                                const removed = cards[cardId];
-                                                deleteCardFromBoard(cardId);
-                                                recordHistory.mutate({
-                                                    eventType: 'card-removed',
-                                                    details: { card: removed?.title ?? '', cardId },
-                                                });
-                                            }}
-                                            noun="card"
-                                        />
+                                            {editColumnId && (
+                                                <ColumnSettingsDialog
+                                                    key={editColumnId}
+                                                    open={columnSettings.open}
+                                                    onOpenChange={columnSettings.setOpen}
+                                                    columnId={editColumnId}
+                                                    columnTitle={board.columns[editColumnId]?.title ?? ''}
+                                                    cardCount={board.columns[editColumnId]?.taskIds.length ?? 0}
+                                                    yjsDoc={yjsDoc}
+                                                    undoManager={undoManager}
+                                                />
+                                            )}
+
+                                            <CommentCardDialog lifecycle={lifecycle} path={path} canWrite={canWrite} />
+
+                                            <CommentLifecycleDialogs
+                                                lifecycle={lifecycle}
+                                                canWrite={canWrite}
+                                                commentContextMenu={cardContextMenu}
+                                                onDelete={(cardId) => {
+                                                    const removed = cards[cardId];
+                                                    deleteCardFromBoard(cardId);
+                                                    recordHistory.mutate({
+                                                        eventType: 'card-removed',
+                                                        details: { card: removed?.title ?? '', cardId },
+                                                    });
+                                                }}
+                                                noun="card"
+                                            />
+                                        </div>
+                                        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                                            <FollowedPointer provider={provider} follow={follow} place={arrowAt} />
+                                        </div>
                                     </div>
                                     {!isMobile && activityColumn}
                                 </div>

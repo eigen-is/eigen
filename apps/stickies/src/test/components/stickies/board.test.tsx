@@ -2,12 +2,14 @@
 // activity row and a click on a card open it through the URL, and closing the dialog takes ?chat= out again. A copied
 // card's ?card= becomes its ?chat= by replace. The activity is a column under the toolbar at ?panel=activity, which
 // covers the board on a phone without remounting it, and shares its entry with a card it opens.
-import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { getIdArray, readBoard } from '@workspace/lib/collab';
 import type { useCommentFilter } from '@workspace/lib/comments';
 import { DRIVE_MIME_STICKIES } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
+import type { DocumentPeople } from '@workspace/ui/components/collab';
+import { offlinePresence, receivePeers } from '@workspace/ui/test/awareness-peers';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -33,7 +35,9 @@ const seen: {
     toolbar?: ToolbarProps;
     rightSlot?: 'panel' | 'detail';
     onSearchOpenChange?: (open: boolean) => void;
+    documentPeople?: DocumentPeople | null;
 } = {};
+let provider: ReturnType<typeof offlinePresence> | null = null;
 let doc = new Y.Doc();
 let undoManager: Y.UndoManager | null = null;
 // The board's column mounts, so a remount shows.
@@ -105,7 +109,7 @@ mock.module('../../../components/stickies/hooks/use-board', () => ({
         unsyncedEdits: false,
         yjsDoc: doc,
         undoManager,
-        provider: null,
+        provider,
     }),
 }));
 mock.module('../../../components/stickies/hooks/use-stickies-presence', () => ({
@@ -163,6 +167,7 @@ beforeEach(() => {
     isSynced = true;
     mounts = 0;
     undoManager = null;
+    provider = null;
     doc = new Y.Doc();
     const card = new Y.Map<unknown>();
     card.set('title', 'Ship it');
@@ -232,7 +237,10 @@ async function openBoard(entries: string[], { browser = false, isMobile = false,
     history = browser ? router.createBrowserHistory() : router.createMemoryHistory({ initialEntries: entries });
     const memory = router.createRouter({ routeTree: root.addChildren([page]), history });
     await memory.load();
-    const layout = { ...LAYOUT, isMobile };
+    const setDocumentPeople = (people: DocumentPeople | null) => {
+        seen.documentPeople = people;
+    };
+    const layout = { ...LAYOUT, isMobile, setDocumentPeople };
     ({ unmount } = await renderInDocument(
         createElement(
             LayoutContext.Provider,
@@ -569,4 +577,84 @@ test('⌘Z with the focus in the activity leaves the board alone, and on the boa
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true, ...MOD }));
     });
     expect(columns.has('col-2')).toBe(false);
+});
+
+// The browser snaps the board to its columns, and its own smooth scrolling and that snap would work against Follow.
+describe('while you follow someone', () => {
+    const ANNA = 'anna'.padEnd(32, '0');
+    const ME = 'u1'.padEnd(32, '0');
+    const user = { name: 'Anna', color: '#112233', userId: ANNA };
+    const realFrames = { request: globalThis.requestAnimationFrame, cancel: globalThis.cancelAnimationFrame };
+    let presence: ReturnType<typeof offlinePresence>;
+    let frames: FrameRequestCallback[] = [];
+    beforeEach(() => {
+        presence = provider = offlinePresence();
+        frames = [];
+        // Follow asks for a frame in each frame, which happy-dom's stand-in would answer for ever.
+        globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+        globalThis.cancelAnimationFrame = () => {};
+    });
+    afterEach(async () => {
+        await unmount();
+        presence.destroy();
+        globalThis.requestAnimationFrame = realFrames.request;
+        globalThis.cancelAnimationFrame = realFrames.cancel;
+    });
+    const scroller = () => {
+        const found = document.querySelector<HTMLElement>('[data-testid="board-column"]')?.closest('[style]');
+        if (!(found instanceof HTMLElement)) throw new Error('no board');
+        return found;
+    };
+    const snap = () => [scroller().style.scrollSnapType, scroller().style.scrollBehavior];
+    const scrollBoard = (left: number) =>
+        act(async () => {
+            scroller().scrollLeft = left;
+            scroller().dispatchEvent(new Event('scroll'));
+        });
+
+    // Follows Anna, whose board stands at 120, until a key ends it.
+    async function followAndStop(scrollLeft = 120) {
+        await openBoard(['/']);
+        await act(async () => receivePeers(presence, { 7: { user } }));
+        expect(snap()).toEqual(['x mandatory', 'smooth']);
+        const person = seen.documentPeople?.people[0];
+        await act(async () => seen.documentPeople?.follow(person ?? null));
+        expect(snap()).toEqual(['', '']);
+        await scrollBoard(120);
+        expect(snap()).toEqual(['', '']);
+        for (const frame of frames.splice(0)) frame(0);
+        await act(async () => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+            scroller().scrollLeft = scrollLeft;
+        });
+    }
+
+    test('the board stops snapping, and snaps again from your own next scroll', async () => {
+        await followAndStop();
+        expect(seen.documentPeople?.followed).toBeNull();
+        // Nothing moves under what ended Follow, nor at the last scroll event of Follow itself.
+        expect(snap()).toEqual(['', '']);
+        await scrollBoard(120);
+        expect(snap()).toEqual(['', '']);
+        await scrollBoard(140);
+        expect(snap()).toEqual(['x mandatory', 'smooth']);
+    });
+
+    test('the board snaps again at once after input that both ended Follow and scrolled it', async () => {
+        await followAndStop(180);
+        expect(snap()).toEqual(['x mandatory', 'smooth']);
+    });
+
+    test('a mouse on a dialog of the board is not a mouse on the board', async () => {
+        await openBoard(['/', '/?chat=ship.eigenchat']);
+        await act(async () => receivePeers(presence, { 7: { user, following: ME } }));
+        const send = spyOn(presence.awareness, 'setLocalStateField');
+        const move = (target: Element | null) =>
+            act(async () => target?.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, bubbles: true })));
+        const mice = () => send.mock.calls.filter(([field]) => field === 'mouse').length;
+        await move(document.querySelector('[role="dialog"]'));
+        expect(mice()).toBe(0);
+        await move(document.querySelector('[data-testid="board-column"]'));
+        expect(mice()).toBe(1);
+    });
 });
