@@ -18,9 +18,8 @@ import {
     updateFigureNodes,
 } from './figure-frame';
 
-// The node's attribute set, as it comes back off a stored document (every attr defaults to null). With no height, the
-// picture's height follows its own ratio. A crop is the text parseCrop reads, and its width and height are the frame the
-// rest of the picture is cut off at. A flip is true or null, as a stored null takes no room in the document.
+// The attributes as a stored document has them. Of a cropped picture, the width and height are the frame's. A flip is
+// true or null, as a stored null takes no room in the document.
 export type FigureAttrs = FigureFrameAttrs & {
     mediaName?: string | null;
     src?: string | null;

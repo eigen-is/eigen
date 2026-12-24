@@ -66,10 +66,10 @@ function FigureView(props: NodeViewProps) {
 
     const figure = readFigureAttrs(node.attrs);
     const { width, height, layout } = figure;
-    const mediaName: string = node.attrs.mediaName ?? '';
-    const src = resolveMediaUrl(mediaName) || node.attrs.src || '';
+    const mediaName = figure.mediaName ?? '';
+    const src = resolveMediaUrl(mediaName) || figure.src || '';
     const showPlaceholder = !src;
-    const alt = node.attrs.alt || '';
+    const alt = figure.alt ?? '';
     const isEditable = editor.isEditable;
     const locked = aspectLockedIn(decorations, 'figure');
     // A stretched or cropped picture draws at its stored box, any other at its own ratio.
@@ -142,9 +142,7 @@ function FigureView(props: NodeViewProps) {
     const drawn = resize.preview?.size;
     const displayWidth = drawn?.width ?? width;
     const displayRatio = drawn ? drawn.width / drawn.height : ratio;
-    // A picture no browser draws (WMF, EMF) shows its alt text, which a small width squeezes, so its box takes 10rem,
-    // or all its container gives: a fixed minimum would push a narrow table cell wider. The wrapper takes it too, as a
-    // wrapped figure floats and shrinks to fit. With no alt text the image would draw 0 px tall, so it keeps a line.
+    // A picture no browser draws (WMF, EMF) shows its alt text, so its box keeps room for a line of it.
     const failed = failedSrc === src;
     // The grips mount only on a box of a known size: an editable picture with a width and a ratio, not a pending
     // placeholder. Otherwise a selected figure shows the plain ring.
@@ -152,7 +150,6 @@ function FigureView(props: NodeViewProps) {
         selected && isEditable && !showPlaceholder && displayRatio && displayWidth
             ? { x: 0, y: 0, width: displayWidth, height: displayWidth / displayRatio, angle: 0 }
             : null;
-
     const cropBox = croppingIn(decorations) ? box : null;
 
     const img = {

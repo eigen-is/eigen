@@ -209,8 +209,8 @@ export function writeDocsClipboard(
     return true;
 }
 
-// A text item lands as a paragraph per line at the caret, with the typography docs models; it has no
-// fontSize, letter-spacing or line-height.
+// A text item lands as a paragraph per line at the caret, with the typography Docs takes from another
+// app: its font, color, marks and alignment, never its size or spacing.
 function eigenTextItemContent({ text, typography }: EigenClipboardTextItem): JSONContent[] {
     if (!text.trim()) return [];
     const textStyleAttrs: Record<string, string> = {};
@@ -291,7 +291,5 @@ function atomContent(
         return { type: 'figure', attrs: { mediaName, caption: item.caption, ...size, ...flips } };
     }
     if (item.type !== 'chart') return null;
-    // Its parts as they came, an attribute each.
-    const parts = newChartSpecParts(item.parts);
-    return { type: 'chart', attrs: { ...parts, ...fitFrame(item, columnWidth), ...item.look } };
+    return { type: 'chart', attrs: { ...newChartSpecParts(item.parts), ...fitFrame(item, columnWidth), ...item.look } };
 }
