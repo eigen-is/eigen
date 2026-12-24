@@ -25,12 +25,12 @@ export function useFileSave(ownerId: string, mountId: string, pathId: string) {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        onSuccess: (data, { content }) => {
+        onSuccess: async (data, { content }) => {
             if (data.conflict) return;
-            queryClient.setQueryData<FileEditorContent>(editorKeys.content(ownerId, mountId, pathId), {
-                content,
-                etag: data.etag,
-            });
+            const queryKey = editorKeys.content(ownerId, mountId, pathId);
+            // A read under way, such as a window focus's, would land over the save with the old text and etag.
+            await queryClient.cancelQueries({ queryKey });
+            queryClient.setQueryData<FileEditorContent>(queryKey, { content, etag: data.etag });
             invalidatePath(queryClient, ownerId, mountId, pathId);
         },
         onError: onMutationError,
