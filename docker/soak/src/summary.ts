@@ -50,7 +50,7 @@ export type Preflight = { burst429: boolean; userStatus: number };
 
 // restore.json: the backup and restore round trip at the end of a run that passed, written by the soak's shell script.
 // A failed one holds its error and the last lines of the command that failed.
-export type RoundTrip = {
+type RoundTrip = {
     archive: string;
     bytes: number;
     backupS: number;

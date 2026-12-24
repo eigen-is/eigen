@@ -129,7 +129,7 @@ describe('process death mid-drain', () => {
         expect(pendingUploadCount(m1.mount)).toBe(1);
 
         // Land the staged bytes by hand — the PUT acked, then the process died before the row
-        // delete + staging unlink (the crash window between upload-queue.ts:300 and :302).
+        // delete + staging unlink.
         const key = buildStorageKey(dataDbId, 'data.db');
         const staged = readdirSync(m1.mount.stagingDir);
         expect(staged).toHaveLength(1);
@@ -575,10 +575,8 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         expect(await fault.exists(key)).toBe(false);
     });
 
-    // The other cancel ordering: the cancel lands while the PUT is still in flight, BEFORE the
-    // timeout fires — cancel() finds no orphan to flag yet. The timeout must infer the cancel from
-    // the vanished row (within an in-flight upload only a cancel deletes the row) and flag it, so
-    // the late landing is still re-deleted.
+    // The other order: the cancel lands before the timeout fires, so it finds no orphan to flag. It flags the PUT, and
+    // the timeout passes that flag on to the orphan, so the late landing is still deleted again.
     test('cancel during the flight, before the timeout fires: the late landing is still deleted', async () => {
         const { mount, fault } = await createS3Mount('orphan-cancel-early');
         await mount.init();
@@ -628,6 +626,8 @@ describe('a staged copy that changes while its upload waits for a turn', () => {
             const staged = queue.newStagingPath();
             writeFileSync(staged, bytes);
             queue.enqueueStaged('superseded.txt', staged, false);
+            // The drain reads the older row and waits for its turn, before the newer copy replaces it.
+            await eventLoopTurn();
         }
         release();
         await queue.drain();
@@ -646,6 +646,26 @@ describe('a staged copy that changes while its upload waits for a turn', () => {
         writeFileSync(staged, 'gone');
         queue.enqueueStaged('gone.txt', staged, false);
         rmSync(staged);
+        release();
+        await queue.drain();
+
+        expect(fault.writeCount).toBe(0);
+        expect(pendingUploadCount(mount)).toBe(0);
+    });
+
+    test('a deleted file sends no PUT, even when its copy is still there', async () => {
+        const { mount, fault } = await createS3Mount('canceled-before-put');
+        await mount.init();
+        const queue = present(mount.uploadQueue, 'the upload queue');
+        const release = holdUploadTurns(mount);
+        const staged = queue.newStagingPath();
+        writeFileSync(staged, 'deleted');
+        queue.enqueueStaged('deleted.txt', staged, false);
+        // The drain reads the row and waits for its turn.
+        await eventLoopTurn();
+        await queue.cancel(['deleted.txt']);
+        // The removal of the copy may fail or come late, and a missing copy would stop the upload by itself.
+        writeFileSync(staged, 'deleted');
         release();
         await queue.drain();
 

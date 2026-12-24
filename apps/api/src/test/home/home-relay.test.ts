@@ -1,7 +1,3 @@
-// How one Home reaches others through the relay: a push such as a team's drive event or an access change, a question to
-// one home or many, a home that answers slowly, fails or asks again, and a shutdown that waits for the deliveries still
-// running. One team has a few more members than the relay opens at once, so a test can fill every slot.
-
 import { afterEach, beforeAll, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
