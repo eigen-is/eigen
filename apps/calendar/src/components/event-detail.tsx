@@ -30,8 +30,9 @@ import { DetailColumn, DetailSection } from '@workspace/ui/components/layout/app
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserNameCard } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { Calendar, Check, Download, HelpCircle, Pencil, Trash2, X as XIcon } from 'lucide-react';
-import type { Ref } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { Briefcase, Calendar, Check, Download, HelpCircle, Lock, Pencil, Trash2, X as XIcon } from 'lucide-react';
+import type { ReactNode, Ref } from 'react';
 import { useImperativeHandle, useMemo, useState } from 'react';
 import { EditEventDialog } from './edit-event-dialog';
 import type { EventSave } from './hooks/use-event-detail-state';
@@ -80,6 +81,8 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
 
     const isPartOfSeries = isSeriesOccurrence(event);
     const calendarName = calendar?.name || (sharedCalendar ? sharedCalendarLabel(sharedCalendar) : null);
+    const isPrivate = event.visibility === 'private';
+    const isFree = event.availability === 'free';
     const canEdit = !sharedCalendar || sharedCalendar.permission === 'write';
     const edit = () => {
         if (!canEdit) return;
@@ -180,19 +183,22 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
                     organizer={event.data?.organizer}
                     attendees={attendees}
                     meta={
-                        calendarName && (
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                <Calendar className="h-3 w-3 shrink-0" />
-                                <span className="min-w-0 truncate">
-                                    {calendarName}
-                                    {sharedCalendar && !event.invitation && event.createByUserId && (
-                                        <>
-                                            {' '}
-                                            · Created by <UserNameCard reference={event.createByUserId} />
-                                        </>
-                                    )}
-                                </span>
-                            </span>
+                        (calendarName || isPrivate || isFree) && (
+                            <div className="min-w-0 space-y-1">
+                                {calendarName && (
+                                    <MetaLine icon={Calendar}>
+                                        {calendarName}
+                                        {sharedCalendar && !event.invitation && event.createByUserId && (
+                                            <>
+                                                {' '}
+                                                · Created by <UserNameCard reference={event.createByUserId} />
+                                            </>
+                                        )}
+                                    </MetaLine>
+                                )}
+                                {isPrivate && <MetaLine icon={Lock}>Private</MetaLine>}
+                                {isFree && <MetaLine icon={Briefcase}>Free</MetaLine>}
+                            </div>
                         )
                     }
                 >
@@ -259,5 +265,14 @@ export function EventDetail({ ref, event, calendar, sharedCalendar, ownerId, onC
 
             <ProgressDialog open={isExporting} title="Exporting event" />
         </>
+    );
+}
+
+function MetaLine({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+    return (
+        <div className="flex items-center gap-1.5">
+            <Icon className="h-3 w-3 shrink-0" />
+            <span className="min-w-0 truncate">{children}</span>
+        </div>
     );
 }

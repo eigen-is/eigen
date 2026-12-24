@@ -996,6 +996,8 @@ describe('CalDAV', () => {
                     rrule: null,
                     timezone: null,
                     status: 'confirmed',
+                    visibility: 'public',
+                    availability: 'busy',
                     sequence: 0,
                     dtstamp: null,
                     recurrenceDate: null,

@@ -9,6 +9,8 @@ import { stripControlChars, stripLineBreaks } from '@workspace/lib/content-line'
 import type {
     Attendee,
     CalendarEvent,
+    EventAvailability,
+    EventVisibility,
     ImipMethod,
     Organizer,
     Reminder,
@@ -24,7 +26,10 @@ import {
     EIGEN,
     icalTimeToInstant,
     icalTimeToRecurrenceKey,
+    isClass,
     isEigenName,
+    ownAvailability,
+    ownVisibility,
     parseResource,
     projectAttendee,
     projectReminders,
@@ -482,8 +487,9 @@ export function userStampsOf(
     );
 }
 
-// A PUT to a linked copy keeps the stored file, which is the organizer's, and takes only the client's alarms.
-export function adoptAlarms(stored: ICAL.Component, incoming: ICAL.Component): void {
+// A PUT to a linked copy keeps the stored file, which is the organizer's, and takes only what is the guest's own: the
+// client's alarms, and whether the CLASS and the TRANSP it states say private and free.
+export function adoptGuestLines(stored: ICAL.Component, incoming: ICAL.Component): void {
     const incomingVEvents = incoming.getAllSubcomponents('vevent');
     const incomingStarts = seriesStarts(incomingVEvents);
     const byKey = new Map(
@@ -494,6 +500,8 @@ export function adoptAlarms(stored: ICAL.Component, incoming: ICAL.Component): v
     for (const vevent of storedVEvents) {
         const match = byKey.get(occurrenceMatchKey(uidOf(vevent), recurrenceKeyOf(vevent, storedStarts)));
         if (!match) continue;
+        if (match.getAllProperties().some(isClass)) setVisibility(vevent, ownVisibility(match));
+        if (match.hasProperty('transp')) setAvailability(vevent, ownAvailability(match));
         keepSubcomponents(vevent, (sub) => sub.name !== 'valarm');
         const alarms = match.getAllSubcomponents('valarm');
         // Detached all at once, because adding a component to a new parent removes it from the old one per item.
@@ -539,6 +547,8 @@ function buildVEvent(event: EventToBuild, options: BuildOptions = {}): ICAL.Comp
     if (event.description) vevent.addProperty(textProperty('description', event.description));
     if (event.location) vevent.addProperty(textProperty('location', event.location));
     vevent.addProperty(textProperty('status', event.status.toUpperCase()));
+    if (event.visibility === 'private') vevent.addProperty(textProperty('class', 'PRIVATE'));
+    if (event.availability === 'free') vevent.addProperty(textProperty('transp', 'TRANSPARENT'));
     vevent.addPropertyWithValue('sequence', event.sequence);
     vevent.addProperty(utcStamp('created', event.createdAt));
     vevent.addProperty(utcStamp('last-modified', event.updatedAt));
@@ -608,6 +618,8 @@ function patchVEvent(batch: Batch, vevent: ICAL.Component, edit: PatchEdit): boo
     if (patch.status !== undefined) {
         changed = setProperty(vevent, textProperty('status', patch.status.toUpperCase())) || changed;
     }
+    if (patch.visibility) changed = setVisibility(vevent, patch.visibility) || changed;
+    if (patch.availability) changed = setAvailability(vevent, patch.availability) || changed;
 
     // A submitted bound is one the caller found moved against the index row; a zone only Eigen named is re-spelled.
     const whenChanged = patch.startTime !== undefined || patch.endTime !== undefined || patch.allDay !== undefined;
@@ -715,9 +727,11 @@ export function dropEigenParameters(prop: ICAL.Property): boolean {
 }
 
 // RFC 5546 shape: the organizer rides as an ACCEPTED attendee and a REQUEST asks for replies. No VALARM ever, or an
-// `email` reminder would mail the organizer from every guest's client.
+// `email` reminder would mail the organizer from every guest's client. Private and free on a copy are the guest's own,
+// so a REPLY names neither.
 function shapeForImip(vevent: ICAL.Component, method: ImipMethod): void {
     keepSubcomponents(vevent, (sub) => sub.name !== 'valarm');
+    if (method === 'REPLY') keepProperties(vevent, (prop) => prop.name !== 'class' && prop.name !== 'transp');
     if (method !== 'REQUEST') return;
 
     const attendees = vevent.getAllProperties('attendee');
@@ -747,7 +761,9 @@ function followMaster(batch: Batch, master: ICAL.Component, { patch, ctx, moves 
             if (!added.delete(address)) dropped.add(address);
         }
     }
-    if (!fields.length && !added.size && !dropped.size) return false;
+    const { visibility, availability } = patch;
+    const marked = { visibility: ownVisibility(master), availability: ownAvailability(master) };
+    if (!fields.length && !added.size && !dropped.size && !visibility && !availability) return false;
 
     const uid = uidOf(master);
     const keys = new Map([...vevents].map(([key, vevent]) => [vevent, key]));
@@ -766,6 +782,12 @@ function followMaster(batch: Batch, master: ICAL.Component, { patch, ctx, moves 
             if (!setOptional(vevent, name, patch[field])) continue;
             grow(vevent.getFirstProperty(name)?.toICALString() ?? '');
             followed = true;
+        }
+        if (visibility && !edit?.patch.visibility && ownVisibility(vevent) === marked.visibility) {
+            followed = setVisibility(vevent, visibility) || followed;
+        }
+        if (availability && !edit?.patch.availability && ownAvailability(vevent) === marked.availability) {
+            followed = setAvailability(vevent, availability) || followed;
         }
         if ((added.size || dropped.size) && !edit?.patch.data?.attendees) {
             const own = attendeesByAddress(vevent, clean);
@@ -1017,6 +1039,20 @@ function clearProperty(comp: ICAL.Component, name: string): boolean {
     const present = comp.hasProperty(name);
     if (present) keepProperties(comp, (prop) => prop.name !== name);
     return present;
+}
+
+// A CLASS that already says so keeps its own spelling, such as CONFIDENTIAL.
+function setVisibility(vevent: ICAL.Component, visibility: EventVisibility): boolean {
+    if (ownVisibility(vevent) === visibility) return false;
+    keepProperties(vevent, (prop) => !isClass(prop));
+    vevent.addProperty(textProperty('class', visibility.toUpperCase()));
+    return true;
+}
+
+// As a CLASS does, a TRANSP that already says so keeps its own spelling.
+function setAvailability(vevent: ICAL.Component, availability: EventAvailability): boolean {
+    if (ownAvailability(vevent) === availability) return false;
+    return setProperty(vevent, textProperty('transp', availability === 'free' ? 'TRANSPARENT' : 'OPAQUE'));
 }
 
 function setOptional(comp: ICAL.Component, name: string, value?: string | null, build = textProperty): boolean {

@@ -25,6 +25,7 @@ import { referenceOfUser, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
 import * as davStore from './dav-store';
 import * as schema from './schema';
+import type { TransferPermission } from './types';
 
 // A VTIMEZONE is copied into every series that names it, so an upload well inside its own ceiling can ask for many
 // times its size in stored bytes.
@@ -182,8 +183,14 @@ function referencedZones(
 
 // --- Export ---
 
-// One VCALENDAR, never a concatenation of objects: many readers take only the first object of a stream.
-export async function exportEvents(calendar: Calendar, calendarId: string, ids?: string[]): Promise<string> {
+// One VCALENDAR, never a concatenation of objects: many readers take only the first object of a stream. A file travels
+// whole, so one with a private event the caller may not see is left out, and asked for by id it is a missing event.
+export async function exportEvents(
+    calendar: Calendar,
+    calendarId: string,
+    permission: TransferPermission,
+    ids?: string[],
+): Promise<string> {
     if (!calendar.calendarRow(calendarId)) throw new ApiError(404, 'Calendar not found');
 
     const uris = exportedUris(calendar, calendarId, ids);
@@ -192,11 +199,20 @@ export async function exportEvents(calendar: Calendar, calendarId: string, ids?:
     for (const uri of uris) {
         // Read one resource at a time: the whole calendar's bytes at once is the one query that would not scale.
         const row = calendar.db
-            .select({ ics: schema.resources.ics })
+            .select({ id: schema.resources.id, ics: schema.resources.ics })
             .from(schema.resources)
             .where(and(eq(schema.resources.calendarId, calendarId), eq(schema.resources.uri, uri)))
             .get();
-        if (row) spliceBlocks(new TextDecoder().decode(row.ics), zones, events);
+        if (!row) continue;
+        const hidden =
+            permission === 'read' &&
+            calendar.db
+                .select({ id: schema.events.id })
+                .from(schema.events)
+                .where(and(eq(schema.events.resourceId, row.id), eq(schema.events.visibility, 'private')))
+                .get();
+        if (!hidden) spliceBlocks(new TextDecoder().decode(row.ics), zones, events);
+        else if (ids) throw new ApiError(404, 'Event not found');
     }
 
     return [

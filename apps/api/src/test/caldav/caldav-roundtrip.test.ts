@@ -878,6 +878,8 @@ describe('CalDAV round-trip fidelity', () => {
                 parentEventId: null,
                 recurrenceDate: null,
                 status: 'confirmed',
+                visibility: 'public',
+                availability: 'busy',
                 sequence: 0,
                 etag: 'x',
                 data: { organizer: { userId: owner, email: 'alice@a.example' } },

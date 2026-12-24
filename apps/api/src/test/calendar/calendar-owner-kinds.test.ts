@@ -272,8 +272,10 @@ describe("A calendar collection route on another user's id", () => {
         expect(enabled.status).toBe(200);
         for (const ownerId of [ctx.bob.user.id, team]) {
             expect((await authedRequest(token(), `/calendar/${ownerId}/calendars`)).status).toBe(200);
-            expect((await authedRequest(token(), `/calendar/${ownerId}/${RANGE}`)).status).toBe(200);
         }
+        // A range over a whole Home knows no calendar's shares, so it answers its owner alone.
+        expect((await authedRequest(token(), `/calendar/${ctx.bob.user.id}/${RANGE}`)).status).toBe(200);
+        expect((await authedRequest(token(), `/calendar/${team}/${RANGE}`)).status).toBe(403);
     });
 });
 

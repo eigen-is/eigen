@@ -27,6 +27,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mail apps that set themselves up** — Thunderbird finds your mail server by your email address, also when your mail domain differs from your web address, and offers your calendars and contacts when the two share a domain. For that, `autoconfig.` before the mail domain must point at your server
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 - **Crop and flip pictures in Docs, Sheets, Slides and Vector** — double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
+- **Private and free events in Calendar** — in the last row of an event's form, pick **Private** to show people who can only view the calendar "Busy" instead of the details, or **Free** to keep the time open. New all-day events start as **Free**
 
 ### Changed
 
@@ -79,6 +80,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Screen readers** — a team in **Share** and in a chat's toolbar is read by its name, and the number fields in the side panels of Docs, Sheets, Slides and Vector say what they set
 - **Pop-ups in chat** — a new message in the chat or comment thread you are looking at no longer raises a pop-up. It still does while the tab is in the background
 - **Repeating events in Calendar** — a date you changed on its own shows how its series repeats, instead of **Does not repeat**. An invitation to a series with fifty or more deleted dates no longer shows them again
+- **Private events on a shared calendar** — people with **Can view** no longer see the details of an event marked private, such as in Outlook or on a phone, only "Busy" and its time. **Free/busy** leaves out events marked free
 - **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. So does turning a team's calendar on or off
 - **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short, and uploads to S3 go on once there is room. Settings the disk can't read for a moment are no longer replaced by the defaults
 - **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. A click on it opens the team or person in Admin, and one about a backup opens the page for that backup
@@ -91,6 +93,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Security
 
 - **Deleted comments on a public link** — a document opened through its public link no longer carries the text and author of comments you deleted
+- **Team calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. One address there gave every member of the team all events in full
 - **Very large requests** — someone without an account can no longer hold up the server for everyone with one very large request, and a calendar mail with a very long text, thousands of guests or deleted dates, or very old repeating events no longer does either. Files you upload to Drive keep their own limit; a profile picture can be at most 32 MB
 - **Uploads made to slow the server down** — someone with an account can no longer hold up Eigen for everyone with an upload built for that. Eigen now refuses it
 

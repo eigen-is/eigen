@@ -2,7 +2,13 @@
 // event's times, its people and who created it, and the calendars others share with the owner. The calendar store
 // queries them, and the calendar migrations create them.
 
-import type { CalendarEvent, CalendarShare, EventData } from '@workspace/lib/types/calendar';
+import type {
+    CalendarEvent,
+    CalendarShare,
+    EventAvailability,
+    EventData,
+    EventVisibility,
+} from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { sql } from 'drizzle-orm';
 import { blob, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
@@ -71,6 +77,8 @@ export const events = sqliteTable(
         parentEventId: text('parentEventId'),
         recurrenceDate: text('recurrenceDate'),
         status: text('status').$type<CalendarEvent['status']>().notNull().default('confirmed'),
+        visibility: text('visibility').$type<EventVisibility>().notNull().default('public'),
+        availability: text('availability').$type<EventAvailability>().notNull().default('busy'),
         data: text('data', { mode: 'json' }).$type<EventData | null>(),
         organizerEventId: text('organizerEventId'),
         organizerUserId: text('organizerUserId').$type<Reference>(),

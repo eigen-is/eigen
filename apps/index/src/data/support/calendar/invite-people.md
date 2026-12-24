@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, attendees, invite, guests, rsvp]
 related: [calendar/create-event, calendar/respond-to-invitation, calendar/external-invitations]
 order: 40
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 Invite other people to any event you create. They get the invitation straight away, and you see who has accepted, declined, or not replied yet.
@@ -21,6 +21,8 @@ Invite other people to any event you create. They get the invitation straight aw
 Each guest shows with a **Pending** badge. Once they answer, it changes to **Accepted**, **Maybe** or **Declined**.
 
 On a repeating event you can invite someone to one occurrence only: add them while you edit it and choose **This event**. They hear about changes to that occurrence, and get a cancellation when it is deleted.
+
+Guests see all the details of a [private event](/support/calendar/create-event#make-an-event-private-or-free), and it is private in their own calendar too. If you make it public again, their copies stay private until they change it.
 
 ## Remove a guest
 

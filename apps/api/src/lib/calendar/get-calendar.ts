@@ -1,12 +1,12 @@
-// The way a calendar route gets at a Calendar. resolveCalendar gives the caller their own or their team's, and
-// variants such as resolveTransferCalendar add the rule of one kind of route. checkCalendarAccess opens the calendar
+// The way a calendar route gets at a Calendar. resolveCalendar gives the caller their own, and variants
+// such as resolveTransferCalendar add the rule of one kind of route. checkCalendarAccess opens the calendar
 // of the owner in the URL, as a Drive route opens that owner's drive, with the permission the caller has on it.
 // routedCalendar opens it with no check on the caller. syncTeamCalendars brings the caller's list of calendars
 // shared with them up to date.
 
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import type { CalendarShare, SharedCalendar } from '@workspace/lib/types/calendar';
-import { requireSelf, requireSelfOrMember, requireTeamAdmin } from '../auth/access';
+import { requireSelf, requireTeamAdmin } from '../auth/access';
 import { homeFolderExists } from '../config/paths';
 import { ApiError } from '../core';
 import { callerOf } from '../drive/acl';
@@ -15,9 +15,10 @@ import { getFromHomes } from '../home/home-relay';
 import type { User } from '../user';
 import { getMemberships, getOwnerExists } from '../user';
 import type { Calendar } from './calendar';
+import type { TransferPermission } from './types';
 
 export async function resolveCalendar(user: User, ownerId: string): Promise<Calendar> {
-    await requireSelfOrMember(ownerId, user.id);
+    requireSelf(ownerId, user.id);
     return (await getHome(ownerId)).calendar;
 }
 
@@ -54,13 +55,13 @@ export async function resolveTransferCalendar(
     ownerId: string,
     calendarId: string,
     need: 'read' | 'write',
-): Promise<Calendar> {
+): Promise<{ calendar: Calendar; permission: TransferPermission }> {
     if (parseOwnerId(ownerId).type !== 'team') requireSelf(ownerId, user.id);
     const { calendar, permission } = await checkCalendarAccess(user, ownerId, calendarId);
     if (permission === 'free-busy' || (need === 'write' && permission !== 'write')) {
         throw new ApiError(403, need === 'write' ? 'Write permission required' : 'Read permission required');
     }
-    return calendar;
+    return { calendar, permission };
 }
 
 // A team home's calendar collection is admin-only: a member's write share on a team calendar is event-level.

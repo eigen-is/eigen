@@ -42,6 +42,8 @@ const dentist: CalendarEventOccurrence = {
     parentEventId: null,
     recurrenceDate: null,
     status: 'confirmed',
+    visibility: 'public',
+    availability: 'busy',
     sequence: 0,
     etag: '1',
     data: null,
@@ -318,6 +320,31 @@ test("the event has no block, in its calendar's color or not, and the calendar i
     expect(title?.textContent).toBe('Dentist');
     expect(title?.nextElementSibling?.nextElementSibling?.textContent).toBe('Work');
     expect(title?.parentElement?.querySelector('section h3')?.textContent).toBe('Location');
+});
+
+test('a private and a free event say so under the calendar, each on its own line', async () => {
+    const lines = (text: string) =>
+        [...(column()?.querySelectorAll('span') ?? [])].filter((s) => s.textContent === text);
+    await open();
+    expect([lines('Private').length, lines('Free').length]).toEqual([0, 0]);
+    await unmount();
+
+    await open({ ...dentist, visibility: 'private', availability: 'free' });
+    expect(column()?.querySelector('h2')?.parentElement?.textContent).toMatch(/WorkPrivateFree$/);
+    await unmount();
+
+    // A calendar the lists don't hold yet has no name to show.
+    ({ unmount } = await renderInDocument(
+        createElement(EventDetail, {
+            event: { ...dentist, visibility: 'private' },
+            calendar: null,
+            sharedCalendar: null,
+            ownerId: ME,
+            onClose,
+            onSaved: () => {},
+        }),
+    ));
+    expect([lines('Private').length, lines('Free').length]).toEqual([1, 0]);
 });
 
 test("an event on a shared calendar names its creator, and the creator's address shows only in their card", async () => {

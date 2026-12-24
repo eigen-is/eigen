@@ -27,6 +27,8 @@ function dbEventToCalendarEvent(
         parentEventId: row.parentEventId ?? null,
         recurrenceDate: row.recurrenceDate ?? null,
         status: row.status,
+        visibility: row.visibility,
+        availability: row.availability,
         sequence: row.sequence,
         etag: resource.etag,
         data: row.data ?? null,

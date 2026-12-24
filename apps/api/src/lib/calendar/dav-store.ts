@@ -9,7 +9,7 @@ import { and, eq, gt, gte, inArray, isNull, lte, or } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import type { DeleteResourceResult, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
-import { adoptAlarms, parseResource, restampResource, userStampsOf } from '../ical';
+import { adoptGuestLines, parseResource, restampResource, userStampsOf } from '../ical';
 import type { StoredOrganizer } from '../ical/ical-component';
 import { EIGEN, readStamp, uidOf } from '../ical/ical-parse';
 import { acceptStamp, stampForAddress } from '../user/references';
@@ -219,7 +219,7 @@ export async function putResource(
         let resource: ICAL.Component;
         try {
             if (stored && linked) {
-                adoptAlarms(stored, incoming);
+                adoptGuestLines(stored, incoming);
                 resource = stored;
             } else {
                 // Nothing the body says about an Eigen line is trusted: the stamps come back from the stored resource.

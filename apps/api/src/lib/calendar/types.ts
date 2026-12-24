@@ -1,10 +1,20 @@
 // Types the calendar store's own modules share, such as the arguments of an event write, and the link the home relay
 // and inbound mail vouch for when a REQUEST arrives. The types the web app reads live with the shared calendar types.
 
-import type { Attendee, CalendarEvent, CreateEventInput, EventData, SeriesScope } from '@workspace/lib/types/calendar';
+import type {
+    Attendee,
+    CalendarEvent,
+    CalendarShare,
+    CreateEventInput,
+    EventData,
+    SeriesScope,
+} from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
+
+// Who may import or export: a Free/busy share holds no event to put in a file.
+export type TransferPermission = Exclude<CalendarShare['permission'], 'free-busy'>;
 
 // What the relay envelope or a verified mail sender vouches for about an inbound REQUEST, never its body. The answer
 // goes to `organizerUserId`, a Home or the sender's mailbox, and `createByUserId` is who wrote the event.
@@ -14,6 +24,8 @@ export type InvitationLink = {
     organizerEventId: string;
     organizerUserId: Reference;
     createByUserId: Reference;
+    // The organizer's id of the series this one was split from. A relayed message alone names it.
+    splitFrom?: string;
 };
 
 // A REQUEST from one Home to another: one series' events, or one occurrence's, and the link its envelope vouches for.

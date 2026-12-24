@@ -3,6 +3,7 @@
 // goes out with the event, and one the field refuses keeps the dialog open with the reason. The guest row's buttons are
 // named and save nothing. A save the server refuses keeps the dialog open with no unhandled rejection, every opening
 // starts empty, and there is no form until the calendars have loaded. An emptied date keeps the form and its old date.
+// An all-day event starts out free and a timed one busy, until the user picks.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -316,6 +317,71 @@ test('a new start date moves the end along, all day or past midnight', async () 
         new Date(Date.UTC(2026, 9, 30)),
         new Date(Date.UTC(2026, 10, 2)),
     ]);
+});
+
+const openAt = async (allDay: boolean) => {
+    const day = new Date(2026, 9, 9, allDay ? 0 : 10);
+    const initial = { start: day, end: day, allDay };
+    ({ unmount } = await renderInDocument(createElement(CreateEventDialog, { open: true, onOpenChange, initial })));
+};
+const toggleAllDay = () => act(async () => field('All day').click());
+const marks = () => [field('Availability').textContent, field('Visibility').textContent];
+const pressEscape = () =>
+    act(async () => {
+        titleField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+
+test.each([
+    ['timed', 'Busy', false, 'busy'],
+    ['all-day', 'Free', true, 'free'],
+] as const)('a new %s event starts out as %s, and that is no change', async (_, label, allDay, availability) => {
+    await openAt(allDay);
+    expect(marks()).toEqual([label, 'Default visibility']);
+    await pressEscape();
+    expect(titles()).not.toContain('Discard changes?');
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+
+    await type(titleField(), 'Focus');
+    await create();
+    expect(createEvent.mutateAsync.mock.calls[0]?.[0]).toMatchObject({ visibility: 'public', availability });
+});
+
+test('Free and Busy follow All day until the user picks one', async () => {
+    await openAt(false);
+    await toggleAllDay();
+    expect(marks()[0]).toBe('Free');
+    await toggleAllDay();
+    expect(marks()[0]).toBe('Busy');
+
+    await toggleAllDay();
+    await pickOption(field('Availability'), 'Busy');
+    await toggleAllDay();
+    await toggleAllDay();
+    await type(titleField(), 'Course');
+    await create();
+    expect(createEvent.mutateAsync.mock.calls[0]?.[0]).toMatchObject({ allDay: true, availability: 'busy' });
+});
+
+test('Private says who still sees the details, and goes out with the event', async () => {
+    await openAt(false);
+    const explained = () => document.getElementById(field('Visibility').getAttribute('aria-describedby') ?? '');
+    expect(explained()).toBeNull();
+    await pickOption(field('Visibility'), 'Private');
+    expect(explained()?.textContent).toBe('Only guests and people who can edit this calendar see the details.');
+
+    await type(titleField(), 'Doctor');
+    await create();
+    expect(createEvent.mutateAsync.mock.calls[0]?.[0]).toMatchObject({ visibility: 'private', availability: 'busy' });
+});
+
+test.each([
+    ['Availability', 'Free'],
+    ['Visibility', 'Private'],
+])('a picked %s is a change, so Esc asks before it drops it', async (label, option) => {
+    await openAt(false);
+    await pickOption(field(label), option);
+    await pressEscape();
+    expect(titles()).toContain('Discard changes?');
 });
 
 test('a custom repeat goes out with the event, and Enter and Done in its dialog save nothing', async () => {
