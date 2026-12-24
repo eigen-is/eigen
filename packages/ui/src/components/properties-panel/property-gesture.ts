@@ -44,7 +44,7 @@ export function useHeldGesture(): {
     useEffect(() => end, [end]);
     const undoKey = useCallback(
         (e: KeyboardEvent) => {
-            const chord = undoChord(e);
+            const chord = undoChord(e.nativeEvent);
             if (!chord) return false;
             end();
             if (history) {

@@ -58,6 +58,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Undo after a side panel change in Docs** — Ctrl+Z (Mac: ⌘Z) right after a change in a side panel, such as an image's or a chart's, takes it back. It did nothing until you clicked in the page
+- **Undo in a side panel on a non-Latin keyboard** — with a layout such as Russian, Ctrl+Z and Ctrl+Y (Mac: ⌘Z and ⌘Y) in a side panel's field in Docs and Sheets, or in the find bar, undo and redo. They did nothing there
 - **Undo with a menu or dialog open in Docs** — Ctrl+Z (Mac: ⌘Z) with a menu, a dialog or a panel's field in use could remove text you had typed. It now leaves the page alone
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before. **Bottom 10** colors every number in a range that holds fewer than ten, not only the lowest
