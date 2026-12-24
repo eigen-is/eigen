@@ -1,23 +1,13 @@
-import { afterEach, expect, test } from 'bun:test';
-import type { CellContent } from '@workspace/lib/sheets/ops';
+import { expect, test } from 'bun:test';
+import type { CellContent, Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 
 installHappyDom();
 
 const { act } = await import('react');
-const { mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
 const { selectionTextOffsets, selectTextOffsets } = await import('../../../state/modules/cursor');
-
-const CELL_EDITOR = '#sheet-rich-text-editor';
-const FORMULA_BAR = '#sheet-functionbox-cell';
-const EDITORS = [
-    ['cell editor', CELL_EDITOR],
-    ['formula bar', FORMULA_BAR],
-];
-
-// happy-dom keeps a selection in an unmounted editor, where the next test's grid would still read it.
-afterEach(() => document.getSelection()?.removeAllRanges());
 
 const RICH: CellContent = { s: [{ v: 'Hello ' }, { v: 'World', bl: 1 }] };
 
@@ -27,13 +17,7 @@ async function mount(d5: CellContent | null = null) {
     const grid = await mountWorkbook([{ id: 's1', name: 'One', cells }], () => null);
     await grid.pressCell(4, 3);
     const text = (selector: string) => grid.find(selector).textContent;
-    const key = (selector: string, init: KeyboardEventInit) =>
-        act(async () => {
-            grid.find(selector).focus();
-            const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
-            grid.find(selector).dispatchEvent(event);
-        });
-    const enter = (selector: string) => key(selector, { key: 'Enter', keyCode: 13 });
+    const enter = (selector: string) => grid.key(selector, { key: 'Enter', keyCode: 13 });
     // One change the browser makes in the field, and the input that reports it.
     const change = (selector: string, make: (field: HTMLElement) => void, init?: InputEventInit) =>
         act(async () => {
@@ -49,7 +33,7 @@ async function mount(d5: CellContent | null = null) {
             selectTextOffsets(field, caret, caret);
         });
     const stored = () => grid.book().sheet('s1')?.content(4, 3);
-    return { ...grid, text, key, enter, change, input, stored };
+    return { ...grid, text, enter, change, input, stored };
 }
 
 test('the formula bar shows the cell pressed after a text was typed in another', async () => {
@@ -265,6 +249,21 @@ test.each<[string, (ctx: Context) => void, InputEventInit]>([
     await grid.step(setUp);
     await grid.change(CELL_EDITOR, (field) => field.append('x'), init);
     expect(grid.context().editingCellPosition).toEqual([]);
+});
+
+// The selection stays where it is when a peer hides its row or column.
+test.each(
+    EDITORS.flatMap(([name, selector]) =>
+        (['rows', 'columns'] as const).map((lines) => [name, lines, selector] as const),
+    ),
+)('a text typed in the %s on a cell a peer hid with its %s is stored', async (_, lines, selector) => {
+    const grid = await mount({ v: 'old' });
+    const span: [number, number] = lines === 'rows' ? [4, 4] : [3, 3];
+    const hide: Op = { kind: 'format', sheet: 's1', lines, spans: [span], set: { hidden: 1 } };
+    await grid.peers({ g: 0, now: 45_000, seed: 1, ops: [hide] });
+    await grid.type(selector, 'new');
+    await grid.enter(selector);
+    expect(grid.stored()).toEqual({ v: 'new' });
 });
 
 test.each(EDITORS)('typing goes on behind a cell pressed after a pasted reference in the %s', async (_, selector) => {

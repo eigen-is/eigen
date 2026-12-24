@@ -19,6 +19,13 @@ import { documentOf } from '../document';
 
 type Held = ContextType<typeof WorkbookContext>;
 
+export const CELL_EDITOR = '#sheet-rich-text-editor';
+export const FORMULA_BAR = '#sheet-functionbox-cell';
+export const EDITORS = [
+    ['cell editor', CELL_EDITOR],
+    ['formula bar', FORMULA_BAR],
+] as const;
+
 // Keeps the workbook's context for the test, and draws the pane under test.
 function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode }) {
     held.current = useContext(WorkbookContext);
@@ -26,6 +33,8 @@ function Pane({ held, pane }: { held: { current?: Held }; pane: () => ReactNode 
 }
 
 export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, hooks: Hooks = {}) {
+    // happy-dom keeps a selection in an unmounted editor, where this grid would still read it.
+    globalThis.document.getSelection()?.removeAllRanges();
     const workbook = createRef<WorkbookInstance>();
     const held: { current?: Held } = {};
     const document = documentOf(encodeBook(workbookOf(...specs).content()));
@@ -79,7 +88,8 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         await send(selector, 'mouseup', init);
         return down;
     };
-    // Types a text key by key into a cell editor or the formula bar, over what it holds.
+    // Types a text key by key into a cell editor or the formula bar, over what it holds; one that is not
+    // editable takes none, as in a browser.
     const type = async (selector: string, text: string) => {
         const field = find(selector);
         await act(async () => field.focus());
@@ -88,12 +98,18 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
                 // The editors only ask whether a key types, which A does.
                 const init = { key: text[end - 1], keyCode: 65, bubbles: true, cancelable: true };
                 field.dispatchEvent(new KeyboardEvent('keydown', init));
+                if (field.contentEditable !== 'true') return;
                 field.textContent = text.slice(0, end);
                 selectTextOffsets(field, end, end);
                 field.dispatchEvent(new Event('input', { bubbles: true }));
             });
         }
     };
+    const key = (selector: string, init: KeyboardEventInit) =>
+        act(async () => {
+            find(selector).focus();
+            find(selector).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+        });
     const CELLS = '.sheet-cell-table';
     return {
         container,
@@ -112,6 +128,7 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         step: (recipe: Parameters<Held['setContext']>[0]) => act(async () => held.current?.setContext(recipe)),
         send,
         type,
+        key,
         pressCell: (row: number, column: number, init: MouseEventInit = {}) =>
             press(CELLS, { ...at(row, column), ...init }),
         pressColumn: (column: number) => press('.sheet-col-header', { ...at(0, column), clientY: -5 }),

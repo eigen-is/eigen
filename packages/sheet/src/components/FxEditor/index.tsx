@@ -11,7 +11,6 @@ import {
     cellTextHtml,
     handleGlobalEnter,
     imeOwnsKey,
-    isSelectionOnHiddenRowCol,
     moveHighlightCell,
     openCellEditor,
     updateFunctionHint,
@@ -117,8 +116,6 @@ export function FxEditor() {
         [getContext, autocompleteKeyDown, cellInputRef, fxInputRef, setContext],
     );
 
-    const editable = allowEdit && !isSelectionOnHiddenRowCol({ book, currentSheetId, selections });
-
     return (
         // eigen-paper: the formula bar reads like the grid, light in dark mode too.
         <aside className="eigen-paper">
@@ -135,7 +132,7 @@ export function FxEditor() {
                         onKeyDown={onKeyDown}
                         onBlur={() => setFocused(false)}
                         copyToRef={cellInputRef}
-                        allowEdit={editable}
+                        allowEdit={allowEdit}
                     />
                     <FormulaSearch
                         anchorRef={fxInputRef}

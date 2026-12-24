@@ -120,7 +120,7 @@ export type Context = {
         rangeIndex: number;
         backgroundColor: string;
     } & PixelRect)[];
-    formulaRangeSelect: ({ rangeIndex: number } & PixelRect) | undefined;
+    formulaRangeSelect: PixelRect | undefined;
     functionCandidates: FunctionCandidate[];
     functionHint: string | null | undefined;
 
@@ -140,8 +140,7 @@ export type Context = {
     filterButtonHover?: number;
     cellGlyphHover?: CellGlyph;
 
-    // On from the press that starts any drag on the grid until its release.
-    scrolling: boolean;
+    dragging: boolean;
 
     rowsResizing: boolean;
     rowsResizeStart: number[];
@@ -215,7 +214,7 @@ export function defaultContext(refs: RefValues): Context {
         functionCandidates: [],
         functionHint: null,
 
-        scrolling: false,
+        dragging: false,
 
         rowsResizing: false,
         rowsResizeStart: [],

@@ -92,7 +92,7 @@ describe('handleCellAreaMouseDown — tick box', () => {
     test('leaves the box alone while a formula is being composed, and still takes the reference', () => {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         ctx.formulaRangeHighlight = [];
 
         mouseDownOnTickBox(ctx);
@@ -135,8 +135,6 @@ describe('handleCellAreaMouseDown — a click while a cell is edited', () => {
     });
 });
 
-// A Ctrl-click while composing adds another reference, after a comma unless the formula already ends in one, an `=`
-// or an opening bracket.
 test('a Shift press on a cell after a column header selects up to the cell, not whole columns', () => {
     const ctx = workbookContextFactory();
     const lastRow = ctx.visibledatarow.length - 1;
@@ -157,7 +155,7 @@ describe('handleCellAreaMouseDown — a Ctrl-click while composing a formula', (
     function ctrlClickA2(text: string): string {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         ctx.formulaRangeHighlight = [];
         const container = win.document.createElement('div') as unknown as HTMLDivElement;
         container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
@@ -191,7 +189,7 @@ describe('handleCellAreaMouseDown — a press that closes a menu', () => {
     test('puts no reference into the formula being composed, and leaves the caret where it was', () => {
         const ctx = tickBoxContext();
         ctx.editingCellPosition = [0, 0];
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         ctx.formulaRangeHighlight = [];
         expect(mouseDownAt(ctx, 30, 30, { pressClosedMenu: true })).toBe(true);
         expect(ctx.picker.picked).toBeUndefined();
@@ -207,10 +205,7 @@ describe('handleCellAreaMouseDown — a press that closes a menu', () => {
     });
 });
 
-// A press on a list chevron or a tick box outranks the selection box's DOM drag targets. OverlayVisuals asks
-// cellGlyphAtPointer before either handle starts its drag, and lets a glyph press bubble to the cell area. These pin
-// that the predicate answers at the overlapping points and that the cell-area mousedown then does the glyph's job. A1
-// is selected, so its bottom-right 8px are the fill handle's grab and the 2px inside every edge the move band's.
+// A1 is selected, so its bottom-right 8px are the fill handle's grab and the 2px inside every edge the move band's.
 describe('cell glyphs over the selection drag handles', () => {
     const LIST_RULE: DataValidationRule = listRule(['Red', 'Green', 'Blue']);
 

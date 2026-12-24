@@ -35,10 +35,6 @@ export type Selection = {
     column_select?: boolean;
 };
 
-// The range a press or a key is picking into a formula, with its pixel boxes and its focus, which every writer sets.
-export type PickedRange = Required<Omit<Selection, 'moveXY' | 'row_select' | 'column_select'>> &
-    Pick<Selection, 'moveXY'>;
-
 // The reference a pick writes into a formula. `[null, null]` on one axis means the whole axis: `row: [null, null]` is a
 // whole-column reference, and `column: [null, null]` a whole-row one.
 export type RangeOrWholeAxis =

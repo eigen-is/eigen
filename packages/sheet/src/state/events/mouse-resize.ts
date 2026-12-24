@@ -41,7 +41,7 @@ export function handleSizeHandleMouseDown(
         ctx.colsResizing = true;
         ctx.colsResizeStart = [e.clientX, index];
     }
-    ctx.scrolling = true;
+    ctx.dragging = true;
     placeLine(ctx, workbookContainer.querySelector('.sheet-change-size-line'), axis, edge, 1, cellArea);
     e.stopPropagation();
 }
@@ -62,7 +62,7 @@ export function handleFreezeHandleMouseDown(
             : colLocation(point.viewX + ctx.scrollLeft, ctx.visibledatacolumn)[1];
     if (axis === 'rows') ctx.rowsFreezeDragging = true;
     else ctx.colsFreezeDragging = true;
-    ctx.scrolling = true;
+    ctx.dragging = true;
     placeLine(ctx, workbookContainer.querySelector('.sheet-freeze-drag-line'), axis, edge - 3, 3, cellArea);
     placeLine(ctx, workbookContainer.querySelector('.sheet-change-size-line'), axis, edge - 3, 1, cellArea);
     e.stopPropagation();

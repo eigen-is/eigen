@@ -28,13 +28,13 @@ const openCard = async ({
     isEditing = true,
     originType = 'webpage',
     originAddress = '',
-    scrolling = false,
+    dragging = false,
     held = { type: 'webpage', address: originAddress },
 }: {
     isEditing?: boolean;
     originType?: CellLinkType;
     originAddress?: string;
-    scrolling?: boolean;
+    dragging?: boolean;
     held?: CellLink;
 } = {}) => {
     gridMouseDown.mockClear();
@@ -43,7 +43,7 @@ const openCard = async ({
         {
             // Its own first sheet, as a test may write into the cells.
             sheets: [isEditing ? { ...SHEETS[0], data: [[null, null]] } : linkedSheet(held), SHEETS[1]],
-            scrolling,
+            dragging,
             linkCard: isEditing
                 ? {
                       sheetId: 'id_1',
@@ -105,7 +105,7 @@ const pressEscape = () =>
 
 const link = (context: SheetsContext) => context.sheets[0].data?.[0][0]?.link;
 
-const hoverCard = (scrolling = false) => openCard({ isEditing: false, originAddress: 'https://eigen.is', scrolling });
+const hoverCard = (dragging = false) => openCard({ isEditing: false, originAddress: 'https://eigen.is', dragging });
 const shownCard = () => document.querySelector('button[aria-label="Edit link"]')?.parentElement;
 
 // The anchor spans the cell, so a card with no room below goes above the cell rather than over it, and one in column A

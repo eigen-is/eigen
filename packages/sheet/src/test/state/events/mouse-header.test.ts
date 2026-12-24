@@ -16,7 +16,7 @@ stubMeasuringCanvas(installHappyDom());
 function composingFormula(): Context {
     const ctx = workbookContextFactory();
     ctx.editingCellPosition = [0, 0];
-    ctx.picker.started = true;
+    ctx.picker.picking = 'cells';
     ctx.formulaRangeHighlight = [];
     return ctx;
 }
@@ -87,24 +87,20 @@ describe.each(['column', 'row'] as const)('a press on a %s header', (axis) => {
     test('picks the first range of a formula that has none yet', () => {
         const ctx = composingFormula();
         press(axis, ctx);
-        expect(ctx.picker.selectingRangeIndex).toBe(0);
         // The drag that follows moves along the header's axis, and the picked range spans every line across.
-        expect([ctx.picker.started, ctx.picker.dragRow, ctx.picker.dragColumn]).toEqual([
-            false,
-            axis === 'row',
-            axis === 'column',
-        ]);
-        const picked = ctx.picker.picked;
-        const [span, edges] =
-            axis === 'row' ? [picked?.width_move, ctx.visibledatacolumn] : [picked?.height_move, ctx.visibledatarow];
-        expect(span).toBe((edges.at(-1) ?? 0) - 1);
+        expect(ctx.picker.picking).toBe(axis === 'row' ? 'rows' : 'columns');
+        expect(ctx.formulaRangeSelect).toEqual(
+            axis === 'row'
+                ? { left: 0, width: 5 * 74 - 1, top: 20, height: 19 }
+                : { left: 74, width: 73, top: 0, height: 5 * 20 - 1 },
+        );
     });
 
     test('puts every line a merge on the pressed line reaches into the reference', () => {
         const config = { merge: { '1_1': { r: 1, c: 1, rs: 2, cs: 2 } } };
         const ctx = workbookContextFactory({ config });
         ctx.editingCellPosition = [0, 0];
-        ctx.picker.started = true;
+        ctx.picker.picking = 'cells';
         press(axis, ctx);
         expect(ctx.picker.picked?.[axis]).toEqual([1, 2]);
     });

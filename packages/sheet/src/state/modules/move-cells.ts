@@ -24,7 +24,7 @@ export function onCellsMoveStart(
 
     globalCache.dragCellStartPos = { x: e.clientX, y: e.clientY };
     ctx.cellSelectMoving = true;
-    ctx.scrolling = true;
+    ctx.dragging = true;
 
     const range = ctx.selections?.at(-1);
     if (range == null) return;

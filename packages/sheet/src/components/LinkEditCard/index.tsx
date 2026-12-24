@@ -39,7 +39,7 @@ export function LinkEditCard(card: LinkCardProps) {
     const book = useWorkbook((ctx) => ctx.book);
     const link = useWorkbook((ctx) => getCellHyperlink(ctx, r, c));
     const pickingRange = useWorkbook((ctx) => ctx.pickingRange);
-    const scrolling = useWorkbook((ctx) => ctx.scrolling);
+    const dragging = useWorkbook((ctx) => ctx.dragging);
     const allowEdit = useWorkbook((ctx) => ctx.allowEdit);
 
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
@@ -57,7 +57,7 @@ export function LinkEditCard(card: LinkCardProps) {
     }, [isEditing]);
 
     // The card keeps a drag's moves from reaching the document, so it stays away during one.
-    if (isEditing || pickingRange || scrolling || !link) return null;
+    if (isEditing || pickingRange || dragging || !link) return null;
 
     const toolbarButton = (Icon: LucideIcon, label: string, onClick: () => void) => (
         <button type="button" aria-label={label} className="p-1.5 cursor-pointer hover:bg-accent" onClick={onClick}>

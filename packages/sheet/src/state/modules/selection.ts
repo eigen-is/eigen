@@ -7,8 +7,8 @@ import { numberDisplay } from '@workspace/formula/format';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Rect } from '@workspace/lib/sheets/ops';
 import type { Context, GridView } from '../context';
-import type { Selection } from '../types';
-import { mergeBorder, mergeMoveMain } from './cell';
+import type { Selection, SingleRange } from '../types';
+import { grownOverMerges, mergeBorder } from './cell';
 
 // The cell the person works from: the focus of the last range selected, or its top-left cell without one. Null
 // without a selection.
@@ -91,19 +91,21 @@ export function reshaped(held: Selection, row: number[], column: number[]): Sele
     };
 }
 
-// Spans the last range from its focus to row `to.row` or column `to.column`, then grows it over every merge it meets,
-// a merged focus's own included. An axis left out keeps its span.
+// The lines from a range's focus to row `to.row` or column `to.column`, grown over every merge they meet, a merged
+// focus's own included. An axis left out keeps its span.
+export function stretched(ctx: GridView, range: Selection, to: { row?: number; column?: number }): SingleRange {
+    const { row, column, row_focus = row[0], column_focus = column[0] } = range;
+    return grownOverMerges(ctx, {
+        row: to.row == null ? row : [Math.min(row_focus, to.row), Math.max(row_focus, to.row)],
+        column: to.column == null ? column : [Math.min(column_focus, to.column), Math.max(column_focus, to.column)],
+    });
+}
+
 export function extendSelection(ctx: Context, to: { row?: number; column?: number }) {
     const last = ctx.selections?.at(-1);
-    const focus = activeCell(ctx.selections);
-    if (!last || !focus) return;
-    let rows = to.row == null ? last.row : [Math.min(focus.row, to.row), Math.max(focus.row, to.row)];
-    let columns =
-        to.column == null ? last.column : [Math.min(focus.column, to.column), Math.max(focus.column, to.column)];
-    // Only the lines matter here: normalizeSelection sets the pixels again.
-    const grown = mergeMoveMain(ctx, columns, rows, 0, 0, 0, 0);
-    if (grown) [columns, rows] = grown;
-    replaceLast(ctx, reshaped(last, rows, columns));
+    if (!last) return;
+    const { row, column } = stretched(ctx, last, to);
+    replaceLast(ctx, reshaped(last, row, column));
 }
 
 // Spans whole rows, or whole columns, from the last range's focus to `line`, every line across that the grid lays out

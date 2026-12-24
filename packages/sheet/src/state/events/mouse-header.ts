@@ -6,11 +6,9 @@
 
 import type { Context } from '../context';
 import { deselectFloatingObject } from '../modules';
-import { mergeMoveMain } from '../modules/cell';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
 import { extendWholeLines } from '../modules/selection';
-import { wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
 import { commitEdit } from '../writers/typing';
@@ -30,9 +28,10 @@ export function handleHeaderMouseDown(
     deselectFloatingObject(ctx);
 
     const point = sheetPoint(ctx, e, cellArea);
-    const line =
-        axis === 'row' ? rowLocation(point.y, ctx.visibledatarow) : colLocation(point.x, ctx.visibledatacolumn);
-    const [start, end, index] = line;
+    const index =
+        axis === 'row' ? rowLocation(point.y, ctx.visibledatarow)[2] : colLocation(point.x, ctx.visibledatacolumn)[2];
+    // The first cell of the pressed row or column.
+    const cell = axis === 'row' ? { row: index, column: 0 } : { row: 0, column: index };
     const lastAcross = (axis === 'row' ? ctx.visibledatacolumn : ctx.visibledatarow).length - 1;
 
     // A right-click inside a selection of whole lines keeps it, for the menu it opens.
@@ -47,29 +46,11 @@ export function handleHeaderMouseDown(
         return;
     }
 
-    ctx.scrolling = true;
+    ctx.dragging = true;
 
     if (ctx.editingCellPosition.length > 0) {
         if (takesFormulaReference(ctx)) {
-            // The reference takes every row or column a merge on the pressed line reaches.
-            let lines = [index, index];
-            let from = start;
-            let size = end - start - 1;
-            if (axis === 'row') {
-                const grown = mergeMoveMain(ctx, [0, lastAcross], lines, from, size, 0, 0);
-                if (grown) [, lines, from, size] = grown;
-            } else {
-                const grown = mergeMoveMain(ctx, lines, [0, lastAcross], 0, 0, from, size);
-                if (grown) [lines, , , , from, size] = grown;
-            }
-            const range = wholeLineRange(ctx, axis, lines, from, size, index);
-            pickFormulaRange(
-                ctx,
-                e,
-                cellInput,
-                fxInput,
-                axis === 'row' ? { range, row: line } : { range, column: line },
-            );
+            pickFormulaRange(ctx, e, cellInput, fxInput, axis === 'row' ? 'rows' : 'columns', cell.row, cell.column);
             return;
         }
         // A refused edit stays open, and the press selects nothing.
@@ -79,7 +60,7 @@ export function handleHeaderMouseDown(
     ctx.selectionActive = true;
 
     if (!e.shiftKey) {
-        const pressed = wholeLineRange(ctx, axis, [index, index], start, end - start - 1, index);
+        const pressed = { row: [cell.row, cell.row], column: [cell.column, cell.column] };
         const held = e.ctrlKey || e.metaKey ? ctx.selections : [];
         ctx.selections = held && [...held, pressed];
     }

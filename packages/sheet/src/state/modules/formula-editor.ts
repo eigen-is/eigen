@@ -6,7 +6,7 @@
 import { escapeHtml } from '@workspace/lib/html';
 import { formulaOperators, iscelldata } from '../../engine/formula-utils';
 import type { Context } from '../context';
-import { clearFormulaAids, editedCellLook, endRangeSelect } from './cell';
+import { clearFormulaAids, editedCellLook, endPick } from './cell';
 import { rangeColor } from './color';
 import { selectionTextOffsets, selectTextOffsets } from './cursor';
 import { createRangeHighlight } from './formula-range';
@@ -443,13 +443,8 @@ export function handleFormulaInput(
         selectTextOffsets($editor, caret, caret);
 
         if (refreshRangeSelect) {
-            endRangeSelect(ctx);
+            endPick(ctx);
             createRangeHighlight(ctx, html);
-
-            ctx.picker.started = false;
-            ctx.picker.dragColumn = false;
-            ctx.picker.dragRow = false;
-
             updateFunctionHint(ctx, $editor);
         }
     } else if ($copyTo?.innerText.startsWith('=') || $editor.querySelector('[class^="sheet-formula"]')) {

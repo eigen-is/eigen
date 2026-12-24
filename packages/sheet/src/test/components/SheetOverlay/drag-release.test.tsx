@@ -1,10 +1,10 @@
-import { afterEach, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
-const { mountWorkbook } = await import('../mounted-workbook');
+const { CELL_EDITOR, EDITORS, mountWorkbook } = await import('../mounted-workbook');
 const { CellRangeDialog } = await import('../../../components/CellRangeDialog');
 const { useDialog } = await import('../../../hooks/useDialog');
 const { selectionText } = await import('../../../state');
@@ -13,11 +13,6 @@ const { selectionTextOffsets, selectTextOffsets } = await import('../../../state
 type Op = import('@workspace/lib/sheets/ops').Op;
 
 const CELLS = '.sheet-cell-table';
-const EDITOR = '#sheet-rich-text-editor';
-const FORMULA_BAR = '#sheet-functionbox-cell';
-
-// happy-dom keeps a selection in an unmounted editor, where the next test's grid would still read it.
-afterEach(() => document.getSelection()?.removeAllRanges());
 
 function PickButton() {
     const { showNonModalDialog } = useDialog();
@@ -34,11 +29,11 @@ type Grid = Awaited<ReturnType<typeof mount>>;
 
 async function mountEditing(text: 'text' | '=') {
     const grid = await mount();
-    const editor = grid.find(EDITOR);
+    const editor = grid.find(CELL_EDITOR);
     await grid.pressCell(4, 3);
     await grid.send(CELLS, 'dblclick', grid.at(4, 3));
     await act(async () => editor.focus());
-    if (text === '=') await grid.type(EDITOR, text);
+    if (text === '=') await grid.type(CELL_EDITOR, text);
     return { ...grid, editor };
 }
 
@@ -65,7 +60,7 @@ test.each([
     ['a range picked into a formula', '=', CELLS, { clientX: 30, clientY: 9 }, [], '=A1:D5'],
 ] as const)('%s released over the open editor ends there', async (_, text, handle, from, written, shown) => {
     const grid = await mountEditing(text);
-    await drag(grid, handle, from, grid.at(4, 3), EDITOR);
+    await drag(grid, handle, from, grid.at(4, 3), CELL_EDITOR);
     await grid.send(CELLS, 'mousemove', grid.at(7, 5));
     await grid.send(CELLS, 'mouseup', grid.at(7, 5));
     expect(grid.batches).toEqual([...written]);
@@ -74,7 +69,7 @@ test.each([
 
 test('a column resize after a row resize released over the open editor writes only its own size', async () => {
     const grid = await mountEditing('text');
-    await drag(grid, '.sheet-rows-change-size', ROW_EDGE, grid.at(4, 3), EDITOR);
+    await drag(grid, '.sheet-rows-change-size', ROW_EDGE, grid.at(4, 3), CELL_EDITOR);
     await drag(grid, '.sheet-cols-change-size', COLUMN_EDGE, grid.at(4, 3), CELLS);
     expect(grid.batches).toEqual([ROW_SIZED, COLUMN_SIZED]);
 });
@@ -105,10 +100,7 @@ test('a switch of sheets ends a cell drag on both', async () => {
     expect(selected('s1')).toBe('B2');
 });
 
-test.each([
-    ['cell editor', EDITOR],
-    ['formula bar', FORMULA_BAR],
-])('text selected in the %s after a pick stays selected at the release', async (_, selector) => {
+test.each(EDITORS)('text selected in the %s after a pick stays selected at the release', async (_, selector) => {
     const grid = await mountEditing('=');
     await grid.pressCell(0, 0);
     const field = grid.find(selector);
