@@ -133,7 +133,7 @@ export type CalendarEventOccurrence = CalendarEvent & {
     occurrenceDate: string;
 };
 
-// An event as a range read answers it: once, with every date the range holds of it. Each date lasts as long as the event.
+// An event as a range read answers it: once, with the dates the range holds of it. Each date lasts as long as the event.
 export type EventInRange = CalendarEvent & {
     dates: Pick<CalendarEventOccurrence, 'startTime' | 'occurrenceDate'>[];
 };
