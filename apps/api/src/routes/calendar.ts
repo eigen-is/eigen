@@ -43,6 +43,8 @@ import { importFromDriveSchema, integerParam, optionalEnum } from './shared-sche
 // may store is capped at the ceiling itself, or an event a device wrote could not be edited here.
 const TEXT = { maxLength: 512 };
 const FREE_TEXT = { maxLength: EVENT_MAX_BYTES };
+// A stored rule has at most 31 values in each list, which stays under 1,200 characters.
+const RULE = { maxLength: 2048 };
 // An attendee or a reminder is one line of the file, and a file holds no more lines than it holds bytes.
 const LINES = { maxItems: EVENT_MAX_BYTES };
 const NAME = { maxLength: CALENDAR_NAME_MAX_LENGTH };
@@ -100,7 +102,7 @@ const CreateEventSchema = t.Object({
     allDay: t.Boolean(),
     description: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     location: t.Optional(t.Nullable(t.String(FREE_TEXT))),
-    rrule: t.Optional(t.Nullable(t.String(FREE_TEXT))),
+    rrule: t.Optional(t.Nullable(t.String(RULE))),
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
     visibility: optionalEnum(EVENT_VISIBILITIES),
     data: t.Optional(t.Nullable(EventDataSchema)),
@@ -114,7 +116,7 @@ const EventFieldsSchema = {
     allDay: t.Optional(t.Boolean()),
     description: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     location: t.Optional(t.Nullable(t.String(FREE_TEXT))),
-    rrule: t.Optional(t.Nullable(t.String(FREE_TEXT))),
+    rrule: t.Optional(t.Nullable(t.String(RULE))),
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
     status: t.Optional(EventStatusSchema),
     visibility: optionalEnum(EVENT_VISIBILITIES),

@@ -92,6 +92,10 @@ const LONG_WEEKDAY_LIST: [string, string] = [
     'more weekdays than a month has days',
     `FREQ=MONTHLY;BYDAY=${Array.from({ length: 16 }, (_, i) => `${i + 1}MO,${i + 1}TU`).join(',')}`,
 ];
+const ENDLESS_INTERVAL: [string, string] = [
+    'an interval past the largest number',
+    `FREQ=DAILY;INTERVAL=${'9'.repeat(400)}`,
+];
 const COSTLY_RULES: [string, string][] = [
     NO_SUCH_DATE,
     NEGATIVE_COUNT,
@@ -156,6 +160,12 @@ describe('isTooCostlyRrule', () => {
         [`FREQ=DAILY;BYHOUR=${hours}`, false],
         ['FREQ=DAILY;BYHOUR=9,17;BYMINUTE=0,30', false],
         ['FREQ=WEEKLY', false],
+        ['FREQ=WEEKLY;INTERVAL=2', false],
+        ['FREQ=DAILY;INTERVAL=1.5', true],
+        ['FREQ=DAILY;INTERVAL=Infinity', true],
+        ['FREQ=DAILY;INTERVAL=-1', true],
+        ['FREQ=DAILY;DTSTART=20260101T000000Z', true],
+        ['FREQ=DAILY;DTSTART;TZID=Europe/Amsterdam:20260101T000000', true],
     ])('%s: %p', (rrule, expected) => {
         expect(isTooCostlyRrule(rrule)).toBe(expected);
     });
@@ -174,7 +184,13 @@ describe('isTooCostlyRrule', () => {
 });
 
 describe('a stored rule that does not expand', () => {
-    test.each([NO_SUCH_DATE, NEGATIVE_COUNT, LONG_WEEKDAY_LIST])(
+    // As ical.js prints an INTERVAL of 22 digits. One of 400 is Infinity, which without the check hangs this test.
+    test('an interval an older version stored gives no dates', () => {
+        const dates = expandRecurrence(rowWith('FREQ=DAILY;INTERVAL=1e+21'), START, new Date('2026-03-08'));
+        expect(dates).toEqual([]);
+    });
+
+    test.each([NO_SUCH_DATE, NEGATIVE_COUNT, LONG_WEEKDAY_LIST, ENDLESS_INTERVAL])(
         '%s: the event stays, without its repeats, and the bytes keep the rule',
         async (_name, rrule) => {
             const harness = await makeCalendar();

@@ -25,13 +25,21 @@ export function isTooCostlyRrule(rrule: string): boolean {
 
 function isTooCostly(options: Partial<Options>): boolean {
     const listed = (value: unknown) => (Array.isArray(value) ? value.length : 1);
-    const { bysetpos, bymonth, bymonthday, byyearday, byweekno, byweekday } = options;
+    const { dtstart, bysetpos, bymonth, bymonthday, byyearday, byweekno, byweekday } = options;
     const lists = [bysetpos, bymonth, bymonthday, byyearday, byweekno, byweekday];
     return (
+        // A DTSTART in the rule can bring a zone, with which rrule walks on to the year 9999.
+        dtstart !== undefined ||
+        !stepsAhead(options) ||
         lists.some((list) => listed(list) > MAX_LIST_VALUES) ||
         (options.freq !== undefined && SUB_DAILY_FREQUENCIES.has(options.freq)) ||
         listed(options.byhour) * listed(options.byminute) * listed(options.bysecond) > MAX_TIMES_A_DAY
     );
+}
+
+// rrule can walk for ever on an INTERVAL below 1, which steps back, or on 1.5 or Infinity, which steps to a NaN date.
+export function stepsAhead({ interval = 1 }: Partial<Options>): boolean {
+    return Number.isInteger(interval) && interval >= 1;
 }
 
 // The years a repeating event may start in. Nothing repeats past the last of them.

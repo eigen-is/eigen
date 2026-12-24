@@ -26,9 +26,12 @@ export function validateEventInput(input: { rrule?: string | null; startTime: Da
         } catch {
             throw new ApiError(400, 'Invalid RRULE');
         }
-        // Such a rule is never a real event, and every range read would pay for it on the event loop.
+        // Such a rule is never a real event, and walking it can hold the event loop for seconds or for ever.
         if (isTooCostlyRrule(rrule)) {
-            throw new ApiError(400, 'Sub-daily recurrence or a list of more than 31 values is not supported');
+            throw new ApiError(
+                400,
+                "A repeat rule can't be sub-daily, list more than 31 values, state a DTSTART or have an INTERVAL other than 1 or a higher whole number",
+            );
         }
         if (isOutOfRangeRecurrenceStart(startTime)) {
             throw new ApiError(400, 'Recurring event start time is out of range');
