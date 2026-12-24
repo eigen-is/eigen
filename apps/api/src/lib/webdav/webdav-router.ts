@@ -1,3 +1,8 @@
+// The WebDAV server of a Drive mount, which a computer opens as a network folder at /webdav/<ownerId>/<mountId>/.
+// Each route signs the client in with an app password, reads the path and the headers its method needs, and hands them
+// to that method's handler, such as handleGet or handleLock. The app mounts it beside the CalDAV and CardDAV routers.
+// Nothing above a mount answers, so a client that walks up from its URL gets a 404.
+
 import Elysia from 'elysia';
 import { authenticateBasic } from '../auth/protocol-auth';
 import { readBoundedBodyBytes } from '../core/http';
@@ -9,27 +14,17 @@ import { handleProppatch } from './proppatch';
 import { handleDelete, handleGet, handleMkcol, handlePut } from './resource';
 import { MAX_XML_BODY_BYTES } from './xml';
 
-// Default-to-`infinity` matches RFC 4918: when Depth is omitted, it defaults to infinity.
-// handleResourcePropfind then returns 403 with propfind-finite-depth, which is correct.
+// RFC 4918: a missing Depth means infinity.
 function parseDepth(header: string | null): '0' | '1' | 'infinity' {
-    if (header === '0') return '0';
-    if (header === '1') return '1';
-    return 'infinity';
+    return header === '0' || header === '1' ? header : 'infinity';
 }
 
-// Elysia leaves wildcard params percent-encoded ("My%20Folder/file.txt"); decode
-// per-segment so a real space in a name matches the row stored as "My Folder".
-// Trailing slashes are stripped so /foo/ and /foo resolve to the same row — most
-// clients append `/` to collection URLs, but the underlying path has no slash.
+// Elysia leaves a wildcard param percent-encoded, and most clients end a folder's URL with a slash.
 function pathStrFromParams(star: string | undefined): string {
     const rest = (star ?? '').replace(/\/+$/, '');
     return rest.length === 0 ? '/' : `/${decodeHref(rest)}`;
 }
 
-// The mount URL is /webdav/<ownerId>/<mountId>/. Levels above (/webdav/, /webdav/<ownerId>/)
-// are intentionally not exposed: there is no auto-discovery API, and any client that
-// navigates "up" from a mounted URL gets 404. Each accessible mount's URL is listed in
-// the Space services page (apps/space/src/routes/_auth.services.tsx) for users to copy.
 export const webdavRouter = new Elysia({ name: 'webdav', prefix: '/webdav' })
     .route('PROPFIND', '/:ownerId/:mountId', async ({ request, params }) => {
         const user = await authenticateBasic(request);
@@ -62,21 +57,7 @@ export const webdavRouter = new Elysia({ name: 'webdav', prefix: '/webdav' })
             ownerId: params.ownerId,
             mountId: params.mountId,
             pathStr: pathStrFromParams(params['*']),
-            headOnly: false,
             rangeHeader: request.headers.get('Range'),
-            ifMatch: request.headers.get('If-Match'),
-            ifNoneMatch: request.headers.get('If-None-Match'),
-        });
-    })
-    .route('HEAD', '/:ownerId/:mountId/*', async ({ request, params }) => {
-        const user = await authenticateBasic(request);
-        return handleGet({
-            user,
-            ownerId: params.ownerId,
-            mountId: params.mountId,
-            pathStr: pathStrFromParams(params['*']),
-            headOnly: true,
-            rangeHeader: null,
             ifMatch: request.headers.get('If-Match'),
             ifNoneMatch: request.headers.get('If-None-Match'),
         });
@@ -133,7 +114,7 @@ export const webdavRouter = new Elysia({ name: 'webdav', prefix: '/webdav' })
     })
     .route('COPY', '/:ownerId/:mountId/*', async ({ request, params, server }) => {
         const user = await authenticateBasic(request);
-        // Same idle-timeout exemption as the REST copy route: a deep tree copy stays silent until it lands.
+        // A deep copy stays silent until it lands, longer than the server's idle timeout.
         server?.timeout(request, 0);
         return handleCopy({
             user,

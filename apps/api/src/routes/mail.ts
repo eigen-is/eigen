@@ -133,9 +133,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
     )
     .get(
         '/mail/:ownerId/export',
-        async ({ params, request, user, session }): Promise<Response> => {
-            // Elysia answers a HEAD by reading the whole body to count it, which here is the whole mailbox.
-            if (request.method === 'HEAD') return new Response(null, { status: 405, headers: { Allow: 'GET' } });
+        async ({ params, user, session }): Promise<Response> => {
             return serveMailExport(await resolveMail(user, params.ownerId), params.ownerId, session.id);
         },
         { auth: true },

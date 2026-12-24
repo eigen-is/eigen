@@ -251,8 +251,8 @@ async function buildDocumentDb<S extends SchemaType>(
                     // would write the old tree back. A deleted document's sync must not bring its key back.
                     const currentKey = await mount.findStorageKey(pathId);
                     if (currentKey === null) return;
-                    // The row takes the size of the bytes this sync wrote, which ranges and HEAD are served from. Nothing
-                    // hashes them, so a hash stored for older bytes, such as by a copy or a restore, goes.
+                    // The row takes the size of the bytes this sync wrote, which ranges are served from. Nothing hashes
+                    // them, so a hash stored for older bytes, such as by a copy or a restore, goes.
                     let written = tempPath;
                     if (mount.uploadQueue) {
                         // A VACUUM INTO copy of a managed database, so the queue checks its SQLite
