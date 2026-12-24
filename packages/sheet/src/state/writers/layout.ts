@@ -11,7 +11,7 @@ import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Context } from '../context';
 import { deselectFloatingObject } from '../modules/floating';
 import { getFontSet, getMeasureText } from '../modules/fonts';
-import { normalizeSelection, reshaped } from '../modules/selection';
+import { normalizeSelection, reshaped, selectAll } from '../modules/selection';
 import { lastShownSheetRefusal } from '../modules/sheet';
 import type { Apply, Recipe } from '../session';
 import { REFUSED } from '../session';
@@ -119,8 +119,8 @@ export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
 }
 
-// Types the open edit, if any, before another tab takes the screen. False when the text is refused: the edit stays open
-// with the focus, to be fixed.
+// Types the open edit, if any, before another tab takes the screen or the whole sheet is selected. False when the text
+// is refused: the edit stays open with the focus, to be fixed.
 function saveEdit(ctx: Context, apply: Apply): boolean {
     if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
     ctx.getRefs().cellInput.current?.focus({ preventScroll: true });
@@ -134,6 +134,11 @@ export function selectSheet(ctx: Context, apply: Apply, id: string): boolean {
     changeSheet(ctx, id);
     deselectFloatingObject(ctx);
     return ctx.currentSheetId === id;
+}
+
+// Selects the whole sheet, as the grid's corner and the Edit menu do.
+export function selectWholeSheet(ctx: Context, apply: Apply): void {
+    if (saveEdit(ctx, apply)) selectAll(ctx);
 }
 
 // New sheet: the open edit is saved first, in a step of its own, as a step applies once.

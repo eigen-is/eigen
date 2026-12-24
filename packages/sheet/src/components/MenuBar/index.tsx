@@ -19,8 +19,9 @@ import type { ReactNode, Ref } from 'react';
 import { useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
-import { copyActiveObject, flushPendingCopy, handleCopy, handleCut, handleFormatPainter, selectAll } from '../../state';
+import { copyActiveObject, flushPendingCopy, handleCopy, handleCut, handleFormatPainter } from '../../state';
 import { clearCells } from '../../state/writers/cells';
+import { selectWholeSheet } from '../../state/writers/layout';
 import { deleteLines } from '../../state/writers/lines';
 import { DataMenu } from './data-menu';
 import { FormatMenu } from './format-menu';
@@ -81,7 +82,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                                 ? () => pasteFromClipboard(pasteClipboard, { textOnly: true })
                                                 : undefined
                                         }
-                                        onSelectAll={() => setContext(selectAll)}
+                                        onSelectAll={() => setContext(selectWholeSheet)}
                                         selectionEmpty={selectionEmpty}
                                     />
                                     {allowEdit && (

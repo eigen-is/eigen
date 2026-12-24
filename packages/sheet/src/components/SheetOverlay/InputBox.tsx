@@ -177,7 +177,11 @@ export const InputBox: React.FC = () => {
                       }
                     : { left: -10000, top: -10000, display: 'block' }
             }
-            onMouseDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => {
+                e.stopPropagation();
+                // A press on the box's border would take the focus from the editor inside it.
+                if (e.target instanceof Node && !cellInputRef.current?.contains(e.target)) e.preventDefault();
+            }}
         >
             <div
                 className="sheet-input-box-inner"

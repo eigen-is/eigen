@@ -64,6 +64,22 @@ test('a styled text that ends in a comma takes no reference from the cell presse
     expect(grid.stored()).toEqual({ s: [{ v: 'Hello ' }, { v: 'World,', bl: 1 }] });
 });
 
+test('a press on the corner saves the open edit and selects the whole sheet', async () => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, 'hello');
+    await grid.send('.sheet-left-top', 'click', {});
+    expect(grid.book().sheet('s1')?.value(4, 3)).toBe('hello');
+    expect(grid.context().editingCellPosition).toEqual([]);
+    expect(grid.context().selections?.[0].row_select).toBe(true);
+});
+
+test("a press on the open editor's border leaves the focus in the editor", async () => {
+    const grid = await mount();
+    await grid.type(CELL_EDITOR, 'hello');
+    await grid.send('.sheet-input-box-inner', 'mousedown', {});
+    expect(`#${document.activeElement?.id}`).toBe(CELL_EDITOR);
+});
+
 test.each(EDITORS)('a function picked from the list in the %s is stored whole', async (_, selector) => {
     const grid = await mount();
     await grid.type(selector, '=PI');

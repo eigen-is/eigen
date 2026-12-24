@@ -26,9 +26,9 @@ import {
     hasComment,
     notePress,
     reachView,
-    selectAll,
     showLinkCard,
 } from '../../state';
+import { selectWholeSheet } from '../../state/writers/layout';
 import { useSheetContextMenu } from '../ContextMenu/useSheetContextMenu';
 import { DropdownList } from '../DataValidation/DropdownList';
 import { ValidationHintCard } from '../DataValidation/HintCard';
@@ -130,7 +130,7 @@ export const SheetOverlay: React.FC = () => {
         if (followScroll(globalCache, area)) setContext((ctx) => reachView(ctx));
     }, [cellAreaRef, globalCache, setContext]);
 
-    const onLeftTopClick = useCallback(() => setContext(selectAll), [setContext]);
+    const onLeftTopClick = useCallback(() => setContext(selectWholeSheet), [setContext]);
 
     // A card the pointer is on or on its way to, the link card or the host's comment card, keeps the grid from opening
     // another beside it.
