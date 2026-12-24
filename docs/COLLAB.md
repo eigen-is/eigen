@@ -51,7 +51,7 @@ Presence is per tab, and people think in persons. So `useDocumentPeople` turns t
 
 ## A view is shared as a place in the document, never as pixels
 
-A click on a picture follows that person: your view goes where theirs goes until you do something yourself. Two people have other windows and zooms, so what travels is a place both screens can find, and each screen works out where that is for itself. The shared half is `useFollow` in `packages/ui/src/components/collab/`. It takes a `FollowView`, the part only an editor knows: read my view, check one from another client, turn it into a place on this screen, and go there. Slides sends no view, because every tab already shares its slide. Vector sends the box of the drawing it shows with its zoom, and a follower fits that whole box, never zoomed in more than the other person.
+A click on a picture follows that person: your view goes where theirs goes until you do something yourself. Two people have other windows and zooms, so what travels is a place both screens can find, and each screen works out where that is for itself. The shared half is `useFollow` in `packages/ui/src/components/collab/`. It takes a `FollowView`, the part only an editor knows: read my view, check one from another client, turn it into a place on this screen, and go there. Slides sends the id of its slide, although every tab already shares that as `frameId` for the cursors, because a hidden tab shares it too and must not lead. Vector sends the box of the drawing it shows with its zoom, and a follower fits that whole box, never zoomed in more than the other person.
 
 Follow uses three awareness fields and no server code:
 
@@ -70,7 +70,7 @@ Everyone in the document gets every awareness message, so a view that nobody wat
 
 `EasedPlace` is the one movement for the view and the arrow: a lerp after a lerp whose step depends on the time since the last frame. It keeps its speed when a new place comes in ten times a second, where a movement that starts again at each place jerks. All numbers of a place ease together. In Vector those are the zoom and the drawing's offset on the screen, because apart they would let the point under the mouse drift.
 
-Accepted: someone with the document open in two visible tabs is followed in the one the follower reads first, until either view changes. Reopen if people ask why Follow picked the wrong window.
+Accepted: someone with the document open in two visible tabs is followed in the one the follower reads last, until either view changes. Reopen if people ask why Follow picked the wrong window.
 
 ## A new connection forgets the clocks of who is gone
 

@@ -13,8 +13,7 @@ export type Place = { page?: string; at: Readonly<Record<string, number>> };
 export type LastMoved = 'mouse' | 'cursor';
 
 export type FollowView<V> = {
-    // This tab's view, for its followers, as plain data. Null while it has no size, such as a hidden editor, and
-    // always in an app that shares it in a field of its own, as Slides does its slide.
+    // This tab's view, for its followers, as plain data. Null while it has no size, such as a hidden editor.
     read: (moved: LastMoved) => V | null;
     // The view in another tab's awareness state, or null for one that isn't right, since any client can send anything.
     parse: (state: Record<string, unknown>) => V | null;
