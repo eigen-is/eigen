@@ -6,21 +6,15 @@ import { formatDateOnly, isCalendarDay } from '@workspace/lib/date';
 import type { ConditionalFormatConditionName, DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord } from '@workspace/lib/sheets/ops';
 import { cn } from '@workspace/ui/lib/utils';
+import { mapValues, upperFirst } from 'es-toolkit';
 import type { LucideIcon } from 'lucide-react';
 import { Calendar, Hash, Ruler, SquareCheck, SquareChevronDown, Type } from 'lucide-react';
 import type { Context, ValidationKind } from '../../state';
-import { conditionPhrase, refText, ruleFormula, validationKind } from '../../state';
+import { CONDITION_NAMES, conditionPhrase, refText, ruleFormula, validationKind } from '../../state';
 
 // A label such as "Equal to" keeps its last word, because the rule's value comes after it.
 export const CONDITION_LABELS: Readonly<Record<ConditionalFormatConditionName, string>> = {
-    greaterThan: 'Greater than',
-    greaterThanOrEqual: 'Greater than or equal to',
-    lessThan: 'Less than',
-    lessThanOrEqual: 'Less than or equal to',
-    equal: 'Equal to',
-    notEqual: 'Not equal to',
-    between: 'Between',
-    notBetween: 'Not between',
+    ...mapValues(CONDITION_NAMES, upperFirst),
     textContains: 'Text contains',
     occurrenceDate: 'Date is',
     duplicateValue: 'Duplicate value',
