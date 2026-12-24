@@ -257,6 +257,18 @@ function RouteHarness() {
     });
 }
 
+async function openOnRoute() {
+    ({ unmount } = await renderInDocument(createElement(RouteHarness)));
+    await settle();
+}
+
+// Another sharer's save reaches the open dialog: who their save left in the list, and what it changed on the item.
+async function savedElsewhere({ list = directList, ...change }: Partial<DrivePath> & { list?: DirectAccessItem[] }) {
+    directList = list;
+    sharedPath = { ...sharedPath, ...change };
+    await act(async () => showPath(sharedPath));
+}
+
 const dialog = () => document.querySelector('[role="dialog"]');
 // The footer's buttons, apart from the corner X, which a screen reader calls Close too.
 const footerButtons = () => [
@@ -281,6 +293,12 @@ const contactField = () => {
     if (!input) throw new Error('the dialog has no contact field');
     return input;
 };
+const pressEsc = () =>
+    act(async () => {
+        contactField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+// The envelope waits for Save while something is changed, and says so.
+const isChanged = () => !!dialog()?.querySelector('button[aria-label="Save changes first"]');
 const fieldError = () => dialog()?.querySelector('[data-slot="field-error"]')?.textContent;
 const addByEnter = async (email: string) => {
     await type('Add people', email);
@@ -316,6 +334,12 @@ async function generalAccessChoices(shown = generalAccess().textContent) {
 }
 async function chooseGeneralAccess(label: string) {
     await click(generalAccess());
+    await click(options().find((option) => option.textContent === label));
+}
+
+// What a signed-in link lets people do.
+async function chooseRole(label: string) {
+    await click(field('Link permission'));
     await click(options().find((option) => option.textContent === label));
 }
 
@@ -388,9 +412,7 @@ test('Save adds a person still typed in the field, and saves them with the rest'
 test('a typed person alone counts as a change, so Esc asks before it drops them', async () => {
     await open();
     await type('Add people', 'dan@example.com');
-    await act(async () => {
-        contactField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
+    await pressEsc();
     const titles = [...document.querySelectorAll('[role="dialog"] h2')].map((h) => h.textContent);
     expect(titles).toContain('Discard changes?');
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -423,9 +445,12 @@ test('a person set to Remove is added back with the access they had', async () =
     await addByEnter('bob@example.com');
     expect(fieldError()).toBeUndefined();
     expect(people()).toContain('bob@example.com: Viewer');
+    await chooseAccess('bob@example.com', 'Remove');
+    await type('Add people', 'bob@example.com');
     await click(button('Save'));
     await settle();
-    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ add: [], remove: [] })]]);
+    expect(updateACL).not.toHaveBeenCalled();
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
 // An editor who set their own entry to Remove can take it back as anyone else's, not be told they have access.
@@ -621,7 +646,7 @@ test('a member set to Remove and typed again by address comes back as their own 
     expect(people()).toEqual(['Olivia Owner: Owner', 'Mark de Vries: Editor', 'carol@example.com: Viewer']);
     await click(button('Save'));
     await settle();
-    expect(updateACL.mock.calls).toEqual([[expect.objectContaining({ add: [], remove: [] })]]);
+    expect(updateACL).not.toHaveBeenCalled();
 });
 
 test("the owner's address typed by an editor is refused as already in the list", async () => {
@@ -706,6 +731,121 @@ test('a person already in the list stays in the field, refused under it', async 
     expect(fieldError()).toBe('ada@example.com is already in the list');
 });
 
+const TEAM_ID = 'abcdef0123456789abcdef0123456789';
+const TEAM = teamOwnerId(TEAM_ID);
+const entry = (id: string, role?: 'editor' | 'viewer'): DirectAccessItem => ({
+    id: testRef(id),
+    read: role !== undefined,
+    write: role === 'editor',
+    owner: false,
+});
+const DAN = entry('dan@example.com', 'editor');
+
+test('what another sharer changes shows in the open dialog, and Save sends only the people edited here', async () => {
+    myTeams = [team(TEAM_ID)];
+    await openOnRoute();
+    await addByEnter(DAN.id);
+    await addByEnter(CAROL.id);
+    await click(button('Share with team'));
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Design'));
+    await savedElsewhere({ list: [OWNER, { ...ADA, write: false }] });
+    expect(people().filter((row) => !row.startsWith(TEAM))).toEqual([
+        'Olivia Owner: Owner',
+        `${ADA.id}: Viewer`,
+        `${DAN.id}: Editor`,
+        `${CAROL.id}: Editor`,
+    ]);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [
+            expect.objectContaining({
+                add: [DAN.id, CAROL.id, TEAM].map((id) => ({ id, read: true, write: true })),
+                remove: [],
+            }),
+        ],
+    ]);
+});
+
+test.each([
+    { name: 'a guest given another role', person: ADA, picked: 'Viewer' },
+    { name: 'a guest set to Remove', person: BOB, picked: 'Remove' },
+    { name: 'a team given another role', person: entry(TEAM, 'viewer'), picked: 'Editor' },
+])('the edit of $name goes when another sharer removes them, and an own addition stays', async ({ person, picked }) => {
+    for (const additions of [[], [DAN]]) {
+        updateACL.mockClear();
+        directList = [OWNER, person];
+        await openOnRoute();
+        await click(triggers()[0]);
+        await click(options().find((option) => option.textContent?.trim() === picked));
+        expect(isChanged()).toBe(true);
+        await savedElsewhere({ list: [OWNER] });
+        expect(people()).toEqual(['Olivia Owner: Owner', `${CAROL.id}: Viewer`]);
+        expect(isChanged()).toBe(false);
+        for (const { id } of additions) await addByEnter(id);
+        await click(button('Save'));
+        await settle();
+        expect(updateACL.mock.calls).toEqual(
+            additions.map(({ id, read, write }) => [
+                expect.objectContaining({ add: [{ id, read, write }], remove: [] }),
+            ]),
+        );
+        await unmount();
+    }
+});
+
+test('a person added here whom another sharer adds as Viewer has one row, and Save sends the role picked here', async () => {
+    await openOnRoute();
+    await addByEnter(DAN.id);
+    await savedElsewhere({ list: [OWNER, entry(DAN.id, 'viewer')] });
+    expect(people()).toEqual(['Olivia Owner: Owner', `${DAN.id}: Editor`, `${CAROL.id}: Viewer`]);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: DAN.id, read: true, write: true }], remove: [] })],
+    ]);
+});
+
+test('a person put back as they were is no change, and follows another sharer again', async () => {
+    await openOnRoute();
+    await chooseAccess(ADA.id, 'Viewer');
+    await chooseAccess(ADA.id, 'Editor');
+    await chooseAccess(BOB.id, 'Remove');
+    await addByEnter(BOB.id);
+    await savedElsewhere({ list: [OWNER, { ...ADA, write: false }, { ...BOB, write: true }] });
+    expect(people()).toEqual(['Olivia Owner: Owner', `${ADA.id}: Viewer`, `${BOB.id}: Editor`, `${CAROL.id}: Viewer`]);
+    await pressEsc();
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test('a person added and set to Remove again is no change, and keeps what another sharer gives them then', async () => {
+    await openOnRoute();
+    await addByEnter(DAN.id);
+    await chooseAccess(DAN.id, 'Remove');
+    expect(people()).toContain(`${DAN.id}: Remove`);
+    expect(isChanged()).toBe(false);
+    directList = [...directList, entry(DAN.id, 'viewer')];
+    await savedElsewhere({});
+    await chooseAccess(BOB.id, 'Editor');
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: BOB.id, read: true, write: true }], remove: [] })],
+    ]);
+});
+
+test('an old entry that gives nothing is no change of its own, and goes at the next Save that has one', async () => {
+    directList = [OWNER, entry(ERIN.id)];
+    await open();
+    expect(isChanged()).toBe(false);
+    await addByEnter(DAN.id);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [expect.objectContaining({ add: [{ id: DAN.id, read: true, write: true }], remove: [ERIN.id] })],
+    ]);
+});
+
 test('Save sends exactly what changed and closes once it is saved', async () => {
     await open();
     await addByEnter('dan@example.com');
@@ -739,8 +879,7 @@ test('General access offers three choices, and the signed-in one lets people vie
     expect(await generalAccessChoices()).toEqual([RESTRICTED, SIGNED_IN, ANYONE]);
     await chooseGeneralAccess(SIGNED_IN);
     expect(generalAccess().textContent).toBe(SIGNED_IN);
-    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
-    await click(options().find((option) => option.textContent === 'Can edit'));
+    await chooseRole('Can edit');
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
@@ -794,9 +933,7 @@ test("a save that leaves Editors can share alone sends no value for it, so it ne
 test('turning Editors can share off is a change: Esc asks first, and Save sends it alone', async () => {
     await open();
     await click(dialog()?.querySelector('[role="checkbox"]'));
-    await act(async () => {
-        contactField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
+    await pressEsc();
     const titles = [...document.querySelectorAll('[role="dialog"] h2')].map((h) => h.textContent);
     expect(titles).toContain('Discard changes?');
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -808,6 +945,17 @@ test('turning Editors can share off is a change: Esc asks first, and Save sends 
     await settle();
     expect(updateACL.mock.calls).toEqual([[{ path: notes, add: [], remove: [], sharingRestricted: true }]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test('Editors can share put back as it was is no change, and follows another owner again', async () => {
+    await openOnRoute();
+    const checkbox = () => dialog()?.querySelector('[role="checkbox"]');
+    await click(checkbox());
+    await click(checkbox());
+    expect(isChanged()).toBe(false);
+    await savedElsewhere({ sharingRestricted: true });
+    expect(checkbox()?.getAttribute('aria-checked')).toBe('false');
+    expect(isChanged()).toBe(false);
 });
 
 test('Anyone with the link is not offered while public links are off, nor on a chat', async () => {
@@ -1224,8 +1372,7 @@ test('a role switch keeps the date just picked, and another access starts withou
     await click(dayButton('2027-03-30'));
     await click(popoverButton('Done'));
     await settle();
-    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
-    await click(options().find((option) => option.textContent === 'Can edit'));
+    await chooseRole('Can edit');
     expect(lastDay()).toBe('Access expires 30 Mar 2027');
     await click(button('Save'));
     await settle();
@@ -1245,20 +1392,94 @@ test('a role switch keeps the date just picked, and another access starts withou
     ]);
 });
 
-test('a role switch sends the date it was made on, even after another sharer moved the date', async () => {
+test('a role switch follows the date another sharer sets, and sends it', async () => {
     setSystemTime(TODAY);
-    const end = endAfter(2027, 0, 20);
-    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: end };
-    ({ unmount } = await renderInDocument(createElement(RouteHarness)));
-    await click(triggers().find((trigger) => trigger.textContent === 'Can view'));
-    await click(options().find((option) => option.textContent === 'Can edit'));
-    const moved: DrivePath = { ...sharedPath, visibilityExpiresAt: endAfter(2027, 2, 31) };
-    await act(async () => showPath(moved));
-    expect(lastDay()).toBe('Access expires 20 Jan 2027');
+    sharedPath = { ...notes, visibility: 'public-read' };
+    await openOnRoute();
+    await chooseRole('Can edit');
+    const end = endAfter(2027, 2, 31);
+    await savedElsewhere({ visibilityExpiresAt: end });
+    expect(lastDay()).toBe('Access expires 31 Mar 2027');
     await click(button('Save'));
     await settle();
     expect(updateACL.mock.calls).toEqual([
-        [{ path: moved, add: [], remove: [], visibility: 'public-write', visibilityExpiresAt: end }],
+        [{ path: sharedPath, add: [], remove: [], visibility: 'public-write', visibilityExpiresAt: end }],
+    ]);
+});
+
+test('a role switch never reopens an access another sharer closed, nor carries over to another access', async () => {
+    sharedPath = { ...notes, visibility: 'public-read' };
+    await openOnRoute();
+    await chooseRole('Can edit');
+    await savedElsewhere({ visibility: 'private' });
+    expect(generalAccess().textContent).toBe(RESTRICTED);
+    expect(isChanged()).toBe(false);
+    await addByEnter(DAN.id);
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: sharedPath, add: [{ id: DAN.id, read: true, write: true }], remove: [] }],
+    ]);
+    await unmount();
+
+    sharedPath = { ...notes, visibility: 'public-read' };
+    await openOnRoute();
+    await chooseRole('Can edit');
+    await savedElsewhere({ visibility: 'link' });
+    await chooseGeneralAccess(RESTRICTED);
+    await chooseGeneralAccess(ANYONE);
+    await savedElsewhere({ visibility: 'public-read' });
+    expect(field('Link permission').textContent).toBe('Can view');
+    expect(isChanged()).toBe(false);
+});
+
+test('a general access put back as it was is no change, and follows another sharer again', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'public-read', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await openOnRoute();
+    await chooseRole('Can edit');
+    await click(endTrigger());
+    await click(dayButton('2027-01-22'));
+    await click(dayButton('2027-01-20'));
+    await click(popoverButton('Done'));
+    await settle();
+    // The role is still changed, and a date put back no longer pins the access.
+    expect(isChanged()).toBe(true);
+    await savedElsewhere({ visibilityExpiresAt: endAfter(2027, 2, 31) });
+    expect(lastDay()).toBe('Access expires 31 Mar 2027');
+    await chooseRole('Can view');
+    expect(isChanged()).toBe(false);
+    await savedElsewhere({ visibility: 'public-write' });
+    expect(field('Link permission').textContent).toBe('Can edit');
+
+    await savedElsewhere({ visibility: 'link', visibilityExpiresAt: null });
+    await chooseGeneralAccess(RESTRICTED);
+    await chooseGeneralAccess(ANYONE);
+    expect(isChanged()).toBe(false);
+    await savedElsewhere({ visibility: 'private' });
+    expect(generalAccess().textContent).toBe(RESTRICTED);
+});
+
+test('back on the choice the item has, its role and its date come back with it', async () => {
+    setSystemTime(TODAY);
+    sharedPath = { ...notes, visibility: 'public-write', visibilityExpiresAt: endAfter(2027, 0, 20) };
+    await openOnRoute();
+    await chooseGeneralAccess(ANYONE);
+    await chooseGeneralAccess(SIGNED_IN);
+    expect(field('Link permission').textContent).toBe('Can edit');
+    expect(lastDay()).toBe('Access expires 20 Jan 2027');
+    expect(isChanged()).toBe(false);
+});
+
+test('another access picked here is sent, even after another sharer made the item Restricted', async () => {
+    sharedPath = { ...notes, visibility: 'public-read' };
+    await openOnRoute();
+    await chooseGeneralAccess(ANYONE);
+    await savedElsewhere({ visibility: 'private' });
+    await click(button('Save'));
+    await settle();
+    expect(updateACL.mock.calls).toEqual([
+        [{ path: sharedPath, add: [], remove: [], visibility: 'link', visibilityExpiresAt: null }],
     ]);
 });
 
@@ -1380,7 +1601,7 @@ test('a save that only adds a person to an item its folder opens sends no genera
     ]);
 });
 
-test('an own access picked and then the inherited one again stores private', async () => {
+test('an own access picked and then the inherited one again sends nothing', async () => {
     sharedPath = inFolder;
     breadcrumb = [projects];
     await open();
@@ -1390,9 +1611,7 @@ test('an own access picked and then the inherited one again stores private', asy
     expect(generalAccess().textContent).toBe(ANYONE);
     await click(button('Save'));
     await settle();
-    expect(updateACL.mock.calls).toEqual([
-        [expect.objectContaining({ visibility: 'private', visibilityExpiresAt: null })],
-    ]);
+    expect(updateACL).not.toHaveBeenCalled();
 });
 
 test('an own access that expired is not mentioned while a folder opens the item', async () => {

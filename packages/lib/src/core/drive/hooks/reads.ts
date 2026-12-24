@@ -172,7 +172,8 @@ export function useMountMimeContent(ownerId: string, mountId: string, mimeType: 
     return useQuery(mountMimeContentQueryConfig(ownerId, mountId, mimeType));
 }
 
-export function usePathInfo(ownerId: string, mountId: string, pathId: string | undefined) {
+// Not enabled, it asks nothing and answers with the path another view has loaded.
+export function usePathInfo(ownerId: string, mountId: string, pathId: string | undefined, enabled: boolean = true) {
     return useQuery({
         queryKey: driveKeys.path(ownerId, mountId, pathId || ''),
         queryFn: async () => {
@@ -181,7 +182,7 @@ export function usePathInfo(ownerId: string, mountId: string, pathId: string | u
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        enabled: !!pathId && !!ownerId && !!mountId,
+        enabled: enabled && !!pathId && !!ownerId && !!mountId,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }
