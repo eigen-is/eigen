@@ -382,7 +382,7 @@ export function handleGlobalKeyDown(
             const [direction, step] = arrowStep(key);
             moveHighlightCell(ctx, direction, step);
         }
-    } else if (typesIntoEditor(e) || e.keyCode === 0) {
+    } else if (typesIntoEditor(e) || e.keyCode === 0 || key === 'Dead') {
         const last = ctx.selections?.at(-1);
         if (last?.row_focus != null && last.column_focus != null) {
             openCellEditor(ctx, last.row_focus, last.column_focus, { html: '' });

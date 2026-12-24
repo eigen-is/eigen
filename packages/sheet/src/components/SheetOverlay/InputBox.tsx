@@ -6,7 +6,7 @@
 
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useFormulaAutocomplete } from '../../hooks/useFormulaAutocomplete';
 import {
@@ -14,15 +14,12 @@ import {
     editedCellLook,
     forgetEditorSelection,
     getStyleByCell,
-    handleFormulaInput,
     imeOwnsKey,
     isSelectionOnHiddenRowCol,
-    loadCellFont,
     moveHighlightCell,
     rememberEditorSelection,
     SHEET_HOTKEYS,
     typeStyledText,
-    typesIntoEditor,
 } from '../../state';
 import { toggleLook } from '../../state/writers/looks';
 import { ContentEditable } from './ContentEditable';
@@ -47,12 +44,10 @@ export const InputBox: React.FC = () => {
     const pickingRange = useWorkbook((c) => c.pickingRange);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const editingLook = useWorkbook(editedCellLook);
-    const lastKeyDownEventRef = useRef<KeyboardEvent>(null);
     // The editor opens on the last selected range, so its box and style follow that one.
     const selection = selections?.at(-1);
     const focusRow = selection?.row_focus;
     const focusColumn = selection?.column_focus;
-    const preText = useRef('');
     const editing = editingCellPosition.length > 0;
 
     const inputBoxStyle = useMemo(() => {
@@ -112,8 +107,6 @@ export const InputBox: React.FC = () => {
             const input = cellInputRef.current;
             if (!input) return;
             const editing = getContext().editingCellPosition.length > 0;
-            lastKeyDownEventRef.current = new KeyboardEvent(e.type, e.nativeEvent);
-            preText.current = input.innerText;
             if (imeOwnsKey(e.nativeEvent, editing)) return;
 
             // Alt or Meta with Enter inserts a newline, whether or not the suggestions show. The trailing space forces
@@ -151,18 +144,6 @@ export const InputBox: React.FC = () => {
         },
         [getContext, autocompleteKeyDown, cellInputRef, fxInputRef, setContext],
     );
-
-    const onInput = useCallback(() => {
-        if (cellInputRef.current) loadCellFont(editedCellLook(getContext()), cellInputRef.current.innerText);
-        const e = lastKeyDownEventRef.current;
-        if (!e?.keyCode || !typesIntoEditor(e)) return;
-
-        setContext((draftCtx) => {
-            const input = cellInputRef.current;
-            if (!input) return;
-            handleFormulaInput(draftCtx, fxInputRef.current, input, e.keyCode, preText.current);
-        });
-    }, [getContext, cellInputRef, fxInputRef, setContext]);
 
     // A paste into the open editor is its plain text, as in Google Sheets: it types as typed text would,
     // and the browser's undo keeps it. The grid pastes a closed cell.
@@ -215,11 +196,11 @@ export const InputBox: React.FC = () => {
                     ref={cellInputRef}
                     className="sheet-cell-input"
                     id="sheet-rich-text-editor"
-                    onInput={onInput}
                     onKeyDown={onKeyDown}
                     onPaste={onPaste}
                     onFocus={() => setInputFocused(true)}
                     onBlur={() => setInputFocused(false)}
+                    copyToRef={fxInputRef}
                     allowEdit={allowEdit && !isSelectionOnHiddenRowCol({ book, currentSheetId, selections })}
                 />
             </div>

@@ -117,11 +117,16 @@ export function endRangeSelect(ctx: Context) {
     }
 }
 
-// Ends the open edit, committed or not, and closes the formula popups.
+// Ends the open edit, committed or not.
 export function cancelNormalSelected(ctx: Context) {
+    ctx.editingCellPosition = [];
+    clearFormulaAids(ctx);
+}
+
+// Takes away what a formula being typed shows: the function list and hint, and the boxes over its ranges.
+export function clearFormulaAids(ctx: Context) {
     endRangeSelect(ctx);
 
-    ctx.editingCellPosition = [];
     ctx.formulaRangeHighlight = [];
     ctx.functionHint = null;
     ctx.functionCandidates = [];

@@ -338,7 +338,7 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
         return { ctx, cellInput, cell: () => data[1][1] };
     }
 
-    function imeKey(ctx: Context, cellInput: HTMLDivElement, key: string, isComposing: boolean) {
+    function imeKey(ctx: Context, cellInput: HTMLDivElement, key: string, isComposing: boolean, altKey = false) {
         let prevented = false;
         const e = {
             target: cellInput,
@@ -346,7 +346,7 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
             code: key,
             keyCode: 229,
             isComposing,
-            altKey: false,
+            altKey,
             ctrlKey: false,
             metaKey: false,
             shiftKey: false,
@@ -371,6 +371,12 @@ describe('handleGlobalKeyDown — a key during a composition', () => {
     test('an Android key on a closed cell opens it too', () => {
         const { ctx, cellInput } = closedOn({ v: 'old', m: 'old' });
         imeKey(ctx, cellInput, 'Unidentified', false);
+        expect(ctx.editingCellPosition).toEqual([1, 1]);
+    });
+
+    test('a dead key typed with Option on a closed cell opens it too', () => {
+        const { ctx, cellInput } = closedOn({ v: 'old', m: 'old' });
+        imeKey(ctx, cellInput, 'Dead', false, true);
         expect(ctx.editingCellPosition).toEqual([1, 1]);
     });
 

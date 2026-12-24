@@ -4,7 +4,7 @@
 // document-level mouse listeners.
 
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import { isEqual } from 'es-toolkit/compat';
+import { isEqual } from 'es-toolkit';
 import type { Context } from '../context';
 import { cellGlyphAt } from '../modules/cell-glyph';
 import { onDropCellSelect, onDropCellSelectEnd } from '../modules/drop-cell';
@@ -68,9 +68,9 @@ export function handleOverlayMouseUp(
     onCellsMoveEnd(ctx, apply, globalCache, e, cellArea, container);
     if (ctx.picker.started || ctx.picker.dragColumn || ctx.picker.dragRow) {
         if (document.activeElement?.id === 'sheet-functionbox-cell') {
-            if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, 0, undefined, false);
+            if (fxInput) handleFormulaInput(ctx, cellInput, fxInput, { refreshRangeSelect: false });
         } else if (cellInput) {
-            handleFormulaInput(ctx, fxInput, cellInput, 0, undefined, false);
+            handleFormulaInput(ctx, fxInput, cellInput, { refreshRangeSelect: false });
         }
     }
 
