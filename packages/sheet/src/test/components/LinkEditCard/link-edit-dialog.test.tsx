@@ -1,7 +1,3 @@
-// The Insert link dialog keeps the dialog contract: Apply stays live, and a cell range Sheets can't read, or none at
-// all, says why under its field and takes the focus. The shared address field's own tests cover a web address, and the
-// link card's tests how the dialog opens and comes back from the range picker.
-
 import { expect, test } from 'bun:test';
 import { expectFormContract, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';

@@ -1,6 +1,3 @@
-// The filter menu reads the book: a column's values and dates, its colors, and the rows the other columns' filters
-// hide.
-
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { shownFilterRect } from '../../../state/modules/filter';

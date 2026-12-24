@@ -1,7 +1,3 @@
-// A range on another sheet as the grid writes it (a link's range, a list's source, a chart's Data range) and reads it
-// back (the link, the list's source, the formula editor's highlight), for sheet names of every script and shape. The
-// formula grammar is the one rule: a name it reads bare is written bare, and a name typed bare reads.
-
 import { describe, expect, test } from 'bun:test';
 import { chartRangeText, parseChartRangeText } from '../../../engine/chart-range';
 import { rangeLabel, referenceRange } from '../../../state/modules/cell';
@@ -12,6 +8,7 @@ import { refText, typedRef } from '../../../state/modules/rule-ranges';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
+// The formula grammar is the one rule: a name it reads bare is written bare.
 const NAMES: [string, string][] = [
     ['Sheet2', 'Sheet2!A1:A2'],
     ['Лист1', 'Лист1!A1:A2'],
