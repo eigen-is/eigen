@@ -15,7 +15,7 @@ import { rust } from '@codemirror/lang-rust';
 import { sql } from '@codemirror/lang-sql';
 import { xml } from '@codemirror/lang-xml';
 import { yaml, yamlFrontmatter } from '@codemirror/lang-yaml';
-import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { bracketMatching, HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import {
     drawSelection,
@@ -72,6 +72,7 @@ export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: Co
                     highlightActiveLineGutter(),
                     drawSelection(),
                     bracketMatching(),
+                    indentUnit.of(indentation(content)),
                     history(),
                     keymap.of([...defaultKeymap, ...historyKeymap]),
                     languageFor(path.name),
@@ -102,8 +103,8 @@ export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: Co
         <Toolbar>
             <div className="flex items-center gap-1">
                 <BackButton onClick={onBack} label="Files" />
-                <TooltipButton icon={Undo} tooltipText="Undo" onClick={handleUndo} />
-                <TooltipButton icon={Redo} tooltipText="Redo" onClick={handleRedo} />
+                <TooltipButton icon={Undo} tooltipText="Undo" preventFocusLoss onClick={handleUndo} />
+                <TooltipButton icon={Redo} tooltipText="Redo" preventFocusLoss onClick={handleRedo} />
                 <FindInDocumentButton />
             </div>
             <div className="flex items-center gap-2">
@@ -165,6 +166,14 @@ function lineEnding(text: string): string {
     if (!breaks) return text.includes('\r') ? '\r' : '\n';
     const crlfs = breaks.filter((lineBreak) => lineBreak === '\r\n').length;
     return crlfs > breaks.length / 2 ? '\r\n' : '\n';
+}
+
+// What Enter indents a new line with: a tab when most of the text's indented lines start with one, else CodeMirror's own
+// two spaces. A line with a single space is no indent, as in a comment block.
+function indentation(text: string): string {
+    const indents = text.match(/^(?:\t| {2})/gm) ?? [];
+    const tabs = indents.filter((indent) => indent === '\t').length;
+    return tabs > indents.length / 2 ? '\t' : '  ';
 }
 
 // The size view mode and the quick preview draw a file's code at: eigen-prose.css's 11pt text, and 0.85em in a <pre>.
