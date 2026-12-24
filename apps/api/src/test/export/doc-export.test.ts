@@ -1247,6 +1247,46 @@ describe('doc export — table column widths', () => {
     });
 });
 
+// The rows a table's PDF repeats on every page: the leading rows of header cells, and each row a cell merged down from
+// them reaches, as Google Docs and Word repeat them.
+describe('doc export — table header rows', () => {
+    const cell = (type: 'tableHeader' | 'tableCell') => (text: string, rowspan?: number) => ({
+        type,
+        attrs: { rowspan: rowspan ?? 1 },
+        content: [paragraph(text)],
+    });
+    const h = cell('tableHeader');
+    const d = cell('tableCell');
+    const table = (...rows: JSONContent[][]) => ({
+        type: 'doc',
+        content: [{ type: 'table', content: rows.map((content) => ({ type: 'tableRow', content })) }],
+    });
+    const chained = table([h('a', 2), h('b')], [d('c', 2)], [d('d')], [d('e'), d('f')]);
+
+    test.each([
+        ['one header row', table([h('a'), h('b')], [d('c'), d('d')]), 1],
+        ['two header rows', table([h('a', 2), h('b')], [h('c')], [d('d'), d('e')]), 2],
+        ['a header cell merged into a body row', table([h('a', 2), h('b')], [d('c')], [d('d'), d('e')]), 2],
+        ['a merge that reaches a row with a merge of its own', chained, 3],
+        ['header cells only', table([h('a')], [h('b')]), 0],
+        ['a header column', table([h('a'), d('b')], [h('c'), d('d')]), 0],
+        ['a forged merge past the last row', table([h('a', 1e9), h('b')], [d('c')]), 0],
+        ['a table left with no rows', table(), 0],
+    ])('%s', async (_, json, count) => {
+        const { document } = new JSDOM(await exported('html', seededDoc(json))).window;
+        expect(document.querySelectorAll('thead > tr')).toHaveLength(count);
+        expect(document.querySelectorAll('table > * > tr')).toHaveLength(json.content[0]?.content.length ?? 0);
+    });
+
+    test('the HTML download parses back into the same table', async () => {
+        const { document } = new JSDOM(await exported('html', seededDoc(chained))).window;
+        const clipboard = document.createElement('div');
+        clipboard.append(...document.querySelectorAll('table'));
+        const pasted = PMDOMParser.fromSchema(docSchema()).parse(clipboard);
+        expect(pasted.toJSON()).toEqual(docSchema().nodeFromJSON(chained).toJSON());
+    });
+});
+
 describe('doc export — cell borders', () => {
     const bordered = () =>
         seededDoc({
@@ -2539,10 +2579,9 @@ function tallBandsDoc(pages: number, lines: number, differentFirstPage = false):
     return doc;
 }
 
-// weasyprint-render.py as the export runs it, counting its renders of the doc and of the band probe, whose body holds no
-// text; then the first and last line of the header, the body and the footer on each page it printed, in px from the top
-// of the paper. `broken` stands in for a WeasyPrint whose layout internals moved.
-const RENDER_LINES_SCRIPT = `
+// weasyprint-render.py as the export runs it, each document it renders kept in `renders`, the last the one it printed.
+// `broken` stands in for a WeasyPrint whose layout internals moved.
+const RUN_RENDER_SCRIPT = `
 import io, json, runpy, sys, weasyprint
 from weasyprint.formatting_structure.boxes import LineBox, MarginBox, TextBox
 broken = sys.argv[-1] == 'broken'
@@ -2562,7 +2601,11 @@ def walk(box):
     for child in getattr(box, 'children', None) or []:
         yield child
         yield from walk(child)
-def lines(box):
+`;
+
+// The renders of the doc and of the band probe, whose body holds no text; then the first and last line of the header,
+// the body and the footer on each page, in px from the top of the paper.
+const RENDER_LINES_SCRIPT = `${RUN_RENDER_SCRIPT}def lines(box):
     for child in getattr(box, 'children', None) or []:
         yield from [child] if isinstance(child, LineBox) else lines(child)
 def body_text(document):
@@ -2659,6 +2702,158 @@ const MARGIN_PX = px(20);
         const { renders, probes, pages } = await printedLines(tallBandsDoc(2, 5), { broken: true });
         expect([renders, probes]).toEqual([1, 0]);
         expect(pages[0].body[0]).toBeCloseTo(MARGIN_PX, 0);
+    });
+});
+
+// The renders the script made, and each printed page's texts and pictures in the order they are laid out.
+const RENDER_TEXTS_SCRIPT = `${RUN_RENDER_SCRIPT}
+pages = [[box.text if isinstance(box, TextBox) else 'picture' for box in walk(page._page_box)
+    if isinstance(box, TextBox) and box.text.strip() or box.element_tag == 'img'] for page in renders[-1].pages]
+out.write(json.dumps({'renders': len(renders), 'pages': pages}))
+`;
+
+async function printedTexts(
+    doc: Y.Doc,
+    options: { broken?: boolean } = {},
+): Promise<{ renders: number; pages: string[][] }> {
+    const args = [renderScript, ...(options.broken ? ['broken'] : [])];
+    return JSON.parse(await pythonOutput(RENDER_TEXTS_SCRIPT, await exported('pdf-html', doc), args));
+}
+
+(python !== null ? describe : describe.skip)('doc export — table header rows across pages (WeasyPrint)', () => {
+    const cell = (type: 'tableHeader' | 'tableCell', content: JSONContent[], attrs = {}) => ({ type, attrs, content });
+    const h = (text: string, attrs = {}) => cell('tableHeader', [paragraph(text)], attrs);
+    const d = (text: string) => cell('tableCell', [paragraph(text)]);
+    const row = (...content: JSONContent[]) => ({ type: 'tableRow', content });
+    const table = (...content: JSONContent[]) => ({ type: 'table', content });
+    const numbered = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name} ${i + 1}`);
+    const lines = numbered('Line', 60);
+    const tallHeader = table(row(cell('tableHeader', lines.map(paragraph))), row(d('Under the lines')));
+
+    test('a header of two rows prints on every page, and every body row once', async () => {
+        const rows = numbered('Row', 60);
+        const { renders, pages } = await printedTexts(
+            seededDoc({
+                type: 'doc',
+                content: [
+                    table(
+                        row(h('Mark', { rowspan: 2 }), h('Group', { colspan: 2 })),
+                        row(h('Name'), h('Value')),
+                        ...rows.map((text) => row(d(text), d('n'), d('v'))),
+                    ),
+                ],
+            }),
+        );
+        expect(renders).toBe(1);
+        expect(pages.length).toBeGreaterThan(1);
+        for (const page of pages) expect(page.slice(0, 4)).toEqual(['Mark', 'Group', 'Name', 'Value']);
+        expect(pages.flat().filter((text) => text.startsWith('Row'))).toEqual(rows);
+    });
+
+    test("a nested table's header and its outer one print on every page, a page header's table too", async () => {
+        const rows = numbered('Row', 60);
+        const inner = table(row(h('Inner')), ...rows.map((text) => row(d(text))));
+        const doc = seededDoc({ type: 'doc', content: [table(row(h('Outer')), row(cell('tableCell', [inner])))] });
+        seedBand(doc, 'header', table(row(h('Band')), row(d('Under the band'))));
+        const { pages } = await printedTexts(doc);
+        expect(pages.length).toBeGreaterThan(1);
+        for (const page of pages) {
+            expect(page.slice(0, 2)).toEqual(['Outer', 'Inner']);
+            expect(page.slice(-2)).toEqual(['Band', 'Under the band']);
+        }
+        expect(pages.flat().filter((text) => text.startsWith('Row'))).toEqual(rows);
+    });
+
+    // WeasyPrint leaves out a header taller than the page, and one no row fits under.
+    test('a header too tall to repeat prints once, before its rows', async () => {
+        const png = await sharp({ create: { width: 100, height: 950, channels: 3, background: '#888' } })
+            .png()
+            .toBuffer();
+        const picture = {
+            type: 'paragraph',
+            content: [
+                { type: 'figure', attrs: { src: `data:image/png;base64,${png.toString('base64')}`, width: 100 } },
+            ],
+        };
+        const photo = table(row(h('Photo')), row(cell('tableCell', [picture])));
+        // The photo's table first lays out once the header that holds it is in the flow, which takes a third render.
+        const holdsPhoto = table(row(cell('tableHeader', [...lines.map(paragraph), photo])), row(d('Under the photo')));
+        const { renders, pages } = await printedTexts(
+            seededDoc({ type: 'doc', content: [tallHeader, holdsPhoto, paragraph('End')] }),
+        );
+        expect(renders).toBe(3);
+        const printed = [...lines, 'Under the lines', ...lines, 'Photo', 'picture', 'Under the photo', 'End'];
+        expect(pages.flat()).toEqual(printed);
+    });
+
+    test('a header taller than half the page prints once, so no page is mostly header', async () => {
+        const half = lines.slice(0, 25);
+        const rows = numbered('Row', 30);
+        const { renders, pages } = await printedTexts(
+            seededDoc({
+                type: 'doc',
+                content: [table(row(cell('tableHeader', half.map(paragraph))), ...rows.map((text) => row(d(text))))],
+            }),
+        );
+        expect(renders).toBe(2);
+        expect(pages.flat()).toEqual([...half, ...rows]);
+    });
+
+    // WeasyPrint leaves the header off a page that starts with a row it can lay out only on an empty page, such as one
+    // whose second cell's note takes the room the first cell filled.
+    test('a header prints above a row that splits around a note', async () => {
+        const noted = { type: 'footnote', content: [paragraph('The note')] };
+        const second = [
+            ...numbered('Right', 4).map(paragraph),
+            { type: 'paragraph', content: [{ type: 'text', text: 'Right 5' }, noted] },
+        ];
+        const split = row(cell('tableCell', numbered('Left', 60).map(paragraph)), cell('tableCell', second));
+        const { renders, pages } = await printedTexts(
+            seededDoc({ type: 'doc', content: [table(row(h('Name'), h('Value')), split, row(d('a'), d('b')))] }),
+        );
+        expect(renders).toBe(1);
+        expect(pages.length).toBeGreaterThan(1);
+        for (const page of pages) expect(page.slice(0, 2)).toEqual(['Name', 'Value']);
+        expect(pages[0]).toContain('Left 1');
+    });
+
+    test('a picture that fits a page but not under the header prints once, its cell too', async () => {
+        const png = await sharp({ create: { width: 100, height: 920, channels: 3, background: '#888' } })
+            .png()
+            .toBuffer();
+        const src = `data:image/png;base64,${png.toString('base64')}`;
+        const picture = { type: 'paragraph', content: [{ type: 'figure', attrs: { src, width: 100 } }] };
+        const { pages } = await printedTexts(
+            seededDoc({
+                type: 'doc',
+                content: [
+                    table(
+                        row(h('Photo'), h('Text')),
+                        row(
+                            cell('tableCell', [paragraph('Caption'), picture]),
+                            cell('tableCell', numbered('Text', 90).map(paragraph)),
+                        ),
+                    ),
+                ],
+            }),
+        );
+        const once = pages.flat().filter((text) => text === 'Caption' || text === 'picture' || text === 'Photo');
+        expect(once.sort()).toEqual(['Caption', 'Photo', 'picture']);
+    });
+
+    test('a table on one page lays out as it does with no header to repeat', async () => {
+        const html = await pdfHtml(table(row(h('Name'), h('Value')), row(d('a'), d('b'))), paragraph('End'));
+        expect(html).toContain('<thead>');
+        const line = "if tag in ('td', 'th', 'p'): print(tag, box.position_x, box.position_y, box.width, box.height)";
+        expect(await laidOut(html, line)).toEqual(await laidOut(html.replaceAll('thead>', 'tbody>'), line));
+    });
+
+    test('a WeasyPrint whose layout internals moved prints the doc once', async () => {
+        const { renders, pages } = await printedTexts(seededDoc({ type: 'doc', content: [tallHeader] }), {
+            broken: true,
+        });
+        expect(renders).toBe(1);
+        expect(pages.flat()).toContain('Under the lines');
     });
 });
 

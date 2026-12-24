@@ -379,6 +379,15 @@ export function docEditorOptions({
             handleDOMEvents: {
                 copy: (view, event) => writeDocsClipboard(view, event, media().resolveMediaPath),
                 cut: (view, event) => writeDocsClipboard(view, event, media().resolveMediaPath),
+                // The browser's own undo rewrites text behind the document's history, and Chrome sends it here even with the
+                // focus elsewhere on the page. With the focus here, as from a tablet's undo button, the document's runs.
+                beforeinput: (view, event) => {
+                    if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return false;
+                    event.preventDefault();
+                    if (view.editable && view.hasFocus())
+                        editor()?.commands[event.inputType === 'historyUndo' ? 'undo' : 'redo']();
+                    return true;
+                },
                 // An editor prop, so it runs ahead of every plugin's: the table menu takes in the comment mark's rows
                 // and the selection's Add comment, which would otherwise open their own menus over a cell.
                 contextmenu: (view, event) => {

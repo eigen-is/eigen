@@ -9,7 +9,7 @@ import { Selection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { EditorContent } from '@tiptap/react';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
-import { useCollabDoc, useYjsUndoState } from '@workspace/lib/collab';
+import { useCollabDoc, useYjsUndoHotkeys, useYjsUndoState } from '@workspace/lib/collab';
 import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
 import { useDocsTextWidth } from '@workspace/lib/docs';
 import type { BandEdge, BandRoot, PageSetup, StoryNode } from '@workspace/lib/docs/eigendoc';
@@ -56,9 +56,12 @@ import {
 import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { CollabDocumentGate, Column, UnsyncedEditsGuard, useLayout } from '@workspace/ui/components/layout/app';
+import { PropertyHistoryContext } from '@workspace/ui/components/properties-panel';
 import { DocSearchProvider } from '@workspace/ui/components/search/doc-search-provider';
 import { prefersReducedMotion } from '@workspace/ui/hooks/prefers-reduced-motion';
+import { useDialogOpen, useMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { useElementSize } from '@workspace/ui/hooks/use-element-size';
+import { useFocusInDetail } from '@workspace/ui/hooks/use-focus-in-detail';
 import { cn } from '@workspace/ui/lib/utils';
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -455,13 +458,23 @@ const TiptapEditor = ({
           : () => editorRef.current;
     const settleTarget = storyEditor ? () => editorRef.current : insertTarget;
 
+    // A note's and a text box's history is the body's.
+    const history = editingBand
+        ? (yUndoPluginKey.getState(bands[editingBand].state)?.undoManager ?? null)
+        : undoManager;
     // From the undo manager's own events: it moves an undone step onto the redo stack after the transaction that undid
     // it, so an editor transaction reads the stacks too early.
-    const { canUndo, canRedo } = useYjsUndoState(
-        // A note's history is the body's.
-        editingBand ? (yUndoPluginKey.getState(bands[editingBand].state)?.undoManager ?? null) : undoManager,
-        canWrite,
-    );
+    const { canUndo, canRedo } = useYjsUndoState(history, canWrite);
+    const dialogOpen = useDialogOpen();
+    const menuOpen = useMenuOpen();
+    const focusInDetail = useFocusInDetail();
+    // For the focus beside the page, such as on a panel's button. The page, comment boxes and text fields have an undo of
+    // their own, which ignoreInputs leaves them. The find bar undoes for its buttons too, and marks the key as taken. An
+    // open menu may belong to a field with unsaved text, such as an equation's, which an undo would drop.
+    useYjsUndoHotkeys(history, canWrite && !dialogOpen && !menuOpen && !focusInDetail, {
+        ignoreInputs: true,
+        ignoreDefaultPrevented: true,
+    });
 
     const handleAddComment = () => {
         if (!chatFolderId) return;
@@ -993,31 +1006,35 @@ const TiptapEditor = ({
                                             <div className="pointer-events-auto absolute inset-y-0 right-0">
                                                 {column.open ? (
                                                     commentsColumn
-                                                ) : selectionPanel === 'figure' ? (
-                                                    <FigurePropertiesPanel
-                                                        editor={activeEditor}
-                                                        onReplaceImage={() => setReplacePickerOpen(true)}
-                                                    />
-                                                ) : selectionPanel === 'chart' ? (
-                                                    <ChartPropertiesPanel
-                                                        editor={editor}
-                                                        undoManager={undoManager}
-                                                        onEditData={() => setChartDataOpen(true)}
-                                                    />
-                                                ) : selectionPanel === 'textBox' ? (
-                                                    <TextBoxPropertiesPanel editor={activeEditor} />
-                                                ) : selectionPanel === 'equation' ? (
-                                                    <EquationPropertiesPanel
-                                                        editor={activeEditor}
-                                                        fieldRef={equationFieldRef}
-                                                    />
-                                                ) : selectionPanel === 'tableOfContents' ? (
-                                                    <TableOfContentsPropertiesPanel
-                                                        editor={activeEditor}
-                                                        pageless={pageless}
-                                                    />
                                                 ) : (
-                                                    <TablePropertiesPanel editor={activeEditor} />
+                                                    <PropertyHistoryContext.Provider value={history}>
+                                                        {selectionPanel === 'figure' ? (
+                                                            <FigurePropertiesPanel
+                                                                editor={activeEditor}
+                                                                onReplaceImage={() => setReplacePickerOpen(true)}
+                                                            />
+                                                        ) : selectionPanel === 'chart' ? (
+                                                            <ChartPropertiesPanel
+                                                                editor={editor}
+                                                                undoManager={undoManager}
+                                                                onEditData={() => setChartDataOpen(true)}
+                                                            />
+                                                        ) : selectionPanel === 'textBox' ? (
+                                                            <TextBoxPropertiesPanel editor={activeEditor} />
+                                                        ) : selectionPanel === 'equation' ? (
+                                                            <EquationPropertiesPanel
+                                                                editor={activeEditor}
+                                                                fieldRef={equationFieldRef}
+                                                            />
+                                                        ) : selectionPanel === 'tableOfContents' ? (
+                                                            <TableOfContentsPropertiesPanel
+                                                                editor={activeEditor}
+                                                                pageless={pageless}
+                                                            />
+                                                        ) : (
+                                                            <TablePropertiesPanel editor={activeEditor} />
+                                                        )}
+                                                    </PropertyHistoryContext.Provider>
                                                 )}
                                             </div>
                                         )}

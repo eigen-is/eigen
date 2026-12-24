@@ -479,8 +479,8 @@ export function CanvasEditor({
         return out;
     };
 
-    // Hotkeys stand down for a text editor, which ignoreInputs misses, a dialog or the detail column, neither of which
-    // traps Delete, and a menu, except undo and redo.
+    // All hotkeys stand down for a text editor, whose ⌘Z would undo here too, and for a dialog or the detail column, which
+    // don't trap Delete. An open menu keeps only undo and redo.
     const menuOpen = useMenuOpen();
     useCanvasKeyboard({
         enabled: canEdit && !textEditing && !dialogOpen && !focusInDetail,

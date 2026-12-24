@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, images, charts, tables, formatting, editor]
 related: [docs/format-text, docs/get-started]
 order: 50
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 Insert images, charts, and tables anywhere in a document. Images come from your device or from Drive. Charts start with sample data you then edit. Tables start as a 3×3 grid that you grow from there.
@@ -76,7 +76,7 @@ Click inside the table. On a wide screen, the **Table** panel opens on the right
 
 - **Columns** and **Rows**: click **Before** or **After** to add one next to the current one, or **Delete column** or **Delete row** to remove it. **Distribute columns** gives every column the same width.
 - **Cells**: select two or more cells and click **Merge** to join them, or **Unmerge** to split them again. **Fill** colors the selected cells. Under **Borders**, **All** draws every border, **Outer** a box around the selection, and **None** takes them away.
-- **Toggle header row** switches the first row between a header row and a normal row.
+- **Toggle header row** switches the first row between a header row and a normal row. In a PDF, the header row repeats at the top of every page the table runs over.
 - **Delete table** removes the whole table.
 
 To resize a column, drag the border between two columns. To make the whole table wider or narrower, drag its right edge.
