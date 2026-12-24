@@ -441,6 +441,46 @@ describe('a conditional format', () => {
         ]);
     });
 
+    describe("a data bar Excel 2010 writes twice, the 2007 one naming the 2010 one's id", () => {
+        const bar = (id: string, color = 'theme="4"') =>
+            `<cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color ${color}/></dataBar>${extension(`<x14:id>${id}</x14:id>`)}</cfRule>`;
+        const looks = (attributes: string) =>
+            `<x14:cfRule ${attributes}><x14:dataBar gradient="0"><x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule>`;
+        const readBoth = (rule: string, ...rules2010: string[]) => {
+            const lost: CountedWarningCode[] = [];
+            const { conditionalFormat } = read(
+                cf('E4', rule) +
+                    extension(
+                        `<x14:conditionalFormattings><x14:conditionalFormatting>${rules2010.join('')}<xm:sqref>E4</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>`,
+                    ),
+                { lost: (code) => lost.push(code) },
+            );
+            return { kept: ruleList(conditionalFormat), lost };
+        };
+
+        test('is one data bar, and nothing is lost', () => {
+            expect(readBoth(bar('{A}'), looks('type="dataBar" id="{A}"'))).toEqual({
+                kept: [{ type: 'dataBar', ranges: [[3, 4, 3, 4]], color: '#4472C4' }],
+                lost: [],
+            });
+        });
+
+        test.each([
+            ['the 2007 bar has no color to read', bar('{A}', 'auto="1"'), [looks('type="dataBar" id="{A}"')]],
+            ['the 2010 bar has an id no 2007 bar names', bar('{A}'), [looks('type="dataBar" id="{B}"')]],
+            ['the 2010 bar has no id and the 2007 bar names an empty one', bar(''), [looks('type="dataBar"')]],
+            [
+                'a 2007 rule of another type names the id',
+                `<cfRule type="duplicateValues" priority="1">${extension('<x14:id>{A}</x14:id>')}</cfRule>`,
+                [looks('type="dataBar" id="{A}"')],
+            ],
+            ['a 2010 rule of another type has the id', bar('{A}'), [looks('type="iconSet" id="{A}"')]],
+            ['a second 2010 bar has the id', bar('{A}'), Array(2).fill(looks('type="dataBar" id="{A}"'))],
+        ])('counts one loss when %s', (_, rule, rules2010) => {
+            expect(readBoth(rule, ...rules2010).lost).toEqual(['conditional-formats-dropped']);
+        });
+    });
+
     test('a highlight that stops the rules after it keeps its stop', () => {
         const { conditionalFormat } = read(
             cf(
