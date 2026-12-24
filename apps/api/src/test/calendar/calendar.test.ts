@@ -850,13 +850,20 @@ describe('Calendar', () => {
             expect((await update(event.id, { rrule: 'NOT_VALID_AT_ALL' })).status).toBe(400);
         });
 
-        // Expanding one costs a step per second, minute or hour of the window.
-        test.each(['FREQ=SECONDLY', 'FREQ=MINUTELY;INTERVAL=5', 'FREQ=HOURLY'])(
-            'a create with the sub-daily %s',
-            async (rrule) => {
-                expect((await create({ rrule })).status).toBe(400);
-            },
-        );
+        // rrule walks the first three a second, minute or hour at a time, can step by 1.5 days or back for ever, and
+        // reads a DTSTART and its zone out of the rule.
+        test.each([
+            'FREQ=SECONDLY',
+            'FREQ=MINUTELY;INTERVAL=5',
+            'FREQ=HOURLY',
+            'FREQ=DAILY;INTERVAL=1.5',
+            'FREQ=DAILY;INTERVAL=-1',
+            'FREQ=DAILY;DTSTART=20250101T000000Z',
+            'FREQ=DAILY;DTSTART;TZID=Europe/Amsterdam:20250101T000000',
+        ])('a create with %s, which stores nothing', async (rrule) => {
+            expect((await create({ rrule, title: rrule })).status).toBe(400);
+            expect((await occurrencesIn(alice, calendarId, 1)).map((e) => e.title)).not.toContain(rrule);
+        });
 
         test('an update to a sub-daily rule', async () => {
             const event = await newEvent(alice, calendarId, { title: 'Single' });
