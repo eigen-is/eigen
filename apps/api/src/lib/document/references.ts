@@ -37,7 +37,7 @@ export function documentReferences(type: DriveCollabType, doc: Y.Doc): DocumentR
     let inUse: Set<string>;
     switch (type) {
         case 'doc': {
-            const fragments = DOC_FRAGMENTS.map((root) => yXmlFragmentToProsemirrorJSON(doc.getXmlFragment(root)));
+            const fragments = docFragments(doc);
             media = mediaNamesIn(fragments);
             inUse = commentCardIdsIn(fragments);
             break;
@@ -83,6 +83,10 @@ export function documentReferences(type: DriveCollabType, doc: Y.Doc): DocumentR
         }
     }
     return { media: [...media].sort(), chat: [...chat].sort() };
+}
+
+export function docFragments(doc: Y.Doc): unknown[] {
+    return DOC_FRAGMENTS.map((root) => yXmlFragmentToProsemirrorJSON(doc.getXmlFragment(root)));
 }
 
 // Stricter than the client's lenient reader about the fields that name a part: a shape no editor writes throws, rather

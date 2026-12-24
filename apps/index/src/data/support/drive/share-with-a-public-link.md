@@ -41,7 +41,7 @@ Someone who opens the link without signing in can:
 - Look at a file in its preview and download it.
 - Browse a public folder, open what is in it, and download a folder in it or several files as one zip file.
 - Read a document. In Docs they can also print it.
-- See the comments on a document, with who wrote each one.
+- See the comments on a document, with who wrote each one. Someone who commented as a guest is named by their email address.
 
 The top bar has a **Log in** button that brings them back to the same item after they sign in.
 
