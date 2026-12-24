@@ -25,10 +25,6 @@
     z-index: 20;
 }
 
-.tiptap .tableWrapper {
-    overflow: hidden;
-}
-
 .tiptap .tableWrapper table {
     table-layout: auto;
 }
@@ -54,6 +50,11 @@
         transform: none !important;
         /* biome-ignore lint/complexity/noImportantStyles: must beat the cloned inline margin */
         margin-bottom: 0 !important;
+    }
+
+    /* A wide table is cut off on paper, where its scrollbar would print. */
+    .tiptap .tableWrapper {
+        overflow: hidden;
     }
 }
 
