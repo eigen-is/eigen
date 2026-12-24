@@ -103,8 +103,8 @@ export function CodeEditor({ content, etag, path, onBack, onDone, onReload }: Co
         <Toolbar>
             <div className="flex items-center gap-1">
                 <BackButton onClick={onBack} label="Files" />
-                <TooltipButton icon={Undo} tooltipText="Undo" onClick={handleUndo} />
-                <TooltipButton icon={Redo} tooltipText="Redo" onClick={handleRedo} />
+                <TooltipButton icon={Undo} tooltipText="Undo" preventFocusLoss onClick={handleUndo} />
+                <TooltipButton icon={Redo} tooltipText="Redo" preventFocusLoss onClick={handleRedo} />
                 <FindInDocumentButton />
             </div>
             <div className="flex items-center gap-2">

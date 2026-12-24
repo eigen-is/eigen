@@ -107,10 +107,11 @@ async function openEditor(content = 'first draft') {
         if (!found) throw new Error(`no ${name} button`);
         return found;
     };
-    // A press focuses the button, as in a browser.
+    // A press focuses the button unless its mousedown is prevented, as in a browser.
     const click = async (name: string) => {
         await act(async () => {
-            button(name).focus();
+            const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+            if (button(name).dispatchEvent(press)) button(name).focus();
             button(name).click();
         });
         // Radix gives the focus back to the page from the next task on.
@@ -196,6 +197,17 @@ test.each([
     await editor.pressEnterAtEnd();
     await editor.click('Save');
     expect(server.sent.map(({ content }) => content)).toEqual([saved]);
+});
+
+test('Undo and Redo keep the caret in the text', async () => {
+    const editor = await openEditor();
+    await editor.type();
+    await editor.click('Undo');
+    expect(editor.text()?.textContent).toBe('first draft');
+    expect(document.activeElement === editor.text()).toBe(true);
+    await editor.click('Redo');
+    expect(editor.text()?.textContent).toBe('more first draft');
+    expect(document.activeElement === editor.text()).toBe(true);
 });
 
 test('a byte order mark stays first, so text typed at the start lands after it', async () => {
