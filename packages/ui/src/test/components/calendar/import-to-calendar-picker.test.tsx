@@ -7,6 +7,7 @@
 // deleting a new calendar is the hook's, pinned in packages/lib's use-transfer test.
 import { expect, mock, test } from 'bun:test';
 import { CALENDAR_NAME_MAX_LENGTH } from '@workspace/lib/constants/calendar';
+import { eigenColor } from '@workspace/lib/constants/colors';
 import { importSourceOf, subjectFromMailAttachment } from '@workspace/lib/file-subject';
 import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -196,6 +197,7 @@ async function open() {
         dialog,
         draw,
         enter,
+        list,
         nameInput,
         openList,
         textsOf,
@@ -270,6 +272,18 @@ test('a calendar the viewer only reads, and one shared from another user’s hom
     const { cleanup, openList, textsOf } = await open();
     await openList();
     expect(textsOf('[role="option"]')).toEqual(['Work', 'Home', 'Marketing', 'New calendar']);
+    await cleanup();
+});
+
+test('a calendar in a pale color has its dot in the calendar’s mark, so it shows on the list', async () => {
+    served.calendars = [{ id: 'cal-pale', name: 'Pale', color: eigenColor('blue', 100), isDefault: true }];
+    served.sharedCalendars = [];
+    const { cleanup, list, openList } = await open();
+    await openList();
+    const dots = [...list().querySelectorAll<HTMLElement>('[role="option"] [style]')];
+    expect(dots.map((dot) => dot.style.backgroundColor)).toEqual([eigenColor('blue', 500)]);
+    served.calendars = calendars;
+    served.sharedCalendars = sharedCalendars;
     await cleanup();
 });
 

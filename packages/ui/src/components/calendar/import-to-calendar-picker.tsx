@@ -12,7 +12,7 @@ import {
     useSharedCalendars,
 } from '@workspace/lib/calendar';
 import { CALENDAR_NAME_MAX_LENGTH } from '@workspace/lib/constants/calendar';
-import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
+import { EIGEN_ACCENT_COLORS_SHUFFLED, softMark } from '@workspace/lib/constants/colors';
 import { importSourceOf, subjectInfo } from '@workspace/lib/file-subject';
 import { parseOwnerId } from '@workspace/lib/types';
 import type { CalendarOption } from '@workspace/lib/types/calendar';
@@ -27,7 +27,7 @@ import { ErrorState } from '../layout/app/error-state';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '../select';
 import { TextField } from '../text-field';
 
-// The leading colon keeps this out of the target space: every real value is a home and a calendar id joined by one.
+// The leading colon keeps this apart from every real target, which starts with a home's id.
 const NEW_CALENDAR = ':new';
 
 type ImportToCalendarPickerProps = {
@@ -199,7 +199,7 @@ const targetValue = (option: CalendarOption) => `${option.ownerId}/${option.id}`
 
 const renderTarget = (option: CalendarOption) => (
     <SelectItem key={targetValue(option)} value={targetValue(option)}>
-        <div className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: option.color }} />
+        <div className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: softMark(option.color) }} />
         <span>{option.name}</span>
     </SelectItem>
 );
