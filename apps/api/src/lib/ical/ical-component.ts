@@ -10,11 +10,11 @@ import type {
     Attendee,
     CalendarEvent,
     EventAvailability,
+    EventChanges,
     EventVisibility,
     ImipMethod,
     Organizer,
     Reminder,
-    UpdateEventInput,
 } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
@@ -56,7 +56,7 @@ export const PRODID = '-//Eigen//CalDAV//EN';
 export type WriteContext = { now: Date; actorIsOrganizer: boolean; sequence?: number; dtstamp?: Date | null };
 
 // No save names an availability, but a date that becomes the whole event brings its own along.
-export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'> & { availability?: EventAvailability };
+export type EventPatch = EventChanges & { availability?: EventAvailability };
 
 // An organizer as an event names it: its address as cleanAddress gives it, and the person its stamp names.
 export type StoredOrganizer = { address: string; ref?: Reference };

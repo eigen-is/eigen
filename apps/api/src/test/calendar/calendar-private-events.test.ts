@@ -425,6 +425,13 @@ describe('a mark changed on a series', () => {
         const alone = await save(owner, cal, series.id, { rrule: null, scope: 'all', occurrence });
         expect(alone).toMatchObject({ rrule: null, visibility: 'private', availability: 'free' });
     });
+
+    test('leaves a busy date of a free series busy when it stops repeating', async () => {
+        const { cal, series } = await seriesWithDates([], 'TRANSP:TRANSPARENT');
+        const at4 = { scope: 'all', occurrence: '2027-03-04' };
+        const alone = await save(owner, cal, series.id, { rrule: null, ...at4 });
+        expect(alone).toMatchObject({ rrule: null, title: 'Edited', availability: 'busy' });
+    });
 });
 
 describe('the guests of an event', () => {

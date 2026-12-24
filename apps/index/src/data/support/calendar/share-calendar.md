@@ -30,7 +30,7 @@ When someone who **Can edit** changes or deletes an event with guests, the guest
 
 You can share a calendar and still hide the details of an event. Open it, click **Edit event** (the pencil icon), and tick **Private**. Guests see the details in their own calendar, and people who **Can edit** yours see them too.
 
-Events marked private in Outlook, on your phone or in another calendar app are hidden the same way. An event marked free in another app doesn't show to people with **Free/busy**. See [Make an event private](/support/calendar/create-event#make-an-event-private).
+Events marked private in Outlook, on your phone or in another calendar app are hidden the same way. An event marked free in another app doesn't show to people with **Free/busy**, and a private one that is also free doesn't show to people with **Can view** either. See [Make an event private](/support/calendar/create-event#make-an-event-private).
 
 ## Share with a team
 

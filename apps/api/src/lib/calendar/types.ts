@@ -7,11 +7,11 @@ import type {
     CalendarShare,
     CreateEventInput,
     EventAvailability,
+    EventChanges,
     EventData,
     SeriesScope,
 } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import type { EventPatch } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
 
 // Who may import or export: a Free/busy share holds no event to put in a file.
@@ -74,6 +74,6 @@ export type EventDataInput = Omit<EventData, 'attendees'> & { attendees?: Attend
 export type CreateEventRequest = Omit<CreateEventArgs, 'data' | 'recurrenceDate' | 'status' | 'availability'> & {
     data?: EventDataInput | null;
 };
-export type EventPatchRequest = Omit<EventPatch, 'data' | 'availability'> & {
+export type EventPatchRequest = Omit<EventChanges, 'data'> & {
     data?: EventDataInput | null;
 } & SeriesScope;
