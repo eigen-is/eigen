@@ -226,6 +226,8 @@ export const SheetOverlay: React.FC = () => {
 
     const onMouseUp = useCallback(
         (nativeEvent: MouseEvent) => {
+            // A click or a text selection in an open editor ends no drag, and the caret there stays put.
+            if (!getContext().scrolling) return;
             setContext((draftCtx, apply) => {
                 const cellArea = cellAreaRef.current;
                 const container = containerRef.current;
@@ -242,7 +244,7 @@ export const SheetOverlay: React.FC = () => {
                 );
             });
         },
-        [cellAreaRef, cellInputRef, fxInputRef, globalCache, setContext],
+        [getContext, cellAreaRef, cellInputRef, fxInputRef, globalCache, setContext],
     );
 
     // The field is cleared once shown, so the same refusal again warns again.
@@ -277,9 +279,10 @@ export const SheetOverlay: React.FC = () => {
     }, [onMouseMove]);
 
     useEffect(() => {
-        document.addEventListener('mouseup', onMouseUp);
+        // In the capture phase, as a dialog over the grid keeps its mouse events from bubbling here.
+        document.addEventListener('mouseup', onMouseUp, true);
         return () => {
-            document.removeEventListener('mouseup', onMouseUp);
+            document.removeEventListener('mouseup', onMouseUp, true);
         };
     }, [onMouseUp]);
 

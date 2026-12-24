@@ -103,7 +103,6 @@ export type Context = {
         {
             scrollLeft: number;
             scrollTop: number;
-            selectionActive: boolean;
             selections: Selection[] | undefined;
         }
     >;
@@ -141,6 +140,7 @@ export type Context = {
     filterButtonHover?: number;
     cellGlyphHover?: CellGlyph;
 
+    // On from the press that starts any drag on the grid until its release.
     scrolling: boolean;
 
     rowsSelected: boolean;
