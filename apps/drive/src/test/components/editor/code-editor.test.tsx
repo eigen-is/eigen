@@ -154,11 +154,17 @@ test('Mod+S saves against the opened version and stays, and the next save sends 
     expect(editor.done).toHaveBeenCalledTimes(1);
 });
 
-test('a file with CRLF endings keeps them, so one typed character is all a save changes', async () => {
-    const editor = await openEditor('one\r\ntwo\r\n');
+test.each([
+    ['a CRLF file keeps CRLF', 'one\r\ntwo\r\n', 'xone\r\ntwo\r\n'],
+    ['a file of lone CRs keeps them', 'one\rtwo\r', 'xone\rtwo\r'],
+    ['a log keeps LF, though its progress bar left more CRs', '10%\r20%\r30%\ndone\r', 'x10%\n20%\n30%\ndone\n'],
+    ['one CRLF line in an LF file becomes LF', 'one\r\ntwo\nthree\n', 'xone\ntwo\nthree\n'],
+    ['one LF line in a CRLF file becomes CRLF', 'one\r\ntwo\r\nthree\n', 'xone\r\ntwo\r\nthree\r\n'],
+])('%s when one typed character is saved', async (_, opened, saved) => {
+    const editor = await openEditor(opened);
     await editor.type('x');
     await editor.click('Save');
-    expect(server.sent.map(({ content }) => content)).toEqual(['xone\r\ntwo\r\n']);
+    expect(server.sent.map(({ content }) => content)).toEqual([saved]);
 });
 
 test('a byte order mark stays first, so text typed at the start lands after it', async () => {
