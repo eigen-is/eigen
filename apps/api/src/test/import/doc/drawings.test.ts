@@ -242,6 +242,19 @@ describe('a crop and flips', () => {
         expect(attrs).toMatchObject({ layout: 'front', crop: '0.17307 0 0 0', flipH: null, flipV: true });
     });
 
+    // LibreOffice Writer saves a vertical flip as a horizontal one and half a turn, and both flips as the half turn
+    // alone. It leaves the crop's sides as they were, so none of them swaps.
+    test.each([
+        ['a horizontal flip and half a turn is a vertical flip', ' flipH="1" rot="10800000"', null, true],
+        ['half a turn is both flips', ' rot="10800000"', true, true],
+        ['a vertical flip and half a turn is a horizontal flip', ' flipV="1" rot="-10800000"', true, null],
+        ['any other turn is not read', ' flipH="1" rot="5400000"', true, null],
+    ])('%s, and the crop keeps its sides', async (_, xfrm, flipH, flipV) => {
+        const { attrs, warnings } = await figureOf(cropped('<a:srcRect l="29997" t="0" r="0" b="9997"/>', xfrm));
+        expect(attrs).toMatchObject({ width: 387, height: 403, crop: '0.29997 0 0 0.09997', flipH, flipV });
+        expect(warnings).toEqual([]);
+    });
+
     test('an empty crop, as Word writes on a picture nobody cropped, is none and loses nothing', async () => {
         const { attrs, warnings } = await figureOf(cropped('<a:srcRect/>'));
         expect(attrs).toMatchObject({ crop: null, flipH: null, flipV: null });

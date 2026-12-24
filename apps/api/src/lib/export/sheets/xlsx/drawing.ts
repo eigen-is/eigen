@@ -10,7 +10,8 @@ import { parseCrop } from '@workspace/lib/vector';
 import type { Book, Sheet } from '@workspace/sheet/engine';
 import { resolveRangeChartData } from '@workspace/sheet/engine';
 import type { Lost } from '../../../document/transform/protocol';
-import { anchoredBox, blipXml, cropXml, drawingAngle } from '../../../ooxml/drawingml';
+import type { Box } from '../../../ooxml/drawingml';
+import { anchoredBox, blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, pxToEmu, R_NS, XDR_NS } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import type { PackagePart } from '../../../ooxml/opc';
@@ -89,7 +90,7 @@ export function drawingOf(
     };
 }
 
-type PlacedBox = { x: number; y: number; width: number; height: number; angle: number };
+type PlacedBox = Box & { angle: number };
 
 // Where Excel places a floating object: its box, and for a picture turned sideways the box turned a quarter, as Excel
 // and LibreOffice read it (anchoredBox), held to the grid.
@@ -119,19 +120,16 @@ function chartFrameXml(id: number, rId: string): string {
     ].join('');
 }
 
-// Office crops, mirrors and then turns a picture clockwise, as Eigen does. The transform states the anchor's box, which
-// LibreOffice sizes the picture by.
+// The transform states the anchor's box, which LibreOffice sizes the picture by.
 function pictureXml(
     { x, y, width, height, angle }: PlacedBox,
     { crop, flipH, flipV }: Readonly<ImageRecord>,
     id: number,
     blip: string,
 ): string {
-    const rot = drawingAngle(angle);
-    const turns = `${rot ? ` rot="${rot}"` : ''}${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}`;
     return [
         `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="Picture ${id - 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,
         `<xdr:blipFill>${blip}${cropXml(parseCrop(crop))}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`,
-        `<xdr:spPr><a:xfrm${turns}><a:off x="${pxToEmu(x)}" y="${pxToEmu(y)}"/><a:ext cx="${pxToEmu(width)}" cy="${pxToEmu(height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
+        `<xdr:spPr><a:xfrm${xfrmAttributes({ angle, flipH, flipV })}><a:off x="${pxToEmu(x)}" y="${pxToEmu(y)}"/><a:ext cx="${pxToEmu(width)}" cy="${pxToEmu(height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
     ].join('');
 }

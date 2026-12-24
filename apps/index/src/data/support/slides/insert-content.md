@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, text, images, charts, objects, canvas]
 related: [slides/get-started, slides/add-slides, slides/style-objects, slides/draw-shapes-and-arrows]
 order: 40
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 You build slides by placing text boxes, images, and charts on them. Add one from the toolbar or the **Insert** menu, then adjust it in the properties panel on the right.
@@ -36,7 +36,7 @@ With the image selected, the **Fit** dropdown in the properties panel sets how i
 3. Drag the picture to move it under the frame, or use the arrow keys.
 4. Press **Enter** or **Esc**, or click outside the picture.
 
-Double-click the image again to change the crop, or choose **Reset image** to see the whole picture.
+Double-click the image again to change the crop, or choose **Reset image** to [see the whole picture](/support/slides/arrange-and-align#flip-or-reset-an-image).
 
 <div class="eigen-callout">
 

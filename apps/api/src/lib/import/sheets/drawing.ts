@@ -196,8 +196,6 @@ function readPicture(picture: XmlElement, rels: ReadonlyMap<string, Relationship
     };
 }
 
-// Excel and LibreOffice anchor a picture turned sideways over its box turned a quarter, so its own box is that one
-// turned back.
 function imageOf(
     { part, angle, crop, flipH, flipV }: Picture,
     place: Place,

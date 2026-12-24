@@ -11,7 +11,7 @@ import { parseCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import { anchorIndentPx, anchorPaddingPx, BODY, boxSide, cssPt, FIGURE_MARGIN, twips } from '../../../document/looks';
 import { proseValue } from '../../../document/prose-css';
-import { blipXml, cropXml } from '../../../ooxml/drawingml';
+import { blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { EMU_PER_PX, PIC_NS, pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import { BORDER_SIDES, EMU_PER_TWIP, SINGLE_LINE, TWIPS_PER_PX } from '../../../ooxml/wordml';
@@ -143,8 +143,7 @@ export function anchoredFigure(node: JSONContent, textblock: JSONContent, contex
 
 // Where a frame in front of or behind the text sits, such as a figure or a text box: from the text column and from its
 // paragraph's first line. Eigen places it from the paragraph's padding box, so its indents go into X and the padding
-// above its text into Y. The line, not the paragraph: LibreOffice counts a paragraph's offset from the end of the space
-// after the block above, so the place would move with how a reader spaces the two paragraphs.
+// above its text into Y.
 export function positionedPlacement(frame: FigureFrameAttrs, textblock: JSONContent, context: Context): Placement {
     // A numbered paragraph's own indent isn't in the file, so it isn't in X either, as the reader reads it back.
     const x = (frame.offsetX ?? 0) + anchorIndentPx(context.indent, context.numbered ? undefined : textblock);
@@ -180,11 +179,11 @@ function drawnFigure(node: JSONContent, pkg: Package, cap: number, room: number)
     return {
         image,
         cx,
-        // Observed in Word: a fractional-twip height refits the width (a 1204×4 px divider drew 466.5 pt wide), so the height is whole.
+        // In whole twips, as Word refits the width of a picture whose height is a fraction of one.
         cy: Math.max(EMU_PER_TWIP, Math.round((cx * ratio) / EMU_PER_TWIP) * EMU_PER_TWIP),
         alt: image.kind === 'chart' ? image.alt : (attrs.alt ?? ''),
         crop: parseCrop(attrs.crop),
-        flips: `${attrs.flipH ? ' flipH="1"' : ''}${attrs.flipV ? ' flipV="1"' : ''}`,
+        flips: xfrmAttributes(attrs),
     };
 }
 

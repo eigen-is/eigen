@@ -64,23 +64,21 @@ import { renderEquations } from './equations';
 // wins. Canvas documents resolve their media through MediaResolver (packages/lib) instead.
 type FigureImgSrcResolver = (mediaName: string | null, src: string | null) => string | null;
 
-// The export's and the preview's one render of a doc's body or band, unsanitized: the DOM the editor holds. On paper
-// (`print`) a heading that holds a note labels its own bookmark and a page number is a field the stylesheet fills in.
-// With `fittedTables` a table the export fitted to its column draws at its widths (renderFittedTable), where the
-// preview draws one as the editor does. `smallCapsFont` fakes small caps where the font has none, and the screen lists
-// the notes after the body unless `pageFootnotes` floats them to their pages. A `band` is a header or a footer, where
-// no figure is positioned. With `anchors` each outline heading carries the id `h-N` that a table of contents links to:
-// an export's body only, as the PDF places the bands before it, where a band's id would be taken twice. A `pageless`
-// doc's table of contents draws as Links.
+// The export's and the preview's one render of a doc's body or band, unsanitized. `anchors` is for an
+// export's body only: a band is drawn in the same PDF, so its headings would take the same ids.
 export function renderDocHtml(
     json: JSONContent,
     resolveImgSrc: FigureImgSrcResolver,
     options?: {
         lazy?: boolean;
+        // The doc's Normal font, given on paper, where small caps a font lacks are faked.
         smallCapsFont?: string;
         print?: boolean;
+        // The export fitted the tables to their column.
         fittedTables?: boolean;
+        // Each note in place, for the PDF to float to its page's foot, where a screen lists them after the body.
         pageFootnotes?: boolean;
+        // A header or a footer, where no figure is positioned.
         band?: boolean;
         anchors?: boolean;
         pageless?: boolean;
@@ -171,12 +169,9 @@ function renderCodeBlockNode(node: Node, highlight: CodeHighlighter): string {
     return `<pre><code class="hljs${langClass}">${highlighted}${trailingBreak}</code></pre>`;
 }
 
-// TipTap's table as the export draws it once withTablesFitted has fitted it, which may take a table of many columns
-// below TipTap's 25 px minimum: so the minimum is the narrowest stored width, as columns widened back to 25 px would run
-// the table off the paper again. A table whose columns all store widths draws at them with the fixed layout, as the
-// docx writes one: the auto layout widens a column to its longest word and its padding, which ran an imported 604 px
-// table to 1,284 px in WeasyPrint. A table with a column of no width keeps its min-width and the auto layout, as the
-// editor draws a new table never dragged.
+// A table once withTablesFitted has fitted it, which may take its columns below TipTap's 25 px minimum, so the minimum is
+// the narrowest stored width. Columns that all store widths take the fixed layout, as the auto layout widens one to its
+// longest word and runs the table off the paper.
 function renderFittedTable(node: Node, children: string | string[] | undefined): string {
     const widths: number[] = [];
     node.firstChild?.forEach((cell) => {

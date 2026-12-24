@@ -44,6 +44,7 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **A Word file's suggested changes are accepted without a word** (S): The import keeps every insertion and drops every deletion, and the message after it says nothing. Count them and say so.
 
+- **A peer's new paragraph above a picture ends a drag on it** (S–M): The paragraph rebuilds the picture's node view, so a drag of a resize grip or a crop handle snaps back and writes nothing. The resize grips did this before crop mode came; dragging again works.
 
 - **The Equation panel stays open and empty when a peer's change takes the selection off its equation** (S): Seen in the browser on 2026-11-01, not traced. When a peer deletes the selected equation, or types right before it in text that runs up to it, the draft ends but the panel stays open with an empty preview and an empty LaTeX field; a click away from an equation in the same tab closes it. The panel's draft logic was changed on 2026-11-01, but not what decides whether the panel shows, so this is likely older ([DOCS.md](DOCS.md#the-properties-panels-follow-the-selection-on-desktop-only)). The panel should close as on a local click away.
 

@@ -24,7 +24,7 @@ import {
     parsePoints,
     rectOutline,
 } from '@workspace/lib/vector';
-import { colorXml, DEGREE, drawingAngle, drawingShare, solidFillXml } from '../../../ooxml/drawingml';
+import { colorXml, DEGREE, drawingAngle, drawingShare, solidFillXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
 import { addOfficeChart } from '../../office-chart';
@@ -207,8 +207,7 @@ export function spXml(
 }
 
 export function xfrmXml(slide: Slide, box: Box, flipH = false, flipV = false): string {
-    const rot = drawingAngle(box.angle);
-    const attrs = `${rot ? ` rot="${rot}"` : ''}${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}`;
+    const attrs = xfrmAttributes({ angle: box.angle, flipH, flipV });
     return `<a:xfrm${attrs}><a:off x="${toEmu(slide, box.x)}" y="${toEmu(slide, box.y)}"/><a:ext cx="${toEmu(slide, box.width)}" cy="${toEmu(slide, box.height)}"/></a:xfrm>`;
 }
 
