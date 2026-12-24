@@ -13,6 +13,7 @@ import { useFreeze } from '../../hooks/useFreeze';
 import type { Freeze } from '../../state';
 import {
     colLocation,
+    colLocationByIndex,
     computeColumnHeaderRegions,
     getFrozenHandleLeft,
     handleFreezeHandleMouseDown,
@@ -31,28 +32,28 @@ export const ColumnHeader: React.FC = () => {
     const freeze = useFreeze();
     const cellmainWidth = useWorkbook((c) => c.cellmainWidth);
     const colsResizing = useWorkbook((c) => c.colsResizing);
+    const columnEdges = useWorkbook((c) => c.visibledatacolumn);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const pickingRange = useWorkbook((c) => c.pickingRange);
     const { onContextMenu, openAtPoint, anchor: columnMenuAnchor } = useSheetContextMenu('column');
     // A long press opens the column menu on touch, as it does on the cell area. A touch browser sends no contextmenu,
     // so without it a header has no menu there.
     const longPress = useLongPress<null>((_item, x, y) => openAtPoint(x, y));
-    const [hoverLocation, setHoverLocation] = useState({
-        col: -1,
-        col_pre: -1,
-        col_index: -1,
-    });
+    // The column under the pointer, or -1.
+    const [hovered, setHovered] = useState(-1);
+    // While a resize runs, the handle stays with the column it resizes, wherever the pointer goes.
+    const line = useWorkbook((c) => (c.colsResizing ? c.colsResizeStart[1] : hovered));
+
     const onMouseMove = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             const ctx = getContext();
+            // The resized column keeps the hover, as a drag that ends on the header moves its edge to the pointer.
             if (ctx.colsResizing) return;
             const cellArea = refs.cellArea.current;
             if (!cellArea) return;
-            const [col_pre, col, col_index] = colLocation(sheetPoint(ctx, e, cellArea).x, ctx.visibledatacolumn);
-            if (col_index === hoverLocation.col_index) return;
-            setHoverLocation({ col_pre, col, col_index });
+            setHovered(colLocation(sheetPoint(ctx, e, cellArea).x, ctx.visibledatacolumn)[2]);
         },
-        [getContext, hoverLocation.col_index, refs.cellArea],
+        [getContext, refs.cellArea],
     );
 
     const onMouseDown = useCallback(
@@ -78,10 +79,7 @@ export const ColumnHeader: React.FC = () => {
         [getContext, refs.cellArea, refs.globalCache, refs.cellInput, refs.fxInput, setContext],
     );
 
-    const onMouseLeave = useCallback(() => {
-        if (getContext().colsResizing) return;
-        setHoverLocation({ col: -1, col_pre: -1, col_index: -1 });
-    }, [getContext]);
+    const onMouseLeave = useCallback(() => setHovered(-1), []);
 
     const onColSizeHandleMouseDown = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
@@ -99,10 +97,10 @@ export const ColumnHeader: React.FC = () => {
 
     const onColSizeHandleDoubleClick = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-            setContext((draftCtx, apply) => fitColumn(draftCtx, apply, hoverLocation.col_index));
+            setContext((draftCtx, apply) => fitColumn(draftCtx, apply, hovered));
             e.stopPropagation();
         },
-        [hoverLocation.col_index, setContext],
+        [hovered, setContext],
     );
 
     const onColFreezeHandleMouseDown = useCallback(
@@ -124,7 +122,11 @@ export const ColumnHeader: React.FC = () => {
     const headerHeight = SHEET_COLUMN_HEADER_HEIGHT - 1.5;
     const colFreeze: Freeze | undefined = freeze?.columns ? { columns: freeze.columns } : undefined;
     const regions = computeColumnHeaderRegions(colFreeze, cellmainWidth, headerHeight);
-    const hoverRegion = overlayRegionForCell(regions, colFreeze, 0, hoverLocation.col_index);
+
+    // A column past the edges laid out, such as after a switch to a smaller sheet, shows nothing.
+    const laidOut = line >= 0 && line < columnEdges.length;
+    const [start, end] = laidOut ? colLocationByIndex(line, columnEdges) : [0, 0];
+    const hoverRegion = overlayRegionForCell(regions, colFreeze, 0, line);
 
     // A read-only grid changes no lines, and while a field picks a range a press on a header only selects.
     const changesLines = allowEdit && !pickingRange;
@@ -148,8 +150,8 @@ export const ColumnHeader: React.FC = () => {
                         <HeaderSelection axis="column" thickness={headerHeight} />
                     </OverlayRegion>
                 ))}
-                {/* The hover highlight and the resize handle exist once, in the region that holds the hovered column. A
-                    read-only grid has no resize handle, as a resize there would be dropped. */}
+                {/* The hover highlight and the resize handle exist once, in the region that holds the hovered or
+                    resized column. A read-only grid has no resize handle, as a resize there would be dropped. */}
                 <OverlayRegion {...hoverRegion}>
                     {changesLines && (
                         <div
@@ -158,18 +160,18 @@ export const ColumnHeader: React.FC = () => {
                             onMouseDown={onColSizeHandleMouseDown}
                             onDoubleClick={onColSizeHandleDoubleClick}
                             style={{
-                                left: hoverLocation.col - 5,
+                                left: end - 5,
                                 height: headerHeight,
                                 opacity: colsResizing ? 1 : 0,
                             }}
                         />
                     )}
-                    {!colsResizing && hoverLocation.col_index >= 0 ? (
+                    {!colsResizing && laidOut ? (
                         <div
                             className="sheet-col-header-hover"
                             style={{
-                                left: hoverLocation.col_pre,
-                                width: hoverLocation.col - hoverLocation.col_pre - 1,
+                                left: start,
+                                width: end - start - 1,
                                 height: headerHeight,
                                 display: 'block',
                             }}
