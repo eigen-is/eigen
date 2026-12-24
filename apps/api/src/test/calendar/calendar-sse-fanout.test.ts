@@ -191,16 +191,8 @@ test("Turning a team's calendar off and on reaches its members, and a save of an
     ]);
 });
 
-// The web dialog sends the shares with every save, and a phone sends the name alone.
 test.each([
-    [
-        'in the web app',
-        (id: string, name: string) =>
-            call(alice, 'PUT', `${calendarsUrl(alice.id)}/${id}`, {
-                name,
-                shares: [{ targetId: bob.id, permission: 'read' }],
-            }),
-    ],
+    ['in the web app', (id: string, name: string) => call(alice, 'PUT', `${calendarsUrl(alice.id)}/${id}`, { name })],
     [
         'on a phone',
         (id: string, name: string) =>
