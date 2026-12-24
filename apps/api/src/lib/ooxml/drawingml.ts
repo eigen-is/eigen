@@ -184,13 +184,24 @@ function placeholderRgba(color: string | undefined): Rgba | undefined {
 // CSS color keywords that ECMA-376 has no preset for.
 const NOT_PRESETS = new Set(['transparent', 'rebeccapurple']);
 
+// A CSS color keyword as #rrggbb in lower case, or undefined for an unknown name or a system color such as windowText,
+// which Bun.color echoes back rather than resolving to hex. Bun.color only matches lowercase names, and resolves
+// 'transparent' to black, so callers reject that.
+export function namedColorHex(name: string | undefined): string | undefined {
+    if (!name || !/^[a-z]+$/i.test(name)) return undefined;
+    const lower = name.toLowerCase();
+    if (lower === 'transparent') return undefined;
+    const hex = Bun.color(lower, 'hex');
+    return hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : undefined;
+}
+
 // ECMA-376's preset names are CSS's color keywords, with dark, light and medium shortened to dk, lt and med.
 function presetRgba(name: string | undefined): Rgba | undefined {
     if (!name || !/^[a-z]+$/i.test(name) || NOT_PRESETS.has(name.toLowerCase())) return undefined;
     const keyword = name.replace(/^(dk|lt|med)(?=[A-Z])/, (prefix) =>
         prefix === 'dk' ? 'dark' : prefix === 'lt' ? 'light' : 'medium',
     );
-    return hexRgba(Bun.color(keyword.toLowerCase(), 'hex')?.slice(1));
+    return hexRgba(namedColorHex(keyword)?.slice(1));
 }
 
 // An ST_Percentage as a fraction. Transitional writes thousandths of a percent, and Strict writes '50%'.

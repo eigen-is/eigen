@@ -11,6 +11,7 @@ import {
     drawingLines,
     IDENTITY_COLOR_MAP,
     lineWidthEmu,
+    namedColorHex,
     readColorMap,
     readColorScheme,
     SCHEME_SLOTS,
@@ -157,6 +158,18 @@ describe('a DrawingML colour', () => {
         expect(color('<a:sysClr val="windowText"/>')).toBeUndefined();
         expect(color('<a:noFill/>')).toBeUndefined();
         expect(drawingColor(undefined, theme)).toBeUndefined();
+    });
+
+    test('namedColorHex resolves lowercase and mixed-case CSS names and rejects transparent and system colors', () => {
+        expect(namedColorHex('black')).toBe('#000000');
+        expect(namedColorHex('Black')).toBe('#000000');
+        expect(namedColorHex('white')).toBe('#ffffff');
+        expect(namedColorHex('rebeccaPurple')).toBe('#663399');
+        expect(namedColorHex('transparent')).toBeUndefined();
+        expect(namedColorHex('windowText')).toBeUndefined();
+        expect(namedColorHex('currentColor')).toBeUndefined();
+        expect(namedColorHex('rgb(1,2,3)')).toBeUndefined();
+        expect(namedColorHex(undefined)).toBeUndefined();
     });
 
     test('out-of-range transforms clamp', () => {
