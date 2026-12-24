@@ -61,7 +61,8 @@ function readString(source: Record<string, unknown>, key: string): string | unde
     return typeof field === 'string' && field.trim() !== '' ? field.trim() : undefined;
 }
 
-// A plain fetch or an XHR has no Eden to read its error body: an ApiError's is plain text, a rejected schema's JSON.
+// A plain fetch or an XHR has no Eden to read its error body: a message is plain text, a rejected schema's details
+// are JSON.
 export function appErrorFromBody(status: number, contentType: string | null, body: string): AppError {
     const value: unknown = contentType?.includes('application/json') ? JSON.parse(body) : body;
     return new AppError({ status, error: { status, value } });
