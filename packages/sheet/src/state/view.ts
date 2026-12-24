@@ -52,7 +52,7 @@ export function firstVisibleSheetId(ctx: Context, excludeId?: string): string | 
     return ctx.book.sheets().find((sheet) => isShown(sheet) && sheet.id !== excludeId)?.id;
 }
 
-function isShown(sheet: Sheet | undefined): boolean {
+export function isShown(sheet: Sheet | undefined): boolean {
     return sheet !== undefined && sheet.fields.hide === undefined;
 }
 
