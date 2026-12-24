@@ -2,59 +2,37 @@
 // state and the form that turns it off again. Either way asks for the password, so an account without one goes to
 // Integrations.
 
-import { createFileRoute, Navigate } from '@tanstack/react-router';
+import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router';
 import { useHasPassword, useTwoFactorEnabled } from '@workspace/lib/auth';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { useState } from 'react';
-import type { TwoFactorSecret } from '../components/space/fa2';
-import {
-    TwoFactorCodesStep,
-    TwoFactorDisable,
-    TwoFactorPasswordStep,
-    TwoFactorQrStep,
-    TwoFactorVerifyStep,
-} from '../components/space/fa2';
+import { TwoFactorDisable } from '../components/space/fa2';
+import { TwoFactorSetup } from '../components/space/two-factor-setup';
 
 export const Route = createFileRoute('/_auth/security/2fa')({
     component: TwoFaComponent,
 });
 
-type SetupStep = 'qrcode' | 'verification' | 'recoverycodes';
-
 function TwoFaComponent() {
     const { data: hasPassword } = useHasPassword();
     const { data: twoFactorEnabled, isPending } = useTwoFactorEnabled();
-    // The secret the password step turned on, and the step after it that shows.
-    const [setup, setSetup] = useState<{ secret: TwoFactorSecret; step: SetupStep } | null>(null);
+    const navigate = useNavigate();
+    // The setup stays until the user leaves: its last step shows the recovery codes after two-factor is already on.
+    const [settingUp, setSettingUp] = useState(false);
 
     if (hasPassword === false) return <Navigate to="/services" replace />;
     if (isPending) return null;
 
-    // Setup's steps stay until the user leaves: its last one shows the recovery codes after two-factor is already on.
-    if (twoFactorEnabled && !setup) {
-        return (
-            <SettingsPage title="Two-factor authentication">
-                <TwoFactorDisable />
-            </SettingsPage>
-        );
-    }
-
-    const goTo = (step: SetupStep) => setSetup((current) => current && { ...current, step });
-
     return (
         <SettingsPage title="Two-factor authentication">
-            {!setup && <TwoFactorPasswordStep onEnabled={(secret) => setSetup({ secret, step: 'qrcode' })} />}
-            {setup?.step === 'qrcode' && (
-                <TwoFactorQrStep
-                    totpURI={setup.secret.totpURI}
-                    onBack={() => setSetup(null)}
-                    onContinue={() => goTo('verification')}
+            {twoFactorEnabled && !settingUp ? (
+                <TwoFactorDisable />
+            ) : (
+                <TwoFactorSetup
+                    onStart={() => setSettingUp(true)}
+                    onSaved={() => navigate({ to: '/', ignoreBlocker: true })}
                 />
             )}
-            {setup?.step === 'verification' && (
-                <TwoFactorVerifyStep onBack={() => goTo('qrcode')} onVerified={() => goTo('recoverycodes')} />
-            )}
-            {setup?.step === 'recoverycodes' && <TwoFactorCodesStep backupCodes={setup.secret.backupCodes} />}
         </SettingsPage>
     );
 }

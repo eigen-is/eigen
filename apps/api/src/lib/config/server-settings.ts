@@ -75,6 +75,7 @@ const settingsStore = new JsonStore<ServerSettings>(serverFs, SERVER_FILES.setti
     },
     security: {
         logDays: 90,
+        requireTwoFactor: false,
     },
 });
 

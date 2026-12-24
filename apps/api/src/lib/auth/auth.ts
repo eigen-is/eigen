@@ -24,7 +24,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { and, eq, isNull, like, lt } from 'drizzle-orm';
+import { and, eq, isNull, like, lt, ne } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
@@ -38,12 +38,13 @@ import {
     isMemberDomainAddress,
     isSetupRequired,
 } from '../config/server-config';
+import { getServerSettings } from '../config/server-settings';
 import { ApiError, tuneConnection } from '../core';
 import { kickImap, kickTeam } from '../mail/dovecot';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { accountAddressRefusal } from '../user/address-owner';
-import { getLogins, hasPassword } from '../user/member';
+import { getLogins, hasPassword, mustSetUpTwoFactor, TWO_FACTOR_REQUIRED } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 import { endsAppPassword, SSO_CALLBACK, securityLogHooks } from './security-log-hooks';
@@ -92,6 +93,17 @@ const ssoStartBody = z.object({
     errorCallbackURL: ssoReturn,
     newUserCallbackURL: ssoReturn.optional(),
 });
+
+// What a session that must set up 2FA may still call: the setup itself, and signing out or in, as another account too.
+const TWO_FACTOR_SETUP_PATHS: ReadonlySet<string> = new Set([
+    '/get-session',
+    '/two-factor/enable',
+    '/two-factor/verify-totp',
+    '/sign-out',
+    '/sign-in/email',
+    '/sign-in/sso',
+    SSO_CALLBACK,
+]);
 
 // better-auth runs validateUserInfo and its user hooks, and signs a cookie, only inside one of its endpoints.
 const eigenMembers = {
@@ -236,11 +248,21 @@ export const auth = betterAuth({
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
                     // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
-                    // now. Every turn-on is the signed-in user's own, so a missing session means better-auth changed.
+                    // now, and a browser someone else signed in with the password alone would stay in. Every turn-on
+                    // is the signed-in user's own, so a missing session means better-auth changed.
                     if (user['twoFactorEnabled'] !== true) return;
-                    const userId = ctx?.context.session?.user.id;
-                    if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
-                    forgetTrustedDevices(userId);
+                    const signedIn = ctx?.context.session;
+                    if (!signedIn) throw new Error('2FA turned on outside a signed-in request');
+                    forgetTrustedDevices(signedIn.user.id);
+                    getAuthDrizzleDb()
+                        .delete(authSchema.session)
+                        .where(
+                            and(
+                                eq(authSchema.session.userId, signedIn.user.id),
+                                ne(authSchema.session.id, signedIn.session.id),
+                            ),
+                        )
+                        .run();
                 },
             },
             delete: {
@@ -270,6 +292,12 @@ export const auth = betterAuth({
             if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
+            // Eigen's own calls through auth.api carry no request, and the `auth` macro has checked theirs.
+            if (getServerSettings().security.requireTwoFactor && ctx.request && !TWO_FACTOR_SETUP_PATHS.has(ctx.path)) {
+                const session = await getSessionFromCtx(ctx);
+                const user = session && (await getUserById(session.user.id));
+                if (user && mustSetUpTwoFactor(user)) throw new APIError('FORBIDDEN', { message: TWO_FACTOR_REQUIRED });
+            }
             if (ctx.path !== '/api-key/create') return;
             const signedIn = await getSessionFromCtx(ctx);
             if (!signedIn) return;
@@ -283,6 +311,18 @@ export const auth = betterAuth({
         }),
         after: createAuthMiddleware(async (ctx) => {
             const { session: signedIn, returned } = ctx.context;
+            // The sign-in read the user before it checked the password. 2FA turned on meanwhile asks for its code too.
+            if (ctx.path === '/sign-in/email' && ctx.context.newSession) {
+                const user = await getUserById(ctx.context.newSession.user.id);
+                if (user) ctx.context.setNewSession({ ...ctx.context.newSession, user });
+                return;
+            }
+            // Tells the page to open the setup, since the session opens nothing else.
+            if (ctx.request && ctx.path === '/get-session' && isRecord(returned) && isRecord(returned['user'])) {
+                const user = await getUserById(String(returned['user']['id']));
+                if (!user || !mustSetUpTwoFactor(user)) return;
+                return ctx.json({ ...returned, user: { ...returned['user'], mustSetUpTwoFactor: true } });
+            }
             if (!signedIn || isAPIError(returned)) return;
             if (ctx.path === '/api-key/create' && isRecord(returned)) {
                 const { apikey, session } = authSchema;

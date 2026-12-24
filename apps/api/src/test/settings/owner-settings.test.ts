@@ -371,7 +371,7 @@ describe('owner-only settings', () => {
         test('start at 90, which an admin reads too', async () => {
             for (const token of [admin.sessionToken, ctx.alice.user.sessionToken]) {
                 const settings = await assertJson<ServerSettingsView>(await authedRequest(token, '/settings/server'));
-                expect(settings.security).toEqual({ logDays: 90 });
+                expect(settings.security.logDays).toBe(90);
             }
         });
 

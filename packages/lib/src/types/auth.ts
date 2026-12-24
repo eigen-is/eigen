@@ -10,12 +10,16 @@ export type AuthUser = {
     emailVerified: boolean;
     createdAt: Date;
     updatedAt: Date;
+    // Set on a session that can only set up the 2FA this server requires.
+    mustSetUpTwoFactor?: boolean;
 };
 
 export type AuthContextType = {
     isAuthenticated: boolean;
     isLoading: boolean;
     user: AuthUser | null;
+    // Signed in with a password, but no user yet: the login page sends them to set up 2FA.
+    mustSetUpTwoFactor?: boolean;
     login: (email: string, password: string) => Promise<{ success: boolean; error?: unknown }>;
     logout: () => Promise<void>;
 };

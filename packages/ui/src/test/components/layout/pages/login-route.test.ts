@@ -1,7 +1,7 @@
 // The /login route every app builds: its `redirect` param is the page a sign-in goes on to, the full URL the `_auth`
 // guard wrote, so a script URL or another site in it becomes the start page, and a visitor who already has a session
 // lands on a page of Eigen's own. A failed SSO sign-in's code is read once and leaves the URL with its description, so
-// a reload doesn't show it again.
+// a reload doesn't show it again. A session that must set up 2FA goes to Space's setup instead.
 import { afterAll, expect, mock, test } from 'bun:test';
 import {
     createMemoryHistory,
@@ -72,6 +72,20 @@ test("a signed-in visitor goes on without a failed sign-in's code", async () => 
     const inApp = await signedInRedirect('/box/sent', 'access_denied');
     expect(isRedirect(inApp) && inApp.options).toMatchObject({ to: '/box/sent' });
     expect(isRedirect(inApp) && inApp.options.search).toBeUndefined();
+});
+
+test("a session that must set up 2FA goes to Space's setup, with the full way back", async () => {
+    const context = { auth: { isAuthenticated: false, mustSetUpTwoFactor: true } };
+    const setupFrom = async (redirect?: string) => {
+        const caught = await options.beforeLoad({ context, search: search(redirect) }).catch((error: unknown) => error);
+        if (!isRedirect(caught) || !caught.options.href) throw new Error('no redirect to a page');
+        return new URL(caught.options.href, window.location.href);
+    };
+    const inbox = 'http://localhost:3000/mail/box/inbox';
+    const setup = await setupFrom(inbox);
+    expect(setup.pathname).toEndWith('/setup-2fa');
+    expect(setup.searchParams.get('redirect')).toBe(inbox);
+    expect((await setupFrom()).search).toBe('');
 });
 
 async function loadLogin(url: string) {

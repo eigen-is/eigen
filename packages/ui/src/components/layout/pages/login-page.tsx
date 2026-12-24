@@ -233,7 +233,7 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
 }
 
 function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, mustSetUpTwoFactor } = useAuth();
     const signIn = usePasswordSignIn();
     const router = useRouter();
     const [username, setUsername] = useState('');
@@ -255,10 +255,10 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
         }
     };
 
-    // The route then goes on to the page that asked for sign-in.
+    // The route then goes on to the page that asked for sign-in, or to the 2FA setup.
     useEffect(() => {
-        if (isAuthenticated) router.invalidate();
-    }, [isAuthenticated, router]);
+        if (isAuthenticated || mustSetUpTwoFactor) router.invalidate();
+    }, [isAuthenticated, mustSetUpTwoFactor, router]);
 
     return (
         <SignInForm
