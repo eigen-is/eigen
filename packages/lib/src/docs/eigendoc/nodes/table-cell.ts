@@ -1,11 +1,13 @@
 // A doc's table cells: TipTap's cell and header with the look a cell keeps of its own, its fill and its four border
 // sides. The editor and every server renderer draw a cell through these nodes, and the docx reader and writer store
-// and read the same attributes. A peer or a paste can write any value, so every reader of an attribute goes through
-// readHexColor or readBorder, which keep only the stored form.
+// and read the same attributes. A peer or a paste can write any value, so every reader of a fill or a side goes through
+// readHexColor or readBorder, which keep only the stored form, and TipTap's alignment draws only a plain style value.
 
+import type { Attributes } from '@tiptap/core';
 import { TableCell, TableHeader } from '@tiptap/extension-table';
 import { parseRgb, readHexColor } from '../../../constants/colors';
 import { BORDER_STYLES, borderValue, fitBorderPx, readBorder } from './border';
+import { styleAttributes } from './style-value';
 
 // Each side's attribute, in CSS's clockwise order.
 export const CELL_BORDER_SIDES = [
@@ -60,14 +62,18 @@ const borders = Object.fromEntries(
     ]),
 );
 
+function cellAttributes({ align, ...stock }: Attributes = {}): Attributes {
+    return { ...stock, ...styleAttributes({ align }), backgroundColor, ...borders };
+}
+
 export const EigenTableCell = TableCell.extend({
     addAttributes() {
-        return { ...this.parent?.(), backgroundColor, ...borders };
+        return cellAttributes(this.parent?.());
     },
 });
 
 export const EigenTableHeader = TableHeader.extend({
     addAttributes() {
-        return { ...this.parent?.(), backgroundColor, ...borders };
+        return cellAttributes(this.parent?.());
     },
 });

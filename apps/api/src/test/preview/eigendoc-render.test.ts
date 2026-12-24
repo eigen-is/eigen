@@ -81,6 +81,41 @@ describe('renderEigendocPreviewBody', () => {
         expect(body).toMatch(/<img [^>]*style="left: ?-100%; ?top: ?0%; ?width: ?200%; ?height: ?100%;?"/);
     });
 
+    // The static renderer writes the raw attribute where the schema's render returns none.
+    test('a stored style or class that would cover the page draws nothing', () => {
+        const hostile = 'red;position:fixed;inset:0';
+        const marks = [
+            { type: 'textStyle', attrs: { color: hostile, fontFamily: hostile } },
+            { type: 'highlight', attrs: { color: hostile } },
+            { type: 'link', attrs: { href: 'https://eigen.is', class: 'fixed inset-0' } },
+        ];
+        const text = { type: 'text', text: 'x', marks };
+        const cell = {
+            type: 'tableCell',
+            attrs: { align: hostile, colwidth: ['100vw;position:fixed;inset:0;x:'] },
+            content: [{ type: 'paragraph' }],
+        };
+        const code = {
+            type: 'codeBlock',
+            attrs: { language: 'x fixed inset-0' },
+            content: [{ type: 'text', text: 'x' }],
+        };
+        const body = previewOf({
+            type: 'doc',
+            content: [
+                { type: 'paragraph', attrs: { textAlign: hostile }, content: [text] },
+                { type: 'table', content: [{ type: 'tableRow', content: [cell] }] },
+                code,
+            ],
+        });
+        expect(body).toContain(
+            '<p><a rel="noopener noreferrer" href="https://eigen.is"><span><mark>x</mark></span></a></p>',
+        );
+        expect(body).toContain('<table style="min-width: 25px"><colgroup><col style="min-width: 25px"></colgroup>');
+        expect(body).toContain('<code class="hljs">');
+        expect(body).not.toMatch(/fixed|inset/);
+    });
+
     test('an external image reference never reaches a viewer', () => {
         const body = previewOf(docWithFigure({ src: 'https://evil.example/pixel.png', alt: '' }));
         expect(body).not.toContain('evil.example');

@@ -199,6 +199,26 @@ describe('doc export — a table wider than the column', () => {
         );
     });
 
+    // A peer can store any JSON as a cell's widths, and TipTap writes them into the table's style.
+    test.each([
+        ['a string', ['100vw;position:fixed;inset:0;x:']],
+        ['no list', '9;position:fixed'],
+        ['a negative number', [-5]],
+    ])('a column whose stored width is %s draws as one with none', async (_case, colwidth) => {
+        const forged = { type: 'tableCell', attrs: { colwidth }, content: [paragraph('x')] };
+        const html = await exported(
+            'html',
+            seededDoc({
+                type: 'doc',
+                content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell(300), forged] }] }],
+            }),
+        );
+        expect(html).toContain(
+            '<table style="min-width: 325px"><colgroup><col style="width: 300px"><col style="min-width: 25px">',
+        );
+        expect(html).not.toContain('position:fixed');
+    });
+
     test("a page-less doc's PDF is its paged twin's", async () => {
         expect(await exported('pdf-html', wideDoc(true, 667, 667))).toBe(
             await exported('pdf-html', wideDoc(false, 667, 667)),
@@ -959,7 +979,7 @@ describe('doc export — trailing breaks', () => {
         expect(second).not.toContain('<span');
     });
 
-    test.each([[5], [true], [{ a: 1 }], [['js']]])(
+    test.each([[5], [true], [{ a: 1 }], [['js']], ['x fixed inset-0']])(
         'a code block whose stored language is %p renders as one with none',
         (language) => {
             const json = {

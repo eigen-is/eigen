@@ -24,6 +24,10 @@ export const EigenLink = Link.extend<EigenLinkOptions>({
             remote: () => false,
         };
     },
+    // A peer can store any class, and one of Eigen's own utilities would lay the link over the page.
+    addAttributes() {
+        return { ...this.parent?.(), class: { default: null, rendered: false } };
+    },
     // With nothing selected, the address goes in as the link's text.
     addCommands() {
         const commands = this.parent?.();

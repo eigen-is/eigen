@@ -16,6 +16,7 @@ export { BORDER_STYLES, borderValue, fitBorderPx, readBorder } from './nodes/bor
 export type { Caps } from './nodes/caps';
 export type { ChartAttrs } from './nodes/chart';
 export { ChartNode, chartBox, chartSvg, readChartAttrs } from './nodes/chart';
+export { codeLanguageClass } from './nodes/code-block';
 export { COMMENT_CARD_ATTRIBUTE, COMMENT_MARK_CARD_ATTRIBUTE, CommentMarkSchema } from './nodes/comment-mark';
 export { EquationNode, equationMath, parseMathml, readEquation } from './nodes/equation';
 export type { Equation } from './nodes/equation-paste';

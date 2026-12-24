@@ -69,6 +69,20 @@ test('a link set with nothing selected inserts its address, and a refused addres
     editor.destroy();
 });
 
+// A peer can store any class, and one of Eigen's own utilities would lay the link over the page.
+test('a stored class stays on the link and is not drawn', () => {
+    const attrs = { href: 'https://eigen.is', class: 'fixed inset-0 z-50' };
+    const editor = new Editor({
+        extensions: getDocExtensions(),
+        content: { type: 'doc', content: [paragraph({ ...text('link'), marks: [{ type: 'link', attrs }] })] },
+    });
+    expect(editor.state.doc.firstChild?.firstChild?.marks[0]?.attrs['class']).toBe(attrs.class);
+    expect(editor.getHTML()).toBe(
+        '<p><a target="_blank" rel="noopener noreferrer" href="https://eigen.is">link</a></p>',
+    );
+    editor.destroy();
+});
+
 test('a space after a long unbroken run costs about what it does in prose of that length', async () => {
     const spaces = (content: string) => ({
         setup: () => new Editor({ extensions: getDocExtensions(), content: `<p>${content}</p>` }),
