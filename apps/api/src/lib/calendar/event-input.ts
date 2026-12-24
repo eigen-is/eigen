@@ -11,7 +11,7 @@ import { RRule } from 'rrule';
 import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
 import { clampStamp } from '../ical/ical-component';
-import { isOutOfRangeRecurrenceStart, isTooCostlyRrule } from '../ical/recurrence-limits';
+import { isOutOfRangeRecurrenceStart, isTooCostlyRrule, MAX_LIST_VALUES } from '../ical/recurrence-limits';
 import { acceptStamp, stampForGuest } from '../user/references';
 import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 
@@ -30,7 +30,7 @@ export function validateEventInput(input: { rrule?: string | null; startTime: Da
         if (isTooCostlyRrule(rrule)) {
             throw new ApiError(
                 400,
-                "A repeat rule can't be sub-daily, list more than 31 values, state a DTSTART or have an INTERVAL other than 1 or a higher whole number",
+                `A repeat rule can't be sub-daily, list more than ${MAX_LIST_VALUES} values, state a DTSTART or have an INTERVAL other than 1 or a higher whole number`,
             );
         }
         if (isOutOfRangeRecurrenceStart(startTime)) {

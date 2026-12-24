@@ -13,7 +13,7 @@ const SUB_DAILY_FREQUENCIES = new Set<number>([RRule.HOURLY, RRule.MINUTELY, RRu
 const MAX_TIMES_A_DAY = 24;
 // rrule goes through a list for every day, month or year it steps over. The longest a person writes out is the days of a
 // month.
-const MAX_LIST_VALUES = 31;
+export const MAX_LIST_VALUES = 31;
 
 export function isTooCostlyRrule(rrule: string): boolean {
     try {
@@ -25,13 +25,11 @@ export function isTooCostlyRrule(rrule: string): boolean {
 
 function isTooCostly(options: Partial<Options>): boolean {
     const listed = (value: unknown) => (Array.isArray(value) ? value.length : 1);
-    const { dtstart, bysetpos, bymonth, bymonthday, byyearday, byweekno, byweekday } = options;
-    const lists = [bysetpos, bymonth, bymonthday, byyearday, byweekno, byweekday];
     return (
         // A DTSTART in the rule can bring a zone, with which rrule walks on to the year 9999.
-        dtstart !== undefined ||
+        options.dtstart !== undefined ||
         !stepsAhead(options) ||
-        lists.some((list) => listed(list) > MAX_LIST_VALUES) ||
+        Object.values(options).some((value) => listed(value) > MAX_LIST_VALUES) ||
         (options.freq !== undefined && SUB_DAILY_FREQUENCIES.has(options.freq)) ||
         listed(options.byhour) * listed(options.byminute) * listed(options.bysecond) > MAX_TIMES_A_DAY
     );
