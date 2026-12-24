@@ -69,7 +69,7 @@ Each body is capped at `CONTENT_INDEX_MAX_BYTES` (`search/limits.ts`, about 100 
 
 A `.vcf` is mostly base64 photo, and a name folded across lines isn't there to match. So `extractVCardText` runs the vCard preview job ([PREVIEWS.md](PREVIEWS.md#a-vcf-preview-never-fetches-a-photo)) and indexes each card's name, emails, company and job title. It inherits that job's limits. A file over `VCARD_MAX_BYTES`, or one the decoder refuses, indexes as empty instead of staying dirty for every later drain, and cards past `VCARD_PREVIEW_MAX_CARDS` are not indexed.
 
-It runs the job itself rather than reading through `getVCardPreview`. That cache is keyed by file version and serves the old body while it regenerates, and an index built from an older version's cards would stay wrong with nothing to correct it. The price is that an uploaded `.vcf` builds its cards twice: once on the drain, once on first view.
+It runs the job itself rather than reading through `getVCardPreview`, which answers a build that crashed or timed out as no preview. Indexed as nothing, such a file would stay out of search until its next write. The job's own error leaves the file dirty instead, so a later drain tries again. The price is that an uploaded `.vcf` builds its cards twice: once on the drain, once on first view.
 
 An `.eml` is not searchable under any of its mimes. Its raw body is headers, boundaries and base64, and what a reader sees of it is the payload the quick look builds ([PREVIEWS.md](PREVIEWS.md#the-eml-payload-is-where-a-message-is-made-safe)).
 

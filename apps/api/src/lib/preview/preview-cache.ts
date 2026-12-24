@@ -262,15 +262,17 @@ async function getOrCacheText<T>(
             },
         );
 
-    // A cached previous version is served while the current one regenerates in the background.
-    const stale = await readNewestStaleText(previewsDir, pathId, cacheName, format, parse);
-    // A job for this name may have finished during that disk read, so the check runs again with no wait before a job
-    // starts.
-    const written = await readCachedText(cacheFile, parse);
-    if (written !== null) return fresh(written);
-    if (stale !== null) {
-        if (!failed) generateText('background').catch(() => {});
-        return { value: stale, stale: true };
+    // A document's render is slow and every edit makes a version, so its previous version answers while the current one
+    // regenerates in the background. A plain file never does: its old body would look like a save that got lost.
+    if (isCollabType(drivePath.type)) {
+        const stale = await readNewestStaleText(previewsDir, pathId, cacheName, format, parse);
+        // A job for this name may have finished during that disk read, so the check runs again.
+        const written = await readCachedText(cacheFile, parse);
+        if (written !== null) return fresh(written);
+        if (stale !== null) {
+            if (!failed) generateText('background').catch(() => {});
+            return { value: stale, stale: true };
+        }
     }
     if (failed) return null;
 
