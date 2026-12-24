@@ -6,6 +6,8 @@ installHappyDom();
 const { EDITORS, FORMULA_BAR, mountWorkbook } = await import('../mounted-workbook');
 const { functionCallHtml, openCellEditor, selectionText } = await import('../../../state');
 
+const CELLS = '.sheet-cell-table';
+
 // D5 open with `=` typed into the editor at the selector.
 async function composing(selector: string) {
     const grid = await mountWorkbook([{ id: 's1', name: 'One' }], () => null);
@@ -40,6 +42,17 @@ describe.each(EDITORS)('a formula typed in the %s', (_, selector) => {
         expect(grid.focused()).toBe(selector);
         await grid.pressCell(1, 1);
         expect(grid.text()).toBe('=B2');
+    });
+
+    test('takes a range dragged from the edge of its own cell, and moves no cells', async () => {
+        const grid = await composing(selector);
+        const edge = { ...grid.at(4, 3), clientY: 81 };
+        const band = grid.container.querySelector('.sheet-cs-draghandle-top');
+        await grid.send(band ?? CELLS, 'mousedown', edge);
+        await grid.send(CELLS, 'mousemove', grid.at(6, 4));
+        await grid.send(CELLS, 'mouseup', grid.at(6, 4));
+        expect(grid.text()).toBe('=D5:E7');
+        expect(grid.batches).toEqual([]);
     });
 
     test('that becomes a text takes no more presses, so the next one stores it and selects a cell', async () => {

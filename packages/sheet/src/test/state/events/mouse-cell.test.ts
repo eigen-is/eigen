@@ -135,8 +135,6 @@ describe('handleCellAreaMouseDown — a click while a cell is edited', () => {
     });
 });
 
-// A Ctrl-click while composing adds another reference, after a comma unless the formula already ends in one, an `=`
-// or an opening bracket.
 test('a Shift press on a cell after a column header selects up to the cell, not whole columns', () => {
     const ctx = workbookContextFactory();
     const lastRow = ctx.visibledatarow.length - 1;
@@ -207,10 +205,7 @@ describe('handleCellAreaMouseDown — a press that closes a menu', () => {
     });
 });
 
-// A press on a list chevron or a tick box outranks the selection box's DOM drag targets. OverlayVisuals asks
-// cellGlyphAtPointer before either handle starts its drag, and lets a glyph press bubble to the cell area. These pin
-// that the predicate answers at the overlapping points and that the cell-area mousedown then does the glyph's job. A1
-// is selected, so its bottom-right 8px are the fill handle's grab and the 2px inside every edge the move band's.
+// A1 is selected, so its bottom-right 8px are the fill handle's grab and the 2px inside every edge the move band's.
 describe('cell glyphs over the selection drag handles', () => {
     const LIST_RULE: DataValidationRule = listRule(['Red', 'Green', 'Blue']);
 

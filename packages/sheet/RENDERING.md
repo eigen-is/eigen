@@ -113,7 +113,7 @@ The selection box is a React div overlay, not canvas paint.
 - **Move indicator**: `.sheet-cell-selected-move`, `z-index: 16`.
 - **Extend indicator**: `.sheet-cell-selected-extend`, `z-index: 16`.
 
-Each selection div carries four invisible move bands on its edges and the fill handle at its bottom-right corner. Their sizes are named once in `SheetOverlay/index.css` (`--sheet-grab-band`, `--sheet-grab-band-out`, `--sheet-fill-grab`) and pinned by `src/test/components/SheetOverlay/selection-hit-targets.test.ts`. Why a painted glyph outranks them is in [SHEETS.md § A glyph outranks the selection handles](../../docs/SHEETS.md#a-glyph-outranks-the-selection-handles).
+While the grid edits, no cell is open and no field picks a range, each selection div carries four invisible move bands on its edges and the fill handle at its bottom-right corner. Their sizes are named once in `SheetOverlay/index.css` (`--sheet-grab-band`, `--sheet-grab-band-out`, `--sheet-fill-grab`) and pinned by `src/test/components/SheetOverlay/selection-hit-targets.test.ts`. Why a painted glyph outranks them is in [SHEETS.md § A glyph outranks the selection handles](../../docs/SHEETS.md#a-glyph-outranks-the-selection-handles).
 
 Positioned with `left_move` / `top_move` / `width_move` / `height_move` from the selection state.
 

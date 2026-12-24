@@ -1,8 +1,8 @@
 // The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges, the
 // cells of the rule pointed at and peers' rings, plus the selection's move band and fill handle, whose press starts a
-// cell move or a fill drag on a grid that edits, unless a field picks a range. Each pane renders them once in content
-// coordinates, and its overflow clip shows its part; a peer's name shows only in the pane holding its cell. The state
-// layer moves some of them itself, such as the move preview.
+// cell move or a fill drag. Each pane renders them once in content coordinates, and its overflow clip shows its part; a
+// peer's name shows only in the pane holding its cell. The state layer moves some of them itself, such as the move
+// preview.
 
 import type { Rect } from '@workspace/lib/sheets/ops';
 import { intersect } from '@workspace/lib/sheets/rect';
@@ -54,10 +54,9 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
     const presences = useWorkbook((c) => c.presences);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const pickingRange = useWorkbook((c) => c.pickingRange);
+    const editing = useWorkbook((c) => c.editingCellPosition.length > 0);
 
-    // A list chevron or a tick box under the pointer outranks the move band and the fill handle: the press bubbles to
-    // the cell area, which opens the list or toggles the box. Decided outside the recipe, as stopPropagation can't
-    // wait.
+    // A press on a list chevron or a tick box goes on to the cell area, which opens the list or toggles the box.
     const onHandleMouseDown = (e: React.MouseEvent<HTMLDivElement>, handle: 'move' | 'fill') => {
         const { nativeEvent } = e;
         const cellArea = refs.cellArea.current;
@@ -173,9 +172,9 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                             onMouseDown={(e) => onHandleMouseDown(e, 'move')}
                         >
                             <div className="sheet-cs-inner-border" />
-                            {/* A read-only grid and a range pick have neither handle, so a press on the selection's
-                                edge selects a cell. */}
-                            {allowEdit && !pickingRange && (
+                            {/* Without the handles a press on the selection's edge is one on the cell under it, which
+                                an open formula or a range field picks. */}
+                            {allowEdit && !pickingRange && !editing && (
                                 <>
                                     {/* Its stopPropagation keeps the parent's move-start off: at the corner the fill
                                         wins. */}
