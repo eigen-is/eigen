@@ -7,7 +7,7 @@ tags: [sheets, getting-started, spreadsheet, grid]
 related: [sheets/create-and-edit, sheets/enter-and-edit-data, sheets/formulas]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 Sheets is the spreadsheet app in Eigen. You create a spreadsheet or import an Excel file, enter data and formulas, and share it with other people. Everything saves as you work.
@@ -39,7 +39,7 @@ Type `=` to start a formula: `=SUM(A1:A10)` adds up the ten cells in column A. S
 
 ## Work together
 
-Sheets saves every change, so there is no Save button. When other people edit the same spreadsheet, their changes appear as they make them, without overwriting yours. See [Share a spreadsheet and comment on cells](/support/sheets/share-and-comment).
+Sheets saves every change, so there is no Save button. When other people edit the same spreadsheet, their changes appear as they make them, without overwriting yours. Their pictures stand in the top bar: click one to [follow that person](/support/getting-started/follow-someone) through the spreadsheet. See [Share a spreadsheet and comment on cells](/support/sheets/share-and-comment).
 
 ## What else you can do
 

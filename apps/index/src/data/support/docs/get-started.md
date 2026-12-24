@@ -7,7 +7,7 @@ tags: [docs, getting-started, editor, collaboration, writing]
 related: [docs/export, docs/comments, docs/share-a-document]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 Docs is where you write in Eigen. You create a document, format it, add images and tables, and share it with people who edit alongside you in real time.
@@ -37,7 +37,7 @@ Every change saves as you type, so you can close the tab at any time without los
 
 ## Edit with others
 
-[Share the document](/support/docs/share-a-document), and everyone with **Editor** access can work on it at the same time as you. Their cursor shows in the document, labeled with their name.
+[Share the document](/support/docs/share-a-document), and everyone with **Editor** access can work on it at the same time as you. Their cursor shows in the document, labeled with their name. Their picture stands in the top bar: click it to [follow them](/support/getting-started/follow-someone) through the document.
 
 ## Comments
 

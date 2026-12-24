@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, presentation, full-screen]
 related: [slides/get-started, slides/add-slides]
 order: 60
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 Present your slides straight from the Slides editor, in full screen.
@@ -26,6 +26,10 @@ A presentation clicker sends those same keys, so it works too.
 
 ::: video src="/data/about/media/slides-present" caption="A deck presented slide by slide, and back to the editor."
 :::
+
+## Let others follow along
+
+People who have the presentation open can click your picture in the top bar to [follow you](/support/getting-started/follow-someone). They go along to each slide and see your mouse on it.
 
 ## Leave the presentation
 

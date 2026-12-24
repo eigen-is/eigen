@@ -7,7 +7,7 @@ tags: [slides, getting-started, presentation, canvas]
 related: [slides/create-and-edit, slides/draw-shapes-and-arrows, slides/present, slides/share-and-comment]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 Slides is where you build presentations in Eigen. You fill slides with text, shapes, and images, and present the deck in full screen from the browser.
@@ -51,6 +51,6 @@ Click **Present** in the toolbar to show the deck in full screen. Click to go to
 
 ## Share and export
 
-Click **Share** in the top-right corner of the toolbar to give other people access. See [Share a presentation and comment](/support/slides/share-and-comment).
+Click **Share** in the top-right corner of the toolbar to give other people access. See [Share a presentation and comment](/support/slides/share-and-comment). The top bar shows who else has the presentation open, and a click on a picture [follows that person](/support/getting-started/follow-someone).
 
 **File → Download** saves the presentation as a PowerPoint file, a PDF, or a web page. See [Export a presentation](/support/slides/export-slides). To bring in a PowerPoint file, see [Import a PowerPoint presentation](/support/slides/import-powerpoint).

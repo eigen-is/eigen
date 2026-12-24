@@ -28,6 +28,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Invitations that were not sent** — when your server can't send a guest the email about your event, the bell says who got nothing. It also tells you when your own answer to an invitation from outside could not be sent
 - **Custom repeats in Calendar** — **Custom…** under an event's repeat options sets a schedule of your own, such as every two weeks on Monday and Thursday, until a date or for a number of times
 - **Crop and flip pictures in Docs, Sheets, Slides and Vector** — double-click a picture to crop it, and right-click to flip it or take the crop off with **Reset image**. A crop hides a part and never removes it
+- **See who is in a document and follow them** — in Docs, Sheets, Slides, Vector and Stickies, the top bar shows the people who have it open. Click a picture, and your view goes where theirs goes, with their mouse, until you scroll, click or type
 - **Private events in Calendar** — tick **Private** in an event's form, and people who can only view the calendar see "Busy" instead of the details
 - **Require 2FA** — the owner can require two-factor authentication under **Sign-in** in Admin's **Settings**. Everyone who signs in with a password then sets it up before going on. Guests and SSO members are not asked. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
@@ -38,7 +39,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Big spreadsheets** — editing and moving around a big workbook in Sheets is smoother. While you hold a key, the values that follow it keep up, also on a slower computer
 - **Opening Mail and Drive** — both build up in fewer steps, nothing moves aside as Mail loads, and Drive's **New** button has its full color at once. A loading sign shows only when a wait lasts
 - **Previews in Drive** — the details beside the list no longer go blank between two files, and a document's preview no longer flashes at full size. In Quick preview, the photos before and after load ahead, so an arrow key shows them sooner
-- **Long chats, big drawings and long docs** — sending a message in a long chat, moving through a big folder in Drive, panning a big drawing, typing in a big drawing or a long deck, and pressing Enter in a long doc are smoother
+- **Long chats, big drawings and long docs** — sending a message in a long chat, moving through a big folder in Drive, panning a big drawing, typing in a big drawing or a long deck, pressing Enter in a long doc, and working in a long doc, a sheet or a board that others have open are smoother
 - **Filtering cards and comments** — the filter in Stickies, and on the comments in Docs, Sheets, Slides and Vector, shows how many match and what you filter by. **Clear filters** brings back resolved comments too
 - **Menus** — menus, submenus and dropdown lists open at once, without a fade
 - **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, and **Filter by condition** reads €5, 25% and 15 Jun 2024 too. Type the decimals with a point: €12,50 stays text. A cell that already holds such a text changes once you type it again
@@ -58,6 +59,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typing after a link** — wherever you format text, such as in Docs, Mail and Stickies, text you type after a link, such as a web address you just pasted, is plain text and no longer part of the link
 - **Undo and redo on a German keyboard** — Ctrl+Z undoes and Ctrl+Y redoes in Slides, Vector and Stickies, where both did nothing. In Sheets, Ctrl+Z undoes instead of redoing
 - **Undo after a side panel change in Docs** — Ctrl+Z (Mac: ⌘Z) right after a change in a side panel, such as an image's or a chart's, takes it back. It did nothing until you clicked in the page
+- **People in a document after a short lost connection** — the cursors of others come back as soon as your connection does. They could stay away for up to 18 seconds
+- **Wide tables in Docs** — a table wider than the page scrolls sideways with the mouse, a trackpad or a finger. Its last columns were cut off
 - **Undo with a menu or dialog open in Docs** — Ctrl+Z (Mac: ⌘Z) with a menu, a dialog or a panel's field in use could remove text you had typed. It now leaves the page alone
 - **Keys after a dropdown in Slides and Vector** — after you pick from a dropdown in the properties panel with the mouse, a key such as **D** picks its tool and no longer changes the dropdown too
 - **Date rules in Sheets** — a conditional format with **Date is** colors the cells that hold that date. It never colored anything before. **Bottom 10** colors every number in a range that holds fewer than ten, not only the lowest
