@@ -8,10 +8,10 @@ import { deselectFloatingObject } from '../modules';
 import { mergeMoveMain } from '../modules/cell';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { reshaped } from '../modules/selection';
-import { extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
+import { activeCell, normalizeSelection, reshaped } from '../modules/selection';
+import { wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
-import type { GlobalCache, Selection } from '../types';
+import type { GlobalCache } from '../types';
 import { commitEdit } from '../writers/typing';
 import { swallowMenuPress } from './mouse-cell';
 
@@ -80,26 +80,11 @@ export function handleHeaderMouseDown(
 
     if (e.shiftKey) {
         const last = ctx.selections?.at(-1);
-        if (!last) return;
-        let moved: Selection;
-        if (axis === 'row') {
-            if (last.top == null || last.height == null || last.row_focus == null) return;
-            const to = extendSelectionGeometry(last.top, last.height, last.row, last.row_focus, start, end, index);
-            moved = { ...reshaped(last, to.selected, last.column), top_move: to.start, height_move: to.span };
-        } else {
-            if (last.left == null || last.width == null || last.column_focus == null) return;
-            const to = extendSelectionGeometry(
-                last.left,
-                last.width,
-                last.column,
-                last.column_focus,
-                start,
-                end,
-                index,
-            );
-            moved = { ...reshaped(last, last.row, to.selected), left_move: to.start, width_move: to.span };
-        }
-        ctx.selections = [...(ctx.selections ?? []).slice(0, -1), moved];
+        const focus = activeCell(ctx.selections)?.[axis];
+        if (!last || focus == null) return;
+        const lines = [Math.min(focus, index), Math.max(focus, index)];
+        const moved = axis === 'row' ? reshaped(last, lines, last.column) : reshaped(last, last.row, lines);
+        ctx.selections = normalizeSelection(ctx, [...(ctx.selections ?? []).slice(0, -1), moved]);
         return;
     }
 

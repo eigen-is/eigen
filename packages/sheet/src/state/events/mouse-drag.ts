@@ -213,20 +213,12 @@ function renderCellSelection(ctx: Context, e: MouseEvent, cellArea: HTMLDivEleme
         return;
     }
 
-    const rowGeom = extendSelectionGeometry(last.top, last.height, last.row, last.row_focus, rowStart, rowEnd, row);
+    const rowGeom = extendSelectionGeometry(last.top, last.height, last.row_focus, rowStart, rowEnd, row);
     let top = rowGeom.start;
     let height = rowGeom.span;
     let rowSelected = rowGeom.selected;
 
-    const colGeom = extendSelectionGeometry(
-        last.left,
-        last.width,
-        last.column,
-        last.column_focus,
-        colStart,
-        colEnd,
-        col,
-    );
+    const colGeom = extendSelectionGeometry(last.left, last.width, last.column_focus, colStart, colEnd, col);
     let left = colGeom.start;
     let width = colGeom.span;
     let columnSelected = colGeom.selected;

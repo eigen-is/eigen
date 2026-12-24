@@ -15,8 +15,8 @@ import { getFilterButtonAtPosition } from '../modules/filter';
 import { pickFormulaRange, takesFormulaReference } from '../modules/formula-range';
 import { showLinkCard } from '../modules/hyperlink';
 import { colLocation, rowLocation, sheetPoint } from '../modules/location';
-import { cellSelection, normalizeSelection, reshaped, selectAll } from '../modules/selection';
-import { cellRange, extendSelectionGeometry, wholeLineRange } from '../modules/selection-geometry';
+import { activeCell, cellSelection, normalizeSelection, reshaped, selectAll } from '../modules/selection';
+import { cellRange, wholeLineRange } from '../modules/selection-geometry';
 import type { Apply } from '../session';
 import type { GlobalCache } from '../types';
 import { toggleTickBox } from '../writers/cells';
@@ -82,8 +82,8 @@ export function handleCellAreaMouseDown(
     const merge = mergeBorder(ctx, rowAt, columnAt);
     const rows = merge?.row ?? [rowStart, rowEnd, rowAt, rowAt];
     const columns = merge?.column ?? [columnStart, columnEnd, columnAt, columnAt];
-    const [top, bottom, row, lastRow] = rows;
-    const [left, right, column, lastColumn] = columns;
+    const [top, , row, lastRow] = rows;
+    const [left, , column, lastColumn] = columns;
 
     if (ctx.pickingRange) ctx.linkCard = undefined;
     else showLinkCard(ctx, row, column, false, true);
@@ -133,33 +133,10 @@ export function handleCellAreaMouseDown(
     const pressed = { row: [row, lastRow], column: [column, lastColumn], row_focus: row, column_focus: column };
     if (e.shiftKey) {
         const from = ctx.selections?.at(-1);
-        if (
-            from &&
-            from.top != null &&
-            from.left != null &&
-            from.height != null &&
-            from.width != null &&
-            from.row_focus != null &&
-            from.column_focus != null
-        ) {
-            let toRows = extendSelectionGeometry(
-                from.top,
-                from.height,
-                from.row,
-                from.row_focus,
-                top,
-                bottom,
-                row,
-            ).selected;
-            let toColumns = extendSelectionGeometry(
-                from.left,
-                from.width,
-                from.column,
-                from.column_focus,
-                left,
-                right,
-                column,
-            ).selected;
+        const focus = activeCell(ctx.selections);
+        if (from && focus) {
+            let toRows = [Math.min(focus.row, row), Math.max(focus.row, row)];
+            let toColumns = [Math.min(focus.column, column), Math.max(focus.column, column)];
             const grown = mergeMoveMain(ctx, toColumns, toRows, 0, 0, 0, 0);
             if (grown) [toColumns, toRows] = grown;
             ctx.selections = [...(ctx.selections ?? []).slice(0, -1), reshaped(from, toRows, toColumns)];
