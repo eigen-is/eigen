@@ -1,6 +1,3 @@
-// The rule panel's list on a real grid: the winner comes first, the rules on the selection are marked, pointing at a
-// rule outlines it, and each button is one edit that leaves the focus on a row that is still there.
-
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';

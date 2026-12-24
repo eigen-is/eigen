@@ -1,6 +1,3 @@
-// The data-validation editor in the rule panel, on a real grid: a new drop-down starts from the cells, every type keeps
-// its values, Done is one edit, and the notice counts the cells that don't fit and walks through them.
-
 import { expect, mock, spyOn, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';

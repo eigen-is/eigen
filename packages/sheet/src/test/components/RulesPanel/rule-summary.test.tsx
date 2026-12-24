@@ -1,5 +1,3 @@
-// What a rule says in a list, where its stored form reads differently.
-
 import { expect, test } from 'bun:test';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import type { DefaultRuleRecord } from '@workspace/lib/sheets/ops';
